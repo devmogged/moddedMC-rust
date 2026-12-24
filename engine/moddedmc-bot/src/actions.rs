@@ -9,15 +9,17 @@ use pumpkin_protocol::{
     codec::item_stack_seralizer::OptionalItemStackHash,
     java::server::play::{
         ActionType, SAttack, SClickSlot, SClientCommand, SClientTickEnd, SCloseContainer,
-        SContainerButtonClick, SCustomPayload, SInteract, SPlayerPosition, SPlayerRotation,
-        SSetHeldItem, SlotActionType,
+        SContainerButtonClick, SCustomPayload, SInteract, SPlaceRecipe, SPlayerPosition,
+        SPlayerRotation, SSetHeldItem, SlotActionType,
     },
     ser::NetworkReadExt as _,
 };
 use pumpkin_util::math::vector3::Vector3;
 use tokio::sync::Mutex;
 
-use crate::{Writer, bot::send_framed_packet, inventory::Inventory, movement::Player, send};
+use crate::{
+    Writer, bot::send_framed_packet, inventory::Inventory, movement::Player, send, worn_cargo,
+};
 
 #[derive(Default)]
 pub struct State {
@@ -27,9 +29,45 @@ pub struct State {
     inventory_error: Option<String>,
     stonecutter: bool,
     recipe_inputs: Vec<u8>,
+    worn: worn_cargo::Session,
 }
 
 impl State {
+    pub fn prepare_worn(&mut self, item: &str) -> Result<(), String> {
+        let owner = self.inventory.worn_matches(item);
+        self.worn.prepare(item, self.window, owner)
+    }
+
+    pub fn clear_worn_request(&mut self) {
+        self.worn.clear_request();
+    }
+
+    pub fn worn_payload(&mut self, data: &[u8]) -> Result<Option<Vec<u8>>, String> {
+        let inventory = &self.inventory;
+        match self
+            .worn
+            .receive(data, self.window, |item| inventory.worn_matches(item))?
+        {
+            worn_cargo::Event::Send(reply) => Ok(Some(reply)),
+            worn_cargo::Event::Accept(window) => {
+                self.window = window;
+                self.stonecutter = false;
+                self.revisions.remove(&window);
+                self.inventory.open_worn(window);
+                // The real following CONTAINER_SET_CONTENT establishes 73
+                // slots and the cursor. Until then the bot cannot click.
+                Ok(None)
+            }
+            worn_cargo::Event::Exit(window) => {
+                debug_assert_eq!(self.window, window);
+                // The real subsequent native close and base frame own
+                // the physical cursor and player inventory transition.
+                Ok(None)
+            }
+            worn_cargo::Event::Ignore => Ok(None),
+        }
+    }
+
     pub fn menu_command(&self, command: &str) -> Result<String, String> {
         if self.window == 0 {
             return Err("no container is open".into());
@@ -49,6 +87,7 @@ impl State {
         let inventory_payload = payload;
         match PacketId(kind) {
             p::OPEN_SCREEN | p::MOUNT_SCREEN_OPEN => {
+                self.worn.replaced();
                 self.window = read_id(&mut payload)?.0;
                 self.stonecutter = PacketId(kind) == p::OPEN_SCREEN
                     && read_id(&mut payload)?.0 == WindowType::Stonecutter as i32;
@@ -59,6 +98,7 @@ impl State {
             p::CONTAINER_CLOSE => {
                 let id = read_id(&mut payload)?.0;
                 if self.window == id {
+                    self.worn.closed(id);
                     self.window = 0;
                 }
                 self.revisions.remove(&id);
@@ -70,6 +110,7 @@ impl State {
                 self.revisions.insert(id.0, read_id(&mut payload)?);
             }
             p::RESPAWN => {
+                self.worn = worn_cargo::Session::default();
                 self.window = 0;
                 self.revisions.clear();
                 self.inventory_error = None;
@@ -96,6 +137,14 @@ impl State {
     }
 
     fn click(&mut self, target: &str, button: &str) -> Result<SClickSlot, String> {
+        if !self.worn.can_click(self.window) || !self.inventory.worn_ready(self.window) {
+            return Err("worn cargo view is awaiting its real inventory frame or close".into());
+        }
+        if self.inventory.is_worn(self.window)
+            && let Some(error) = &self.inventory_error
+        {
+            return Err(format!("could not decode actual worn inventory: {error}"));
+        }
         let slot = if let Ok(slot) = target.parse::<i16>() {
             slot
         } else {
@@ -104,7 +153,9 @@ impl State {
             }
             self.inventory.find_player_item(target, self.window)?
         };
-        if slot < 0 && (slot != -999 || !matches!(button, "left" | "right")) {
+        if (slot < 0 && (slot != -999 || !matches!(button, "left" | "right")))
+            || (self.inventory.is_worn(self.window) && slot >= 73)
+        {
             return Err("invalid inventory slot".into());
         }
         let (button, mode) = match button {
@@ -162,6 +213,78 @@ impl State {
         })
     }
 
+    /// Exercise the actual native RecipeBook packet with a real vanilla
+    /// display index from the same protocol catalog as the current server.
+    /// The bot does not synthesize a grid/result or credit any inventory.
+    fn worn_recipe_book(&self, key: &str) -> Result<SPlaceRecipe, String> {
+        if self.window == 0
+            || !self.inventory.is_worn(self.window)
+            || !self.worn.can_click(self.window)
+            || !self.inventory.worn_ready(self.window)
+        {
+            return Err("no fully observed negotiated worn cargo".into());
+        }
+        use pumpkin_protocol::java::client::play::vanilla_crafting_displays;
+        let display = vanilla_crafting_displays()
+            .position(|(_, id)| id == key)
+            .ok_or_else(|| format!("unknown vanilla crafting display {key}"))?;
+        Ok(SPlaceRecipe {
+            container_id: i8::try_from(self.window).map_err(|_| "invalid worn window")?,
+            recipe_display_id: VarInt(
+                i32::try_from(display).map_err(|_| "invalid recipe display")?,
+            ),
+            use_max_items: false,
+        })
+    }
+
+    /// Real delayed base-screen close after a negotiated extension. This
+    /// harness diagnostic does not mutate local state or synthesize a reply.
+    fn stale_worn_base_close(&self) -> Result<SCloseContainer, String> {
+        if self.window == 0
+            || !self.inventory.is_worn(self.window)
+            || !self.worn.can_click(self.window)
+            || !self.inventory.worn_ready(self.window)
+        {
+            return Err("no fully observed negotiated worn cargo".into());
+        }
+        Ok(SCloseContainer {
+            window_id: VarInt(0),
+        })
+    }
+
+    /// A real stale native revision on the acknowledged 73-slot window.
+    /// This harness-only packet intentionally predicts nothing and leaves
+    /// the locally observed payer untouched until the native reply.
+    fn stale_worn_pickup(&self, target: &str) -> Result<SClickSlot, String> {
+        if self.window == 0
+            || !self.inventory.is_worn(self.window)
+            || !self.worn.can_click(self.window)
+            || !self.inventory.worn_ready(self.window)
+        {
+            return Err("no fully observed negotiated worn cargo".into());
+        }
+        let slot = target
+            .parse::<i16>()
+            .ok()
+            .filter(|slot| (0..73).contains(slot))
+            .ok_or("invalid worn-cargo diagnostic slot")?;
+        let revision = self
+            .revisions
+            .get(&self.window)
+            .copied()
+            .ok_or("no real worn-cargo revision")?;
+        Ok(SClickSlot {
+            sync_id: self.window.into(),
+            revision: VarInt(revision.0.wrapping_sub(1) & 32767),
+            slot,
+            button: 0,
+            mode: SlotActionType::Pickup,
+            length_of_array: 0.into(),
+            array_of_changed_slots: Vec::new(),
+            carried_item: OptionalItemStackHash(None),
+        })
+    }
+
     fn close(&mut self) -> Result<SCloseContainer, String> {
         let id = self.window;
         if id == 0 {
@@ -169,7 +292,10 @@ impl State {
         }
         self.window = 0;
         self.revisions.remove(&id);
-        self.inventory.close_menu();
+        self.worn.closed(id);
+        if !self.inventory.close_worn(id) {
+            self.inventory.close_menu();
+        }
         Ok(SCloseContainer {
             window_id: VarInt(id),
         })
@@ -266,6 +392,18 @@ pub async fn perform(
         }
         ("inventory-close", []) => {
             let packet = state.lock().await.close()?;
+            send(writer, &packet).await
+        }
+        ("worn-cargo-stale-base-close", []) => {
+            let packet = state.lock().await.stale_worn_base_close()?;
+            send(writer, &packet).await
+        }
+        ("worn-cargo-stale-pickup", [slot]) => {
+            let packet = state.lock().await.stale_worn_pickup(slot)?;
+            send(writer, &packet).await
+        }
+        ("worn-cargo-recipe-book", [key]) => {
+            let packet = state.lock().await.worn_recipe_book(key)?;
             send(writer, &packet).await
         }
         ("respawn", []) => {

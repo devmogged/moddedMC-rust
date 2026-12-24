@@ -75,6 +75,81 @@ pub fn pickup_owner(world: WorldRef, entity: EntityRef) -> Option<&'static str> 
 }
 static BLOCK_PICK: crate::native::HookList<BlockPickHook> = crate::native::HookList::new();
 
+pub static PLAYER_SLOT_OUTPUTS: abi::PlayerSlotOutputsV1 = abi::PlayerSlotOutputsV1 {
+    size: size_of::<abi::PlayerSlotOutputsV1>(),
+    replace: replace_player_slot_outputs,
+};
+
+unsafe extern "C" fn replace_player_slot_outputs(
+    raw: WorldRef,
+    actor: EntityRef,
+    slot: *const abi::PlayerSlotEdit,
+    drops: *const abi::GroundItemDrop,
+    count: usize,
+) -> bool {
+    if !(1..=abi::MAX_BLOCK_BREAK_DROPS).contains(&count)
+        || drops.is_null()
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: all handles and descriptors are borrowed during the bounded call.
+    let (Some(world), Some(player), Some(slot)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            slot.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if crate::interaction::has_staged_hand_use(player) {
+        return false;
+    }
+    // SAFETY: the caller borrows count initialized descriptors.
+    let drops = unsafe { std::slice::from_raw_parts(drops, count) };
+    settle_player_slot_outputs(world, player, slot, drops).is_some()
+}
+
+fn settle_player_slot_outputs(
+    world: &World,
+    player: &Player,
+    slot: &abi::PlayerSlotEdit,
+    drops: &[abi::GroundItemDrop],
+) -> Option<()> {
+    // Exact recursive native images are required; unknown fields must not be
+    // silently stripped before the durable player/output comparison.
+    crate::stacks::read_exact_stack(slot.expected)?;
+    if slot.replacement.len != 0 {
+        crate::stacks::read_exact_stack(slot.replacement)?;
+    }
+    let edits = parse_edits(std::slice::from_ref(slot), true)?;
+    let edit = edits.first()?;
+    if edit.expected.is_empty() || same(&edit.expected, &edit.replacement) {
+        return None;
+    }
+    spawn_from_player(
+        world,
+        player,
+        &edits,
+        || {
+            let at = player.get_entity().pos.load();
+            let position = abi::Vec3([at.x, at.y, at.z]);
+            drops
+                .iter()
+                .map(|drop| {
+                    let stack = crate::stacks::read_exact_stack(drop.stack)?;
+                    let plan =
+                        crate::stacks::item_publication(world, position, drop.motion, stack)?;
+                    publication(&plan)
+                })
+                .collect()
+        },
+        None,
+        None,
+    )
+}
+
 pub static PAIR_SLOTS: abi::PlayerPairSlotsV1 = abi::PlayerPairSlotsV1 {
     size: size_of::<abi::PlayerPairSlotsV1>(),
     compare: compare_pair_slots,
@@ -2821,6 +2896,120 @@ pub fn commit_with_publications(
             inner: storage,
         },
     )
+}
+
+/// Only the screen's private native proposal is returned; no separate cargo
+/// archive is saved. The wrapper projects its real ordered grid/cargo/cursor
+/// and publishes deferred effects after this successful durable decision.
+pub(crate) struct WornCargoCommit {
+    pub player: pumpkin_inventory::native_menu::PlayerSnapshot,
+    pub grid: Vec<ItemStack>,
+    pub cargo: Vec<ItemStack>,
+    pub cursor: ItemStack,
+    pub effects: Vec<pumpkin_inventory::screen_handler::SlotClickEffect>,
+    pub exited: bool,
+}
+
+pub(crate) fn commit_worn_cargo_trial(
+    player: &Player,
+    save: &MenuSave<'_>,
+    before: &menu_checkpoint::WornCargoBefore<'_>,
+    proposal: pumpkin_inventory::native_menu::WornCargoProposal,
+) -> Option<WornCargoCommit> {
+    use pumpkin_inventory::{
+        crafting::recipe_provider::RecipeProvider, native_menu::WornCargoProposal,
+    };
+    let WornCargoProposal {
+        player: projected,
+        grid,
+        cargo,
+        cursor,
+        effects,
+        crafts,
+    } = proposal;
+    let world = player.world();
+    let server = world.server.upgrade()?;
+    // Ordinary native selection packets otherwise update the atomic hotbar
+    // index between the snapshot check and the durable player write.
+    // Use the existing exact native selection gate (save -> selection ->
+    // equipment/main), just as other guarded physical player transfers do.
+    let _selection = player.inventory().try_selection_gate()?;
+    let mut committed = None;
+    let published = projected.commit_with_inventory_event_edit(
+        player.inventory(),
+        before.player,
+        player,
+        |after_player| {
+            let Some(result) = (|| {
+                let mut after = menu_checkpoint::WornCargoAfter {
+                    player: after_player, grid: &grid, cargo: &cargo,
+                    cursor: &cursor, effects: &effects, crafts: &crafts,
+                };
+                let prepared = menu_checkpoint::prepare_worn_cargo(player, save, before, &mut after)?;
+                // Keep the exact live native handler pointer through the
+                // durable acceptance. This runs under that screen's lock;
+                // try-lock avoids deadlocking a concurrent closing packet.
+                let exact_view = before.active_view?;
+                let active = player.current_screen_handler.try_lock().ok()?;
+                if !Arc::ptr_eq(exact_view, &active) {
+                    return None;
+                }
+                let _gate = world.try_entity_checkpoint()?;
+                // The native tag admission came from the acknowledged exact
+                // loaded generation. Refuse a reload racing the private
+                // proposal before any real player or cargo publication.
+                if before.tag_generation == 0
+                    || server.datapack_manager.generation() != before.tag_generation
+                    || before.recipe_revision.is_none()
+                    || server.recipe_manager.recipe_revision() != before.recipe_revision
+                    || player.get_entity().is_removed() || !player.living_entity.is_alive()
+                    || player.is_creative() || player.is_spectator()
+                    || !std::ptr::eq(world.as_ref(), player.world().as_ref())
+                    || *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
+                {
+                    return None;
+                }
+                if let Some((next, nbt)) = prepared.after {
+                    if !prepared.drops.is_empty()
+                        && server.plugin_manager.has_handlers::<pumpkin_core::plugin::api::events::entity::item_spawn::ItemSpawnEvent>()
+                    {
+                        return None;
+                    }
+                    let flushed = server.player_data_storage.save_menu_preimage(
+                        &player.gameprofile.id, save.before_order, save.nbt.clone(),
+                    ).ok()?;
+                    if Image::from_nbt(player.gameprofile.id, &flushed)?.encode()? != prepared.before {
+                        return None;
+                    }
+                    let outputs = prepared.drops.iter().map(publication).collect::<Option<Vec<_>>>()?;
+                    let transfer = player_spawn_transfer(player.gameprofile.id, prepared.before, next, outputs);
+                    let metadata = menu_checkpoint::metadata(&nbt)?;
+                    let mut storage = menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage);
+                    complete_archive(commit_with_publications(
+                        &saved_data::world_save_path(&world), &transfer, &world, &server, &mut storage,
+                    ))?;
+                    player.menu_checkpoint.store(metadata);
+                }
+                Some((after.player.clone(), prepared.exited))
+            })() else {
+                return false;
+            };
+            committed = Some(result);
+            true
+        },
+    );
+    if !published {
+        return None;
+    }
+    let (player, exited) = committed?;
+    Some(WornCargoCommit {
+        player,
+        grid,
+        cargo,
+        cursor,
+        effects,
+        exited,
+    })
 }
 
 pub fn publication(plan: &DropPlan) -> Option<TransferEdit> {
@@ -7476,6 +7665,213 @@ fn extend_hand_debit(image: &Image, hand: Edit, mut additional: u32) -> Option<V
 
 /// Plan the return against the inventory after the hand debit, then turn the
 /// result back into exact comparisons against the original live inventory.
+/// Only complete, native-canonical count-one chest equipment (or empty).
+fn stand_chest_preimage(raw: Str) -> Option<ItemStack> {
+    if raw.len == 0 {
+        Some(ItemStack::EMPTY.clone())
+    } else {
+        crate::stacks::read_exact_stack(raw)
+            .filter(|stack| !stack.is_empty() && stack.item_count == 1)
+    }
+}
+
+/// Require the entire flushed native equipment compound to agree with the
+/// locked live equipment. Then alter only the selected physical chest field.
+fn stand_chest_record_after(
+    record: &NbtCompound,
+    equipment: &EntityEquipment,
+    expected: &ItemStack,
+    replacement: &ItemStack,
+) -> Option<NbtCompound> {
+    use pumpkin_data::data_component_impl::EquipmentSlot;
+    if record.get_string("id") != Some("minecraft:armor_stand")
+        || !same(&equipment.get(&EquipmentSlot::CHEST), expected)
+    {
+        return None;
+    }
+    let mut current = NbtCompound::new();
+    for (slot, stack) in &equipment.equipment {
+        if let Some(stack) = stack.to_nbt() {
+            current.put_compound(slot.to_name(), stack);
+        }
+    }
+    let saved = record.get_compound("equipment");
+    if (record.get("equipment").is_some() && saved.is_none())
+        || saved.map_or(!current.child_tags.is_empty(), |saved| *saved != current)
+    {
+        return None;
+    }
+    let chest = EquipmentSlot::CHEST.to_name();
+    if let Some(stack) = replacement.to_nbt() {
+        current.put_compound(chest, stack);
+    } else {
+        current.child_tags.remove(chest.as_ref());
+    }
+    let mut after = record.clone();
+    if current.child_tags.is_empty() {
+        after.child_tags.remove("equipment");
+    } else {
+        after.put_compound("equipment", current);
+    }
+    Some(after)
+}
+
+/// Exact registered-owner chest exchange. The actual hand frame and player
+/// selection are checked again inside the same save fence. The two inverse
+/// physical afterimages are derived here, not supplied by mod code.
+pub fn armor_stand_chest_swap(
+    world: &World,
+    player: &Player,
+    stand: &pumpkin_core::entity::decoration::armor_stand::ArmorStandEntity,
+    owner: usize,
+    hand: crate::interaction::TransactionHand,
+    expected_player: Str,
+    expected_stand: Str,
+) -> bool {
+    use pumpkin_data::{data_component_impl::EquipmentSlot, entity::EntityPose};
+    let (Some(wearer), Some(other), Some(server), Some(living)) = (
+        stand_chest_preimage(expected_player),
+        stand_chest_preimage(expected_stand),
+        world.server.upgrade(),
+        stand.get_living_entity(),
+    ) else {
+        return false;
+    };
+    if same(&wearer, &other)
+        || ![&wearer, &other].iter().any(|stack| {
+            !stack.is_empty() && crate::content::owns_content_item(owner, stack.item.id)
+        })
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    let actor = stand.get_entity();
+    let result = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            let gate = world.try_entity_checkpoint()?;
+            let _mutation = actor.try_checkpoint_mutation()?;
+            if player.is_spectator()
+                || !player.get_entity().is_alive()
+                || player.get_entity().is_removed()
+                || player.get_entity().pose.load() == EntityPose::Crouching
+                || !std::ptr::eq(world, player.world().as_ref())
+                || !std::ptr::eq(world, actor.world.load().as_ref())
+                || !actor.is_alive()
+                || actor.is_removed()
+                || stand.is_marker()
+                || actor.has_vehicle()
+                || actor.has_passengers()
+                || !PlayerInventory::is_valid_hotbar_index(hand.slot)
+                || !hand.matches(player, hand.slot, ItemStack::EMPTY)
+            {
+                return None;
+            }
+            let (mut storage, record) = entity::checkpoint_root(&server, world, &gate, actor)?;
+            let chest = player
+                .inventory()
+                .equipment_slot_index(&EquipmentSlot::CHEST)?;
+            let edits = [
+                Edit {
+                    slot: chest,
+                    expected: wearer.clone(),
+                    replacement: other.clone(),
+                },
+                Edit {
+                    slot: hand.slot,
+                    expected: ItemStack::EMPTY.clone(),
+                    replacement: ItemStack::EMPTY.clone(),
+                },
+                Edit {
+                    slot: PlayerInventory::OFF_HAND_SLOT,
+                    expected: ItemStack::EMPTY.clone(),
+                    replacement: ItemStack::EMPTY.clone(),
+                },
+            ];
+            let prepared = prepare(player.inventory(), &edits)?;
+            // Hold the native stand gear across the decision: ordinary stand
+            // equipment clicks also take this same lock.
+            let mut gear = living.entity_equipment.try_lock().ok()?;
+            let after_record = stand_chest_record_after(&record, &gear, &other, &wearer)?;
+            let path = saved_data::world_save_path(world);
+            let root = &world.level.level_folder.root_folder;
+            if server.player_data_storage.save_root()? != root {
+                return None;
+            }
+            let (checkpoint, metadata) =
+                direct_player_checkpoint(player, &prepared, save, &edits, path.clone())?;
+            let before = server
+                .player_data_storage
+                .save_menu_preimage(
+                    &checkpoint.player,
+                    checkpoint.before_order,
+                    checkpoint.before_nbt,
+                )
+                .ok()?;
+            if Image::from_nbt(checkpoint.player, &before)?.encode()? != checkpoint.before {
+                return None;
+            }
+            let transfer = Transfer {
+                id: Uuid::new_v4(),
+                edits: vec![
+                    actor_entity_edit(&storage.dimension, &record, &after_record)?,
+                    TransferEdit {
+                        target: Target::Player(checkpoint.player),
+                        before: Some(checkpoint.before),
+                        after: Some(checkpoint.after),
+                    },
+                ],
+            };
+            commit_actor_decision(&path, &transfer, &mut storage)?;
+            // Publication is only after one durable decision. Both live
+            // afterimages are the exact inverse of their verified preimages.
+            gear.put(&EquipmentSlot::CHEST, wearer.clone());
+            drop(gear);
+            prepared.commit(&edits);
+            player.menu_checkpoint.store(metadata);
+            hand.mirror(hand.slot, ItemStack::EMPTY);
+            Some(chest)
+        });
+    let Some(chest) = result else {
+        return false;
+    };
+    living.send_equipment_changes(&[(EquipmentSlot::CHEST, wearer)]);
+    player.sync_hand_slot(chest, other);
+    true
+}
+
+#[test]
+fn stand_chest_record_replaces_only_exact_native_equipment() {
+    use pumpkin_data::{data_component_impl::EquipmentSlot, item::Item};
+    let mut gear = EntityEquipment::new();
+    let old = ItemStack::new(1, &Item::IRON_CHESTPLATE);
+    let next = ItemStack::new(1, &Item::DIAMOND_CHESTPLATE);
+    let boots = ItemStack::new(1, &Item::IRON_BOOTS);
+    gear.put(&EquipmentSlot::CHEST, old.clone());
+    gear.put(&EquipmentSlot::FEET, boots.clone());
+    let mut record = NbtCompound::new();
+    record.put_string("id", "minecraft:armor_stand".to_owned());
+    record.put_int("DisabledSlots", 31);
+    let mut equipped = NbtCompound::new();
+    equipped.put_compound(EquipmentSlot::CHEST.to_name(), old.to_nbt().unwrap());
+    equipped.put_compound(EquipmentSlot::FEET.to_name(), boots.to_nbt().unwrap());
+    record.put_compound("equipment", equipped);
+    let after = stand_chest_record_after(&record, &gear, &old, &next).unwrap();
+    assert_eq!(after.get_int("DisabledSlots"), Some(31));
+    let equipped = after.get_compound("equipment").unwrap();
+    assert_eq!(
+        equipped.get_compound(EquipmentSlot::CHEST.to_name()),
+        next.to_nbt().as_ref()
+    );
+    assert_eq!(
+        equipped.get_compound(EquipmentSlot::FEET.to_name()),
+        boots.to_nbt().as_ref()
+    );
+    assert!(stand_chest_record_after(&record, &gear, &next, &old).is_none());
+    gear.put(&EquipmentSlot::FEET, ItemStack::EMPTY.clone());
+    assert!(stand_chest_record_after(&record, &gear, &old, &next).is_none());
+}
+
 fn mob_hand_edits(
     world: &World,
     player: &Player,
@@ -9064,6 +9460,24 @@ fn compare_impl(
         }
     } else if !commit_live_slots(player, &edits, &staged) {
         return false;
+    }
+    // The exact ordinary accepted single equipped-slot compare is the only
+    // renewal authority while the same registered carried-item tick is live.
+    // Neither an archive/block transaction nor another thread's observed
+    // before/after diff may replace the paid WornCargo owner.
+    if armor
+        && entity.is_null()
+        && drop.is_none()
+        && matches!(&staged, crate::interaction::TransactionAccess::Live)
+        && let [edit] = edits.as_slice()
+        && edit.slot == 38
+        && !same(&edit.expected, &edit.replacement)
+    {
+        crate::inventory_menu::worn_cargo_session::accepted_owner_tick_edit(
+            player,
+            &edit.expected,
+            &edit.replacement,
+        );
     }
     sync_slot_edits(player, edits);
     true

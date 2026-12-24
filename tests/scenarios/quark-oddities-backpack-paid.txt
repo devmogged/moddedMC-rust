@@ -1,0 +1,191 @@
+# Native paid Quark Oddities Backpack and PlayerSlotOutputs release cohort.
+# Requires the actual future 73-slot Backpack menu installed behind the
+# declared quark:backpack_open action. Worn-cargo-open uses the genuine
+# negotiated actual native menu, the same action as stock Companion E.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-oddities/enabled.json quark/oddities.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart wearer
+await 25 \[bot\] joined as wearer
+bot physics manual
+cmd gamemode spectator wearer
+cmd tp wearer 0.5 100 -2.5
+await 10 \[bot\] teleported to
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+cmd setblock 0 100 0 minecraft:crafting_table
+cmd gamemode survival wearer
+cmd item replace entity wearer hotbar.0 with minecraft:leather 6
+cmd item replace entity wearer hotbar.1 with quark:ravager_hide
+cmd item replace entity wearer hotbar.2 with minecraft:chest
+cmd item replace entity wearer hotbar.3 with minecraft:iron_ingot
+bot use 0 100 0
+wait 1
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 7 right
+bot inventory-click 9 right
+bot inventory-click 38 left
+bot inventory-click 2 left
+bot inventory-click 39 left
+bot inventory-click 5 left
+bot inventory-click 40 left
+bot inventory-click 8 left
+wait 1
+bot expect slot 0 quark:backpack 1
+bot inventory-click 0 left
+bot inventory-click 41 left
+bot inventory-close
+await-cmd 10 No items were found && clear wearer minecraft:leather 0
+await-cmd 10 No items were found && clear wearer quark:ravager_hide 0
+await-cmd 10 No items were found && clear wearer minecraft:chest 0
+await-cmd 10 No items were found && clear wearer minecraft:iron_ingot 0
+await-cmd 10 Found 1 matching item && clear wearer quark:backpack 0
+bot hotbar 4
+bot use-item main
+wait 1
+cmd item replace entity wearer inventory.0 with minecraft:diamond[minecraft:custom_data={BagMark:490}] 8
+cmd item replace entity wearer hotbar.1 with minecraft:diamond[minecraft:custom_data={BagMark:491}] 3
+# Pay from the genuine ordinary native base46, before any acknowledged
+# extended view exists. This physical source becomes the real base cursor.
+cmd item replace entity wearer inventory.1 with minecraft:emerald[minecraft:custom_data={BaseCursor:490}] 3
+bot expect inventory-within 8 menu 46
+bot inventory-click 10 left
+bot expect cursor minecraft:emerald 3
+bot expect slot 10 minecraft:air 0
+await-cmd 10 actual-base-cursor-paid$ && execute unless data entity wearer Inventory[{Slot:10b,id:"minecraft:emerald",components:{"minecraft:custom_data":{BaseCursor:490}}}] run say actual-base-cursor-paid
+bot worn-cargo-open quark:backpack quark:backpack_open
+wait 1
+bot expect slot 6 quark:backpack 1
+bot expect cursor minecraft:emerald 3
+# An ordinary real native inventory notification must not send the retired
+# base's empty global cursor into the active actual 73-slot view.
+cmd give wearer minecraft:stick[minecraft:custom_data={BaseSync:490}] 1
+await-cmd 10 Found 1 matching item && clear wearer minecraft:stick[minecraft:custom_data={BaseSync:490}] 0
+wait 0.5
+bot expect cursor minecraft:emerald 3
+bot inventory-click 72 left
+bot expect cursor minecraft:air 0
+bot expect slot 72 minecraft:emerald 3
+await-cmd 10 actual-migrated-cursor-paid$ && execute if data entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:26,item:{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{BaseCursor:490}}}}] unless data entity wearer Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BaseCursor:490}}}] run say actual-migrated-cursor-paid
+bot inventory-click 72 left
+bot expect cursor minecraft:emerald 3
+bot inventory-click 10 left
+bot expect cursor minecraft:air 0
+await-cmd 10 actual-migrated-cursor-returned$ && execute if data entity wearer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{BaseCursor:490}}}] unless data entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:26}] run say actual-migrated-cursor-returned
+cmd clear wearer minecraft:emerald[minecraft:custom_data={BaseCursor:490}]
+cmd clear wearer minecraft:stick[minecraft:custom_data={BaseSync:490}]
+# A real delayed close of the retired base E window must not close this
+# acknowledged native73 view. Subsequent actual paid cargo proves it stayed.
+bot worn-cargo-stale-base-close
+wait 0.5
+bot expect slot 6 quark:backpack 1
+# Actual native old click revision, not a local wire prediction. A fresh
+# server physical slot read and the following valid paid shift both must agree.
+bot worn-cargo-stale-pickup 9
+wait 0.5
+bot expect inventory-within 8 slot 9 minecraft:diamond 8
+bot expect cursor minecraft:air 0
+await-cmd 10 actual-stale-bag-payer-unchanged$ && execute if data entity wearer Inventory[{Slot:9b,id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{BagMark:490}}}] run say actual-stale-bag-payer-unchanged
+bot expect slot 46 minecraft:air 0
+bot inventory-click 9 shift-left
+wait 0.5
+bot expect slot 46 minecraft:diamond 8
+bot expect slot 9 minecraft:air 0
+bot inventory-click 37 shift-left
+wait 0.5
+bot expect slot 9 minecraft:diamond 3
+bot inventory-click 9 shift-left
+wait 0.5
+bot expect slot 46 minecraft:diamond 8
+bot expect slot 47 minecraft:diamond 3
+await-cmd 8 entity data: 490$ && data get entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:0}].item.components."minecraft:custom_data".BagMark
+await-cmd 8 entity data: 491$ && data get entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:1}].item.components."minecraft:custom_data".BagMark
+# Real native RecipeBook placement is not a direct write to the
+# projected crafting shadow. One actual marked log is paid from player.
+cmd item replace entity wearer inventory.1 with minecraft:oak_log[minecraft:custom_data={WornBook:490}]
+bot expect slot 10 minecraft:oak_log 1
+bot worn-cargo-recipe-book minecraft:oak_planks
+wait 0.5
+bot expect slot 10 minecraft:air 0
+bot expect slot 1 minecraft:oak_log 1
+bot expect slot 0 minecraft:oak_planks 4
+bot inventory-click 0 shift-left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot expect slot 1 minecraft:air 0
+bot expect slot 9 minecraft:oak_planks 4
+bot expect slot 48 minecraft:air 0
+await-cmd 8 No items were found && clear wearer minecraft:oak_log 0
+await-cmd 8 Found 4 matching item && clear wearer minecraft:oak_planks 0
+cmd clear wearer minecraft:oak_planks
+# Actual native extended player 2x2 grid and recipe-result payment.
+cmd item replace entity wearer inventory.1 with minecraft:oak_log[minecraft:custom_data={WornCraft:490}]
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot expect slot 0 minecraft:oak_planks 4
+bot inventory-click 0 shift-left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot expect slot 1 minecraft:air 0
+bot expect slot 9 minecraft:oak_planks 4
+bot expect slot 48 minecraft:air 0
+await-cmd 8 No items were found && clear wearer minecraft:oak_log 0
+await-cmd 8 Found 4 matching item && clear wearer minecraft:oak_planks 0
+cmd clear wearer minecraft:oak_planks
+bot inventory-click 6 left
+wait 0.5
+bot expect slot 6 quark:backpack 1
+bot inventory-close
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart wearer
+await 25 \[bot\] joined as wearer
+bot physics manual
+bot worn-cargo-open quark:backpack quark:backpack_open
+wait 1
+bot expect slot 6 quark:backpack 1
+bot expect slot 46 minecraft:diamond 8
+bot expect slot 47 minecraft:diamond 3
+bot inventory-close
+# Native Creative equipment bypass via actual native ID0 menu; cargo remains
+# the exact same paid item-owned contents. Do not issue a new loaded bag.
+cmd gamemode creative wearer
+wait 0.5
+bot inventory-click 6 left
+bot inventory-click 40 left
+bot inventory-close
+await-cmd 8 entity data: 490$ && data get entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:0}].item.components."minecraft:custom_data".BagMark
+await-cmd 8 entity data: 491$ && data get entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:1}].item.components."minecraft:custom_data".BagMark
+await-cmd 8 item.quark.backpack.warning.line_1.*item.quark.backpack.warning.line_2 && data get entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:lore"
+cmd tp wearer 0.5 100 -2.5
+cmd gamemode survival wearer
+await-cmd 8 entity data: \[\]$ && data get entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:container"
+cmd tp wearer 6.5 100 -2.5
+await-cmd 10 actual-paid-bag-spill$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{BagMark:490}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagMark:491}}}}] run say actual-paid-bag-spill
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart wearer
+await 25 \[bot\] joined as wearer
+bot physics manual
+await-cmd 8 entity data: \[\]$ && data get entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:container"
+await-cmd 10 actual-cold-paid-bag-spill$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{BagMark:490}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagMark:491}}}}] run say actual-cold-paid-bag-spill
+cmd tp wearer 0.5 100 -2.5
+await-cmd 10 Found 8 matching item && clear wearer minecraft:diamond[minecraft:custom_data={BagMark:490}] 0
+await-cmd 10 Found 3 matching item && clear wearer minecraft:diamond[minecraft:custom_data={BagMark:491}] 0
+await-cmd 8 no-loose-duplicates$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say no-loose-duplicates
+await-cmd 8 Found 1 matching item && clear wearer quark:backpack 0
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

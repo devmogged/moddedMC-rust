@@ -5147,6 +5147,27 @@ pub struct CarriedItemTicksV1 {
 /// Borrowed world, player entity, canonical item ID, inventory slot and stack count.
 pub type CarriedItemTickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, u32, u32);
 
+/// Explicit one-level, physically worn chest container wearer effects.
+pub const NESTED_WEARER_OBSERVERS: &str = "moddedmc:nested_wearer_observers";
+
+/// The exact nested stack is an immutable saved NBT image, never a virtual
+/// ordinary player slot. Only a registered item owner's observer receives it.
+pub type NestedWearerObserverFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Str, u32);
+
+#[repr(C)]
+pub struct NestedWearerObserversV1 {
+    pub size: usize,
+    pub register_observer: unsafe extern "C" fn(Reg, Str, NestedWearerObserverFn) -> i32,
+    pub register_container: unsafe extern "C" fn(Reg, Str, u8) -> i32,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(NestedWearerObserversV1, register_observer) == word);
+    assert!(std::mem::offset_of!(NestedWearerObserversV1, register_container) == 2 * word);
+    assert!(size_of::<NestedWearerObserversV1>() == 3 * word);
+};
+
 pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
 
 #[repr(C)]
@@ -6342,6 +6363,21 @@ const _: () = {
 };
 
 /// Compare and replace one saved inventory slot for each of two players.
+pub const PLAYER_SLOT_OUTPUTS: &str = "moddedmc:player_slot_outputs";
+
+/// Replace one occupied physical player slot and durably queue native drops.
+#[repr(C)]
+pub struct PlayerSlotOutputsV1 {
+    pub size: usize,
+    pub replace: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+        *const GroundItemDrop,
+        usize,
+    ) -> bool,
+}
+
 pub const PLAYER_PAIR_SLOTS: &str = "moddedmc:player_pair_slots";
 
 /// A durable slot transaction spanning two live players.
@@ -11398,6 +11434,28 @@ pub const ARROW_RECOVERY: &str = "moddedmc:arrow_recovery";
 /// Durable held-stack and registered mob state exchange with optional item return.
 pub const MOB_HAND_TRANSACTION: &str = "moddedmc:mob_hand_transaction";
 
+/// Exact owner-scoped chest exchange in an authenticated empty main-hand
+/// native ArmorStand interaction. No caller-proposed replacement item.
+pub const ARMOR_STAND_CHEST_SWAP: &str = "moddedmc:armor_stand_chest_swap";
+
+#[repr(C)]
+pub struct ArmorStandChestSwapV1 {
+    pub size: usize,
+    pub swap: unsafe extern "C" fn(
+        player: EntityRef,
+        hand: StackRef,
+        stand: EntityRef,
+        expected_player: Str,
+        expected_stand: Str,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(ArmorStandChestSwapV1, swap) == word);
+    assert!(size_of::<ArmorStandChestSwapV1>() == 2 * word);
+};
+
 pub const MOB_CONTAINERS: &str = "moddedmc:mob_containers";
 
 /// Capture a mob into one held container or release it and return the empty container.
@@ -13152,6 +13210,24 @@ pub struct InventoryMenuManagedChange {
     pub commit_external:
         unsafe extern "C" fn(*mut c_void, *mut c_void, InventoryMenuPersist) -> bool,
 }
+
+/// Real negotiated native player inventory with one additional physical worn
+/// item's 27 cargo slots. The owner must bind an actual registered action.
+pub const WORN_CARGO_MENU: &str = "moddedmc:worn_cargo_menu";
+
+#[repr(C)]
+pub struct WornCargoMenuV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, Str, Str) -> i32,
+    pub request: unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool,
+}
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(WornCargoMenuV1, size) == 0);
+    assert!(std::mem::offset_of!(WornCargoMenuV1, register) == word);
+    assert!(std::mem::offset_of!(WornCargoMenuV1, request) == 2 * word);
+    assert!(size_of::<WornCargoMenuV1>() == 3 * word);
+};
 
 pub const MANAGED_MOB_TRANSACTIONS: &str = "moddedmc:managed_mob_transactions";
 

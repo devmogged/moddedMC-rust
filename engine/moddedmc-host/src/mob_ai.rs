@@ -2240,7 +2240,7 @@ fn award_first_paid_tame(event: &PlayerInteractEntityEvent) {
 #[allow(clippy::too_many_lines)]
 fn dispatch_entity_use(
     event: &mut PlayerInteractEntityEvent,
-    pre_callbacks: impl IntoIterator<Item = abi::UseMobFn>,
+    pre_callbacks: impl IntoIterator<Item = (usize, abi::UseMobFn)>,
     item_callback: impl FnOnce(u16) -> Option<abi::UseMobFn>,
 ) {
     use pumpkin_protocol::java::server::play::ActionType;
@@ -2277,10 +2277,12 @@ fn dispatch_entity_use(
     };
     let mut callbacks = pre_callbacks
         .into_iter()
+        .map(|(owner, callback)| (Some(owner), callback))
         .chain(
             (!before.is_empty())
                 .then(|| item_callback(before.item.id))
-                .flatten(),
+                .flatten()
+                .map(|callback| (None, callback)),
         )
         .peekable();
     if event.target.get_living_entity().is_some() && callbacks.peek().is_some() {
@@ -2303,19 +2305,21 @@ fn dispatch_entity_use(
             event.set_cancelled(true);
             return;
         }
-        for callback in callbacks {
+        for (owner, callback) in callbacks {
             let (result, committed) = crate::native_entity::with_clicked_hit(
                 event.target.as_ref(),
                 event.target_position,
                 || {
-                    crate::interaction::use_mob(
-                        callback,
-                        &world,
-                        &player,
-                        (&mut stack, hand, slot),
-                        event.target.as_ref(),
-                        &context,
-                    )
+                    crate::interaction::with_pre_living_owner(owner, || {
+                        crate::interaction::use_mob(
+                            callback,
+                            &world,
+                            &player,
+                            (&mut stack, hand, slot),
+                            event.target.as_ref(),
+                            &context,
+                        )
+                    })
                 },
             );
             if committed || result != abi::USE_PASS {
@@ -2366,14 +2370,16 @@ fn dispatch_entity_use(
         event.target.as_ref(),
         event.target_position,
         || {
-            crate::interaction::use_mob(
-                callback,
-                &world,
-                &player,
-                (&mut stack, hand, slot),
-                event.target.as_ref(),
-                &context,
-            )
+            crate::interaction::with_pre_living_owner(None, || {
+                crate::interaction::use_mob(
+                    callback,
+                    &world,
+                    &player,
+                    (&mut stack, hand, slot),
+                    event.target.as_ref(),
+                    &context,
+                )
+            })
         },
     );
     let expected_tame_payment = if was_unowned {

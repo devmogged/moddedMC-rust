@@ -1,0 +1,274 @@
+# Real Oddities Backpack craft, original player InventoryMenu extension and
+# paid physical chest-owned cargo. Original release 4.1-490, default config.
+# A hide was already independently qualified from actual Ravager loot;
+# this first fixture supplies exact consumed ingredients, not a free bag.
+config-file ../../fixtures/quark-oddities/enabled.json quark/oddities.json
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+cmd setblock 0 100 0 minecraft:crafting_table
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:leather 6
+cmd item replace entity TestClient hotbar.1 with quark:ravager_hide
+cmd item replace entity TestClient hotbar.2 with minecraft:chest
+cmd item replace entity TestClient hotbar.3 with minecraft:iron_ingot
+client look_at {"pos":[0.5,100.5,0.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 5 slot_click {"slot":1,"button":1}
+client-step 5 slot_click {"slot":3,"button":1}
+client-step 5 slot_click {"slot":4,"button":1}
+client-step 5 slot_click {"slot":6,"button":1}
+client-step 5 slot_click {"slot":7,"button":1}
+client-step 5 slot_click {"slot":9,"button":1}
+client-step 5 slot_click {"slot":38,"button":0}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":39,"button":0}
+client-step 5 slot_click {"slot":5,"button":0}
+client-step 5 slot_click {"slot":40,"button":0}
+client-step 5 slot_click {"slot":8,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"quark:backpack"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":41,"button":0}
+client close_screen
+cmd clear TestClient minecraft:leather 0
+expect No items were found
+cmd clear TestClient quark:ravager_hide 0
+expect No items were found
+cmd clear TestClient minecraft:chest 0
+expect No items were found
+cmd clear TestClient minecraft:iron_ingot 0
+expect No items were found
+cmd clear TestClient quark:backpack 0
+expect Found 1 matching item
+# Real stock ordinary player InventoryScreen first establishes its actual
+# native anchor. The original 4.1-490 moves only main/hotbar down 58 px.
+client-step 8 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/9/pos","equals":[8,84]}
+client assert_result {"pointer":"/slots/36/pos","equals":[8,142]}
+client close_screen
+client hotbar_select {"slot":4}
+client-step 10 use {"ticks":1}
+cmd item replace entity TestClient inventory.0 with minecraft:diamond[minecraft:custom_data={BagMark:490}] 8
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={BagMark:491}] 3
+# The real inventory key must open the extended native player menu, not a
+# generic chest or the testkit helper that directly creates InventoryScreen.
+client-step 8 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"include_item_properties":true,"include_layout":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/6/properties/model","equals":"quark:backpack"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+# Exact actual stock native slot geometry: original released 3×9 cargo in
+# old main-grid location and original +58 offset for main/hotbar.
+client assert_result {"pointer":"/slots/9/pos","equals":[8,142]}
+client assert_result {"pointer":"/slots/35/pos","equals":[152,178]}
+client assert_result {"pointer":"/slots/36/pos","equals":[8,200]}
+client assert_result {"pointer":"/slots/44/pos","equals":[152,200]}
+client assert_result {"pointer":"/slots/46/pos","equals":[8,84]}
+client assert_result {"pointer":"/slots/54/pos","equals":[152,84]}
+client assert_result {"pointer":"/slots/55/pos","equals":[8,102]}
+client assert_result {"pointer":"/slots/72/pos","equals":[152,120]}
+client assert_result {"pointer":"/slots/6/properties/stack_size","equals":1}
+client assert_result {"pointer":"/slots/6/properties/durability","equals":0}
+client assert_result {"pointer":"/slots/72/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/9/count","equals":8}
+client-step 8 slot_click {"slot":9,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/46/count","equals":8}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+# Hotbar goes into main first, not straight to cargo.
+client-step 8 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/9/count","equals":3}
+client-step 8 slot_click {"slot":9,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/46/count","equals":8}
+client assert_result {"pointer":"/slots/47/count","equals":3}
+cmd data get entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:0}].item.components."minecraft:custom_data".BagMark
+expect entity data: 490$
+cmd data get entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:1}].item.components."minecraft:custom_data".BagMark
+expect entity data: 491$
+# The original extended player menu retains its actual native 2x2 recipe
+# grid/result. A real log funds exactly four planks, player group before cargo.
+cmd item replace entity TestClient inventory.1 with minecraft:oak_log[minecraft:custom_data={WornCraft:490}]
+client-step 8 slot_click {"slot":10,"button":0}
+client-step 8 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/9/count","equals":4}
+client assert_result {"pointer":"/slots/48/count","equals":0}
+cmd clear TestClient minecraft:oak_log 0
+expect No items were found
+cmd clear TestClient minecraft:oak_planks 0
+expect Found 4 matching item
+# Explicitly remove the already verified independent craft output so the
+# existing later emerald control retains its original empty source slot.
+cmd clear TestClient minecraft:oak_planks
+# Same marker but a distinct actual item must not merge into the diamonds.
+cmd item replace entity TestClient inventory.0 with minecraft:emerald[minecraft:custom_data={BagMark:490}] 2
+client-step 8 slot_click {"slot":9,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/46/count","equals":8}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/48/count","equals":2}
+client-step 8 slot_click {"slot":48,"button":0,"mode":"quick_move"}
+cmd clear TestClient minecraft:emerald[minecraft:custom_data={BagMark:490}] 0
+expect Found 2 matching item
+# Remove this separately paid test control after its exact return.
+cmd clear TestClient minecraft:emerald[minecraft:custom_data={BagMark:490}]
+# Binding is actual native chest admission, not a display flag.
+tick 5
+client-step 8 slot_click {"slot":6,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/6/properties/model","equals":"quark:backpack"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+# An extra empty command-issued donor is only a negative nesting control.
+cmd item replace entity TestClient hotbar.2 with quark:backpack
+client-step 8 slot_click {"slot":38,"button":0}
+client-step 8 slot_click {"slot":48,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/48/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 8 slot_click {"slot":38,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/38/properties/model","equals":"quark:backpack"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"quark:backpack",count:1}] run say actual-rejected-bag-returned
+expect actual-rejected-bag-returned$
+cmd item replace entity TestClient hotbar.2 with minecraft:air
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client-step 8 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/6/properties/model","equals":"quark:backpack"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/46/count","equals":8}
+client assert_result {"pointer":"/slots/47/count","equals":3}
+cmd data get entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:0}].item.components."minecraft:custom_data".BagMark
+expect entity data: 490$
+cmd data get entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:1}].item.components."minecraft:custom_data".BagMark
+expect entity data: 491$
+client-step 8 slot_click {"slot":46,"button":0,"mode":"quick_move"}
+client-step 8 slot_click {"slot":47,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/46/count","equals":0}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":8}
+client assert_result {"pointer":"/slots/37/count","equals":3}
+tick 5
+client close_screen
+cmd clear TestClient minecraft:diamond[minecraft:custom_data={BagMark:490}] 0
+expect Found 8 matching item
+cmd clear TestClient minecraft:diamond[minecraft:custom_data={BagMark:491}] 0
+expect Found 3 matching item
+# Refill by actual native clicks with the same paid original marked stacks.
+client-step 8 key_press {"mapping":"key.inventory","ticks":1}
+client-step 8 slot_click {"slot":36,"button":0}
+client-step 8 slot_click {"slot":46,"button":0}
+client-step 8 slot_click {"slot":37,"button":0}
+client-step 8 slot_click {"slot":47,"button":0}
+client close_screen
+# Actual original default ArmorStand unloading, not synthetic Creative
+# inventory layout. The same paid chest-owned bag moves to an empty real
+# stand with both hands empty and a non-crouching player, despite Binding.
+cmd tp TestClient 0.5 100 -2.5 0 0
+client wait_position {"pos":[0.5,100,-2.5],"tolerance":0.2}
+cmd summon minecraft:armor_stand 1.5 100 -0.5 {NoGravity:1b,Tags:["actual_paid_bag_stand"]}
+client hotbar_select {"slot":4}
+cmd execute unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] run say actual-empty-stand-swap-hands
+expect actual-empty-stand-swap-hands$
+cmd data get entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:0}].item.components."minecraft:custom_data".BagMark
+expect entity data: 490$
+cmd data get entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:1}].item.components."minecraft:custom_data".BagMark
+expect entity data: 491$
+client look_at {"pos":[1.5,101.25,-0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 6 use {"ticks":1}
+cmd execute if data entity @e[tag=actual_paid_bag_stand,limit=1] equipment.chest{id:"quark:backpack",count:1} unless data entity TestClient Inventory[{id:"quark:backpack"}] run say actual-paid-stand-owner
+expect actual-paid-stand-owner$
+cmd data get entity @e[tag=actual_paid_bag_stand,limit=1] equipment.chest.components."minecraft:container"[{slot:0}].item.components."minecraft:custom_data".BagMark
+expect entity data: 490$
+cmd data get entity @e[tag=actual_paid_bag_stand,limit=1] equipment.chest.components."minecraft:container"[{slot:1}].item.components."minecraft:custom_data".BagMark
+expect entity data: 491$
+# Actual crouch makes the original custom chest exchange ineligible.
+# Vanilla ArmorStand's real CHEST hit band y=.9..1.6 then returns that
+# same stack to the selected physical hand. Aim after crouch settles.
+client-step 5 key_press {"mapping":"key.sneak","phase":"hold","ticks":3}
+client look_at {"pos":[1.5,101.25,-0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 5 use {"ticks":1}
+tick 2
+cmd execute unless data entity @e[tag=actual_paid_bag_stand,limit=1] equipment.chest unless data entity TestClient Inventory[{Slot:102b,id:"quark:backpack"}] if data entity TestClient Inventory[{Slot:4b,id:"quark:backpack",count:1}] run say actual-loaded-bag-unequipped
+expect actual-loaded-bag-unequipped$
+# The same real Survival hand tick must spill both whole paid variants
+# and leave the exact empty physical bag. Confirm source-near real loose
+# stacks before moving the player out of the original pickup radius.
+cmd execute positioned 0.5 100 -2.5 if entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{BagMark:490}}}}] if entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagMark:491}}}}] run say actual-stand-spill-at-player
+expect actual-stand-spill-at-player$
+cmd tp TestClient 6.5 100 -2.5
+client-step 5 key_press {"mapping":"key.sneak","phase":"release","ticks":2}
+tick 8
+cmd data get entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"
+expect entity data: \[\]$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{BagMark:490}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagMark:491}}}}] run say actual-paid-bag-spill
+expect actual-paid-bag-spill$
+cmd save-all flush
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if entity @e[tag=actual_paid_bag_stand,limit=1] unless data entity @e[tag=actual_paid_bag_stand,limit=1] equipment.chest if data entity TestClient Inventory[{Slot:4b,id:"quark:backpack",count:1}] run say actual-cold-stand-empty
+expect actual-cold-stand-empty$
+cmd data get entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"
+expect entity data: \[\]$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{BagMark:490}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagMark:491}}}}] run say actual-cold-paid-bag-spill
+expect actual-cold-paid-bag-spill$
+cmd tp TestClient 0.5 100 -2.5
+tick 80
+cmd clear TestClient minecraft:diamond[minecraft:custom_data={BagMark:490}] 0
+expect Found 8 matching item
+cmd clear TestClient minecraft:diamond[minecraft:custom_data={BagMark:491}] 0
+expect Found 3 matching item
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say no-loose-duplicates
+expect no-loose-duplicates$
+cmd clear TestClient quark:backpack 0
+expect Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop
