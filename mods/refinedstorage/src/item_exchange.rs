@@ -324,7 +324,7 @@ impl<'w> ExternalSlots<'w> {
         want: &Stack,
         limit: u32,
     ) -> Option<(Stack, EntitySnapshot, Vec<u8>)> {
-        if !policy.can_extract || !policy.allows(want) {
+        if !policy.permits_item(want, false) {
             return None;
         }
         let before = self.world.entity_snapshot(self.endpoint.pos)?;
@@ -377,7 +377,7 @@ impl<'w> ExternalSlots<'w> {
         item: &Stack,
         limit: u32,
     ) -> Option<(u32, EntitySnapshot, Vec<u8>)> {
-        if !policy.can_insert || !policy.allows(item) || limit == 0 {
+        if !policy.permits_item(item, true) || limit == 0 {
             return None;
         }
         let before = self.world.entity_snapshot(self.endpoint.pos)?;
@@ -533,7 +533,7 @@ impl<'w> ExternalSlots<'w> {
         policy: &External,
         want: &Stack,
     ) -> Option<Option<ExactDebit<'w>>> {
-        if !policy.can_extract || !policy.allows(want) {
+        if !policy.permits_item(want, false) {
             return Some(None);
         }
         for slot in 0..self.size {
@@ -570,7 +570,7 @@ impl<'w> ExternalSlots<'w> {
         let provider = self.world.entity_snapshot(self.endpoint.pos);
         let expected = self.container.stack(slot).unwrap_or_default();
         let (item, moved) = if insert {
-            if !policy.can_insert || !policy.allows(want) {
+            if !policy.permits_item(want, true) {
                 return None;
             }
             let rest = self
@@ -584,9 +584,8 @@ impl<'w> ExternalSlots<'w> {
             (want.clone(), remaining.checked_sub(left)?)
         } else {
             let sample = Stack::parse(&expected)?;
-            if !policy.can_extract
+            if !policy.permits_item(&sample, false)
                 || !transfer::matches_filter(want, &sample, fuzzy)
-                || !policy.allows(&sample)
             {
                 return None;
             }
@@ -807,7 +806,7 @@ impl Route<'_, '_> {
         let Ok(plans) = containers::require_snapshot_item_plans() else {
             return Some(remaining);
         };
-        if !policy.allows(item) {
+        if !policy.permits_item(item, self.insert) {
             return Some(remaining);
         }
         if self.insert {
@@ -939,12 +938,10 @@ fn foreign_stock_view(
     api: Runtime,
     world: World<'_>,
     endpoint: Endpoint,
-    policy: &External,
+    _policy: &External,
     mut visit: impl FnMut(&Stack) -> Option<()>,
 ) -> Option<bool> {
-    if !policy.can_extract {
-        return Some(true);
-    }
+    // External policy gates operations, not visible retained stock.
     if let Some(before) = world.entity_snapshot(endpoint.pos) {
         if let Some(rows) = containers::require_snapshot_item_plans()
             .ok()
@@ -952,17 +949,13 @@ fn foreign_stock_view(
         {
             for (_, raw) in rows.occupied {
                 let item = Stack::parse(&raw)?;
-                if policy.allows(&item) {
-                    visit(&item)?;
-                }
+                visit(&item)?;
             }
             return Some(true);
         }
     } else if let Some(native) = foreign_native(api, world, endpoint) {
         for slot in 0..native.size {
-            if let Some(item) = native.sample(slot)?
-                && policy.allows(&item)
-            {
+            if let Some(item) = native.sample(slot)? {
                 visit(&item)?;
             }
         }

@@ -1,0 +1,106 @@
+# Refined Storage 3.2.1: a configured External allowlist constrains input, not already-stored stock.
+# The registered Sophisticated Barrel is genuinely funded through its own admitted Grid face before the filter changes.
+# The original released ItemExternalStorageTest.shouldInsertAllowlist asserts this behavior.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+await 30 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add -8 -8 7 7
+await-cmd 30 \bRF_EXTERNAL_REG_FILTER_LOADED$ && execute if loaded 0 100 2 if loaded 0 100 -1 run say RF_EXTERNAL_REG_FILTER_LOADED
+cmd fill -6 99 -6 6 99 6 minecraft:stone
+cmd fill -6 100 -6 6 106 6 minecraft:air
+cmd setblock 0 100 0 refinedstorage:controller
+cmd data merge block 0 100 0 {stored:90000L}
+cmd setblock -1 100 0 refinedstorage:1k_storage_block
+cmd setblock 0 100 -1 refinedstorage:grid
+cmd setblock 0 100 1 refinedstorage:external_storage[facing=south]
+cmd setblock 0 100 2 sophisticatedstorage:barrel[facing=north]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2.5 100 1.5
+await 12 \[bot\] teleported to
+cmd item replace entity tester hotbar.1 with minecraft:stone 1
+cmd item replace entity tester hotbar.2 with minecraft:dirt[minecraft:custom_data={ExternalFilterMark:4810}] 3
+cmd item replace entity tester hotbar.3 with minecraft:stone 2
+cmd item replace entity tester hotbar.4 with minecraft:dirt[minecraft:custom_data={ExternalFilterMark:4810}] 2
+bot hotbar 8
+bot use 0 100 1 east
+bot inventory-click 48 left
+wait 0.5
+bot inventory-close
+await-cmd 8 \bRF_EXTERNAL_REG_PRIORITY_PAID$ && execute if data block 0 100 1 {refinedstorage_external:{priority:1,allow:0b,insert:1b,extract:1b}} run say RF_EXTERNAL_REG_PRIORITY_PAID
+cmd tp tester 0.5 100 -3.5
+await 12 \[bot\] teleported to
+wait 2
+bot use 0 100 -1 north
+bot expect inventory-within 8 slot 83 minecraft:dirt 3
+await 8 expect inventory ok slot 83 dirt 3
+bot inventory-click 83 shift-left
+bot expect inventory-within 8 slot 83 minecraft:air 0
+await 8 expect inventory ok slot 83 air 0
+bot inventory-close
+await-cmd 8 \bRF_EXTERNAL_REG_FILTER_PHYSICAL$ && execute if data block 0 100 2 Items[{Slot:0b,id:"minecraft:dirt",count:3,components:{"minecraft:custom_data":{ExternalFilterMark:4810}}}] unless data entity tester Inventory[{Slot:2b}] run say RF_EXTERNAL_REG_FILTER_PHYSICAL
+cmd tp tester 0.5 100 -3.5
+await 12 \[bot\] teleported to
+wait 2
+bot use 0 100 -1 north
+bot expect inventory-within 10 slot 0 minecraft:dirt 3
+await 10 expect inventory ok slot 0 dirt 3
+bot inventory-close
+# Genuine unchanged stock was visible with default BLOCK/empty filters.
+cmd tp tester 2.5 100 1.5
+await 12 \[bot\] teleported to
+bot use 0 100 1 east
+bot expect inventory-within 8 slot 82 minecraft:stone 1
+await 8 expect inventory ok slot 82 stone 1
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor minecraft:stone 1
+await 8 expect inventory ok cursor stone 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:stone 1
+await 8 expect inventory ok cursor stone 1
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 45 minecraft:lime_dye 1
+await 8 expect inventory ok slot 45 lime_dye 1
+wait 0.5
+bot inventory-close
+await-cmd 8 \bRF_EXTERNAL_REG_FILTER_CONFIG_PAID$ && execute if data block 0 100 1 {refinedstorage_external:{allow:1b,insert:1b,extract:1b,filters:[{id:"minecraft:stone",count:1}]}} if data entity tester Inventory[{Slot:1b,id:"minecraft:stone",count:1}] if data block 0 100 2 Items[{Slot:0b,id:"minecraft:dirt",count:3,components:{"minecraft:custom_data":{ExternalFilterMark:4810}}}] run say RF_EXTERNAL_REG_FILTER_CONFIG_PAID
+cmd tp tester 0.5 100 -3.5
+await 12 \[bot\] teleported to
+wait 2
+bot use 0 100 -1 north
+# First discriminating baseline target. Only actual expected-stock failure after controls is RED.
+bot expect inventory-within 10 slot 0 minecraft:dirt 3
+await 10 expect inventory ok slot 0 dirt 3
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:dirt 3
+await 8 expect inventory ok cursor dirt 3
+bot inventory-click 83 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+await-cmd 8 \bRF_EXTERNAL_REG_FILTER_WITHDRAW$ && execute unless data block 0 100 2 Items[{id:"minecraft:dirt"}] if data entity tester Inventory[{Slot:2b,id:"minecraft:dirt",count:3,components:{"minecraft:custom_data":{ExternalFilterMark:4810}}}] run say RF_EXTERNAL_REG_FILTER_WITHDRAW
+# The exact same allowlist still disallows new dirt ingress into Barrel, but allows stone.
+bot inventory-click 85 shift-left
+await-cmd 8 \bRF_EXTERNAL_REG_FILTER_INPUT_DENIED$ && execute unless data block 0 100 2 Items[{id:"minecraft:dirt"}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",components:{"minecraft:custom_data":{ExternalFilterMark:4810}}},amount:2L}] unless data entity tester Inventory[{Slot:4b}] run say RF_EXTERNAL_REG_FILTER_INPUT_DENIED
+bot inventory-click 84 shift-left
+await-cmd 8 \bRF_EXTERNAL_REG_FILTER_INPUT_ALLOWED$ && execute if data block 0 100 2 Items[{id:"minecraft:stone",count:2}] unless data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"}}] unless data entity tester Inventory[{Slot:3b}] run say RF_EXTERNAL_REG_FILTER_INPUT_ALLOWED
+bot inventory-close
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add -8 -8 7 7
+await-cmd 30 \bRF_EXTERNAL_REG_FILTER_COLD$ && execute if data block 0 100 1 {refinedstorage_external:{allow:1b,insert:1b,extract:1b,filters:[{id:"minecraft:stone",count:1}]}} if data block 0 100 2 Items[{id:"minecraft:stone",count:2}] unless data block 0 100 2 Items[{id:"minecraft:dirt"}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",components:{"minecraft:custom_data":{ExternalFilterMark:4810}}},amount:2L}] run say RF_EXTERNAL_REG_FILTER_COLD
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 \bRF_EXTERNAL_REG_FILTER_PLAYER_COLD$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:dirt",count:3,components:{"minecraft:custom_data":{ExternalFilterMark:4810}}}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:4b}] run say RF_EXTERNAL_REG_FILTER_PLAYER_COLD
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

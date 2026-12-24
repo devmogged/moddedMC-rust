@@ -31,6 +31,7 @@ impl StockScope {
         api: Runtime,
         world: World<'_>,
         net: &Network,
+        insert: bool,
     ) -> Option<crate::bridge::OutboundStock> {
         match self {
             Self::Local | Self::Relayed(_) => Some(crate::bridge::OutboundStock::default()),
@@ -47,7 +48,7 @@ impl StockScope {
                     external: Vec::new(),
                 })
             }
-            Self::Source => crate::bridge::outbound_grid_stock(api, world, net),
+            Self::Source => crate::bridge::outbound_grid_stock(api, world, net, insert),
             Self::Receiver(link) => Some(crate::bridge::OutboundStock {
                 digital: link.receiver_targets(api)?,
                 external: Vec::new(),
@@ -200,7 +201,7 @@ pub(super) fn resources(
     };
     if let StockScope::Receiver(link) = scope {
         link.observe_receiver(|local| {
-            let external = link.receiver_external(api, local)?;
+            let external = link.receiver_external(api, local, false)?;
             let mut complete = true;
             super::visit_external_stock(api, local, &external, |sample, count| {
                 if stacks.len() >= 5000 {
@@ -213,7 +214,7 @@ pub(super) fn resources(
             complete.then_some(())
         })??;
     }
-    let other = scope.targets(api, world, net)?;
+    let other = scope.targets(api, world, net, false)?;
     let serial = (matches!(scope, StockScope::Source) && deferred::local_registered(world, net))
         || (moddedmc_api::containers::require_snapshot_item_plans().is_ok()
             && other.needs_registered_view());

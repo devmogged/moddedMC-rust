@@ -512,7 +512,7 @@ fn classify_barrel<'w>(
         let sample = slots.sample(slot)?;
         if state.extract {
             let Some(item) = sample.as_ref().filter(|item| {
-                external.can_extract && external.allows(item) && state.policy.allows(item)
+                external.permits_item(item, false) && state.policy.allows(item)
             }) else {
                 continue;
             };
@@ -588,7 +588,10 @@ fn classify_external_fluid<'w>(
     }
     let quota = transfer_quota(disk, &state.policy);
     let prepared = |resource: &Resource, available: u64| {
-        if !resource.valid() || !state.allows_fluid(resource) || !policy.allows_fluid(resource) {
+        if !resource.valid()
+            || !state.allows_fluid(resource)
+            || !policy.permits_fluid(resource, !state.extract)
+        {
             return None;
         }
         let (cartridge, (before, bytes), _) = prepare_pair(
@@ -628,7 +631,7 @@ fn classify_external_fluid<'w>(
                 id: fluid.id,
                 components,
             };
-            if !state.allows_fluid(&resource) || !policy.allows_fluid(&resource) {
+            if !state.allows_fluid(&resource) || !policy.permits_fluid(&resource, false) {
                 continue;
             }
             available = true;
@@ -658,7 +661,7 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
             }
             let targets = storage_policy::targets(api, world, net, !state.extract)?;
             let external = if targets.is_empty() && net.external.len() == 1 {
-                transfer::external_connections(world, net)
+                transfer::external_connections(world, net, !state.extract)
             } else {
                 Vec::new()
             };

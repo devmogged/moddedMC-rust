@@ -111,7 +111,8 @@ impl Filters {
 
 #[derive(Clone, Debug)]
 pub struct External {
-    pub priority: i32,
+    pub insert_priority: i32,
+    pub extract_priority: i32,
     pub allowlist: bool,
     pub fuzzy: bool,
     pub filters: Filters,
@@ -124,7 +125,8 @@ pub struct External {
 impl Default for External {
     fn default() -> Self {
         Self {
-            priority: 0,
+            insert_priority: 0,
+            extract_priority: 0,
             allowlist: false,
             fuzzy: false,
             filters: Filters::default(),
@@ -137,6 +139,28 @@ impl Default for External {
     }
 }
 impl External {
+    pub fn priority(&self, insert: bool) -> i32 {
+        if insert { self.insert_priority } else { self.extract_priority }
+    }
+
+    pub fn permits_item(&self, item: &Stack, insert: bool) -> bool {
+        if insert {
+            self.can_insert && self.allows(item)
+        } else {
+            self.can_extract
+        }
+    }
+
+    /// Original External Storage filters apply only to new fluid insertion.
+    /// Extraction still requires the enabled access mode and real sided quote.
+    pub fn permits_fluid(&self, fluid: &Resource, insert: bool) -> bool {
+        if insert {
+            self.can_insert && self.allows_fluid(fluid)
+        } else {
+            self.can_extract
+        }
+    }
+
     pub fn allows(&self, item: &Stack) -> bool {
         let found = self
             .filters
@@ -145,7 +169,7 @@ impl External {
             .any(|pattern| matches_filter(pattern, item, self.fuzzy));
         if self.allowlist { found } else { !found }
     }
-    pub fn allows_fluid(&self, fluid: &Resource) -> bool {
+    fn allows_fluid(&self, fluid: &Resource) -> bool {
         allows_fluid(&self.fluid_filters, fluid, self.allowlist, self.fuzzy)
     }
     pub fn add(&mut self, item: &Stack) -> bool {
@@ -173,15 +197,23 @@ impl External {
         let Value::Compound(raw) = raw else {
             return None;
         };
+        let (insert_priority, extract_priority) = match (
+            raw.get("priority"),
+            raw.get("insert_priority"),
+            raw.get("extract_priority"),
+        ) {
+            (Some(Value::Int(priority)), None, None) => (*priority, *priority),
+            (None | Some(Value::Int(_)), Some(Value::Int(insert)), Some(Value::Int(extract))) =>
+                (*insert, *extract),
+            _ => return None,
+        };
         let (
-            Some(Value::Int(priority)),
             Some(Value::Byte(allow)),
             Some(Value::Byte(insert)),
             Some(Value::Byte(extract)),
             Some(Value::Byte(signal)),
             Some(Value::List(patterns)),
         ) = (
-            raw.get("priority"),
             raw.get("allow"),
             raw.get("insert"),
             raw.get("extract"),
@@ -191,13 +223,14 @@ impl External {
         else {
             return None;
         };
-        if !(-1000..=1000).contains(priority) || patterns.len() > 9 {
+        if patterns.len() > 9 {
             return None;
         }
         let filters = Filters::decode(patterns)?;
         let fluid_filters = decode_fluid_filters(raw, &filters)?;
         Some(Self {
-            priority: *priority,
+            insert_priority,
+            extract_priority,
             allowlist: *allow != 0,
             fuzzy: fuzzy_flag(raw)?,
             filters,
@@ -209,27 +242,23 @@ impl External {
         })
     }
     pub fn encode(&self, root: &mut Compound) -> Option<()> {
-        if !(-1000..=1000).contains(&self.priority) {
-            return None;
+        let mut raw = Compound::from([
+            ("allow".into(), Value::Byte(i8::from(self.allowlist))),
+            ("fuzzy".into(), Value::Byte(i8::from(self.fuzzy))),
+            ("insert".into(), Value::Byte(i8::from(self.can_insert))),
+            ("extract".into(), Value::Byte(i8::from(self.can_extract))),
+            ("signal".into(), Value::Byte(self.redstone.id())),
+            ("filters".into(), Value::List(self.filters.encode())),
+            ("fluid_filters".into(), encode_fluid_filters(&self.fluid_filters)?),
+            ("fluid_edit".into(), Value::Byte(i8::from(self.fluid_edit))),
+        ]);
+        if self.insert_priority == self.extract_priority {
+            raw.insert("priority".into(), Value::Int(self.insert_priority));
+        } else {
+            raw.insert("insert_priority".into(), Value::Int(self.insert_priority));
+            raw.insert("extract_priority".into(), Value::Int(self.extract_priority));
         }
-        let filters = self.filters.encode();
-        root.insert(
-            EXTERNAL_POLICY.into(),
-            Value::Compound(Compound::from([
-                ("priority".into(), Value::Int(self.priority)),
-                ("allow".into(), Value::Byte(i8::from(self.allowlist))),
-                ("fuzzy".into(), Value::Byte(i8::from(self.fuzzy))),
-                ("insert".into(), Value::Byte(i8::from(self.can_insert))),
-                ("extract".into(), Value::Byte(i8::from(self.can_extract))),
-                ("signal".into(), Value::Byte(self.redstone.id())),
-                ("filters".into(), Value::List(filters)),
-                (
-                    "fluid_filters".into(),
-                    encode_fluid_filters(&self.fluid_filters)?,
-                ),
-                ("fluid_edit".into(), Value::Byte(i8::from(self.fluid_edit))),
-            ])),
-        );
+        root.insert(EXTERNAL_POLICY.into(), Value::Compound(raw));
         Some(())
     }
 }
@@ -676,7 +705,7 @@ pub(crate) enum Provider<'a> {
 impl Provider<'_> {
     pub fn order(&self, insert: bool) -> (Reverse<i32>, bool) {
         match self {
-            Self::Physical(_, policy) => (Reverse(policy.priority), insert),
+            Self::Physical(_, policy) => (Reverse(policy.priority(insert)), insert),
             Self::Digital(target) => (
                 Reverse(if insert {
                     target.policy.insert_priority
@@ -876,7 +905,7 @@ pub fn route_configured(
             continue;
         };
         if !port.allows(&item)
-            || source_policy.is_some_and(|source| !source.can_extract || !source.allows(&item))
+            || source_policy.is_some_and(|source| !source.permits_item(&item, false))
         {
             continue;
         }
@@ -893,7 +922,7 @@ pub fn route_configured(
             if moved >= quota {
                 break;
             }
-            if !policy.can_insert || !policy.allows(&item) {
+            if !policy.permits_item(&item, true) {
                 continue;
             }
             let mut limit = quota - moved;
@@ -1001,7 +1030,7 @@ pub fn export_with_missing(
                         complete = false;
                         continue;
                     };
-                    if !policy.allows(&item) || !matches_filter(filter, &item, port.fuzzy) {
+                    if !matches_filter(filter, &item, port.fuzzy) {
                         continue;
                     }
                     if selected
@@ -1044,15 +1073,16 @@ pub fn export_with_missing(
         })
 }
 
-pub fn external_connections(world: World<'_>, net: &Network) -> Vec<(Endpoint, External)> {
-    external_connections_at(world, net.external.iter().copied())
+pub fn external_connections(world: World<'_>, net: &Network, insert: bool) -> Vec<(Endpoint, External)> {
+    external_connections_at(world, net.external.iter().copied(), insert)
 }
 
 pub(crate) fn external_connections_at(
     world: World<'_>,
     sites: impl IntoIterator<Item = (Pos, u8)>,
+    insert: bool,
 ) -> Vec<(Endpoint, External)> {
-    connections(world, sites, false)
+    connections(world, sites, false, insert)
 }
 
 /// Unloaded or unknown providers cannot participate in a saved-cell operation.
@@ -1066,14 +1096,15 @@ pub(crate) fn has_unplanned_external(world: World<'_>, net: &Network) -> bool {
 }
 
 /// Same-mod Interfaces use the storage cell path, including for Grid clicks.
-pub(crate) fn interface_connections(world: World<'_>, net: &Network) -> Vec<(Endpoint, External)> {
-    connections(world, net.external.iter().copied(), true)
+pub(crate) fn interface_connections(world: World<'_>, net: &Network, insert: bool) -> Vec<(Endpoint, External)> {
+    connections(world, net.external.iter().copied(), true, insert)
 }
 
 fn connections(
     world: World<'_>,
     sites: impl IntoIterator<Item = (Pos, u8)>,
     interfaces: bool,
+    insert: bool,
 ) -> Vec<(Endpoint, External)> {
     let connected: Vec<_> = sites
         .into_iter()
@@ -1092,15 +1123,15 @@ fn connections(
             Some((target, policy, site))
         })
         .collect();
-    prioritize_external(connected)
+    prioritize_external(connected, insert)
 }
 
-fn prioritize_external(mut connected: Vec<(Endpoint, External, Pos)>) -> Vec<(Endpoint, External)> {
+fn prioritize_external(mut connected: Vec<(Endpoint, External, Pos)>, insert: bool) -> Vec<(Endpoint, External)> {
     connected.sort_by(|left, right| {
         right
             .1
-            .priority
-            .cmp(&left.1.priority)
+            .priority(insert)
+            .cmp(&left.1.priority(insert))
             .then_with(|| (left.2.x, left.2.y, left.2.z).cmp(&(right.2.x, right.2.y, right.2.z)))
     });
     let mut seen = std::collections::HashSet::new();
@@ -1108,4 +1139,121 @@ fn prioritize_external(mut connected: Vec<(Endpoint, External, Pos)>) -> Vec<(En
         .into_iter()
         .filter_map(|(target, policy, _)| seen.insert(target.pos).then_some((target, policy)))
         .collect()
+}
+
+#[cfg(test)]
+mod external_policy_tests {
+    use super::*;
+
+    #[test]
+    fn external_priorities_migrate_legacy_and_preserve_signed_pair() {
+        let mut root = Compound::new();
+        External {
+            insert_priority: i32::MIN,
+            extract_priority: i32::MIN,
+            ..External::default()
+        }
+        .encode(&mut root)
+        .unwrap();
+        let Value::Compound(saved) = &root[EXTERNAL_POLICY] else {
+            panic!("expected External policy");
+        };
+        assert_eq!(saved.get("priority"), Some(&Value::Int(i32::MIN)));
+        assert!(!saved.contains_key("insert_priority"));
+        let mut policy = External::decode(&root).unwrap();
+        assert_eq!(policy.priority(true), i32::MIN);
+        assert_eq!(policy.priority(false), i32::MIN);
+
+        policy.extract_priority = i32::MAX;
+        policy.encode(&mut root).unwrap();
+        let policy = External::decode(&root).unwrap();
+        assert_eq!(policy.priority(true), i32::MIN);
+        assert_eq!(policy.priority(false), i32::MAX);
+        let Some(Value::Compound(saved)) = root.get_mut(EXTERNAL_POLICY) else {
+            panic!("expected External policy");
+        };
+        assert!(!saved.contains_key("priority"));
+        saved.remove("extract_priority");
+        assert!(External::decode(&root).is_none());
+    }
+
+    #[test]
+    fn fluid_filter_is_input_only_and_preserves_exact_variants() {
+        let water = Resource {
+            id: "minecraft:water".into(),
+            components: Compound::new(),
+        };
+        let lava = Resource {
+            id: "minecraft:lava".into(),
+            components: Compound::new(),
+        };
+        let mut marked = water.clone();
+        marked.components.insert(
+            "minecraft:custom_data".into(),
+            Value::Compound(Compound::from([("Marker".into(), Value::Int(12))])),
+        );
+        let mut policy = External {
+            allowlist: true,
+            ..External::default()
+        };
+        policy.fluid_filters[0] = Some(water.clone());
+        assert!(policy.permits_fluid(&water, true));
+        assert!(!policy.permits_fluid(&marked, true));
+        assert!(!policy.permits_fluid(&lava, true));
+        assert!(policy.permits_fluid(&marked, false));
+        assert!(policy.permits_fluid(&lava, false));
+        policy.fuzzy = true;
+        assert!(policy.permits_fluid(&marked, true));
+        policy.can_extract = false;
+        assert!(!policy.permits_fluid(&water, false));
+        assert!(policy.permits_fluid(&water, true));
+        policy.can_insert = false;
+        assert!(!policy.permits_fluid(&water, true));
+    }
+
+    #[test]
+    fn external_filter_is_input_only_but_access_still_gates_both_directions() {
+        let stone = Stack::of("minecraft:stone").unwrap();
+        let dirt = Stack::of("minecraft:dirt").unwrap();
+        let mut policy = External {
+            allowlist: true,
+            ..External::default()
+        };
+        assert!(policy.filters.set(0, Some(&stone)));
+        assert!(policy.permits_item(&stone, true));
+        assert!(!policy.permits_item(&dirt, true));
+        assert!(policy.permits_item(&dirt, false));
+        policy.can_extract = false;
+        assert!(!policy.permits_item(&dirt, false));
+        assert!(policy.permits_item(&stone, true));
+        policy.can_insert = false;
+        assert!(!policy.permits_item(&stone, true));
+    }
+
+    #[test]
+    fn external_canonical_bank_resolves_priority_for_actual_direction() {
+        let bank = Pos { x: 4, y: 100, z: 8 };
+        let left = Endpoint { pos: bank, face: 4 };
+        let right = Endpoint { pos: bank, face: 5 };
+        let left_policy = External {
+            insert_priority: i32::MAX,
+            extract_priority: i32::MIN,
+            ..External::default()
+        };
+        let right_policy = External {
+            insert_priority: i32::MIN,
+            extract_priority: i32::MAX,
+            ..External::default()
+        };
+        let paths = vec![
+            (left, left_policy, Pos { x: 3, ..bank }),
+            (right, right_policy, Pos { x: 5, ..bank }),
+        ];
+        let insert = prioritize_external(paths.clone(), true);
+        let extract = prioritize_external(paths, false);
+        assert_eq!(insert.len(), 1);
+        assert_eq!(extract.len(), 1);
+        assert_eq!(insert[0].0, left);
+        assert_eq!(extract[0].0, right);
+    }
 }

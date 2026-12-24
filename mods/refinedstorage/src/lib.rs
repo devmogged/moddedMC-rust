@@ -1441,7 +1441,7 @@ fn stored(
     visit_external_stock(
         api,
         world,
-        &transfer::external_connections(world, net),
+        &transfer::external_connections(world, net, false),
         visit,
     )
 }
@@ -1452,16 +1452,12 @@ fn visit_external_stock(
     external: &[(transfer::Endpoint, transfer::External)],
     mut visit: impl FnMut(&Stack, u64) -> bool,
 ) -> Option<()> {
-    for &(external, ref policy) in external {
-        if !policy.can_extract {
-            continue;
-        }
+    for &(external, _) in external {
         let Some(slots) = item_exchange::ExternalSlots::open_readonly(api, world, external) else {
             continue;
         };
         for slot in 0..slots.size {
             if let Some(item) = slots.sample(slot)?
-                && policy.allows(&item)
                 && !visit(&item, u64::from(item.count))
             {
                 return Some(());
@@ -1729,15 +1725,15 @@ fn show_view_scoped(
             interface_access = Some(access);
             "Pattern Grid - pattern inventory".into()
         }
-        Role::Autocrafter if priority_edit.is_some() => {
-            let Some(edit) =
-                priority_edit.filter(|p| opened == Opened::AtBlock && p.current(&snapshot.nbt))
-            else {
+        Role::Autocrafter | Role::External if priority_edit.is_some() => {
+            let Some(edit) = priority_edit.filter(|p| {
+                opened == Opened::AtBlock && p.for_role(role) && p.current(&snapshot.nbt)
+            }) else {
                 return false;
             };
             edit.render(&mut slots, &mut controls);
             processing_input = Some(edit.draft.to_string());
-            format!("Autocrafter priority: {}", edit.draft)
+            format!("{}: {}", edit.title(), edit.draft)
         }
         _ if processing_amount.is_some() => {
             let Some((label, initial)) = processing_amount.and_then(|slot| {
@@ -2378,6 +2374,7 @@ fn show_view_scoped(
                 decorated(&icon, Some(label), &[], false)
             });
             slots[53] = indicator("minecraft:barrier");
+            provider_priority::external_buttons(&policy, &mut slots, &mut controls);
             controls.extend([
                 Control {
                     slot: 45,
@@ -2416,9 +2413,14 @@ fn show_view_scoped(
                     tag: EXTERNAL_CLEAR,
                 },
             ]);
+            let priorities = if policy.insert_priority == policy.extract_priority {
+                format!("P{}", policy.insert_priority)
+            } else {
+                format!("In P{} / Out P{}", policy.insert_priority, policy.extract_priority)
+            };
             format!(
-                "External Storage P{} / {} / {} / {}",
-                policy.priority,
+                "External Storage {} / {} / {} / {}",
+                priorities,
                 if policy.can_insert { "In" } else { "No In" },
                 if policy.can_extract { "Out" } else { "No Out" },
                 policy.redstone.name(),
@@ -5582,6 +5584,10 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
             }
         }
         Role::External => {
+            if let Some(edit) = provider_priority::Edit::read_external(&snapshot.nbt, ctx.tag) {
+                edit.show(&ctx.player, ctx.world, session.site);
+                return;
+            }
             let changed = match ctx.tag {
                 EXTERNAL_ALLOW => transfer::update_external(ctx.world, session.site, |policy| {
                     policy.allowlist = !policy.allowlist;
@@ -5597,15 +5603,10 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                 }),
                 EXTERNAL_PRIORITY_UP | EXTERNAL_PRIORITY_DOWN => {
                     transfer::update_external(ctx.world, session.site, |policy| {
-                        let priority = if ctx.tag == EXTERNAL_PRIORITY_UP {
-                            policy.priority.saturating_add(1).min(1000)
-                        } else {
-                            policy.priority.saturating_sub(1).max(-1000)
-                        };
-                        if priority == policy.priority {
-                            return false;
-                        }
-                        policy.priority = priority;
+                        let step = if ctx.tag == EXTERNAL_PRIORITY_UP { 1 } else { -1 };
+                        let priority = policy.insert_priority.wrapping_add(step);
+                        policy.insert_priority = priority;
+                        policy.extract_priority = priority;
                         true
                     })
                 }
@@ -5683,12 +5684,10 @@ impl Digital<'_> {
                 list.add(&autocrafting::Resource::Item(record.sample), record.count);
             }
             for record in target.fluid_records(self.world)? {
-                if target.policy.allows_fluid(&record.resource) {
-                    list.add(
-                        &autocrafting::Resource::Fluid(record.resource),
-                        record.amount,
-                    );
-                }
+                list.add(
+                    &autocrafting::Resource::Fluid(record.resource),
+                    record.amount,
+                );
             }
         }
         fluid_processing::physical_contents(self.api, self.world, self.net, &mut list);
@@ -6421,14 +6420,14 @@ fn network_insert_debit(
         ) {
             break 'transfer;
         }
-        let external = transfer::external_connections(world, net);
+        let external = transfer::external_connections(world, net, true);
         for provider in transfer::providers(&external, &targets, true) {
             if held.remaining() == 0 {
                 break;
             }
             match provider {
                 transfer::Provider::Physical(endpoint, policy) => {
-                    if policy.can_insert && policy.allows(item) {
+                    if policy.permits_item(item, true) {
                         let before = held.remaining();
                         let can_continue = held.deposit_native(api, endpoint);
                         stored += before - held.remaining();
@@ -6792,7 +6791,7 @@ fn receiver_detector_amount(
         |source, root, link| {
             // External fluid providers have no universally available pure
             // remote view. Do not treat one attached to the Receiver as empty.
-            if config.fluid.is_some() && !link.receiver_external(api, local)?.is_empty() {
+            if config.fluid.is_some() && !link.receiver_external(api, local, false)?.is_empty() {
                 return None;
             }
             config.rooted_amount(api, source, root)
@@ -7354,7 +7353,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         let Some(attached) = transfer::endpoint(site, face) else {
             continue;
         };
-        let external = transfer::external_connections(world, net);
+        let external = transfer::external_connections(world, net, definition.role == Role::Importer);
         let Some(digital) =
             storage_policy::targets(api, world, net, definition.role == Role::Importer)
         else {

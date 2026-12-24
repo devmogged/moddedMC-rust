@@ -40,11 +40,12 @@ fn linked_external(
     local: World<'_>,
     source: World<'_>,
     net: &Network,
+    insert: bool,
 ) -> Vec<(transfer::Endpoint, transfer::External)> {
     if local.dimension_id() == source.dimension_id() {
         Vec::new()
     } else {
-        transfer::external_connections(source, net)
+        transfer::external_connections(source, net, insert)
     }
 }
 
@@ -264,23 +265,24 @@ impl Transfer<'_, '_, '_> {
         storage_policy::targets(self.api, self.source, self.net, insert)
     }
 
-    fn external(&self) -> Vec<(transfer::Endpoint, transfer::External)> {
+    fn external(&self, insert: bool) -> Vec<(transfer::Endpoint, transfer::External)> {
         // The linked matrix uses its own pure sided path.
         // Never invoke a remote legacy handler to fill or clear it.
         if self.wired.is_some() {
             Vec::new()
         } else {
-            transfer::external_connections(self.world, self.net)
+            transfer::external_connections(self.world, self.net, insert)
         }
     }
 
     fn fill(&self, before: EntitySnapshot, mut recipe: Recipe<'_>) -> Option<()> {
         let mut grid = Grid::new(before)?;
         let targets = self.targets(false)?;
-        let external = self.external();
+        let external = self.external(false);
         if !grid.matrix.is_empty() {
             let returns = self.targets(true)?;
-            self.clear(&mut grid, &transfer::providers(&external, &returns, true))?;
+            let destinations = self.external(true);
+            self.clear(&mut grid, &transfer::providers(&destinations, &returns, true))?;
             if !grid.matrix.is_empty() {
                 return None;
             }
@@ -424,7 +426,7 @@ impl Transfer<'_, '_, '_> {
                 }
                 let main = storage_policy::targets(self.api, source, net, insert)?;
                 let adjacent = link.receiver_targets(self.api)?;
-                let external = linked_external(self.world, source, net);
+                let external = linked_external(self.world, source, net, insert);
                 let mut providers = transfer::providers(&external, &main, insert)
                     .into_iter()
                     .map(|provider| (source, provider, true))
@@ -657,7 +659,7 @@ fn craft_at(
         return false;
     }
     let targets = view.targets(false).unwrap_or_default();
-    let external = view.external();
+    let external = view.external(false);
     let sources = if view.allowed(Permission::Extract) {
         transfer::providers(&external, &targets, false)
     } else {
@@ -759,7 +761,7 @@ pub(super) fn clear(
         };
         let mut grid = Grid::new(world.entity_snapshot(site)?)?;
         let targets = view.targets(true)?;
-        let external = view.external();
+        let external = view.external(true);
         let previous = grid.matrix.clone();
         view.clear(&mut grid, &transfer::providers(&external, &targets, true));
         Some(!previous.same(&grid.matrix))

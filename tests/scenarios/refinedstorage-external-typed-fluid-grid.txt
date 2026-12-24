@@ -28,12 +28,20 @@ bot use 1025 100 1024 north
 bot expect inventory-within 10 slot 48 minecraft:water_bucket 1
 await 12 expect inventory ok slot 48 water_bucket 1
 bot inventory-click 48 left
+# Default quantity ascending: visible insert-only Blue (250) then Red (625).
 bot expect inventory-within 10 slot 0 minecraft:bucket 1
 await 12 expect inventory ok slot 0 bucket 1
+bot expect inventory-within 10 slot 1 minecraft:bucket 1
+await 12 expect inventory ok slot 1 bucket 1
 bot inventory-click 82 left
 bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
 await 10 expect inventory ok cursor (?:railways:)?empty_paint_pitcher 1
+# The actual extraction mode, not the input filter, denies the Blue payment.
 bot inventory-click 0 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 10 expect inventory ok cursor (?:railways:)?empty_paint_pitcher 1
+await-cmd 10 \bRF_TYPED_INSERT_ONLY_VISIBLE_UNPAID$ && execute if data block 1023 100 1025 tankFluid{amount:625,components:{Color:"red"}} if data block 1027 100 1025 tankFluid{amount:250,components:{Color:"blue"}} run say RF_TYPED_INSERT_ONLY_VISIBLE_UNPAID
+bot inventory-click 1 left
 bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
 await 10 expect inventory ok cursor (?:railways:)?red_paint_pitcher 1
 bot inventory-click 82 left
@@ -87,6 +95,8 @@ bot inventory-close
 await-cmd 12 ^Test passed$ && execute if data block 1023 100 1025 {tankFluid:{id:"railways:paint",amount:625,components:{Color:"red"}}} if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{GridMark:109}}}]
 # The same exact external quote moves typed variants into and out of a real disk.
 cmd setblock 1026 100 1025 minecraft:air
+# A wrong input filter must not suppress an exact Red extraction into the real disk.
+cmd data modify block 1024 100 1025 refinedstorage_external.fluid_filters[0].components.Color set value "blue"
 cmd setblock 1025 100 1026 refinedstorage:disk_interface
 cmd data merge block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,disks:[{},{},{},{},{},{}]}}
 cmd item replace entity tester hotbar.0 with refinedstorage:64b_fluid_storage_disk[minecraft:custom_data={DiskMark:109}]
@@ -103,6 +113,8 @@ wait 0.5
 bot inventory-close
 await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMark:109,refinedstorage_disk:{fluids:[{id:"railways:paint",components:{Color:"red"},amount:625L}]}}}}]
 cmd data merge block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b}}
+# Restore the matching input policy before the original real Red return.
+cmd data modify block 1024 100 1025 refinedstorage_external.fluid_filters[0].components.Color set value "red"
 bot hotbar 0
 bot use 1025 100 1026 north
 await 8 Disk Interface item installed
