@@ -149,6 +149,8 @@ client-step 24 use {"ticks":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb_block"}
 client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":12}
 client assert_result {"pointer":"/slots/3/properties/name","equals":"Kept cargo"}
 client assert_result {"pointer":"/slots/3/count","equals":7}
 client assert_result {"pointer":"/slots/4/properties/name","equals":"Hopper reserve"}
@@ -163,6 +165,13 @@ client-step 20 slot_click {"slot":4,"button":0}
 client-step 20 slot_click {"slot":83,"button":0}
 client-step 20 slot_click {"slot":5,"button":0}
 client-step 20 slot_click {"slot":84,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/6/count","equals":0}
 client close_screen
 cmd execute if data entity TestClient Inventory[{id:"minecraft:honeycomb_block",count:3}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{StockMixed:960}}}] if data entity TestClient Inventory[{id:"minecraft:honeycomb",count:1,components:{"minecraft:custom_data":{StockMixed:966}}}] if data entity TestClient Inventory[{id:"minecraft:honeycomb",count:2,components:{"minecraft:custom_data":{StockMixed:972}}}] unless data block -1 150 0 Items[0] unless data block 0 150 0 Items[0] unless data block 1 149 0 Items[0] unless data block 0 149 0 Items[0] unless data block 4 149 0 Items[0]
 expect ^Test passed$
