@@ -83,6 +83,7 @@ pub struct WornCargoScreen {
 }
 
 /// One exact pending offer, borrowed only while preparing its native screen.
+#[derive(Clone, Copy)]
 pub struct WornCargoOpen<'a> {
     pub sync: u8,
     pub logical: &'a str,

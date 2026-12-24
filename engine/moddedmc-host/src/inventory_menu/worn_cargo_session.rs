@@ -309,19 +309,18 @@ fn request_offer(
         world: Arc::downgrade(&world),
     };
     let packet = offer_packet(&pending)?;
+    let mut clients = lock(&CLIENTS);
+    let client = clients.get_mut(&player.gameprofile.id)?;
+    if !client.same(player)
+        || client
+            .pending
+            .as_ref()
+            .is_some_and(|pending| now.saturating_duration_since(pending.sent) < OFFER_AGE)
     {
-        let mut clients = lock(&CLIENTS);
-        let client = clients.get_mut(&player.gameprofile.id)?;
-        if !client.same(player)
-            || client
-                .pending
-                .as_ref()
-                .is_some_and(|pending| now.saturating_duration_since(pending.sent) < OFFER_AGE)
-        {
-            return None;
-        }
-        client.pending = Some(pending)
-    };
+        return None;
+    }
+    client.pending = Some(pending);
+    drop(clients);
     if !send(player, &packet) {
         let _ = take_pending(player, token, sync);
         return None;
