@@ -2,11 +2,13 @@ package dev.moddedmc.companion;
 
 import dev.moddedmc.companion.mixin.WornCargoContainerId;
 import dev.moddedmc.companion.mixin.WornCargoPlayerMenu;
+import dev.moddedmc.companion.mixin.WornCargoScreenSize;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
@@ -126,7 +128,7 @@ final class WornCargoInventory {
             else slot.setChanged();
             if (stack.getCount() == original.getCount()) return ItemStack.EMPTY;
             slot.onTake(player, stack);
-            if (index == 0) player.drop(stack, false);
+            if (index == 0) player.drop(stack, false, Prediction.PREDICTED);
             return original;
         }
 
@@ -182,7 +184,7 @@ final class WornCargoInventory {
 
         @Override
         public void init() {
-            imageHeight = WornCargoLayout.IMAGE_HEIGHT;
+            ((WornCargoScreenSize) (Object) this).moddedmc$wornImageHeight(WornCargoLayout.IMAGE_HEIGHT);
             super.init();
             panel.initButtons(children());
         }

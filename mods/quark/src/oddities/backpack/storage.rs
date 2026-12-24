@@ -90,9 +90,9 @@ impl Image {
     /// The native container representation is a sparse list sorted by logical
     /// index. Keep all unrelated owner components (dye, real name, etc.).
     /// The live menu admission callback owns the blocked-item and limit rules.
-    pub(super) fn set_slots(
+    pub(super) fn set_slots<'a>(
         &mut self,
-        actual: impl ExactSizeIterator<Item = Option<&[u8]>>,
+        actual: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
     ) -> Option<()> {
         if actual.len() != SIZE {
             return None;

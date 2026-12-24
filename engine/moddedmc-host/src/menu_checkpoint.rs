@@ -146,7 +146,7 @@ fn worn_cargo_conserved(
 /// component replacement, never accepting a caller-supplied replacement NBT.
 pub(crate) fn prepare_worn_cargo(
     player: &Player,
-    save: &MenuSave<'_>,
+    save: &pumpkin_inventory::native_menu::MenuSave<'_>,
     before: &WornCargoBefore<'_>,
     after: &mut WornCargoAfter<'_>,
 ) -> Option<WornCargoPrepared> {
