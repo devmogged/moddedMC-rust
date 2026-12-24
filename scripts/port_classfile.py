@@ -12,6 +12,47 @@ from functools import cache
 from pathlib import Path
 
 
+_FIELD_DESCRIPTOR = re.compile(r"\[{0,255}(?:[BCDFIJSZ]|L[^.;\[\]()/]+(?:/[^.;\[\]()/]+)*;)")
+
+
+def method_descriptor(descriptor):
+    """Parse one whole JVM method descriptor; field types and local widths are distinct."""
+    if not isinstance(descriptor, str) or not descriptor.startswith("(") or len(descriptor) > 65535:
+        return None
+    fields, pos, width = [], 1, 0
+    while pos < len(descriptor) and descriptor[pos] != ")":
+        match = _FIELD_DESCRIPTOR.match(descriptor, pos)
+        if not match:
+            return None
+        field = match[0]
+        fields.append(field)
+        # Every array/reference is one JVM local slot, even [J and [D.
+        width += 2 if field in {"J", "D"} else 1
+        if width > 255:
+            return None
+        pos = match.end()
+    if pos >= len(descriptor) or descriptor[pos] != ")":
+        return None
+    result = descriptor[pos + 1:]
+    if result != "V" and not _FIELD_DESCRIPTOR.fullmatch(result):
+        return None
+    return fields, result
+
+
+def method_parameters(descriptor):
+    parsed = method_descriptor(descriptor)
+    return parsed[0] if parsed is not None else None
+
+
+def parameter_slots(fields, first):
+    """Give each parameter's first local slot (instance receiver is caller-owned)."""
+    slots = []
+    for field in fields:
+        slots.append(first)
+        first += 2 if field in {"J", "D"} else 1
+    return slots
+
+
 def initializers(methods):
     return (code for (_, method, _), code in methods.items() if method == "<clinit>")
 
@@ -53,9 +94,11 @@ def factory_inputs(code, end):
         direct = op[0] == "INVOKESPECIAL" and op[2] == "<init>" and op[3].endswith(")V")
         if not direct and not (op[0] == "INVOKESTATIC" and op[3].endswith(";")):
             raise ValueError("unsupported factory call")
-        types = re.findall(r"L[^;()]+;|[IF]", op[3].partition(")")[0])
-        if len(types) > 16 or not op[3].startswith("(" + "".join(types) + ")"):
+        parsed = method_descriptor(op[3])
+        if (parsed is None or len(parsed[0]) > 16
+                or any(kind not in {"I", "F"} and not kind.startswith("L") for kind in parsed[0])):
             raise ValueError("unsupported factory signature")
+        types, _ = parsed
         args = [expression(depth + 1) for _ in types][::-1]
         for kind, value in zip(types, args):
             if type(value) is not {"I": int, "F": float}.get(kind, dict):

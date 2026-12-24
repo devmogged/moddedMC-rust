@@ -14,6 +14,7 @@ import port_entity_bindings
 import port_entities
 import port_factories
 import port_factory_block_entities
+from port_factory_receivers import reuse_class_tables
 import port_features
 import port_filters
 import port_fluids
@@ -38,7 +39,7 @@ import port_spawns
 import port_state_models
 import port_trades
 import port_triggers
-from port_jar import Release, changed_files, decode, safe_path
+from port_jar import Release, changed_files, decode, reuse_release_metadata, safe_path
 
 
 def generated(entry, goals, *, products=None, peers=None, settings_bindings=None):
@@ -530,6 +531,11 @@ def factory_checks(outputs, events):
 
 
 def build(data, native, entries):
+    with reuse_release_metadata(), reuse_class_tables():
+        return _build(data, native, entries)
+
+
+def _build(data, native, entries):
     registries, hashes = port_registry.registries()
     goals = port_goals.batch(entries, with_sounds=True)
     hooks = port_hooks.report(entries, comparisons=data["releases"])
@@ -544,7 +550,8 @@ def build(data, native, entries):
                 raise ValueError(f"{entry['port']}: release changed between scans")
         port = events["port"]
         settings = {}
-        outputs = list(generated(entry, ai, peers=peers, settings_bindings=settings))
+        with reuse_release_metadata(), reuse_class_tables():
+            outputs = list(generated(entry, ai, peers=peers, settings_bindings=settings))
         factory_checks(outputs, events)
         if check := entry.get("patch_check"):
             outputs.append(check)

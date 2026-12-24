@@ -3,6 +3,8 @@
 import struct
 from typing import NamedTuple
 
+from port_classfile import method_parameters as java_parameters, parameter_slots
+
 ITEM = "net/minecraft/world/item/Item"
 PROPS = ITEM + "$Properties"
 CONSUMABLE = "vectorwing/farmersdelight/common/item/ConsumableItem"
@@ -480,23 +482,6 @@ def configured_enchantability_donor(methods, owner, event, path):
     if additions is None:
         raise ValueError("review supported enchantment additions: " + path)
     return "minecraft:" + operand[2].lower(), additions
-
-
-def java_parameters(descriptor):
-    from re import findall
-    args, sep, _ = descriptor[1:].partition(")")
-    if not descriptor.startswith("(") or not sep:
-        return
-    fields = findall(r"\[*L[^;()]+;|\[*[ZBCSIJFD]", args)
-    return fields if "".join(fields) == args else None
-
-
-def parameter_slots(params, first):
-    slots = []
-    for param in params:
-        slots.append(first)
-        first += 2 if param in ("J", "D") else 1
-    return slots
 
 
 def literal_armor_array(code):

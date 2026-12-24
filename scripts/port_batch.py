@@ -396,8 +396,14 @@ def main(argv=None):
                         print(f"{row['port']} ({', '.join(row['modules'])}) {detail}")
                 return int(not args.write and any(row["changes"] for row in rows))
             import port_plan
-            data = scan(entries, set(args.recipe_type), methods=True, allow_new=True)
-            report = port_plan.build(data, native_report(entries), entries)
+            from port_factory_receivers import reuse_class_tables
+            from port_jar import reuse_release_metadata
+            # Native registration, goals, hooks and generated modules revisit
+            # the same exact release. Keep one bounded cache over the whole
+            # production plan; each inner consumer still verifies input SHA.
+            with reuse_release_metadata(), reuse_class_tables():
+                data = scan(entries, set(args.recipe_type), methods=True, allow_new=True)
+                report = port_plan.build(data, native_report(entries), entries)
             if args.goal_adapters:
                 report = port_plan.shared_goals(report, args.select)
             if args.json:

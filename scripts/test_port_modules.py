@@ -12,13 +12,241 @@ from unittest.mock import patch
 
 import port_batch
 import port_blocks
+import port_classfile
+import port_factory_receivers
+import port_item_profiles
+import port_items
 import port_item_maps
 import port_modules
 import port_native
 import port_recipes
 import port_spawns
-from port_jar import Release
+from port_jar import Release, reuse_release_metadata
 from port_test_fixture import JavaFixture
+
+
+class MethodDescriptorProof(unittest.TestCase):
+    def test_field_identity_and_local_slot_widths_have_one_parser(self):
+        descriptor = "(J[D[[ILtrial/Owner;DLtrial/Tag;)V"
+        expected = ["J", "[D", "[[I", "Ltrial/Owner;", "D", "Ltrial/Tag;"]
+        self.assertEqual(port_classfile.method_descriptor(descriptor), (expected, "V"))
+        self.assertEqual(port_item_profiles.java_parameters(descriptor), expected)
+        self.assertEqual(port_item_profiles.parameter_slots(expected, 1), [1, 3, 4, 5, 6, 8])
+        for bad in ("", "(V)V", "(I)", "(I)Vextra", "(L;)V", "(Ltrial//Owner;)V",
+                    "([V)V", "(" + "[" * 256 + "I)V", "(" + "J" * 128 + ")V"):
+            with self.subTest(bad=bad):
+                self.assertIsNone(port_classfile.method_descriptor(bad))
+                self.assertIsNone(port_item_profiles.java_parameters(bad))
+
+    def test_direct_factory_counts_values_and_rejects_partial_signatures(self):
+        factory = ("trial/Registry", "newItem", "([J)Ljava/lang/Object;")
+        owner = "trial/Item"
+        body = [("STATIC",), ("NEW", owner), ("DUP",), ("LOAD", "0"),
+                ("INVOKESPECIAL", owner, "<init>", "([J)V"), ("ARETURN",)]
+        self.assertEqual(port_items.direct_factory_type({factory: body}, factory), owner)
+        for changed in ("([J)Vextra", "([JV)V", "([J)", "([J)I"):
+            with self.subTest(changed=changed):
+                self.assertIsNone(port_items.direct_factory_type(
+                    {factory: [*body[:-2], ("INVOKESPECIAL", owner, "<init>", changed), body[-1]]}, factory))
+        for malformed in ("(I)L;", "(I)Ltrial//Offer;", "(I)Ltrial/Offer;;", "([I)Ltrial/Offer;"):
+            # The repeatable merchant operand reader supports only its reviewed
+            # literal factory expressions, not arbitrary array arguments.
+            call = [("INT", "1"), ("INVOKESTATIC", "trial/Offers", "offer", malformed)]
+            with self.subTest(malformed=malformed), self.assertRaises(ValueError):
+                port_classfile.factory_inputs(call, len(call))
+
+
+
+class ReleaseMetadataReuse(unittest.TestCase):
+    def test_content_digest_isolates_options_mutation_and_visitor_reads(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            jar = Path(tmp) / "source.jar"
+            recipe = "data/trial/recipe/input.json"
+            class_path = "trial/Owner.class"
+            asset = "assets/trial/models/item/input.json"
+            inputs = {class_path: b"class witness", asset: b"{}", "metadata.txt": b"not visited"}
+
+            def write(result):
+                value = {"type": "minecraft:crafting_shapeless", "ingredients": ["minecraft:stone"],
+                         "result": {"id": result, "count": 1}}
+                with zipfile.ZipFile(jar, "w") as archive:
+                    archive.writestr(recipe, json.dumps(value))
+                    for name, raw in inputs.items():
+                        archive.writestr(name, raw)
+
+            reads, original_read = [], zipfile.ZipFile.read
+
+            def counted(archive, name, *args, **kwargs):
+                reads.append(name.filename if isinstance(name, zipfile.ZipInfo) else name)
+                return original_read(archive, name, *args, **kwargs)
+
+            write("minecraft:stone")
+            with patch.object(zipfile.ZipFile, "read", counted):
+                with reuse_release_metadata():
+                    first = Release(jar, normalize=False)
+                    size = len(reads)
+                    self.assertIn(recipe, reads)
+                    key, = first.data
+                    original_digest = first.sha256
+                    first.data[key][0]["result"]["id"] = "minecraft:gold_ingot"
+                    first.hashes.clear()
+                    first.issues["invented"] = "mutated"
+                    second = Release(jar, normalize=False)
+                    self.assertEqual(len(reads), size)
+                    self.assertEqual(second.sha256, original_digest)
+                    self.assertEqual(second.data[key][0]["result"]["id"], "minecraft:stone")
+                    self.assertTrue(second.hashes)
+                    self.assertNotIn("invented", second.issues)
+                    visited = []
+                    actual = Release(jar, lambda kind, name, raw: visited.append((kind, name, raw)),
+                                     normalize=False)
+                    self.assertEqual(actual.hashes, second.hashes)
+                    self.assertEqual(visited, [("class", class_path, inputs[class_path]),
+                                               ("assets", asset, inputs[asset])])
+                    self.assertEqual(reads[size:], [class_path, asset])
+                    for options in (dict(normalize=True), dict(normalize=False, basin_bucket=81),
+                                    dict(normalize=False, inventory_progression=True)):
+                        at = len(reads)
+                        Release(jar, **options)
+                        self.assertGreater(len(reads), at)
+                    size = len(reads)
+                    write("minecraft:gold_ingot")
+                    changed = Release(jar, normalize=False)
+                    self.assertNotEqual(changed.sha256, original_digest)
+                    self.assertEqual(changed.data[key][0]["result"]["id"], "minecraft:gold_ingot")
+                    self.assertGreater(len(reads), size)
+                size = len(reads)
+                # End of the production batch frees the shared metadata.
+                Release(jar, normalize=False)
+                self.assertGreater(len(reads), size)
+
+
+    def test_reviewed_registration_visitors_skip_irrelevant_asset_reinflation(self):
+        from port_items import Registrations
+
+        with tempfile.TemporaryDirectory() as tmp:
+            jar = Path(tmp) / "registration-assets.jar"
+            clazz = "trial/Owner.class"
+            lang = "assets/trial/lang/en_us.json"
+            item = "assets/trial/models/item/input.json"
+            state = "assets/trial/blockstates/input.json"
+            block = "assets/trial/models/block/input.json"
+            opaque = "assets/trial/textures/block/opaque.bin"
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr(clazz, b"class registration witness")
+                archive.writestr(lang, b'{"item.trial.input":"Input"}')
+                archive.writestr(item, b"{}")
+                archive.writestr(state, b'{"variants":{"":{"model":"trial:block/input"}}}')
+                archive.writestr(block, b"{}")
+                archive.writestr(opaque, b"opaque archive asset")
+
+            class AdditionalVisitor(Registrations):
+                def __init__(self):
+                    super().__init__()
+                    self.seen = []
+
+                def __call__(self, kind, name, raw):
+                    super().__call__(kind, name, raw)
+                    self.seen.append(name)
+
+            wanted = Registrations()
+            first = Release(jar, wanted, normalize=False)
+            cold_blocks = port_blocks.BlockRegistrations()
+            Release(jar, cold_blocks, normalize=False)
+            reads, original = [], zipfile.ZipFile.read
+
+            def counted(archive, name, *args, **kwargs):
+                reads.append(name.filename if isinstance(name, zipfile.ZipInfo) else name)
+                return original(archive, name, *args, **kwargs)
+
+            with patch.object(zipfile.ZipFile, "read", counted), reuse_release_metadata():
+                Release(jar, normalize=False)
+                reads.clear()
+                warm = Registrations()
+                actual = Release(jar, warm, normalize=False)
+                self.assertEqual(reads, [clazz, lang, item])
+                self.assertEqual((warm.labels, warm.models, warm.classes),
+                                 (wanted.labels, wanted.models, wanted.classes))
+                self.assertEqual(actual.hashes, first.hashes)
+                reads.clear()
+                warm_blocks = port_blocks.BlockRegistrations()
+                actual = Release(jar, warm_blocks, normalize=False)
+                self.assertEqual(reads, [clazz, lang, item, state, block])
+                self.assertEqual((warm_blocks.states, warm_blocks.block_models, warm_blocks.models),
+                                 (cold_blocks.states, cold_blocks.block_models, cold_blocks.models))
+                self.assertEqual(actual.hashes, first.hashes)
+                reads.clear()
+                child = AdditionalVisitor()
+                Release(jar, child, normalize=False)
+                self.assertEqual(reads, [clazz, lang, item, state, block, opaque])
+                self.assertEqual(reads, child.seen)
+
+
+    def test_production_plan_shares_verified_archive_across_native_and_generated_phases(self):
+        import port_plan
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            jar = root / "plan.jar"
+            manifest = root / "releases.json"
+            recipe = "data/trial/recipe/item.json"
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr(recipe, '{"type":"minecraft:crafting_shapeless","ingredients":[],"result":{"id":"minecraft:stone"}}')
+            manifest.write_text(json.dumps([dict(port="mods/trial", jar=str(jar))]), encoding="utf-8")
+            reads, original = [], zipfile.ZipFile.read
+
+            def counted(archive, name, *args, **kwargs):
+                reads.append(name.filename if isinstance(name, zipfile.ZipInfo) else name)
+                return original(archive, name, *args, **kwargs)
+
+            def phase(*args, **kwargs):
+                Release(jar, normalize=False)
+                return {"drift": []}
+
+            with (
+                patch.object(zipfile.ZipFile, "read", counted),
+                patch.object(port_batch, "scan", side_effect=phase),
+                patch.object(port_batch, "native_report", side_effect=phase),
+                patch.object(port_plan, "build", side_effect=phase),
+                redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(port_batch.main([str(manifest), "--plan", "--json"]), 0)
+                self.assertEqual(reads, [recipe])
+                Release(jar, normalize=False)
+                self.assertEqual(reads, [recipe, recipe])  # no cache outside this actual plan
+
+    def test_production_refresh_shares_goal_and_module_metadata(self):
+        import port_goals
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            jar = root / "refresh.jar"
+            member = "assets/trial/models/item/input.json"
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr(member, "{}")
+            reads, original = [], zipfile.ZipFile.read
+
+            def counted(archive, name, *args, **kwargs):
+                reads.append(name.filename if isinstance(name, zipfile.ZipInfo) else name)
+                return original(archive, name, *args, **kwargs)
+
+            def goals(*args, **kwargs):
+                release = Release(jar, normalize=False)
+                return {"releases": [dict(jar=str(jar), sha256=release.sha256)]}
+
+            def prepare(*args, **kwargs):
+                Release(jar, normalize=False)
+                return {}, {}, {"modules": {"settings": {}}}
+
+            with (
+                patch.object(zipfile.ZipFile, "read", counted),
+                patch.object(port_goals, "batch", side_effect=goals),
+                patch.object(port_modules, "prepare", side_effect=prepare),
+            ):
+                self.assertEqual(len(port_modules.refresh([dict(port=str(root), jar=str(jar))])), 1)
+                self.assertEqual(reads, [member])
+                Release(jar, normalize=False)
+                self.assertEqual(reads, [member, member])
 
 
 class IndependentGameplayModules(unittest.TestCase):
@@ -625,6 +853,12 @@ class PersistedModules(JavaFixture):
                     void wrongScalarTag(CompoundTag tag) { setHeight(other.getInt("Measure")); }
                     void discardScalar(CompoundTag tag) { tag.getInt("Measure"); }
                     void writeScalar(CompoundTag tag) { tag.putInt("Measure", height); }
+                    void readAfterDouble(long unused, double ignored, CompoundTag tag) {
+                        setHeight(tag.getInt("Measure"));
+                    }
+                    void writeAfterDouble(long unused, double ignored, CompoundTag tag) {
+                        tag.putInt("Measure", height);
+                    }
                     void changedScalar(CompoundTag tag) { tag.putInt("Stored", height); }
                     void branchScalar(CompoundTag tag) { if (window) tag.putInt("Measure", height); }
                     void computedScalar(CompoundTag tag) { tag.putInt("Measure", height + 1); }
@@ -705,6 +939,9 @@ class PersistedModules(JavaFixture):
         module = source(profile)
         self.assertIn(b'nbt.get("Measure")', module)
         self.assertIn(b'nbt.insert("Measure".into(), Value::Int(self.charge))', module)
+        wide = "(JDLnet/minecraft/nbt/CompoundTag;)V"
+        self.assertEqual(source(dict(profile, read=["readAfterDouble", wide],
+                                     write=["writeAfterDouble", wide])), module)
         for side, name in (("read", "wrongScalarTag"), ("read", "discardScalar"), ("write", "changedScalar"),
                            ("write", "branchScalar"), ("write", "computedScalar"), ("write", "duplicateScalar"),
                            ("write", "overwriteScalar"), ("read", "clobberScalar")):
@@ -712,6 +949,112 @@ class PersistedModules(JavaFixture):
                 source(dict(profile, **{side: [name, self.signature]}))
         with self.assertRaises(ValueError):
             source(dict(profile, scalar_codec="J"))
+
+    def test_required_saved_field_owner_refuses_active_class_shadow(self):
+        jar = self.fixture_jar("shadow")
+        profile = self.contract()
+        with port_factory_receivers.reuse_class_tables():
+            original = port_blocks.select_saved_fields(jar, profile, expected=self.sha(jar))
+            self.assertEqual(original["height"]["key"], "Height")
+            with zipfile.ZipFile(jar, "a") as archive:
+                name = self.owner + ".class"
+                archive.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nMulti-Release: true\r\n\r\n")
+                archive.writestr("META-INF/versions/21/" + name, archive.read(name))
+            # The newly pinned outer digest is legitimate, but even a previous
+            # parsed method table cannot authorize an effective class shadow.
+            with self.assertRaisesRegex(ValueError, "version-specific"):
+                port_blocks.select_saved_fields(jar, profile, expected=self.sha(jar))
+
+    def test_exact_class_table_reuse_preserves_mode_identity_and_mutation_boundary(self):
+        jar = self.fixture_jar("repeat-reader")
+        nested = self.owner + "$Mode"
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.write(self.root / (nested + ".class"), nested + ".class")
+        release = Release(jar, normalize=False)
+        method = self.owner, "readScalar", self.signature
+
+        def require(mode, owners=None):
+            with zipfile.ZipFile(jar) as archive:
+                index = port_factory_receivers.ClassIndex(archive, release.hashes, {mode: "<type>"})
+                index.require(owners if owners is not None else [self.owner])
+                return index.tables[mode]
+
+        with patch.object(port_factory_receivers, "method_groups",
+                          wraps=port_factory_receivers.method_groups) as reads:
+            with port_factory_receivers.reuse_class_tables():
+                require("--tables", [nested])
+                self.assertEqual(reads.call_count, 1)
+                first = require("--tables", [nested, self.owner])
+                # The second alphabetic owner was a hit and the first a miss.
+                # The actual output still matches the all-fresh owner order.
+                self.assertEqual(list(dict.fromkeys(key[0] for key in first)), [self.owner, nested])
+                body = first[method].copy()
+                self.assertEqual(reads.call_count, 2)
+                first[method].append(("INVENTED",))
+                first.clear()
+                second = require("--tables")
+                self.assertEqual(second[method], body)
+                self.assertEqual(reads.call_count, 2)
+                typed = require("--typed-tables")
+                self.assertIn(method, typed)
+                self.assertEqual(reads.call_count, 3)
+            self.assertEqual(require("--tables")[method], body)
+            self.assertEqual(reads.call_count, 4)
+
+    def test_registrate_lazy_dialects_share_verified_class_table_without_collapsing_modes(self):
+        from port_registrate import release_methods
+
+        jar = self.fixture_jar("registrate-reader")
+        release = Release(jar, normalize=False)
+        method = self.owner, "readScalar", self.signature
+        absent = self.owner, "absentMethod", "()V"
+        with patch.object(port_factory_receivers, "method_groups",
+                          wraps=port_factory_receivers.method_groups) as reads:
+            with port_factory_receivers.reuse_class_tables(), zipfile.ZipFile(jar) as archive:
+                direct = port_factory_receivers.ClassIndex(archive, release.hashes, {"--tables": "<type>"})
+                direct.require([self.owner])
+                expected = direct.tables["--tables"][method].copy()
+                self.assertEqual(reads.call_count, 1)
+                lazy = release_methods(release, archive)
+                self.assertEqual(lazy.get(method), expected)
+                self.assertEqual(reads.call_count, 1)
+                lazy[method].append(("INVENTED",))
+                again = release_methods(release, archive)
+                self.assertEqual(again.get(method), expected)
+                self.assertEqual(reads.call_count, 1)
+                typed = release_methods(release, archive, lambda _: "--typed-tables")
+                self.assertIsNotNone(typed.get(method))
+                self.assertEqual(reads.call_count, 2)
+                direct_typed = port_factory_receivers.ClassIndex(archive, release.hashes,
+                                                                {"--typed-tables": "<type>"})
+                direct_typed.require([self.owner])
+                self.assertEqual(reads.call_count, 2)
+                compact = release_methods(release, archive, None)
+                self.assertEqual(compact.get(absent, "fallback"), "fallback")
+                self.assertEqual(reads.call_count, 3)
+                compact_again = release_methods(release, archive, None)
+                self.assertEqual(compact_again.get(absent, "fallback"), "fallback")
+                self.assertEqual(reads.call_count, 3)
+                with self.assertRaisesRegex(ValueError, "missing release-local"):
+                    lazy.get(("trial/Missing", "method", "()V"))
+                self.assertEqual(reads.call_count, 3)
+
+    def test_registrate_lazy_reader_cannot_reuse_a_shadowed_owner(self):
+        from port_registrate import release_methods
+
+        jar = self.fixture_jar("registrate-shadow")
+        release = Release(jar, normalize=False)
+        method = self.owner, "readScalar", self.signature
+        with port_factory_receivers.reuse_class_tables():
+            with zipfile.ZipFile(jar) as archive:
+                self.assertIsNotNone(release_methods(release, archive).get(method))
+            with zipfile.ZipFile(jar, "a") as archive:
+                archive.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\\nMulti-Release: true\\n\\n")
+                archive.write(self.root / (self.owner + ".class"),
+                              "META-INF/versions/25/" + self.owner + ".class")
+            updated = Release(jar, normalize=False)
+            with zipfile.ZipFile(jar) as archive, self.assertRaisesRegex(ValueError, "version-specific"):
+                release_methods(updated, archive).get(method)
 
     def test_optional_input_requires_an_unmodified_boxed_value(self):
         jar = self.fixture_jar("optional")

@@ -3,6 +3,10 @@
 import hashlib
 import re
 import zipfile
+from collections import OrderedDict
+from contextlib import contextmanager
+from contextvars import ContextVar
+from pathlib import Path
 
 from port_items import Registrations, method_groups
 
@@ -95,15 +99,85 @@ def writes_this(code, declaring, descriptor):
     return writes
 
 
+# A production plan revisits the same registration/owner classes in several
+# module generators. Only share their exact parsed method table, never ownership
+# evidence or an unverified archive's class payload.
+_CLASS_TABLE_REUSE = ContextVar("class_table_reuse", default=None)
+MAX_TABLE_REUSE_ESTIMATE = 64 << 20
+MAX_TABLE_REUSE_ENTRIES = 512
+
+
+@contextmanager
+def reuse_class_tables():
+    if _CLASS_TABLE_REUSE.get() is not None:
+        yield
+        return
+    token = _CLASS_TABLE_REUSE.set(dict(reader=None, tables=OrderedDict()))
+    try:
+        yield
+    finally:
+        _CLASS_TABLE_REUSE.reset(token)
+
+
+def _class_table_cache():
+    scope = _CLASS_TABLE_REUSE.get()
+    if scope is None:
+        return None
+    # A checked-in reader edit mid-batch is not permission to reuse results of
+    # a different parser. The actual JDK helper still compiles its own source.
+    digest = hashlib.sha256(Path(__file__).with_name("ReadRegistrations.java").read_bytes()).hexdigest()
+    if scope["reader"] is None:
+        scope["reader"] = digest
+    elif scope["reader"] != digest:
+        raise ValueError("class reader changed during generation batch")
+    return scope["tables"]
+
+
+def _copy_methods(methods):
+    # Keys and operation tuples/strings are immutable; lists and mapping are
+    # intentionally caller-owned, just as when parsed afresh.
+    return {key: list(body) for key, body in methods.items()}
+
+
+def _recall_class_table(cache, key):
+    if cache is None or key not in cache:
+        return None
+    cache.move_to_end(key)
+    try:
+        return _copy_methods(cache[key][1])
+    except MemoryError:
+        cache.pop(key)
+        return None
+
+
+def _remember_class_table(cache, key, methods):
+    if cache is None:
+        return
+    weight = sum(192 + sum(2 * len(part) for part in name)
+                 + sum(96 + sum(2 * len(part) for part in op) for op in body)
+                 for name, body in methods.items())
+    if weight > MAX_TABLE_REUSE_ESTIMATE:
+        return
+    while cache and (len(cache) >= MAX_TABLE_REUSE_ENTRIES
+                     or sum(row[0] for row in cache.values()) + weight > MAX_TABLE_REUSE_ESTIMATE):
+        cache.popitem(last=False)
+    try:
+        cache[key] = weight, _copy_methods(methods)
+    except MemoryError:
+        cache.clear()
+
+
 class ClassIndex:
     """Hash-checked exact class members; never load a release class in the JVM."""
 
-    def __init__(self, archive, hashes, readers, *, max_classes=MAX_CLASSES):
+    def __init__(self, archive, hashes, readers, *, max_classes=MAX_CLASSES, max_member=MAX_RECEIVER_CLASS):
         self.archive = archive
         self.hashes = hashes
         self.versioned = versioned_owners(archive, hashes)
         self.loaded = set()
+        self.readable = set()
         self.max_classes = max_classes
+        self.max_member = max_member
         self.readers = readers
         self.tables = {mode: {} for mode in readers}
 
@@ -115,7 +189,7 @@ class ClassIndex:
         if not digest:
             return
         member = self.archive.getinfo(entry)
-        if member.file_size > MAX_RECEIVER_CLASS:
+        if member.file_size > self.max_member:
             return
         body = self.archive.read(member)
         if hashlib.sha256(body).hexdigest() != digest:
@@ -134,14 +208,53 @@ class ClassIndex:
             reader = Registrations()
             reader.markers = (b"",)
             reader("class", entry, body)
-            selected[owner] = reader
+            selected[owner] = self.hashes["class", entry], reader
         self.loaded.update(todo)
+        if not selected:
+            return
+        cache = _class_table_cache()
         for mode, marker in self.readers.items():
             options = mode if isinstance(mode, tuple) else (mode,)
-            for owner, methods in zip(selected, method_groups(list(selected.values()), *options), strict=True):
-                if not any(k[:2] == (owner, marker) for k in methods) or any(k[0] != owner for k in methods):
-                    raise ValueError("class name differs from its release entry")
-                self.tables[mode].update(methods)
+            pending, resolved = {}, {}
+            for owner, (digest, reader) in selected.items():
+                # read_class already refused a versioned/absent/oversized
+                # definition and verified the raw member digest in THIS release.
+                key = owner, digest, options, marker
+                if (methods := _recall_class_table(cache, key)) is None:
+                    pending[owner] = key, reader
+                else:
+                    resolved[owner] = methods
+            if pending:
+                groups = [reader for _, reader in pending.values()]
+                for owner, methods in zip(pending, method_groups(groups, *options), strict=True):
+                    if ((marker is not None and not any(k[:2] == (owner, marker) for k in methods))
+                            or any(k[0] != owner for k in methods)):
+                        raise ValueError("class name differs from its release entry")
+                    if cache is not None:
+                        _class_table_cache()  # same checked-in parser across split reader groups
+                    resolved[owner] = methods
+                    _remember_class_table(cache, pending[owner][0], methods)
+            # A mixed hit/miss batch must preserve the old sorted owner
+            # insertion order as well as each class's method order.
+            for owner in selected:
+                self.tables[mode].update(resolved[owner])
+        if cache is not None:
+            _class_table_cache()
+        self.readable.update(selected)
+
+    def require(self, names):
+        """Select exact required classes, with no optional discovery fallback."""
+        required = set(names)
+        if not required:
+            raise ValueError("empty required class selection")
+        self.add(required)
+        for mode, marker in self.readers.items():
+            # Compact/goal/switch readers can legitimately emit no rows.
+            # A verified raw class member plus no rows conveys no method evidence.
+            found = (self.readable if marker is None
+                     else {owner for owner, kind, _ in self.tables[mode] if kind == marker})
+            if missing := required - found:
+                raise ValueError("missing, version-specific or oversized required class: " + min(missing))
 
 
 class ReceiverIndex(ClassIndex):

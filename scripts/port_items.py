@@ -6,7 +6,7 @@ from collections import Counter
 
 import port_registrate
 import port_wrappers
-from port_classfile import builder_call, constructor, initializers, read_classes
+from port_classfile import builder_call, constructor, initializers, method_descriptor, read_classes
 from port_food import BUILDER, FOOD, food, foods, named_remainder
 from port_item_profiles import CONSUMABLE
 from port_jar import AMBIGUOUS, identifier, lang
@@ -33,6 +33,15 @@ class Registrations:
         self.labels = {}
         self.lang_bytes = 0
         self.models = set()
+
+    def wants_release_member(self, kind, name):
+        """Warm Release visits need classes, item models and language keys only."""
+        if kind == "class":
+            return not name.startswith("META-INF/")
+        return kind == "assets" and (
+            re.fullmatch(r"assets/([a-z0-9_.-]+)/lang/en_us\.json", name) is not None
+            or re.fullmatch(r"assets/([a-z0-9_.-]+)/models/item/(.+)\.json", name) is not None
+        )
 
     def __call__(self, kind, name, raw):
         if kind == "class":
@@ -194,9 +203,12 @@ def direct_factory_type(methods, factory):
     """Return the allocated type of an unbranched constructor/reference, not its declared return type."""
     if not factory:
         return None
-    owner, name, _ = factory
+    owner, name, descriptor = factory
+    parsed = method_descriptor(descriptor)
+    if parsed is None:
+        return None
     if name == "<init>":
-        return owner if methods.get(factory, [])[:1] == [("INSTANCE",)] else None
+        return owner if parsed[1] == "V" and methods.get(factory, [])[:1] == [("INSTANCE",)] else None
     code = methods.get(factory, [])
     if not 5 <= len(code) <= 64 or code[0] != ("STATIC",) or code[1][0] != "NEW":
         return None
@@ -219,18 +231,20 @@ def direct_factory_type(methods, factory):
             takes, produces = 1, 1
         elif kind in {"LAMBDA", "INVOKESTATIC", "INVOKEVIRTUAL", "INVOKEINTERFACE"}:
             sig = op[2] if kind == "LAMBDA" else op[3]
-            takes = arity(sig) + int(kind in {"INVOKEVIRTUAL", "INVOKEINTERFACE"})
-            produces = int(not sig.endswith(")V"))
+            call = method_descriptor(sig)
+            if call is None:
+                return None
+            fields, result = call
+            # This is a value count, not the JVM local slot count.
+            takes = len(fields) + int(kind in {"INVOKEVIRTUAL", "INVOKEINTERFACE"})
+            produces = int(result != "V")
         else:
             return None
         if count < takes:
             return None
         count += produces - takes
-    return owner if count == arity(code[-2][3]) else None
-
-
-def arity(descriptor):
-    return len(re.findall(r"\[*(?:L[^;]+;|[ZBCSIJFD])", descriptor.split(")", 1)[0][1:]))
+    constructor = method_descriptor(code[-2][3])
+    return owner if constructor is not None and constructor[1] == "V" and count == len(constructor[0]) else None
 
 
 BOOLEAN_VALUE = "net/neoforged/neoforge/common/ModConfigSpec$BooleanValue"

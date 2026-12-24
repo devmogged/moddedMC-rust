@@ -9,6 +9,7 @@ import port_books
 import port_entities
 import port_factories
 import port_factory_block_entities
+from port_factory_receivers import reuse_class_tables
 import port_fluids
 import port_goal_bindings
 import port_goals
@@ -26,7 +27,7 @@ import port_sync
 import port_trades
 import port_triggers
 from port_egg_bindings import COLORS
-from port_jar import decode, safe_path, write_files
+from port_jar import decode, reuse_release_metadata, safe_path, write_files
 from port_trial import ROOT
 
 LOCK = "module-lock.json"
@@ -131,7 +132,8 @@ def render(analysis, names):
     import port_plan
 
     products = {}
-    outputs = list(port_plan.generated(analysis, analysis, products=products))
+    with reuse_release_metadata(), reuse_class_tables():
+        outputs = list(port_plan.generated(analysis, analysis, products=products))
     if "colors" not in names and names & {"egg", "entity"} and any(
             o.get("family") == "colors" and o["status"] != "matches" for o in outputs):
         raise ValueError("review spawn egg colors before refreshing")
@@ -280,7 +282,13 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
 
 
 def refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group=(), write=False, explicit=False):
-    """Check every port before writing. Paths always come from the fixed family list."""
+    """Check every port before writing; share only verified source metadata during this batch."""
+    with reuse_release_metadata(), reuse_class_tables():
+        return _refresh(entries, adopt, regenerate=regenerate, bind_factory=bind_factory,
+                        factory_group=factory_group, write=write, explicit=explicit)
+
+
+def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group=(), write=False, explicit=False):
     scans = []
     ports = set()
     for entry in entries:
