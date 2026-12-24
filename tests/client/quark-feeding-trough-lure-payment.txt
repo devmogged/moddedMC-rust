@@ -1,0 +1,158 @@
+# True stock Survival funds a placed Trough with two marked ordinary food units
+# and then one marked valid lure. Original Quark pays the first Animal.isFood
+# slot, not the lure. A genuine adult horse is already close and has clear sight.
+config-file ../fixtures/quark-trough/feeding.json quark/feeding-trough.json
+seed 12345
+area -8 145 -8 8 160 8
+properties gamemode=survival
+properties difficulty=peaceful
+properties save-player-data=true
+gamerules deterministic
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd fill -8 150 -8 8 159 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 0.5 150.5 0.5 0 0
+client wait_position {"pos":[0.5,150.5,0.5],"tolerance":0.2}
+client wait_chunks
+cmd tp TestClient 0.5 150 0.5 0 0
+cmd gamemode survival TestClient
+client wait_position {"pos":[0.5,150,0.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.0 with quark:feeding_trough
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,3]}
+client-step 6 use {"phase":"tap"}
+cmd execute if block 0 150 3 quark:feeding_trough[full=false]
+expect Test passed(?:\. Count: 1)?$
+cmd clear TestClient quark:feeding_trough 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with minecraft:wheat[minecraft:custom_data={TroughFood:490}] 2
+client hotbar_select {"slot":2}
+client look_at {"pos":[0.5,150.25,3.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,3]}}
+client-step 8 use {"phase":"tap"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Feeding Trough"}
+client-step 8 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+client close_screen
+cmd data get block 0 150 3 Items[0].count
+expect following block data: 2$
+cmd clear TestClient minecraft:wheat 0
+expect No items were found
+cmd summon minecraft:horse 0.5 150 5.75 {Tame:1b,Age:0,PersistenceRequired:1b,Tags:["released_food_horse"]}
+cmd attribute @e[tag=released_food_horse,limit=1] minecraft:movement_speed base set 0
+tick 80
+cmd data get block 0 150 3 Items[0].count
+expect following block data: 2$
+cmd data get block 0 150 3 rng
+expect following block data: 0L$
+cmd data get entity @e[tag=released_food_horse,limit=1] InLove
+expect following entity data: 0$
+# A genuine real player's own held lure has priority over the trough.
+cmd item replace entity TestClient hotbar.5 with minecraft:golden_carrot[minecraft:custom_data={TroughFood:493}]
+client hotbar_select {"slot":5}
+cmd item replace entity TestClient hotbar.1 with minecraft:golden_carrot[minecraft:custom_data={TroughFood:491}]
+client-step 8 use {"phase":"tap"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:wheat"}
+client-step 8 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:golden_carrot",components:{"minecraft:custom_data":{TroughFood:491}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:golden_carrot",count:1,components:{"minecraft:custom_data":{TroughFood:493}}}] run say trough-first-lure-funded
+expect trough-first-lure-funded$
+cmd clear TestClient minecraft:golden_carrot 0
+expect Found 1 matching item
+tick 40
+cmd data get block 0 150 3 Items[0].count
+expect following block data: 2$
+cmd data get block 0 150 3 Items[1].count
+expect following block data: 1$
+cmd data get block 0 150 3 rng
+expect following block data: 0L$
+cmd data get entity @e[tag=released_food_horse,limit=1] InLove
+expect following entity data: 0$
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:golden_carrot",count:1,components:{"minecraft:custom_data":{TroughFood:493}}}] unless data entity TestClient Inventory[{id:"minecraft:golden_carrot",components:{"minecraft:custom_data":{TroughFood:491}}}] run say trough-player-lure-retained
+expect trough-player-lure-retained$
+cmd clear TestClient minecraft:golden_carrot 0
+expect Found 1 matching item
+# Release the real lure; ordinary native goal cooldown is permitted.
+client hotbar_select {"slot":2}
+tick 160
+cmd data get entity @e[tag=released_food_horse,limit=1] InLove
+expect following entity data: (?:[1-5][0-9]{2}|[1-9][0-9]?|600)$
+cmd data get block 0 150 3 Items[0].count
+expect following block data: 1$
+cmd data get block 0 150 3 Items[0].components."minecraft:custom_data".TroughFood
+expect following block data: 490$
+cmd data get block 0 150 3 Items[1].count
+expect following block data: 1$
+cmd data get block 0 150 3 Items[1].components."minecraft:custom_data".TroughFood
+expect following block data: 491$
+cmd data get block 0 150 3 rng
+expect following block data: -4962768465676381896L$
+client assert_particle {"id":"minecraft:item","item_stack":{"item":"minecraft:wheat","model":"minecraft:wheat","count":1,"name":"Wheat","sprite":"minecraft:item/wheat"},"since_tick":0}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get block 0 150 3 Items[0].count
+expect following block data: 1$
+cmd data get block 0 150 3 Items[0].components."minecraft:custom_data".TroughFood
+expect following block data: 490$
+cmd data get block 0 150 3 Items[1].count
+expect following block data: 1$
+cmd data get block 0 150 3 Items[1].components."minecraft:custom_data".TroughFood
+expect following block data: 491$
+cmd data get block 0 150 3 rng
+expect following block data: -4962768465676381896L$
+client look_at {"pos":[0.5,150.25,3.5]}
+client-step 8 use {"phase":"tap"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:wheat"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:golden_carrot"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 8 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:wheat",count:1,components:{"minecraft:custom_data":{TroughFood:490}}}] if data entity TestClient Inventory[{id:"minecraft:golden_carrot",count:1,components:{"minecraft:custom_data":{TroughFood:491}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:golden_carrot",count:1,components:{"minecraft:custom_data":{TroughFood:493}}}] run say trough-cold-marked-food-returned
+expect trough-cold-marked-food-returned$
+cmd clear TestClient minecraft:wheat 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:golden_carrot 0
+expect Found 2 matching item
+cmd execute if block 0 150 3 quark:feeding_trough[full=false]
+expect Test passed(?:\. Count: 1)?$
+# A real paid feed inside the release's close reach, even when its ordinary
+# seeking/visibility path is blocked by an actual intact wall.
+cmd kill @e[tag=released_food_horse]
+cmd fill -1 150 4 2 153 4 minecraft:smooth_stone
+cmd execute unless data entity TestClient Inventory[{Slot:3b}]
+expect Test passed(?:\. Count: 1)?$
+cmd item replace entity TestClient hotbar.3 with minecraft:golden_carrot[minecraft:custom_data={TroughFood:492}]
+client hotbar_select {"slot":2}
+client look_at {"pos":[0.5,150.25,3.5]}
+client-step 8 use {"phase":"tap"}
+client-step 8 slot_click {"slot":39,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:golden_carrot",components:{"minecraft:custom_data":{TroughFood:492}}}] if data entity TestClient Inventory[{id:"minecraft:golden_carrot",count:1,components:{"minecraft:custom_data":{TroughFood:491}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:golden_carrot",count:1,components:{"minecraft:custom_data":{TroughFood:493}}}] run say trough-occluded-lure-funded
+expect trough-occluded-lure-funded$
+cmd clear TestClient minecraft:golden_carrot 0
+expect Found 2 matching item
+cmd summon minecraft:horse 0.5 150 5.75 {Tame:1b,Age:0,PersistenceRequired:1b,Tags:["occluded_food_horse"]}
+cmd attribute @e[tag=occluded_food_horse,limit=1] minecraft:movement_speed base set 0
+tick 40
+cmd data get entity @e[tag=occluded_food_horse,limit=1] InLove
+expect following entity data: (?:5[0-9]{2}|600)$
+cmd execute if block 0 150 3 quark:feeding_trough[full=false] if block 0 150 4 minecraft:smooth_stone if block 0 151 4 minecraft:smooth_stone if entity @e[tag=occluded_food_horse,x=0,y=150,z=5,dx=1,dy=2,dz=1] run say stock_close_paid_before_sight
+expect stock_close_paid_before_sight$
+cmd data get block 0 150 3 rng
+expect following block data: 4804307197456638271L$
+client assert_no_render_errors
+client disconnect
+stop

@@ -30,7 +30,7 @@ struct Motion {
     swing: f32,
     cursor: u64,
     jukebox: Option<Pos>,
-    in_water: Option<bool>,
+    step_observed: Option<(bool, u64, u64)>,
     baby: Option<bool>,
     size: f64,
 }
@@ -142,24 +142,52 @@ impl Motion {
         }
     }
 
-    fn dimensions(&mut self, host: &Host, mob: Entity<'_>) {
-        let water = mob.water_contact().is_some_and(|(wet, _, _)| wet);
-        if self.in_water != Some(water)
-            && let Ok(modifiers) = mobs::require_attribute_modifiers()
-        {
-            modifiers.remove(mob, STEP, MODIFIER);
-            let base = mob.attribute_value(STEP).unwrap_or_default();
-            let step = (base + if water { 1. } else { 0.6 }).max(0.);
-            modifiers.set(
-                mob,
-                STEP,
-                MODIFIER,
-                step,
-                AttributeOperation::AddValue,
-                true,
-            );
-            self.in_water = Some(water);
+    fn step_height(&mut self, mob: Entity<'_>) {
+        let (Some((wet, _, _)), Ok(lifecycle), Ok(modifiers)) = (
+            mob.water_contact(),
+            mobs::require_lifecycle(),
+            mobs::require_attribute_modifiers(),
+        ) else {
+            return;
+        };
+        let (Some(base), Some(effective)) = (
+            lifecycle.attribute_base(mob, STEP),
+            mob.attribute_value(STEP),
+        ) else {
+            return;
+        };
+        let observed = (wet, base.to_bits(), effective.to_bits());
+        if self.step_observed == Some(observed) {
+            return;
         }
+        self.step_observed = None;
+        // Recompute from the actual value with only Quark's own permanent
+        // modifier removed. Water transitions are not the sole invalidation:
+        // an ordinary live base or effective-modifier edit also invalidates.
+        // The SDK's current observation cannot distinguish simultaneous foreign
+        // changes with exactly equal base AND effective values; keep that open.
+        modifiers.remove(mob, STEP, MODIFIER);
+        let Some(underlying) = mob.attribute_value(STEP) else {
+            return;
+        };
+        let step = (underlying + if wet { 1. } else { f64::from(0.6_f32) }).max(0.);
+        if modifiers.set(
+            mob,
+            STEP,
+            MODIFIER,
+            step,
+            AttributeOperation::AddValue,
+            true,
+        ) && let Some(after) = mob.attribute_value(STEP)
+        {
+            // Retain the pre-edit observed base to catch a concurrent base edit
+            // on the next tick, not accidentally stamp it as prior input.
+            self.step_observed = Some((wet, base.to_bits(), after.to_bits()));
+        }
+    }
+
+    fn dimensions(&mut self, host: &Host, mob: Entity<'_>) {
+        self.step_height(mob);
         let baby = host.mobs.age(mob).is_some_and(|ticks| ticks < 0);
         let size = mob.attribute_value(SCALE).unwrap_or(1.);
         if self.baby != Some(baby) || size != self.size {
@@ -200,7 +228,7 @@ pub(super) fn animate(host: &Host, world: World<'_>, mob: Entity<'_>, color: &st
         swing: 0.,
         cursor: 0,
         jukebox: None,
-        in_water: None,
+        step_observed: None,
         baby: None,
         size: 0.,
     });

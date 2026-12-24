@@ -1,0 +1,123 @@
+# Stock 26.3 actual paid Crab and same-wetness native base/ordinary modifier edit; no broad original movement/model claim.
+seed 12345
+area 128 148 128 159 160 143
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128 159 143
+tick 45
+cmd fill 128 149 128 150 149 138 minecraft:stone
+cmd fill 128 150 128 150 155 138 minecraft:air
+cmd fill 141 149 130 147 153 134 minecraft:stone
+cmd fill 142 150 131 146 152 133 minecraft:water
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 132.5 152.5 129.5 0 0
+client wait_position {"pos":[132.5,152.5,129.5],"tolerance":0.2}
+client wait_chunks
+cmd tp TestClient 132.5 150 129.5 0 0
+cmd gamemode survival TestClient
+client wait_position {"pos":[132.5,150,129.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.0 with quark:crab_spawn_egg[minecraft:custom_data={StepPaid:490}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"quark:crab_spawn_egg",count:1,components:{"minecraft:custom_data":{StepPaid:490}}}] run say actual-step-egg
+expect actual-step-egg$
+client hotbar_select {"slot":0}
+client look_at {"pos":[132.5,149.99,132.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[132,149,132]}
+client-step 12 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:frog,nbt={data:{moddedmc:{mob:"quark:crab"}}},limit=1] unless data entity TestClient Inventory[{Slot:0b,id:"quark:crab_spawn_egg"}] run say real-paid-step-crab
+expect real-paid-step-crab$
+cmd tag @e[type=minecraft:frog,nbt={data:{moddedmc:{mob:"quark:crab"}}},limit=1] add paid_step_crab
+cmd data merge entity @e[tag=paid_step_crab,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height base set 0.6
+cmd tp @e[tag=paid_step_crab,limit=1] 144.5 150.5 132.5
+client-step 16 wait_ticks {"ticks":12}
+cmd execute if block 144 150 132 minecraft:water if entity @e[tag=paid_step_crab,x=144,y=150,z=132,dx=0,dy=1,dz=0] run say actual-crab-wet
+expect actual-crab-wet$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_height
+expect 1\.6(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height get
+expect 2\.2(?:0\d+)?$
+cmd tp @e[tag=paid_step_crab,limit=1] 132.5 150 132.5
+client-step 16 wait_ticks {"ticks":12}
+cmd execute if block 132 150 132 minecraft:air if entity @e[tag=paid_step_crab,x=132,y=150,z=132,dx=0,dy=1,dz=0] run say actual-crab-dry
+expect actual-crab-dry$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_height
+expect 1\.2(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height get
+expect (?:1\.8(?:0\d+)?|1\.799999\d*)$
+# Same exact dry Crab; no fluid transition. Old cached modifier stays stale.
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height base set 1.1
+client-step 16 wait_ticks {"ticks":12}
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height base get
+expect 1\.1(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_height
+expect 1\.7(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height get
+expect 2\.8(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier add quark:step_fixture_add 0.2 add_value
+client-step 16 wait_ticks {"ticks":12}
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_fixture_add
+expect 0\.2(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_height
+expect 1\.9(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height get
+expect 3\.2(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier add quark:step_fixture_total 0.5 add_multiplied_total
+client-step 16 wait_ticks {"ticks":12}
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_fixture_total
+expect 0\.5(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_height
+expect 2\.55(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height get
+expect 5\.775(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier remove quark:step_fixture_total
+client-step 16 wait_ticks {"ticks":12}
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_fixture_add
+expect 0\.2(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_height
+expect 1\.9(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height get
+expect 3\.2(?:0\d+)?$
+cmd tp @e[tag=paid_step_crab,limit=1] 144.5 150.5 132.5
+client-step 16 wait_ticks {"ticks":12}
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_height
+expect 2\.3(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height get
+expect 3\.6(?:0\d+)?$
+cmd tp @e[tag=paid_step_crab,limit=1] 132.5 150 132.5
+client-step 16 wait_ticks {"ticks":12}
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_height
+expect 1\.9(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height get
+expect 3\.2(?:0\d+)?$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client-step 16 wait_ticks {"ticks":12}
+cmd execute if entity @e[tag=paid_step_crab,nbt={data:{moddedmc:{mob:"quark:crab"}}}] run say actual-cold-paid-step-crab
+expect actual-cold-paid-step-crab$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height base get
+expect 1\.1(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_fixture_add
+expect 0\.2(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_height
+expect 1\.9(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height get
+expect 3\.2(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier remove quark:step_fixture_add
+client-step 16 wait_ticks {"ticks":12}
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_height
+expect 1\.7(?:0\d+)?$
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height get
+expect 2\.8(?:0\d+)?$
+cmd clear TestClient quark:crab_spawn_egg 0
+expect (No items were found|No items found)
+client assert_no_render_errors
+client disconnect
+stop

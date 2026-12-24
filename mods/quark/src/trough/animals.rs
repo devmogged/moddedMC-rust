@@ -9,8 +9,9 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{Content, World, WorldExtension},
     effects::{self, Effects, SOUND_NEUTRAL},
-    entities::{self, ENTITY_ALIVE, Entities, EntitiesExtension, Entity},
-    mob_ai::{self, Goal, MobAi, MobAiExtension, goal_control, goal_phase},
+    entities::{self, ENTITY_ALIVE, ENTITY_SNEAKING, Entities, EntitiesExtension, Entity},
+    equipment::{self, Equipment, Slot},
+    mob_ai::{self, Goal, MobAi, MobAiExtension, goal_control, goal_phase, native_target_predicate},
     mobs::{self, Mobs, MobsExtension},
     tags,
 };
@@ -60,6 +61,7 @@ struct Host {
     mobs: Mobs,
     entities: Entities,
     effects: Effects,
+    equipment: Equipment,
     config: Config,
 }
 
@@ -94,16 +96,22 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::RandomDistributions)?;
     content.require_extension(WorldExtension::Random)?;
     let entities = entities::require()?;
+    entities.require_registry_id()?;
     for ext in [
         EntitiesExtension::Movement,
         EntitiesExtension::AnimalClass,
         EntitiesExtension::MobGeometry,
         EntitiesExtension::EntityEvents,
+        EntitiesExtension::Players,
     ] {
         entities.require_extension(ext)?;
     }
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::AgeAndBreeding)?;
+    mobs.require_extension(MobsExtension::Taming)?;
+    let equipment = equipment::require()?;
+    equipment.require_living_hands()?;
+    equipment.require_living_slot_wear()?;
     let ai = mob_ai::require()?;
     ai.require_extension(MobAiExtension::VanillaGoals)?;
     let effects = effects::require()?;
@@ -114,6 +122,7 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         ai,
         mobs,
         effects,
+        equipment,
         config: Config::load(),
     });
     Ok(())
@@ -229,8 +238,21 @@ fn target(host: &Host, world: World<'_>, id: i32, at: [f64; 3], start: bool) -> 
     Some(candidate.0)
 }
 
-fn food(host: &Host, animal: Entity<'_>, trough: &Trough) -> Option<usize> {
-    let tag = match animal.type_id() {
+fn first_food(
+    host: &Host,
+    animal: Entity<'_>,
+    trough: &Trough,
+    accepts: impl Fn(&str) -> bool,
+) -> Option<usize> {
+    trough.slots.iter().position(|slot| {
+        slot.as_ref()
+            .and_then(|stack| item_id(stack))
+            .is_some_and(|id| host.mobs.is_breeding_food(animal, &id) && accepts(&id))
+    })
+}
+
+fn tempting_food(host: &Host, animal: Entity<'_>, trough: &Trough) -> Option<usize> {
+    let tag = match animal.registry_id() {
         "minecraft:horse" | "minecraft:donkey" | "minecraft:mule" => {
             Some("minecraft:horse_tempt_items")
         }
@@ -238,15 +260,75 @@ fn food(host: &Host, animal: Entity<'_>, trough: &Trough) -> Option<usize> {
         "minecraft:strider" => Some("minecraft:strider_tempt_items"),
         _ => None,
     };
-    trough.slots.iter().position(|slot| {
-        slot.as_ref()
-            .and_then(|stack| item_id(stack))
-            .is_some_and(|id| {
-                host.mobs.is_breeding_food(animal, &id)
-                    && tag.is_none_or(|tag| {
-                        tags::require().is_ok_and(|t| t.contains("item", tag, &id))
-                    })
-            })
+    first_food(host, animal, trough, |id| {
+        tag.is_none_or(|tag| tags::require().is_ok_and(|t| t.contains("item", tag, id)))
+    })
+}
+
+fn feeding_food(host: &Host, animal: Entity<'_>, trough: &Trough) -> Option<usize> {
+    // Released tryFeedingAnimal deliberately walks physical slots again
+    // using only Animal.isFood. It may pay an earlier ordinary food while a
+    // different slot holds the actual TemptGoal lure.
+    first_food(host, animal, trough, |_| true)
+}
+
+// The native mod goal is registered before equal-priority vanilla goals;
+// the released injection, in contrast, only runs when the real temptation
+// lookup failed. For the exact equine tag, respect genuine held lures first.
+// This covers release-standard player visibility; new 26.3 MobVisibility
+// component policies and different species' native targeting remain separate.
+fn real_equine_lure(host: &Host, world: World<'_>, animal: Entity<'_>, at: [f64; 3]) -> bool {
+    if !matches!(
+        animal.registry_id(),
+        "minecraft:horse" | "minecraft:donkey" | "minecraft:mule"
+    ) {
+        return false;
+    }
+    let (Some(range), Ok(tags)) = (
+        animal.attribute_value("minecraft:tempt_range"),
+        tags::require(),
+    ) else {
+        return false;
+    };
+    if !range.is_finite() || range <= 0. {
+        return false;
+    }
+    host.entities.players(world).into_iter().any(|id| {
+        host.entities.with_entity(world, id, |player| {
+            if player.flags() & ENTITY_ALIVE == 0
+                || host.mobs.game_mode(player).is_none_or(|mode| mode == 3)
+            {
+                return false;
+            }
+            let Some(view) = player.view() else { return false };
+            let dist = distance(at, view.position);
+            if dist > range * range
+                || ![true, false].into_iter().any(|main| {
+                    host.equipment
+                        .living_held_item(player, main)
+                        .is_some_and(|item| tags.contains("item", "minecraft:horse_tempt_items", &item))
+                })
+            {
+                return false;
+            }
+            let flags = host.ai.target_predicates(animal, id);
+            if flags & native_target_predicate::VALID == 0 {
+                return false;
+            }
+            let mut visibility = if player.flags() & ENTITY_SNEAKING == 0 {
+                1.0
+            } else {
+                0.8
+            };
+            if flags & native_target_predicate::INVISIBLE != 0 {
+                let worn = [Slot::Head, Slot::Chest, Slot::Legs, Slot::Feet]
+                    .into_iter()
+                    .filter(|&slot| host.equipment.living_slot_stack(player, slot).is_some())
+                    .count();
+                visibility *= 0.7 * f64::from((worn as f32 / 4.0).max(0.1));
+            }
+            dist <= (range * visibility).max(2.0).powi(2)
+        }) == Some(true)
     })
 }
 
@@ -273,6 +355,9 @@ pub(crate) fn goal(phase: u32, key: u64, world: World<'_>, animal: Entity<'_>) -
             let Some(view) = animal.view() else {
                 return false;
             };
+            if real_equine_lure(host, world, animal, view.position) {
+                return false;
+            }
             let Some(target) = target(
                 host,
                 world,
@@ -288,8 +373,18 @@ pub(crate) fn goal(phase: u32, key: u64, world: World<'_>, animal: Entity<'_>) -
             let Some((before, trough)) = read(world, target.pos) else {
                 return false;
             };
-            if before.incarnation != target.incarnation || food(host, animal, &trough).is_none() {
+            if before.incarnation != target.incarnation
+                || tempting_food(host, animal, &trough).is_none()
+            {
                 with_index(world, |index| index.targets.remove(&animal.id()));
+                return false;
+            }
+            // The exact released TroughPointer calls tryEatingOrTickCooldown
+            // before its collider/visibility ray. A genuine near animal pays
+            // here even when the trough is occluded; only pursuit needs sight.
+            if feeding_reach(animal, target.pos, view.position) == Some(true)
+                && pay_feed(host, world, animal, target, phase == goal_phase::CONTINUE)
+            {
                 return false;
             }
             let Some(eye) = animal.eye_height() else {
@@ -324,45 +419,74 @@ pub(crate) fn goal(phase: u32, key: u64, world: World<'_>, animal: Entity<'_>) -
     }
 }
 
-fn approach(host: &Host, world: World<'_>, animal: Entity<'_>, mut target: Target, speed: f64) {
-    let (Some(body), Some(view)) = (animal.body(), animal.view()) else {
-        return;
-    };
-    let center = target.pos.center();
+fn feeding_reach(animal: Entity<'_>, pos: Pos, at: [f64; 3]) -> Option<bool> {
+    let body = animal.body()?;
     let width = body.max[0] - body.min[0];
-    if distance(view.position, center) >= (0.5 + width * 1.8).powi(2) {
-        host.ai.look_at(animal, center);
-        host.ai.walk_to(animal, center, speed);
-        return;
-    }
-    let Some((before, mut trough)) = read(world, target.pos) else {
+    Some(distance(at, pos.center()) < (0.5 + width * 1.8).powi(2))
+}
+
+fn approach(host: &Host, world: World<'_>, animal: Entity<'_>, target: Target, speed: f64) {
+    let Some(view) = animal.view() else {
         return;
     };
-    if before.incarnation != target.incarnation {
+    if real_equine_lure(host, world, animal, view.position) {
         return;
     }
-    let Some(slot) = food(host, animal, &trough) else {
-        return;
+    match feeding_reach(animal, target.pos, view.position) {
+        Some(true) => {
+            pay_feed(host, world, animal, target, true);
+        }
+        Some(false) => {
+            let center = target.pos.center();
+            host.ai.look_at(animal, center);
+            host.ai.walk_to(animal, center, speed);
+        }
+        None => {}
+    }
+}
+
+fn pay_feed(
+    host: &Host,
+    world: World<'_>,
+    animal: Entity<'_>,
+    mut target: Target,
+    stop_navigation: bool,
+) -> bool {
+    let Some((before, mut trough)) = read(world, target.pos) else {
+        return false;
+    };
+    if before.incarnation != target.incarnation
+        || tempting_food(host, animal, &trough).is_none()
+    {
+        return false;
+    }
+    let Some(slot) = feeding_food(host, animal, &trough) else {
+        return false;
     };
     let Some(item) = trough.consume(slot) else {
-        return;
+        return false;
     };
     let mut rng = JavaRandom::new(trough.seed);
     trough.seed = rng.next_long();
     let love = rng.next_double() < host.config.love_chance;
     if !trough.save(world, target.pos, &before) {
-        return;
+        return false;
     }
     let now = moddedmc_api::tick_count();
     target.ready = now.saturating_add(if love { 1 } else { host.config.cooldown });
     target.until = now;
     with_index(world, |index| index.targets.insert(animal.id(), target));
-    host.ai.stop(animal);
+    // A new candidate may feed before it ever becomes an active goal; do not
+    // stop a different navigation there. A continuing/active trough may stop.
+    if stop_navigation {
+        host.ai.stop(animal);
+    }
     eating(host.effects, world, animal, &item);
     if love && within_limit(host, world, target.pos) && host.mobs.set_love_ticks(animal, LOVE_TICKS)
     {
         animal.broadcast_event(LOVE_HEARTS);
     }
+    true
 }
 
 fn within_limit(host: &Host, world: World<'_>, pos: Pos) -> bool {
