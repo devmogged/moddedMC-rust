@@ -1,7 +1,7 @@
 # Stock 26.3 sees the native obstacle leap into the gap without a summon
 # animation command, debug payload, or client-side movement substitution.
 seed 12345
-area 2436 198 2435 2508 219 2462
+area 2436 198 2435 2508 235 2462
 properties gamemode=survival
 properties save-player-data=true
 gamerules deterministic
@@ -34,6 +34,19 @@ tick 20
 cmd execute if entity @e[tag=blocked_lux,x=2456,y=203,z=2445,dx=35,dy=22,dz=8] run say stock-saw-native-route-jump
 expect stock-saw-native-route-jump$
 client entity_bounds {"entity":"00000000-0000-0000-0000-0000000012bd","expected":{"logical_type":"alexscaves:luxtructosaurus","carrier_type":"minecraft:ravager"}}
+# Real gravity and landing also distinguish the released original from its carrier.
+cmd gamemode spectator TestClient
+cmd kill @e[tag=blocked_lux,limit=1]
+client camera {"pos":[2466.5,218,2448.5],"yaw":90,"pitch":20}
+client wait_chunks
+cmd summon alexscaves:luxtructosaurus 2448.5 232 2448.5 {UUID:[I;0,0,0,4798],PersistenceRequired:1b,Tags:["stock_lux_fall"]}
+cmd summon minecraft:ravager 2485.5 232 2448.5 {UUID:[I;0,0,0,4799],PersistenceRequired:1b,Tags:["stock_ordinary_fall"]}
+cmd attribute @e[tag=stock_lux_fall,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=stock_ordinary_fall,limit=1] minecraft:movement_speed base set 0
+tick 100
+cmd execute if entity @e[tag=stock_lux_fall,nbt={OnGround:1b,Health:600f}] if entity @e[tag=stock_ordinary_fall,nbt={OnGround:1b}] unless entity @e[tag=stock_ordinary_fall,nbt={Health:100f}] run say stock-two-real-landings
+expect stock-two-real-landings$
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000012be","expected":{"logical_type":"alexscaves:luxtructosaurus","carrier_type":"minecraft:ravager"}}
 client assert_no_render_errors
 client disconnect
 stop
