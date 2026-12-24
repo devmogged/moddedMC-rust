@@ -1,0 +1,87 @@
+# Exact original Quark 4.1-490 distinction between acquisition lure and paid food.
+# A real marked wheat-only trough cannot lure the adult horse. A later Golden
+# Carrot enables ordinary target admission, and the earlier native feed slot pays.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-trough/feeding.json quark/feeding-trough.json
+# -Seed 12345
+# Native arena is the same xz128..143 and explicit actual deterministic rules.
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:advance_weather false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn 0 150 0
+cmd forceload add 128 128
+await-cmd 30 Test passed(?:\. Count: 1)?$ && execute if loaded 132 150 132
+cmd fill 128 149 128 143 149 143 minecraft:smooth_stone
+cmd fill 128 150 128 143 157 143 minecraft:air
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 132.5 150 129.5 0 0
+await 12 \[bot\] teleported
+cmd item replace entity keeper hotbar.0 with quark:feeding_trough
+bot hotbar 0
+bot place 132 149 132 up
+await-cmd 8 Test passed(?:\. Count: 1)?$ && execute if block 132 150 132 quark:feeding_trough[full=false]
+await-cmd 8 No items were found && clear keeper quark:feeding_trough 0
+cmd item replace entity keeper hotbar.0 with minecraft:wheat[minecraft:custom_data={TroughFood:490}] 2
+await-cmd 8 trough-real-wheat-payer-before-menu$ && execute if data entity keeper Inventory[{Slot:0b,id:"minecraft:wheat",count:2,components:{"minecraft:custom_data":{TroughFood:490}}}] run say trough-real-wheat-payer-before-menu
+bot hotbar 2
+bot-await 3 menu-mark
+bot use 132 150 132 north main 0.5 0.25 0
+bot-await 12 expect inventory-within 10 menu-next 45
+bot-await 12 expect inventory-within 10 slot 0 minecraft:air 0
+bot-await 12 expect inventory-within 10 slot 36 minecraft:wheat 2
+bot inventory-click 36 shift-left
+await-cmd 8 block data: 2$ && data get block 132 150 132 Items[0].count
+bot inventory-close
+await-cmd 8 No items were found && clear keeper minecraft:wheat 0
+cmd tick freeze
+await 10 The game is frozen
+cmd summon minecraft:horse 132.5 150 134.75 {Tame:1b,Age:0,PersistenceRequired:1b,Tags:["released_food_horse"]}
+cmd attribute @e[tag=released_food_horse,limit=1] minecraft:movement_speed base set 0
+cmd tick sprint 80t
+await 30 commands.tick.sprint.report
+await-cmd 8 block data: 2$ && data get block 132 150 132 Items[0].count
+await-cmd 8 block data: 0L$ && data get block 132 150 132 rng
+await-cmd 8 following entity data: 0$ && data get entity @e[tag=released_food_horse,limit=1] InLove
+# A genuine real player's held valid lure must retain TemptGoal priority
+# while the trough receives a separate later marked lure.
+cmd item replace entity keeper hotbar.5 with minecraft:golden_carrot[minecraft:custom_data={TroughFood:493}]
+bot hotbar 5
+cmd item replace entity keeper hotbar.1 with minecraft:golden_carrot[minecraft:custom_data={TroughFood:491}]
+await-cmd 8 trough-real-lures-before-menu$ && execute if data entity keeper Inventory[{Slot:1b,id:"minecraft:golden_carrot",count:1,components:{"minecraft:custom_data":{TroughFood:491}}}] if data entity keeper Inventory[{Slot:5b,id:"minecraft:golden_carrot",count:1,components:{"minecraft:custom_data":{TroughFood:493}}}] run say trough-real-lures-before-menu
+bot-await 3 menu-mark
+bot use 132 150 132 north main 0.5 0.25 0
+bot-await 12 expect inventory-within 10 menu-next 45
+bot-await 12 expect inventory-within 10 slot 0 minecraft:wheat 2
+bot-await 12 expect inventory-within 10 slot 37 minecraft:golden_carrot 1
+bot-await 12 expect inventory-within 10 slot 41 minecraft:golden_carrot 1
+bot inventory-click 37 shift-left
+await-cmd 8 block data: 1$ && data get block 132 150 132 Items[1].count
+bot inventory-close
+await-cmd 8 trough-first-lure-funded$ && execute unless data entity keeper Inventory[{id:"minecraft:golden_carrot",components:{"minecraft:custom_data":{TroughFood:491}}}] if data entity keeper Inventory[{Slot:5b,id:"minecraft:golden_carrot",count:1,components:{"minecraft:custom_data":{TroughFood:493}}}] run say trough-first-lure-funded
+await-cmd 8 Found 1 matching item && clear keeper minecraft:golden_carrot 0
+cmd tick sprint 40t
+await 30 commands.tick.sprint.report
+await-cmd 8 block data: 2$ && data get block 132 150 132 Items[0].count
+await-cmd 8 block data: 1$ && data get block 132 150 132 Items[1].count
+await-cmd 8 block data: 0L$ && data get block 132 150 132 rng
+await-cmd 8 following entity data: 0$ && data get entity @e[tag=released_food_horse,limit=1] InLove
+await-cmd 8 trough-player-lure-retained$ && execute if data entity keeper Inventory[{Slot:5b,id:"minecraft:golden_carrot",count:1,components:{"minecraft:custom_data":{TroughFood:493}}}] unless data entity keeper Inventory[{id:"minecraft:golden_carrot",components:{"minecraft:custom_data":{TroughFood:491}}}] run say trough-player-lure-retained
+await-cmd 8 Found 1 matching item && clear keeper minecraft:golden_carrot 0
+# Only now release the actual player lure. Permit normal native goal cooldown.
+bot hotbar 2
+cmd tick sprint 160t
+await 30 commands.tick.sprint.report
+await-cmd 8 following entity data: (?:[1-5][0-9]{2}|[1-9][0-9]?|600)$ && data get entity @e[tag=released_food_horse,limit=1] InLove
+await-cmd 8 block data: 1$ && data get block 132 150 132 Items[0].count
+await-cmd 8 block data: 490$ && data get block 132 150 132 Items[0].components."minecraft:custom_data".TroughFood
+cmd tick unfreeze
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

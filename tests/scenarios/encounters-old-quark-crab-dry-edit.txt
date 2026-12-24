@@ -1,0 +1,43 @@
+# Exact Quark .490 real paid Crab and observable step-height invalidation; no broad collision/dismount claim.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128 159 143
+await-cmd 35 Test passed(?:\. Count: 1)?$ && execute if loaded 128 149 128 if loaded 150 155 138 if loaded 132 150 132 if loaded 144 150 132
+cmd fill 128 149 128 150 149 138 minecraft:stone
+cmd fill 128 150 128 150 155 138 minecraft:air
+cmd fill 141 149 130 147 153 134 minecraft:stone
+cmd fill 142 150 131 146 152 133 minecraft:water
+botstart crab_stepper
+await 20 \[bot\] joined as crab_stepper
+bot physics on
+cmd gamemode survival crab_stepper
+cmd tp crab_stepper 132.5 150 129.5 0 0
+await 15 \[bot\] teleported to .*132\.5.*129\.5
+cmd item replace entity crab_stepper hotbar.0 with quark:crab_spawn_egg[minecraft:custom_data={StepPaid:490}]
+await-cmd 8 actual-step-egg$ && execute if data entity crab_stepper Inventory[{Slot:0b,id:"quark:crab_spawn_egg",count:1,components:{"minecraft:custom_data":{StepPaid:490}}}] run say actual-step-egg
+bot hotbar 0
+bot use 132 149 132 up
+await-cmd 12 real-paid-step-crab$ && execute if entity @e[type=minecraft:frog,nbt={data:{moddedmc:{mob:"quark:crab"}}},limit=1] unless data entity crab_stepper Inventory[{Slot:0b,id:"quark:crab_spawn_egg"}] run say real-paid-step-crab
+cmd tag @e[type=minecraft:frog,nbt={data:{moddedmc:{mob:"quark:crab"}}},limit=1] add paid_step_crab
+cmd data merge entity @e[tag=paid_step_crab,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height base set 0.6
+cmd tp @e[tag=paid_step_crab,limit=1] 144.5 150.5 132.5
+wait 0.7
+await-cmd 10 actual-crab-wet$ && execute if block 144 150 132 minecraft:water if entity @e[tag=paid_step_crab,x=144,y=150,z=132,dx=0,dy=1,dz=0] run say actual-crab-wet
+await-cmd 10 1\.6(?:0\d+)?$ && attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_height
+await-cmd 10 2\.2(?:0\d+)?$ && attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height get
+cmd tp @e[tag=paid_step_crab,limit=1] 132.5 150 132.5
+wait 0.7
+await-cmd 10 actual-crab-dry$ && execute if block 132 150 132 minecraft:air if entity @e[tag=paid_step_crab,x=132,y=150,z=132,dx=0,dy=1,dz=0] run say actual-crab-dry
+await-cmd 10 1\.2(?:0\d+)?$ && attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_height
+await-cmd 10 (?:1\.8(?:0\d+)?|1\.799999\d*)$ && attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height get
+# Same exact dry Crab; no fluid transition. Old cached modifier stays stale.
+cmd attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height base set 1.1
+wait 0.7
+await-cmd 10 1\.1(?:0\d+)?$ && attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height base get
+await-cmd 10 1\.7(?:0\d+)?$ && attribute @e[tag=paid_step_crab,limit=1] minecraft:step_height modifier value get quark:step_height
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop
