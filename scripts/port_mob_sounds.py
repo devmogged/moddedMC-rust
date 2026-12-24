@@ -36,10 +36,18 @@ class VoiceMethods(GoalMethods):
         self.events = {}
         self.invalid = {}
 
+    SOUNDS = re.compile(r"assets/([a-z0-9_.-]+)/sounds\.json")
+
+    def wants_release_member(self, kind, name):
+        # Audio file membership comes from the already verified Release
+        # hashes. The visitor parses only sound definitions, never audio.
+        return (super().wants_release_member(kind, name)
+                or (kind == "assets" and VoiceMethods.SOUNDS.fullmatch(name) is not None))
+
     def __call__(self, kind, name, raw):
         if kind == "assets" or self.goals:
             super().__call__(kind, name, raw)
-        if kind == "assets" and (match := re.fullmatch(r"assets/([a-z0-9_.-]+)/sounds\.json", name)):
+        if kind == "assets" and (match := VoiceMethods.SOUNDS.fullmatch(name)):
             self.lang_bytes += len(raw)
             try:
                 catalog, _ = decode(raw, name)

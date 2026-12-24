@@ -25,8 +25,17 @@ class GoalMethods:
         self.names = set()
         self.lang_bytes = 0
 
+    LANG = re.compile(r"assets/([a-z0-9_.-]+)/lang/en_us\.json")
+
+    def wants_release_member(self, kind, name):
+        # Only an optional warm visitor filter; the complete release was
+        # already hashed. Keep every actual non-versioned class for marker
+        # inspection and every language row the cold visitor consumes.
+        return ((kind == "class" and not name.startswith("META-INF/"))
+                or (kind == "assets" and GoalMethods.LANG.fullmatch(name) is not None))
+
     def __call__(self, kind, name, raw):
-        if kind == "assets" and (match := re.fullmatch(r"assets/([a-z0-9_.-]+)/lang/en_us\.json", name)):
+        if kind == "assets" and (match := GoalMethods.LANG.fullmatch(name)):
             self.lang_bytes += len(raw)
             namespace = match[1]
             prefix = f"entity.{namespace}."

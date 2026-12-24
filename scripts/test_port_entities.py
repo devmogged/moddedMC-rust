@@ -184,6 +184,51 @@ class EntityTest(JavaFixture):
             archive.writestr("assets/demo/models/item/bird_egg.json", '{"parent":"minecraft:item/template_spawn_egg"}')
         return jar
 
+    def test_warm_behavior_visitors_replay_only_consumed_class_and_definition_members(self):
+        import port_mob_sounds
+        from port_jar import Release, reuse_release_metadata
+
+        jar = self.jar("visitor")
+        language = "assets/demo/lang/en_us.json"
+        sounds = "assets/demo/sounds.json"
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.writestr(sounds, '{"bird":{"sounds":["demo:bird"]}}')
+            archive.writestr("assets/demo/textures/unused.png", b"unconsumed image fixture")
+            archive.writestr("assets/demo/models/item/unused.json", "{}")
+            archive.writestr("assets/demo/sounds/unused.ogg", b"opaque member fixture, not audio")
+            # Classification is intentional: these mixin-named JSON paths
+            # aren't assets to the cold behavior visitor either.
+            archive.writestr("assets/mixinmod/lang/en_us.json", '{"entity.mixinmod.ignored":"Ignored"}')
+            archive.writestr("assets/mixinmod/sounds.json", '{"ignored":{"sounds":["mixinmod:ignored"]}}')
+            archive.write(self.root / "demo/Finch.class", "META-INF/versions/25/demo/Finch.class")
+        with zipfile.ZipFile(jar) as archive:
+            class_paths = [name for name in archive.namelist()
+                           if name.endswith(".class") and not name.startswith("META-INF/")]
+
+        for factory, assets in (
+            (port_goals.GoalMethods, {language}),
+            (lambda: port_mob_sounds.VoiceMethods(goals=True), {language, sounds}),
+            (lambda: port_mob_sounds.VoiceMethods(goals=False), {language, sounds}),
+        ):
+            reads, original = [], zipfile.ZipFile.read
+
+            def counted(archive, entry, *args, **kwargs):
+                reads.append(entry.filename if isinstance(entry, zipfile.ZipInfo) else entry)
+                return original(archive, entry, *args, **kwargs)
+
+            with self.subTest(factory=factory), reuse_release_metadata():
+                cold, warm = factory(), factory()
+                first = Release(jar, cold, normalize=False)
+                with patch.object(zipfile.ZipFile, "read", counted):
+                    second = Release(jar, warm, normalize=False)
+                self.assertEqual(vars(warm), vars(cold))
+                self.assertEqual((second.sha256, second.hashes, second.data, second.issues, second.converted),
+                                 (first.sha256, first.hashes, first.data, first.issues, first.converted))
+                # Real complete archive evidence remains available even when
+                # the selected visitor doesn't need to inflate these bytes.
+                self.assertIn(("assets", "assets/demo/sounds/unused.ogg"), second.hashes)
+                self.assertCountEqual(reads, [*class_paths, *assets])
+
     def test_reviewed_behavior_modules_stream_only_their_actual_derived_evidence(self):
         import port_diets
         import port_mob_sounds
