@@ -1675,11 +1675,10 @@ class DemandAwareModuleRefresh(unittest.TestCase):
             expected_rows = [dict(port=str(ports[1]), jar=entries[1][key]) for key in ("jar", "against")]
             captured = []
 
-            def survey(scans, *, with_sounds):
-                self.assertTrue(with_sounds)
-                self.assertEqual(scans, expected_rows)
-                return {"releases": [dict(row, sha256=Release(row["jar"], normalize=False).sha256,
-                                          classes={}, entities={}) for row in scans]}
+            def survey(planned):
+                self.assertEqual(planned, [(row, {"goal"}) for row in expected_rows])
+                return [dict(row, sha256=Release(row["jar"], normalize=False).sha256,
+                             classes={}, entities={}, breeding={}) for row, _ in planned]
 
             def prepare(port, current, previous, *_):
                 for evidence, key in ((current, "jar"), (previous, "against")):
@@ -1694,7 +1693,7 @@ class DemandAwareModuleRefresh(unittest.TestCase):
                 return {}, {}, port_modules.read_lock(port)
 
             with (
-                patch.object(port_goals, "batch", side_effect=survey) as behavior,
+                patch.object(port_goals, "module_rows", side_effect=survey) as behavior,
                 patch.object(port_modules, "prepare", side_effect=prepare),
             ):
                 out = port_modules.refresh(entries)
@@ -1741,7 +1740,7 @@ class DemandAwareModuleRefresh(unittest.TestCase):
             with (
                 patch.object(zipfile.ZipFile, "read", counted),
                 patch.object(port_jar, "MAX_RAW_REUSE_ENTRIES", 4),
-                patch.object(port_goals, "batch", side_effect=AssertionError("unowned behavior survey")),
+                patch.object(port_goals, "module_rows", side_effect=AssertionError("unowned behavior survey")),
             ):
                 result = port_modules.refresh(entries)
             self.assertEqual([row["port"] for row in result], [row["port"] for row in entries])

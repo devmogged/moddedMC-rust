@@ -549,7 +549,24 @@ def select(classes, policy, controllers=None, *, baseline=False, adapters=None):
     return result
 
 
-def batch(entries, *, with_sounds=False):
+# Only module receipt rendering uses this demand map. Full --plan/--goals
+# keep the complete survey, including suggestions and release comparisons.
+# In particular, a goal policy consumes breeding factory proof even when its
+# native goal code would otherwise be identical.
+MODULE_EVIDENCE = {
+    "colors": {"entities"},
+    "diet": {"classes", "controllers", "entities", "diets"},
+    "egg": {"entities"},
+    "entity": {"entities"},
+    "entity_traits": {"entities"},
+    "goal": {"classes", "controllers", "entities", "breeding"},
+    "motion": {"entities", "motion"},
+    "sound": {"sounds"},
+    "spawn": {"entities", "spawns"},
+}
+
+
+def _scan_rows(paths, *, with_sounds, requested=None):
     from port_native import registration_batches
 
     factory, mode = GoalMethods, "--goals"
@@ -564,25 +581,37 @@ def batch(entries, *, with_sounds=False):
         import port_spawns
         factory, mode = partial(port_mob_sounds.VoiceMethods, goals=True), "--behavior"
 
-    def scan():
-        paths = (entry[key] for entry in entries for key in ("jar", "against") if key in entry)
-        for releases in registration_batches(paths, False, factory):
-            groups = method_groups([visitor for _, visitor in releases], mode)
-            for (release, visitor), methods in zip(releases, groups, strict=True):
+    for releases in registration_batches(paths, False, factory):
+        groups = method_groups([visitor for _, visitor in releases], mode)
+        for (release, visitor), methods in zip(releases, groups, strict=True):
+            fields = next(requested, None) if requested is not None else None
+            if requested is not None and fields is None:
+                raise ValueError("unexpected behavior evidence release")
+            full = fields is None
+            row = dict(sha256=release.sha256)
+            classes, controllers, entities = {}, {}, {}
+            if full or "classes" in fields:
                 classes, controllers = goal_classes(visitor, methods, release.hashes)
-                row = dict(sha256=release.sha256, classes=classes, controllers=controllers)
-                entities = {}
-                if with_sounds:
+                row.update(classes=classes, controllers=controllers)
+            if with_sounds:
+                if full or "entities" in fields:
                     row["entities"] = port_entities.catalog(methods)
                     entities = row["entities"]["supported"]
+                if full or "breeding" in fields:
                     row["breeding"] = port_breeding.analyze(methods, release.hashes, classes, entities)
+                if full or "diets" in fields:
                     row["diets"] = port_diets.analyze(release, methods, classes, entities)
+                if full or "motion" in fields:
                     row["motion"] = port_motion.analyze(methods, release.hashes, entities)
+                if full or "spawns" in fields:
                     placements = port_placements.analyze(release, methods, entities)
                     row["spawns"] = port_spawns.candidates(release, placements)
+                if full or "sounds" in fields:
                     profiles = port_mob_sounds.analyze(visitor, release, methods)
-                    row["sounds"] = dict(classes=profiles,
-                                         suggestions=port_mob_sounds.suggestions(profiles, visitor.names, entities))
+                    row["sounds"] = dict(classes=profiles)
+                    if full:
+                        row["sounds"]["suggestions"] = port_mob_sounds.suggestions(profiles, visitor.names, entities)
+            if full:
                 row["suggestions"] = suggestions(classes, visitor.names, controllers, entities)
                 if with_sounds:
                     # A conflicting selector order elsewhere need not hide a safe single goal.
@@ -595,9 +624,33 @@ def batch(entries, *, with_sounds=False):
                         except ValueError:
                             continue
                         row["suggestions"][kind] = rule
-                yield row
+            yield row
+    if requested is not None and next(requested, None) is not None:
+        raise ValueError("missing behavior evidence release")
 
-    results = scan()
+
+def module_rows(planned):
+    """Stream exact class/data evidence only for each port's reviewed families.
+
+    Use the same complete archive scan, visitor and JDK behavior view as the
+    full plan; skip only unrelated derived analyses. No caller-supplied
+    narrowed class selection, membership guess or cached receipt is admitted.
+    """
+    planned = [(row, frozenset(families)) for row, families in planned]
+    if any(not families or families - MODULE_EVIDENCE.keys() for _, families in planned):
+        raise ValueError("invalid behavior module evidence request")
+    requested = iter([set().union(*(MODULE_EVIDENCE[name] for name in families))
+                      for _, families in planned])
+    results = _scan_rows((row["jar"] for row, _ in planned), with_sounds=True, requested=requested)
+    for (entry, _), result in zip(planned, results, strict=True):
+        yield dict(entry, **result)
+
+
+def batch(entries, *, with_sounds=False):
+    if with_sounds:
+        import port_diets
+    paths = (entry[key] for entry in entries for key in ("jar", "against") if key in entry)
+    results = _scan_rows(paths, with_sounds=with_sounds)
     rows = []
     support = Counter()
     review = Counter()

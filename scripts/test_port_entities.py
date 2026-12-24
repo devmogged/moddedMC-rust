@@ -5,6 +5,7 @@ import json
 import unittest
 import zipfile
 from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
 
 import port_breeding
 import port_checks
@@ -183,6 +184,70 @@ class EntityTest(JavaFixture):
             archive.writestr("assets/demo/models/item/bird_egg.json", '{"parent":"minecraft:item/template_spawn_egg"}')
         return jar
 
+    def test_reviewed_behavior_modules_stream_only_their_actual_derived_evidence(self):
+        import port_diets
+        import port_mob_sounds
+        import port_motion
+        import port_placements
+        from test_port_goals import AI, SOURCES as goals
+
+        source = dict(SOURCES)
+        source[ENTITY + "Mob"] = source[ENTITY + "Mob"].replace(
+            "class Mob {", "class Mob { public net.minecraft.world.entity.ai.goal.GoalSelector goalSelector;")
+        for name in ("GoalSelector", "Goal", "FloatGoal"):
+            source[AI + name] = goals[AI + name]
+        source[port_mob_sounds.SOUND] = "public class SoundEvent {}"
+        source["demo/Release"] = source["demo/Release"].replace("class Finch extends Mob {", """
+            class Finch extends Mob {
+                protected void registerGoals() {
+                    goalSelector.addGoal(3, new net.minecraft.world.entity.ai.goal.FloatGoal(this));
+                }
+                net.minecraft.sounds.SoundEvent getDeathSound() { return null; }""")
+        jar = str(self.jar("selected", source))
+        full, = port_goals.batch([dict(jar=jar)], with_sounds=True)["releases"]
+        self.assertTrue(full["classes"]["demo/Finch"])
+        self.assertEqual(full["sounds"]["classes"]["demo/Finch"]["supported"]["death"], "")
+        self.assertIn("demo:songbird", full["entities"]["supported"])
+
+        plans = [(dict(port=str(self.root / name), jar=jar), {family}) for name, family in (
+            ("ships", "entity_traits"), ("goals", "goal"), ("voices", "sound"))]
+        with (
+            patch.object(port_goals, "goal_classes", wraps=port_goals.goal_classes) as goals_scan,
+            patch.object(entities, "catalog", wraps=entities.catalog) as catalog,
+            patch.object(port_breeding, "analyze", wraps=port_breeding.analyze) as breeding,
+            patch.object(port_mob_sounds, "analyze", wraps=port_mob_sounds.analyze) as sound,
+            patch.object(port_diets, "analyze", side_effect=AssertionError("unowned diet scan")),
+            patch.object(port_motion, "analyze", side_effect=AssertionError("unowned movement scan")),
+            patch.object(port_placements, "analyze", side_effect=AssertionError("unowned spawn scan")),
+            patch.object(port_goals, "suggestions", side_effect=AssertionError("unowned survey suggestions")),
+            patch.object(port_mob_sounds, "suggestions", side_effect=AssertionError("unowned sound suggestions")),
+        ):
+            result = port_goals.module_rows(plans)
+            ships = next(result)
+            self.assertEqual(ships, dict(plans[0][0], sha256=full["sha256"], entities=full["entities"]))
+            self.assertEqual((goals_scan.call_count, catalog.call_count, breeding.call_count, sound.call_count),
+                             (0, 1, 0, 0))
+            ai = next(result)
+            self.assertEqual(ai, dict(plans[1][0], sha256=full["sha256"], classes=full["classes"],
+                                      controllers=full["controllers"], entities=full["entities"],
+                                      breeding=full["breeding"]))
+            self.assertEqual((goals_scan.call_count, catalog.call_count, breeding.call_count, sound.call_count),
+                             (1, 2, 1, 0))
+            voices = next(result)
+            self.assertEqual(voices, dict(plans[2][0], sha256=full["sha256"],
+                                          sounds={"classes": full["sounds"]["classes"]}))
+            self.assertEqual((goals_scan.call_count, catalog.call_count, breeding.call_count, sound.call_count),
+                             (1, 2, 1, 1))
+            self.assertIsNone(next(result, None))
+
+        # All remaining receipt families share the same dependency closure.
+        # Compare the complete generated evidence rather than inventing a
+        # selected class list or mocking any parsed methods.
+        selected, = port_goals.module_rows([(dict(jar=jar), {"colors", "egg", "entity", "diet", "motion", "spawn"})])
+        for field in ("sha256", "classes", "controllers", "entities", "diets", "motion", "spawns"):
+            self.assertEqual(selected[field], full[field])
+        self.assertEqual(set(selected), {"jar", "sha256", "classes", "controllers", "entities", "diets", "motion", "spawns"})
+
     def test_breeding_follows_the_registered_factory_and_rejects_a_null_update(self):
         from test_port_goals import AI, SOURCES as goals
 
@@ -234,6 +299,21 @@ class EntityTest(JavaFixture):
         port = self.root / "demo"
         (port / "Cargo.toml").write_text('[package]\nname = "demo"\n')
         (port / "goal-rules.json").write_text(json.dumps(policy))
+        # Module-only refresh must still validate the released breeding factory,
+        # not merely emit the unchanged BreedGoal instructions.
+        requested = [(dict(port=str(port), jar=path), {"goal"}) for path in (jar, update)]
+        for selected, baseline in zip(port_goals.module_rows(requested), (old, new), strict=True):
+            entry = dict(port=str(port), jar=selected["jar"], sha256=selected["sha256"])
+            expected, actual = {}, {}
+            full_row, = port_plan.generated(entry, baseline, products=expected, families={"goal"})
+            selected_row, = port_plan.generated(entry, selected, products=actual, families={"goal"})
+            self.assertEqual((selected_row, actual), (full_row, expected))
+            if selected["jar"] == jar:
+                self.assertIn("goal", actual)
+            else:
+                self.assertEqual(selected_row["status"], "review")
+                self.assertIn("does not return this species", selected_row["reason"])
+                self.assertFalse(actual)
         report = port_checks.generated([dict(port=str(port), jar=jar)], ["demo:song*"], [], "breeding")
         case, = report["cases"]
         scenario = port_breeding.scenario("demo", case["births"]).decode()

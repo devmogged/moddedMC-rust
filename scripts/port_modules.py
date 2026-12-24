@@ -431,26 +431,27 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
 
 
 # Machine, layout, settings, etc. use their own exact class/resource
-# readers. They neither consume nor acquire proof from a mob behavior survey.
-BEHAVIOR_FAMILIES = {"colors", "diet", "egg", "entity", "entity_traits", "goal", "motion", "sound", "spawn"}
+# readers. Behavioral module generation needs only the declared derived
+# analyses; the complete behavior visitor still establishes member evidence.
+BEHAVIOR_FAMILIES = port_goals.MODULE_EVIDENCE.keys()
 
 
 def _module_evidence(scans, planned_locks, adopt):
-    """Partition only the release evidence required by a reviewed module refresh.
+    """Stream the exact release evidence required by each reviewed module.
 
-    Every input still goes through the original verified Release scan. Keep
-    the complete behavior survey for any current or against entry whose
-    existing/adopted family actually needs its outputs. Full --plan, --goals
-    and all other standalone survey commands are deliberately unaffected.
+    Current and against entries share the same frozen policy demand. The
+    grouped behavior reader preserves the full class/data selection, but
+    only constructs the derived family representations consumed by rendering.
+    Full --plan, --goals and other standalone surveys are unaffected.
     """
-    needs_behavior = []
+    requirements = []
     for row in scans:
         lock = planned_locks[Path(row["port"])]
         names = set(lock["modules"] if lock else ()) | set(adopt)
-        needs_behavior.append(bool(names & BEHAVIOR_FAMILIES))
-    behavior_scans = [row for row, needed in zip(scans, needs_behavior, strict=True) if needed]
-    surveyed = iter(port_goals.batch(behavior_scans, with_sounds=True)["releases"] if behavior_scans else ())
-    for row, needed in zip(scans, needs_behavior, strict=True):
+        requirements.append(names & BEHAVIOR_FAMILIES)
+    selected = [(row, names) for row, names in zip(scans, requirements, strict=True) if names]
+    surveyed = iter(port_goals.module_rows(selected) if selected else ())
+    for row, needed in zip(scans, requirements, strict=True):
         if needed:
             current = next(surveyed, None)
             if current is None:
