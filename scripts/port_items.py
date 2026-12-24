@@ -6,7 +6,10 @@ from collections import Counter
 
 import port_registrate
 import port_wrappers
-from port_classfile import MethodRows, builder_call, constructor, dense_array_rows, initializers, method_descriptor, read_classes
+from port_classfile import (
+    GroupedRegistrationFrames, MethodRows, builder_call, constructor, dense_array_rows,
+    initializers, method_descriptor, read_classes,
+)
 from port_food import BUILDER, FOOD, food, foods, named_remainder
 from port_item_profiles import CONSUMABLE
 from port_jar import AMBIGUOUS, identifier, lang
@@ -184,7 +187,7 @@ def _method_batch(registries, *options):
         for _ in registries:
             yield MethodRows()
         return
-    frames = bytearray(struct.pack(">i", -1)).join(reg.classes for reg in registries)
+    frames = GroupedRegistrationFrames(reg.classes for reg in registries)
     try:
         lines = read_classes("ReadRegistrations", frames, *options)
     except ValueError as error:
@@ -249,7 +252,7 @@ def method_views(registries, modes):
 
 
 def _view_batch(registries, modes):
-    frames = bytearray(struct.pack(">i", -1)).join(reg.classes for reg in registries)
+    frames = GroupedRegistrationFrames(reg.classes for reg in registries)
     try:
         lines = read_classes("ReadRegistrations", frames, "--index-views", *modes)
     except ValueError as error:

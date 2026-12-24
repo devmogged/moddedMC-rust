@@ -203,27 +203,34 @@ class ClassIndex:
         for owner in todo:
             if (body := self.read_class(owner)) is None:
                 continue
-            entry = owner + ".class"
-            reader = Registrations()
-            reader.markers = (b"",)
-            reader("class", entry, body)
-            selected[owner] = self.hashes["class", entry], reader
+            # Verify every actual member even when all of its views are
+            # cached. Avoid building the registration frame until a mode
+            # really needs this class to be parsed again.
+            selected[owner] = self.hashes["class", owner + ".class"], body
         self.loaded.update(todo)
         if not selected:
             return
         cache = _class_table_cache()
         pending_by_mode, resolved_by_mode = {}, {}
+        framed = {}
         # Group only identical still-required raw class selections; partial
         # cache hits never enlarge another mode's evidence or exempt a pin.
         batches = {}
         for mode, marker in self.readers.items():
             options = mode if isinstance(mode, tuple) else (mode,)
             pending, resolved = {}, {}
-            for owner, (digest, reader) in selected.items():
+            for owner, (digest, body) in selected.items():
                 # read_class already refused a versioned/absent/oversized
                 # definition and verified the raw member digest in THIS release.
                 key = owner, digest, options, marker
                 if (methods := _recall_class_table(cache, key)) is None:
+                    reader = framed.get(owner)
+                    if reader is None:
+                        reader = Registrations()
+                        reader.markers = (b"",)
+                        reader("class", owner + ".class", body)
+                        framed[owner] = reader
+                        selected[owner] = digest, None
                     pending[owner] = key, reader
                 else:
                     resolved[owner] = methods

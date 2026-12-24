@@ -401,6 +401,35 @@ def _compiled_reader(reader, source):
 _REGISTRATION_PROCESS = ContextVar("registration_process", default=None)
 _READER_TIMEOUT = 90
 _REGISTRATION_CHUNK = 65536
+_REGISTRATION_FENCE = struct.pack(">i", -1)
+_REGISTRATION_END = bytes(4)
+
+
+class GroupedRegistrationFrames:
+    """Borrow exact existing frame buffers for one synchronous grouped read.
+
+    Keep all release/class fences, including empty groups. The caller owns
+    the buffers and does not mutate them until the synchronous request ends.
+    Only the standalone subprocess path needs one contiguous input image.
+    """
+
+    __slots__ = ("groups",)
+
+    def __init__(self, groups):
+        self.groups = tuple(groups)
+
+    def __len__(self):
+        return sum(map(len, self.groups)) + 4 * max(0, len(self.groups) - 1)
+
+    def chunks(self):
+        for index, group in enumerate(self.groups):
+            if index:
+                yield _REGISTRATION_FENCE
+            if group:
+                yield group
+
+    def contiguous(self):
+        return bytearray(_REGISTRATION_FENCE).join(self.groups)
 
 
 class RegistrationProcess:
@@ -445,7 +474,7 @@ class RegistrationProcess:
                 child.stdout.close()
             self.errors.close()
 
-    def request(self, frames, options):
+    def request(self, chunks, options):
         child = self.child
         header = bytearray(struct.pack(">I", len(options)))
         for option in options:
@@ -458,7 +487,9 @@ class RegistrationProcess:
         def send():
             try:
                 child.stdin.write(header)
-                child.stdin.write(frames)
+                for chunk in chunks:
+                    child.stdin.write(chunk)
+                child.stdin.write(_REGISTRATION_END)
                 child.stdin.flush()
             except Exception as error:
                 errors.append(error)
@@ -535,7 +566,7 @@ def reuse_registration_process():
             _REGISTRATION_PROCESS.reset(token)
 
 
-def _registration_request(scope, source, frames, options):
+def _registration_request(scope, source, chunks, options):
     worker = scope.get("worker")
     if worker is not None and (worker.child is None or worker.child.poll() is not None
                                or worker.source != source):
@@ -543,24 +574,30 @@ def _registration_request(scope, source, frames, options):
         worker = None
     if worker is None:
         worker = scope["worker"] = RegistrationProcess(source)
-    return worker.request(frames, options)
+    return worker.request(chunks, options)
 
 
 def read_classes(reader, frames, *options):
     # Each class has a four-byte big-endian length. A zero length terminates the stream.
     source = Path(__file__).with_name(reader + ".java").read_bytes()
-    frames.extend(bytes(4))
     try:
         scope = _REGISTRATION_PROCESS.get()
         if (scope is not None and reader == "ReadRegistrations" and len(options) <= 8
                 and all(option.isascii() and len(option) <= 128 for option in options)):
-            return _registration_request(scope, source, frames, options)
-        cmd = ["java", "-Xmx256m", "--class-path", _compiled_reader(reader, source), reader, *options]
-        process = subprocess.run(cmd, input=frames, capture_output=True, timeout=_READER_TIMEOUT)
+            chunks = frames.chunks() if isinstance(frames, GroupedRegistrationFrames) else (frames,)
+            # No aggregate bytearray, and no temporary mutation of the original
+            # caller's frames. The worker writes the same single zero fence.
+            return _registration_request(scope, source, chunks, options)
+        if isinstance(frames, GroupedRegistrationFrames):
+            frames = frames.contiguous()
+        frames.extend(_REGISTRATION_END)
+        try:
+            cmd = ["java", "-Xmx256m", "--class-path", _compiled_reader(reader, source), reader, *options]
+            process = subprocess.run(cmd, input=frames, capture_output=True, timeout=_READER_TIMEOUT)
+        finally:
+            del frames[-4:]
     except subprocess.TimeoutExpired as error:
         raise ValueError(f"{reader} exceeded 90 seconds") from error
-    finally:
-        del frames[-4:]
     if process.returncode:
         raise ValueError(f"JDK 25+ {reader} failed: " + process.stderr.decode(errors="replace")[:400])
     return process.stdout.decode("ascii").splitlines()
