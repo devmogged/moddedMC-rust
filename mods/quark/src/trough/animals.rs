@@ -11,7 +11,9 @@ use moddedmc_api::{
     effects::{self, Effects, SOUND_NEUTRAL},
     entities::{self, ENTITY_ALIVE, ENTITY_SNEAKING, Entities, EntitiesExtension, Entity},
     equipment::{self, Equipment, Slot},
-    mob_ai::{self, Goal, MobAi, MobAiExtension, goal_control, goal_phase, native_target_predicate},
+    mob_ai::{
+        self, Goal, MobAi, MobAiExtension, goal_control, goal_phase, native_target_predicate,
+    },
     mobs::{self, Mobs, MobsExtension},
     tags,
 };
@@ -300,13 +302,17 @@ fn real_equine_lure(host: &Host, world: World<'_>, animal: Entity<'_>, at: [f64;
             {
                 return false;
             }
-            let Some(view) = player.view() else { return false };
+            let Some(view) = player.view() else {
+                return false;
+            };
             let dist = distance(at, view.position);
             if dist > range * range
                 || ![true, false].into_iter().any(|main| {
                     host.equipment
                         .living_held_item(player, main)
-                        .is_some_and(|item| tags.contains("item", "minecraft:horse_tempt_items", &item))
+                        .is_some_and(|item| {
+                            tags.contains("item", "minecraft:horse_tempt_items", &item)
+                        })
                 })
             {
                 return false;
@@ -455,9 +461,7 @@ fn pay_feed(
     let Some((before, mut trough)) = read(world, target.pos) else {
         return false;
     };
-    if before.incarnation != target.incarnation
-        || tempting_food(host, animal, &trough).is_none()
-    {
+    if before.incarnation != target.incarnation || tempting_food(host, animal, &trough).is_none() {
         return false;
     }
     let Some(slot) = feeding_food(host, animal, &trough) else {
