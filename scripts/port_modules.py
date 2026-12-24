@@ -164,11 +164,17 @@ def pinned_gameplay_adoption(port, current, old, inputs, adopt):
     return True
 
 
-def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), factory_group=()):
+_UNPLANNED_LOCK = object()
+
+
+def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), factory_group=(),
+            planned_lock=_UNPLANNED_LOCK):
     record = port / LOCK
     if safe_path(port / port_sync.LOCK).exists():
         raise ValueError(f"{port}: refresh generated projects with --projects")
     old = read_lock(port)
+    if planned_lock is not _UNPLANNED_LOCK and old != planned_lock:
+        raise ValueError(f"{record} changed during module evidence planning")
     if not (old or adopt):
         raise ValueError(f"{port}: first reproduce reviewed files with --adopt")
     names = set(old["modules"] if old else ()) | set(adopt)
@@ -357,7 +363,8 @@ def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group
         previous = next(releases) if "against" in entry else None
         if read_lock(port) != planned_locks[port]:
             raise ValueError(f"{port / LOCK} changed during module evidence planning")
-        inputs, files, lock = prepare(port, current, previous, adopt, regenerate, bind_factory, factory_group)
+        inputs, files, lock = prepare(port, current, previous, adopt, regenerate, bind_factory, factory_group,
+                                      planned_locks[port])
         unused.difference_update(lock["modules"])
         changes.append(dict(port=str(port), sha256=current["sha256"], modules=sorted(lock["modules"]),
                             changes=[p.relative_to(port).as_posix() for p in files]))

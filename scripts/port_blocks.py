@@ -933,7 +933,7 @@ def comparator_module(jar, policy, expected):
     if shape == "fraction-owner":
         owners.add(_SIGNAL_RATIO)
     with zipfile.ZipFile(jar) as archive:
-        index = ClassIndex(archive, release.hashes, {mode: "<type>"})
+        index = ClassIndex(archive, release.hashes, {mode: "<type>"}, max_member=MAX_MEMBER)
         if shape != "wide-fluid" and (
                 (("class", _SIGNAL_RATIO + ".class") in release.hashes) != (shape == "fraction-owner")
                 or _SIGNAL_RATIO in index.versioned):
@@ -1321,7 +1321,7 @@ def select_saved_fields(jar, policy, *, expected):
         raise ValueError("release changed during saved-field analysis")
     mode = ("--tables", "--private-members") if any("read_via" in profile for profile in profiles) else "--tables"
     with zipfile.ZipFile(jar) as archive:
-        index = ClassIndex(archive, release.hashes, {mode: "<type>"})
+        index = ClassIndex(archive, release.hashes, {mode: "<type>"}, max_member=MAX_MEMBER)
         index.require(owners)
         # A second reviewed profile is not new permission to follow its owner
         # from the first. Preserve the original per-owner proof boundary.

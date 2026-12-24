@@ -10,7 +10,7 @@ from pathlib import Path
 import port_menu_slots
 from port_classfile import straight_line
 from port_items import Registrations, method_groups
-from port_jar import Release, changed_files, decode, safe_path, sibling_release_path, write_files
+from port_jar import MAX_MEMBER, Release, changed_files, decode, safe_path, sibling_release_path, write_files
 from port_screen_art import pair, png_size, texture
 from port_table import Table, Value
 
@@ -805,7 +805,7 @@ def value_box_library(jar, release, spec):
         # Multi-Release manifest.
         raise ValueError("review version-specific value-box library")
     with zipfile.ZipFile(source) as archive:
-        index = ClassIndex(archive, parent.hashes, {"--tables": "<type>"})
+        index = ClassIndex(archive, parent.hashes, {"--tables": "<type>"}, max_member=MAX_MEMBER)
         index.require(owners)
         methods = index.tables["--tables"]
     for method, wanted in BOX_LIBRARY.items():
