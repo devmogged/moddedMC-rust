@@ -1,0 +1,116 @@
+# Automatic overfill and disturbed containment use separate real outcomes.
+mods target/mods/alexscaves.mmc
+config-file ../fixtures/alexscaves-nuclear-furnace/custom.toml alexscaves-general.toml
+datapack tests/fixtures/alexscaves-nuclear-furnace/custom furnace-custom
+start
+cmd datapack enable "file/furnace-custom" last
+stop
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1008 1071 1039
+await-cmd 30 Test passed && execute if loaded 1037 125 1024 if loaded 1056 129 1030
+cmd fill 1034 122 1023 1045 122 1033 minecraft:bedrock
+cmd fill 1034 123 1023 1045 134 1033 minecraft:air
+cmd fill 1038 124 1028 1041 124 1030 minecraft:smooth_stone
+cmd setblock 1040 124 1027 minecraft:smooth_stone
+cmd fill 1039 125 1026 1040 126 1027 alexscaves:nuclear_furnace_component[active=false]
+cmd setblock 1040 126 1027 minecraft:air
+cmd fill 1048 122 1023 1059 122 1033 minecraft:bedrock
+cmd fill 1048 123 1023 1059 134 1033 minecraft:air
+cmd fill 1052 124 1028 1055 124 1030 minecraft:smooth_stone
+cmd setblock 1054 124 1027 minecraft:smooth_stone
+cmd fill 1053 125 1026 1054 126 1027 alexscaves:nuclear_furnace_component[active=false]
+cmd setblock 1054 126 1027 minecraft:air
+cmd fill 1067 124 1028 1071 124 1031 minecraft:smooth_stone
+botstart engineer
+await 25 \[bot\] joined as engineer
+bot physics manual
+cmd gamemode survival engineer
+cmd tp engineer 1040.5 125 1029.5
+await 15 \[bot\] teleported to .*1040\.5.*1029\.5
+cmd item replace entity engineer hotbar.0 with alexscaves:nuclear_furnace_component
+bot hotbar 0
+bot look 180 0
+bot use 1040 125 1027 up
+await-cmd 12 Test passed && execute if block 1039 125 1026 alexscaves:nuclear_furnace[facing=south] unless data entity engineer Inventory[{Slot:0b}]
+cmd item replace entity engineer hotbar.0 with minecraft:raw_iron[minecraft:custom_data={FailureFeed:91}] 2
+cmd item replace entity engineer hotbar.1 with alexscaves:uranium_rod
+bot use 1040 125 1027 south
+wait 1
+bot inventory-click 36 shift-left
+await-cmd 8 following block data: "minecraft:raw_iron"$ && data get block 1039 125 1026 Items[{Slot:0b}].id
+# Stage the exact due-barrel boundary, but physically pay both items in a single live tick.
+cmd tick freeze
+cmd tick step 2
+wait 0.4
+cmd data merge block 1039 125 1026 {Waste:900,BarrelTime:100}
+cmd item replace entity engineer hotbar.2 with alexscaves:metal_barrel
+bot inventory-click 38 shift-left
+await-cmd 8 following block data: "alexscaves:metal_barrel"$ && data get block 1039 125 1026 Items[{Slot:2b}].id
+bot inventory-click 37 shift-left
+await-cmd 8 following block data: "alexscaves:uranium_rod"$ && data get block 1039 125 1026 Items[{Slot:1b}].id
+cmd tick step 1
+wait 0.4
+await-cmd 8 ^Test passed$ && execute if block 1039 125 1026 alexscaves:nuclear_furnace[facing=south] if data block 1039 125 1026 {Waste:900} if data block 1039 125 1026 Items[{Slot:4b,id:"alexscaves:waste_drum",count:1}] unless data block 1039 125 1026 Items[{Slot:1b}] unless data block 1039 125 1026 Items[{Slot:2b}] unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:unrefined_waste"}}] unless entity @e[type=alexscaves:nuclear_explosion]
+bot inventory-click 4 shift-left
+await-cmd 8 ^Test passed$ && execute if data entity engineer Inventory[{id:"alexscaves:waste_drum",count:1}] unless data block 1039 125 1026 Items[{Slot:4b}]
+# Advance to the next firing boundary; no due barrel can absorb its waste.
+cmd data merge block 1039 125 1026 {FissionTime:0,CookTime:0}
+cmd item replace entity engineer hotbar.1 with alexscaves:uranium_rod
+await-cmd 8 ^Test passed$ && execute if block 1039 125 1026 alexscaves:nuclear_furnace[facing=south] if data block 1039 125 1026 {Waste:900} unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:unrefined_waste"}}] unless entity @e[type=alexscaves:nuclear_explosion]
+bot inventory-click 37 shift-left
+await-cmd 8 following block data: "alexscaves:uranium_rod"$ && data get block 1039 125 1026 Items[{Slot:1b}].id
+bot inventory-close
+cmd tp engineer 1069.5 125 1029.5
+await 15 \[bot\] teleported to .*1069\.5.*1029\.5
+cmd tick step 3
+wait 0.6
+await-cmd 8 ^Test passed\. Count: 10$ && execute if block 1039 125 1026 minecraft:air if block 1040 125 1026 minecraft:air if block 1039 126 1026 minecraft:air if block 1040 126 1026 minecraft:air if block 1039 125 1027 minecraft:air if block 1040 125 1027 minecraft:air if block 1039 126 1027 minecraft:air if block 1040 126 1027 minecraft:air if entity @e[type=minecraft:falling_block,x=1034,y=123,z=1020,dx=12,dy=14,dz=15,nbt={BlockState:{Name:"alexscaves:unrefined_waste"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:nuclear_explosion] unless entity @e[type=minecraft:area_effect_cloud,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:uranium_rod"}}]
+cmd tick step 4
+wait 0.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{FailureFeed:91}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:nuclear_furnace_component"}}]
+cmd tick step 90
+wait 4.8
+await-cmd 8 ^Test passed$ && execute if block 1039 125 1026 minecraft:air if block 1040 125 1026 minecraft:air if block 1039 126 1026 minecraft:air if block 1040 126 1026 minecraft:air if block 1039 125 1027 minecraft:air if block 1040 125 1027 minecraft:air if block 1039 126 1027 minecraft:air if block 1040 126 1027 minecraft:air unless entity @e[type=alexscaves:nuclear_explosion]
+cmd tick unfreeze
+
+# Independently open the second paid machine; failed shape beside its live core is the disturbed path.
+cmd tp engineer 1054.5 125 1029.5
+await 15 \[bot\] teleported to .*1054\.5.*1029\.5
+cmd item replace entity engineer hotbar.0 with alexscaves:nuclear_furnace_component
+bot hotbar 0
+bot look 180 0
+bot use 1054 125 1027 up
+await-cmd 12 Test passed && execute if block 1053 125 1026 alexscaves:nuclear_furnace[facing=south] unless data entity engineer Inventory[{Slot:0b}]
+cmd item replace entity engineer hotbar.0 with minecraft:potato[minecraft:custom_data={DisturbedFeed:92}] 2
+bot use 1054 125 1027 south
+wait 1
+bot inventory-click 36 shift-left
+await-cmd 8 following block data: "minecraft:potato"$ && data get block 1053 125 1026 Items[{Slot:0b}].id
+bot inventory-close
+cmd tick freeze
+cmd data merge block 1053 125 1026 {Waste:600}
+await-cmd 8 ^Test passed$ && execute if block 1053 125 1026 alexscaves:nuclear_furnace[facing=south] if data block 1053 125 1026 {Waste:600} unless entity @e[type=minecraft:area_effect_cloud,limit=1]
+cmd setblock 1054 125 1026 minecraft:air
+cmd tick step 3
+wait 0.5
+await-cmd 8 ^Test passed\. Count: 10$ && execute if block 1053 125 1026 minecraft:air if block 1054 125 1026 minecraft:air if block 1053 126 1026 minecraft:air if block 1054 126 1026 minecraft:air if block 1053 125 1027 minecraft:air if block 1054 125 1027 minecraft:air if block 1053 126 1027 minecraft:air if block 1054 126 1027 minecraft:air if entity @e[type=minecraft:falling_block,x=1048,y=123,z=1020,dx=12,dy=14,dz=15,nbt={BlockState:{Name:"alexscaves:unrefined_waste"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:area_effect_cloud,limit=1] unless entity @e[type=alexscaves:nuclear_explosion]
+cmd tick step 6
+wait 0.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potato",count:2,components:{"minecraft:custom_data":{DisturbedFeed:92}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:nuclear_furnace_component"}}]
+cmd tick step 45
+wait 2.5
+await-cmd 8 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity engineer active_effects[{id:"alexscaves:irradiated"}]
+cmd save-all flush
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 1039 125 1026 minecraft:air if block 1040 125 1026 minecraft:air if block 1039 126 1026 minecraft:air if block 1040 126 1026 minecraft:air if block 1039 125 1027 minecraft:air if block 1040 125 1027 minecraft:air if block 1039 126 1027 minecraft:air if block 1040 126 1027 minecraft:air
+await-cmd 30 ^Test passed$ && execute if block 1053 125 1026 minecraft:air if block 1054 125 1026 minecraft:air if block 1053 126 1026 minecraft:air if block 1054 126 1026 minecraft:air if block 1053 125 1027 minecraft:air if block 1054 125 1027 minecraft:air if block 1053 126 1027 minecraft:air if block 1054 126 1027 minecraft:air
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potato",count:2,components:{"minecraft:custom_data":{DisturbedFeed:92}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:nuclear_furnace_component"}}]
+reject-log (?i)panicked|failed to register|trapped
+stop

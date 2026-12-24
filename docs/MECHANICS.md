@@ -497,6 +497,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Furnace automation follows the core's facing: the left side accepts empty barrels, the right side accepts rods, the other incoming faces use the feed slot, and the base exports results and waste independently.
   The [native automation case](../tests/scenarios/alexscaves-nuclear-furnace-automation.txt) feeds all three paths through a survival-assembled furnace, preserves mismatched feed, and pays both outputs through the same attached hopper into a chest that survives restart.
 - [ ] A player taking either Nuclear Furnace result unlocks the originating recipes and triggers the released crafted and smelted events, even when earlier outputs were extracted by a hopper.
+- [ ] A real metal barrel lowering a Nuclear Furnace from criticality 3 (800 or more waste) to tier 2 or lower earns the released meltdown-prevention advancement for its last operator. A barrel from 799 does not grant it, and merely opening a critical Furnace does not grant it.
+- [ ] Breaking a core or active shell component at tier 2 or higher triggers its released containment failure instead of ordinary component salvage. Its thrown waste and shrinking irradiated cloud are distinct from ordinary dismantling below 600 waste.
+- [ ] A loaded Furnace reaching 1,000 waste destroys its assembled shell and releases the original separate full-fission consequences, including the thrown waste. Other high-tier fire, sound and visual behavior still needs separate exact checks.
 
 
 ## Alex's Mobs
