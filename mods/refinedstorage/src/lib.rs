@@ -6583,7 +6583,7 @@ impl Waiting {
             .iter()
             .flat_map(|state| &state.tasks)
             .any(|task| {
-                task.guarded_items
+                (task.guarded_items || fluid_processing::uses_fluid(task))
                     && (root || !task.cancelled)
                     && task
                         .patterns
@@ -7391,6 +7391,15 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             world,
         };
         if definition.role == Role::Importer {
+            // Fluid-only allowlists and extraction-only contacts cannot receive
+            // an item. They remain available to the separate fluid route.
+            let external: Vec<_> = external
+                .into_iter()
+                .filter(|(_, policy)| {
+                    policy.can_insert
+                        && (!policy.allowlist || policy.filters.iter().any(Option::is_some))
+                })
+                .collect();
             let waiting = waiting_tasks(world, net);
             let claimed = waiting.as_ref().and_then(|tasks| {
                 mixed_import::typed_child_output(api, &mut io, attached, &policy, net, tasks)
