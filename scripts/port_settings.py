@@ -12,6 +12,7 @@ from pathlib import Path
 import port_config_static
 import port_settings_probe
 import port_settings_provider as provider
+from port_classfile import dense_array_rows, owner_method_items
 from port_items import Registrations, method_groups, nested_methods_many
 from port_jar import Release, changed_files, decode, safe_path, write_files
 
@@ -32,7 +33,7 @@ def catnip_bools(methods, owner, writes):
     code, fields = constructor(methods, owner, "()V")
     if (code[1:3] != [("LOAD", "0"), ("INVOKESPECIAL", CATNIP, "<init>", "()V")]
             or any(name == "<init>" and desc != "()V" or name == "b"
-                   for declaring, name, desc in methods if declaring == owner)):
+                   for (_, name, desc), _ in owner_method_items(methods, owner))):
         return {}
     definition = ("INVOKEVIRTUAL", owner, "b", f"(Z{STRING}[{STRING}){CATNIP_BOOL}")
     values = {}
@@ -247,7 +248,7 @@ def catnip_root_parents(methods, owner):
             continue
         if verified[1:3] != [("LOAD", "0"), ("INVOKESPECIAL", CATNIP, "<init>", "()V")]:
             continue
-        if any(key[0] == parent and key[1] == "nested" for key in methods):
+        if any(True for _ in owner_method_items(methods, parent, "nested")):
             continue
         for i, op in enumerate(code):
             if op != factory or code[i-3:i] != [("LOAD", "0"), ("LOAD", "0"), ("INT", "0")]:
@@ -272,7 +273,7 @@ def catnip_ints(methods, owner, writes):
     code, fields = constructor(methods, owner, "()V")
     if (code[1:3] != [("LOAD", "0"), ("INVOKESPECIAL", CATNIP, "<init>", "()V")]
             or any(name == "<init>" and desc != "()V" or name == "i"
-                   for declaring, name, desc in methods if declaring == owner)):
+                   for (_, name, desc), _ in owner_method_items(methods, owner))):
         return {}
     values = {}
     for i, op in enumerate(code):
@@ -404,14 +405,14 @@ def literal_string_array(code, start):
             or code[start+1] != ("ARRAY", "java/lang/String")):
         return None
     count = int(code[start][1])
-    end = start + 2 + 4 * count
-    if not 0 <= count <= 64 or end > len(code):
+    if not 0 <= count <= 64:
         return None
-    for n in range(count):
-        dup, index, item, store = code[start+2+4*n:start+6+4*n]
-        if (dup != ("DUP",) or index != ("INT", str(n)) or item[0] not in ("STRING", "TEXT")
-                or store != ("AASTORE",)):
-            return None
+    selected = dense_array_rows(code, start + 2, count, 1, [("AASTORE",)])
+    if selected is None:
+        return None
+    rows, end = selected
+    if any(item[0] not in ("STRING", "TEXT") for (item,) in rows):
+        return None
     return end
 
 
@@ -760,7 +761,7 @@ def nested_profiles(jar, digest, sections):
     bases = {c: t for c, n, t in bodies if n == "<type>"}
     owners = {}
     for owner, group_types in children.items():
-        roots = [d for c, n, d in methods if (c, n) == (owner, "<init>")]
+        roots = [key[2] for key, _ in owner_method_items(methods, owner, "<init>")]
         if len(roots) != 1:
             continue
         try:

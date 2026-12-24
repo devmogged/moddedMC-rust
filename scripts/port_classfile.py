@@ -262,6 +262,113 @@ def straight_line(code):
     return True
 
 
+class MethodRows(dict):
+    """Caller-owned normalized methods with a lazy ordered owner-key index.
+
+    Values remain the original mutable operation lists. Index only exact
+    existing keys; never load an unrequested class or infer an inherited
+    declaration. Normal mapping mutation invalidates the optional index.
+    """
+
+    __slots__ = ("_owner_keys",)
+
+    def __init__(self, values=(), **kwargs):
+        super().__init__(values, **kwargs)
+        self._owner_keys = None
+
+    def owner_index(self):
+        if self._owner_keys is None:
+            grouped = {}
+            for key in self:
+                grouped.setdefault(key[0], []).append(key)
+            self._owner_keys = {owner: tuple(keys) for owner, keys in grouped.items()}
+        return self._owner_keys
+
+    def copy(self):
+        return MethodRows(self)
+
+    def __setitem__(self, key, value):
+        if key not in self:
+            self._owner_keys = None
+        super().__setitem__(key, value)
+
+    def __delitem__(self, key):
+        self._owner_keys = None
+        super().__delitem__(key)
+
+    def clear(self):
+        self._owner_keys = None
+        super().clear()
+
+    def pop(self, key, *default):
+        self._owner_keys = None
+        return super().pop(key, *default)
+
+    def popitem(self):
+        self._owner_keys = None
+        return super().popitem()
+
+    def setdefault(self, key, default=None):
+        if key not in self:
+            self._owner_keys = None
+        return super().setdefault(key, default)
+
+    def update(self, *args, **kwargs):
+        self._owner_keys = None
+        super().update(*args, **kwargs)
+
+    def __ior__(self, other):
+        self._owner_keys = None
+        return super().__ior__(other)
+
+
+def owner_method_items(methods, owner, name=None):
+    """Iterate one real owner (optionally method name), keeping overloads and order."""
+    if isinstance(methods, MethodRows):
+        try:
+            index = methods.owner_index()
+        except MemoryError:
+            index = None
+        if index is not None:
+            for key in index.get(owner, ()):
+                if methods._owner_keys is not index:
+                    raise RuntimeError("method table changed during owner iteration")
+                if name is None or key[1] == name:
+                    yield key, methods[key]
+            return
+    # Existing manually assembled maps and lazy registration maps keep their
+    # existing observed key surface; no implicit source owner read.
+    for key, body in methods.items():
+        if key[0] == owner and (name is None or key[1] == name):
+            yield key, body
+
+
+def dense_array_rows(code, start, count, width, stores):
+    """Split fresh javac DUP/index/payload/store rows without admitting computed operands.
+
+    The calling grammar retains authority for array allocation type, finite
+    count limits, payload types and trailing receiver/field/return. This
+    shared lower-level proof requires exact ordered indices, bounded extent,
+    and every complete caller-specified store suffix.
+    """
+    if (type(start) is not int or type(count) is not int or type(width) is not int
+            or not 0 <= start <= len(code) or count < 0 or width < 1 or not stores):
+        return None
+    stride = 2 + width + len(stores)
+    end = start + count * stride
+    if end > len(code):
+        return None
+    rows = []
+    for index in range(count):
+        pos = start + index * stride
+        row = code[pos:pos + stride]
+        if (tuple(row[:2]) != (("DUP",), ("INT", str(index)))
+                or tuple(row[2 + width:]) != tuple(stores)):
+            return None
+        rows.append(list(row[2:2 + width]))
+    return rows, end
+
+
 def builder_call(op, owner, names, argument=""):
     return (op[0] == "INVOKEVIRTUAL" and op[1] == owner
             and op[2] in names and op[3] == f"({argument})L{owner};")

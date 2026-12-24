@@ -310,18 +310,21 @@ def _module_evidence(scans, planned_locks, adopt):
         needs_behavior.append(bool(names & BEHAVIOR_FAMILIES))
     behavior_scans = [row for row, needed in zip(scans, needs_behavior, strict=True) if needed]
     surveyed = iter(port_goals.batch(behavior_scans, with_sounds=True)["releases"] if behavior_scans else ())
-    result = []
     for row, needed in zip(scans, needs_behavior, strict=True):
         if needed:
-            current = next(surveyed)
+            current = next(surveyed, None)
+            if current is None:
+                raise ValueError("missing behavior survey during module refresh")
         else:
+            # Verify this machine-only release immediately before its prepare.
+            # Do not evict its bounded raw/source cache by inflating every
+            # unrelated release in the batch before any generator starts.
             current = dict(row, sha256=Release(row["jar"], normalize=False).sha256)
         if current["port"] != row["port"] or Path(current["jar"]) != Path(row["jar"]):
             raise ValueError("module evidence release order differs")
-        result.append(current)
+        yield current
     if next(surveyed, None) is not None:
         raise ValueError("unexpected behavior survey during module refresh")
-    return result
 
 
 def refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group=(), write=False, explicit=False):
@@ -353,14 +356,17 @@ def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group
     if adopt and (not explicit or len(scans) != 1):
         raise ValueError("adoption needs one explicit port and its reviewed release")
     planned_locks = {Path(entry["port"]): read_lock(Path(entry["port"])) for entry in entries}
-    analyzed = _module_evidence(scans, planned_locks, adopt)
-    releases = iter(analyzed)
+    releases = iter(_module_evidence(scans, planned_locks, adopt))
+    analyzed = []
     changes, writes, baselines = [], {}, {}
     unused = set(regenerate)
     for entry in entries:
         port = Path(entry["port"])
         current = next(releases)
         previous = next(releases) if "against" in entry else None
+        analyzed.append(current)
+        if previous is not None:
+            analyzed.append(previous)
         if read_lock(port) != planned_locks[port]:
             raise ValueError(f"{port / LOCK} changed during module evidence planning")
         inputs, files, lock = prepare(port, current, previous, adopt, regenerate, bind_factory, factory_group,
@@ -370,6 +376,10 @@ def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group
                             changes=[p.relative_to(port).as_posix() for p in files]))
         baselines[port] = inputs
         writes.update(files)
+    # Exhaust the evidence generator and verify the final grouped release
+    # boundary before any write or receipt can be published.
+    if next(releases, None) is not None:
+        raise ValueError("unexpected release during module evidence planning")
     if unused:
         raise ValueError("no reviewed output for " + ", ".join(sorted(unused)))
     if write and writes:

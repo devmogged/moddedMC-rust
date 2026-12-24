@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 import port_menu_slots
-from port_classfile import straight_line
+from port_classfile import dense_array_rows, owner_method_items, straight_line
 from port_items import Registrations, method_groups
 from port_jar import MAX_MEMBER, Release, changed_files, decode, safe_path, sibling_release_path, write_files
 from port_screen_art import pair, png_size, texture
@@ -22,14 +22,14 @@ DEFAULT = SUPER.removesuffix("II)V") + ")V"
 
 
 def screen(methods, owner):
-    constructors = [code for (cls, name, _), code in methods.items() if cls == owner and name == "<init>"]
-    parent = next((base for cls, name, base in methods if cls == owner and name == "<type>"), None)
+    constructors = [code for _, code in owner_method_items(methods, owner, "<init>")]
+    parent = next((key[2] for key, _ in owner_method_items(methods, owner, "<type>")), None)
     if len(constructors) == 1:
         code, = constructors
         prefix = [("INSTANCE",)] + [("LOAD", str(i)) for i in range(4)]
         if (parent == VANILLA and code[:6] == prefix + [("INVOKESPECIAL", parent, "<init>", DEFAULT)]
                 and not any(op[0] == "PUTFIELD" and op[2] in ("imageWidth", "imageHeight")
-                            for (cls, _, _), body in methods.items() if cls == owner for op in body)):
+                            for _, body in owner_method_items(methods, owner) for op in body)):
             return [176, 166]  # The three-argument AbstractContainerScreen constructor.
         if (len(code) >= 8 and code[:5] == prefix and code[5][0] == code[6][0] == "INT"
                 and code[7] == ("INVOKESPECIAL", parent, "<init>", SUPER)):
@@ -41,7 +41,7 @@ def screen(methods, owner):
 
 def enum_entries(methods, rule):
     owner = rule["owner"]
-    table = Table({key: body for key, body in methods.items() if key[0] == owner})
+    table = Table(dict(owner_method_items(methods, owner)))
     desc = f"L{owner};"
     if table.parents.get(owner) != "java/lang/Enum":
         raise ValueError(f"{owner}: expected an enum")
@@ -99,7 +99,7 @@ def sprites(methods, rule, atlas):
 
 def fixed_handler(methods, owner, parent):
     """Only a direct super(int) capacity and an unconditional per-slot limit."""
-    handlers = {(name, desc): code for (cls, name, desc), code in methods.items() if cls == owner}
+    handlers = {key[1:]: code for key, code in owner_method_items(methods, owner)}
     constructors = [desc for name, desc in handlers if name == "<init>"]
     init = handlers.get(("<init>", "()V"), ())
     limit = handlers.get(("getSlotLimit", "(I)I"), ())
@@ -177,15 +177,15 @@ def assigned_width(methods, rule):
     owner, field = rule["field"]
 
     def init(cls):
-        choices = [(desc, ops) for (cl, name, desc), ops in methods.items() if cl == cls and name == "<init>"]
+        choices = [(key[2], ops) for key, ops in owner_method_items(methods, cls, "<init>")]
         if len(choices) != 1 or not straight_constructor(choices[0][1]):
             raise ValueError(f"{cls}: expected a single straight-line constructor")
         return choices[0]
 
     _, body = init(owner)
     write = ("PUTFIELD", owner, field)
-    if any(op[:3] == write for (cls, name, _), ops in methods.items()
-           if cls == owner and name != "<init>" for op in ops):
+    if any(op[:3] == write for key, ops in owner_method_items(methods, owner)
+           if key[1] != "<init>" for op in ops):
         raise ValueError(f"{owner}.{field}: inventory is reassigned outside construction")
     writes = [i for i, op in enumerate(body) if op[:3] == write]
     if len(writes) != 1:
@@ -335,7 +335,7 @@ def scroll_spec(methods, rule):
         key, board = ("Speed", 256) if signed else ("Settings", None)
     else:
         # A custom provider is not automatically equivalent to the Create kinetic class.
-        read = next((body for (cls, name, _),body in methods.items() if cls==behaviour and name=="getValueSettings"),[])
+        read = next((body for _, body in owner_method_items(methods, behaviour, "getValueSettings")), [])
         simple = [op[0] for op in read]
         if (simple != ["INSTANCE","NEW","DUP","LOAD","GETFIELD","IFGE","INT","GOTO","INT","LOAD",
                        "GETFIELD","INVOKESTATIC","INVOKESPECIAL","ARETURN"]
@@ -346,8 +346,8 @@ def scroll_spec(methods, rule):
         keys = methods.get((behaviour,"getClipboardKey","()Ljava/lang/String;"), [])
         if len(keys)!=3 or keys[1][0]!="STRING" or keys[2]!=("ARETURN",):
             raise ValueError(f"{owner}: unsupported clipboard key")
-        make = next((body for (cls,name,_),body in methods.items() if cls==behaviour and name=="createBoard"),[])
-        select = next((body for (cls,name,_),body in methods.items() if cls==behaviour and name=="setValueSettings"),[])
+        make = next((body for _, body in owner_method_items(methods, behaviour, "createBoard")), [])
+        select = next((body for _, body in owner_method_items(methods, behaviour, "setValueSettings")), [])
         maximum = ("GETFIELD", behaviour, "max", "I")
         board_tail = [("LOAD","0"), maximum, ("LOAD","0"), maximum, ("INT","8"), ("IDIV",)]
         settings = BASE_SCROLL.split("/scrollValue/")[0] + "/ValueSettingsBehaviour$ValueSettings"
@@ -395,7 +395,7 @@ def unsided_wrapper(methods, rule):
         if not condition:
             raise ValueError(f"{owner}: unrecognized machine inventory capability")
     def one(cls, name):
-        bodies = [v for (c, n, _), v in methods.items() if c == cls and n == name]
+        bodies = [v for _, v in owner_method_items(methods, cls, name)]
         need(len(bodies) == 1)
         return bodies[0]
     load = lambda i: ("LOAD", str(i))
@@ -416,7 +416,7 @@ def unsided_wrapper(methods, rule):
     if callback[6] == f"(L{owner};{DIRECTION}){ITEM_HANDLER}":
         prefix = [("STATIC",), load(0)]
     else:
-        parent = next((d for c,n,d in methods if c == owner and n == "<type>"), "")
+        parent = next((key[2] for key, _ in owner_method_items(methods, owner, "<type>")), "")
         need(callback[6] == f"(L{parent};{DIRECTION}){ITEM_HANDLER}")
         prefix = [("STATIC",), load(0), ("CHECKCAST", owner)]
     need(len(body) == len(prefix)+2 and body[:-2] == prefix and body[-1] == ("ARETURN",)
@@ -430,7 +430,7 @@ def unsided_wrapper(methods, rule):
                  for op in ctor[:-1]))
     i = ctor.index(put)
     need(ctor[i-5:i] == [load(0), ("NEW", wrapper), ("DUP",), load(0), init])
-    need(sum(body.count(put) for (cls, _, _), body in methods.items() if cls == owner) == 1)
+    need(sum(body.count(put) for _, body in owner_method_items(methods, owner)) == 1)
     return wrapper
 
 
@@ -452,12 +452,13 @@ def literal_slots(methods, owner, field, width):
     count = int(init[first - 1][1])
     if not (1 <= count <= width) or at - first != 1 + 4 * count:
         raise error
+    selected = dense_array_rows(init, first + 1, count, 1, [("IASTORE",)])
+    if selected is None:
+        raise error
+    rows, _ = selected
     slots = []
-    for i in range(count):
-        start = first + 1 + 4 * i
-        dup, index, value, store = init[start:start + 4]
-        if (dup != ("DUP",) or index != ("INT", str(i)) or store != ("IASTORE",)
-                or value[0] != "INT" or not 0 <= int(value[1]) < width or int(value[1]) in slots):
+    for (value,) in rows:
+        if value[0] != "INT" or not 0 <= int(value[1]) < width or int(value[1]) in slots:
             raise error
         slots.append(int(value[1]))
     return slots
@@ -476,7 +477,7 @@ def worldly_machine(methods, rule, widths):
     get = lambda n, d: methods.get((owner, n, d), [])
     read = lambda i: ("GETSTATIC", owner, body[i][2], "[I")
     error = ValueError(f"{owner}: review rotated WorldlyContainer admission")
-    parents = [ops for (cls, name, _), ops in methods.items() if cls == owner and name == "<type>"]
+    parents = [ops for _, ops in owner_method_items(methods, owner, "<type>")]
     body = get("m_7071_", f"({DIRECTION})[I")
     if (len(body) != 32 or any(len(body[i]) != 4 for i in (4, 22, 28, 30))
             or not any(("IMPLEMENTS", "net/minecraft/world/WorldlyContainer") in ops for ops in parents)):
@@ -598,18 +599,18 @@ def machine_output(methods, rule, widths):
         if not condition:
             raise ValueError(f"{owner}: unrecognized machine inventory banks")
     def one(cls, name):
-        bodies = [v for (c,n,_),v in methods.items() if c == cls and n == name]
+        bodies = [v for _, v in owner_method_items(methods, cls, name)]
         need(len(bodies) == 1)
         return bodies[0]
     load = lambda i: ("LOAD", str(i))
     w = lambda kind, name, desc: (kind, wrapper, name, desc)
     # Only the two actual wrapper contracts below; unknown methods may override inherited admission.
     def declared(cls):
-        return {n for c,n,d in methods if c == cls and not n.startswith("<")}
+        return {key[1] for key, _ in owner_method_items(methods, cls) if not key[1].startswith("<")}
     wrapper_ctor = one(wrapper, "<init>")
     keys = rule["banks"]
     fields = [widths[k].get("field", widths[k].get("store"))[:2] for k in keys]
-    parent = next((d for c,n,d in methods if c == wrapper and n == "<type>"), "")
+    parent = next((key[2] for key, _ in owner_method_items(methods, wrapper, "<type>")), "")
     if parent == COMBINED:
         need(len(keys) == 2 and all(c == owner for c,f in fields)
              and declared(wrapper) == {"isItemValid","insertItem","extractItem"})
@@ -853,8 +854,8 @@ def value_box_target(methods, rule, library):
         if len(fields) != 1:
             raise ValueError(f"{owner}: unknown centered value-box facing")
         return dict(faces=box_side_rule(predicate,fields[0],True),radial=library[0],delta=0.0,radius=library[1])
-    if (not any((cls,name,desc) == (transform,"<type>",SIDED_BOX) for cls,name,desc in methods)
-            or any(cls == transform and name in ("getScale","testHit") for cls,name,_ in methods)
+    if ((transform,"<type>",SIDED_BOX) not in methods
+            or any(key[1] in ("getScale","testHit") for key, _ in owner_method_items(methods, transform))
             or methods.get((transform,"<init>","()V")) != [("INSTANCE",),("LOAD","0"),
                 ("INVOKESPECIAL",SIDED_BOX,"<init>","()V"),("RETURN",)]):
         raise ValueError(f"{transform}: review inheritance or value-box overrides")
