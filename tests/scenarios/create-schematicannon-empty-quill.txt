@@ -1,0 +1,69 @@
+# Create 6.0.10: a genuinely empty paid Quill expires, even with Include Air.
+mods target/mods/create.mmc
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 375.5 102 376.5 0 35
+await-cmd 20 ^Test passed$ && execute if loaded 368 99 371 if loaded 387 106 390
+cmd fill 368 99 371 387 99 390 minecraft:smooth_stone
+cmd fill 368 100 371 387 106 390 minecraft:air
+cmd setblock 382 100 384 create:schematicannon
+cmd setblock 383 100 384 minecraft:barrel[facing=north,open=false]
+cmd item replace block 383 100 384 container.0 with minecraft:gunpowder[minecraft:custom_data={UnspentEmptyPlanFuel:29b}] 2
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schematic_and_quill
+cmd tp tester 371.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*371\.5.*373\.5
+bot look-at 371.5 99.99 376.5
+bot use 371 99 376 up
+await 8 First position set\.
+cmd tp tester 375.5 100 373.5 0 15
+await 8 \[bot\] teleported to .*375\.5.*373\.5
+bot look-at 375.5 99.99 376.5
+bot use 375 99 376 up
+await 8 Second position set\.
+bot use 375 99 376 up
+await 8 Save and Upload Immediately
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+await-cmd 8 one_selected_empty_file$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Bounds:[5,1,1],Deployed:0b}}}}] run say one_selected_empty_file
+cmd tp tester 376.5 100 378.5 0 25
+await 8 \[bot\] teleported to .*376\.5.*378\.5
+bot look-at 376.5 99.99 381.5
+bot use 376 99 381 up
+await-cmd 8 empty_plan_deployed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[374,100,381]}}}}] run say empty_plan_deployed
+cmd setblock 374 100 381 minecraft:stone_bricks
+cmd setblock 377 100 381 minecraft:oak_planks
+cmd setblock 379 100 381 minecraft:polished_andesite
+cmd tp tester 382.5 100 381.5 0 20
+await 8 \[bot\] teleported to .*382\.5.*381\.5
+bot look-at 382.5 100.5 384.01
+bot use 382 100 384 north
+await 8 Mode: Replace any with blocks -> create:schematicannon/1/mode$
+bot click create:schematicannon/1/mode
+await 8 Load Held Schematic -> create:schematicannon/2/load$
+await 8 Mode: Replace with air too -> create:schematicannon/2/mode$
+await-cmd 8 empty_world_rule_preselected$ && execute if data block 382 100 384 Schematicannon{Replace:"IncludeAir",EmptySchematics:0} unless data block 382 100 384 Schematicannon.Schematic if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1}] run say empty_world_rule_preselected
+bot click create:schematicannon/2/load
+await-cmd 12 empty_plan_expired_without_a_shot$ && execute if data block 382 100 384 Schematicannon{Running:0b,Finished:0b,Expired:1b,EmptySchematics:1,Replace:"IncludeAir"} unless data block 382 100 384 Schematicannon.Schematic unless data entity tester Inventory[{id:"create:schematic"}] if block 374 100 381 minecraft:stone_bricks if block 377 100 381 minecraft:oak_planks if block 379 100 381 minecraft:polished_andesite if data block 383 100 384 Items[{Slot:0b,id:"minecraft:gunpowder",count:2,components:{"minecraft:custom_data":{UnspentEmptyPlanFuel:29b}}}] run say empty_plan_expired_without_a_shot
+bot quit
+stop
+start
+cmd forceload add 374 381 383 384
+await-cmd 30 empty_plan_still_safe_after_cold$ && execute if loaded 382 100 384 if block 382 100 384 create:schematicannon if data block 382 100 384 Schematicannon{Expired:1b,EmptySchematics:1} unless data block 382 100 384 Schematicannon.Schematic if block 374 100 381 minecraft:stone_bricks if block 377 100 381 minecraft:oak_planks if block 379 100 381 minecraft:polished_andesite if data block 383 100 384 Items[{Slot:0b,id:"minecraft:gunpowder",count:2,components:{"minecraft:custom_data":{UnspentEmptyPlanFuel:29b}}}] run say empty_plan_still_safe_after_cold
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 382.5 100 381.5 0 20
+await 8 \[bot\] teleported to .*382\.5.*381\.5
+bot look-at 382.5 100.5 384.01
+bot use 382 100 384 north
+await 8 Take Empty Schematic -> create:schematicannon/1/output$
+bot click create:schematicannon/1/output
+await-cmd 8 Found 1 matching item && clear tester create:empty_schematic 0
+await-cmd 8 no_second_empty_plan_payment$ && execute if data block 382 100 384 Schematicannon{EmptySchematics:0} unless data block 382 100 384 Schematicannon.Schematic run say no_second_empty_plan_payment
+bot quit
+stop
+reject-log (?i)\bpanicked\b|\btrapped\b|could not save|\[bot\] error:

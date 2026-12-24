@@ -419,15 +419,28 @@ final class StandalonePackScreen extends Screen {
             if (waiting || action.isEmpty()) return;
             var region = state.get("local_bounds");
             var label = input == null ? "" : input.getValue().trim();
-            String file = SchematicFiles.saveQuill(minecraft,
+            boolean upload = "true".equals(string(row, "local_upload"));
+            String localDone = upload ? string(row, "local_done") : action;
+            String typed = upload ? string(row, list.inputActionField()) : "";
+            if (localDone.isEmpty() || (upload && typed.isEmpty())) return;
+            var file = SchematicFiles.saveQuill(minecraft,
                     region != null && region.isJsonArray() ? region.getAsJsonArray() : null, label);
             if (file == null) {
                 if (minecraft.player != null) minecraft.player.sendSystemMessage(Component.literal("Could not save the local schematic."));
                 return;
             }
+            int maxBytes = Math.min(SchematicFiles.MAX_FILE,
+                    Math.max(0, number(row, "local_max", SchematicFiles.MAX_FILE)));
             waiting = true;
-            PackScreens.click(token, action, "");
-            minecraft.player.sendSystemMessage(Component.literal("Saved as " + file));
+            if (upload && file.bytes() <= maxBytes) {
+                PackScreens.click(token, label.isEmpty() ? action : typed, label);
+            } else {
+                PackScreens.click(token, localDone, "");
+            }
+            minecraft.player.sendSystemMessage(Component.literal("Saved as " + file.name()));
+            if (upload && file.bytes() > maxBytes) {
+                minecraft.player.sendSystemMessage(Component.literal("This schematic is too large to upload."));
+            }
             minecraft.gui.setScreen(null);
             return;
         }

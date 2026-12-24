@@ -487,7 +487,8 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
         return None;
     }
     let plan = Plan::read(machine.data.schematic.as_ref()?)?;
-    if !plan.near(pos) {
+    // A stale imported Running bit must never give an empty export a shot.
+    if plan.world_empty() || !plan.near(pos) {
         return None;
     }
     let content = *crate::CONTENT.get()?;

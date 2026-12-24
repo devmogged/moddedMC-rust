@@ -444,7 +444,9 @@ fn show(player: &Player<'_>, nonce: u64, a: Pos, b: Pos) {
                         "rows": [
                             {
                                 "label": "Save and Upload Immediately", "action": save,
-                                "typed": edit, "free_text": true, "close": true
+                                "typed": edit, "free_text": true, "close": true,
+                                "local_file": true, "local_upload": true, "local_done": local,
+                                "local_max": super::table::max_upload_bytes()
                             },{
                                 "label": "Save Locally", "action": local, "local_file": true
                             }
@@ -556,6 +558,13 @@ fn print(
         )
         .is_empty()
     {
+        return None;
+    }
+    // The player UI checks its own file before dispatching, but the server
+    // must independently bound the authoritative template it actually issues.
+    let mut compressed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    std::io::Write::write_all(&mut compressed, &data).ok()?;
+    if compressed.finish().ok()?.len() > super::table::max_upload_bytes() {
         return None;
     }
     let payload = ByteArray::new(data.into_iter().map(u8::cast_signed).collect());

@@ -222,7 +222,7 @@ fn requirements(
 
 pub(super) fn finish(world: World<'_>, pos: Pos, machine: &mut Machine) -> Option<bool> {
     let plan = Plan::read(machine.data.schematic.as_ref()?)?;
-    if !plan.near(pos) {
+    if plan.world_empty() || !plan.near(pos) {
         return None;
     }
     let input = machine.data.checklist_in.as_ref()?;
