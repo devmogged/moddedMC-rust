@@ -214,8 +214,9 @@ pub(super) fn resources(
         })??;
     }
     let other = scope.targets(api, world, net)?;
-    let serial = moddedmc_api::containers::require_snapshot_item_plans().is_ok()
-        && other.needs_registered_view();
+    let serial = (matches!(scope, StockScope::Source) && deferred::local_registered(world, net))
+        || (moddedmc_api::containers::require_snapshot_item_plans().is_ok()
+            && other.needs_registered_view());
     let mut history = Vec::new();
     for remote in other.external {
         remote.link.observe(|source| {

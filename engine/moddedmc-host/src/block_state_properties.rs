@@ -1,11 +1,25 @@
 //! Registry-only state properties for callers without a live world.
-use moddedmc_api::abi::{BlockStateProperties, BlockStatePropertiesV1, Str};
+use moddedmc_api::abi::{
+    BlockStateProperties, BlockStatePropertiesV1, BlockStatePropertiesV2, Str,
+};
 use pumpkin_data::{BlockDirection, BlockStateId, content};
 
 pub static TABLE: BlockStatePropertiesV1 = BlockStatePropertiesV1 {
     size: size_of::<BlockStatePropertiesV1>(),
     read,
 };
+
+pub static TABLE_V2: BlockStatePropertiesV2 = BlockStatePropertiesV2 {
+    base: BlockStatePropertiesV1 {
+        size: size_of::<BlockStatePropertiesV2>(),
+        read,
+    },
+    redstone_conductor,
+};
+
+unsafe extern "C" fn redstone_conductor(state: u32) -> i32 {
+    BlockStateId::from_runtime_id(state).map_or(-1, |id| i32::from(id.to_state().is_solid_block()))
+}
 
 unsafe extern "C" fn read(state: u32, out: *mut BlockStateProperties) -> bool {
     let Some(id) = BlockStateId::from_runtime_id(state) else {

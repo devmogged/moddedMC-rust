@@ -361,6 +361,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NATIVE_INVENTORY_TRANSFER, 11) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V11).cast()
         }
+        (abi::MACHINE_NATIVE_ITEM_PLACEMENT, 1) => {
+            ptr::from_ref(&crate::containers::mixed::MACHINE_NATIVE_ITEM_PLACEMENT).cast()
+        }
         (abi::NATIVE_INVENTORY_TRANSFER, 22) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V22).cast()
         }
@@ -998,6 +1001,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLD_LIFECYCLE, 1) => ptr::from_ref(&crate::world_lifecycle::LIFECYCLE).cast(),
         (abi::BLOCK_STATE_PROPERTIES, 1) => {
             ptr::from_ref(&crate::block_state_properties::TABLE).cast()
+        }
+        (abi::BLOCK_STATE_PROPERTIES, 2) => {
+            ptr::from_ref(&crate::block_state_properties::TABLE_V2).cast()
         }
         (abi::LIVING_DEATH, 1) => ptr::from_ref(&crate::living_death::TABLE).cast(),
         (abi::LIVING_DEATH, 2) => ptr::from_ref(&crate::living_death::TABLE_V2).cast(),

@@ -59,6 +59,51 @@ fn word(s: &str, extras: &[u8]) -> bool {
 }
 
 impl PaletteBlock {
+    pub(super) fn is_bed(&self) -> bool {
+        let Some(color) = self
+            .id
+            .strip_prefix("minecraft:")
+            .and_then(|name| name.strip_suffix("_bed"))
+        else {
+            return false;
+        };
+        matches!(
+            color,
+            "white"
+                | "orange"
+                | "magenta"
+                | "light_blue"
+                | "yellow"
+                | "lime"
+                | "pink"
+                | "gray"
+                | "light_gray"
+                | "cyan"
+                | "purple"
+                | "blue"
+                | "brown"
+                | "green"
+                | "red"
+                | "black"
+        ) && matches!(
+            self.properties.get("part").map(String::as_str),
+            Some("foot" | "head")
+        )
+    }
+
+    pub(super) fn bed_foot_offset(&self) -> Option<[i32; 3]> {
+        if !self.is_bed() || self.properties.get("part").map(String::as_str) != Some("foot") {
+            return None;
+        }
+        Some(match self.properties.get("facing")?.as_str() {
+            "north" => [0, 0, -1],
+            "east" => [1, 0, 0],
+            "south" => [0, 0, 1],
+            "west" => [-1, 0, 0],
+            _ => return None,
+        })
+    }
+
     fn valid(&self) -> bool {
         self.id
             .split_once(':')
@@ -69,6 +114,19 @@ impl PaletteBlock {
                 .iter()
                 .all(|(name, value)| word(name, b"_") && word(value, b"_.-"))
     }
+}
+
+// Java's modern Bed is entirely palette state. Native legacy actors on
+// normally placed Beds may expose position/identity only; never copy their NBT.
+fn plain_bed_actor(bytes: &[u8], pos: Pos) -> bool {
+    let Ok(Value::Compound(fields)) = fastnbt::from_bytes::<Value>(bytes) else {
+        return false;
+    };
+    fields.len() == 4
+        && matches!(fields.get("id"), Some(Value::String(id)) if id == "minecraft:bed")
+        && [("x", pos.x), ("y", pos.y), ("z", pos.z)]
+            .into_iter()
+            .all(|(key, value)| fields.get(key) == Some(&Value::Int(value)))
 }
 
 impl Template {
@@ -92,10 +150,14 @@ impl Template {
         let mut additions = BTreeMap::new();
         for cell in &template.cells {
             let pos = crate::offset(min, cell.at);
-            if world.block_entity(pos).is_none() {
+            let Some(native) = world.block_entity(pos) else {
+                continue;
+            };
+            let block = template.palette.get(cell.state)?;
+            if block.is_bed() && plain_bed_actor(&native, pos) {
                 continue;
             }
-            let id = &template.palette.get(cell.state)?.id;
+            let id = &block.id;
             if id != crate::cart_assembler_rail::ID {
                 return None;
             }
@@ -211,6 +273,24 @@ mod tests {
             "entities": entities,
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn only_a_plain_current_native_bed_actor_can_be_omitted_from_capture() {
+        let position = Pos {
+            x: 7,
+            y: 100,
+            z: -3,
+        };
+        let exact =
+            fastnbt::to_bytes(&nbt!({"id": "minecraft:bed", "x": 7, "y": 100, "z": -3})).unwrap();
+        let altered = fastnbt::to_bytes(
+            &nbt!({"id": "minecraft:bed", "x": 7, "y": 100, "z": -3, "future_field": 1}),
+        )
+        .unwrap();
+        assert!(plain_bed_actor(&exact, position));
+        assert!(!plain_bed_actor(&altered, position));
+        assert!(!plain_bed_actor(&exact, Pos { x: 8, ..position }));
     }
 
     #[test]

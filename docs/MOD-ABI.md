@@ -182,7 +182,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_placement` | v1, v2 | `set_double_height` |
 | [moddedmc:block_replacement_selection](#block-replacement-selection-moddedmcblock_replacement_selection) | v1 | `select` |
 | [moddedmc:block_selection_shape](#block-selection-boxes-moddedmcblock_selection_shape-v1) | v1 | `read` |
-| [moddedmc:block_state_properties](#block-state-properties-moddedmcblock_state_properties-v1) | v1 | `read` |
+| [moddedmc:block_state_properties](#block-state-properties-moddedmcblock_state_properties-v1-and-v2) | v1, v2 | `redstone_conductor` |
 | [moddedmc:block_ticks](#scheduled-native-block-ticks-moddedmcblock_ticks-v1) | v1 | `register`, `schedule`, `register_neighbor`, `schedule_with_priority` |
 | `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `fall_block_upward`, `clip_colliders`, `harvest_beehive`, `noise_column_top`, `generation_seed`, `surface_map_colors`, `replace_for_entity`, `snowing_at`, `ring_bell`, `entity_ticking`, `state_light_emission`, `bottle_full_beehive` |
 | [moddedmc:boat_physics](#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
@@ -279,6 +279,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:machine_fireworks](#paid-machine-fireworks-moddedmcmachine_fireworks-v1) | v1 | `place`, `mounted` |
+| [moddedmc:machine_native_item_placement](#paid-native-machine-item-placement-moddedmcmachine_native_item_placement-v1) | v1 | `place` |
 | [moddedmc:managed_cooking_awards](#moddedmcmanaged_cooking_awards-v1) | v1 | `record` |
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1, v2 | `pick_up_one`, `settle_cell` |
 | [moddedmc:managed_recipe_book](#managed-recipe-book-moddedmcmanaged_recipe_book-v1) | v1 | `attach` |
@@ -778,7 +779,7 @@ jigsaw pool additions. Request it with `Features::require_pool_templates`.
 the mod datapack. The optional preference tries matching templates ahead of
 the ordinary weighted pool until one fits in a structure start.
 
-### Block state properties (`moddedmc:block_state_properties` v1)
+### Block state properties (`moddedmc:block_state_properties` v1 and v2)
 
 Request `content::state_properties::require()` at startup. Once registration is
 complete, `get(state)` returns the note block instrument key, effective base
@@ -790,6 +791,12 @@ The query reads immutable registry data and can run on generation threads.
 It never loads chunks or asks a block for an entity-dependent shape. Unknown
 IDs and unloaded sentinels return `None`. The ABI call `read(state, out)` returns
 false without writing on failure. The instrument key lives for the process.
+
+Version 2 adds `content::state_properties::redstone_conductor(state)` for a
+prospective runtime state. It reads the same immutable engine bit as the
+loaded-world conductor query, not the face-support, collision, or replaceability
+flags. No world or chunk access is needed. It returns `None` for an unknown
+state ID or when the V2 interface is unavailable.
 
 ### Generation environment (`moddedmc:worldgen_environment` v1)
 
@@ -4034,6 +4041,34 @@ the previous insertion, including the selected slot and offhand. Inventory
 overflow becomes journaled player drops. A cursor result must fit completely.
 The whole payout and cell replacement commit together or leave both intact.
 The caller owns the recipe, permissions and accounting of the opaque cell.
+
+## Paid native machine item placement (`moddedmc:machine_native_item_placement` v1)
+
+Require `containers::require_machine_native_item_placement()` before making a
+native slot debit available to an ordinary stationary machine. Its only
+`place` call receives the actual loaded world, one `NativeSlotDebit` with
+`count == 1`, and the three exact unchanged owner participants in the order
+machine, directly connected powered network root, directly connected provider
+contact. The destination is the adjacent native placement target and face;
+the hit vector, yaw, and pitch must be finite valid native placement inputs.
+The host derives the exact singleton stack from the supplied complete native
+slot preimage and runs the supported native block placement planner. The initial
+implementation admits an ordinary loaded vanilla Barrel and exactly one native-selected
+destination cell replacing air; other native inventory kinds and multi-cell placement
+plans are not admitted by this service yet. The owner
+must resolve its genuine powered operating mode, configured resource, and
+priority on the real route; this is not an item or power policy bypass.
+
+Only the current genuine same-world owning content tick, distinct exact loaded
+cells, a real face-adjacent native provider, matching full sided slot preimage,
+and its actual selected supported placement plan may participate. The native
+debit, unchanged guard checks, and complete placement commit in one existing
+durable journal. No connected player or player inventory pays the debit. The
+native planner uses its existing private placement context; no caller-supplied
+replacement state is accepted. There is no overflow, Drop, remote world,
+registered provider or archive route. An invalid, unavailable or stale plan fails without
+a debit or placement. A caller must not retry using a separate live withdrawal
+or unguarded placement after a refusal.
 
 ## Native container deposit (`moddedmc:native_container_deposit` v1)
 
