@@ -529,6 +529,160 @@ class ReleaseMetadataReuse(unittest.TestCase):
                 self.assertEqual(reads, [member, member])
 
 
+
+class ResourceDomainProof(unittest.TestCase):
+    def test_one_key_inventory_keeps_canonical_domains_order_and_current_values(self):
+        from copy import deepcopy
+        from port_jar import ResourceRows, resource_items, resource_keys
+
+        class Counted(ResourceRows):
+            scans = 0
+
+            def __iter__(self):
+                self.scans += 1
+                return super().__iter__()
+
+        keys = ["zeta/recipe/z.json", "trial/worldgen/recipe/fake.json",
+                "trial/tags/block/mineable/pickaxe.json", "trial/recipe/nested/x.json",
+                "trial/recipe/a.json", "trial/tags/item/a.json",
+                "curios/tags/item/hand.json", "trial/advancement/page.json"]
+        data = Counted({key: ({"at": i}, b"{}") for i, key in enumerate(keys)})
+        expected = [keys[0], keys[3], keys[4]]
+        self.assertEqual(list(resource_keys(data, "recipe")), expected)
+        self.assertEqual(list(resource_keys(data, "recipe", namespace="trial", ordered=True)), sorted(expected[1:]))
+        self.assertEqual(list(resource_keys(data, "advancement")), [keys[-1]])
+        self.assertEqual(list(resource_keys(data, "tags", section="item")), [keys[5], keys[6]])
+        self.assertEqual(list(resource_keys(data, "tags", namespace="trial", section="block")), [keys[2]])
+        self.assertEqual(list(resource_keys(data, "tags", namespace="curios", section="block")), [])
+        self.assertEqual(data.scans, 1)
+        # Replacing or editing a value needs no key rescan, but callers see
+        # the actual current JSON, never a cached semantic classification.
+        data[keys[3]] = ({"at": 20}, b"{}")
+        data[keys[4]][0]["at"] = 30
+        self.assertEqual([row[0]["at"] for _, row in resource_items(data, "recipe")], [0, 20, 30])
+        self.assertEqual(data.scans, 1)
+        sibling = deepcopy(data)
+        sibling[keys[3]][0]["at"] = 999
+        sibling.pop(keys[0])
+        self.assertEqual(list(resource_keys(sibling, "recipe")), expected[1:])
+        self.assertEqual(list(resource_keys(data, "recipe")), expected)
+        self.assertEqual(data[keys[3]][0]["at"], 20)
+        replacement = "trial/recipe/replacement.json"
+        for change, want in (
+                (lambda: data.setdefault(replacement, (None, b"null")), expected + [replacement]),
+                (lambda: data.pop(keys[0]), expected[1:] + [replacement]),
+                (lambda: data.update({keys[0]: ({}, b"{}")}), expected[1:] + [replacement, keys[0]]),
+                (lambda: data.__ior__({"trial/recipe/new.json": ({}, b"{}")}), expected[1:] + [replacement, keys[0], "trial/recipe/new.json"]),
+                (lambda: data.popitem(), expected[1:] + [replacement, keys[0]]),
+                (lambda: data.__delitem__(keys[3]), [keys[4], replacement, keys[0]]),
+                (lambda: data.clear(), [])):
+            at = data.scans
+            change()
+            self.assertEqual(list(resource_keys(data, "recipe")), want)
+            self.assertEqual(data.scans, at + 1)
+
+    def test_bounded_domain_fallback_is_exact_and_never_classifies_nested_lookalikes(self):
+        import port_jar
+
+        rows = {path: ({}, b"{}") for path in (
+            "trial/recipe/x.json", "second/recipe/a.json",
+            "trial/tags/item/x.json", "trial/tags/block/x.json",
+            "trial/advancement/tags/item/fake.json", "trial/worldgen/recipe/fake.json")}
+        queries = [
+            ("recipe", {}), ("recipe", {"namespace": "trial", "ordered": True}),
+            ("tags", {"section": "item"}), ("tags", {"namespace": "trial", "section": "block"}),
+            ("advancement", {}), ("curios", {}),
+            ("worldgen", {"section": "recipe"}),
+        ]
+        for limit, value in (("MAX_RESOURCE_INDEX_GROUPS", 1), ("MAX_RESOURCE_INDEX_BYTES", 1)):
+            with self.subTest(limit=limit), patch.object(port_jar, limit, value):
+                data = port_jar.ResourceRows(rows)
+                for kind, options in queries:
+                    self.assertEqual(list(port_jar.resource_items(data, kind, **options)),
+                                     list(port_jar.resource_items(rows, kind, **options)))
+                self.assertIs(data._domains, False)
+                data["trial/recipe/last.json"] = ({}, b"{}")
+                self.assertEqual(list(port_jar.resource_keys(data, "recipe")),
+                                 ["trial/recipe/x.json", "second/recipe/a.json", "trial/recipe/last.json"])
+        # A bounded index miss is not remembered after a genuine key mutation.
+        data.pop("trial/recipe/last.json")
+        self.assertEqual(list(port_jar.resource_keys(data, "recipe")),
+                         ["trial/recipe/x.json", "second/recipe/a.json"])
+        self.assertIsInstance(data._domains, dict)
+
+    def test_real_release_alias_and_normalization_cache_keep_independent_key_views(self):
+        from port_jar import resource_keys
+
+        with tempfile.TemporaryDirectory() as tmp:
+            jar = Path(tmp) / "domains.jar"
+            recipe = {"type": "minecraft:crafting_shapeless", "ingredients": ["minecraft:stone"],
+                      "result": {"id": "minecraft:stone"}}
+            rows = [("data/demo/recipes/z.json", recipe),
+                    ("data/demo/worldgen/recipe/lookalike.json", recipe),
+                    ("data/demo/tags/items/a.json", {"values": ["minecraft:stone"]}),
+                    ("data/demo/recipe/a.json", recipe),
+                    ("data/demo/recipe/z.json", dict(recipe, result={"id": "minecraft:gold_ingot"}))]
+            with zipfile.ZipFile(jar, "w") as archive:
+                for name, value in rows:
+                    archive.writestr(name, json.dumps(value))
+            key = "demo/recipe/z.json"
+            expected = [key, "demo/recipe/a.json"]
+            with reuse_release_metadata():
+                first = Release(jar, normalize=False)
+                self.assertEqual(list(resource_keys(first.data, "recipe")), expected)
+                self.assertEqual(first.issues[key], "conflicting plural and singular resources")
+                self.assertEqual(first.data[key][0]["result"]["id"], "minecraft:gold_ingot")
+                first.data[key][0]["result"]["id"] = "minecraft:diamond"
+                first.data.pop("demo/recipe/a.json")
+                first.data["demo/recipe/new.json"] = ({}, b"{}")
+                self.assertEqual(list(resource_keys(first.data, "recipe")), [key, "demo/recipe/new.json"])
+                for normalize in (False, True):
+                    actual = Release(jar, normalize=normalize)
+                    self.assertEqual(list(resource_keys(actual.data, "recipe")), expected)
+                    self.assertEqual(list(resource_keys(actual.data, "tags", section="item")), ["demo/tags/item/a.json"])
+                    self.assertEqual(actual.issues[key], "conflicting plural and singular resources")
+                    self.assertEqual(actual.data[key][0]["result"]["id"], "minecraft:gold_ingot")
+
+    def test_actual_three_machine_codecs_share_one_recipe_selection_and_refuse_first_real_condition(self):
+        from types import SimpleNamespace
+
+        with tempfile.TemporaryDirectory() as tmp:
+            jar = Path(tmp) / "machine-profiles.jar"
+            policies = {}
+            with zipfile.ZipFile(jar, "w") as archive:
+                for name, (loader, family, _, _) in port_recipes.MACHINE_CODECS.items():
+                    namespace = family.split(":")[0]
+                    policy = dict(rust_module="recipes", book="Book", loader=loader,
+                                  return_generation=False, types=[family], codec=name)
+                    policies[name] = policy
+                    # Keep real source order, not a sorted error or a fake
+                    # recipe inside a non-recipe directory.
+                    for file in ("z-first", "a-later"):
+                        archive.writestr(f"data/{namespace}/recipe/{file}.json", json.dumps({"type": family}))
+                    archive.writestr(f"data/{namespace}/worldgen/recipe/misleading.json",
+                                     json.dumps({"type": family, "neoforge:conditions": [{"type": "unknown:opaque"}]}))
+            release = Release(jar, normalize=False)
+            root = dict(policies["create_processing"], profiles={key: policy for key, policy in policies.items()
+                                                                 if key != "create_processing"})
+            ordinary = SimpleNamespace(data=dict(release.data), issues=release.issues)
+            want = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(ordinary, root))
+            with patch.object(port_recipes, "resource_items", wraps=port_recipes.resource_items) as selected:
+                actual = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, root))
+                self.assertEqual(selected.call_count, 1)
+            self.assertEqual(actual, want)
+            self.assertIn(b"pub(crate) struct RawRecipe", actual)
+            for key in ("charging", "energising"):
+                self.assertIn(port_recipes.MACHINE_CODECS[key][1].encode(), actual)
+            self.assertEqual(actual.count(b"static CACHE: RecipeCache<Book>"), 3)
+            # Refuse every actual selected conditional row, even a row whose
+            # value is independently flagged as a canonical conflict.
+            for path in ("createaddition/recipe/z-first.json", "createaddition/recipe/a-later.json"):
+                release.data[path][0]["neoforge:conditions"] = [{"type": "unknown:opaque"}]
+            release.issues["createaddition/recipe/z-first.json"] = "conflicting plural and singular resources"
+            with self.assertRaisesRegex(ValueError, "createaddition/recipe/z-first.json: unsupported machine recipe condition"):
+                port_recipes.machine_recipe_policy(release, root)
+
+
 class DemandAwareModuleRefresh(unittest.TestCase):
     @staticmethod
     def lock(port, family):
