@@ -94,7 +94,7 @@ pub(crate) use registered::{
 };
 
 /// Slot visibility alone is not extraction: simulate that face, including
-/// furnace output rules and each External Storage's own filter.
+/// furnace output rules and each External Storage's extraction access.
 pub(crate) fn physical_contents(
     api: Runtime,
     world: World<'_>,
@@ -105,7 +105,7 @@ pub(crate) fn physical_contents(
     // its cable actually admits this component-bearing resource.
     let mut quoted = std::collections::HashMap::<Pos, u64>::new();
     let mut credited = Vec::new();
-    for (endpoint, policy) in transfer::external_connections(world, net) {
+    for (endpoint, policy) in transfer::external_connections(world, net, false) {
         if !policy.can_extract {
             continue;
         }
@@ -160,7 +160,7 @@ fn physical(
     let policy = transfer::External::decode(&fastnbt::from_bytes(&before.nbt).ok()?)?;
     if node.role != crate::Role::External
         || node.face != (endpoint.face ^ 1)
-        || policy.priority != priority
+        || policy.priority(insert) != priority
         || !policy.enabled(world.has_neighbor_signal(site))
     {
         return None;
@@ -173,12 +173,7 @@ fn physical(
     let item = match resource {
         Resource::Item(item) => item,
         Resource::Fluid(key) => {
-            if !(if insert {
-                policy.can_insert
-            } else {
-                policy.can_extract
-            }) || !policy.allows_fluid(key)
-            {
+            if !policy.permits_fluid(key, insert) {
                 return None;
             }
             let tank = crate::mixed_fluid::Sided::open(api, world, endpoint)?;
@@ -315,14 +310,14 @@ impl Stock<'_, '_> {
         let Some(targets) = storage_policy::targets(self.api, self.world, self.net, insert) else {
             return 0;
         };
-        let external = transfer::external_connections(self.world, self.net);
+        let external = transfer::external_connections(self.world, self.net, insert);
         for provider in transfer::providers(&external, &targets, insert) {
             let edit = match provider {
                 transfer::Provider::Physical(endpoint, policy) => physical(
                     self.api,
                     self.world,
                     endpoint,
-                    policy.priority,
+                    policy.priority(insert),
                     resource,
                     amount.min(u64::from(u32::MAX)) as u32,
                     insert,

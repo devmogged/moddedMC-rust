@@ -137,7 +137,7 @@ impl Route<'_, '_> {
                                 outcome.complete = false;
                                 return None;
                             };
-                            policy.allows(&item).then_some((slot, item))
+                            Some((slot, item))
                         })
                         .collect()
                 }

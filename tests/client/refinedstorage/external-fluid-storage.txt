@@ -11,12 +11,20 @@ cmd setblock 0 150 1 refinedstorage:grid
 cmd setblock 1 150 0 refinedstorage:external_storage[facing=east]
 cmd setblock 2 150 0 sophisticatedstorage:tank[facing=south]
 tick 10
-client join
-client wait_resource_pack {"required":true,"timeout_ms":60000}
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":120000}
 client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
 client wait_chunks
-cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+# Pay Lava into the physical Tank before configuring its input filter.
+cmd item replace entity TestClient hotbar.0 with minecraft:lava_bucket
 client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 2 150 0 tankFluid{id:"minecraft:lava",amount:1000} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] run say RF_EXTERNAL_STOCK_LAVA_PAID
+expect \bRF_EXTERNAL_STOCK_LAVA_PAID$
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+client hotbar_select {"slot":8}
 client look_at {"pos":[1.5,150.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
 client-step 10 use {"ticks":1}
@@ -30,6 +38,31 @@ client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket
 client assert_result {"pointer":"/slots/52/item","equals":"minecraft:water_bucket"}
 client screenshot {"name":"external-water-filter"}
 client close_screen
+cmd execute if data block 1 150 0 refinedstorage_external{allow:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:water"}]} if data block 2 150 0 tankFluid{id:"minecraft:lava",amount:1000} run say RF_EXTERNAL_STOCK_FILTER_PAID
+expect \bRF_EXTERNAL_STOCK_FILTER_PAID$
+# The insertion filter does not hide already stored Lava or prevent the
+# genuine whole bucket withdrawal. The same input filter rejects its return.
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lava_bucket"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client close_screen
+cmd execute unless data block 2 150 0 tankFluid if data entity TestClient Inventory[{Slot:0b,id:"minecraft:lava_bucket",count:1}] run say RF_EXTERNAL_STOCK_LAVA_TAKEN
+expect \bRF_EXTERNAL_STOCK_LAVA_TAKEN$
+client hotbar_select {"slot":0}
+client-step 10 use {"ticks":1}
+cmd execute unless data block 2 150 0 tankFluid if data entity TestClient Inventory[{Slot:0b,id:"minecraft:lava_bucket",count:1}] run say RF_EXTERNAL_STOCK_LAVA_INPUT_REFUSED
+expect \bRF_EXTERNAL_STOCK_LAVA_INPUT_REFUSED$
 client hotbar_select {"slot":1}
 client look_at {"pos":[0.5,150.5,1.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}

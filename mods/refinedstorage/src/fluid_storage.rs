@@ -460,7 +460,7 @@ impl BucketTargets {
     ) -> Option<Self> {
         let mut targets = Self::digital(storage_policy::targets(api, world, net, insert)?);
         if let Some(live) = live {
-            let external = transfer::external_connections(world, net);
+            let external = transfer::external_connections(world, net, insert);
             let mut compatible = external.into_iter().filter(|(endpoint, _)| {
                 live.supports(world, endpoint.pos, endpoint.face)
                     && linked_tanks(world, *endpoint).is_some()
@@ -521,12 +521,7 @@ impl BucketTargets {
                     if movement.resource.components.is_empty()
                         && movement.resource.id.starts_with("minecraft:")
                         && !movement.plain_bucket()
-                        || !policy.allows_fluid(&movement.resource)
-                        || !(if insert {
-                            policy.can_insert
-                        } else {
-                            policy.can_extract
-                        })
+                        || !policy.permits_fluid(&movement.resource, insert)
                         || !linked_tanks(world, endpoint)?.iter().any(|tank| {
                             let same = tank.fluid.as_ref().is_some_and(|known| {
                                 known.id == movement.resource.id
@@ -607,7 +602,7 @@ impl BucketTargets {
     ) -> Option<Self> {
         Some(Self {
             digital: storage_policy::targets(api, world, net, insert)?,
-            external: transfer::external_connections(world, net),
+            external: transfer::external_connections(world, net, insert),
         })
     }
 
@@ -651,8 +646,7 @@ impl BucketTargets {
                 transfer::Provider::Digital(target) => target,
                 transfer::Provider::Physical(endpoint, policy) => {
                     if matches!(physical, PhysicalBucketProvider::None)
-                        || !policy.can_extract
-                        || !policy.allows(item)
+                        || !policy.permits_item(item, false)
                     {
                         continue;
                     }
@@ -687,7 +681,7 @@ impl BucketTargets {
                         else {
                             continue;
                         };
-                        let guard = external_bucket_witness(api, world, endpoint, policy, item)?;
+                        let guard = external_bucket_witness(api, world, endpoint, policy)?;
                         if cells
                             .iter()
                             .any(|cell| cell.site == guard.site || cell.site == endpoint.pos)
@@ -742,7 +736,7 @@ impl BucketTargets {
                             };
                             result
                         };
-                    let guard = external_bucket_witness(api, world, endpoint, policy, item)?;
+                    let guard = external_bucket_witness(api, world, endpoint, policy)?;
                     let bridge = guard.site;
                     let limit = moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
                     if cells.len() >= limit || cells.iter().any(|cell| cell.site == bridge) {
@@ -865,21 +859,21 @@ impl BucketTargets {
             Digital(&'a storage_policy::Target),
             External(Endpoint, &'a External),
         }
-        let mut targets: Vec<_> =
-            self.digital
-                .iter()
-                .map(|target| {
-                    let priority = if insert {
-                        target.policy.insert_priority
-                    } else {
-                        target.policy.extract_priority
-                    };
-                    (priority, Target::Digital(target))
-                })
-                .chain(self.external.iter().map(|(endpoint, policy)| {
-                    (policy.priority, Target::External(*endpoint, policy))
-                }))
-                .collect();
+        let mut targets: Vec<_> = self
+            .digital
+            .iter()
+            .map(|target| {
+                let priority = if insert {
+                    target.policy.insert_priority
+                } else {
+                    target.policy.extract_priority
+                };
+                (priority, Target::Digital(target))
+            })
+            .chain(self.external.iter().map(|(endpoint, policy)| {
+                (policy.priority(insert), Target::External(*endpoint, policy))
+            }))
+            .collect();
         targets.sort_by_key(|(priority, _)| Reverse(*priority));
 
         let mut remaining = u64::from(amount);
@@ -899,12 +893,7 @@ impl BucketTargets {
                     target.prepare_fluid_move_as(world, resource, remaining, insert, actor)
                 }
                 Target::External(endpoint, policy) => {
-                    if !(if insert {
-                        policy.can_insert
-                    } else {
-                        policy.can_extract
-                    }) || !policy.allows_fluid(resource)
-                    {
+                    if !policy.permits_fluid(resource, insert) {
                         continue;
                     }
                     prepare_external(
@@ -1385,8 +1374,10 @@ fn aggregate_sided_targets(
             add(record);
         }
     }
-    for (endpoint, policy) in targets.external {
-        if !policy.can_extract || world.entity_snapshot(endpoint.pos).is_none() {
+    // Root visibility is independent of the connected External's insertion
+    // filter and extraction access. The actual payer is separately quoted.
+    for (endpoint, _) in targets.external {
+        if world.entity_snapshot(endpoint.pos).is_none() {
             continue;
         }
         let tanks = if linked {
@@ -1408,7 +1399,6 @@ fn aggregate_sided_targets(
                 components,
             };
             if resource.valid()
-                && policy.allows_fluid(&resource)
                 && (!linked
                     || !resource.components.is_empty()
                     || !resource.id.starts_with("minecraft:")
@@ -1814,9 +1804,8 @@ fn settle_monitor_provider(
     let policy = External::decode(&fastnbt::from_bytes(&external.nbt).ok()?)?;
     if node.role != Role::External
         || node.face != (endpoint.face ^ 1)
-        || !policy.can_extract
+        || !policy.permits_fluid(resource, false)
         || policy.redstone != storage_policy::Redstone::Ignore
-        || !policy.allows_fluid(resource)
     {
         return None;
     }
@@ -2727,7 +2716,6 @@ fn external_bucket_witness(
     world: World<'_>,
     endpoint: Endpoint,
     shown: &External,
-    item: &Stack,
 ) -> Option<BucketCell> {
     let site = crate::network::neighbor(endpoint.pos, endpoint.face)?;
     let before = world.entity_snapshot(site)?;
@@ -2737,8 +2725,7 @@ fn external_bucket_witness(
         && wiring.face == (endpoint.face ^ 1)
         && policy.can_extract
         && policy.enabled(world.has_neighbor_signal(site))
-        && policy.allows(item)
-        && policy.priority == shown.priority)
+        && policy.extract_priority == shown.extract_priority)
         .then(|| BucketCell {
             site,
             replacement: before.nbt.clone(),
@@ -2765,7 +2752,7 @@ fn linked_network_bucket_cells(
             .collect(),
     );
     let physical = if allow_registered {
-        targets.external = transfer::external_connections(world, net);
+        targets.external = transfer::external_connections(world, net, false);
         PhysicalBucketProvider::LinkedRegistered
     } else {
         PhysicalBucketProvider::None

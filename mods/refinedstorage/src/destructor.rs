@@ -464,7 +464,7 @@ fn drain_receiver(
         |remote, root, link| {
             let targets = storage_policy::targets(api, remote, root, true)?;
             if targets.iter().any(storage_policy::Target::is_interface)
-                || transfer::external_connections(remote, root)
+                || transfer::external_connections(remote, root, true)
                     .iter()
                     .any(|(_, policy)| policy.can_insert)
             {
@@ -707,7 +707,7 @@ impl<'a> DropDestinations<'a> {
             world,
             net,
             digital: storage_policy::targets(api, world, net, true)?,
-            external: transfer::external_connections(world, net),
+            external: transfer::external_connections(world, net, true),
         })
     }
 
@@ -730,7 +730,7 @@ impl<'a> DropDestinations<'a> {
                 break;
             }
             let (paid, retained) = match provider {
-                Provider::Physical(at, policy) if policy.can_insert && policy.allows(item) => {
+                Provider::Physical(at, policy) if policy.permits_item(item, true) => {
                     if used.contains(&at.pos) {
                         continue;
                     }

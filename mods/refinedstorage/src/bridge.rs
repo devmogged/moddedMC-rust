@@ -332,6 +332,7 @@ impl WiredGrid {
         self,
         api: Runtime,
         local: World<'_>,
+        insert: bool,
     ) -> Option<Vec<(crate::transfer::Endpoint, crate::transfer::External)>> {
         if !matches!(
             self.device_role,
@@ -340,7 +341,7 @@ impl WiredGrid {
             return None;
         }
         let nodes = self.receiver_nodes(api, local)?;
-        Some(leaf_external(local, &nodes))
+        Some(leaf_external(local, &nodes, insert))
     }
 
     fn outbound(self) -> Outbound {
@@ -690,13 +691,14 @@ impl Outbound {
         api: Runtime,
         local: World<'_>,
         target: crate::transfer::Endpoint,
+        insert: bool,
         visit: impl FnOnce(World<'_>, &crate::transfer::External) -> Option<R>,
     ) -> Option<R> {
         if !matches!(self.storage, LeafStorage::ItemGrid) {
             return None;
         }
         self.with_leaf(api, local, |world, nodes| {
-            let policy = leaf_external(world, &nodes)
+            let policy = leaf_external(world, &nodes, insert)
                 .into_iter()
                 .find(|(endpoint, _)| *endpoint == target)?
                 .1;
@@ -749,20 +751,22 @@ pub(crate) fn outbound_targets(
     local: World<'_>,
     net: &crate::network::Network,
 ) -> Option<Vec<OutboundTarget>> {
-    Some(outbound_stock(api, local, net, LeafStorage::Digital)?.digital)
+    Some(outbound_stock(api, local, net, LeafStorage::Digital, false)?.digital)
 }
 
 pub(crate) fn outbound_grid_stock(
     api: Runtime,
     local: World<'_>,
     net: &crate::network::Network,
+    insert: bool,
 ) -> Option<OutboundStock> {
-    outbound_stock(api, local, net, LeafStorage::ItemGrid)
+    outbound_stock(api, local, net, LeafStorage::ItemGrid, insert)
 }
 
 fn leaf_external(
     world: World<'_>,
     nodes: &HashMap<Pos, crate::network::Node>,
+    insert: bool,
 ) -> Vec<(crate::transfer::Endpoint, crate::transfer::External)> {
     crate::transfer::external_connections_at(
         world,
@@ -770,6 +774,7 @@ fn leaf_external(
             .iter()
             .filter(|(_, node)| node.role == Role::External)
             .map(|(&pos, node)| (pos, node.face)),
+        insert,
     )
 }
 
@@ -778,6 +783,7 @@ fn outbound_stock(
     local: World<'_>,
     net: &crate::network::Network,
     scope: LeafStorage,
+    insert: bool,
 ) -> Option<OutboundStock> {
     let dimension = local.dimension_id()?;
     let mut senders: Vec<_> = net
@@ -814,37 +820,36 @@ fn outbound_stock(
         let Some(sender_entity) = local.entity_snapshot(sender) else {
             continue;
         };
-        let read =
-            worlds.with_world(&destination.dimension, |remote| {
-                let Some(nodes) = receiver_leaf(api, remote, destination.position, scope) else {
-                    return Some(());
-                };
-                let link = Outbound {
-                    sender,
-                    controller: net.controller,
-                    controller_incarnation,
-                    world,
-                    receiver: destination.position,
-                    sender_incarnation: sender_entity.incarnation,
-                    receiver_incarnation: remote.entity_snapshot(destination.position)?.incarnation,
-                    storage: scope,
-                };
-                if matches!(scope, LeafStorage::ItemGrid) {
-                    stock
-                        .external
-                        .extend(leaf_external(remote, &nodes).into_iter().map(
-                            |(endpoint, policy)| OutboundExternal {
-                                link,
-                                endpoint,
-                                policy,
-                            },
-                        ));
-                }
+        let read = worlds.with_world(&destination.dimension, |remote| {
+            let Some(nodes) = receiver_leaf(api, remote, destination.position, scope) else {
+                return Some(());
+            };
+            let link = Outbound {
+                sender,
+                controller: net.controller,
+                controller_incarnation,
+                world,
+                receiver: destination.position,
+                sender_incarnation: sender_entity.incarnation,
+                receiver_incarnation: remote.entity_snapshot(destination.position)?.incarnation,
+                storage: scope,
+            };
+            if matches!(scope, LeafStorage::ItemGrid) {
                 stock
-                    .digital
-                    .extend(collect_leaf_targets(api, remote, nodes, link)?);
-                (stock.digital.len() + stock.external.len() <= crate::network::LIMIT).then_some(())
-            });
+                    .external
+                    .extend(leaf_external(remote, &nodes, insert).into_iter().map(
+                        |(endpoint, policy)| OutboundExternal {
+                            link,
+                            endpoint,
+                            policy,
+                        },
+                    ));
+            }
+            stock
+                .digital
+                .extend(collect_leaf_targets(api, remote, nodes, link)?);
+            (stock.digital.len() + stock.external.len() <= crate::network::LIMIT).then_some(())
+        });
         if matches!(read, Some(None)) {
             return None;
         }
@@ -853,7 +858,7 @@ fn outbound_stock(
     // appears only once, through the highest-priority live External Storage.
     stock
         .external
-        .sort_by_key(|target| std::cmp::Reverse(target.policy.priority));
+        .sort_by_key(|target| std::cmp::Reverse(target.policy.priority(insert)));
     let mut seen = HashSet::new();
     stock
         .external
