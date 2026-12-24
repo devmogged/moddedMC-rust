@@ -218,10 +218,12 @@ client assert_result {"pointer":"/slots/36/count","equals":8}
 client assert_result {"pointer":"/slots/37/count","equals":3}
 tick 5
 client close_screen
-cmd clear TestClient minecraft:diamond[minecraft:custom_data={BagMark:490}] 0
-expect Found 8 matching item
-cmd clear TestClient minecraft:diamond[minecraft:custom_data={BagMark:491}] 0
-expect Found 3 matching item
+# Real physical marks and exact empty physical worn cargo, independent of
+# client-predicted slots. Native clear currently counts the item type only.
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{BagMark:490}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagMark:491}}}] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1}] unless data entity TestClient Inventory[{Slot:102b}].components."minecraft:container"[0] run say actual-stock-cold-withdraw-marked
+expect actual-stock-cold-withdraw-marked$
+cmd clear TestClient minecraft:diamond 0
+expect Found 11 matching item
 # Refill by actual native clicks with the same paid original marked stacks.
 client-step 8 key_press {"mapping":"key.inventory","ticks":1}
 client-step 8 slot_click {"slot":36,"button":0}
@@ -286,10 +288,10 @@ cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",c
 expect actual-cold-paid-bag-spill$
 cmd tp TestClient 0.5 100 -2.5
 tick 80
-cmd clear TestClient minecraft:diamond[minecraft:custom_data={BagMark:490}] 0
-expect Found 8 matching item
-cmd clear TestClient minecraft:diamond[minecraft:custom_data={BagMark:491}] 0
-expect Found 3 matching item
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{BagMark:490}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagMark:491}}}] run say actual-stock-cold-spill-pickup-marks
+expect actual-stock-cold-spill-pickup-marks$
+cmd clear TestClient minecraft:diamond 0
+expect Found 11 matching item
 cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say no-loose-duplicates
 expect no-loose-duplicates$
 cmd clear TestClient quark:backpack 0

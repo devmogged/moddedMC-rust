@@ -173,12 +173,17 @@ botstart wearer
 await 25 \[bot\] joined as wearer
 bot physics manual
 bot expect inventory-within 8 slot 6 quark:backpack 1
+await 12 \[bot\] did: expect inventory-within 8 slot 6 quark:backpack 1$
 bot worn-cargo-open quark:backpack quark:backpack_open
 bot expect inventory-within 8 menu 73
+await 12 \[bot\] did: expect inventory-within 8 menu 73$
 bot expect slot 6 quark:backpack 1
 bot expect slot 46 minecraft:diamond 8
 bot expect slot 47 minecraft:diamond 3
+await-all 12 \[bot\] did: expect slot 6 quark:backpack 1$ && \[bot\] did: expect slot 46 minecraft:diamond 8$ && \[bot\] did: expect slot 47 minecraft:diamond 3$
 bot inventory-close
+await 10 \[bot\] did: inventory-close$
+await-cmd 12 actual-native-cold-bag-payers$ && execute if data entity wearer Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{BagMark:490}}}},{slot:1,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagMark:491}}}}]}}] run say actual-native-cold-bag-payers
 # Native Creative equipment bypass via actual native ID0 menu; cargo remains
 # the exact same paid item-owned contents. Do not issue a new loaded bag.
 cmd gamemode creative wearer
@@ -198,8 +203,6 @@ cmd gamemode survival wearer
 await-cmd 8 entity data: \[\]$ && data get entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:container"
 cmd tp wearer 6.5 100 -2.5
 await-cmd 10 actual-paid-bag-spill$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{BagMark:490}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagMark:491}}}}] run say actual-paid-bag-spill
-cmd save-all flush
-await 10 Saved the game
 bot quit
 stop
 start
@@ -209,8 +212,8 @@ bot physics manual
 await-cmd 8 entity data: \[\]$ && data get entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:container"
 await-cmd 10 actual-cold-paid-bag-spill$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{BagMark:490}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagMark:491}}}}] run say actual-cold-paid-bag-spill
 cmd tp wearer 0.5 100 -2.5
-await-cmd 10 Found 8 matching item && clear wearer minecraft:diamond[minecraft:custom_data={BagMark:490}] 0
-await-cmd 10 Found 3 matching item && clear wearer minecraft:diamond[minecraft:custom_data={BagMark:491}] 0
+await-cmd 10 actual-native-cold-spill-pickup-marks$ && execute if data entity wearer Inventory[{id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{BagMark:490}}}] if data entity wearer Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagMark:491}}}] run say actual-native-cold-spill-pickup-marks
+await-cmd 8 Found 11 matching item && clear wearer minecraft:diamond 0
 await-cmd 8 no-loose-duplicates$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say no-loose-duplicates
 await-cmd 8 Found 1 matching item && clear wearer quark:backpack 0
 reject-log (?i)panicked|failed to register|\[bot\] error
