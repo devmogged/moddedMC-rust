@@ -1,4 +1,5 @@
 //! Ordinary Survival schematic capture and placement using the existing native world and inventory APIs.
+mod archive;
 pub(crate) mod cannon;
 mod deployment;
 mod edit;
@@ -16,6 +17,7 @@ const KEY: &str = "create:schematic";
 pub(crate) fn register(
     registry: &mut moddedmc_api::Registry<'_>,
 ) -> Result<(), moddedmc_api::RegistrationError> {
+    archive::register(registry)?;
     quill::register(registry)
 }
 

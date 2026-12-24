@@ -410,6 +410,7 @@ fn resize(
 fn show(player: &Player<'_>, nonce: u64, a: Pos, b: Pos) {
     let save = format!("{ACTION}{nonce}/save");
     let edit = format!("{ACTION}{nonce}/name");
+    let uploaded = format!("{ACTION}{nonce}/uploaded");
     let local = format!("{ACTION}{nonce}/local");
     let title = "Schematic Name:";
     let (min, max) = bounds(a, b);
@@ -446,14 +447,15 @@ fn show(player: &Player<'_>, nonce: u64, a: Pos, b: Pos) {
                                 "label": "Save and Upload Immediately", "action": save,
                                 "typed": edit, "free_text": true, "close": true,
                                 "local_file": true, "local_upload": true, "local_done": local,
+                                "local_uploaded": uploaded,
                                 "local_max": super::table::max_upload_bytes()
                             },{
                                 "label": "Save Locally", "action": local, "local_file": true
                             }
                         ]
                     },
-                    "actions": {(save): false, (edit.clone()): true, (local): false},
-                    "free_text_actions": [edit]
+                    "actions": {(save): false, (edit.clone()): true, (uploaded.clone()): true, (local): false},
+                    "free_text_actions": [edit, uploaded]
                 })
                 .to_string(),
             },
@@ -472,17 +474,22 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         return;
     };
     let local = op == "local";
-    let name = if op == "save" || local {
-        DEFAULT_NAME
+    let (name, suffix) = if op == "save" || local {
+        (DEFAULT_NAME, 0)
     } else if let Some(name) = op.strip_prefix("name/") {
         let name = name.trim();
-        if name.is_empty() { DEFAULT_NAME } else { name }
+        (if name.is_empty() { DEFAULT_NAME } else { name }, 0)
+    } else if let Some((suffix, name)) = op.strip_prefix("uploaded/").and_then(|v| v.split_once('/')) {
+        let Ok(suffix) = suffix.parse::<u32>() else { return };
+        let name = name.trim();
+        (if name.is_empty() { DEFAULT_NAME } else { name }, suffix)
     } else {
         return;
     };
     if name.encode_utf16().count() > MAX_NAME || name.chars().any(char::is_control) {
         return;
     }
+    let Some(filename) = super::archive::quill_file(name, suffix) else { return };
     let _ = player.with_entity_context(|world, entity| {
         let Some(owner) = uuid(entity) else { return };
         let (first, second, prompt) = {
@@ -507,7 +514,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         {
             return;
         }
-        if local || print(world, entity, &prompt, first, second, name).is_some() {
+        if local || print(world, entity, &prompt, first, second, name, &filename).is_some() {
             if let Some(saved) = SELECTIONS
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -535,6 +542,7 @@ fn print(
     first: Pos,
     second: Pos,
     name: &str,
+    filename: &str,
 ) -> Option<()> {
     let content = crate::CONTENT.get()?;
     content
@@ -564,30 +572,36 @@ fn print(
     // must independently bound the authoritative template it actually issues.
     let mut compressed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     std::io::Write::write_all(&mut compressed, &data).ok()?;
-    if compressed.finish().ok()?.len() > super::table::max_upload_bytes() {
+    let compressed = compressed.finish().ok()?;
+    if compressed.len() > super::table::max_upload_bytes() {
         return None;
     }
+    let owner = uuid(entity)?;
     let payload = ByteArray::new(data.into_iter().map(u8::cast_signed).collect());
     let replacement = fastnbt::to_bytes(&nbt!({
         "id": SCHEMATIC, "count": 1_i32,
         "components": {"minecraft:custom_data": {KEY: {
-            "Name": name, "Bounds": template.size, "Deployed": 0_i8, "Template": payload
+            "Name": name, "Bounds": template.size, "Deployed": 0_i8, "Template": payload,
+            "SourceOwner": super::archive::owner_bytes(owner), "SourceFile": filename
         }}}
     }))
     .ok()?;
-    player_transactions::require()
-        .ok()?
-        .compare(
-            world,
-            entity,
-            &[SlotEdit {
-                slot: prompt.slot,
-                expected: &prompt.expected,
-                replacement: &replacement,
-            }],
-            None,
-        )
-        .then_some(())
+    let selected = u8::try_from(prompt.slot).ok().filter(|slot| *slot < 9)?;
+    let api = player_transactions::require_archive_transfers().ok()?;
+    let slots = [SlotEdit {
+        slot: prompt.slot,
+        expected: &prompt.expected,
+        replacement: &replacement,
+    }];
+    super::archive::publish(
+        world, owner, filename, &compressed, super::table::max_named_files(),
+        super::archive::Admission::Immediate,
+        |archive| api.compare(world, entity, player_transactions::ArchiveEdit {
+            key: archive.key, expected: archive.expected, replacement: archive.replacement,
+            slots: &slots, selected: Some(selected), selected_after: None,
+            cursor: None, item: None,
+        }),
+    )
 }
 
 #[cfg(test)]

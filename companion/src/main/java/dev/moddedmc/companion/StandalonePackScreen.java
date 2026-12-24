@@ -422,6 +422,7 @@ final class StandalonePackScreen extends Screen {
             boolean upload = "true".equals(string(row, "local_upload"));
             String localDone = upload ? string(row, "local_done") : action;
             String typed = upload ? string(row, list.inputActionField()) : "";
+            String uploaded = upload ? string(row, "local_uploaded") : "";
             if (localDone.isEmpty() || (upload && typed.isEmpty())) return;
             var file = SchematicFiles.saveQuill(minecraft,
                     region != null && region.isJsonArray() ? region.getAsJsonArray() : null, label);
@@ -433,7 +434,8 @@ final class StandalonePackScreen extends Screen {
                     Math.max(0, number(row, "local_max", SchematicFiles.MAX_FILE)));
             waiting = true;
             if (upload && file.bytes() <= maxBytes) {
-                PackScreens.click(token, label.isEmpty() ? action : typed, label);
+                if (uploaded.isEmpty()) PackScreens.click(token, label.isEmpty() ? action : typed, label);
+                else PackScreens.click(token, uploaded, file.suffix() + "/" + label);
             } else {
                 PackScreens.click(token, localDone, "");
             }

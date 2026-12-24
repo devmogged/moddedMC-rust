@@ -68,6 +68,10 @@ impl PistonBlock {
         directional_shaft_axis(self.facing, self.along_first)
     }
 
+    pub(crate) const fn extension_face(self) -> u8 {
+        self.facing
+    }
+
     fn properties(self, state: PistonState) -> String {
         format!(
             "axis_along_first={},facing={},state={}",
@@ -642,6 +646,7 @@ impl PistonContraption {
 #[serde(default, rename_all = "PascalCase")]
 pub struct PistonData {
     offset: f32,
+    waiting: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) sequenced_offset_limit: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -651,12 +656,27 @@ pub struct PistonData {
 #[derive(Clone, Debug, Default)]
 pub struct MechanicalPiston {
     pub data: PistonData,
+    pub(crate) movement_mode: crate::movement_mode::Mode,
     pub displays: ContraptionDisplays,
     assemble_next_tick: bool,
     previous_speed: f32,
 }
 
 impl MechanicalPiston {
+    pub(crate) fn restore_mode(&mut self, mode: crate::movement_mode::Mode, rpm: f32) {
+        self.movement_mode = mode;
+        if self.data.waiting {
+            self.previous_speed = rpm;
+        }
+    }
+
+    pub(crate) fn set_mode(&mut self, mode: crate::movement_mode::Mode) {
+        if self.movement_mode != mode {
+            self.movement_mode = mode;
+            self.data.waiting = false;
+        }
+    }
+
     pub(crate) fn clear_displays(&mut self, world: World<'_>, base: Pos) {
         crate::mounted_contacts::clear_owner(world, crate::mounted_contacts::Owner::Piston(base));
         if let Some(blocks) = self.mounted_blocks() {
@@ -716,6 +736,7 @@ impl MechanicalPiston {
             .collect();
         let mut data = PistonData {
             offset: initial as f32,
+            waiting: false,
             sequenced_offset_limit: self.data.sequenced_offset_limit,
             contraption: Some(contraption),
         };
@@ -784,6 +805,45 @@ impl MechanicalPiston {
         true
     }
 
+    fn try_settle(
+        &mut self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        base: Pos,
+        piston: PistonBlock,
+    ) -> bool {
+        let Some(body) = &self.data.contraption else { return false; };
+        if !self.movement_mode.linear(self.data.offset, body.initial_length) {
+            self.data.waiting = true;
+            return false;
+        }
+        self.disassemble(world, checks, base, piston, false)
+    }
+
+    fn show(&mut self, world: World<'_>, base: Pos, piston: PistonBlock) {
+        if let Some(body) = &self.data.contraption {
+            self.displays.show(
+                world, &body.blocks,
+                StructureTransform { incline: None, anchor: base, axis: 0, angle: 0.0 },
+                FACES[usize::from(piston.facing)].map(|axis| axis as f32 * self.data.offset),
+            );
+        }
+    }
+
+    fn hold(&mut self, world: World<'_>, base: Pos, piston: PistonBlock) -> bool {
+        let shift = FACES[usize::from(piston.facing)]
+            .map(|axis| f64::from(axis) * f64::from(self.data.offset));
+        let changed = if let Some(body) = &mut self.data.contraption {
+            collider::collide_entities(world, &mut body.blocks, base, shift, shift);
+            body.blocks.tick_moving_contacts(
+                world, crate::mounted_contacts::Owner::Piston(base),
+                collider::Frame::translated(base, shift), true,
+            )
+        } else { false };
+        self.show(world, base, piston);
+        changed
+    }
+
     fn tick(
         &mut self,
         world: World<'_>,
@@ -801,14 +861,23 @@ impl MechanicalPiston {
         let previous = std::mem::replace(&mut self.previous_speed, rpm);
         let movement = piston.movement_speed(rpm);
         let extending = movement > 0.0;
-        let queued = std::mem::take(&mut self.assemble_next_tick) || previous != rpm;
+        let speed_changed = previous != rpm;
+        if speed_changed { self.data.waiting = false; }
+        let queued = std::mem::take(&mut self.assemble_next_tick) || speed_changed;
         if self.data.contraption.is_none() {
             return queued
                 && movement != 0.0
                 && self.assemble(world, checks, base, piston, extending, kinetics);
         }
-        if movement == 0.0 && self.disassemble(world, checks, base, piston, false) {
-            return true;
+        if self.data.waiting {
+            return self.hold(world, base, piston) || used;
+        }
+        if movement == 0.0 {
+            if self.try_settle(world, checks, base, piston) { return true; }
+            if self.data.waiting {
+                self.hold(world, base, piston);
+                return true;
+            }
         }
         let Some(contraption) = &mut self.data.contraption else {
             return false;
@@ -865,25 +934,13 @@ impl MechanicalPiston {
         );
         if !stalled
             && (collision || next == 0.0 || next == end)
-            && self.disassemble(world, checks, base, piston, false)
+            && self.try_settle(world, checks, base, piston)
         {
             self.assemble_next_tick = collision && extending;
             return true;
         }
-        if let Some(contraption) = &self.data.contraption {
-            self.displays.show(
-                world,
-                &contraption.blocks,
-                StructureTransform {
-                    incline: None,
-                    anchor: base,
-                    axis: 0,
-                    angle: 0.0,
-                },
-                FACES[usize::from(piston.facing)].map(|axis| axis as f32 * self.data.offset),
-            );
-        }
-        speed != 0.0 || used || storage_changed || contacts_changed
+        self.show(world, base, piston);
+        speed != 0.0 || speed_changed || self.data.waiting || used || storage_changed || contacts_changed
     }
 }
 

@@ -1,0 +1,143 @@
+# Exact named source overwrite, paid old physical reference, genuine Native cold.
+mods target/mods/create.mmc
+config-file ../fixtures/create-schematic-named/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 375.5 102 376.5 0 35
+cmd forceload add 368 371 387 390
+await-cmd 30 CreateNamedArenaReady$ && execute if loaded 368 99 371 if loaded 368 99 390 if loaded 387 106 371 if loaded 387 106 390 run say CreateNamedArenaReady
+cmd fill 368 99 371 387 99 390 minecraft:smooth_stone
+cmd fill 368 100 371 387 106 390 minecraft:air
+cmd setblock 382 100 384 create:schematicannon
+cmd setblock 383 100 384 minecraft:barrel[facing=north,open=false]
+cmd item replace block 383 100 384 container.0 with minecraft:gunpowder[minecraft:custom_data={NamedSourceFuel:41}] 5
+cmd item replace block 383 100 384 container.1 with minecraft:stone_bricks[minecraft:custom_data={NamedOriginalMaterial:42}] 5
+cmd item replace block 383 100 384 container.2 with minecraft:oak_planks[minecraft:custom_data={NamedReplacementMaterial:43}] 5
+cmd item replace block 383 100 384 container.3 with minecraft:cobblestone[minecraft:custom_data={OtherOwnerMaterial:44}] 5
+cmd gamemode survival tester
+cmd fill 371 100 376 375 100 376 minecraft:stone_bricks
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with create:schematic_and_quill[minecraft:custom_data={NamedCapture:51}]
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{NamedCapture:51}}}]
+cmd tp tester 371.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*371\.5.*373\.5
+bot look-at 371.5 100.5 376.01
+bot use 371 100 376 north
+await 8 First position set\.
+cmd tp tester 375.5 100 373.5 0 15
+await 8 \[bot\] teleported to .*375\.5.*373\.5
+bot look-at 375.5 100.5 376.01
+bot use 375 100 376 north
+await 8 Second position set\.
+bot use 375 100 376 north
+await 8 Save and Upload Immediately
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+await-cmd 8 named_owned_capture_0$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"My Schematic",SourceFile:"my_schematic.nbt",Bounds:[5,1,1],Deployed:0b}}}}] run say named_owned_capture_0
+cmd fill 371 100 376 375 100 376 minecraft:oak_planks
+bot hotbar 1
+cmd item replace entity tester hotbar.1 with create:schematic_and_quill[minecraft:custom_data={NamedCapture:52}]
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{NamedCapture:52}}}]
+cmd tp tester 371.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*371\.5.*373\.5
+bot look-at 371.5 100.5 376.01
+bot use 371 100 376 north
+await 8 First position set\.
+cmd tp tester 375.5 100 373.5 0 15
+await 8 \[bot\] teleported to .*375\.5.*373\.5
+bot look-at 375.5 100.5 376.01
+bot use 375 100 376 north
+await 8 Second position set\.
+bot use 375 100 376 north
+await 8 Save and Upload Immediately
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+await-cmd 8 named_owned_capture_1$ && execute if data entity tester Inventory[{Slot:1b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"My Schematic",SourceFile:"my_schematic.nbt",Bounds:[5,1,1],Deployed:0b}}}}] run say named_owned_capture_1
+# The first actual item remains physical. The second overwrote only its game source.
+await-cmd 8 two_actual_named_references$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1}] if data entity tester Inventory[{Slot:1b,id:"create:schematic",count:1}] run say two_actual_named_references
+bot quit
+# A second actually authenticated owner chooses the identical default name.
+botstart mapper
+await 18 \[bot\] joined as mapper
+cmd gamemode survival mapper
+cmd fill 371 100 376 375 100 376 minecraft:cobblestone
+bot hotbar 0
+cmd item replace entity mapper hotbar.0 with create:schematic_and_quill[minecraft:custom_data={OtherNamedCapture:53}]
+cmd tp mapper 371.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*371\.5.*373\.5
+bot look-at 371.5 100.5 376.01
+bot use 371 100 376 north
+await 8 First position set\.
+cmd tp mapper 375.5 100 373.5 0 15
+await 8 \[bot\] teleported to .*375\.5.*373\.5
+bot look-at 375.5 100.5 376.01
+bot use 375 100 376 north
+await 8 Second position set\.
+bot use 375 100 376 north
+await 8 Save and Upload Immediately
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+await-cmd 8 second_actual_owner_named_reference$ && execute if data entity mapper Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"My Schematic",SourceFile:"my_schematic.nbt",Bounds:[5,1,1],Deployed:0b}}}}] run say second_actual_owner_named_reference
+bot quit
+stop
+start
+cmd forceload add 374 376 383 384
+await-cmd 30 CreateNamedColdArenaReady$ && execute if loaded 374 100 381 if loaded 378 100 388 if loaded 382 100 384 if block 382 100 384 create:schematicannon run say CreateNamedColdArenaReady
+botstart tester
+await 18 \[bot\] joined as tester
+bot hotbar 0
+await-cmd 8 old_reference_restored$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{SourceFile:"my_schematic.nbt",Deployed:0b}}}}] if data entity tester Inventory[{Slot:1b,id:"create:schematic",count:1}] run say old_reference_restored
+cmd tp tester 376.5 100 378.5 0 25
+await 8 \[bot\] teleported to .*376\.5.*378\.5
+bot look-at 376.5 99.99 381.5
+bot use 376 99 381 up
+await-cmd 8 named_original_deployed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[374,100,381]}}}}] run say named_original_deployed
+cmd tp tester 382.5 100 381.5 0 20
+await 8 \[bot\] teleported to .*382\.5.*381\.5
+bot look-at 382.5 100.5 384.01
+bot use 382 100 384 north
+await 8 Load Held Schematic -> create:schematicannon/1/load$
+bot click create:schematicannon/1/load
+await 8 Play -> create:schematicannon/2/play$
+bot click create:schematicannon/2/play
+await 8 Pause -> create:schematicannon/3/pause$
+await-cmd 60 same_name_uses_current_paid_source$ && execute if data block 382 100 384 Schematicannon{Finished:1b,Running:0b,EmptySchematics:1} if block 374 100 381 minecraft:oak_planks if block 375 100 381 minecraft:oak_planks if block 376 100 381 minecraft:oak_planks if block 377 100 381 minecraft:oak_planks if block 378 100 381 minecraft:oak_planks if data block 383 100 384 Items[{Slot:1b,id:"minecraft:stone_bricks",count:5,components:{"minecraft:custom_data":{NamedOriginalMaterial:42}}}] unless data block 383 100 384 Items[{Slot:2b}] if data entity tester Inventory[{Slot:1b,id:"create:schematic",count:1}] unless data entity tester Inventory[{Slot:0b,id:"create:schematic"}] run say same_name_uses_current_paid_source
+bot look-at 382.5 100.5 384.01
+bot use 382 100 384 north
+await 8 Take Empty Schematic -> create:schematicannon/4/output$
+bot click create:schematicannon/4/output
+await-cmd 8 Found 1 matching item && clear tester create:empty_schematic 0
+await-cmd 8 one_named_return_and_second_reference$ && execute if data block 382 100 384 Schematicannon{EmptySchematics:0} if data entity tester Inventory[{Slot:1b,id:"create:schematic",count:1}] run say one_named_return_and_second_reference
+bot quit
+# The second owner also resolves its own named source after the same actual cold.
+botstart mapper
+await 18 \[bot\] joined as mapper
+bot hotbar 0
+await-cmd 8 second_owner_reference_restored$ && execute if data entity mapper Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{SourceFile:"my_schematic.nbt",Deployed:0b}}}}] run say second_owner_reference_restored
+cmd tp mapper 376.5 100 385.5 0 25
+await 8 \[bot\] teleported to .*376\.5.*385\.5
+bot look-at 376.5 99.99 388.5
+bot use 376 99 388 up
+await-cmd 8 second_source_deployed$ && execute if data entity mapper Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[374,100,388]}}}}] run say second_source_deployed
+cmd tp mapper 382.5 100 381.5 0 20
+await 8 \[bot\] teleported to .*382\.5.*381\.5
+bot look-at 382.5 100.5 384.01
+bot use 382 100 384 north
+await 8 Load Held Schematic -> create:schematicannon/6/load$
+bot click create:schematicannon/6/load
+await 8 Play -> create:schematicannon/7/play$
+bot click create:schematicannon/7/play
+await 8 Pause -> create:schematicannon/8/pause$
+await-cmd 60 second_owner_uses_only_own_named_source$ && execute if data block 382 100 384 Schematicannon{Finished:1b,Running:0b,EmptySchematics:1} if block 374 100 388 minecraft:cobblestone if block 375 100 388 minecraft:cobblestone if block 376 100 388 minecraft:cobblestone if block 377 100 388 minecraft:cobblestone if block 378 100 388 minecraft:cobblestone unless data block 383 100 384 Items[{Slot:3b}] unless data entity mapper Inventory[{Slot:0b,id:"create:schematic"}] run say second_owner_uses_only_own_named_source
+bot look-at 382.5 100.5 384.01
+bot use 382 100 384 north
+await 8 Take Empty Schematic -> create:schematicannon/9/output$
+bot click create:schematicannon/9/output
+await-cmd 8 Found 1 matching item && clear mapper create:empty_schematic 0
+await-cmd 8 second_owner_one_return$ && execute if data block 382 100 384 Schematicannon{EmptySchematics:0} run say second_owner_one_return
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

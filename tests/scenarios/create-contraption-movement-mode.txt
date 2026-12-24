@@ -1,0 +1,153 @@
+# Actual original release movement modes, three independently owned and powered physical contraptions.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 379.5 101 353.5 0 20
+await 12 \[bot\] teleported to .*379\.5.*353\.5
+cmd forceload add 368 350 396 362
+await-cmd 30 CreateMovementArenaReady$ && execute if loaded 368 97 350 if loaded 368 97 362 if loaded 396 109 350 if loaded 396 109 362 run say CreateMovementArenaReady
+cmd fill 368 97 350 396 97 362 minecraft:smooth_stone
+cmd fill 368 98 350 396 109 362 minecraft:air
+cmd fill 368 100 350 387 100 355 minecraft:smooth_stone
+cmd fill 388 106 351 392 106 354 minecraft:smooth_stone
+cmd setblock 374 100 356 create:creative_motor[facing=up]
+cmd setblock 383 100 356 create:creative_motor[facing=up]
+cmd setblock 389 106 356 create:creative_motor[facing=east]
+wait 0.5
+cmd kinetics 374 100 356 0
+cmd kinetics 383 100 356 0
+cmd kinetics 389 106 356 0
+wait 0.5
+cmd setblock 374 101 356 create:mechanical_bearing[facing=up]
+cmd setblock 374 102 356 minecraft:slime_block
+cmd setblock 375 102 356 minecraft:cobblestone
+cmd setblock 383 101 356 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 380 101 356 382 101 356 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 384 101 356 minecraft:slime_block
+cmd setblock 384 102 356 minecraft:cobblestone
+cmd setblock 390 106 356 create:rope_pulley[axis=x]
+cmd fill 390 104 356 390 105 356 create:rope[waterlogged=false]
+cmd setblock 390 103 356 create:pulley_magnet[waterlogged=false]
+cmd setblock 390 102 356 minecraft:slime_block
+cmd setblock 391 102 356 minecraft:cobblestone
+cmd setblock 391 98 356 minecraft:obsidian
+wait 0.6
+cmd gamemode survival tester
+cmd tp tester 374.5 101 353.5 0 20
+await 10 \[bot\] teleported to .*374\.5.*353\.5
+bot hotbar 0
+bot use 374 101 356 north main 0.5 0.375 0
+await 10 \[bot\] dialog button: Only Place near Initial Angle -> create:value_settings/\d+/value/1
+bot click-label Only Place near Initial Angle
+await-cmd 14 native_bearing_mode_1_accepted$ && execute if data block 374 101 356 {ScrollValue:1} run say native_bearing_mode_1_accepted
+cmd tp tester 383.5 101 353.5 0 20
+await 10 \[bot\] teleported to .*383\.5.*353\.5
+bot hotbar 0
+bot use 383 101 356 north main 0.375 0.5 0
+await 10 \[bot\] dialog button: Place only in Starting Position -> create:value_settings/\d+/value/1
+bot click-label Place only in Starting Position
+await-cmd 14 native_piston_mode_1_accepted$ && execute if data block 383 101 356 {ScrollValue:1} run say native_piston_mode_1_accepted
+cmd tp tester 390.5 107 354.5 0 20
+await 10 \[bot\] teleported to .*390\.5.*354\.5
+bot hotbar 0
+bot use 390 106 356 up main 0.5 1 0.5
+await 10 \[bot\] dialog button: Place only in Starting Position -> create:value_settings/\d+/value/1
+bot click-label Place only in Starting Position
+await-cmd 14 native_pulley_mode_1_accepted$ && execute if data block 390 106 356 {ScrollValue:1} run say native_pulley_mode_1_accepted
+cmd kinetics 374 100 356 8
+await-cmd 12 following block data: [78][0-9](?:\.[0-9]+)?f$ && data get block 374 101 356 Bearing.Angle
+cmd kinetics 374 100 356 0
+cmd kinetics 383 100 356 -128
+cmd kinetics 389 106 356 128
+await-cmd 14 native_returned_bearing_retained$ && execute if data block 374 101 356 {ScrollValue:1,Bearing:{Running:1b}} if block 374 102 356 minecraft:air if block 375 102 356 minecraft:air if block 374 102 355 minecraft:air if entity @e[type=minecraft:block_display,x=374.5,y=102.5,z=356.5,distance=..0.15] run say native_returned_bearing_retained
+await-cmd 14 native_returned_piston_retained$ && execute if data block 383 101 356 {ScrollValue:1,Piston:{Waiting:1b,Offset:3f}} if block 383 101 356 create:sticky_mechanical_piston[facing=east,state=moving] if block 384 102 356 minecraft:air if block 387 102 356 minecraft:air if entity @e[type=minecraft:block_display,x=383.5,y=101.5,z=356.5,distance=..0.15] run say native_returned_piston_retained
+await-cmd 14 native_returned_pulley_retained$ && execute if data block 390 106 356 {ScrollValue:1,Pulley:{Running:1b,Waiting:1b}} if block 391 102 356 minecraft:air if block 391 99 356 minecraft:air if block 391 98 356 minecraft:obsidian if entity @e[type=minecraft:block_display,x=390.5,y=106.5,z=356.5,distance=..0.15] run say native_returned_pulley_retained
+cmd save-all flush
+await 12 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 22 \[bot\] joined as tester
+cmd forceload add 368 350 396 362
+await-cmd 30 CreateMovementCold1ArenaReady$ && execute if loaded 368 97 350 if loaded 368 97 362 if loaded 396 109 350 if loaded 396 109 362 run say CreateMovementCold1ArenaReady
+await-cmd 14 cold_native_returned_bearing_retained$ && execute if data block 374 101 356 {ScrollValue:1,Bearing:{Running:1b}} if block 374 102 356 minecraft:air if block 375 102 356 minecraft:air if block 374 102 355 minecraft:air if entity @e[type=minecraft:block_display,x=374.5,y=102.5,z=356.5,distance=..0.15] run say cold_native_returned_bearing_retained
+await-cmd 14 cold_native_returned_piston_retained$ && execute if data block 383 101 356 {ScrollValue:1,Piston:{Waiting:1b,Offset:3f}} if block 383 101 356 create:sticky_mechanical_piston[facing=east,state=moving] if block 384 102 356 minecraft:air if block 387 102 356 minecraft:air if entity @e[type=minecraft:block_display,x=383.5,y=101.5,z=356.5,distance=..0.15] run say cold_native_returned_piston_retained
+await-cmd 14 cold_native_returned_pulley_retained$ && execute if data block 390 106 356 {ScrollValue:1,Pulley:{Running:1b,Waiting:1b}} if block 391 102 356 minecraft:air if block 391 99 356 minecraft:air if block 391 98 356 minecraft:obsidian if entity @e[type=minecraft:block_display,x=390.5,y=106.5,z=356.5,distance=..0.15] run say cold_native_returned_pulley_retained
+cmd kinetics 374 100 356 -8
+await-cmd 14 following block data: -?(?:[0-9]|1[0-9])(?:\.[0-9]+)?f$ && data get block 374 101 356 Bearing.Angle
+cmd kinetics 374 100 356 0
+cmd kinetics 383 100 356 128
+cmd kinetics 389 106 356 -16
+await-cmd 16 following block data: 3(?:\.[0-4][0-9]*)?f$ && data get block 390 106 356 Pulley.Offset
+cmd kinetics 389 106 356 0
+await-cmd 14 native_actual_return_only_settled_bearing$ && execute if data block 374 101 356 {ScrollValue:1,Bearing:{Running:0b}} if block 374 102 356 minecraft:slime_block if block 375 102 356 minecraft:cobblestone if block 374 102 355 minecraft:air run say native_actual_return_only_settled_bearing
+await-cmd 14 native_actual_return_only_settled_piston$ && execute if data block 383 101 356 {ScrollValue:1,Piston:{Waiting:0b}} if block 383 101 356 create:sticky_mechanical_piston[facing=east,state=retracted] if block 384 102 356 minecraft:cobblestone if block 387 102 356 minecraft:air run say native_actual_return_only_settled_piston
+await-cmd 14 native_actual_return_only_settled_pulley$ && execute if data block 390 106 356 {ScrollValue:1,Pulley:{Running:0b,Waiting:0b}} if block 390 103 356 create:pulley_magnet[waterlogged=false] if block 391 102 356 minecraft:cobblestone if block 391 99 356 minecraft:air run say native_actual_return_only_settled_pulley
+cmd kinetics 383 100 356 0
+cmd tp tester 374.5 101 353.5 0 20
+await 10 \[bot\] teleported to .*374\.5.*353\.5
+bot hotbar 0
+bot use 374 101 356 north main 0.5 0.375 0
+await 10 \[bot\] dialog button: Only Place when Anchor Destroyed -> create:value_settings/\d+/value/2
+bot click-label Only Place when Anchor Destroyed
+await-cmd 14 native_bearing_mode_2_accepted$ && execute if data block 374 101 356 {ScrollValue:2} run say native_bearing_mode_2_accepted
+cmd tp tester 383.5 101 353.5 0 20
+await 10 \[bot\] teleported to .*383\.5.*353\.5
+bot hotbar 0
+bot use 383 101 356 north main 0.375 0.5 0
+await 10 \[bot\] dialog button: Place only when Anchor Destroyed -> create:value_settings/\d+/value/2
+bot click-label Place only when Anchor Destroyed
+await-cmd 14 native_piston_mode_2_accepted$ && execute if data block 383 101 356 {ScrollValue:2} run say native_piston_mode_2_accepted
+cmd tp tester 390.5 107 354.5 0 20
+await 10 \[bot\] teleported to .*390\.5.*354\.5
+bot hotbar 0
+bot use 390 106 356 up main 0.5 1 0.5
+await 10 \[bot\] dialog button: Place only when Anchor Destroyed -> create:value_settings/\d+/value/2
+bot click-label Place only when Anchor Destroyed
+await-cmd 14 native_pulley_mode_2_accepted$ && execute if data block 390 106 356 {ScrollValue:2} run say native_pulley_mode_2_accepted
+cmd kinetics 374 100 356 8
+await-cmd 12 following block data: [78][0-9](?:\.[0-9]+)?f$ && data get block 374 101 356 Bearing.Angle
+cmd kinetics 374 100 356 0
+cmd kinetics 383 100 356 -128
+cmd kinetics 389 106 356 128
+await-cmd 14 native_never_bearing_retained$ && execute if data block 374 101 356 {ScrollValue:2,Bearing:{Running:1b}} if block 374 102 356 minecraft:air if block 375 102 356 minecraft:air if block 374 102 355 minecraft:air if entity @e[type=minecraft:block_display,x=374.5,y=102.5,z=356.5,distance=..0.15] run say native_never_bearing_retained
+await-cmd 14 native_never_piston_retained$ && execute if data block 383 101 356 {ScrollValue:2,Piston:{Waiting:1b,Offset:3f}} if block 383 101 356 create:sticky_mechanical_piston[facing=east,state=moving] if block 384 102 356 minecraft:air if block 387 102 356 minecraft:air if entity @e[type=minecraft:block_display,x=383.5,y=101.5,z=356.5,distance=..0.15] run say native_never_piston_retained
+await-cmd 14 native_never_pulley_retained$ && execute if data block 390 106 356 {ScrollValue:2,Pulley:{Running:1b,Waiting:1b}} if block 391 102 356 minecraft:air if block 391 99 356 minecraft:air if block 391 98 356 minecraft:obsidian if entity @e[type=minecraft:block_display,x=390.5,y=106.5,z=356.5,distance=..0.15] run say native_never_pulley_retained
+cmd kinetics 383 100 356 0
+cmd kinetics 389 106 356 0
+cmd save-all flush
+await 12 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 22 \[bot\] joined as tester
+cmd forceload add 368 350 396 362
+await-cmd 30 CreateMovementCold2ArenaReady$ && execute if loaded 368 97 350 if loaded 368 97 362 if loaded 396 109 350 if loaded 396 109 362 run say CreateMovementCold2ArenaReady
+await-cmd 14 cold_native_never_bearing_retained$ && execute if data block 374 101 356 {ScrollValue:2,Bearing:{Running:1b}} if block 374 102 356 minecraft:air if block 375 102 356 minecraft:air if block 374 102 355 minecraft:air if entity @e[type=minecraft:block_display,x=374.5,y=102.5,z=356.5,distance=..0.15] run say cold_native_never_bearing_retained
+await-cmd 14 cold_native_never_piston_retained$ && execute if data block 383 101 356 {ScrollValue:2,Piston:{Waiting:1b,Offset:3f}} if block 383 101 356 create:sticky_mechanical_piston[facing=east,state=moving] if block 384 102 356 minecraft:air if block 387 102 356 minecraft:air if entity @e[type=minecraft:block_display,x=383.5,y=101.5,z=356.5,distance=..0.15] run say cold_native_never_piston_retained
+await-cmd 14 cold_native_never_pulley_retained$ && execute if data block 390 106 356 {ScrollValue:2,Pulley:{Running:1b,Waiting:1b}} if block 391 102 356 minecraft:air if block 391 99 356 minecraft:air if block 391 98 356 minecraft:obsidian if entity @e[type=minecraft:block_display,x=390.5,y=106.5,z=356.5,distance=..0.15] run say cold_native_never_pulley_retained
+cmd setblock 374 101 356 minecraft:air destroy
+await-cmd 14 native_actual_anchor_bearing_removed_once$ && execute if block 374 101 356 minecraft:air if block 374 102 356 minecraft:slime_block if block 374 102 355 minecraft:cobblestone if block 375 102 356 minecraft:air run say native_actual_anchor_bearing_removed_once
+cmd setblock 383 101 356 minecraft:air destroy
+await-cmd 14 native_actual_anchor_piston_removed_once$ && execute if block 383 101 356 minecraft:air if block 387 102 356 minecraft:cobblestone if block 384 102 356 minecraft:air run say native_actual_anchor_piston_removed_once
+cmd setblock 390 106 356 minecraft:air destroy
+await-cmd 14 native_actual_anchor_pulley_removed_once$ && execute if block 390 106 356 minecraft:air if block 391 99 356 minecraft:cobblestone if block 391 102 356 minecraft:air if block 391 98 356 minecraft:obsidian run say native_actual_anchor_pulley_removed_once
+cmd save-all flush
+await 12 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 22 \[bot\] joined as tester
+cmd forceload add 368 350 396 362
+await-cmd 30 CreateMovementCold3ArenaReady$ && execute if loaded 368 97 350 if loaded 368 97 362 if loaded 396 109 350 if loaded 396 109 362 run say CreateMovementCold3ArenaReady
+await-cmd 14 native_final_cold_bearing_once$ && execute if block 374 101 356 minecraft:air if block 374 102 356 minecraft:slime_block if block 374 102 355 minecraft:cobblestone if block 375 102 356 minecraft:air unless entity @e[type=minecraft:block_display,x=374.5,y=102.5,z=356.5,distance=..0.15] run say native_final_cold_bearing_once
+await-cmd 14 native_final_cold_piston_once$ && execute if block 383 101 356 minecraft:air if block 387 102 356 minecraft:cobblestone if block 384 102 356 minecraft:air unless entity @e[type=minecraft:block_display,x=383.5,y=101.5,z=356.5,distance=..0.15] run say native_final_cold_piston_once
+await-cmd 14 native_final_cold_pulley_once$ && execute if block 390 106 356 minecraft:air if block 391 99 356 minecraft:cobblestone if block 391 102 356 minecraft:air if block 391 98 356 minecraft:obsidian unless entity @e[type=minecraft:block_display,x=390.5,y=106.5,z=356.5,distance=..0.15] run say native_final_cold_pulley_once
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

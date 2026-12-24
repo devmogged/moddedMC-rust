@@ -176,6 +176,7 @@ fn extension_range(world: World<'_>, pos: Pos) -> i32 {
 #[serde(default, rename_all = "PascalCase")]
 pub struct PulleyData {
     running: bool,
+    waiting: bool,
     initial_offset: i32,
     offset: f32,
     extension_range: i32,
@@ -199,6 +200,7 @@ struct MirrorRope {
 #[derive(Clone, Debug, Default)]
 pub struct RopePulley {
     pub data: PulleyData,
+    pub(crate) movement_mode: crate::movement_mode::Mode,
     displays: ContraptionDisplays,
     cable_displays: [i32; 2],
     assemble_next_tick: bool,
@@ -207,6 +209,20 @@ pub struct RopePulley {
 }
 
 impl RopePulley {
+    pub(crate) fn restore_mode(&mut self, mode: crate::movement_mode::Mode, rpm: f32) {
+        self.movement_mode = mode;
+        if self.data.waiting {
+            self.previous_speed = rpm;
+        }
+    }
+
+    pub(crate) fn set_mode(&mut self, mode: crate::movement_mode::Mode) {
+        if self.movement_mode != mode {
+            self.movement_mode = mode;
+            self.data.waiting = false;
+        }
+    }
+
     pub(crate) fn is_in_elevator_column(&self, pos: Pos, facing: u8) -> bool {
         self.data
             .elevator
@@ -403,6 +419,7 @@ impl RopePulley {
         }));
         let mut data = PulleyData {
             running: true,
+            waiting: false,
             offset: initial as f32,
             initial_offset: initial,
             extension_range: range,
@@ -600,6 +617,26 @@ impl RopePulley {
             ..PulleyData::default()
         };
         true
+    }
+
+    fn try_settle(
+        &mut self, world: World<'_>, checks: &BlockMovementChecks, pos: Pos, kinetics: &Kinetics,
+    ) -> bool {
+        if !self.movement_mode.linear(self.data.offset, self.data.initial_offset) {
+            self.data.waiting = true;
+            return false;
+        }
+        self.disassemble(world, checks, pos, false, kinetics)
+    }
+
+    fn hold(&mut self, world: World<'_>, pos: Pos) -> bool {
+        let translation = [0.0, -f64::from(self.data.offset), 0.0];
+        collider::collide_entities(
+            world, &mut self.data.blocks, below(pos, 1), translation, translation,
+        );
+        let changed = self.update_moving_contacts(world, pos, true);
+        self.show(world, pos);
+        changed
     }
 
     fn settlement_cable(
@@ -898,18 +935,25 @@ impl RopePulley {
         }
         let previous = std::mem::replace(&mut self.previous_speed, rpm);
         let speed = actuator_speed(rpm);
-        let queued = std::mem::take(&mut self.assemble_next_tick) || previous != rpm;
+        let speed_changed = previous != rpm;
+        if speed_changed { self.data.waiting = false; }
+        let queued = std::mem::take(&mut self.assemble_next_tick) || speed_changed;
         if !self.data.running {
             return queued && rpm != 0.0 && self.assemble(world, states, pos, speed, kinetics);
         }
         let checks = &states.contraption_blocks;
+        if self.data.waiting {
+            return self.hold(world, pos) || used;
+        }
         if speed == 0.0 {
-            if self.disassemble(world, checks, pos, false, kinetics) {
+            if self.try_settle(world, checks, pos, kinetics) { return true; }
+            if self.data.waiting {
+                self.hold(world, pos);
                 return true;
             }
             let contact_changed = self.update_moving_contacts(world, pos, true);
             self.show(world, pos);
-            return used || contact_changed;
+            return used || contact_changed || speed_changed;
         }
         let speed = crate::sequenced_gearshift::limit_step(self.data.sequenced_offset_limit, speed);
         crate::sequenced_gearshift::spend_step(&mut self.data.sequenced_offset_limit, speed);
@@ -970,7 +1014,7 @@ impl RopePulley {
         self.update_moving_contacts(world, pos, stalled || collision);
         if !stalled
             && (collision || next == 0.0 || next == extent)
-            && self.disassemble(world, checks, pos, false, kinetics)
+            && self.try_settle(world, checks, pos, kinetics)
         {
             return true;
         }

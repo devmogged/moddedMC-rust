@@ -1,0 +1,212 @@
+# Exact Create named quota: real local file names, one paid same-name Table upload,
+# oldest other named source expires, physical refreshed source and remaining payer after cold.
+seed 9912
+area 0 149 0 20 156 15
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/create-schematic-named/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add 0 0 20 15
+tick 20
+cmd execute if loaded 0 150 0 if loaded 20 150 15 run say CreateNamedStockArenaWarmReady
+expect CreateNamedStockArenaWarmReady$
+cmd fill 0 151 0 20 155 15 minecraft:air
+cmd fill 0 150 0 20 150 15 minecraft:smooth_stone
+cmd setblock 10 151 6 create:schematic_table[facing=north]
+cmd setblock 14 151 12 create:schematicannon
+cmd setblock 15 151 12 minecraft:barrel[facing=north,open=false]
+cmd item replace block 15 151 12 container.0 with minecraft:gunpowder[minecraft:custom_data={NamedQuotaFuel:61}] 5
+cmd item replace block 15 151 12 container.1 with minecraft:oak_planks[minecraft:custom_data={NamedQuotaAlpha:62}] 3
+cmd item replace block 15 151 12 container.2 with minecraft:polished_andesite[minecraft:custom_data={NamedQuotaBeta:63}] 3
+cmd item replace block 15 151 12 container.3 with minecraft:stone_bricks[minecraft:custom_data={NamedQuotaGamma:64}] 3
+live 120000
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd gamemode survival TestClient
+cmd fill 4 151 6 6 151 6 minecraft:oak_planks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill[minecraft:custom_data={NamedQuotaCapture:71}]
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{NamedQuotaCapture:71}}}]
+expect ^Test passed$
+client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[4.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"First position set."}
+client camera {"pos":[6.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[6.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,6]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Second position set."}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Quota Alpha"}
+client-step 10 screen_key {"key":"enter"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Quota Alpha",SourceFile:"quota_alpha.nbt",Bounds:[3,1,1],Deployed:0b}}}}] run say genuine_named_quota_capture_0
+expect genuine_named_quota_capture_0$
+cmd fill 4 151 6 6 151 6 minecraft:polished_andesite
+client hotbar_select {"slot":1}
+cmd item replace entity TestClient hotbar.1 with create:schematic_and_quill[minecraft:custom_data={NamedQuotaCapture:72}]
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{NamedQuotaCapture:72}}}]
+expect ^Test passed$
+client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[4.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"First position set."}
+client camera {"pos":[6.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[6.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,6]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Second position set."}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Quota Beta"}
+client-step 10 screen_key {"key":"enter"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Quota Beta",SourceFile:"quota_beta.nbt",Bounds:[3,1,1],Deployed:0b}}}}] run say genuine_named_quota_capture_1
+expect genuine_named_quota_capture_1$
+# Two authentic files at cap; alphabetically first local Alpha repaid through Table.
+cmd item replace entity TestClient hotbar.2 with create:empty_schematic[minecraft:custom_data={NamedQuotaBlank:81}] 2
+client hotbar_select {"slot":2}
+client camera {"pos":[10.5,151,3.5],"yaw":0,"pitch":15}
+client look_at {"pos":[10.5,151.58,6.24]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,151,6]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Table"}
+client-step 10 slot_click {"slot":38,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 10 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Choose a Schematic"}
+client-step 25 screen_key {"key":"enter"}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Upload Finished!"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Table"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":39,"button":0}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"quota_alpha",SourceFile:"quota_alpha.nbt",Bounds:[3,1,1],Deployed:0b}}}}] if data entity TestClient Inventory[{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{NamedQuotaBlank:81}}}] run say genuine_same_name_table_payment
+expect genuine_same_name_table_payment$
+cmd fill 4 151 6 6 151 6 minecraft:stone_bricks
+client hotbar_select {"slot":4}
+cmd item replace entity TestClient hotbar.4 with create:schematic_and_quill[minecraft:custom_data={NamedQuotaCapture:74}]
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{NamedQuotaCapture:74}}}]
+expect ^Test passed$
+client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[4.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"First position set."}
+client camera {"pos":[6.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[6.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,6]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Second position set."}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Quota Gamma"}
+client-step 10 screen_key {"key":"enter"}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Quota Gamma",SourceFile:"quota_gamma.nbt",Bounds:[3,1,1],Deployed:0b}}}}] run say genuine_named_quota_capture_4
+expect genuine_named_quota_capture_4$
+# New distinct file at cap evicts the older Beta, not the re-uploaded Alpha.
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd forceload add 0 0 20 15
+tick 10
+cmd execute if loaded 0 150 0 if loaded 20 150 15 run say CreateNamedStockArenaCold1Ready
+expect CreateNamedStockArenaCold1Ready$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create:schematic",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"create:schematic",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"create:schematic",count:1}] if data entity TestClient Inventory[{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{NamedQuotaBlank:81}}}] run say four_actual_named_references_after_cold
+expect four_actual_named_references_after_cold$
+client hotbar_select {"slot":1}
+client-step 10 wait_ticks {"ticks":6}
+client camera {"pos":[12.5,151,6.5],"yaw":0,"pitch":25}
+client look_at {"pos":[12.5,150.99,9.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,9]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{SourceFile:"quota_beta.nbt",Deployed:1b,Anchor:[11,151,9]}}}}] run say beta_original_reference_deployed
+expect beta_original_reference_deployed$
+cmd setblock 11 151 9 minecraft:orange_concrete
+cmd setblock 12 151 9 minecraft:stone
+cmd setblock 13 151 9 minecraft:oak_planks
+# Keep the true standing player one cell away from the printed destination.
+client camera {"pos":[14.5,151,10.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematicannon"}
+client-step 8 screen_click {"label":"Load Held Schematic"}
+client-step 8 close_screen
+cmd execute if data block 14 151 12 Schematicannon{Expired:1b,EmptySchematics:1,Running:0b} unless data block 14 151 12 Schematicannon.Schematic unless data entity TestClient Inventory[{Slot:1b,id:"create:schematic"}] if block 11 151 9 minecraft:orange_concrete if block 12 151 9 minecraft:stone if block 13 151 9 minecraft:oak_planks if data block 15 151 12 Items[{Slot:0b,id:"minecraft:gunpowder",count:5,components:{"minecraft:custom_data":{NamedQuotaFuel:61}}}] if data block 15 151 12 Items[{Slot:2b,id:"minecraft:polished_andesite",count:3,components:{"minecraft:custom_data":{NamedQuotaBeta:63}}}] run say evicted_named_source_returns_one_blank_no_print
+expect evicted_named_source_returns_one_blank_no_print$
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Take Empty Schematic"}
+client-step 8 close_screen
+cmd clear TestClient create:empty_schematic 0
+expect Found 2 matching item
+# Original Alpha remains valid (same-name paid Table admission did not evict it).
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":6}
+client camera {"pos":[8.5,151,8.5],"yaw":0,"pitch":25}
+client look_at {"pos":[8.5,150.99,11.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,11]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{SourceFile:"quota_alpha.nbt",Deployed:1b,Anchor:[7,151,11]}}}}] run say retained_alpha_deployed
+expect retained_alpha_deployed$
+client camera {"pos":[14.5,151,10.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Load Held Schematic"}
+client-step 8 screen_click {"label":"Play"}
+client-step 8 close_screen
+client-step 110 wait_ticks {"ticks":100}
+cmd execute if data block 14 151 12 Schematicannon{Finished:1b,Running:0b,EmptySchematics:1} if block 7 151 11 minecraft:oak_planks if block 8 151 11 minecraft:oak_planks if block 9 151 11 minecraft:oak_planks unless data block 15 151 12 Items[{Slot:1b}] if data block 15 151 12 Items[{Slot:2b,id:"minecraft:polished_andesite",count:3,components:{"minecraft:custom_data":{NamedQuotaBeta:63}}}] if data block 15 151 12 Items[{Slot:3b,id:"minecraft:stone_bricks",count:3,components:{"minecraft:custom_data":{NamedQuotaGamma:64}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:schematic",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"create:schematic",count:1}] run say retained_named_alpha_prints_exact_material_and_copy_remains
+expect retained_named_alpha_prints_exact_material_and_copy_remains$
+client camera {"pos":[14.5,151,10.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Take Empty Schematic"}
+client-step 8 close_screen
+cmd clear TestClient create:empty_schematic 0
+expect Found 3 matching item
+cmd execute if data block 14 151 12 Schematicannon{EmptySchematics:0} if data entity TestClient Inventory[{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{NamedQuotaBlank:81}}}] run say two_named_payments_one_marked_unused_blank
+expect two_named_payments_one_marked_unused_blank$
+client assert_no_render_errors
+stop

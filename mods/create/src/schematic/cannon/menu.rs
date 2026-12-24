@@ -337,6 +337,20 @@ fn insert(
     machine: &mut Machine,
     op: &str,
 ) -> Option<()> {
+    if op == "load" {
+        super::super::archive::locked(|| insert_inner(world, player, pos, machine, op))
+    } else {
+        insert_inner(world, player, pos, machine, op)
+    }
+}
+
+fn insert_inner(
+    world: World<'_>,
+    player: Entity<'_>,
+    pos: Pos,
+    machine: &mut Machine,
+    op: &str,
+) -> Option<()> {
     let slot = player.player_selected_slot()?;
     let bytes = player.player_inventory_stack(slot)?;
     let held = fastnbt::from_bytes::<Value>(&bytes).ok()?;
@@ -378,11 +392,17 @@ fn insert(
         if machine.data.schematic.is_some() || n != 1 {
             return None;
         }
-        let plan = Plan::read(&held)?;
-        if plan.world_empty() {
+        // Validate the actual carried item before resolving a named source.
+        // During this paid initial load no same-owner upload can replace the
+        // resolved source before the player/cell exchange commits.
+        Plan::read(&held)?;
+        let mut loaded = held.clone();
+        let present = super::super::archive::refresh(world, &mut loaded)?;
+        let plan = Plan::read(&loaded)?;
+        if !present || plan.world_empty() {
             stage_empty_expiry(world, pos, machine)?;
         } else {
-            machine.data.schematic = Some(held.clone());
+            machine.data.schematic = Some(loaded);
             machine.data.finished = false;
             machine.data.expired = false;
         }

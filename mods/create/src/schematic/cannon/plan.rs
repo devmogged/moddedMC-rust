@@ -336,7 +336,9 @@ fn material<'a>(block: &PaletteBlock, actual_item: &'a str) -> Option<(&'a str, 
         return None;
     }
     let count = match id {
-        "minecraft:tall_grass" | "minecraft:large_fern" => 2,
+        "minecraft:tall_grass" | "minecraft:large_fern" => {
+            placement::plain_lower_half(block).then_some(2)?
+        }
         "minecraft:turtle_egg" => property("eggs")?
             .parse::<u32>()
             .ok()
@@ -447,6 +449,18 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn foliage_requires_an_explicit_lower_half_before_pair_payment() {
+        for (plant, item) in [
+            ("minecraft:tall_grass", "minecraft:short_grass"),
+            ("minecraft:large_fern", "minecraft:fern"),
+        ] {
+            assert_eq!(material(&block(plant, &[]), item), None);
+            assert_eq!(material(&block(plant, &[("half", "upper")]), item), None);
+            assert_eq!(material(&block(plant, &[("half", "lower")]), item), Some((item, 2)));
+        }
     }
 
     #[test]

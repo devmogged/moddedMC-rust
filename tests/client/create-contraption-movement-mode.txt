@@ -1,0 +1,231 @@
+# Stock real value-board selection and original movement gates; ordinary bearing, sticky piston and rope pulley.
+seed 20261210
+area 0 145 0 26 159 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add 0 0 26 12
+tick 20
+cmd execute if loaded 0 146 0 if loaded 26 146 12 run say CreateMovementStockArenaWarmReady
+expect CreateMovementStockArenaWarmReady$
+cmd fill 0 146 0 26 146 12 minecraft:smooth_stone
+cmd fill 0 147 0 26 158 12 minecraft:air
+cmd fill 0 149 0 17 149 5 minecraft:smooth_stone
+cmd fill 18 155 1 22 155 4 minecraft:smooth_stone
+cmd setblock 4 149 6 create:creative_motor[facing=up]
+cmd setblock 13 149 6 create:creative_motor[facing=up]
+cmd setblock 19 155 6 create:creative_motor[facing=east]
+tick 10
+cmd kinetics 4 149 6 0
+cmd kinetics 13 149 6 0
+cmd kinetics 19 155 6 0
+tick 8
+cmd setblock 4 150 6 create:mechanical_bearing[facing=up]
+cmd setblock 4 151 6 minecraft:slime_block
+cmd setblock 5 151 6 minecraft:cobblestone
+cmd setblock 13 150 6 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 10 150 6 12 150 6 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 14 150 6 minecraft:slime_block
+cmd setblock 14 151 6 minecraft:cobblestone
+cmd setblock 20 155 6 create:rope_pulley[axis=x]
+cmd fill 20 153 6 20 154 6 create:rope[waterlogged=false]
+cmd setblock 20 152 6 create:pulley_magnet[waterlogged=false]
+cmd setblock 20 151 6 minecraft:slime_block
+cmd setblock 21 151 6 minecraft:cobblestone
+cmd setblock 21 147 6 minecraft:obsidian
+tick 20
+live 120000
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+client camera {"pos":[4.5,150,3.5],"yaw":0,"pitch":20}
+client look_at {"pos":[4.5,150.375,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,6]}
+client-step 10 use {"phase":"hold","ticks":4}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Movement Mode"}
+client-step 4 scroll {"amount":1,"screen_offset":[0,0]}
+client-step 8 screen_click {"dx":0,"dy":0,"button":1}
+client-step 8 use {"phase":"release","ticks":1}
+cmd execute if data block 4 150 6 {ScrollValue:1} run say stock_actual_bearing_mode_1
+expect stock_actual_bearing_mode_1$
+client camera {"pos":[13.5,150,3.5],"yaw":0,"pitch":20}
+client look_at {"pos":[13.375,150.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[13,150,6]}
+client-step 10 use {"phase":"hold","ticks":4}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Movement Mode"}
+client-step 4 scroll {"amount":1,"screen_offset":[0,0]}
+client-step 8 screen_click {"dx":0,"dy":0,"button":1}
+client-step 8 use {"phase":"release","ticks":1}
+cmd execute if data block 13 150 6 {ScrollValue:1} run say stock_actual_piston_mode_1
+expect stock_actual_piston_mode_1$
+client camera {"pos":[20.5,156,3.5],"yaw":0,"pitch":20}
+client look_at {"pos":[20.5,155.98,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[20,155,6]}
+client-step 10 use {"phase":"hold","ticks":4}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Movement Mode"}
+client-step 4 scroll {"amount":1,"screen_offset":[0,0]}
+client-step 8 screen_click {"dx":0,"dy":0,"button":1}
+client-step 8 use {"phase":"release","ticks":1}
+cmd execute if data block 20 155 6 {ScrollValue:1} run say stock_actual_pulley_mode_1
+expect stock_actual_pulley_mode_1$
+cmd kinetics 4 149 6 8
+tick 36
+cmd data get block 4 150 6 Bearing.Angle
+expect following block data: [7-9][0-9](?:\.[0-9]+)?f$
+cmd kinetics 4 149 6 0
+cmd kinetics 13 149 6 -128
+cmd kinetics 19 155 6 128
+tick 100
+cmd execute if data block 4 150 6 {ScrollValue:1,Bearing:{Running:1b}} if block 4 151 6 minecraft:air if block 5 151 6 minecraft:air if block 4 151 5 minecraft:air if entity @e[type=minecraft:block_display,x=4.5,y=151.5,z=6.5,distance=..0.15] run say stock_returned_bearing_retained
+expect stock_returned_bearing_retained$
+cmd execute if data block 13 150 6 {ScrollValue:1,Piston:{Waiting:1b,Offset:3f}} if block 13 150 6 create:sticky_mechanical_piston[facing=east,state=moving] if block 14 151 6 minecraft:air if block 17 151 6 minecraft:air if entity @e[type=minecraft:block_display,x=13.5,y=150.5,z=6.5,distance=..0.15] run say stock_returned_piston_retained
+expect stock_returned_piston_retained$
+cmd execute if data block 20 155 6 {ScrollValue:1,Pulley:{Running:1b,Waiting:1b}} if block 21 151 6 minecraft:air if block 21 148 6 minecraft:air if block 21 147 6 minecraft:obsidian if entity @e[type=minecraft:block_display,x=20.5,y=155.5,z=6.5,distance=..0.15] run say stock_returned_pulley_retained
+expect stock_returned_pulley_retained$
+client screenshot {"name":"held-original-returned-contraptions"}
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd forceload add 0 0 26 12
+tick 10
+cmd execute if loaded 0 146 0 if loaded 26 146 12 run say CreateMovementStockArenaCold1Ready
+expect CreateMovementStockArenaCold1Ready$
+tick 12
+cmd execute if data block 4 150 6 {ScrollValue:1,Bearing:{Running:1b}} if block 4 151 6 minecraft:air if block 5 151 6 minecraft:air if block 4 151 5 minecraft:air if entity @e[type=minecraft:block_display,x=4.5,y=151.5,z=6.5,distance=..0.15] run say stock_cold_returned_bearing_retained
+expect stock_cold_returned_bearing_retained$
+cmd execute if data block 13 150 6 {ScrollValue:1,Piston:{Waiting:1b,Offset:3f}} if block 13 150 6 create:sticky_mechanical_piston[facing=east,state=moving] if block 14 151 6 minecraft:air if block 17 151 6 minecraft:air if entity @e[type=minecraft:block_display,x=13.5,y=150.5,z=6.5,distance=..0.15] run say stock_cold_returned_piston_retained
+expect stock_cold_returned_piston_retained$
+cmd execute if data block 20 155 6 {ScrollValue:1,Pulley:{Running:1b,Waiting:1b}} if block 21 151 6 minecraft:air if block 21 148 6 minecraft:air if block 21 147 6 minecraft:obsidian if entity @e[type=minecraft:block_display,x=20.5,y=155.5,z=6.5,distance=..0.15] run say stock_cold_returned_pulley_retained
+expect stock_cold_returned_pulley_retained$
+cmd kinetics 4 149 6 -8
+tick 29
+cmd data get block 4 150 6 Bearing.Angle
+expect following block data: -?(?:[0-9]|1[0-9])(?:\.[0-9]+)?f$
+cmd kinetics 4 149 6 0
+cmd kinetics 13 149 6 128
+cmd kinetics 19 155 6 -16
+tick 90
+cmd data get block 20 155 6 Pulley.Offset
+expect following block data: 3(?:\.[0-4][0-9]*)?f$
+cmd kinetics 19 155 6 0
+tick 40
+cmd execute if data block 4 150 6 {ScrollValue:1,Bearing:{Running:0b}} if block 4 151 6 minecraft:slime_block if block 5 151 6 minecraft:cobblestone if block 4 151 5 minecraft:air run say stock_actual_return_only_settled_bearing
+expect stock_actual_return_only_settled_bearing$
+cmd execute if data block 13 150 6 {ScrollValue:1,Piston:{Waiting:0b}} if block 13 150 6 create:sticky_mechanical_piston[facing=east,state=retracted] if block 14 151 6 minecraft:cobblestone if block 17 151 6 minecraft:air run say stock_actual_return_only_settled_piston
+expect stock_actual_return_only_settled_piston$
+cmd execute if data block 20 155 6 {ScrollValue:1,Pulley:{Running:0b,Waiting:0b}} if block 20 152 6 create:pulley_magnet[waterlogged=false] if block 21 151 6 minecraft:cobblestone if block 21 148 6 minecraft:air run say stock_actual_return_only_settled_pulley
+expect stock_actual_return_only_settled_pulley$
+cmd kinetics 13 149 6 0
+tick 12
+client camera {"pos":[4.5,150,3.5],"yaw":0,"pitch":20}
+client look_at {"pos":[4.5,150.375,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,6]}
+client-step 10 use {"phase":"hold","ticks":4}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Movement Mode"}
+client-step 4 scroll {"amount":1,"screen_offset":[0,0]}
+client-step 8 screen_click {"dx":0,"dy":0,"button":1}
+client-step 8 use {"phase":"release","ticks":1}
+cmd execute if data block 4 150 6 {ScrollValue:2} run say stock_actual_bearing_mode_2
+expect stock_actual_bearing_mode_2$
+client camera {"pos":[13.5,150,3.5],"yaw":0,"pitch":20}
+client look_at {"pos":[13.375,150.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[13,150,6]}
+client-step 10 use {"phase":"hold","ticks":4}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Movement Mode"}
+client-step 4 scroll {"amount":1,"screen_offset":[0,0]}
+client-step 8 screen_click {"dx":0,"dy":0,"button":1}
+client-step 8 use {"phase":"release","ticks":1}
+cmd execute if data block 13 150 6 {ScrollValue:2} run say stock_actual_piston_mode_2
+expect stock_actual_piston_mode_2$
+client camera {"pos":[20.5,156,3.5],"yaw":0,"pitch":20}
+client look_at {"pos":[20.5,155.98,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[20,155,6]}
+client-step 10 use {"phase":"hold","ticks":4}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Movement Mode"}
+client-step 4 scroll {"amount":1,"screen_offset":[0,0]}
+client-step 8 screen_click {"dx":0,"dy":0,"button":1}
+client-step 8 use {"phase":"release","ticks":1}
+cmd execute if data block 20 155 6 {ScrollValue:2} run say stock_actual_pulley_mode_2
+expect stock_actual_pulley_mode_2$
+cmd kinetics 4 149 6 8
+tick 36
+cmd data get block 4 150 6 Bearing.Angle
+expect following block data: [7-9][0-9](?:\.[0-9]+)?f$
+cmd kinetics 4 149 6 0
+cmd kinetics 13 149 6 -128
+cmd kinetics 19 155 6 128
+tick 100
+cmd execute if data block 4 150 6 {ScrollValue:2,Bearing:{Running:1b}} if block 4 151 6 minecraft:air if block 5 151 6 minecraft:air if block 4 151 5 minecraft:air if entity @e[type=minecraft:block_display,x=4.5,y=151.5,z=6.5,distance=..0.15] run say stock_never_bearing_retained
+expect stock_never_bearing_retained$
+cmd execute if data block 13 150 6 {ScrollValue:2,Piston:{Waiting:1b,Offset:3f}} if block 13 150 6 create:sticky_mechanical_piston[facing=east,state=moving] if block 14 151 6 minecraft:air if block 17 151 6 minecraft:air if entity @e[type=minecraft:block_display,x=13.5,y=150.5,z=6.5,distance=..0.15] run say stock_never_piston_retained
+expect stock_never_piston_retained$
+cmd execute if data block 20 155 6 {ScrollValue:2,Pulley:{Running:1b,Waiting:1b}} if block 21 151 6 minecraft:air if block 21 148 6 minecraft:air if block 21 147 6 minecraft:obsidian if entity @e[type=minecraft:block_display,x=20.5,y=155.5,z=6.5,distance=..0.15] run say stock_never_pulley_retained
+expect stock_never_pulley_retained$
+cmd kinetics 13 149 6 0
+cmd kinetics 19 155 6 0
+tick 20
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd forceload add 0 0 26 12
+tick 10
+cmd execute if loaded 0 146 0 if loaded 26 146 12 run say CreateMovementStockArenaCold2Ready
+expect CreateMovementStockArenaCold2Ready$
+tick 12
+cmd execute if data block 4 150 6 {ScrollValue:2,Bearing:{Running:1b}} if block 4 151 6 minecraft:air if block 5 151 6 minecraft:air if block 4 151 5 minecraft:air if entity @e[type=minecraft:block_display,x=4.5,y=151.5,z=6.5,distance=..0.15] run say stock_cold_never_bearing_retained
+expect stock_cold_never_bearing_retained$
+cmd execute if data block 13 150 6 {ScrollValue:2,Piston:{Waiting:1b,Offset:3f}} if block 13 150 6 create:sticky_mechanical_piston[facing=east,state=moving] if block 14 151 6 minecraft:air if block 17 151 6 minecraft:air if entity @e[type=minecraft:block_display,x=13.5,y=150.5,z=6.5,distance=..0.15] run say stock_cold_never_piston_retained
+expect stock_cold_never_piston_retained$
+cmd execute if data block 20 155 6 {ScrollValue:2,Pulley:{Running:1b,Waiting:1b}} if block 21 151 6 minecraft:air if block 21 148 6 minecraft:air if block 21 147 6 minecraft:obsidian if entity @e[type=minecraft:block_display,x=20.5,y=155.5,z=6.5,distance=..0.15] run say stock_cold_never_pulley_retained
+expect stock_cold_never_pulley_retained$
+cmd setblock 4 150 6 minecraft:air destroy
+tick 15
+cmd execute if block 4 150 6 minecraft:air if block 4 151 6 minecraft:slime_block if block 4 151 5 minecraft:cobblestone if block 5 151 6 minecraft:air run say stock_actual_anchor_bearing_removed_once
+expect stock_actual_anchor_bearing_removed_once$
+cmd setblock 13 150 6 minecraft:air destroy
+tick 15
+cmd execute if block 13 150 6 minecraft:air if block 17 151 6 minecraft:cobblestone if block 14 151 6 minecraft:air run say stock_actual_anchor_piston_removed_once
+expect stock_actual_anchor_piston_removed_once$
+cmd setblock 20 155 6 minecraft:air destroy
+tick 15
+cmd execute if block 20 155 6 minecraft:air if block 21 148 6 minecraft:cobblestone if block 21 151 6 minecraft:air if block 21 147 6 minecraft:obsidian run say stock_actual_anchor_pulley_removed_once
+expect stock_actual_anchor_pulley_removed_once$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd forceload add 0 0 26 12
+tick 10
+cmd execute if loaded 0 146 0 if loaded 26 146 12 run say CreateMovementStockArenaCold3Ready
+expect CreateMovementStockArenaCold3Ready$
+tick 12
+cmd execute if block 4 150 6 minecraft:air if block 4 151 6 minecraft:slime_block if block 4 151 5 minecraft:cobblestone if block 5 151 6 minecraft:air unless entity @e[type=minecraft:block_display,x=4.5,y=151.5,z=6.5,distance=..0.15] run say stock_final_cold_bearing_once
+expect stock_final_cold_bearing_once$
+cmd execute if block 13 150 6 minecraft:air if block 17 151 6 minecraft:cobblestone if block 14 151 6 minecraft:air unless entity @e[type=minecraft:block_display,x=13.5,y=150.5,z=6.5,distance=..0.15] run say stock_final_cold_piston_once
+expect stock_final_cold_piston_once$
+cmd execute if block 20 155 6 minecraft:air if block 21 148 6 minecraft:cobblestone if block 21 151 6 minecraft:air if block 21 147 6 minecraft:obsidian unless entity @e[type=minecraft:block_display,x=20.5,y=155.5,z=6.5,distance=..0.15] run say stock_final_cold_pulley_once
+expect stock_final_cold_pulley_once$
+client assert_no_render_errors
+stop

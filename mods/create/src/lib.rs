@@ -109,6 +109,7 @@ mod linked_controller;
 mod mounted_bells;
 mod mounted_burners;
 mod mounted_contacts;
+mod movement_mode;
 mod mounted_dispensing;
 mod nixie_tube;
 mod placard;
@@ -458,6 +459,7 @@ impl Mod for Create {
         wireless_inputs::publish(registry)?;
         threshold_observables::publish(registry)?;
         value_settings::publish(registry)?;
+        movement_mode::register()?;
         addon_kinetics::publish(registry)?;
         addon_mounted_energy::publish(registry)?;
         trains::schedule_conditions::publish(registry)?;
@@ -2431,7 +2433,11 @@ fn load(world: World<'_>, pos: Pos, kind: Kind) -> Be {
         be.last_capacity_provided = network.added_capacity;
         be.overstressed = crate::server_settings::overstressed(be.capacity, be.stress);
     }
+    if movement_mode::supports(kind) {
+        movement_mode::restore(&mut be, data.scroll_value);
+    }
     if let Some(value) = data.scroll_value
+        && !movement_mode::supports(kind)
         && !matches!(kind, Kind::Windmill(_) | Kind::ValveHandle(_))
     {
         be.generated = value.clamp(-MAX_SPEED, MAX_SPEED);
@@ -2509,6 +2515,7 @@ fn save(pos: Pos, be: &Be) -> KineticData {
                 .bearing
                 .as_ref()
                 .map(|bearing| i32::from(bearing.counter_clockwise)),
+            Kind::Bearing(_) | Kind::Piston(_) | Kind::Pulley(_) => movement_mode::saved_value(be),
             _ => None,
         },
         flow_score: be.kind.fluid_wheel().then_some(be.generated),
@@ -2977,6 +2984,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                             } else {
                                 Be::new(kind)
                             };
+                            if event.reason == content::MOVED_STATE_CHANGED {
+                                movement_mode::restore_placed(world, pos, &mut be);
+                            }
                             if let Kind::Belt(belt) = kind {
                                 let cased = states
                                     .by_id

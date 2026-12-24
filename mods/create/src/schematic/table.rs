@@ -35,6 +35,7 @@ const UPLOAD_TICKS: u64 = 600;
 struct UploadSettings {
     max_bytes: usize,
     part_bytes: usize,
+    max_files: usize,
 }
 
 impl UploadSettings {
@@ -56,6 +57,7 @@ impl UploadSettings {
         Self {
             max_bytes: file.min(MAX_FILE_BYTES as i64) as usize,
             part_bytes: part as usize,
+            max_files: usize::try_from(knob("maxSchematics", 10).max(1)).unwrap_or(usize::MAX),
         }
     }
 }
@@ -65,6 +67,10 @@ static UPLOAD_SETTINGS: LazyLock<UploadSettings> =
 
 pub(super) fn max_upload_bytes() -> usize {
     UPLOAD_SETTINGS.max_bytes
+}
+
+pub(super) fn max_named_files() -> usize {
+    UPLOAD_SETTINGS.max_files
 }
 
 const ALLOW: Access = Access {
@@ -84,6 +90,7 @@ static TICKETS: LazyLock<Mutex<HashMap<[u8; 16], Ticket>>> = LazyLock::new(Mutex
 static NEXT_TICKET: AtomicU64 = AtomicU64::new(1);
 
 struct Ticket {
+    owner: [u8; 16],
     nonce: u64,
     pos: Pos,
     incarnation: u64,
@@ -363,6 +370,7 @@ pub(crate) fn action(event: Action<'_>) {
         tickets.insert(
             owner,
             Ticket {
+                owner,
                 nonce,
                 pos,
                 incarnation: before.incarnation,
@@ -438,7 +446,7 @@ fn install(
         .read_to_end(&mut data)
         .map_err(|_| FORMAT)?;
     let (label, extension) = filename.rsplit_once('.').ok_or(FORMAT)?;
-    if label.trim().is_empty() || !extension.eq_ignore_ascii_case("nbt") {
+    if label.trim().is_empty() || !extension.eq_ignore_ascii_case("nbt") || !super::archive::file_name(filename) {
         return Err(FORMAT);
     }
     if data.len() > CELL_TEMPLATE_BYTES {
@@ -450,7 +458,8 @@ fn install(
     slots.blueprint = Some(fastnbt::nbt!({
         "id": super::SCHEMATIC, "count": 1_i32,
         "components": {"minecraft:custom_data": {super::KEY: {
-            "Name": label, "Bounds": template.size, "Deployed": 0_i8, "Template": payload
+            "Name": label, "Bounds": template.size, "Deployed": 0_i8, "Template": payload,
+            "SourceOwner": super::archive::owner_bytes(ticket.owner), "SourceFile": filename
         }}}
     }));
     let remaining = crate::belt_inventory::count(&ticket.payer)
@@ -461,14 +470,20 @@ fn install(
     let after = slots.replace(&image).ok_or(FORMAT)?;
     let view = slots.load().ok_or(FORMAT)?;
     let (menus, kind) = crate::logistics_port::managed_menu().ok_or(CHANGED)?;
-    // The file chooser temporarily covers the still-live native menu. Publish
-    // the paid cell and its managed view together, including other viewers.
-    menus
-        .mutate(world, kind, image.incarnation, &ACCESS, &view, || {
-            world.compare_entity(ticket.pos, &image, &after)
-        })
-        .then_some(())
-        .ok_or(CHANGED)
+    // One journal owns the paid cell and named game archive, then publishes
+    // the exact managed projections to all current viewers. No independent
+    // overwrite or eviction can precede a refused payment.
+    super::archive::publish(
+        world, ticket.owner, filename, &source, max_named_files(),
+        super::archive::Admission::Table,
+        |archive| menus.replace_journaled(
+            world, kind, image.incarnation, &ACCESS, &view, None, Some(archive),
+            Some(CellEdit {
+                position: ticket.pos, state: image.state, incarnation: image.incarnation,
+                expected: Some(&image.nbt), replacement_state: image.state, replacement: Some(&after),
+            }),
+        ),
+    ).ok_or(CHANGED)
 }
 
 pub(crate) fn click(player: &Player<'_>, action: &str) {
@@ -592,6 +607,9 @@ mod upload_tests {
         let defaults = UploadSettings::from_source("");
         assert_eq!(defaults.max_bytes, 256_000);
         assert_eq!(defaults.part_bytes, 1024);
+        assert_eq!(defaults.max_files, 10);
+        assert_eq!(UploadSettings::from_source("[schematics]\nmaxSchematics = 2").max_files, 2);
+        assert_eq!(UploadSettings::from_source("[schematics]\nmaxSchematics = 0").max_files, 1);
         let valid = UploadSettings::from_source(
             "[schematics]\nmaxTotalSchematicSize = 16\nmaxSchematicPacketSize = 512",
         );

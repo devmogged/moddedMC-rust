@@ -377,6 +377,7 @@ fn show(world: World<'_>, player: &Player<'_>, mut session: Session, provider: P
         .collect::<HashMap<_, _>>();
     actions.insert(board_action.clone(), true);
     let extension = provider.key == "Stress Multiplier";
+    let movement_options = matches!(provider.key, "RotationMode" | "MovementMode");
     let signed = r.rows == 2;
     let preview = provider
         .chassis
@@ -392,11 +393,11 @@ fn show(world: World<'_>, player: &Player<'_>, mut session: Session, provider: P
                 "target": [session.pos.x, session.pos.y, session.pos.z],
                 "option_labels": provider.options,
                 "face": session.face,
-                "row_labels": if signed { vec!["\u{27f3}", "\u{27f2}"] } else if extension { vec!["%"] } else { vec!["Value"] },
+                "row_labels": if signed { vec!["\u{27f3}", "\u{27f2}"] } else if extension { vec!["%"] } else if movement_options { vec!["Select"] } else { vec!["Value"] },
                 "min": r.min, "max": r.max, "step": r.step, "row": session.row, "value": r.value,
                 "bulk": provider.chassis,
                 "range_preview": preview,
-                "milestone": if signed { (last_index(r) / 8).max(1) } else if extension { 100 } else { 10 },
+                "milestone": if signed { (last_index(r) / 8).max(1) } else if extension { 100 } else if movement_options { 1 } else { 10 },
                 "suffix": if extension { "%" } else { "" },
                 "signed": signed, "nonzero": signed || extension,
                 "keyboard_rows": true, "rows": fallback_rows,
@@ -516,7 +517,8 @@ pub(crate) fn use_block(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
     if !matches!(
         crate::states()?.kind(ctx.state),
         Some(Kind::Motor(_) | Kind::WeightedEjector(_))
-    ) && crate::cart_assembler_rail::passage_rail(ctx.state).is_none()
+    ) && !crate::states()?.kind(ctx.state).is_some_and(crate::movement_mode::supports)
+        && crate::cart_assembler_rail::passage_rail(ctx.state).is_none()
     {
         return None;
     }

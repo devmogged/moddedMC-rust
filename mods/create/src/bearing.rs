@@ -97,6 +97,7 @@ pub fn add_states(content: Content, states: &mut StateIds) {
 #[derive(Clone, Debug, Default)]
 pub struct MechanicalBearing {
     pub data: BearingData,
+    pub(crate) movement_mode: crate::movement_mode::Mode,
     pub(crate) counter_clockwise: bool,
     displays: ContraptionDisplays,
     minute_displays: ContraptionDisplays,
@@ -628,7 +629,9 @@ impl MechanicalBearing {
         if self.data.running {
             self.contact_origin = Some(pos);
             let axis = face_axis(facing);
-            if !windmill && speed == 0.0 && self.disassemble(world, blocks, axis) {
+            let can_settle = self.movement_mode.rotation(self.data.angle)
+                || self.data.contraption.as_ref().is_none_or(|body| body.blocks.block_list.is_empty());
+            if !windmill && speed == 0.0 && can_settle && self.disassemble(world, blocks, axis) {
                 return true;
             }
             let speed = if windmill && speed != 0.0 {

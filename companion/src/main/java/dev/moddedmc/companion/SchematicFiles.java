@@ -30,7 +30,7 @@ final class SchematicFiles {
     private static final int MAX_SIDE = 151;
     static final int MAX_FILE = 256 * 1024;
 
-    record SavedQuill(String name, int bytes) {}
+    record SavedQuill(String name, int bytes, int suffix) {}
 
     static SavedQuill saveQuill(Minecraft client, JsonArray bounds, String name) {
         var level = client.level;
@@ -65,8 +65,7 @@ final class SchematicFiles {
             }
             var bytes = new ByteArrayOutputStream();
             NbtIo.writeCompressed(exported, bytes);
-            String file = writeNewFile(client.gameDirectory.toPath().resolve("schematics"), name, bytes.toByteArray());
-            return file == null ? null : new SavedQuill(file, bytes.size());
+            return writeNewFile(client.gameDirectory.toPath().resolve("schematics"), name, bytes.toByteArray());
         } catch (IOException | RuntimeException ignored) {
             return null;
         }
@@ -120,7 +119,7 @@ final class SchematicFiles {
         }
     }
 
-    private static String writeNewFile(Path directory, String name, byte[] bytes) throws IOException {
+    private static SavedQuill writeNewFile(Path directory, String name, byte[] bytes) throws IOException {
         String stem = (name.isBlank() ? "My Schematic" : name).toLowerCase(Locale.ROOT).replaceAll("\\W+", "_");
         if (stem.matches("con|prn|aux|nul|com[1-9]|lpt[1-9]")) stem = "_" + stem;
         Files.createDirectories(directory);
@@ -133,7 +132,7 @@ final class SchematicFiles {
                     StandardOpenOption.CREATE_NEW, LinkOption.NOFOLLOW_LINKS)) {
                 created = true;
                 output.write(bytes);
-                return file;
+                return new SavedQuill(file, bytes.length, i);
             } catch (FileAlreadyExistsException ignored) {
                 // Keep the earlier save and choose the next released suffix.
             } catch (IOException e) {
