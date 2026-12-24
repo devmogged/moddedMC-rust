@@ -19,6 +19,64 @@ test('documentation and unrelated GitHub automation skip all workspaces', () => 
   assert.deepEqual(classify([]), none);
 });
 
+test('reviewed pure importer tools select the always-on Scripts checks, not native workspaces', () => {
+  // Exact existing tool and test paths. Keep the future/unknown cases below
+  // outside this list; native jobs must never be skipped by a filename guess.
+  const reviewed = [
+    'ReadRegistrations.java', 'port_batch.py', 'port_blocks.py',
+    'port_classfile.py', 'port_crafting.py', 'port_curios.py',
+    'port_diets.py', 'port_effects.py', 'port_entities.py',
+    'port_factories.py', 'port_factory_block_entities.py', 'port_factory_components.py',
+    'port_factory_receivers.py', 'port_goals.py', 'port_hooks.py',
+    'port_item_profiles.py', 'port_items.py', 'port_jar.py',
+    'port_layouts.py', 'port_mob_sounds.py', 'port_modules.py',
+    'port_native.py', 'port_plan.py', 'port_recipe_shapes.py',
+    'port_recipes.py', 'port_registrate.py', 'port_state_models.py',
+    'port_tags.py', 'port_tempt.py', 'port_unlocks.py',
+    'test_port_entities.py', 'test_port_hooks.py', 'test_port_item_profiles.py',
+    'test_port_jar.py', 'test_port_layouts.py', 'test_port_mob_sounds.py',
+    'test_port_modules.py', 'test_port_state_models.py',
+  ].map(name => 'scripts/' + name);
+  for (const path of reviewed) assert.deepEqual(classify([path]), none, path);
+  assert.deepEqual(classify(reviewed), none);
+  assert.deepEqual(classify(new Set(reviewed)), none);
+  assert.deepEqual(classify([...reviewed, 'docs/PORT-IMPORT.md', 'README.md']), none);
+});
+
+test('mixed importer changes retain the original conservative native checks', () => {
+  const importer = 'scripts/port_classfile.py';
+  for (const [path, expected] of [
+    ['mods/create/src/release_block_defaults.rs', native],
+    ['mods/create/module-lock.json', native],
+    ['mods/create/resources/data/create/recipe/test.json', native],
+    ['engine/pumpkin', native],
+    ['engine/moddedmc-host/src/content_pack.rs', all],
+    ['app/src-tauri/build.rs', native],
+    ['companion/src/main/java/Test.java', all],
+    ['api/src/abi.rs', all],
+    ['scripts/check.ps1', native],
+    ['scripts/pack-mod.ps1', native],
+    ['scripts/scenario.ps1', native],
+    ['scripts/port_checks.py', native],
+    ['Cargo.toml', native],
+    ['.cargo/config.toml', native],
+    ['shared/block-components/src/lib.rs', native],
+    ['rust-toolchain.toml', native],
+    ['.github/workflows/ci.yml', all],
+    ['.github/scripts/ci-changes.mjs', all],
+    ['.github/workflows/labels.yml', native],
+    ['scripts/port_unreviewed_future.py', native],
+    ['scripts/test_port_unreviewed_future.py', native],
+    ['scripts/ReadRegistrations.java.bak', native],
+    ['scripts/port_classfile.py~', native],
+    ['scripts/port_blocks.rs.in', native],
+    ['scripts/unknown_build_helper.py', native],
+  ]) {
+    assert.deepEqual(classify([importer, path]), expected, path);
+    assert.deepEqual(classify([path, importer]), expected, path);
+  }
+});
+
 test('root workspace paths select root', () => {
   for (const path of ['mods/foo/src/lib.rs', 'host/src/lib.rs', 'recompiler/fabric-host/Cargo.toml', 'agent/src/main.rs', 'packer/src/lib.rs', 'Cargo.lock', 'scripts/check.ps1']) {
     assert.deepEqual(classify([path]), root, path);
