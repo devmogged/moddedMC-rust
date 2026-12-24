@@ -1,7 +1,5 @@
 //! Released water-cauldron paint removal for the ordinary carried Storage
 //! families and painted simple holders. No fluid-Tank or archive mutation.
-use fastnbt::Value;
-use moddedmc_api::interaction::PreUseRay;
 use crate::{
     barrel_material,
     barrel_material_brush::{self, SIMPLE},
@@ -12,6 +10,8 @@ use crate::{
     linked_storage, shulkers,
     water_wash::{self, Wash},
 };
+use fastnbt::Value;
+use moddedmc_api::interaction::PreUseRay;
 
 const PORTABLE: &str = "pumpkin:portable_block_entity";
 const ITEM_MODEL: &str = "minecraft:item_model";
@@ -21,8 +21,12 @@ pub(crate) fn use_ray(ray: &PreUseRay<'_>) -> bool {
 }
 
 fn quote(raw: &[u8]) -> Wash {
-    let Some(item) = decode_stack(raw) else { return Wash::Pass };
-    let Some(id) = filters::item_id(&item) else { return Wash::Pass };
+    let Some(item) = decode_stack(raw) else {
+        return Wash::Pass;
+    };
+    let Some(id) = filters::item_id(&item) else {
+        return Wash::Pass;
+    };
     if let Some(profile) = STORAGE.iter().find(|storage| storage.id == id) {
         // StorageCauldronInteraction admits every registered tintable holder,
         // even a bare item. Unknown/malformed or grouped/linked bodies remain
@@ -36,7 +40,9 @@ fn quote(raw: &[u8]) -> Wash {
 }
 
 fn count(item: &Compound) -> Option<i32> {
-    let Value::Int(count @ 1..=64) = item.get("count")? else { return None };
+    let Value::Int(count @ 1..=64) = item.get("count")? else {
+        return None;
+    };
     Some(*count)
 }
 
@@ -45,7 +51,9 @@ fn clean_paint(data: &mut Compound, profile: &Storage) -> Option<()> {
     data.remove(TINTS);
     if profile.family == Family::Barrel {
         if let Some(materials) = data.get(barrel_material::MATERIALS) {
-            let Value::Compound(materials) = materials else { return None };
+            let Value::Compound(materials) = materials else {
+                return None;
+            };
             barrel_material::inflate(materials)?;
         }
         data.remove(barrel_material::MATERIALS);
@@ -62,8 +70,11 @@ fn patch_consistent(parts: &Compound, present: &str, removed: &str) -> bool {
 }
 
 fn legacy_shulker_model(model: &Value) -> bool {
-    let Value::String(model) = model else { return false };
-    model.strip_prefix("sophisticatedstorage:")
+    let Value::String(model) = model else {
+        return false;
+    };
+    model
+        .strip_prefix("sophisticatedstorage:")
         .and_then(|name| name.strip_suffix("_shulker_box"))
         .is_some_and(|color| shulkers::COLORS.contains(&color))
 }
@@ -72,21 +83,31 @@ fn clean_storage(mut item: Compound, profile: &Storage, raw: &[u8]) -> Option<Ve
     let units = count(&item)?;
     let before = item.clone();
     if let Some(parts) = item.get_mut("components") {
-        let Value::Compound(parts) = parts else { return None };
+        let Value::Compound(parts) = parts else {
+            return None;
+        };
         if !patch_consistent(parts, decoration::CUSTOM, "!minecraft:custom_data")
             || !patch_consistent(parts, ITEM_MODEL, "!minecraft:item_model")
         {
             return None;
         }
+        if profile.family == Family::Shulker {
+            shulkers::clear_legacy_visual(parts)?;
+        }
         if let Some(custom) = parts.get_mut(decoration::CUSTOM) {
-            let Value::Compound(custom) = custom else { return None };
+            let Value::Compound(custom) = custom else {
+                return None;
+            };
             if crate::group_packing::has_group(custom) {
                 return None;
             }
             clean_paint(custom, profile)?;
             if let Some(portable) = custom.get_mut(PORTABLE) {
-                let Value::Compound(portable) = portable else { return None };
-                if units != 1 || filters::item_id(portable)? != profile.id
+                let Value::Compound(portable) = portable else {
+                    return None;
+                };
+                if units != 1
+                    || filters::item_id(portable)? != profile.id
                     || linked_storage::is_marked(portable)
                     || linked_storage::is_pair_primary(portable)
                     || linked_storage::belongs_to_pair(portable)
@@ -132,18 +153,30 @@ fn clean_storage(mut item: Compound, profile: &Storage, raw: &[u8]) -> Option<Ve
 
 fn paint_holder(mut item: Compound) -> Option<Wash> {
     count(&item)?;
-    let Some(parts) = item.get_mut("components") else { return Some(Wash::Pass) };
-    let Value::Compound(parts) = parts else { return None };
+    let Some(parts) = item.get_mut("components") else {
+        return Some(Wash::Pass);
+    };
+    let Value::Compound(parts) = parts else {
+        return None;
+    };
     if !patch_consistent(parts, decoration::CUSTOM, "!minecraft:custom_data") {
         return None;
     }
-    let Some(custom) = parts.get_mut(decoration::CUSTOM) else { return Some(Wash::Pass) };
-    let Value::Compound(custom) = custom else { return None };
+    let Some(custom) = parts.get_mut(decoration::CUSTOM) else {
+        return Some(Wash::Pass);
+    };
+    let Value::Compound(custom) = custom else {
+        return None;
+    };
     if custom.contains_key(PORTABLE) || crate::group_packing::has_group(custom) {
         return None;
     }
-    let Some(material) = custom.get(SIMPLE) else { return Some(Wash::Pass) };
-    let Value::String(material) = material else { return None };
+    let Some(material) = custom.get(SIMPLE) else {
+        return Some(Wash::Pass);
+    };
+    let Value::String(material) = material else {
+        return None;
+    };
     if !barrel_material::approved(material) {
         return None;
     }
@@ -167,26 +200,48 @@ mod tests {
                     "sophisticatedstorage:barrel_materials":{"all":"minecraft:stone"},
                     "pumpkin:portable_block_entity":{"id":"sophisticatedstorage:barrel","Items":[{"Slot":0i8,"id":"minecraft:diamond","count":7}],
                         "sophisticatedstorage:barrel_materials":{"all":"minecraft:stone"}}}}
-        }) else { panic!("compound") };
+        }) else {
+            panic!("compound")
+        };
         let parts = decoration::compound_at_mut(&mut original, "components").unwrap();
         let custom = decoration::compound_at_mut(parts, decoration::CUSTOM).unwrap();
-        decoration::set_array(custom, TINTS, [1,2]);
-        decoration::set_array(decoration::compound_at_mut(custom, PORTABLE).unwrap(), TINTS, [1,2]);
+        decoration::set_array(custom, TINTS, [1, 2]);
+        decoration::set_array(
+            decoration::compound_at_mut(custom, PORTABLE).unwrap(),
+            TINTS,
+            [1, 2],
+        );
         let raw = fastnbt::to_bytes(&original).unwrap();
-        let Wash::Lower(after) = quote(&raw) else { panic!("painted barrel") };
+        let Wash::Lower(after) = quote(&raw) else {
+            panic!("painted barrel")
+        };
         let item = decode_stack(&after).unwrap();
-        let parts = filters::compound(&item,"components").unwrap();
-        let custom = filters::compound(parts,decoration::CUSTOM).unwrap();
-        let body = filters::compound(custom,PORTABLE).unwrap();
+        let parts = filters::compound(&item, "components").unwrap();
+        let custom = filters::compound(parts, decoration::CUSTOM).unwrap();
+        let body = filters::compound(custom, PORTABLE).unwrap();
         assert_eq!(custom.get("WashMark"), Some(&Value::Int(7)));
-        assert_eq!(custom.get("sophisticatedstorage:wood"), Some(&Value::String("acacia".into())));
-        for field in [TINTS,barrel_material::MATERIALS] {
+        assert_eq!(
+            custom.get("sophisticatedstorage:wood"),
+            Some(&Value::String("acacia".into()))
+        );
+        for field in [TINTS, barrel_material::MATERIALS] {
             assert!(!custom.contains_key(field));
             assert!(!body.contains_key(field));
         }
-        let before = filters::compound(filters::compound(filters::compound(&original,"components").unwrap(),decoration::CUSTOM).unwrap(),PORTABLE).unwrap();
+        let before = filters::compound(
+            filters::compound(
+                filters::compound(&original, "components").unwrap(),
+                decoration::CUSTOM,
+            )
+            .unwrap(),
+            PORTABLE,
+        )
+        .unwrap();
         assert_eq!(body.get("Items"), before.get("Items"));
-        assert_eq!(parts.get(ITEM_MODEL), Some(&Value::String(crate::packing::PACKED_MODEL.into())));
+        assert_eq!(
+            parts.get(ITEM_MODEL),
+            Some(&Value::String(crate::packing::PACKED_MODEL.into()))
+        );
         assert!(matches!(quote(&after), Wash::Lower(same) if same == after));
     }
 
@@ -199,9 +254,13 @@ mod tests {
                 "minecraft:custom_data":{"WashMark":8,
                     "pumpkin:portable_block_entity":{"id":"sophisticatedstorage:shulker_box",
                         "color":"red","Items":[{"Slot":0i8,"id":"minecraft:gold_ingot","count":4}]}}}
-        }) else { panic!("compound") };
+        }) else {
+            panic!("compound")
+        };
         let raw = fastnbt::to_bytes(&original).unwrap();
-        let Wash::Lower(after) = quote(&raw) else { panic!("colored shell") };
+        let Wash::Lower(after) = quote(&raw) else {
+            panic!("colored shell")
+        };
         let item = decode_stack(&after).unwrap();
         let parts = filters::compound(&item, "components").unwrap();
         let custom = filters::compound(parts, decoration::CUSTOM).unwrap();
@@ -218,14 +277,22 @@ mod tests {
 
         // An ordinary color projection without a portable body is still
         // owned paint; an unrelated model is never reinterpreted as paint.
-        let shell = |model: &str| fastnbt::to_bytes(&fastnbt::nbt!({
-            "id":"sophisticatedstorage:shulker_box", "count":1,
-            "components":{"minecraft:item_model":model}
-        })).unwrap();
-        let Wash::Lower(alias) = quote(&shell("sophisticatedstorage:blue_shulker_box"))
-            else { panic!("known alias") };
+        let shell = |model: &str| {
+            fastnbt::to_bytes(&fastnbt::nbt!({
+                "id":"sophisticatedstorage:shulker_box", "count":1,
+                "components":{"minecraft:item_model":model}
+            }))
+            .unwrap()
+        };
+        let Wash::Lower(alias) = quote(&shell("sophisticatedstorage:blue_shulker_box")) else {
+            panic!("known alias")
+        };
         let decoded = decode_stack(&alias).unwrap();
-        assert!(!filters::compound(&decoded, "components").unwrap().contains_key(ITEM_MODEL));
+        assert!(
+            !filters::compound(&decoded, "components")
+                .unwrap()
+                .contains_key(ITEM_MODEL)
+        );
         let unrelated = shell("minecraft:diamond");
         assert!(matches!(quote(&unrelated), Wash::Lower(same) if same == unrelated));
     }
@@ -235,19 +302,25 @@ mod tests {
         let raw = fastnbt::to_bytes(&fastnbt::nbt!({
             "id":"sophisticatedstorage:chest", "count":2,
             "components":{"!minecraft:custom_data":{},"!minecraft:item_model":{}}
-        })).unwrap();
-        let Wash::Lower(after) = quote(&raw) else { panic!("plain wood item") };
+        }))
+        .unwrap();
+        let Wash::Lower(after) = quote(&raw) else {
+            panic!("plain wood item")
+        };
         let item = decode_stack(&after).unwrap();
         assert_eq!(count(&item), Some(2));
         let parts = filters::compound(&item, "components").unwrap();
         assert!(!parts.contains_key("!minecraft:custom_data"));
         assert!(!parts.contains_key("!minecraft:item_model"));
-        assert_eq!(parts.get(ITEM_MODEL),
-            Some(&Value::String("sophisticatedstorage:acacia_chest".into())));
+        assert_eq!(
+            parts.get(ITEM_MODEL),
+            Some(&Value::String("sophisticatedstorage:acacia_chest".into()))
+        );
         let bad = fastnbt::to_bytes(&fastnbt::nbt!({
             "id":"sophisticatedstorage:chest","count":1,
             "components":{"minecraft:custom_data":{},"!minecraft:custom_data":{}}
-        })).unwrap();
+        }))
+        .unwrap();
         assert!(matches!(quote(&bad), Wash::Refuse));
     }
 
@@ -260,13 +333,22 @@ mod tests {
             }
             let parts = Compound::from([(decoration::CUSTOM.into(), Value::Compound(custom))]);
             fastnbt::to_bytes(&Compound::from([
-                ("id".into(), Value::String("sophisticatedstorage:storage_io".into())),
+                (
+                    "id".into(),
+                    Value::String("sophisticatedstorage:storage_io".into()),
+                ),
                 ("count".into(), Value::Int(1)),
                 ("components".into(), Value::Compound(parts)),
-            ])).unwrap()
+            ]))
+            .unwrap()
         };
-        let Wash::Lower(after) = quote(&stack(true)) else { panic!("painted holder") };
-        assert_eq!(decode_stack(&after).unwrap(), decode_stack(&stack(false)).unwrap());
+        let Wash::Lower(after) = quote(&stack(true)) else {
+            panic!("painted holder")
+        };
+        assert_eq!(
+            decode_stack(&after).unwrap(),
+            decode_stack(&stack(false)).unwrap()
+        );
         assert!(matches!(quote(&after), Wash::Pass));
     }
 }

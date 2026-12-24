@@ -590,6 +590,7 @@ public final class Testkit implements FabricClientGameTest {
                 JsonArray slots = new JsonArray();
                 int tooltipSlot = integer(a, "tooltip_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
                 int barSlot = integer(a, "bar_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
+                int renderedModelSlot = integer(a, "rendered_model_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
                 boolean properties = a.has("include_item_properties") && a.get("include_item_properties").getAsBoolean();
                 boolean layout = bool(a, "include_layout", false);
                 if (layout && screen instanceof Observations.MenuText rendered) {
@@ -601,6 +602,8 @@ public final class Testkit implements FabricClientGameTest {
                     ItemStack value = slot.getItem();
                     JsonObject item = stack(value);
                     if (properties && !value.isEmpty()) item.add("properties", itemProperties(value));
+                    if (renderedModelSlot == slot.index && !value.isEmpty())
+                        item.add("rendered_model", itemContextGeometry(mc, value, net.minecraft.world.item.ItemDisplayContext.GUI));
                     if (a.has("include_damage") && a.get("include_damage").getAsBoolean())
                         item.addProperty("damage", value.getDamageValue());
                     if (barSlot == slot.index) {

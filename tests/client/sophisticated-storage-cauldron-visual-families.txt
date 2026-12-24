@@ -28,14 +28,16 @@ client-step 20 slot_click {"slot":37,"button":0}
 client-step 20 slot_click {"slot":1,"button":0}
 client-step 20 slot_click {"slot":38,"button":0}
 client-step 20 slot_click {"slot":2,"button":0}
-client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true,"rendered_model_slot":0}
 client assert_result {"pointer":"/slots/0/count","equals":1}
-client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedstorage:red_shulker_box"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedstorage:shulker_box"}
+client assert_result {"pointer":"/slots/0/rendered_model/sprite","equals":"minecraft:block/red_shulker_box"}
 client-step 20 slot_click {"slot":0,"button":0}
 client-step 20 slot_click {"slot":37,"button":0}
-client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true,"rendered_model_slot":37}
 client assert_result {"pointer":"/slots/37/count","equals":1}
-client assert_result {"pointer":"/slots/37/properties/model","equals":"sophisticatedstorage:red_shulker_box"}
+client assert_result {"pointer":"/slots/37/properties/model","equals":"sophisticatedstorage:shulker_box"}
+client assert_result {"pointer":"/slots/37/rendered_model/sprite","equals":"minecraft:block/red_shulker_box"}
 client close_screen
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:item_model":"sophisticatedstorage:red_shulker_box","minecraft:custom_data":{"pumpkin:portable_block_entity":{color:"red"}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WashVanilla:721}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WashLever:721}}}] run say WASH_EXTRA_SHULKER_CRAFT_PAID
 expect \bWASH_EXTRA_SHULKER_CRAFT_PAID$
@@ -52,9 +54,10 @@ cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorag
 expect \bWASH_EXTRA_SHULKER_CARGO_PAID$
 client-step 20 slot_click {"slot":36,"button":0}
 client-step 20 slot_click {"slot":45,"button":0}
-client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true,"rendered_model_slot":45}
 client assert_result {"pointer":"/slots/45/count","equals":1}
-client assert_result {"pointer":"/slots/45/properties/model","equals":"sophisticatedstorage:red_shulker_box"}
+client assert_result {"pointer":"/slots/45/properties/model","equals":"sophisticatedstorage:shulker_box"}
+client assert_result {"pointer":"/slots/45/rendered_model/sprite","equals":"minecraft:block/red_shulker_box"}
 client close_screen
 cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{WashExtraCargo:721}}}]}}}}] if data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".color unless data entity TestClient Inventory[{Slot:0b}] run say WASH_EXTRA_REAL_OFFHAND
 expect \bWASH_EXTRA_REAL_OFFHAND$
@@ -74,9 +77,10 @@ cmd data get block 7 150 6 last_vibration_frequency
 expect following block data: 11$
 cmd setblock 7 150 6 minecraft:air
 client-step 15 key_press {"mapping":"key.inventory","ticks":1}
-client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen","include_item_properties":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen","include_item_properties":true,"rendered_model_slot":45}
 client assert_result {"pointer":"/slots/45/count","equals":1}
 client assert_result {"pointer":"/slots/45/properties/model","equals":"sophisticatedstorage:shulker_box"}
+client assert_result {"pointer":"/slots/45/rendered_model/sprite","equals":"minecraft:block/shulker_box"}
 client close_screen
 cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:paintbrush[minecraft:custom_data={WashBrush:722,"sophisticatedstorage:barrel_materials":{top_inner_trim:"minecraft:bricks"}}] 1
 cmd item replace entity TestClient hotbar.1 with minecraft:bricks[minecraft:custom_data={WashDonor:722}] 1
@@ -124,9 +128,10 @@ client wait_chunks
 cmd execute if block 8 150 5 minecraft:cauldron if block 12 150 5 minecraft:water_cauldron[level=1] if data entity TestClient Inventory[{Slot:-106b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{WashExtraCargo:721}}}]}}}}] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".color if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:storage_io",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:simple_material" run say WASH_EXTRA_COLD_PHYSICAL
 expect \bWASH_EXTRA_COLD_PHYSICAL$
 client-step 15 key_press {"mapping":"key.inventory","ticks":1}
-client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen","include_item_properties":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen","include_item_properties":true,"rendered_model_slot":45}
 client assert_result {"pointer":"/slots/45/count","equals":1}
 client assert_result {"pointer":"/slots/45/properties/model","equals":"sophisticatedstorage:shulker_box"}
+client assert_result {"pointer":"/slots/45/rendered_model/sprite","equals":"minecraft:block/shulker_box"}
 client-step 20 slot_click {"slot":45,"button":0}
 client-step 20 slot_click {"slot":44,"button":0}
 client read_screen {"include_item_properties":true}
