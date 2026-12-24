@@ -23,6 +23,20 @@ impl Properties {
     }
 }
 
+/// Native redstone conduction of a prospective state, independently of face support.
+pub fn redstone_conductor(state: u32) -> Option<bool> {
+    // SAFETY: the named v2 lookup requires the complete appended table.
+    let api =
+        unsafe { require_interface::<abi::BlockStatePropertiesV2>(abi::BLOCK_STATE_PROPERTIES, 2) }
+            .ok()?;
+    // SAFETY: this is a registered state query with no borrowed output.
+    match unsafe { (api.redstone_conductor)(state) } {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    }
+}
+
 pub fn require() -> Result<StateProperties, InterfaceUnavailable> {
     // SAFETY: this is the complete v1 state properties table.
     unsafe { require_interface(abi::BLOCK_STATE_PROPERTIES, 1) }.map(StateProperties)

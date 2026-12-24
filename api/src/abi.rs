@@ -7850,6 +7850,36 @@ pub struct NativeContainerDebit {
     pub expected: Str,
 }
 
+/// Optional stationary machine placement from one exact native sided source.
+pub const MACHINE_NATIVE_ITEM_PLACEMENT: &str = "moddedmc:machine_native_item_placement";
+
+/// Exact optional machine-owned native slot and selected placement transaction.
+#[repr(C)]
+pub struct MachineNativeItemPlacementV1 {
+    pub size: usize,
+    /// A genuine owning machine tick pays one native block item from its loaded
+    /// attached provider. Pin exactly three unchanged owned route cells while
+    /// committing the native-selected placement and exact source debit together.
+    pub place: unsafe extern "C" fn(
+        world: WorldRef,
+        debit: *const NativeContainerDebit,
+        guards: *const ContentEntityEdit,
+        guard_count: usize,
+        position: Pos,
+        face: u8,
+        hit: Vec3,
+        yaw: f32,
+        pitch: f32,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(MachineNativeItemPlacementV1, size) == 0);
+    assert!(std::mem::offset_of!(MachineNativeItemPlacementV1, place) == word);
+    assert!(std::mem::size_of::<MachineNativeItemPlacementV1>() == 2 * word);
+};
+
 /// Withdraw a native container stack into an open player's menu or inventory.
 #[repr(C)]
 pub struct NativeContainerWithdrawV1 {
@@ -9494,10 +9524,20 @@ pub struct BlockStatePropertiesV1 {
     pub read: unsafe extern "C" fn(u32, *mut BlockStateProperties) -> bool,
 }
 
+/// Adds an immutable redstone conduction query without changing the V1 result.
+#[repr(C)]
+pub struct BlockStatePropertiesV2 {
+    pub base: BlockStatePropertiesV1,
+    /// Native redstone conduction of a prospective registry state: 0/1, or -1 if unknown.
+    pub redstone_conductor: unsafe extern "C" fn(u32) -> i32,
+}
+
 const _: () = {
     let word = std::mem::size_of::<usize>();
     assert!(std::mem::offset_of!(BlockStatePropertiesV1, read) == word);
     assert!(std::mem::size_of::<BlockStatePropertiesV1>() == 2 * word);
+    assert!(std::mem::offset_of!(BlockStatePropertiesV2, redstone_conductor) == 2 * word);
+    assert!(std::mem::size_of::<BlockStatePropertiesV2>() == 3 * word);
     assert!(std::mem::offset_of!(BlockStateProperties, instrument) == 0);
     assert!(std::mem::offset_of!(BlockStateProperties, map_color) == 2 * word);
     assert!(std::mem::offset_of!(BlockStateProperties, sturdy_faces) == 2 * word + 1);

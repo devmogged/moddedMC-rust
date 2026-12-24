@@ -1,0 +1,225 @@
+# A real powered Constructor places from the released RootStorage provider order.
+seed 46
+area -8 95 -8 8 111 8
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -6 99 -6 6 99 6 minecraft:stone
+cmd fill -6 100 -6 6 106 6 minecraft:air
+cmd setworldspawn 1 100 -3
+cmd setblock 0 100 0 refinedstorage:controller
+cmd data merge block 0 100 0 {stored:90000L}
+cmd setblock -1 100 0 refinedstorage:1k_storage_block
+cmd data merge block -1 100 0 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:stone",count:1},amount:3L}]}}
+cmd data merge block -1 100 0 {refinedstorage_storage_policy:{insert_priority:-40,extract_priority:-40,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]}}
+cmd setblock 1 100 0 refinedstorage:constructor[facing=east]
+cmd setblock 2 100 0 minecraft:cobblestone
+tick 20
+live 140000
+client join {"timeout_ms":140000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd data merge block 0 100 0 {stored:90000L}
+client camera {"pos":[1.5,100,-2.5],"yaw":0,"pitch":20.5}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with minecraft:stone 1
+cmd item replace entity TestClient hotbar.2 with minecraft:stone 2
+cmd item replace entity TestClient hotbar.3 with minecraft:stone[minecraft:custom_data={ExternalDecoy:59}] 3
+client hotbar_select {"slot":8}
+client look_at {"pos":[1.5,100.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,0]}
+client-step 12 use {"ticks":1}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client close_screen
+cmd execute if data block 1 100 0 {refinedstorage_constructor:{signal:1b,drop:0b}} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:stone",count:1}] run say RF_STOCK_EXTERNAL_REAL_CONFIG
+expect \bRF_STOCK_EXTERNAL_REAL_CONFIG$
+cmd setblock 2 100 0 minecraft:air
+cmd setblock 1 101 0 minecraft:redstone_block
+tick 100
+cmd execute if block 2 100 0 minecraft:stone if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:2L}] run say RF_STOCK_EXTERNAL_OWNED_CONTROL
+expect \bRF_STOCK_EXTERNAL_OWNED_CONTROL$
+cmd setblock 1 101 0 minecraft:air
+cmd setblock 0 100 1 refinedstorage:external_storage[facing=south]
+cmd setblock 0 100 2 minecraft:barrel[facing=north]
+cmd data merge block 0 100 1 {refinedstorage_external:{priority:35,allow:1b,insert:0b,extract:1b,signal:0b,filters:[{id:"minecraft:stone",count:1}]}}
+client camera {"pos":[0.5,100,4.5],"yaw":180,"pitch":20.5}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,100.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,2]}
+client-step 14 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/56/count","equals":2}
+client-step 18 slot_click {"slot":56,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 18 slot_click {"slot":57,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client close_screen
+cmd execute if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:2}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{ExternalDecoy:59}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] run say RF_STOCK_EXTERNAL_REAL_FUNDS
+expect \bRF_STOCK_EXTERNAL_REAL_FUNDS$
+cmd setblock 0 100 -1 refinedstorage:grid
+tick 45
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":20.5}
+client wait_chunks
+client look_at {"pos":[0.5,100.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,-1]}
+client-step 14 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client close_screen
+cmd setblock 2 100 0 minecraft:cobblestone
+cmd setblock 1 101 0 minecraft:redstone_block
+tick 100
+cmd execute if block 2 100 0 minecraft:cobblestone if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:2}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:2L}] run say RF_STOCK_EXTERNAL_OCCUPIED
+expect \bRF_STOCK_EXTERNAL_OCCUPIED$
+cmd setblock 2 100 0 minecraft:air
+tick 100
+client camera {"pos":[2.5,100,-2.5],"yaw":0,"pitch":20.5}
+client wait_chunks
+client look_at {"pos":[2.5,100.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,0]}
+cmd execute if block 2 100 0 minecraft:stone if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:1}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{ExternalDecoy:59}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:2L}] run say RF_STOCK_EXTERNAL_PRIORITY
+expect \bRF_STOCK_EXTERNAL_PRIORITY$
+cmd setblock 1 101 0 minecraft:air
+cmd data modify block 0 100 1 refinedstorage_external.extract set value 0b
+cmd setblock 2 100 0 minecraft:air
+cmd setblock 1 101 0 minecraft:redstone_block
+tick 100
+cmd execute if block 2 100 0 minecraft:stone if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:1}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:1L}] run say RF_STOCK_EXTERNAL_DIGITAL_RETURN
+expect \bRF_STOCK_EXTERNAL_DIGITAL_RETURN$
+cmd setblock 1 101 0 minecraft:air
+cmd data modify block 0 100 1 refinedstorage_external.extract set value 1b
+cmd setblock 2 100 0 minecraft:air
+cmd setblock 1 101 0 minecraft:redstone_block
+tick 100
+cmd execute if block 2 100 0 minecraft:stone unless data block 0 100 2 Items[{Slot:0b}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{ExternalDecoy:59}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:1L}] run say RF_STOCK_EXTERNAL_FINAL_NATIVE
+expect \bRF_STOCK_EXTERNAL_FINAL_NATIVE$
+client disconnect
+restart
+live 140000
+client reconnect {"timeout_ms":140000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd data merge block 0 100 0 {stored:90000L}
+client camera {"pos":[2.5,100,-2.5],"yaw":0,"pitch":20.5}
+client wait_chunks
+client look_at {"pos":[2.5,100.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,0]}
+cmd execute if block 2 100 0 minecraft:stone unless data block 0 100 2 Items[{Slot:0b}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{ExternalDecoy:59}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:1L}] run say RF_STOCK_EXTERNAL_COLD
+expect \bRF_STOCK_EXTERNAL_COLD$
+cmd setblock 2 100 0 minecraft:air
+tick 100
+cmd execute if block 2 100 0 minecraft:stone unless data block 0 100 2 Items[{Slot:0b}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{ExternalDecoy:59}}}] unless data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"}}] run say RF_STOCK_EXTERNAL_LAST_DIGITAL
+expect \bRF_STOCK_EXTERNAL_LAST_DIGITAL$
+# Candidate follow-on in the SAME official Java run. Keep the original native Barrel's
+# marked decoy standing; connect a real registered Barrel through an Exterior directly above the Controller.
+# Fund the owned bank through its real Grid and the registered bank through its
+# actual whole-stack physical Barrel menu; then prove Grid visibility and paid placement.
+cmd setblock 1 101 0 minecraft:air
+cmd setblock 0 100 1 minecraft:air
+cmd setblock 0 101 0 refinedstorage:external_storage[facing=south]
+cmd setblock 0 101 1 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 0 101 0 {refinedstorage_external:{priority:35,allow:0b,insert:0b,extract:0b,signal:0b,filters:[]}}
+cmd item replace entity TestClient hotbar.2 with minecraft:stone 2
+cmd item replace entity TestClient hotbar.3 with minecraft:stone 2
+cmd item replace entity TestClient hotbar.4 with minecraft:stone[minecraft:custom_data={RegisteredDecoy:59}] 3
+tick 40
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":20.5}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,100.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,-1]}
+client-step 14 use {"ticks":1}
+client-step 20 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+cmd execute if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:2L}] unless data entity TestClient Inventory[{Slot:2b}] unless data block 0 101 1 Items[0] run say RF_STOCK_REG_OWNED_FUNDED
+expect \bRF_STOCK_REG_OWNED_FUNDED$
+client close_screen
+cmd data merge block 0 101 0 {refinedstorage_external:{priority:35,allow:0b,insert:1b,extract:1b,signal:0b,filters:[]}}
+tick 20
+client camera {"pos":[0.5,100,3.5],"yaw":180,"pitch":20.5}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,101.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,101,1]}
+client-step 14 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/66/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/66/count","equals":2}
+client-step 20 slot_click {"slot":66,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/66/count","equals":0}
+client assert_result {"pointer":"/slots/67/count","equals":3}
+client-step 20 slot_click {"slot":67,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/67/count","equals":0}
+cmd execute if data block 0 101 1 Items[{Slot:0b,id:"minecraft:stone",count:2}] if data block 0 101 1 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{RegisteredDecoy:59}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:2L}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{ExternalDecoy:59}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] run say RF_STOCK_REG_REAL_FUNDS
+expect \bRF_STOCK_REG_REAL_FUNDS$
+client close_screen
+cmd data merge block 0 101 0 {refinedstorage_external:{priority:35,allow:1b,insert:0b,extract:1b,signal:0b,filters:[{id:"minecraft:stone",count:1}]}}
+tick 20
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":20.5}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,100.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,-1]}
+client-step 14 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client close_screen
+cmd setblock 2 100 0 minecraft:cobblestone
+cmd setblock 1 101 0 minecraft:redstone_block
+tick 100
+cmd execute if block 2 100 0 minecraft:cobblestone if data block 0 101 1 Items[{Slot:0b,id:"minecraft:stone",count:2}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:2L}] run say RF_STOCK_REG_OCCUPIED
+expect \bRF_STOCK_REG_OCCUPIED$
+cmd setblock 2 100 0 minecraft:air
+tick 100
+cmd execute if block 2 100 0 minecraft:stone if data block 0 101 1 Items[{Slot:0b,id:"minecraft:stone",count:1}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:2L}] run say RF_STOCK_REG_PRIORITY
+expect \bRF_STOCK_REG_PRIORITY$
+cmd setblock 1 101 0 minecraft:air
+cmd data modify block 0 101 0 refinedstorage_external.extract set value 0b
+cmd setblock 2 100 0 minecraft:air
+cmd setblock 1 101 0 minecraft:redstone_block
+tick 100
+cmd execute if block 2 100 0 minecraft:stone if data block 0 101 1 Items[{Slot:0b,id:"minecraft:stone",count:1}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:1L}] run say RF_STOCK_REG_DIGITAL_RETURN
+expect \bRF_STOCK_REG_DIGITAL_RETURN$
+cmd setblock 1 101 0 minecraft:air
+cmd data modify block 0 101 0 refinedstorage_external.extract set value 1b
+cmd setblock 2 100 0 minecraft:air
+cmd setblock 1 101 0 minecraft:redstone_block
+tick 100
+cmd execute if block 2 100 0 minecraft:stone unless data block 0 101 1 Items[{Slot:0b}] if data block 0 101 1 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{RegisteredDecoy:59}}}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{ExternalDecoy:59}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:1L}] run say RF_STOCK_REG_LAST
+expect \bRF_STOCK_REG_LAST$
+client disconnect
+restart
+live 140000
+client reconnect {"timeout_ms":140000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd data merge block 0 100 0 {stored:90000L}
+client camera {"pos":[2.5,100,-2.5],"yaw":0,"pitch":20.5}
+client wait_chunks
+client look_at {"pos":[2.5,100.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,0]}
+cmd execute if block 2 100 0 minecraft:stone unless data block 0 101 1 Items[{Slot:0b}] if data block 0 101 1 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{RegisteredDecoy:59}}}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{ExternalDecoy:59}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:1L}] run say RF_STOCK_REG_COLD
+expect \bRF_STOCK_REG_COLD$
+cmd setblock 2 100 0 minecraft:air
+tick 100
+cmd execute if block 2 100 0 minecraft:stone unless data block 0 101 1 Items[{Slot:0b}] if data block 0 101 1 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{RegisteredDecoy:59}}}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{ExternalDecoy:59}}}] unless data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"}}] run say RF_STOCK_REG_LAST_DIGITAL
+expect \bRF_STOCK_REG_LAST_DIGITAL$
+client assert_no_render_errors
+client disconnect
+stop
