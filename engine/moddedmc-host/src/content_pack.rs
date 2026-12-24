@@ -2982,6 +2982,30 @@ fn valid_declared_blocks(namespace: &str, paths: &BTreeSet<String>) -> bool {
             .all(|path| valid_model(&format!("{namespace}:{path}")))
 }
 
+/// Carriers whose native shape or movement can differ from the stock wire.
+/// Comparator output's daylight-detector carrier has stock height 6/16.
+fn logical_carrier_shape_options(
+    carrier: BlockStateId,
+    full_cube: bool,
+    assets: &StateAssets,
+    player_restitution: Option<u64>,
+) -> Option<(bool, bool)> {
+    let carrier = carrier.to_block();
+    let non_cube = crate::content::is_non_cube_ordinary_carrier(carrier);
+    let door = crate::content_doors::CARRIERS
+        .iter()
+        .any(|(door, _)| *door == carrier);
+    let comparator_carrier = carrier == &Block::DAYLIGHT_DETECTOR;
+    (full_cube
+        || non_cube
+        || door
+        || assets.multipart
+        || comparator_carrier
+        || assets.player_collision.is_some()
+        || player_restitution.is_some())
+    .then_some((non_cube, comparator_carrier))
+}
+
 /// Only registered native logical states with an explicitly reserved wire need the prediction override.
 fn record_fixed_tripwire(
     states: &mut BTreeSet<u32>,
@@ -5759,24 +5783,14 @@ impl Pack {
                     hidden_carriers.insert(state.id.as_u32(), entry.carrier.as_u16());
                 }
                 let full_cube = pool.contains(&entry.carrier);
-                let non_cube =
-                    crate::content::is_non_cube_ordinary_carrier(entry.carrier.to_block());
-                let door = crate::content_doors::CARRIERS
-                    .iter()
-                    .any(|(door, _)| *door == entry.carrier.to_block());
-                // Comparator output uses daylight detectors as wire carriers. Their stock
-                // six-sixteenths height is not the native block's selection or collision shape.
-                let comparator_carrier = entry.carrier.to_block() == &Block::DAYLIGHT_DETECTOR;
-                if !full_cube
-                    && !non_cube
-                    && !door
-                    && !assets.multipart
-                    && !comparator_carrier
-                    && assets.player_collision.is_none()
-                    && player_restitution.is_none()
-                {
+                let Some((non_cube, comparator_carrier)) = logical_carrier_shape_options(
+                    entry.carrier,
+                    full_cube,
+                    assets,
+                    player_restitution,
+                ) else {
                     continue;
-                }
+                };
                 if !assets.multipart && pumpkin_data::content::fluid_at_state(state.id).is_some() {
                     liquids.push(entry.carrier.as_u16());
                     continue;
