@@ -66,6 +66,9 @@ mod upgrade_menu;
 mod upgrade_slots;
 mod upgrade_visual;
 mod voiding;
+mod wash_paint;
+#[path = "../../../shared/sophisticated-water-wash.rs"]
+mod water_wash;
 mod wood;
 mod workstation;
 mod xp_pump;

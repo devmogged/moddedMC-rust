@@ -89,6 +89,52 @@ pub(super) fn blend(base: u32, default: u32, dyes: &[u32]) -> u32 {
     0xff000000 | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2]
 }
 
+pub(super) fn register_wash(reg: &mut super::Registry<'_>) -> Result<(), super::RegistrationError> {
+    use moddedmc_api::interaction::{self, InteractionExtension};
+    let Ok(interaction) = interaction::require() else { return Ok(()) };
+    // Older Hosts keep the existing placement/menu path. The new wash must
+    // never approximate two independent inventory and fluid edits.
+    if interaction.require_extension(InteractionExtension::PreUseRay).is_err()
+        || moddedmc_api::multi_entity_cas::require_player_cells().is_err()
+    {
+        return Ok(());
+    }
+    interaction.on_pre_use_ray(reg, |ray| super::water_wash::use_water(ray, wash))
+}
+
+fn wash(raw: &[u8]) -> super::water_wash::Wash {
+    use super::water_wash::Wash;
+    let Some(id) = super::item_id(raw) else { return Wash::Pass };
+    if super::tier(&id).is_none() {
+        return Wash::Pass;
+    }
+    let reset = || {
+        super::carrier(raw)?;
+        let mut fields = super::stack_fields(raw)?;
+        let old = existing_colors(&fields)?;
+        if old == [DEFAULT_MAIN, DEFAULT_ACCENT] {
+            return Some(Wash::Refuse); // released default bag has no wash
+        }
+        set_colors(&mut fields, DEFAULT_MAIN, DEFAULT_ACCENT)?;
+        Some(Wash::Lower(fastnbt::to_bytes(&fields).ok()?))
+    };
+    reset().unwrap_or(Wash::Refuse)
+}
+
+fn existing_colors(fields: &HashMap<String, Value>) -> Option<[u32; 2]> {
+    let Some(parts) = fields.get("components") else {
+        return Some([DEFAULT_MAIN, DEFAULT_ACCENT]);
+    };
+    let Value::Compound(parts) = parts else { return None };
+    let Some(data) = parts.get("minecraft:custom_data") else {
+        return Some([DEFAULT_MAIN, DEFAULT_ACCENT]);
+    };
+    let Value::Compound(data) = data else { return None };
+    let main = if data.contains_key(MAIN) { MAIN } else { LEGACY_MAIN };
+    let accent = if data.contains_key(ACCENT) { ACCENT } else { LEGACY_ACCENT };
+    Some([read_color(data, main, DEFAULT_MAIN)?, read_color(data, accent, DEFAULT_ACCENT)?])
+}
+
 fn read_color(data: &HashMap<String, Value>, key: &str, default: u32) -> Option<u32> {
     match data.get(key) {
         None => Some(default),
@@ -133,6 +179,26 @@ pub fn assemble(width: usize, grid: &[&[u8]]) -> Option<Vec<u8>> {
     if dyes.is_empty() {
         return None;
     }
+    let [main, accent] = existing_colors(&fields)?;
+    let main_dyes: Vec<_> = dyes
+        .iter()
+        .filter_map(|&(col, rgb)| (col <= column).then_some(rgb))
+        .collect();
+    let accent_dyes: Vec<_> = dyes
+        .iter()
+        .filter_map(|&(col, rgb)| (col >= column).then_some(rgb))
+        .collect();
+    set_colors(
+        &mut fields,
+        blend(main, DEFAULT_MAIN, &main_dyes),
+        blend(accent, DEFAULT_ACCENT, &accent_dyes),
+    )?;
+    fastnbt::to_bytes(&fields).ok()
+}
+
+/// The native item-model colors are a projection of the same two owned
+/// Core channels. Keep all other physical item components intact.
+fn set_colors(fields: &mut HashMap<String, Value>, main: u32, accent: u32) -> Option<()> {
     let Value::Compound(components) = fields
         .entry("components".into())
         .or_insert_with(|| Value::Compound(HashMap::new()))
@@ -146,34 +212,16 @@ pub fn assemble(width: usize, grid: &[&[u8]]) -> Option<Vec<u8>> {
     else {
         return None;
     };
-    let main_key = if data.contains_key(MAIN) {
-        MAIN
-    } else {
-        LEGACY_MAIN
-    };
-    let accent_key = if data.contains_key(ACCENT) {
-        ACCENT
-    } else {
-        LEGACY_ACCENT
-    };
-    let main = read_color(data, main_key, DEFAULT_MAIN)?;
-    let accent = read_color(data, accent_key, DEFAULT_ACCENT)?;
     data.remove(LEGACY_MAIN);
     data.remove(LEGACY_ACCENT);
-    let main_dyes: Vec<_> = dyes
-        .iter()
-        .filter_map(|&(col, rgb)| (col <= column).then_some(rgb))
-        .collect();
-    let accent_dyes: Vec<_> = dyes
-        .iter()
-        .filter_map(|&(col, rgb)| (col >= column).then_some(rgb))
-        .collect();
-    let main = blend(main, DEFAULT_MAIN, &main_dyes) as i32;
-    let accent = blend(accent, DEFAULT_ACCENT, &accent_dyes) as i32;
-    data.insert(MAIN.into(), Value::Int(main));
-    data.insert(ACCENT.into(), Value::Int(accent));
-    // Vanilla item-model tint sources consume these two independent colors.
-    // Preserve any unrelated custom-model-data fields.
+    data.insert(MAIN.into(), Value::Int(main as i32));
+    data.insert(ACCENT.into(), Value::Int(accent as i32));
+    if let Some(removed) = components.get("!minecraft:custom_model_data")
+        && (components.contains_key("minecraft:custom_model_data")
+            || !matches!(removed, Value::Compound(fields) if fields.is_empty()))
+    {
+        return None;
+    }
     components.remove("!minecraft:custom_model_data");
     let Value::Compound(model) = components
         .entry("minecraft:custom_model_data".into())
@@ -190,7 +238,29 @@ pub fn assemble(width: usize, grid: &[&[u8]]) -> Option<Vec<u8>> {
     if colors.len() < 2 {
         colors.resize(2, Value::Int(0));
     }
-    colors[0] = Value::Int(main);
-    colors[1] = Value::Int(accent);
-    fastnbt::to_bytes(&fields).ok()
+    colors[0] = Value::Int(main as i32);
+    colors[1] = Value::Int(accent as i32);
+    Some(())
+}
+
+#[cfg(test)]
+mod wash_tests {
+    use super::*;
+
+    #[test]
+    fn clearing_two_colors_preserves_the_marked_carrier_and_other_model_data() {
+        let main = 0xff00_00ff_u32 as i32;
+        let accent = 0xffff_0000_u32 as i32;
+        let Value::Compound(mut bag) = fastnbt::nbt!({"id":"sophisticatedbackpacks:backpack", "count":1,
+            "components":{"minecraft:custom_data":{"sophisticatedbackpacks:main_color":main,
+                "sophisticatedcore:accent_color":accent,"WashMarker":7},
+                "minecraft:custom_model_data":{"colors":[main,accent,73],"strings":["keep"]}}}) else { panic!("compound") };
+        let raw = fastnbt::to_bytes(&bag).unwrap();
+        let super::super::water_wash::Wash::Lower(after) = wash(&raw) else { panic!("colored") };
+        let fields = super::super::stack_fields(&after).unwrap();
+        assert_eq!(existing_colors(&fields), Some([DEFAULT_MAIN, DEFAULT_ACCENT]));
+        set_colors(&mut bag, DEFAULT_MAIN, DEFAULT_ACCENT).unwrap();
+        assert_eq!(fields, bag);
+        assert!(matches!(wash(&after), super::super::water_wash::Wash::Refuse));
+    }
 }

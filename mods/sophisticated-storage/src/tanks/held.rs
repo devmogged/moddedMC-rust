@@ -68,7 +68,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .ok_or(RegistrationError::InvalidDefinition)?
         .interaction
         .on_pre_use_ray(registry, |ctx| {
-            crate::group_packing::place(ctx) || transfer_ray(ctx)
+            crate::wash_paint::use_ray(ctx)
+                || crate::group_packing::place(ctx)
+                || transfer_ray(ctx)
         })
 }
 

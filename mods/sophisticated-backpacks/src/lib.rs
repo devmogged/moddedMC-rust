@@ -8,6 +8,8 @@ mod carried_storage;
 mod deposit;
 mod display;
 mod dye;
+#[path = "../../../shared/sophisticated-water-wash.rs"]
+mod water_wash;
 mod everlasting;
 mod feeding;
 mod filters;
@@ -8426,6 +8428,7 @@ impl Mod for Backpacks {
         let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         let _ = KEY.set(host.saved.register(reg, "backpacks")?);
         placed_transfer::register(reg)?;
+        dye::register_wash(reg)?;
         sleeping::register(reg)?;
         battery_external::register(reg)?;
         automation::register(reg)?;
