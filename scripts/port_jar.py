@@ -949,7 +949,7 @@ def changed_files(files, previous, write):
     return changed
 
 
-def write_files(files):
+def write_files(files, *, missing_only=False):
     for path in files:
         safe_path(path)
     for path, raw in files.items():
@@ -959,7 +959,16 @@ def write_files(files):
         try:
             with tmp:
                 tmp.write(raw)
-            os.replace(temp, path)
+            if missing_only:
+                # Publish a complete file atomically without overwriting a
+                # local file created after the caller's input snapshot.
+                try:
+                    os.link(temp, path)
+                except FileExistsError:
+                    if safe_path(path).read_bytes() != raw:
+                        raise ValueError(f"{path}: initial generation refuses local edits")
+            else:
+                os.replace(temp, path)
         finally:
             temp.unlink(missing_ok=True)
 

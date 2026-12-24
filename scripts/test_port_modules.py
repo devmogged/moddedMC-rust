@@ -8,7 +8,7 @@ import struct
 import tempfile
 import unittest
 import zipfile
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -1389,6 +1389,174 @@ import net.minecraft.world.level.block.state.properties.*;
                 (dict(policy["whistle_size"], aliases=[{"owner": "trial/ExtensionEnum", "field": "SHAPE"}]), "unproved shared enum property alias")):
             with self.subTest(rule=rule), self.assertRaisesRegex(ValueError, reason):
                 port_blocks.block_defaults_module(jar, {"enums": {"bad": rule}}, digest)
+
+
+
+class InitialModuleProof(JavaFixture):
+    def port(self, name):
+        port = self.root / name
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname = "trial"\nversion = "0.1.0"\n', encoding="utf-8")
+        return port
+
+    def machine_source(self):
+        jar = self.root / "primary-machine.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"1"}')
+            archive.writestr("data/trial/recipe/charging.json", '{"type":"trial:charge"}')
+        return jar, hashlib.sha256(jar.read_bytes()).hexdigest()
+
+    def machine_policy(self, port):
+        rules = dict(rust_module="charging", book="Book", loader="items",
+                     return_generation=True, types=["trial:charge"])
+        (port / "machine-rules.json").write_text(json.dumps(rules), encoding="utf-8")
+        return rules
+
+    def test_actual_machine_initial_cli_requires_pin_and_keeps_receipt_separate(self):
+        port = self.port("initial-machine")
+        jar, digest = self.machine_source()
+        rule = self.machine_policy(port)
+        output = port / port_recipes.MACHINE_MODULE
+        args = [str(jar), "--port-dir", str(port), "--initial-modules", "machine"]
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            for flags in (["--write"], ["--source-sha256", "0" * 64, "--write"]):
+                with self.assertRaises(SystemExit) as refused:
+                    port_batch.main([*args, *flags])
+                self.assertEqual(refused.exception.code, 2)
+            self.assertEqual(port_batch.main([*args, "--source-sha256", digest]), 1)
+        self.assertFalse(output.exists())
+        self.assertFalse((port / "module-lock.json").exists())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_batch.main([*args, "--source-sha256", digest, "--write"]), 0)
+            self.assertEqual(port_batch.main([*args, "--source-sha256", digest]), 0)
+        expected = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(Release(jar), rule))
+        self.assertEqual(output.read_bytes(), expected)
+        self.assertFalse((port / "module-lock.json").exists())
+        port_modules.refresh([dict(port=str(port), jar=str(jar))],
+                             adopt=("machine",), write=True, explicit=True)
+        lock = port / "module-lock.json"
+        recorded = lock.read_bytes()
+        with self.assertRaisesRegex(ValueError, "already adopted"):
+            port_modules.initial_modules(port, jar, ["machine"], write=True)
+        self.assertEqual(lock.read_bytes(), recorded)
+        self.assertEqual(output.read_bytes(), expected)
+
+    def test_actual_separate_block_default_source_initial_stage_keeps_primary_receipt(self):
+        port = self.port("alternate-defaults")
+        primary, primary_pin = self.machine_source()
+        self.machine_policy(port)
+        port_modules.initial_modules(port, primary, ["machine"], expected=primary_pin, write=True)
+        port_modules.refresh([dict(port=str(port), jar=str(primary))],
+                             adopt=("machine",), write=True, explicit=True)
+        lock_path = port / "module-lock.json"
+        before = lock_path.read_bytes()
+        alternate = ReleasedBlockDefaultProof.fixture(self)
+        with zipfile.ZipFile(alternate, "a") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"2"}')
+        digest = hashlib.sha256(alternate.read_bytes()).hexdigest()
+        rules = {"archive": {"file": alternate.name, "sha256": digest}, "bindings": {
+            "legacy": ReleasedBlockDefaultProof.policy(
+                self, "Legacy", "net/minecraft/world/level/block/BaseEntityBlock", ["active", "waterlogged"])
+        }}
+        (port / "block_defaults-rules.json").write_text(json.dumps(rules), encoding="utf-8")
+        output = port / port_blocks.BLOCK_DEFAULTS
+        with self.assertRaisesRegex(ValueError, "supply the exact reviewed alternate archive"):
+            port_modules.initial_modules(port, primary, ["block_defaults"], write=True)
+        self.assertFalse(output.exists())
+        row = port_modules.initial_modules(port, alternate, ["block_defaults"], write=True)
+        self.assertFalse(row["receipt_written"])
+        expected, _ = port_blocks.block_defaults_module(alternate, rules, digest)
+        self.assertEqual(output.read_bytes(), expected)
+        self.assertEqual(lock_path.read_bytes(), before)
+        port_modules.refresh([dict(port=str(port), jar=str(alternate))],
+                             adopt=("block_defaults",), write=True, explicit=True)
+        final = json.loads(lock_path.read_bytes())
+        self.assertEqual(final["sha256"], primary_pin)
+        self.assertEqual(set(final["modules"]), {"machine", "block_defaults"})
+
+    def test_actual_scalar_initial_rejects_changed_source_policy_and_local_output(self):
+        port = self.port("initial-scalar")
+        ReleasedScalarComponentsProof.fixture(self)
+        jar, digest = ReleasedScalarComponentsProof.source_jar(self, "initial-scalar")
+        rule = ReleasedScalarComponentsProof.policy(self, "deferred", digest)
+        rule.pop("sha256")
+        policy = port / "scalar_components-rules.json"
+        original = json.dumps(rule).encode()
+        policy.write_bytes(original)
+        output = port / port_factory_components.SCALAR_COMPONENT_MODULE
+        actual_render = port_modules.render
+
+        def changed_policy(analysis, names):
+            result = actual_render(analysis, names)
+            policy.write_bytes(original + b" ")
+            return result
+
+        with patch.object(port_modules, "render", side_effect=changed_policy):
+            with self.assertRaisesRegex(ValueError, "initial module inputs changed"):
+                port_modules.initial_modules(port, jar, ["scalar_components"], expected=digest, write=True)
+        self.assertFalse(output.exists())
+        policy.write_bytes(original)
+        jar_bytes = jar.read_bytes()
+
+        def changed_source(analysis, names):
+            result = actual_render(analysis, names)
+            jar.write_bytes(jar_bytes + b" ")
+            return result
+
+        with patch.object(port_modules, "render", side_effect=changed_source):
+            with self.assertRaisesRegex(ValueError, "initial module release changed"):
+                port_modules.initial_modules(port, jar, ["scalar_components"], expected=digest, write=True)
+        self.assertFalse(output.exists())
+        jar.write_bytes(jar_bytes)
+        row = port_modules.initial_modules(port, jar, ["scalar_components"], expected=digest, write=True)
+        self.assertFalse(row["receipt_written"])
+        generated = output.read_bytes()
+        output.write_bytes(generated + b"// local change\n")
+        with self.assertRaisesRegex(ValueError, "refuses local edits"):
+            port_modules.initial_modules(port, jar, ["scalar_components"], expected=digest, write=True)
+        self.assertEqual(output.read_bytes(), generated + b"// local change\n")
+        self.assertFalse((port / "module-lock.json").exists())
+
+    def test_initial_never_overwrites_new_local_file_or_ignores_project_receipt(self):
+        port = self.port("initial-races")
+        jar, digest = self.machine_source()
+        self.machine_policy(port)
+        output = port / port_recipes.MACHINE_MODULE
+        project_record = port / port_modules.port_sync.LOCK
+        actual_render = port_modules.render
+        actual_write = port_modules.write_files
+
+        def changed_project(analysis, names):
+            result = actual_render(analysis, names)
+            project_record.write_bytes(b"another generated project receipt")
+            return result
+
+        with patch.object(port_modules, "render", side_effect=changed_project):
+            with self.assertRaisesRegex(ValueError, "initial module inputs changed"):
+                port_modules.initial_modules(port, jar, ["machine"], expected=digest, write=True)
+        self.assertFalse(output.exists())
+        self.assertEqual(project_record.read_bytes(), b"another generated project receipt")
+        project_record.unlink()
+
+        def conflicting_write(files, **options):
+            output.write_bytes(b"new local file")
+            return actual_write(files, **options)
+
+        with patch.object(port_modules, "write_files", side_effect=conflicting_write):
+            with self.assertRaisesRegex(ValueError, "refuses local edits"):
+                port_modules.initial_modules(port, jar, ["machine"], expected=digest, write=True)
+        self.assertEqual(output.read_bytes(), b"new local file")
+        output.unlink()
+
+        def identical_write(files, **options):
+            output.write_bytes(files[output])
+            return actual_write(files, **options)
+
+        with patch.object(port_modules, "write_files", side_effect=identical_write):
+            row = port_modules.initial_modules(port, jar, ["machine"], expected=digest, write=True)
+        self.assertFalse(row["receipt_written"])
+        self.assertEqual(port_modules.initial_modules(port, jar, ["machine"], expected=digest)["changes"], [])
+        self.assertFalse((port / "module-lock.json").exists())
 
 
 class DemandAwareModuleRefresh(unittest.TestCase):
