@@ -508,8 +508,17 @@ class ReadRegistrations {
         if (sites.length() != header) emitGoal(sites);
     }
 
+    // The independent table views are pure inspection of the same parsed
+    // class. Share that model only for an explicitly bounded multi-view request.
+    static final Set<String> INDEX_VIEWS = Set.of("--tables", "--typed-tables",
+            "--factory-services", "--factory-receivers", "--settings-facades");
+
     static void read(byte[] bytes, String mode, boolean privateMembers, MessageDigest sourceDigests) throws IOException {
-        var model = ClassFile.of().parse(bytes);
+        readModel(ClassFile.of().parse(bytes), bytes, mode, privateMembers, sourceDigests);
+    }
+
+    static void readModel(java.lang.classfile.ClassModel model, byte[] bytes, String mode,
+                          boolean privateMembers, MessageDigest sourceDigests) throws IOException {
         String owner = symbol(model.thisClass().asInternalName());
         if (owner.equals("?")) {
             if (mode.equals("--settings") || mode.startsWith("--config-"))
@@ -1172,6 +1181,11 @@ class ReadRegistrations {
 
     public static void main(String[] args) throws IOException {
         var input = new DataInputStream(System.in);
+        boolean multipleViews = args.length > 0 && args[0].equals("--index-views");
+        List<String> views = multipleViews ? List.of(args).subList(1, args.length) : List.of();
+        if (multipleViews && (views.size() < 2 || views.size() > INDEX_VIEWS.size()
+                || !INDEX_VIEWS.containsAll(views) || new HashSet<>(views).size() != views.size()))
+            throw new IOException("Invalid registration index views");
         boolean privateMembers = args.length == 2 && Set.of("--tables", "--typed-tables").contains(args[0])
                 && args[1].equals("--private-members");
         boolean pinnedSources = args.length == 2 && args[1].equals("--source-digest")
@@ -1193,7 +1207,15 @@ class ReadRegistrations {
             if (size < 0 || size > 32 * 1024 * 1024) throw new IOException("Invalid class length");
             var bytes = new byte[size];
             input.readFully(bytes);
-            read(bytes, args.length == 1 || privateMembers || pinnedSources ? args[0] : "", privateMembers, sourceDigests);
+            if (multipleViews) {
+                var model = ClassFile.of().parse(bytes);
+                for (int view = 0; view < views.size(); ++view) {
+                    System.out.println("@view:" + view);
+                    readModel(model, bytes, views.get(view), false, null);
+                }
+            } else {
+                read(bytes, args.length == 1 || privateMembers || pinnedSources ? args[0] : "", privateMembers, sourceDigests);
+            }
         }
     }
 }

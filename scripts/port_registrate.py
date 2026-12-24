@@ -909,11 +909,11 @@ def placement_profile(methods, cls):
     raise ValueError("unsupported kinetic placement override: " + cls)
 
 
-def placement_order(jar, member):
+def placement_order(jar, member, outer=None):
     """Both the enumerated face order and its upstream library are part of placement."""
     from port_items import nested_methods
     owner = "net/createmod/catnip/data/Iterate"
-    methods = nested_methods(jar, member, owner)
+    methods = nested_methods(jar, member, owner, outer=outer)
     result = f"[L{_DIR};"
     initial = methods.get((owner,"<clinit>","()V"),[])
     for field,source,method in [("directions",_DIR,"values"),("horizontalDirections",owner,"getHorizontals")]:
@@ -962,12 +962,12 @@ def stress_module(jar, policy, expected):
             dep = policy["dependency"]
             path, release_dep = material_dependency(jar,dep)
             if "placement" in policy:
-                placement_order(path,policy["direction_order"])
+                placement_order(path, policy["direction_order"], release_dep)
             with zipfile.ZipFile(path) as peer:
                 methods = material_sources(release,methods,release_dep,release_methods(release_dep,peer,mode),dep["classes"])
                 return stress_projection(methods,policy)
         if "placement" in policy:
-            placement_order(jar,policy["direction_order"])
+            placement_order(jar, policy["direction_order"], release)
         return stress_projection(methods,policy)
 
 
@@ -1163,30 +1163,36 @@ def material_rows(methods, owner, requested, namespace=None, helpers=None):
 
 def release_methods(release, archive, mode="--tables"):
     """Bounded access to the pinned registration owner and its actual method dependencies."""
-    import hashlib
-    import struct
-    from port_items import Registrations, method_groups
+    from port_factory_receivers import ClassIndex
     from port_jar import MAX_MEMBER
 
     class Methods(dict):
-        loaded = set()
+        def __init__(self):
+            super().__init__()
+            self.loaded = set()
+            self.indexes = {}
 
         def get(self, key, fallback=None):
             owner = key[0]
             if owner not in self.loaded:
                 path = owner + ".class"
-                if len(self.loaded) >= 64 or ("class",path) not in release.hashes:
+                if len(self.loaded) >= 64 or ("class", path) not in release.hashes:
                     raise ValueError("missing release-local registration class: " + owner)
                 info = archive.getinfo(path)
                 if info.file_size > MAX_MEMBER:
                     raise ValueError("oversized registration class")
-                raw = archive.read(info)
-                if hashlib.sha256(raw).hexdigest() != release.hashes["class",path]:
-                    raise ValueError("registration class changed")
-                reg = Registrations()
-                reg.classes.extend(struct.pack(">I",len(raw))+raw)
                 dialect = mode(owner) if callable(mode) else mode
-                self.update(next(method_groups([reg], dialect)) if dialect else next(method_groups([reg])))
+                options = (dialect,) if dialect else ()
+                if options not in self.indexes:
+                    marker = "<type>" if dialect in {"--tables", "--typed-tables"} else None
+                    # Use the same exact JDK/member cache and shadow refusal
+                    # as other registration passes, preserving this reader's
+                    # original maximum class size and total owner bound.
+                    self.indexes[options] = ClassIndex(
+                        archive, release.hashes, {options: marker}, max_classes=64, max_member=MAX_MEMBER)
+                index = self.indexes[options]
+                index.require([owner])
+                self.update((k, v) for k, v in index.tables[options].items() if k[0] == owner)
                 self.loaded.add(owner)
             return super().get(key, fallback)
 

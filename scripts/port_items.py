@@ -6,7 +6,7 @@ from collections import Counter
 
 import port_registrate
 import port_wrappers
-from port_classfile import builder_call, constructor, initializers, read_classes
+from port_classfile import builder_call, constructor, initializers, method_descriptor, read_classes
 from port_food import BUILDER, FOOD, food, foods, named_remainder
 from port_item_profiles import CONSUMABLE
 from port_jar import AMBIGUOUS, identifier, lang
@@ -19,6 +19,9 @@ BOWL = "net/minecraft/world/item/BowlFoodItem"
 PROPS = ITEM + "$Properties"
 RARITY = "net/minecraft/world/item/Rarity"
 MAX_REGISTRATION_BYTES = 64 << 20
+# Include group boundaries and the final zero-length terminator. A complete
+# single allowed release always fits; avoid one unbounded mixed-pack frame.
+MAX_METHOD_BATCH_BYTES = MAX_REGISTRATION_BYTES + 4
 MARKERS = (b"/registries/DeferredRegister", b"/world/food/FoodProperties", b"/CreateRegistrate",
            port_wrappers.PUZZLES.encode(), f"(Ljava/lang/String;)L{port_wrappers.LOCATION};".encode())
 
@@ -33,6 +36,15 @@ class Registrations:
         self.labels = {}
         self.lang_bytes = 0
         self.models = set()
+
+    def wants_release_member(self, kind, name):
+        """Warm Release visits need classes, item models and language keys only."""
+        if kind == "class":
+            return not name.startswith("META-INF/")
+        return kind == "assets" and (
+            re.fullmatch(r"assets/([a-z0-9_.-]+)/lang/en_us\.json", name) is not None
+            or re.fullmatch(r"assets/([a-z0-9_.-]+)/models/item/(.+)\.json", name) is not None
+        )
 
     def __call__(self, kind, name, raw):
         if kind == "class":
@@ -51,37 +63,123 @@ class Registrations:
         return next(method_groups([self]))
 
 
-def nested_methods(jar, member, owner, *, expected=None):
-    """Read just one named class of an embedded jar from its pinned outer release."""
+def nested_methods(jar, member, owner, *, expected=None, outer=None, outer_sha256=None):
+    """Read one named class of a verified embedded release library."""
+    return nested_methods_many(jar, member, [owner], expected=expected, outer=outer,
+                               outer_sha256=outer_sha256)
+
+
+def nested_methods_many(jar, member, owners, *, expected=None, outer=None, outer_sha256=None):
+    """Read a real pinned nested library once and normalize its selected classes as one batch."""
     import hashlib
     import io
     import zipfile
-    from port_jar import MAX_ENTRIES, MAX_MEMBER
-    if not isinstance(member, str) or not re.fullmatch(r"META-INF/jarjar/[\w+.-]+\.jar", member):
-        raise ValueError("invalid nested library member name")
-    def read(archive, path):
-        entries = archive.infolist()
-        if len(entries) > MAX_ENTRIES:
+
+    from port_factory_receivers import MANIFEST_PATH, MAX_MANIFEST, OWNER, versioned_owners
+    from port_jar import MAX_ENTRIES, MAX_MEMBER, _release_stamp
+
+    if (not isinstance(member, str) or not re.fullmatch(r"META-INF/jarjar/[\w+.-]+\.jar", member)
+            or not isinstance(owners, (list, tuple)) or not 1 <= len(owners) <= 64
+            or any(not isinstance(owner, str) or not OWNER.fullmatch(owner) for owner in owners)
+            or len(set(owners)) != len(owners)):
+        raise ValueError("invalid nested library member or class selection")
+    if expected is not None and (not isinstance(expected, str) or not re.fullmatch("[0-9a-f]{64}", expected)):
+        raise ValueError("invalid nested library digest")
+    if outer is not None:
+        if outer_sha256 is not None and outer_sha256 != outer.sha256:
+            raise ValueError("conflicting outer nested library release pins")
+        outer_sha256 = outer.sha256
+    if outer_sha256 is not None and (not isinstance(outer_sha256, str)
+                                     or not re.fullmatch("[0-9a-f]{64}", outer_sha256)):
+        raise ValueError("invalid outer nested library release pin")
+
+    def entries(archive):
+        rows = archive.infolist()
+        if len(rows) > MAX_ENTRIES:
             raise ValueError("oversized nested library index")
-        found = [entry for entry in entries if entry.filename == path]
-        if len(found) != 1 or found[0].file_size > MAX_MEMBER:
+        selected = {}
+        for row in rows:
+            if row.is_dir():
+                continue
+            name = row.orig_filename
+            if len(name) > 1024 or "\x00" in name or "\\" in name or name in selected:
+                raise ValueError("invalid or duplicate nested library entry")
+            selected[name] = row
+        return selected
+
+    def read(archive, names, path):
+        item = names.get(path)
+        if item is None or item.file_size > MAX_MEMBER:
             raise ValueError("missing, ambiguous or oversized nested library member")
-        return archive.read(found[0])
-    with zipfile.ZipFile(jar) as archive:
-        if owner + ".class" in archive.NameToInfo:
-            raise ValueError("nested class shadowed in outer release: " + owner)
-        raw = read(archive, member)
-    if expected is not None and hashlib.sha256(raw).hexdigest() != expected:
+        return archive.read(item)
+
+    def versioned(archive, names):
+        # No versioned member means no reason to read even its manifest.
+        if not any(name.startswith("META-INF/versions/") and name.endswith(".class") for name in names):
+            return set()
+        # versioned_owners needs only real class-entry names and a verified
+        # manifest digest. No unrelated class/model/audio payload is read here.
+        hashes = {("class", name): "" for name in names if name.endswith(".class")}
+        for name, info in names.items():
+            if name.upper() == MANIFEST_PATH:
+                hashes["other", name] = (hashlib.sha256(archive.read(info)).hexdigest()
+                                          if info.file_size <= MAX_MANIFEST else "")
+        return versioned_owners(archive, hashes)
+
+    with open(jar, "rb") as source:
+        stamp = _release_stamp(source)
+        digest = hashlib.file_digest(source, "sha256").hexdigest()
+        if (outer_sha256 is not None and digest != outer_sha256) or _release_stamp(source) != stamp:
+            raise ValueError("outer nested library release changed")
+        source.seek(0)
+        with zipfile.ZipFile(source) as archive:
+            names = entries(archive)
+            shadowed = versioned_owners(archive, outer.hashes) if outer is not None else versioned(archive, names)
+            if any(owner + ".class" in names or owner in shadowed for owner in owners):
+                raise ValueError("nested class shadowed in outer release")
+            raw = read(archive, names, member)
+        if _release_stamp(source) != stamp:
+            raise ValueError("outer nested library changed during analysis")
+    nested_digest = hashlib.sha256(raw).hexdigest()
+    if ((expected is not None and nested_digest != expected)
+            or (outer is not None and outer.hashes.get(("nested", member)) != nested_digest)):
         raise ValueError("nested library changed; review its contract")
+
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-        bytecode = read(archive, owner + ".class")
-    reg = Registrations()
-    reg.classes.extend(struct.pack(">I", len(bytecode)) + bytecode)
-    return next(method_groups([reg], "--tables"))
+        names = entries(archive)
+        if set(owners) & versioned(archive, names):
+            raise ValueError("version-specific nested library class selection")
+        reader = Registrations()
+        reader.markers = (b"",)
+        for owner in owners:
+            path = owner + ".class"
+            reader("class", path, read(archive, names, path))
+    methods = next(method_groups([reader], "--tables"))
+    if (any(key[0] not in owners for key in methods)
+            or any(not any(key[:2] == (owner, "<type>") for key in methods) for owner in owners)):
+        raise ValueError("nested class name differs from its release member")
+    return methods
 
 
 def method_groups(registries, *options):
-    """One bounded reader per batch. Names are only unique inside a release."""
+    """Bound mixed-pack JDK input without splitting a release's method namespace."""
+    batch, size = [], 4  # final zero-length frame
+    for registry in registries:
+        weight = len(registry.classes)
+        if weight + 4 > MAX_METHOD_BATCH_BYTES:
+            raise ValueError("registration classes exceed method reader input limit")
+        needed = weight + (4 if batch else 0)
+        if batch and size + needed > MAX_METHOD_BATCH_BYTES:
+            yield from _method_batch(batch, *options)
+            batch, size = [], 4
+            needed = weight
+        batch.append(registry)
+        size += needed
+    if batch:
+        yield from _method_batch(batch, *options)
+
+
+def _method_batch(registries, *options):
     if not any(reg.classes for reg in registries):
         for _ in registries:
             yield {}
@@ -90,25 +188,103 @@ def method_groups(registries, *options):
     try:
         lines = read_classes("ReadRegistrations", frames, *options)
     except ValueError as error:
-        # A group can exceed the output limit even when every release fits alone.
+        # A bounded input batch can still exceed the reader's normalized
+        # output cap even when each release fits alone.
         if len(registries) == 1 or "Oversized registration index" not in str(error):
             raise
         middle = len(registries) // 2
-        yield from method_groups(registries[:middle], *options)
-        yield from method_groups(registries[middle:], *options)
+        yield from _method_batch(registries[:middle], *options)
+        yield from _method_batch(registries[middle:], *options)
         return
-    methods = {}
+    # The existing JDK protocol emits exactly one separator per intervening
+    # release, including empty groups. Never assign rows across a lost fence.
+    if lines.count("=") != len(registries) - 1:
+        raise ValueError("wrong number of registration reader release boundaries")
+    tables, methods = [], {}
     for line in lines:
         if line == "=":
-            yield methods
+            tables.append(methods)
             methods = {}
             continue
-        owner, name, descriptor, *body = line.split("\t")
-        key = (owner, name, descriptor)
-        if key in methods:
-            raise ValueError(f"duplicate method {key}")
-        methods[key] = [tuple(op.split()) for op in body]
-    yield methods
+        _method_row(methods, line)
+    tables.append(methods)
+    yield from tables
+
+
+def _method_row(methods, line):
+    owner, name, descriptor, *body = line.split("\t")
+    key = (owner, name, descriptor)
+    if key in methods:
+        raise ValueError(f"duplicate method {key}")
+    methods[key] = [tuple(op.split()) for op in body]
+
+
+# Keep precisely the existing independent ClassIndex views. These options
+# do not alter class selection, include private members, or emit source pins.
+MULTI_CLASS_VIEWS = frozenset({"--tables", "--typed-tables", "--factory-services",
+                               "--factory-receivers", "--settings-facades"})
+
+
+def method_views(registries, modes):
+    """One pinned class per group, one normalized parse, distinct view authorities."""
+    modes = tuple(modes)
+    if (not 2 <= len(modes) <= len(MULTI_CLASS_VIEWS) or len(set(modes)) != len(modes)
+            or not set(modes) <= MULTI_CLASS_VIEWS):
+        raise ValueError("invalid registration index views")
+    batch, size = [], 4
+    for registry in registries:
+        weight = len(registry.classes)
+        if (weight < 5 or weight + 4 > MAX_METHOD_BATCH_BYTES
+                or struct.unpack_from(">I", registry.classes)[0] != weight - 4):
+            raise ValueError("registration index view requires one bounded class frame")
+        needed = weight + (4 if batch else 0)
+        if batch and size + needed > MAX_METHOD_BATCH_BYTES:
+            yield from _view_batch(batch, modes)
+            batch, size = [], 4
+            needed = weight
+        batch.append(registry)
+        size += needed
+    if batch:
+        yield from _view_batch(batch, modes)
+
+
+def _view_batch(registries, modes):
+    frames = bytearray(struct.pack(">i", -1)).join(reg.classes for reg in registries)
+    try:
+        lines = read_classes("ReadRegistrations", frames, "--index-views", *modes)
+    except ValueError as error:
+        if "Oversized registration index" not in str(error):
+            raise
+        if len(registries) == 1:
+            # The combined output cap is not a smaller per-class authority.
+            # Each unchanged reader still enforces its own original output cap.
+            yield tuple(next(method_groups(registries, mode)) for mode in modes)
+        else:
+            middle = len(registries) // 2
+            yield from _view_batch(registries[:middle], modes)
+            yield from _view_batch(registries[middle:], modes)
+        return
+    if lines.count("=") != len(registries) - 1:
+        raise ValueError("wrong number of registration index class boundaries")
+    result, views = [], []
+    for line in lines:
+        if line == "=":
+            if len(views) != len(modes):
+                raise ValueError("missing registration index view")
+            result.append(tuple(views))
+            views = []
+        elif line.startswith("@view:"):
+            if line != f"@view:{len(views)}" or len(views) == len(modes):
+                raise ValueError("wrong registration index view boundary")
+            views.append({})
+        elif not views:
+            raise ValueError("method outside a registration index view")
+        else:
+            _method_row(views[-1], line)
+    if len(views) != len(modes):
+        raise ValueError("missing registration index view")
+    result.append(tuple(views))
+    yield from result
 
 
 def registries(methods, kind):
@@ -194,9 +370,12 @@ def direct_factory_type(methods, factory):
     """Return the allocated type of an unbranched constructor/reference, not its declared return type."""
     if not factory:
         return None
-    owner, name, _ = factory
+    owner, name, descriptor = factory
+    parsed = method_descriptor(descriptor)
+    if parsed is None:
+        return None
     if name == "<init>":
-        return owner if methods.get(factory, [])[:1] == [("INSTANCE",)] else None
+        return owner if parsed[1] == "V" and methods.get(factory, [])[:1] == [("INSTANCE",)] else None
     code = methods.get(factory, [])
     if not 5 <= len(code) <= 64 or code[0] != ("STATIC",) or code[1][0] != "NEW":
         return None
@@ -219,18 +398,20 @@ def direct_factory_type(methods, factory):
             takes, produces = 1, 1
         elif kind in {"LAMBDA", "INVOKESTATIC", "INVOKEVIRTUAL", "INVOKEINTERFACE"}:
             sig = op[2] if kind == "LAMBDA" else op[3]
-            takes = arity(sig) + int(kind in {"INVOKEVIRTUAL", "INVOKEINTERFACE"})
-            produces = int(not sig.endswith(")V"))
+            call = method_descriptor(sig)
+            if call is None:
+                return None
+            fields, result = call
+            # This is a value count, not the JVM local slot count.
+            takes = len(fields) + int(kind in {"INVOKEVIRTUAL", "INVOKEINTERFACE"})
+            produces = int(result != "V")
         else:
             return None
         if count < takes:
             return None
         count += produces - takes
-    return owner if count == arity(code[-2][3]) else None
-
-
-def arity(descriptor):
-    return len(re.findall(r"\[*(?:L[^;]+;|[ZBCSIJFD])", descriptor.split(")", 1)[0][1:]))
+    constructor = method_descriptor(code[-2][3])
+    return owner if constructor is not None and constructor[1] == "V" and count == len(constructor[0]) else None
 
 
 BOOLEAN_VALUE = "net/neoforged/neoforge/common/ModConfigSpec$BooleanValue"

@@ -10,7 +10,10 @@ import re
 import sys
 import tempfile
 import zipfile
-from collections import Counter
+from collections import Counter, OrderedDict
+from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
 from pathlib import Path
 
 import port_board
@@ -285,6 +288,170 @@ def category(name):
     return "other"
 
 
+# Reuse only within one synchronous production plan/refresh, never process-wide
+# by path. This bound covers ordered raw data rows and retained decoded metadata;
+# class, asset, nested archive and mixin payloads are never retained.
+_RELEASE_REUSE = ContextVar("release_metadata_reuse", default=None)
+MAX_REUSE_ESTIMATE = 128 << 20
+MAX_REUSE_ENTRIES = 4  # per raw archive and normalized variant tier
+
+
+@contextmanager
+def reuse_release_metadata():
+    """Share exact content-addressed metadata during one generation batch."""
+    if _RELEASE_REUSE.get() is not None:
+        yield
+        return
+    token = _RELEASE_REUSE.set(OrderedDict())
+    try:
+        yield
+    finally:
+        _RELEASE_REUSE.reset(token)
+
+
+def _release_stamp(source):
+    info = os.fstat(source.fileno())
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _replay_release_visit(source, release, visit):
+    """The visitor still receives actual, individually verified class/asset bytes."""
+    source.seek(0)
+    selector = type(visit).__dict__.get("wants_release_member")
+    with zipfile.ZipFile(source) as jar:
+        for entry in jar.infolist():
+            if entry.is_dir():
+                continue
+            name = entry.orig_filename
+            kind = category(name)
+            if kind not in {"class", "assets", "mixin"}:
+                continue
+            # Only concrete reviewed visitors declare a path-only filter.
+            # Unknown callables and subclasses with their own __call__ retain
+            # the full original visit. The complete source SHA was verified
+            # before this replay; selected members still get independent hashes.
+            if selector is not None and not selector(visit, kind, name):
+                continue
+            raw = jar.read(entry)
+            if hashlib.sha256(raw).hexdigest() != release.hashes.get((kind, name)):
+                raise ValueError("release member changed during cached analysis")
+            visit(kind, name, raw)
+
+
+def _retain_release_entry(cache, key, entry):
+    """Prefer keeping whole-archive evidence over optional normalized clones."""
+    raw_tier = len(key) == 1
+    weight = entry[0]
+    if weight > MAX_REUSE_ESTIMATE:
+        return
+    cache.pop(key, None)
+    tier = [old for old in cache if (len(old) == 1) == raw_tier]
+    if len(tier) >= MAX_REUSE_ENTRIES:
+        cache.pop(tier[0])
+    while cache and sum(item[0] for item in cache.values()) + weight > MAX_REUSE_ESTIMATE:
+        if (variant := next((old for old in cache if len(old) != 1), None)) is not None:
+            cache.pop(variant)
+        elif raw_tier:
+            cache.popitem(last=False)
+        else:
+            # A normalized snapshot can be regenerated from the raw tier
+            # without inflating the archive again. Do not evict that evidence.
+            return
+    cache[key] = entry
+
+
+def _remember_raw_release(cache, key, release, fabric, rows, row_weight):
+    weight = (row_weight + sum(256 + 2 * len(path) for _, path in release.hashes)
+              + port_classfile.retained_class_index_bytes(release.hashes))
+    if weight > MAX_REUSE_ESTIMATE:
+        return
+    try:
+        entry = (weight, fabric, tuple(rows), release.hashes.copy())
+    except MemoryError:
+        return
+    _retain_release_entry(cache, key, entry)
+
+
+def _remember_release(cache, key, release):
+    # Account conservatively for decoded JSON containers and per-entry
+    # Python metadata. Raw data rows are accounted for separately.
+    weight = (sum(8 * len(raw) + 256 for _, raw in release.data.values())
+              + sum(256 + 2 * len(path) for _, path in release.hashes)
+              + port_classfile.retained_class_index_bytes(release.hashes))
+    if weight > MAX_REUSE_ESTIMATE:
+        return
+    try:
+        data = deepcopy(release.data)
+        entry = (weight, release.inline_bucket, data,
+                 release.issues.copy(), release.converted.copy(), release.hashes.copy())
+    except (RecursionError, MemoryError):
+        # A valid source that is expensive to clone is not an invalid release.
+        cache.clear()
+        return
+    _retain_release_entry(cache, key, entry)
+
+
+def _restore_raw_release(cache, key, release, normalize, inventory_progression):
+    if key not in cache:
+        return False
+    cache.move_to_end(key)
+    _, fabric, rows, hashes = cache[key]
+    release.inline_bucket = release.basin_bucket if fabric else 1000
+    # Preserve ordered plural/singular collisions, broken JSON and per-option
+    # issue/converted precedence. Do not replay only the last canonical value.
+    for name, raw, digest, issue in rows:
+        # The raw row is the immutable, digest-verified original whose JSON
+        # semantics were accepted on the cold pass. Decode a fresh caller-
+        # owned mutable value without sorting/serializing/hashing it again.
+        # Invalid original rows retain their exact diagnostic and raw digest.
+        try:
+            value = json.loads(raw.decode("utf-8-sig")) if issue is None else None
+        except (ValueError, RecursionError):
+            # If this interpreter's decode limit changed since validation,
+            # discard the optional replay and return to the complete cold scan.
+            cache.pop(key)
+            release.data.clear()
+            release.hashes.clear()
+            release.issues.clear()
+            release.converted.clear()
+            return False
+        release._accept_data(name, raw, value, digest, issue, normalize, inventory_progression)
+    if release.hashes != {k: v for k, v in hashes.items() if k[0] == "data"}:
+        raise ValueError("inconsistent cached release data identity")
+    # Preserve the original archive-order hash iteration as well as equality.
+    release.hashes = hashes.copy()
+    return True
+
+
+def _restore_release(cache, key, release):
+    if key not in cache:
+        return False
+    cache.move_to_end(key)
+    _, inline_bucket, data, issues, converted, hashes = cache[key]
+    # Generator callers own their mutable JSON and metadata, not a sibling's.
+    try:
+        copied = deepcopy(data)
+    except (RecursionError, MemoryError):
+        cache.pop(key)
+        return False
+    release.inline_bucket = inline_bucket
+    release.data = copied
+    release.issues = issues.copy()
+    release.converted = converted.copy()
+    release.hashes = hashes.copy()
+    return True
+
+
+def _release_data_evidence(name, raw):
+    """Validate and identify one original data member before any normalization."""
+    name = canonical(name[5:])
+    try:
+        value, digest = decode(raw, name)
+    except ValueError as error:
+        return name, None, hashlib.sha256(raw).hexdigest(), str(error)
+    return name, value, digest, None
+
+
 class Release:
     def __init__(self, path, visit=None, *, basin_bucket=None, normalize=True, inventory_progression=False):
         self.source_path = Path(path)
@@ -294,69 +461,140 @@ class Release:
         self.basin_bucket = basin_bucket
         self.hashes = {}
         with open(path, "rb") as source:
+            stamp = _release_stamp(source)
             self.sha256 = hashlib.file_digest(source, "sha256").hexdigest()
-        with zipfile.ZipFile(path) as jar:
-            entries = jar.infolist()
-            if len(entries) > MAX_ENTRIES or sum(e.file_size for e in entries) > MAX_TOTAL:
-                raise ValueError(f"{path}: archive exceeds import limits")
-            # Legacy Create Fabric also writes droplets inside ingredients and results.
-            self.inline_bucket = basin_bucket if "fabric.mod.json" in jar.namelist() else 1000
-            seen = set()
-            for entry in entries:
-                if entry.is_dir():
-                    continue
-                name = entry.orig_filename
-                if len(name) > 1024 or entry.file_size > MAX_MEMBER or "\0" in name or "\\" in name:
-                    raise ValueError(f"invalid or oversized member {name!r}")
-                if name in seen:
-                    raise ValueError(f"{path}: duplicate ZIP entry {name!r}")
-                seen.add(name)
-                kind = category(name)
-                raw = jar.read(entry)
-                if visit and kind in {"class", "assets", "mixin"}:
-                    visit(kind, name, raw)
-                digest = hashlib.sha256(raw).hexdigest()
-                if kind == "data":
-                    name = canonical(name[5:])
-                    try:
-                        value, digest = decode(raw, name)
-                    except ValueError as error:
-                        # A broken worldgen file must not hide unrelated recipes.
-                        self.issues[name] = str(error)
-                        value = None
-                    previous = self.hashes.get((kind, name))
-                    if previous and previous != digest:
-                        self.issues[name] = "conflicting plural and singular resources"
-                        digest = hashlib.sha256((previous + digest).encode()).hexdigest()
-                    kind_path = name.split("/")[1:3]
-                    if normalize and (kind_path[0] in ("recipe", "advancement", "loot_table")
-                                      or kind_path in (["tags", "item"], ["tags", "block"])):
-                        try:
-                            if kind_path[0] == "advancement":
-                                import port_unlocks
-                                if port_unlocks.recipe_unlock(name, value):
-                                    target = port_unlocks.target(name, value)
-                                elif inventory_progression and port_unlocks.inventory_progress(name, value):
-                                    target = port_unlocks.progress_data(name, value)
-                                else:
-                                    target = value
-                            elif kind_path[0] == "recipe":
-                                target = target_recipe(value, basin_bucket, inline_bucket=self.inline_bucket)
-                            elif kind_path[0] == "loot_table":
-                                target = target_loot(value)
+            if _release_stamp(source) != stamp:
+                raise ValueError("release changed during initial digest")
+            cache = _RELEASE_REUSE.get()
+            # Normalization options are part of identity. Unreviewed option
+            # types continue down the existing uncached path.
+            key = ((self.sha256, basin_bucket, normalize, inventory_progression)
+                   if type(basin_bucket) in {type(None), int}
+                   and type(normalize) is bool and type(inventory_progression) is bool else None)
+            if cache is not None and key is not None:
+                raw_key = (self.sha256,)
+                if _restore_release(cache, key, self):
+                    if raw_key in cache:
+                        cache.move_to_end(raw_key)
+                    if visit:
+                        _replay_release_visit(source, self, visit)
+                    if _release_stamp(source) != stamp:
+                        raise ValueError("release changed during cached analysis")
+                    return
+                if _restore_raw_release(cache, raw_key, self, normalize, inventory_progression):
+                    if visit:
+                        _replay_release_visit(source, self, visit)
+                    if _release_stamp(source) != stamp:
+                        raise ValueError("release changed during cached analysis")
+                    _remember_release(cache, key, self)
+                    return
+            # Keep only bounded, ordered raw data rows while the full archive
+            # is validated. Cold uncached readers retain no additional rows.
+            rows = [] if cache is not None and key is not None else None
+            row_weight = 0
+            class_paths, manifests = [], []
+            source.seek(0)
+            with zipfile.ZipFile(source) as jar:
+                entries = jar.infolist()
+                if len(entries) > MAX_ENTRIES or sum(e.file_size for e in entries) > MAX_TOTAL:
+                    raise ValueError(f"{path}: archive exceeds import limits")
+                # Legacy Create Fabric also writes droplets inside ingredients and results.
+                fabric = "fabric.mod.json" in jar.namelist()
+                self.inline_bucket = basin_bucket if fabric else 1000
+                seen = set()
+                for entry in entries:
+                    if entry.is_dir():
+                        continue
+                    name = entry.orig_filename
+                    if len(name) > 1024 or entry.file_size > MAX_MEMBER or "\0" in name or "\\" in name:
+                        raise ValueError(f"invalid or oversized member {name!r}")
+                    if name in seen:
+                        raise ValueError(f"{path}: duplicate ZIP entry {name!r}")
+                    seen.add(name)
+                    kind = category(name)
+                    if kind == "class":
+                        class_paths.append(name)
+                    elif kind == "other" and name.upper() == port_classfile.MANIFEST_PATH:
+                        manifests.append(name)
+                    raw = jar.read(entry)
+                    if visit and kind in {"class", "assets", "mixin"}:
+                        visit(kind, name, raw)
+                    if kind == "data":
+                        # Canonical collisions must replay in actual ZIP order.
+                        # A raw receipt keeps the original semantic digest (or
+                        # invalid-data raw digest), never a normalized value.
+                        name, value, digest, issue = _release_data_evidence(name, raw)
+                        if rows is not None:
+                            row_weight += 416 + 2 * len(name) + len(raw) + 2 * len(issue or "")
+                            if row_weight > MAX_REUSE_ESTIMATE:
+                                rows = None
                             else:
-                                target = target_tag(value)
-                        except ValueError as error:
-                            self.issues.setdefault(name, str(error))
-                            target = value
-                        if target != value:
-                            raw = (json.dumps(target, indent=2, ensure_ascii=False) + "\n").encode()
-                            value, self.converted[name] = decode(raw, name)
-                    if kind_path[0] == "recipe" and isinstance(value, dict):
-                        if error := opaque_condition_reason(value):
-                            self.issues.setdefault(name, error)
-                    self.data[name] = (value, raw)
-                self.hashes[kind, name] = digest
+                                try:
+                                    rows.append((name, raw, digest, issue))
+                                except MemoryError:
+                                    rows = None
+                        self._accept_data(name, raw, value, digest, issue, normalize, inventory_progression)
+                    else:
+                        self.hashes[kind, name] = hashlib.sha256(raw).hexdigest()
+            if _release_stamp(source) != stamp:
+                raise ValueError("release changed during analysis")
+            # The complete verified original scan supplies the class-only
+            # inventory; later compiler passes need not walk all resource keys.
+            try:
+                self.hashes = port_classfile.IndexedReleaseHashes(self.hashes,
+                    index=port_classfile.index_class_members(class_paths, manifests))
+            except MemoryError:
+                # Optional indexing is not release validation. The original
+                # caller-owned hash map still supports the exact fallback.
+                pass
+            if cache is not None and key is not None:
+                # Both cache tiers require the same completely verified source.
+                source.seek(0)
+                if (hashlib.file_digest(source, "sha256").hexdigest() != self.sha256
+                        or _release_stamp(source) != stamp):
+                    raise ValueError("release changed during cached analysis")
+                if rows is not None:
+                    _remember_raw_release(cache, (self.sha256,), self, fabric, rows, row_weight)
+                _remember_release(cache, key, self)
+
+    def _accept_data(self, name, raw, value, digest, issue, normalize, inventory_progression):
+        kind = "data"
+        if issue is not None:
+            # A broken worldgen file must not hide unrelated recipes.
+            self.issues[name] = issue
+        previous = self.hashes.get((kind, name))
+        if previous and previous != digest:
+            self.issues[name] = "conflicting plural and singular resources"
+            digest = hashlib.sha256((previous + digest).encode()).hexdigest()
+        kind_path = name.split("/")[1:3]
+        if normalize and (kind_path[0] in ("recipe", "advancement", "loot_table")
+                          or kind_path in (["tags", "item"], ["tags", "block"])):
+            try:
+                if kind_path[0] == "advancement":
+                    import port_unlocks
+                    if port_unlocks.recipe_unlock(name, value):
+                        target = port_unlocks.target(name, value)
+                    elif inventory_progression and port_unlocks.inventory_progress(name, value):
+                        target = port_unlocks.progress_data(name, value)
+                    else:
+                        target = value
+                elif kind_path[0] == "recipe":
+                    target = target_recipe(value, self.basin_bucket, inline_bucket=self.inline_bucket)
+                elif kind_path[0] == "loot_table":
+                    target = target_loot(value)
+                else:
+                    target = target_tag(value)
+            except ValueError as error:
+                self.issues.setdefault(name, str(error))
+                target = value
+            if target != value:
+                raw = (json.dumps(target, indent=2, ensure_ascii=False) + "\n").encode()
+                value, self.converted[name] = decode(raw, name)
+        if kind_path[0] == "recipe" and isinstance(value, dict):
+            if error := opaque_condition_reason(value):
+                self.issues.setdefault(name, error)
+        self.data[name] = (value, raw)
+        self.hashes[kind, name] = digest
 
     def changes(self, before):
         previous = before.hashes if before else {}

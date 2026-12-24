@@ -8,8 +8,177 @@ import subprocess
 import tempfile
 import zipfile
 from collections import Counter
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+
+
+CLASS_OWNER = re.compile(r"[A-Za-z0-9_$]+(?:/[A-Za-z0-9_$]+)*")
+VERSIONED_CLASS = re.compile(r"META-INF/versions/([1-9][0-9]{0,9})/(.+)\.class")
+_NUMERIC_VERSION = re.compile(r"META-INF/versions/[0-9]+/(.+)\.class")
+MANIFEST_PATH = "META-INF/MANIFEST.MF"
+
+
+@dataclass(frozen=True, slots=True)
+class ClassMemberIndex:
+    paths: tuple[str, ...]
+    logical_paths: tuple[str, ...]
+    conservative_shadows: frozenset[str]
+    numeric_shadows: frozenset[str]
+    jvm_shadows: frozenset[str]
+    manifests: tuple[str, ...]
+
+    def estimated_bytes(self):
+        # Cache accounting deliberately counts each tier's shared index
+        # conservatively, including the separate shadow name strings.
+        references = 16 * (len(self.paths) + len(self.logical_paths) + len(self.manifests))
+        shadows = (self.conservative_shadows, self.numeric_shadows, self.jvm_shadows)
+        return 512 + references + sum(sum(256 + 4 * len(path) for path in group) for group in shadows)
+
+
+def index_class_members(paths, manifests):
+    """Keep all three existing release-shadow strengths distinct.
+
+    Conservative detectors refuse any version-directory shadow, numeric
+    detectors only conventional numeric directories, and the JVM-aware
+    receiver pass additionally consults the still-verified manifest.
+    """
+    raw, logical, broad, numeric, jvm = [], [], set(), set(), set()
+    for path in paths:
+        raw.append(path)
+        parts = path.split("/", 3)
+        if len(parts) == 4 and parts[:2] == ["META-INF", "versions"]:
+            logical.append(parts[3])
+            broad.add(parts[3].removesuffix(".class"))
+            if match := _NUMERIC_VERSION.fullmatch(path):
+                numeric.add(match[1])
+            if (match := VERSIONED_CLASS.fullmatch(path)) and 9 <= int(match[1]) <= 2_147_483_647 and CLASS_OWNER.fullmatch(match[2]):
+                jvm.add(match[2])
+        else:
+            logical.append(path)
+    return ClassMemberIndex(tuple(raw), tuple(logical), frozenset(broad),
+                            frozenset(numeric), frozenset(jvm), tuple(manifests))
+
+
+def _scan_class_members(hashes):
+    paths, manifests = [], []
+    for kind, path in hashes:
+        if kind == "class":
+            paths.append(path)
+        elif kind == "other" and path.upper() == MANIFEST_PATH:
+            manifests.append(path)
+    return index_class_members(paths, manifests)
+
+
+class IndexedReleaseHashes(dict):
+    """Caller-owned hash mapping plus an immutable, copy-shareable path index.
+
+    The validated Release visitor supplies the index directly from its
+    existing archive pass. Compatibility callers still own a mutable dict.
+    Any mutation through the mapping API invalidates only that caller's
+    index, never an earlier validated clone or a sibling normalization.
+    """
+
+    __slots__ = ("_class_members",)
+
+    def __init__(self, values=(), *, index=None, **kwargs):
+        super().__init__(values, **kwargs)
+        self._class_members = index
+
+    def class_members(self):
+        if self._class_members is None:
+            self._class_members = _scan_class_members(self)
+        return self._class_members
+
+    def copy(self):
+        return IndexedReleaseHashes(self, index=self._class_members)
+
+    def __setitem__(self, key, value):
+        self._class_members = None
+        super().__setitem__(key, value)
+
+    def __delitem__(self, key):
+        self._class_members = None
+        super().__delitem__(key)
+
+    def clear(self):
+        self._class_members = None
+        super().clear()
+
+    def pop(self, key, *default):
+        self._class_members = None
+        return super().pop(key, *default)
+
+    def popitem(self):
+        self._class_members = None
+        return super().popitem()
+
+    def setdefault(self, key, default=None):
+        self._class_members = None
+        return super().setdefault(key, default)
+
+    def update(self, *args, **kwargs):
+        self._class_members = None
+        super().update(*args, **kwargs)
+
+    def __ior__(self, other):
+        self._class_members = None
+        return super().__ior__(other)
+
+
+def class_members(hashes):
+    # Real releases share the immutable index. Existing synthetic or nested
+    # mappings stay exact: no identity-only global memoization.
+    return hashes.class_members() if isinstance(hashes, IndexedReleaseHashes) else _scan_class_members(hashes)
+
+
+def retained_class_index_bytes(hashes):
+    # If optional indexing failed under memory pressure, do not build that
+    # same index just to calculate the cache's retained-memory estimate.
+    if isinstance(hashes, IndexedReleaseHashes) and hashes._class_members is not None:
+        return hashes._class_members.estimated_bytes()
+    return 0
+
+
+_FIELD_DESCRIPTOR = re.compile(r"\[{0,255}(?:[BCDFIJSZ]|L[^.;\[\]()/]+(?:/[^.;\[\]()/]+)*;)")
+
+
+def method_descriptor(descriptor):
+    """Parse one whole JVM method descriptor; field types and local widths are distinct."""
+    if not isinstance(descriptor, str) or not descriptor.startswith("(") or len(descriptor) > 65535:
+        return None
+    fields, pos, width = [], 1, 0
+    while pos < len(descriptor) and descriptor[pos] != ")":
+        match = _FIELD_DESCRIPTOR.match(descriptor, pos)
+        if not match:
+            return None
+        field = match[0]
+        fields.append(field)
+        # Every array/reference is one JVM local slot, even [J and [D.
+        width += 2 if field in {"J", "D"} else 1
+        if width > 255:
+            return None
+        pos = match.end()
+    if pos >= len(descriptor) or descriptor[pos] != ")":
+        return None
+    result = descriptor[pos + 1:]
+    if result != "V" and not _FIELD_DESCRIPTOR.fullmatch(result):
+        return None
+    return fields, result
+
+
+def method_parameters(descriptor):
+    parsed = method_descriptor(descriptor)
+    return parsed[0] if parsed is not None else None
+
+
+def parameter_slots(fields, first):
+    """Give each parameter's first local slot (instance receiver is caller-owned)."""
+    slots = []
+    for field in fields:
+        slots.append(first)
+        first += 2 if field in {"J", "D"} else 1
+    return slots
 
 
 def initializers(methods):
@@ -53,9 +222,11 @@ def factory_inputs(code, end):
         direct = op[0] == "INVOKESPECIAL" and op[2] == "<init>" and op[3].endswith(")V")
         if not direct and not (op[0] == "INVOKESTATIC" and op[3].endswith(";")):
             raise ValueError("unsupported factory call")
-        types = re.findall(r"L[^;()]+;|[IF]", op[3].partition(")")[0])
-        if len(types) > 16 or not op[3].startswith("(" + "".join(types) + ")"):
+        parsed = method_descriptor(op[3])
+        if (parsed is None or len(parsed[0]) > 16
+                or any(kind not in {"I", "F"} and not kind.startswith("L") for kind in parsed[0])):
             raise ValueError("unsupported factory signature")
+        types, _ = parsed
         args = [expression(depth + 1) for _ in types][::-1]
         for kind, value in zip(types, args):
             if type(value) is not {"I": int, "F": float}.get(kind, dict):
@@ -68,6 +239,27 @@ def factory_inputs(code, end):
     if not isinstance(value, dict) or "call" not in value:
         raise ValueError("not a factory")
     return pos, value
+
+
+def straight_line(code):
+    """Prove an unconditional linear normalized JVM sequence, never an opaque path.
+
+    The readers have more than one dialect: both compact SWITCH and typed
+    LOOKUPSWITCH/TABLESWITCH are control flow. A normal return is allowed only
+    at the end of a sequence. This does not claim the operands or side effects
+    are admitted; each existing factory/constructor recognizer still checks them.
+    """
+    returned = False
+    for op in code:
+        if returned or not op or not isinstance(op[0], str):
+            return False
+        opcode = op[0]
+        if (opcode in {"?", "CONTROL_FLOW", "ATHROW", "THROW_EXCEPTION", "RET", "RET_W"}
+                or opcode.startswith(("IF", "GOTO", "JSR"))
+                or opcode.endswith("SWITCH")):
+            return False
+        returned = opcode in {"RETURN", "ARETURN", "IRETURN", "LRETURN", "FRETURN", "DRETURN"}
+    return True
 
 
 def builder_call(op, owner, names, argument=""):

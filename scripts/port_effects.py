@@ -5,7 +5,7 @@ import re
 from collections import Counter
 
 import port_item_profiles
-from port_classfile import constructor
+from port_classfile import class_members, constructor
 from port_items import NEO, PROPS, Registrations, method_groups
 from port_jar import Release, identifier, native_manifest
 
@@ -19,10 +19,7 @@ ADD = ("INVOKEVIRTUAL", NEO, "register",
 
 def property_class_names(release):
     """A version-specific class can shadow the base class on another JVM."""
-    for kind, name in release.hashes:
-        if kind == "class":
-            parts = name.split("/", 3)
-            yield parts[3] if len(parts) == 4 and parts[:2] == ["META-INF", "versions"] else name
+    yield from class_members(release.hashes).logical_paths
 
 
 class Providers(dict):

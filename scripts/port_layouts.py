@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 import port_menu_slots
+from port_classfile import straight_line
 from port_items import Registrations, method_groups
 from port_jar import Release, changed_files, decode, safe_path, sibling_release_path, write_files
 from port_screen_art import pair, png_size, texture
@@ -167,9 +168,8 @@ def width_sources(rule):
 
 
 def straight_constructor(body):
-    return (body and body[0] == ("INSTANCE",) and body[-1] == ("RETURN",)
-            and all(not op[0].startswith(("IF", "GOTO", "JSR", "RET", "ATHROW"))
-                    and not op[0].endswith("SWITCH") for op in body[1:-1]))
+    return (bool(body) and body[0] == ("INSTANCE",) and body[-1] == ("RETURN",)
+            and straight_line(body[1:]))
 
 
 def assigned_width(methods, rule):
@@ -785,19 +785,29 @@ BOX_LIBRARY = {
 
 
 def value_box_library(jar, release, spec):
-    reg = Registrations()
-    reg.markers = (b"",)
-    paths = {cls+".class" for cls,_,_ in BOX_LIBRARY}
-    def visit(kind,name,raw):
-        if kind == "class" and name.startswith("META-INF/versions/") and name.split("/",3)[-1] in paths:
-            raise ValueError("review version-specific value-box library")
-        if kind == "class" and name in paths:
-            reg(kind,name,raw)
-    source = jar if release.sha256 == spec["sha256"] else sibling_release_path(jar,spec["jar"],spec["sha256"])
-    parent = Release(source,visit,normalize=False)
-    if parent.sha256 != spec["sha256"] or not all(("class",path) in parent.hashes for path in paths):
+    import zipfile
+    from port_factory_receivers import ClassIndex
+
+    owners = {cls for cls, _, _ in BOX_LIBRARY}
+    paths = {owner + ".class" for owner in owners}
+    if release.sha256 == spec["sha256"]:
+        # The consuming selection already hashed the entire exact release.
+        # Required class bytes are still individually verified on read.
+        source, parent = jar, release
+    else:
+        source = sibling_release_path(jar, spec["jar"], spec["sha256"])
+        parent = Release(source, normalize=False)
+    if parent.sha256 != spec["sha256"] or not all(("class", path) in parent.hashes for path in paths):
         raise ValueError("missing or changed exact sided value-box library")
-    methods = next(method_groups([reg],"--tables"))
+    if any(kind == "class" and name.startswith("META-INF/versions/") and name.split("/", 3)[-1] in paths
+           for kind, name in parent.hashes):
+        # Keep this existing library's stricter policy even without an active
+        # Multi-Release manifest.
+        raise ValueError("review version-specific value-box library")
+    with zipfile.ZipFile(source) as archive:
+        index = ClassIndex(archive, parent.hashes, {"--tables": "<type>"})
+        index.require(owners)
+        methods = index.tables["--tables"]
     for method, wanted in BOX_LIBRARY.items():
         got = hashlib.sha256(json.dumps(methods.get(method),separators=(",",":")).encode()).hexdigest()
         if got != wanted:
