@@ -1,0 +1,166 @@
+# Actual retained vanilla water source admission for released supported Abyssal colonies.
+# Original MusselBlock and BoneWormsBlock implement SimpleWaterloggedBlock; the
+# strict no-destruction oracle preserves exact facing/count with either liquid flag.
+# Manual bucket fill/pickup separately requires the exact dry/wet state and paid native hand.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1023 1039 1039
+await-cmd 30 Test passed(?:\. Count: 1)?$ && execute if loaded 1028 199 1023 if loaded 1036 205 1037 if loaded 1031 201 1026 if loaded 1031 201 1033
+cmd fill 1028 199 1023 1036 205 1037 minecraft:smooth_stone
+cmd fill 1029 200 1024 1035 204 1036 minecraft:air
+cmd fill 1029 200 1030 1035 204 1030 minecraft:smooth_stone
+cmd fill 1030 200 1026 1034 200 1026 minecraft:smooth_stone
+cmd setblock 1031 201 1025 minecraft:smooth_stone
+cmd setblock 1033 201 1025 minecraft:smooth_stone
+cmd setblock 1033 201 1027 minecraft:smooth_stone
+cmd setblock 1034 201 1026 minecraft:smooth_stone
+cmd fill 1030 200 1033 1034 200 1033 minecraft:smooth_stone
+cmd setblock 1031 201 1032 minecraft:smooth_stone
+cmd setblock 1033 201 1032 minecraft:smooth_stone
+cmd setblock 1033 201 1034 minecraft:smooth_stone
+cmd setblock 1034 201 1033 minecraft:smooth_stone
+botstart shell_keeper
+await 25 \[bot\] joined as shell_keeper
+bot physics manual
+cmd gamemode survival shell_keeper
+cmd scoreboard objectives add shell_flow dummy
+cmd scoreboard objectives add shell_ack trigger
+cmd tick freeze
+await 10 The game is frozen
+# mussel: actual supported colony and a distinct paid neighbouring water bucket.
+cmd tp shell_keeper 1031.5 200 1028.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1028\.5
+cmd setblock 1031 201 1026 alexscaves:mussel[facing=south,mussels=4,waterlogged=false] strict
+await-cmd 10 mussel-four-before-source$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=4,waterlogged=false] if block 1031 201 1025 minecraft:smooth_stone if block 1032 201 1026 minecraft:air run say mussel-four-before-source
+cmd tp shell_keeper 1032.5 200 1028.5 180 0
+await 15 \[bot\] teleported to .*1032\.5.*1028\.5
+cmd item replace entity shell_keeper hotbar.0 with minecraft:water_bucket[minecraft:custom_data={ShellFlow:201}]
+await-cmd 10 mussel-real-source-payer$ && execute if data entity shell_keeper Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{ShellFlow:201}}}] if block 1032 201 1026 minecraft:air run say mussel-real-source-payer
+bot hotbar 0
+bot look 180 17
+bot use-item main
+await-cmd 10 mussel-real-source-paid$ && execute if block 1032 201 1026 minecraft:water[level=0] if data entity shell_keeper Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=4,waterlogged=false] run say mussel-real-source-paid
+cmd setblock 1032 201 1025 minecraft:smooth_stone strict
+cmd setblock 1032 201 1027 minecraft:smooth_stone strict
+cmd tp shell_keeper 1031.5 200 1028.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1028\.5
+cmd item replace entity shell_keeper hotbar.1 with alexscaves:marine_snow[minecraft:custom_data={ShellFlow:206}]
+await-cmd 10 mussel-marked-growth-payer$ && execute if data entity shell_keeper Inventory[{Slot:1b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{ShellFlow:206}}}] if block 1032 201 1026 minecraft:water[level=0] if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=4,waterlogged=false] run say mussel-marked-growth-payer
+bot hotbar 1
+cmd scoreboard players enable shell_keeper shell_ack
+bot use 1031 201 1026 south main 0.5 0.45 0.25
+bot cmd trigger shell_ack set 1
+await-cmd 10 shell_keeper has 1 shell_ack$ && scoreboard players get shell_keeper shell_ack
+await-cmd 10 mussel-real-paid-five-before-flow$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] if block 1032 201 1026 minecraft:water[level=0] unless data entity shell_keeper Inventory[{Slot:1b,id:"alexscaves:marine_snow"}] unless data entity shell_keeper Inventory[{id:"alexscaves:mussel"}] unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=8,dy=6,dz=7] run say mussel-real-paid-five-before-flow
+# Both west target and east ordinary-flow control are bounded dead ends.
+cmd setblock 1030 201 1026 minecraft:smooth_stone strict
+cmd setblock 1031 201 1027 minecraft:smooth_stone strict
+# Advance real fluid ticks, not a fabricated state transition. Both liquid flags
+# are accepted ONLY for the non-destruction oracle; exact original natural
+# flowing-water fill versus refusal remains a separate source question.
+cmd tick sprint 40t
+await 30 commands.tick.sprint.report
+await-cmd 10 mussel-real-ordinary-adjacent-flow$ && execute if block 1032 201 1026 minecraft:water[level=0] if block 1033 201 1026 minecraft:water if block 1031 201 1025 minecraft:smooth_stone run say mussel-real-ordinary-adjacent-flow
+cmd scoreboard players set shell_survived shell_flow 0
+cmd execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] run scoreboard players add shell_survived shell_flow 1
+cmd execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=true] run scoreboard players add shell_survived shell_flow 1
+await-cmd 10 mussel-kept-real-supported-state$ && execute if score shell_survived shell_flow matches 1 run say mussel-kept-real-supported-state
+await-cmd 10 mussel-no-unpaid-colony-drop$ && execute unless data entity shell_keeper Inventory[{id:"alexscaves:mussel"}] unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=8,dy=6,dz=7] run say mussel-no-unpaid-colony-drop
+# Independent ordinary bucket control after clearing the test flow source.
+cmd setblock 1031 201 1027 minecraft:air strict
+cmd setblock 1032 201 1026 minecraft:smooth_stone strict
+cmd setblock 1033 201 1026 minecraft:smooth_stone strict
+cmd execute unless block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] run setblock 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] strict
+cmd item replace entity shell_keeper hotbar.3 with minecraft:water_bucket[minecraft:custom_data={ShellFlow:203}]
+await-cmd 10 mussel-manual-real-payer$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] if data entity shell_keeper Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{ShellFlow:203}}}] run say mussel-manual-real-payer
+bot hotbar 3
+bot look 180 4.3
+bot use-item main
+await-cmd 10 mussel-manual-real-retained$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=true] if block 1032 201 1026 minecraft:smooth_stone if data entity shell_keeper Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity shell_keeper Inventory[{id:"alexscaves:mussel"}] unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=8,dy=6,dz=7] run say mussel-manual-real-retained
+cmd setblock 1031 201 1027 minecraft:smooth_stone strict
+# bone_worms: actual supported colony and a distinct paid neighbouring water bucket.
+cmd tp shell_keeper 1031.5 200 1035.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1035\.5
+cmd item replace entity shell_keeper hotbar.4 with alexscaves:bone_worms[minecraft:custom_data={ShellFlow:205}]
+await-cmd 10 worms-real-placement-payer$ && execute if data entity shell_keeper Inventory[{Slot:4b,id:"alexscaves:bone_worms",count:1,components:{"minecraft:custom_data":{ShellFlow:205}}}] run say worms-real-placement-payer
+bot hotbar 4
+bot place 1031 201 1032 south main 0.5 0.45 1
+await-cmd 10 worms-real-paid-placement$ && execute if block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=false] if block 1031 201 1032 minecraft:smooth_stone unless data entity shell_keeper Inventory[{Slot:4b,id:"alexscaves:bone_worms"}] run say worms-real-paid-placement
+cmd tp shell_keeper 1032.5 200 1035.5 180 0
+await 15 \[bot\] teleported to .*1032\.5.*1035\.5
+cmd item replace entity shell_keeper hotbar.2 with minecraft:water_bucket[minecraft:custom_data={ShellFlow:202}]
+await-cmd 10 worms-real-source-payer$ && execute if data entity shell_keeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{ShellFlow:202}}}] if block 1032 201 1033 minecraft:air run say worms-real-source-payer
+bot hotbar 2
+bot look 180 17
+bot use-item main
+await-cmd 10 worms-real-source-paid$ && execute if block 1032 201 1033 minecraft:water[level=0] if data entity shell_keeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=false] run say worms-real-source-paid
+cmd setblock 1032 201 1032 minecraft:smooth_stone strict
+cmd setblock 1032 201 1034 minecraft:smooth_stone strict
+cmd tp shell_keeper 1031.5 200 1035.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1035\.5
+# Both west target and east ordinary-flow control are bounded dead ends.
+cmd setblock 1030 201 1033 minecraft:smooth_stone strict
+cmd setblock 1031 201 1034 minecraft:smooth_stone strict
+# Advance real fluid ticks, not a fabricated state transition. Both liquid flags
+# are accepted ONLY for the non-destruction oracle; exact original natural
+# flowing-water fill versus refusal remains a separate source question.
+cmd tick sprint 40t
+await 30 commands.tick.sprint.report
+await-cmd 10 worms-real-ordinary-adjacent-flow$ && execute if block 1032 201 1033 minecraft:water[level=0] if block 1033 201 1033 minecraft:water if block 1031 201 1032 minecraft:smooth_stone run say worms-real-ordinary-adjacent-flow
+cmd scoreboard players set shell_survived shell_flow 0
+cmd execute if block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=false] run scoreboard players add shell_survived shell_flow 1
+cmd execute if block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=true] run scoreboard players add shell_survived shell_flow 1
+await-cmd 10 worms-kept-real-supported-state$ && execute if score shell_survived shell_flow matches 1 run say worms-kept-real-supported-state
+await-cmd 10 worms-no-unpaid-colony-drop$ && execute unless data entity shell_keeper Inventory[{id:"alexscaves:bone_worms"}] unless entity @e[type=minecraft:item,x=1028,y=199,z=1030,dx=8,dy=6,dz=7] run say worms-no-unpaid-colony-drop
+# Independent ordinary bucket control after clearing the test flow source.
+cmd setblock 1031 201 1034 minecraft:air strict
+cmd setblock 1032 201 1033 minecraft:smooth_stone strict
+cmd setblock 1033 201 1033 minecraft:smooth_stone strict
+cmd execute unless block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=false] run setblock 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=false] strict
+cmd item replace entity shell_keeper hotbar.5 with minecraft:water_bucket[minecraft:custom_data={ShellFlow:204}]
+await-cmd 10 worms-manual-real-payer$ && execute if block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=false] if data entity shell_keeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{ShellFlow:204}}}] run say worms-manual-real-payer
+bot hotbar 5
+bot look 180 4.3
+bot use-item main
+await-cmd 10 worms-manual-real-retained$ && execute if block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=true] if block 1032 201 1033 minecraft:smooth_stone if data entity shell_keeper Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] unless data entity shell_keeper Inventory[{id:"alexscaves:bone_worms"}] unless entity @e[type=minecraft:item,x=1028,y=199,z=1030,dx=8,dy=6,dz=7] run say worms-manual-real-retained
+cmd setblock 1031 201 1034 minecraft:smooth_stone strict
+bot quit
+stop
+start
+await 30 moddedmc: loaded alexscaves
+cmd tick freeze
+await 10 The game is frozen
+cmd forceload add 1024 1023 1039 1039
+await-cmd 30 Test passed(?:\. Count: 1)?$ && execute if loaded 1028 199 1023 if loaded 1036 205 1037 if loaded 1031 201 1026 if loaded 1031 201 1033
+botstart shell_keeper
+await 25 \[bot\] joined as shell_keeper
+bot physics manual
+await-cmd 10 cold-real-both-retained-and-payers$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=true] if block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=true] if data entity shell_keeper Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity shell_keeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity shell_keeper Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity shell_keeper Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] unless data entity shell_keeper Inventory[{Slot:1b,id:"alexscaves:marine_snow"}] unless data entity shell_keeper Inventory[{Slot:4b,id:"alexscaves:bone_worms"}] unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=8,dy=6,dz=14] run say cold-real-both-retained-and-payers
+cmd tp shell_keeper 1031.5 200 1028.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1028\.5
+cmd setblock 1031 201 1027 minecraft:air strict
+bot hotbar 3
+bot look 180 4.3
+bot use-item main
+await-cmd 10 mussel-cold-native-paid-return$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] if data entity shell_keeper Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] unless data entity shell_keeper Inventory[{id:"alexscaves:mussel"}] unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=8,dy=6,dz=7] run say mussel-cold-native-paid-return
+bot hotbar 0
+bot use-item main
+await-cmd 10 mussel-dry-refuses-second-empty$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] if data entity shell_keeper Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity shell_keeper Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=8,dy=6,dz=7] run say mussel-dry-refuses-second-empty
+cmd tp shell_keeper 1031.5 200 1035.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1035\.5
+cmd setblock 1031 201 1034 minecraft:air strict
+bot hotbar 5
+bot look 180 4.3
+bot use-item main
+await-cmd 10 worms-cold-native-paid-return$ && execute if block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=false] if data entity shell_keeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] unless data entity shell_keeper Inventory[{id:"alexscaves:bone_worms"}] unless entity @e[type=minecraft:item,x=1028,y=199,z=1030,dx=8,dy=6,dz=7] run say worms-cold-native-paid-return
+bot hotbar 2
+bot use-item main
+await-cmd 10 worms-dry-refuses-second-empty$ && execute if block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=false] if data entity shell_keeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity shell_keeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,x=1028,y=199,z=1030,dx=8,dy=6,dz=7] run say worms-dry-refuses-second-empty
+await-cmd 10 both-final-real-dry-custody$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] if block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=false] if data entity shell_keeper Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity shell_keeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity shell_keeper Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity shell_keeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity shell_keeper Inventory[{id:"alexscaves:mussel"}] unless data entity shell_keeper Inventory[{id:"alexscaves:bone_worms"}] unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=8,dy=6,dz=14] run say both-final-real-dry-custody
+cmd tick unfreeze
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

@@ -34,6 +34,7 @@ struct Chew {
     started: i32,
     tick: i64,
     feeder: Option<[u8; 16]>,
+    last_feedback: i32,
 }
 
 static CHEWING: LazyLock<Mutex<HashMap<Key, Chew>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -52,6 +53,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     }
     mobs::require_lifecycle()?;
     mobs::require()?.require_extension(MobsExtension::Advancements)?;
+    moddedmc_api::effects::require()?.require_entity_sound()?;
+    moddedmc_api::effects::require()?.require_particle_options()?;
     riding::require()?;
     combat::require()?;
     beam::require(content)?;
@@ -159,8 +162,12 @@ fn chew(ctx: &mut UseMob<'_>, mob: Entity<'_>, player: Entity<'_>, api: Mobs) ->
             started: age,
             tick,
             feeder: Some(feeder),
+            last_feedback: 0,
         },
     );
+    drop(all);
+    // Released animation begins at frame zero, after the real paid drum.
+    crate::creature_food_feedback::tremorzilla_chew(ctx.world, mob, api);
     UseResult::Success
 }
 
@@ -180,7 +187,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     };
     beam::tick(world, mob, key, tick);
     combat::tick(world, mob, key, tick);
-    let feeder = {
+    let (feeder, feedback) = {
         let mut all = CHEWING.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(chew) = all.get_mut(&key) else {
             return;
@@ -191,12 +198,18 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
             return;
         }
         chew.tick = tick;
-        if frame == RESOLVE_FRAME {
-            chew.feeder.take()
-        } else {
-            None
+        let feedback = frame > chew.last_feedback && frame <= 30 && frame.rem_euclid(6) == 0;
+        if feedback {
+            chew.last_feedback = frame;
         }
+        (
+            if frame == RESOLVE_FRAME { chew.feeder.take() } else { None },
+            feedback,
+        )
     };
+    if feedback {
+        crate::creature_food_feedback::tremorzilla_chew(world, mob, api);
+    }
     let Some(feeder) = feeder else { return };
     if api.pet_owner(mob).is_some() {
         return;

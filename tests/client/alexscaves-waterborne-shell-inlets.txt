@@ -1,0 +1,220 @@
+# Actual retained vanilla water source admission for released supported Abyssal colonies.
+# Original MusselBlock and BoneWormsBlock implement SimpleWaterloggedBlock; the
+# strict no-destruction oracle preserves exact facing/count with either liquid flag.
+# Manual bucket fill/pickup separately requires the exact dry/wet state and paid native hand.
+seed 12345
+area 1026 148 1021 1038 155 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1023 1039 1039
+tick 40
+cmd execute if loaded 1028 148 1023 if loaded 1036 154 1037 if loaded 1031 150 1026 if loaded 1031 150 1033
+expect Test passed(?:\. Count: 1)?$
+cmd fill 1028 148 1023 1036 154 1037 minecraft:smooth_stone
+cmd fill 1029 149 1024 1035 153 1036 minecraft:air
+cmd fill 1029 149 1030 1035 153 1030 minecraft:smooth_stone
+cmd fill 1030 149 1026 1034 149 1026 minecraft:smooth_stone
+cmd setblock 1031 150 1025 minecraft:smooth_stone
+cmd setblock 1033 150 1025 minecraft:smooth_stone
+cmd setblock 1033 150 1027 minecraft:smooth_stone
+cmd setblock 1034 150 1026 minecraft:smooth_stone
+cmd fill 1030 149 1033 1034 149 1033 minecraft:smooth_stone
+cmd setblock 1031 150 1032 minecraft:smooth_stone
+cmd setblock 1033 150 1032 minecraft:smooth_stone
+cmd setblock 1033 150 1034 minecraft:smooth_stone
+cmd setblock 1034 150 1033 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1031.5 150.5 1028.5 180 0
+client wait_position {"pos":[1031.5,150.5,1028.5],"tolerance":0.2}
+client wait_chunks
+cmd tp TestClient 1031.5 149.25 1028.5 180 0
+cmd gamemode survival TestClient
+tick 10
+client wait_position {"pos":[1031.5,149,1028.5],"tolerance":0.25}
+cmd scoreboard objectives add shell_flow dummy
+# mussel: actual supported colony and a distinct paid neighbouring water bucket.
+cmd tp TestClient 1031.5 149 1028.5 180 0
+client wait_position {"pos":[1031.5,149,1028.5],"tolerance":0.2}
+cmd setblock 1031 150 1026 alexscaves:mussel[facing=south,mussels=4,waterlogged=false] strict
+cmd execute if block 1031 150 1026 alexscaves:mussel[facing=south,mussels=4,waterlogged=false] if block 1031 150 1025 minecraft:smooth_stone if block 1032 150 1026 minecraft:air run say mussel-four-before-source
+expect mussel-four-before-source$
+cmd tp TestClient 1032.5 149 1028.5 180 0
+client wait_position {"pos":[1032.5,149,1028.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket[minecraft:custom_data={ShellFlow:201}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{ShellFlow:201}}}] if block 1032 150 1026 minecraft:air run say mussel-real-source-payer
+expect mussel-real-source-payer$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,149.99,1026.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1026]}}
+client wait_ticks {"ticks":4}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if block 1032 150 1026 minecraft:water[level=0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if block 1031 150 1026 alexscaves:mussel[facing=south,mussels=4,waterlogged=false] run say mussel-real-source-paid
+expect mussel-real-source-paid$
+cmd setblock 1032 150 1025 minecraft:smooth_stone strict
+cmd setblock 1032 150 1027 minecraft:smooth_stone strict
+cmd tp TestClient 1031.5 149 1028.5 180 0
+client wait_position {"pos":[1031.5,149,1028.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.1 with alexscaves:marine_snow[minecraft:custom_data={ShellFlow:206}]
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{ShellFlow:206}}}] if block 1032 150 1026 minecraft:water[level=0] if block 1031 150 1026 alexscaves:mussel[facing=south,mussels=4,waterlogged=false] run say mussel-marked-growth-payer
+expect mussel-marked-growth-payer$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1031.5,150.45,1026.24]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,150,1026]}}
+client wait_ticks {"ticks":4}
+client use {"ticks":1}
+client assert_sound {"id":"minecraft:item.bone_meal.use"}
+cmd execute if block 1031 150 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] if block 1032 150 1026 minecraft:water[level=0] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:marine_snow"}] unless data entity TestClient Inventory[{id:"alexscaves:mussel"}] unless entity @e[type=minecraft:item,x=1028,y=148,z=1023,dx=8,dy=6,dz=7] run say mussel-real-paid-five-before-flow
+expect mussel-real-paid-five-before-flow$
+# Both west target and east ordinary-flow control are bounded dead ends.
+cmd setblock 1030 150 1026 minecraft:smooth_stone strict
+cmd setblock 1031 150 1027 minecraft:smooth_stone strict
+# Advance real fluid ticks, not a fabricated state transition. Both liquid flags
+# are accepted ONLY for the non-destruction oracle; exact original natural
+# flowing-water fill versus refusal remains a separate source question.
+tick 40
+cmd execute if block 1032 150 1026 minecraft:water[level=0] if block 1033 150 1026 minecraft:water if block 1031 150 1025 minecraft:smooth_stone run say mussel-real-ordinary-adjacent-flow
+expect mussel-real-ordinary-adjacent-flow$
+cmd scoreboard players set shell_survived shell_flow 0
+cmd execute if block 1031 150 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] run scoreboard players add shell_survived shell_flow 1
+cmd execute if block 1031 150 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=true] run scoreboard players add shell_survived shell_flow 1
+cmd execute if score shell_survived shell_flow matches 1 run say mussel-kept-real-supported-state
+expect mussel-kept-real-supported-state$
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:mussel"}] unless entity @e[type=minecraft:item,x=1028,y=148,z=1023,dx=8,dy=6,dz=7] run say mussel-no-unpaid-colony-drop
+expect mussel-no-unpaid-colony-drop$
+# Independent ordinary bucket control after clearing the test flow source.
+cmd setblock 1031 150 1027 minecraft:air strict
+cmd setblock 1032 150 1026 minecraft:smooth_stone strict
+cmd setblock 1033 150 1026 minecraft:smooth_stone strict
+cmd execute unless block 1031 150 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] run setblock 1031 150 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] strict
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket[minecraft:custom_data={ShellFlow:203}]
+cmd execute if block 1031 150 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{ShellFlow:203}}}] run say mussel-manual-real-payer
+expect mussel-manual-real-payer$
+client hotbar_select {"slot":3}
+client look_at {"pos":[1031.5,150.45,1026.24]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,150,1026]}}
+client wait_ticks {"ticks":4}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if block 1031 150 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=true] if block 1032 150 1026 minecraft:smooth_stone if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:mussel"}] unless entity @e[type=minecraft:item,x=1028,y=148,z=1023,dx=8,dy=6,dz=7] run say mussel-manual-real-retained
+expect mussel-manual-real-retained$
+cmd setblock 1031 150 1027 minecraft:smooth_stone strict
+# bone_worms: actual supported colony and a distinct paid neighbouring water bucket.
+cmd tp TestClient 1031.5 149 1035.5 180 0
+client wait_position {"pos":[1031.5,149,1035.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.4 with alexscaves:bone_worms[minecraft:custom_data={ShellFlow:205}]
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:bone_worms",count:1,components:{"minecraft:custom_data":{ShellFlow:205}}}] run say worms-real-placement-payer
+expect worms-real-placement-payer$
+client hotbar_select {"slot":4}
+client look_at {"pos":[1031.5,150.45,1032.99]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,150,1032]}}
+client wait_ticks {"ticks":4}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if block 1031 150 1033 alexscaves:bone_worms[facing=south,waterlogged=false] if block 1031 150 1032 minecraft:smooth_stone unless data entity TestClient Inventory[{Slot:4b,id:"alexscaves:bone_worms"}] run say worms-real-paid-placement
+expect worms-real-paid-placement$
+cmd tp TestClient 1032.5 149 1035.5 180 0
+client wait_position {"pos":[1032.5,149,1035.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket[minecraft:custom_data={ShellFlow:202}]
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{ShellFlow:202}}}] if block 1032 150 1033 minecraft:air run say worms-real-source-payer
+expect worms-real-source-payer$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1032.5,149.99,1033.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1033]}}
+client wait_ticks {"ticks":4}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if block 1032 150 1033 minecraft:water[level=0] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if block 1031 150 1033 alexscaves:bone_worms[facing=south,waterlogged=false] run say worms-real-source-paid
+expect worms-real-source-paid$
+cmd setblock 1032 150 1032 minecraft:smooth_stone strict
+cmd setblock 1032 150 1034 minecraft:smooth_stone strict
+cmd tp TestClient 1031.5 149 1035.5 180 0
+client wait_position {"pos":[1031.5,149,1035.5],"tolerance":0.2}
+# Both west target and east ordinary-flow control are bounded dead ends.
+cmd setblock 1030 150 1033 minecraft:smooth_stone strict
+cmd setblock 1031 150 1034 minecraft:smooth_stone strict
+# Advance real fluid ticks, not a fabricated state transition. Both liquid flags
+# are accepted ONLY for the non-destruction oracle; exact original natural
+# flowing-water fill versus refusal remains a separate source question.
+tick 40
+cmd execute if block 1032 150 1033 minecraft:water[level=0] if block 1033 150 1033 minecraft:water if block 1031 150 1032 minecraft:smooth_stone run say worms-real-ordinary-adjacent-flow
+expect worms-real-ordinary-adjacent-flow$
+cmd scoreboard players set shell_survived shell_flow 0
+cmd execute if block 1031 150 1033 alexscaves:bone_worms[facing=south,waterlogged=false] run scoreboard players add shell_survived shell_flow 1
+cmd execute if block 1031 150 1033 alexscaves:bone_worms[facing=south,waterlogged=true] run scoreboard players add shell_survived shell_flow 1
+cmd execute if score shell_survived shell_flow matches 1 run say worms-kept-real-supported-state
+expect worms-kept-real-supported-state$
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:bone_worms"}] unless entity @e[type=minecraft:item,x=1028,y=148,z=1030,dx=8,dy=6,dz=7] run say worms-no-unpaid-colony-drop
+expect worms-no-unpaid-colony-drop$
+# Independent ordinary bucket control after clearing the test flow source.
+cmd setblock 1031 150 1034 minecraft:air strict
+cmd setblock 1032 150 1033 minecraft:smooth_stone strict
+cmd setblock 1033 150 1033 minecraft:smooth_stone strict
+cmd execute unless block 1031 150 1033 alexscaves:bone_worms[facing=south,waterlogged=false] run setblock 1031 150 1033 alexscaves:bone_worms[facing=south,waterlogged=false] strict
+cmd item replace entity TestClient hotbar.5 with minecraft:water_bucket[minecraft:custom_data={ShellFlow:204}]
+cmd execute if block 1031 150 1033 alexscaves:bone_worms[facing=south,waterlogged=false] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{ShellFlow:204}}}] run say worms-manual-real-payer
+expect worms-manual-real-payer$
+client hotbar_select {"slot":5}
+client look_at {"pos":[1031.5,150.45,1033.24]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,150,1033]}}
+client wait_ticks {"ticks":4}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if block 1031 150 1033 alexscaves:bone_worms[facing=south,waterlogged=true] if block 1032 150 1033 minecraft:smooth_stone if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:bone_worms"}] unless entity @e[type=minecraft:item,x=1028,y=148,z=1030,dx=8,dy=6,dz=7] run say worms-manual-real-retained
+expect worms-manual-real-retained$
+cmd setblock 1031 150 1034 minecraft:smooth_stone strict
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 1028 148 1023 if loaded 1036 154 1037 if loaded 1031 150 1026 if loaded 1031 150 1033
+expect Test passed(?:\. Count: 1)?$
+cmd execute if block 1031 150 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=true] if block 1031 150 1033 alexscaves:bone_worms[facing=south,waterlogged=true] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:marine_snow"}] unless data entity TestClient Inventory[{Slot:4b,id:"alexscaves:bone_worms"}] unless entity @e[type=minecraft:item,x=1028,y=148,z=1023,dx=8,dy=6,dz=14] run say cold-real-both-retained-and-payers
+expect cold-real-both-retained-and-payers$
+cmd tp TestClient 1031.5 149 1028.5 180 0
+client wait_position {"pos":[1031.5,149,1028.5],"tolerance":0.2}
+cmd setblock 1031 150 1027 minecraft:air strict
+client hotbar_select {"slot":3}
+client look_at {"pos":[1031.5,150.45,1026.24]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,150,1026]}}
+client wait_ticks {"ticks":4}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if block 1031 150 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:mussel"}] unless entity @e[type=minecraft:item,x=1028,y=148,z=1023,dx=8,dy=6,dz=7] run say mussel-cold-native-paid-return
+expect mussel-cold-native-paid-return$
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":4}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if block 1031 150 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,x=1028,y=148,z=1023,dx=8,dy=6,dz=7] run say mussel-dry-refuses-second-empty
+expect mussel-dry-refuses-second-empty$
+cmd tp TestClient 1031.5 149 1035.5 180 0
+client wait_position {"pos":[1031.5,149,1035.5],"tolerance":0.2}
+cmd setblock 1031 150 1034 minecraft:air strict
+client hotbar_select {"slot":5}
+client look_at {"pos":[1031.5,150.45,1033.24]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,150,1033]}}
+client wait_ticks {"ticks":4}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if block 1031 150 1033 alexscaves:bone_worms[facing=south,waterlogged=false] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:bone_worms"}] unless entity @e[type=minecraft:item,x=1028,y=148,z=1030,dx=8,dy=6,dz=7] run say worms-cold-native-paid-return
+expect worms-cold-native-paid-return$
+client hotbar_select {"slot":2}
+client wait_ticks {"ticks":4}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if block 1031 150 1033 alexscaves:bone_worms[facing=south,waterlogged=false] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,x=1028,y=148,z=1030,dx=8,dy=6,dz=7] run say worms-dry-refuses-second-empty
+expect worms-dry-refuses-second-empty$
+cmd execute if block 1031 150 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] if block 1031 150 1033 alexscaves:bone_worms[facing=south,waterlogged=false] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:mussel"}] unless data entity TestClient Inventory[{id:"alexscaves:bone_worms"}] unless entity @e[type=minecraft:item,x=1028,y=148,z=1023,dx=8,dy=6,dz=14] run say both-final-real-dry-custody
+expect both-final-real-dry-custody$
+client assert_no_render_errors
+client disconnect
+stop

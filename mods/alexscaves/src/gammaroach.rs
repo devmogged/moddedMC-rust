@@ -32,6 +32,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::Data,
         EntitiesExtension::Movement,
         EntitiesExtension::CombatEffects,
+        EntitiesExtension::CollisionBox,
         EntitiesExtension::DamageAccepted,
         EntitiesExtension::WorldRandom,
     ] {
@@ -57,6 +58,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     fx.require_custom_effects()?;
     fx.require_effect_veto()?;
     fx.require_entity_sound()?;
+    fx.require_item_stack_particles()?;
     fx.require_registered_cloud()
 }
 
@@ -564,5 +566,6 @@ pub(crate) fn feed(ctx: &mut UseMob<'_>) -> UseResult {
     let _ = ai.set_target(ctx.world, mob, None);
     ai.stop(mob);
     let _ = mobs.make_persistent(mob);
+    crate::creature_food_feedback::gammaroach_bribe(ctx.world, mob);
     UseResult::Success
 }

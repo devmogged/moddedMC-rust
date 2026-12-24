@@ -34,6 +34,8 @@ live 15000
 client use {"ticks":1}
 client wait_ticks {"ticks":45}
 freeze
+# Actual client particle engine, no other block debris in this still scene.
+client assert_particle {"id":"minecraft:block","since_tick":0,"count":48}
 cmd clear TestClient alexscaves:waste_drum 0
 expect ^Found 2 matching item
 cmd data get entity @e[tag=stock_wild_tremorzilla,limit=1] data."alexscaves:tremorzilla_tame"

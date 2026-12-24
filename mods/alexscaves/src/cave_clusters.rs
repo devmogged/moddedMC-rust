@@ -275,6 +275,21 @@ pub(crate) fn register(
                     |liquid| kind.properties(face, 1, liquid),
                 )?;
             }
+        } else if kind.abyssal_mounted() {
+            // Both released mounted colonies are SimpleWaterloggedBlock.
+            // Declare the exact existing water pair for EACH facing/count:
+            // ordinary flow must not destroy dry supported living shells
+            // using their independent piston-destroy behavior, and the
+            // native bucket owns the real source/filled-item settlement.
+            let retained = moddedmc_api::fluid_world::require_retained_sources()
+                .map_err(|_| RegistrationError::InvalidDefinition)?;
+            for &face in kind.faces() {
+                for count in 1..=kind.count().map_or(1, |(_, maximum)| maximum) {
+                    let dry = format!("{id}[{}]", kind.properties(face, count, 0));
+                    let wet = format!("{id}[{}]", kind.properties(face, count, 1));
+                    retained.register(registry, &dry, &wet, "minecraft:water")?;
+                }
+            }
         }
         placement.set(
             registry,

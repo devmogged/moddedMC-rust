@@ -71,6 +71,7 @@ mod frostmint;
 mod frostmint_spear;
 mod galena;
 mod galena_gauntlet;
+mod creature_food_feedback;
 mod gammaroach;
 mod gloomoth_light;
 mod gobthumper;

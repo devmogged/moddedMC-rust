@@ -1,0 +1,37 @@
+# Genuine stock item-particle creation for one real paid Gammaroach bribe.
+# No unrelated combat or item-consumption particles, no original sprite
+# parity claim: logical decoded sprite witness is a separate exact asset test.
+seed 12345
+area 4101 158 4101 4115 170 4115
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 4101 159 4101 4115 159 4115 minecraft:smooth_stone
+cmd fill 4101 160 4101 4115 169 4115 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[4108.5,160,4109.5],"yaw":90,"pitch":26}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd summon alexscaves:gammaroach 4107.5 160 4109.5 {NoAI:1b,PersistenceRequired:1b,Tags:["food_paid_roach"]}
+cmd item replace entity TestClient weapon.mainhand with alexscaves:spelunkie[minecraft:custom_data={CrumbPay:202}] 2
+client hotbar_select {"slot":0}
+client-step 6 wait_ticks {"ticks":4}
+client look_at {"pos":[4107.5,160.18,4109.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 6 use {"ticks":1}
+cmd execute if data entity @e[tag=food_paid_roach,limit=1] data."alexscaves:gammaroach_fed" if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spelunkie",count:1,components:{"minecraft:custom_data":{CrumbPay:202}}}]
+expect Test passed(?:\. Count: 1)?$
+client assert_particle {"id":"minecraft:item","since_tick":0,"count":8}
+client-step 6 use {"ticks":1}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spelunkie",count:1,components:{"minecraft:custom_data":{CrumbPay:202}}}]
+expect Test passed(?:\. Count: 1)?$
+client assert_particle {"id":"minecraft:item","since_tick":0,"count":8}
+client assert_no_render_errors
+client disconnect
+stop
