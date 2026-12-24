@@ -60,6 +60,7 @@ impl Config {
 
 struct Host {
     ai: MobAi,
+    control: mob_ai::GoalControl,
     mobs: Mobs,
     entities: Entities,
     effects: Effects,
@@ -115,6 +116,7 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     equipment.require_living_hands()?;
     equipment.require_living_slot_wear()?;
     let ai = mob_ai::require()?;
+    let control = mob_ai::require_goal_control()?;
     ai.require_extension(MobAiExtension::VanillaGoals)?;
     let effects = effects::require()?;
     effects.require_item_stack_particles()?;
@@ -122,6 +124,7 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let _ = HOST.set(Host {
         entities,
         ai,
+        control,
         mobs,
         effects,
         equipment,
@@ -317,7 +320,7 @@ fn real_equine_lure(host: &Host, world: World<'_>, animal: Entity<'_>, at: [f64;
             {
                 return false;
             }
-            let flags = host.ai.target_predicates(animal, id);
+            let flags = host.control.target_predicates(animal, id);
             if flags & native_target_predicate::VALID == 0 {
                 return false;
             }
