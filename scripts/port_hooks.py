@@ -1121,3 +1121,202 @@ def summary(result, limit):
         if len(sites) > limit:
             print(f"{len(sites) - limit} more sites. Increase --limit or use --json.")
     print("Static evidence only. Check runtime registration, side, ordering, cancellation and overrides.")
+
+
+# The actual Java clock, not a local visual counter or a day-time value.
+# Only a direct persisted world-time remainder comparison with zero is an
+# admitted schedule. The consuming runtime retains every surrounding guard.
+WORLD_TICK_GATES = "src/release_world_tick_gates.rs"
+WORLD_LEVEL = "net/minecraft/world/level/Level"
+WORLD_ENTITY = "net/minecraft/world/entity/Entity"
+WORLD_LIVING = "net/minecraft/world/entity/LivingEntity"
+WORLD_BREATHE = "net/neoforged/neoforge/event/entity/living/LivingBreatheEvent"
+
+
+def _period_level_call(op, owners):
+    return (len(op) == 4 and op[0] == "INVOKEVIRTUAL" and op[1] in owners
+            and op[2] in {"level", "m_9236_"} and op[3] == f"()L{WORLD_LEVEL};")
+
+
+def _period_receiver(methods, owner, descriptor, static, code, index, source):
+    from port_classfile import method_descriptor
+    from port_item_profiles import parameter_slots
+
+    kind = source["kind"]
+    if not static and any(op[:2] in (("STORE", "0"), ("INC", "0")) for op in code[:index]):
+        return False
+    if kind == "argument":
+        parsed = method_descriptor(descriptor)
+        if parsed is None:
+            return False
+        args, _ = parsed
+        parameter = source["parameter"]
+        if parameter >= len(args) or args[parameter] != f"L{WORLD_LEVEL};":
+            return False
+        slot = str(parameter_slots(args, 0 if static else 1)[parameter])
+        return (index >= 1 and code[index - 1] == ("LOAD", slot)
+                and not any(op[:2] in (("STORE", slot), ("INC", slot)) for op in code[:index]))
+    if kind == "this_level":
+        return (not static and index >= 2 and code[index - 2] == ("LOAD", "0")
+                and code[index - 1] in {("GETFIELD", cls, "level", f"L{WORLD_LEVEL};")
+                    for cls in (owner, "net/minecraft/world/level/block/entity/BlockEntity")})
+    if kind == "entity_field":
+        entity, field = source["class"], source["field"]
+        ref = (owner, field, f"L{entity};")
+        if (static or index < 3 or code[index - 3:index - 1] != [("LOAD", "0"), ("GETFIELD", *ref)]
+                or not _period_level_call(code[index - 1], {entity, WORLD_ENTITY, WORLD_LIVING})):
+            return False
+        # A selected actor field is assigned from the real constructor argument,
+        # rather than periodically replaced by another world's reference.
+        writes = [(name, desc, ops, i) for (cls, name, desc), ops in methods.items() if cls == owner
+                  for i, op in enumerate(ops) if op == ("PUTFIELD", *ref)]
+        if len(writes) != 1:
+            return False
+        name, desc, ops, i = writes[0]
+        if (name != "<init>" or desc != f"(L{entity};)V" or i < 3
+                or ops[:1] != [("INSTANCE",)] or ops[i - 2:i] != [("LOAD", "0"), ("LOAD", "1")]
+                or any(op[:2] in (("STORE", "0"), ("STORE", "1"), ("INC", "0"), ("INC", "1"))
+                       for op in ops[:i])):
+            return False
+        from port_blocks import _saved_control, _saved_scope
+        constructor = ops[1:]
+        return _saved_scope(constructor, _saved_control(constructor), i - 1, owner, None)
+    # The existing registered breathing event explicitly takes the Level of
+    # the supplied living entity. Follow only those two original local stores.
+    if not static or descriptor != f"(L{WORLD_BREATHE};)V" or index < 8:
+        return False
+    prefix = code[:6]
+    if (len(prefix) != 6 or prefix[0] != ("LOAD", "0")
+            or prefix[1] not in {("INVOKEVIRTUAL", cls, "getEntity", f"()L{WORLD_LIVING};")
+                for cls in (WORLD_BREATHE, "net/neoforged/neoforge/event/entity/living/LivingEvent")}
+            or len(prefix[2]) != 2 or prefix[2][0] != "STORE"
+            or prefix[3] != ("LOAD", prefix[2][1])
+            or not _period_level_call(prefix[4], {WORLD_ENTITY, WORLD_LIVING})
+            or len(prefix[5]) != 2 or prefix[5][0] != "STORE"):
+        return False
+    slot = prefix[5][1]
+    return (code[index - 1] == ("LOAD", slot)
+            and not any(op[:2] in (("STORE", slot), ("INC", slot)) for op in code[6:index]))
+
+
+def world_tick_divisor(methods, profile):
+    owner, descriptor = profile["owner"], profile["method"][1]
+    names = (profile["method"][0], *profile.get("aliases", []))
+    bodies = [methods[(owner, name, descriptor)] for name in names if (owner, name, descriptor) in methods]
+    if len(bodies) != 1 or not 1 <= len(bodies[0]) <= 4096:
+        raise ValueError("ambiguous or absent world tick method")
+    body = bodies[0]
+    if body[:1] not in ([("STATIC",)], [("INSTANCE",)]):
+        raise ValueError("unreadable world tick method")
+    static, code = body[0] == ("STATIC",), body[1:]
+    if not code or any(op[0].endswith("SWITCH") or op[0] in ("JSR", "JSR_W", "RET", "RET_W") for op in code):
+        raise ValueError("unresolved world tick control flow")
+    from port_blocks import _saved_control, _saved_reachable
+    control = [("RETURN",) if op[0] in {"ARETURN", "IRETURN", "FRETURN", "DRETURN", "LRETURN"} else op
+               for op in code]
+    reachable = _saved_reachable(_saved_control(control), 0)
+    found = []
+    clocks = {("INVOKEVIRTUAL", WORLD_LEVEL, name, "()J") for name in ("getGameTime", "m_46467_")}
+    for i, op in enumerate(code):
+        if op not in clocks or i + 5 >= len(code):
+            continue
+        literal = code[i + 1]
+        if (len(literal) != 2 or literal[0] != "LONG" or not literal[1].isdigit()
+                or not 1 <= int(literal[1]) <= 1_000_000_000 or code[i + 2] != ("LREM",)
+                or not _period_receiver(methods, owner, descriptor, static, code, i, profile["receiver"])):
+            continue
+        start = i + 3
+        if profile["form"] == "stored_zero":
+            # The long remainder is immediately stored and reloaded, so a
+            # similarly named interval from another branch is not accepted.
+            store = code[start]
+            if (len(store) != 2 or store[0] != "STORE"
+                    or code[start + 1:start + 2] != [("LOAD", store[1])]):
+                continue
+            start += 2
+        tail = code[start:start + 3]
+        if (len(tail) != 3 or tail[:2] != [("LONG", "0"), ("LCMP",)] or len(tail[2]) != 2
+                or tail[2][0] not in ("IFEQ", "IFNE") or not tail[2][1].isdigit()
+                or not 0 <= int(tail[2][1]) < len(code)):
+            continue
+        # A selected expression must be a real contiguous instruction sequence.
+        # Reject any control-flow entry into its operand/comparison interior.
+        receiver_width = {"argument": 1, "this_level": 2, "entity_field": 3, "living_event": 1}
+        first = i - receiver_width[profile["receiver"]["kind"]]
+        if first not in reachable:
+            continue
+        if any(len(branch) == 2 and branch[0].startswith(("IF", "GOTO", "JSR"))
+               and branch[1].isdigit() and first < int(branch[1]) <= start + 2 for branch in code):
+            continue
+        found.append(int(literal[1]))
+    if len(found) != 1:
+        raise ValueError("expected one direct world-clock zero-remainder gate: " + owner)
+    return found[0]
+
+
+def released_world_tick_gates(jar, policy, expected):
+    import zipfile
+
+    from port_classfile import method_descriptor
+    from port_factory_receivers import ClassIndex, OWNER
+
+    if (not isinstance(policy, dict) or policy.keys() != {"profiles"}
+            or not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected)
+            or not isinstance(policy["profiles"], dict) or not 1 <= len(policy["profiles"]) <= 64):
+        raise ValueError("invalid pinned world tick gate policy")
+    profiles = policy["profiles"]
+    owners, declarations = set(), set()
+    receiver_fields = {"argument": {"parameter"}, "this_level": set(),
+                       "entity_field": {"class", "field"}, "living_event": set()}
+    for name, row in sorted(profiles.items()):
+        required = {"owner", "method", "receiver", "form", "rust_clock"}
+        if (not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", name)
+                or not isinstance(row, dict) or not required <= row.keys() <= required | {"aliases"}
+                or not isinstance(row["owner"], str) or not OWNER.fullmatch(row["owner"])
+                or not isinstance(row["method"], list) or len(row["method"]) != 2
+                or not all(isinstance(part, str) for part in row["method"])
+                or not re.fullmatch(r"[A-Za-z0-9_$]{1,128}", row["method"][0])
+                or method_descriptor(row["method"][1]) is None
+                or not isinstance(row["form"], str) or row["form"] not in {"direct_zero", "stored_zero"}
+                or not isinstance(row["rust_clock"], str) or row["rust_clock"] not in {"i64", "u64"}
+                or not isinstance(row.get("aliases", []), list) or len(row.get("aliases", [])) > 3
+                or any(not isinstance(alias, str) or not re.fullmatch(r"[A-Za-z0-9_$]{1,128}", alias)
+                    for alias in row.get("aliases", []))):
+            raise ValueError("invalid world tick gate method")
+        aliases = [row["method"][0], *row.get("aliases", [])]
+        sources = {(row["owner"], alias, row["method"][1]) for alias in aliases}
+        if len(sources) != len(aliases) or sources & declarations:
+            raise ValueError("duplicate world tick gate method")
+        declarations.update(sources)
+        receiver = row["receiver"]
+        if (not isinstance(receiver, dict) or not isinstance(receiver.get("kind"), str)
+                or receiver["kind"] not in receiver_fields
+                or receiver.keys() != {"kind"} | receiver_fields[receiver["kind"]]
+                or ("parameter" in receiver and (type(receiver["parameter"]) is not int
+                    or not 0 <= receiver["parameter"] <= 127))
+                or ("class" in receiver and (not isinstance(receiver["class"], str)
+                    or not OWNER.fullmatch(receiver["class"])))
+                or ("field" in receiver and (not isinstance(receiver["field"], str)
+                    or not re.fullmatch(r"[A-Za-z0-9_$]{1,128}", receiver["field"])))):
+            raise ValueError("invalid world tick receiver")
+        owners.add(row["owner"])
+    release = Release(jar, normalize=False)
+    if release.sha256 != expected:
+        raise ValueError("world tick gate release changed; review its source")
+    with zipfile.ZipFile(jar) as archive:
+        index = ClassIndex(archive, release.hashes, {"--typed-tables": "<type>"})
+        index.require(owners)
+        methods = index.tables["--typed-tables"]
+    return {name: dict(period=world_tick_divisor(methods, row), rust_clock=row["rust_clock"])
+            for name, row in sorted(profiles.items())}
+
+
+def world_tick_gates_module(profiles):
+    lines = ["// @generated by scripts/port_native.py --world-tick-gates. Do not edit.", ""]
+    for name, row in sorted(profiles.items()):
+        period, rust_clock = row["period"], row["rust_clock"]
+        expr = (f"game_time.rem_euclid({period}) == 0" if rust_clock == "i64"
+                else f"game_time.is_multiple_of({period})")
+        lines.extend([f"pub(crate) const fn {name}_due(game_time: {rust_clock}) -> bool {{",
+                      f"    {expr}", "}", ""])
+    return ("\n".join(lines).rstrip() + "\n").encode()

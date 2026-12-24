@@ -1,6 +1,8 @@
 """Keep provider-proven subclass behavior separate from opaque item factories."""
 
+import hashlib
 import unittest
+import zipfile
 from types import SimpleNamespace
 
 import port_effects
@@ -8,6 +10,7 @@ import port_food
 import port_item_profiles as profile
 import port_items
 from port_classfile import constructor
+from port_test_fixture import JavaFixture
 
 OWNER = "example/library/CustomDrink"
 DESC = f"(L{profile.PROPS};Z)V"
@@ -355,3 +358,260 @@ class ReleasedArmorArrays(unittest.TestCase):
         self.assertTrue(profile.armor_color_operand(literal))
         self.assertFalse(profile.armor_color_operand([(literal[0][0], "custom/Dye", *literal[0][2:]), *literal[1:]]))
         self.assertFalse(profile.armor_color_operand([literal[0], literal[-1]]))
+
+
+class ReleasedItemActionWear(JavaFixture):
+    def fixture(self):
+        self.compile_fixture({
+            "net/minecraft/world/item/Item": """public class Item {
+                public static class Properties {}
+                public Item() {}
+                public Item(Properties props) {}
+            }""",
+            "net/minecraft/world/item/ItemCooldowns": """
+                public class ItemCooldowns { public void addCooldown(Item item, int ticks) {} }""",
+            "net/minecraft/world/item/context/UseOnContext": """
+                import net.minecraft.world.entity.player.Player;
+                public class UseOnContext { public Player getPlayer() { return null; } }""",
+            "net/minecraft/world/item/ItemStack": """
+                import java.util.function.Consumer;
+                import net.minecraft.world.entity.*;
+                public class ItemStack {
+                    public <T extends LivingEntity> void hurtAndBreak(int amount, T owner, Consumer<T> callback) {}
+                    public void hurtAndBreak(int amount, LivingEntity owner, EquipmentSlot slot) {}
+                }""",
+            "net/minecraft/world/entity/EquipmentSlot": "public enum EquipmentSlot { MAINHAND, OFFHAND }",
+            "net/minecraft/world/InteractionHand": "public enum InteractionHand { MAIN_HAND, OFF_HAND }",
+            "net/minecraft/world/entity/LivingEntity": """
+                import net.minecraft.world.InteractionHand;
+                public class LivingEntity {
+                    public InteractionHand getUsedItemHand() { return InteractionHand.MAIN_HAND; }
+                    public void broadcastBreakEvent(InteractionHand hand) {}
+                    public static EquipmentSlot getSlotForHand(InteractionHand hand) { return EquipmentSlot.MAINHAND; }
+                }""",
+            "net/minecraft/world/entity/player/Player": """
+                import net.minecraft.world.entity.LivingEntity;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.InteractionHand;
+                public class Player extends LivingEntity {
+                    public ItemStack getItemInHand(InteractionHand hand) { return null; }
+                    public net.minecraft.world.item.ItemCooldowns getCooldowns() { return null; }
+                }""",
+            "net/minecraft/world/level/Level": "public class Level {}",
+            "net/minecraft/core/BlockPos": "public class BlockPos {}",
+            "net/minecraft/world/phys/BlockHitResult": "public class BlockHitResult {}",
+            "net/minecraftforge/registries/IForgeRegistry": "public interface IForgeRegistry<T> {}",
+            "net/minecraftforge/registries/ForgeRegistries": """
+                import net.minecraft.world.item.Item;
+                public class ForgeRegistries { public static final IForgeRegistry<Item> ITEMS = null; }
+            """,
+            "net/minecraftforge/registries/RegistryObject": "public class RegistryObject<T> {}",
+            "net/minecraftforge/registries/DeferredRegister": """
+                import java.util.function.Supplier;
+                public class DeferredRegister<T> {
+                    public static <T> DeferredRegister<T> create(IForgeRegistry<T> registry, String namespace) {
+                        return new DeferredRegister<>();
+                    }
+                    public <I extends T> RegistryObject<I> register(String name, Supplier<? extends I> factory) {
+                        return new RegistryObject<>();
+                    }
+                }""",
+            "trial/Registry": """
+                import net.minecraft.world.item.Item;
+                import net.minecraftforge.registries.*;
+                public class Registry {
+                    static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, "trial");
+                    static final RegistryObject<Item> ROD = ITEMS.register("rod", () -> new Rod());
+                    static final RegistryObject<Item> OTHER = ITEMS.register("other", () -> new Item());
+                }""",
+            "trial/Rod": """
+                import net.minecraft.world.*;
+                import net.minecraft.world.item.*;
+                import net.minecraft.world.item.context.UseOnContext;
+                import net.minecraft.world.level.Level;
+                import net.minecraft.world.entity.LivingEntity;
+                import net.minecraft.world.entity.player.Player;
+                public class Rod extends Item {
+                    void context(UseOnContext context, Player fallback, boolean branch) {
+                        Player recipient = context.getPlayer();
+                        recipient.getCooldowns().addCooldown(this, 20);
+                    }
+                    void contextBypass(UseOnContext context, Player fallback, boolean branch) {
+                        if (branch) fallback = context.getPlayer();
+                        fallback.getCooldowns().addCooldown(this, 20);
+                    }
+                    void use(Level level, Player player, InteractionHand hand) {
+                        ItemStack stack = player.getItemInHand(hand);
+                        stack.hurtAndBreak(1, player, p -> p.broadcastBreakEvent(hand));
+                    }
+                    void two(Level level, Player player, InteractionHand hand) {
+                        ItemStack stack = player.getItemInHand(hand);
+                        ItemStack other = player.getItemInHand(hand == InteractionHand.MAIN_HAND
+                            ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
+                        stack.hurtAndBreak(2, player, p -> p.broadcastBreakEvent(hand));
+                        other.hurtAndBreak(2, player, p -> p.broadcastBreakEvent(hand));
+                    }
+                    void unequal(Level level, Player player, InteractionHand hand) {
+                        ItemStack stack = player.getItemInHand(hand);
+                        ItemStack other = player.getItemInHand(hand == InteractionHand.MAIN_HAND
+                            ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
+                        stack.hurtAndBreak(2, player, p -> p.broadcastBreakEvent(hand));
+                        other.hurtAndBreak(1, player, p -> p.broadcastBreakEvent(hand));
+                    }
+                    void wrong(Level level, Player player, InteractionHand hand) {
+                        ItemStack stack = player.getItemInHand(hand);
+                        ItemStack other = new ItemStack();
+                        other.hurtAndBreak(1, player, p -> p.broadcastBreakEvent(hand));
+                    }
+                    void wrongActor(Level level, Player player, InteractionHand hand) {
+                        ItemStack stack = player.getItemInHand(hand);
+                        Player other = new Player();
+                        stack.hurtAndBreak(1, other, p -> p.broadcastBreakEvent(hand));
+                    }
+                    void release(ItemStack stack, Level level, LivingEntity player, int elapsed) {
+                        stack.hurtAndBreak(3, player, p -> p.broadcastBreakEvent(InteractionHand.MAIN_HAND));
+                    }
+                    void computed(ItemStack stack, Level level, LivingEntity player, int elapsed) {
+                        stack.hurtAndBreak(elapsed, player, p -> p.broadcastBreakEvent(InteractionHand.MAIN_HAND));
+                    }
+                }""",
+            "org/violetmoon/zeta/event/play/entity/player/ZRightClickBlock": """
+                import net.minecraft.core.BlockPos;
+                import net.minecraft.world.InteractionHand;
+                import net.minecraft.world.entity.player.Player;
+                import net.minecraft.world.phys.BlockHitResult;
+                public interface ZRightClickBlock {
+                    Player getPlayer();
+                    InteractionHand getHand();
+                    BlockPos getPos();
+                    BlockHitResult getHitVec();
+                }""",
+            "trial/Harvest": """
+                import org.violetmoon.zeta.event.play.entity.player.ZRightClickBlock;
+                import net.minecraft.core.BlockPos;
+                import net.minecraft.world.InteractionHand;
+                import net.minecraft.world.entity.player.Player;
+                import net.minecraft.world.phys.BlockHitResult;
+                import net.minecraft.world.item.ItemStack;
+                public class Harvest {
+                    public void onClick(ZRightClickBlock event) {
+                        click(event.getPlayer(), event.getHand(), event.getPos(), event.getHitVec());
+                    }
+                    public void wrongEvent(ZRightClickBlock event) {
+                        click(event.getPlayer(), InteractionHand.MAIN_HAND, event.getPos(), event.getHitVec());
+                    }
+                    public static boolean click(Player player, InteractionHand hand, BlockPos pos, BlockHitResult hit) {
+                        ItemStack stack = player.getItemInHand(hand);
+                        stack.hurtAndBreak(4, player, Player.getSlotForHand(InteractionHand.MAIN_HAND));
+                        return true;
+                    }
+                }""",
+            "com/tterrag/registrate/util/nullness/NonNullFunction": """
+                public interface NonNullFunction<T,R> { R apply(T value); }
+            """,
+            "com/tterrag/registrate/util/entry/ItemEntry": "public class ItemEntry<T> {}",
+            "com/tterrag/registrate/builders/ItemBuilder": """
+                import com.tterrag.registrate.util.entry.ItemEntry;
+                public class ItemBuilder<T> {
+                    public ItemEntry<T> register() { return null; }
+                }""",
+            "com/simibubi/create/foundation/data/CreateRegistrate": """
+                import net.minecraft.world.item.Item;
+                import com.tterrag.registrate.builders.ItemBuilder;
+                import com.tterrag.registrate.util.nullness.NonNullFunction;
+                public class CreateRegistrate {
+                    public static CreateRegistrate create(String namespace) { return new CreateRegistrate(); }
+                    public <T extends Item> ItemBuilder<T> item(String name, NonNullFunction<Item.Properties,T> factory) {
+                        return null;
+                    }
+                }""",
+            "com/simibubi/create/Create": """
+                import com.simibubi.create.foundation.data.CreateRegistrate;
+                public class Create {
+                    static final CreateRegistrate REGISTRATE = CreateRegistrate.create("create");
+                    public static CreateRegistrate registrate() { return REGISTRATE; }
+                }""",
+            "com/simibubi/create/AllItems": """
+                import trial.Paper;
+                import com.simibubi.create.foundation.data.CreateRegistrate;
+                import com.tterrag.registrate.util.entry.ItemEntry;
+                public class AllItems {
+                    static final CreateRegistrate REG = Create.registrate();
+                    static final ItemEntry<Paper> NORMAL = REG.item("normal", Paper::new).register();
+                    static final ItemEntry<Paper> RED = REG.item("red", Paper::new).register();
+                }""",
+            "trial/Paper": """
+                import net.minecraft.world.entity.LivingEntity;
+                import net.minecraft.world.item.*;
+                import net.minecraft.world.level.Level;
+                public class Paper extends Item {
+                    public Paper(Item.Properties props) { super(props); }
+                    public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity actor) {
+                        stack.hurtAndBreak(3, actor, LivingEntity.getSlotForHand(actor.getUsedItemHand()));
+                        return stack;
+                    }
+                    public int getUseDuration(ItemStack stack, LivingEntity actor) { return 32; }
+                }""",
+        })
+        jar = self.root / "action-wear.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for owner in ("trial/Registry", "trial/Rod", "trial/Harvest", "trial/Paper",
+                          "com/simibubi/create/Create", "com/simibubi/create/AllItems"):
+                name = owner + ".class"
+                archive.write(self.root / name, name)
+        return jar, hashlib.sha256(jar.read_bytes()).hexdigest()
+
+    def test_actual_context_recipient_acquisition_must_dominate_the_cooldown(self):
+        jar, digest = self.fixture()
+        desc = "(Lnet/minecraft/world/item/context/UseOnContext;Lnet/minecraft/world/entity/player/Player;Z)V"
+        row = dict(owner="trial/Rod", methods=["context"], desc=desc, recipient="context",
+                   sites=1, form="literal")
+        policy = dict(sha256=digest, profiles=dict(CONTEXT=row))
+        self.assertIn(b"pub(crate) const CONTEXT: u32 = 20;",
+                      profile.released_cooldown_module(jar, policy, digest))
+        with self.assertRaisesRegex(ValueError, "recipient acquisition does not dominate"):
+            profile.released_cooldown_module(jar, dict(policy, profiles=dict(
+                CONTEXT=dict(row, methods=["contextBypass"]))), digest)
+
+    def test_actual_factory_action_recipient_and_literal_cost(self):
+        jar, digest = self.fixture()
+        use = "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)V"
+        release = "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;I)V"
+        row = dict(owner="trial/Rod", methods=["use"], desc=use, form="consumer",
+                   registration=dict(kind="forge", registry="trial/Registry",
+                                     namespace="trial", items=["rod"]), receivers=dict(selected=1))
+
+        def generate(groups):
+            return profile.released_cooldown_module(jar, dict(sha256=digest, profiles={}, wear_profiles=groups), digest)
+
+        two = dict(row, methods=["two"], receivers=dict(selected=1, opposite=1))
+        argument = dict(row, methods=["release"], desc=release, receivers=dict(argument=1))
+        actual = generate(dict(CAST=row, REEL=two, RELEASE=argument))
+        for name, value in ((b"CAST", b"1"), (b"REEL", b"2"), (b"RELEASE", b"3")):
+            self.assertIn(b"const " + name + b"_WEAR: i32 = " + value + b";", actual)
+        for changed in (dict(row, methods=["wrong"]), dict(row, methods=["wrongActor"]),
+                        dict(two, methods=["unequal"]), dict(argument, methods=["computed"]),
+                        dict(row, registration=dict(row["registration"], items=["other"]))):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                generate(dict(REFUSE=changed))
+
+    def test_original_event_forward_and_timed_registrate_item(self):
+        jar, digest = self.fixture()
+        click = "(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/BlockHitResult;)Z"
+        finish = "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/item/ItemStack;"
+        harvest = dict(owner="trial/Harvest", methods=["click"], desc=click, form="main_slot",
+                       registration=dict(kind="module_event", event="onClick"),
+                       receivers=dict(selected=1), native_unsigned=True)
+        paper = dict(owner="trial/Paper", methods=["finishUsingItem"], desc=finish, form="actor_slot",
+                     registration=dict(kind="registrate", registry="com/simibubi/create/AllItems",
+                                       namespace="create", items=["normal", "red"]),
+                     receivers=dict(argument=1), duration=True)
+        policy = dict(sha256=digest, profiles={}, wear_profiles=dict(HARVEST=harvest, PAPER=paper))
+        actual = profile.released_cooldown_module(jar, policy, digest)
+        for line in (b"HARVEST_WEAR: u32 = 4;", b"PAPER_WEAR: i32 = 3;", b"PAPER_USE_TICKS: u16 = 32;"):
+            self.assertIn(line, actual)
+        with self.assertRaises(ValueError):
+            profile.released_cooldown_module(jar, dict(policy, wear_profiles=dict(
+                HARVEST=dict(harvest, registration=dict(kind="module_event", event="wrongEvent")))), digest)
+        with self.assertRaises(ValueError):
+            profile.released_cooldown_module(jar, policy, "0" * 64)

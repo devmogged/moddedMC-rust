@@ -387,6 +387,7 @@ def main(argv=None):
     operation.add_argument("--item-properties", "--tools", dest="tools", action="store_true", help="generate registered durability, foil, fire resistance and enchantability from exact gameplay factories")
     operation.add_argument("--repair", action="store_true", help="generate native item/field-repair material selectors")
     operation.add_argument("--drink-timing", action="store_true", help="generate pinned native drink timelines")
+    operation.add_argument("--item-cooldowns", action="store_true", help="generate pinned released item cooldown and action wear operands")
     operation.add_argument("--scalar-components", action="store_true", help="generate exact released scalar item component keys and accessors")
     operation.add_argument("--link-check", metavar="PATH", help="bind a server scenario to a reviewed factory")
     operation.add_argument("--cover", nargs="+", metavar="PATH", help="append scenarios to reviewed factories")
@@ -417,6 +418,19 @@ def main(argv=None):
             output = safe_path(args.port / DRINK_TIMING_MODULE)
             rules, _ = decode(policy.read_bytes(), policy)
             result = released_drink_module(args.source, rules)
+            files = changed_files({output: result}, {}, args.write)
+            if args.write:
+                write_files(files)
+            print(f"{output}: {len(files)} changed")
+            return int(bool(files) and not args.write)
+        if args.item_cooldowns:
+            from port_item_profiles import ITEM_COOLDOWN_MODULE, ITEM_COOLDOWN_RULES, released_cooldown_module
+            if not args.port or args.like or args.scenario or args.review or args.json:
+                parser.error("--item-cooldowns requires --port and an optional --write")
+            policy = safe_path(args.port / ITEM_COOLDOWN_RULES)
+            output = safe_path(args.port / ITEM_COOLDOWN_MODULE)
+            rules, _ = decode(policy.read_bytes(), policy)
+            result = released_cooldown_module(args.source, rules)
             files = changed_files({output: result}, {}, args.write)
             if args.write:
                 write_files(files)

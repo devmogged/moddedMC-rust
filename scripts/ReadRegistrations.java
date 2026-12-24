@@ -629,6 +629,21 @@ class ReadRegistrations {
             }
             return;
         }
+        if (mode.equals("--final-field-tables")) {
+            tables(model, owner, false, false, false, false);
+            // Registration identity must be an actual final field, not merely
+            // a unique observed write in a potentially opaque initializer.
+            for (var field : model.fields()) {
+                if (!field.flags().has(java.lang.reflect.AccessFlag.STATIC)
+                        || !field.flags().has(java.lang.reflect.AccessFlag.FINAL)) continue;
+                String fieldName = symbol(field.fieldName().stringValue());
+                String descriptor = symbol(field.fieldType().stringValue());
+                if (!fieldName.equals("?") && !descriptor.equals("?"))
+                    emitGoal(new StringBuilder(owner).append("\t<static-final>\t").append(fieldName)
+                            .append("\tFIELD ").append(descriptor));
+            }
+            return;
+        }
         if (mode.equals("--tables") || mode.equals("--typed-tables") || mode.equals("--device-slots") || mode.equals("--settings")) {
             tables(model, owner, mode.equals("--settings"), privateMembers, mode.equals("--device-slots"), mode.equals("--typed-tables"));
             return;

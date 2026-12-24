@@ -445,6 +445,237 @@ def constructor(code, known, shared=None):
     return kind, material(chain, known, kind)
 
 
+def _outline_properties(code, *, fresh, identifier=False):
+    """Prove an unshifted default outline, not an occlusion or collision approximation."""
+    import math
+
+    props = f"L{SETTINGS};"
+    code = [named(op) for op in code]
+    if fresh:
+        if code[:1] != [("INVOKESTATIC", SETTINGS, "of", f"(){props}")]:
+            return False
+        code = code[1:]
+    if identifier:
+        key = "Lnet/minecraft/resources/ResourceKey;"
+        ident = "Lnet/minecraft/resources/Identifier;"
+        if code[-4:] != [
+            ("GETSTATIC", "net/minecraft/core/registries/Registries", "BLOCK", key),
+            ("LOAD", "0"),
+            ("INVOKESTATIC", key[1:-1], "create", f"({key}{ident}){key}"),
+            ("INVOKEVIRTUAL", SETTINGS, "setId", f"({key}){props}"),
+        ]:
+            return False
+        code = code[:-4]
+    i = 0
+    while i < len(code):
+        op = code[i]
+        if builder_call(op, SETTINGS, {"requiresCorrectToolForDrops"}):
+            i += 1
+            continue
+        if (len(op) == 4 and op[0] == "GETSTATIC" and i + 1 < len(code)
+                and ((op[3] == f"L{COLOR};" and op[1] == COLOR
+                      and builder_call(code[i + 1], SETTINGS, {"mapColor"}, f"L{COLOR};"))
+                     or (op[3] == f"L{SOUND};"
+                         and builder_call(code[i + 1], SETTINGS, {"sound"}, f"L{SOUND};")))):
+            i += 2
+            continue
+        n = i
+        while n < min(i + 2, len(code)) and code[n][:1] == ("FLOAT",):
+            if len(code[n]) != 2 or not math.isfinite(float(code[n][1])):
+                return False
+            n += 1
+        if n > i and n < len(code) and builder_call(code[n], SETTINGS, {"strength"}, "F" * (n - i)):
+            i = n + 1
+            continue
+        # Offset functions and opaque/custom mutators cannot prove an outline.
+        return False
+    return True
+
+
+def _outline_plain_factory(body):
+    return (body[:2] == [("NEW", BLOCK), ("DUP",)]
+            and body[-2:] == [("INVOKESPECIAL", BLOCK, "<init>", f"(L{SETTINGS};)V"), ("ARETURN",)]
+            and _outline_properties(body[2:-2], fresh=True))
+
+
+def _outline_registrate_chain(methods, factory, steps):
+    from port_registrate import (API, BLOCK_BUILDER, BLOCK_REGISTER, BLOCK_TRANSFORM, BUILDER, TAG,
+                                block_tag_transform, tag_item_transform)
+
+    props = f"L{SETTINGS};"
+    builder = f"L{BLOCK_BUILDER};"
+    fn = f"L{API}/util/nullness/NonNullFunction;"
+    supplier = f"L{API}/util/nullness/NonNullSupplier;"
+    operator = f"L{API}/util/nullness/NonNullUnaryOperator;"
+    consumer = f"L{API}/util/nullness/NonNullBiConsumer;"
+    if factory != ("LAMBDA", "apply", f"(){fn}", "CONSTRUCTOR", BLOCK, "<init>", f"({props})V"):
+        return False
+
+    def literal_tags(args):
+        if len(args) < 2 or args[0][:1] != ("INT",) or args[1] != ("ARRAY", TAG[1:-1]):
+            return False
+        count = int(args[0][1])
+        return (1 <= count <= 32 and len(args) == 2 + count * 4
+                and all(args[2 + 4 * i:4 + 4 * i] == [("DUP",), ("INT", str(i))]
+                        and args[4 + 4 * i][:1] == ("GETSTATIC",)
+                        and args[4 + 4 * i][-1] == TAG and args[5 + 4 * i] == ("AASTORE",)
+                        for i in range(count)))
+
+    receiver = BLOCK_BUILDER
+    item, donor, args = False, False, []
+    i = 0
+    while i < len(steps):
+        op = steps[i]
+        if op == BLOCK_REGISTER:
+            return i == len(steps) - 1 and receiver == BLOCK_BUILDER and donor and item and not args
+        if op[:2] != ("INVOKEVIRTUAL", receiver):
+            # The only other operations are inputs for the next reviewed builder call.
+            if op[0] not in {"LAMBDA", "STRING", "INT", "ARRAY", "DUP", "GETSTATIC", "GETFIELD",
+                             "AASTORE", "INVOKESTATIC", "CHECKCAST"}:
+                return False
+            args.append(op)
+            i += 1
+            continue
+        method, desc = op[2:]
+        if receiver == BLOCK_BUILDER and method == "initialProperties" and desc == f"({supplier}){builder}":
+            if donor or len(args) != 1 or args[0][:4] != ("LAMBDA", "get", f"(){supplier}", "STATIC"):
+                return False
+            body = methods.get(args[0][4:], [])
+            if (len(body) != 3 or body[0] != ("STATIC",) or body[-1] != ("ARETURN",)
+                    or body[1][:2] != ("GETSTATIC", BASE + "Blocks")
+                    or body[1][-1] != f"L{BLOCK};"
+                    or body[1][2] not in {"IRON_BLOCK", "RAW_GOLD_BLOCK"}
+                    or body[1][2] not in templates()[0]):
+                return False
+            # These exact vanilla donors have an ordinary unshifted cube default.
+            # Require their complete native outline as an independent carrier check.
+            donor = True
+        elif receiver == BLOCK_BUILDER and method == "properties" and desc == f"({operator}){builder}":
+            if len(args) != 1 or args[0][:3] != ("LAMBDA", "apply", f"(){operator}"):
+                return False
+            callback = args[0]
+            if callback[3:5] == ("VIRTUAL", SETTINGS) and callback[-1] == f"(){props}":
+                body = [("INVOKEVIRTUAL", *callback[4:])]
+            else:
+                body = methods.get(callback[4:], [])
+                if (callback[3] != "STATIC" or callback[-1] != f"({props}){props}"
+                        or body[:2] != [("STATIC",), ("LOAD", "0")] or body[-1:] != [("ARETURN",)]):
+                    return False
+                body = body[2:-1]
+            if not _outline_properties(body, fresh=False):
+                return False
+        elif receiver == BLOCK_BUILDER and op == BLOCK_TRANSFORM:
+            if not args or args[-1][:1] != ("INVOKESTATIC",):
+                return False
+            transform = args[-1]
+            if len(args) == 1 and block_tag_transform(methods, transform):
+                pass
+            elif (not item and tag_item_transform(methods, transform)
+                  and len(args) in {2, 3}
+                  and args[0][:1] == ("GETSTATIC",)
+                  and (len(args) == 2 or args[1][:1] == ("GETFIELD",))):
+                # The existing exact tag transform returns the original block's child ItemBuilder.
+                item, receiver = True, BUILDER
+            else:
+                return False
+            expected = ("CHECKCAST", receiver)
+            if steps[i + 1:i + 2] != [expected]:
+                return False
+            i += 1
+        elif receiver == BLOCK_BUILDER and method == "simpleItem" and desc == f"(){builder}":
+            if item or args:
+                return False
+            item = True
+        elif receiver == BUILDER and method == "build" and desc == "()Ljava/lang/Object;":
+            if args or steps[i + 1:i + 2] != [("CHECKCAST", BLOCK_BUILDER)]:
+                return False
+            receiver = BLOCK_BUILDER
+            i += 1
+        elif method == "tag" and desc == f"([{TAG})L{receiver};":
+            if not literal_tags(args):
+                return False
+        elif receiver == BLOCK_BUILDER and method == "lang" and desc == f"(Ljava/lang/String;){builder}":
+            if len(args) != 1 or args[0][:1] != ("STRING",):
+                return False
+        elif receiver == BLOCK_BUILDER and method == "blockstate" and desc == f"({consumer}){builder}":
+            # Data-only blockstate provider, not a live block registration callback.
+            if not (len(args) == 1 and args[0][:2] == ("LAMBDA", "accept")
+                    or len(args) == 2 and args[0][:1] == ("STRING",)
+                    and args[1][0] == "INVOKESTATIC" and args[1][-1] == f"(Ljava/lang/String;){consumer}"):
+                return False
+        else:
+            return False
+        args = []
+        i += 1
+    return False
+
+
+def full_outline_materials(jar, policy, expected=None):
+    """Generate item-backed default outline donors from provable released registration routes."""
+    from port_factory_receivers import ClassIndex, OWNER
+    from port_probe import java_ids
+    from port_registrate import registered_block_chains, release_methods
+
+    common = {"source_sha256", "namespace", "kind", "owner", "ids"}
+    if not isinstance(policy, dict) or policy.get("kind") not in {"forge_plain", "registrate", "fabric_callback"}:
+        raise ValueError("invalid full-outline material policy")
+    kind, namespace, owner, ids = (policy.get(k) for k in ("kind", "namespace", "owner", "ids"))
+    extra = {"item_registry"} if kind == "forge_plain" else {"route", "bindings"} if kind == "fabric_callback" else set()
+    digest = policy.get("source_sha256")
+    if (set(policy) != common | extra or not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)
+            or expected is not None and digest != expected
+            or not isinstance(namespace, str) or not re.fullmatch("[a-z0-9_.-]+", namespace)
+            or not isinstance(owner, str) or not OWNER.fullmatch(owner)
+            or not isinstance(ids, list) or not 1 <= len(ids) <= 128
+            or any(not isinstance(i, str) or not re.fullmatch("[a-z][a-z0-9_]*", i) for i in ids)
+            or len(ids) != len(set(ids))):
+        raise ValueError("invalid full-outline material selection")
+    reader = BlockRegistrations() if kind == "forge_plain" else None
+    release = Release(jar, reader, normalize=False)
+    if release.sha256 != digest or namespace not in java_ids(jar):
+        raise ValueError("full-outline material release or namespace changed")
+    if kind == "forge_plain":
+        item_registry = policy["item_registry"]
+        if not isinstance(item_registry, str) or not OWNER.fullmatch(item_registry):
+            raise ValueError("invalid companion item registry")
+        # The compact Forge pass already recognizes the original paired helper and
+        # selects its exact default item branch. Reject any shadowed reviewed class.
+        shadowed = class_members(release.hashes).conservative_shadows
+        if owner in shadowed or item_registry in shadowed:
+            raise ValueError("versioned Forge material registry")
+        methods = reader.methods()
+        if not any(field[0] == item_registry and ns == namespace
+                   for field, ns in registries(methods, "ITEM").items()):
+            raise ValueError("unverified companion item registry")
+        rows = list(block_declarations(methods))
+        for name in ids:
+            selected = [(factory, paired) for ns, path, factory, paired, _ in rows if (ns, path) == (namespace, name)]
+            if (len(selected) != 1 or not selected[0][1] or selected[0][0][0] != owner
+                    or not _outline_plain_factory(methods.get(selected[0][0], []))):
+                raise ValueError("unproved plain block/item outline: " + name)
+    else:
+        with zipfile.ZipFile(jar) as archive:
+            if kind == "registrate":
+                methods = release_methods(release, archive)
+                rows = registered_block_chains(methods, owner, ids, namespace=namespace)
+                for name, (factory, steps) in rows.items():
+                    if not _outline_registrate_chain(methods, factory, steps):
+                        raise ValueError("unproved Registrate block/item outline: " + name)
+            else:
+                from port_factory_block_entities import fabric_outline_materials
+                index = ClassIndex(archive, release.hashes, {"--tables": "<type>"}, max_classes=64)
+                fabric_outline_materials(index, namespace, owner, ids, policy["route"], policy["bindings"],
+                                         _outline_properties)
+    result = sorted(f"{namespace}:{name}" for name in ids)
+    for name, ident in zip(sorted(ids), result, strict=True):
+        if ("assets", f"assets/{namespace}/blockstates/{name}.json") not in release.hashes:
+            raise ValueError("missing registered default blockstate: " + ident)
+        # Geometry eligibility is independent of model availability: the
+        # actual renderer decides whether a default model or donor fallback
+        # exists. A weighted/multipart visual cannot change this proved outline.
+    return (f"# Released source SHA-256: {digest}\n" + "\n".join(result) + "\n").encode()
+
+
 def simple_terrain_ids(jar, digest, registrate_provider=None):
     """Read exact released base-block factories, independent of models and item factories."""
     from contextlib import ExitStack
@@ -2347,6 +2578,7 @@ def placement_main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--placement", type=Path)
     mode.add_argument("--comparator", type=Path)
+    mode.add_argument("--full-outline-materials", type=Path, help="emit exact item-backed default outline donors")
     mode.add_argument("--simple-terrain", metavar="SHA256", help="emit a tag from exact registered plain constructors")
     parser.add_argument("--entityless-rust", action="store_true",
                         help="emit explicit native entityless registration IDs instead of a terrain tag")
@@ -2366,9 +2598,11 @@ def placement_main():
             ids = simple_terrain_ids(args.jar, args.simple_terrain, args.registrate_provider)
             body = simple_terrain_output(ids, args.simple_terrain, entityless_rust=args.entityless_rust)
         else:
-            path = args.placement or args.comparator
+            path = args.placement or args.comparator or args.full_outline_materials
             policy, _ = decode(safe_path(path).read_bytes(), path)
-            if args.comparator:
+            if args.full_outline_materials:
+                body = full_outline_materials(args.jar, policy)
+            elif args.comparator:
                 if not isinstance(policy, dict) or not re.fullmatch("[0-9a-f]{64}", str(policy.get("source_sha256"))):
                     raise ValueError("expected an exact comparator gameplay release pin")
                 body = comparator_module(args.jar, {k: v for k, v in policy.items() if k != "source_sha256"},
