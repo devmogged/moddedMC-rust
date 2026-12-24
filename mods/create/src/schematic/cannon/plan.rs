@@ -97,6 +97,12 @@ impl Plan {
         })
     }
 
+    /// A truly empty export has no stored cells. Explicit authored air is
+    /// still a real cell and remains subject to the ordinary placement mode.
+    pub(super) fn world_empty(&self) -> bool {
+        self.template.cells.is_empty()
+    }
+
     pub(super) fn near(&self, cannon: Pos) -> bool {
         within(cannon, self.placement.anchor, MAX_ANCHOR_DISTANCE)
     }

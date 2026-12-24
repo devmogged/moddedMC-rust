@@ -173,10 +173,22 @@ impl Template {
                 fastnbt::nbt!({"id": id.as_str(), "ScrollValue": mode}),
             );
         }
-        if additions.is_empty() {
+        let explicit_air = template
+            .palette
+            .iter()
+            .any(|block| block.id == "minecraft:structure_void");
+        if additions.is_empty() && !explicit_air {
             return Some((template, data));
         }
         let mut source: SourceTemplate = fastnbt::from_bytes(&data).ok()?;
+        // SchematicExport ignores ordinary air but keeps Structure Void
+        // positions, converting precisely those exported palette entries to air.
+        for block in &mut source.palette {
+            if block.id == "minecraft:structure_void" {
+                block.id = "minecraft:air".into();
+                block.properties.clear();
+            }
+        }
         for cell in &mut source.blocks {
             cell.nbt = additions.remove(&cell.pos);
         }
@@ -199,9 +211,8 @@ impl Template {
         })?;
         if src.version <= 0
             || !src.entities.is_empty()
-            || src.blocks.is_empty()
             || src.blocks.len() > volume
-            || src.palette.is_empty()
+            || src.blocks.is_empty() != src.palette.is_empty()
             || src.palette.len() > volume
             || !src.palette.iter().all(PaletteBlock::valid)
         {
@@ -368,6 +379,19 @@ mod tests {
         };
         assert_eq!(plan.anchor_for([68, 115, -25]), Some([67, 115, -27]));
         assert_eq!(plan.anchor_for([i32::MIN, 115, -25]), None);
+    }
+
+    #[test]
+    fn structurally_empty_export_does_not_hide_an_explicit_air_cell() {
+        let empty = Template::read(&pack(nbt!([]), nbt!([]), nbt!([]))).unwrap();
+        assert!(empty.cells.is_empty());
+        assert!(empty.palette.is_empty());
+        let palette = nbt!([{"Name": "minecraft:air"}]);
+        let cells = nbt!([{"pos": [0_i32, 0_i32, 0_i32], "state": 0}]);
+        let stencil = Template::read(&pack(palette.clone(), cells, nbt!([]))).unwrap();
+        assert_eq!(stencil.cells.len(), 1);
+        assert_eq!(stencil.palette[stencil.cells[0].state].id, "minecraft:air");
+        assert!(Template::read(&pack(palette, nbt!([]), nbt!([]))).is_none());
     }
 
     #[test]
