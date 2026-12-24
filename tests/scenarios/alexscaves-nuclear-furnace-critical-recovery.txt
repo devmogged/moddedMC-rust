@@ -20,6 +20,8 @@ bot look 180 0
 bot use 1040 105 1027 up
 await-cmd 12 Test passed && execute if block 1039 105 1026 alexscaves:nuclear_furnace[facing=south] if block 1040 106 1027 alexscaves:nuclear_furnace_component[active=true]
 await-cmd 8 Found no elements matching && data get entity engineer Inventory[{Slot:0b}].id
+# Start at the actual noncritical boundary before the last operator opens.
+cmd data merge block 1039 105 1026 {Waste:799}
 cmd tp engineer 1039.5 105 1024.5
 await 15 \[bot\] teleported to .*1039\.5.*1024\.5
 bot look 0 0
@@ -30,8 +32,7 @@ bot inventory-close
 cmd setblock 1038 105 1026 minecraft:hopper[facing=east,enabled=true]
 cmd setblock 1040 103 1027 minecraft:chest[facing=north]
 cmd setblock 1040 104 1027 minecraft:hopper[facing=down,enabled=true]
-# Setup chooses the starting counter; both actual changes and all output must come from paid barrels.
-cmd data merge block 1039 105 1026 {Waste:799}
+# Both actual changes and all output must come from paid barrels.
 cmd item replace block 1038 105 1026 container.0 with alexscaves:metal_barrel
 await-cmd 16 Test passed && execute if data block 1039 105 1026 {Waste:699} if data block 1040 103 1027 Items[{id:"alexscaves:waste_drum",count:1}]
 await-cmd 8 Test passed && execute if entity @a[name=engineer,advancements={alexscaves:alexscaves/stop_nuclear_furnace_meltdown=false}]
@@ -43,16 +44,17 @@ bot physics manual
 cmd tp operator 1039.5 105 1024.5
 await 15 \[bot\] teleported to .*1039\.5.*1024\.5
 cmd gamemode survival operator
+# Setup replaces the counter before the real critical menu open and capture.
+cmd data merge block 1039 105 1026 {Waste:800}
 bot look 0 0
 bot use 1039 105 1026 north
 wait 1
 bot inventory-close
-cmd data merge block 1039 105 1026 {Waste:800}
 await-cmd 8 Test passed && execute if data block 1039 105 1026 {Waste:800} unless data block 1039 105 1026 Items[{Slot:2b}]
 await-cmd 8 Test passed && execute if entity @a[name=operator,advancements={alexscaves:alexscaves/stop_nuclear_furnace_meltdown=false}]
 cmd item replace block 1038 105 1026 container.0 with alexscaves:metal_barrel
 await-cmd 16 Test passed && execute if data block 1039 105 1026 {Waste:700} if data block 1040 103 1027 Items[{id:"alexscaves:waste_drum",count:2}] unless data block 1038 105 1026 Items[{Slot:0b}]
-await-cmd 8 paid-critical-recovery$ && execute if entity @a[name=operator,advancements={alexscaves:alexscaves/stop_nuclear_furnace_meltdown=true}] run say paid-critical-recovery
+await-cmd 8 Test passed && execute if entity @a[name=operator,advancements={alexscaves:alexscaves/stop_nuclear_furnace_meltdown=true}]
 bot quit
 stop
 start

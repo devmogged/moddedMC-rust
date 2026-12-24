@@ -21,6 +21,7 @@ cmd item replace entity TestClient hotbar.0 with alexscaves:nuclear_furnace_comp
 client-step 8 use {"ticks":1}
 cmd execute if block 1039 105 1026 alexscaves:nuclear_furnace[facing=south] unless data entity TestClient Inventory[{Slot:0b}]
 expect Test passed
+cmd data merge block 1039 105 1026 {Waste:799}
 cmd tp TestClient 1039.5 105 1024.5 0 15
 client wait_chunks
 client camera {"pos":[1039.5,105,1024.5],"yaw":0,"pitch":15}
@@ -32,14 +33,19 @@ client close_screen
 cmd setblock 1038 105 1026 minecraft:hopper[facing=east,enabled=true]
 cmd setblock 1040 103 1027 minecraft:chest[facing=north]
 cmd setblock 1040 104 1027 minecraft:hopper[facing=down,enabled=true]
-cmd data merge block 1039 105 1026 {Waste:799}
 cmd item replace block 1038 105 1026 container.0 with alexscaves:metal_barrel
 tick 180
 cmd execute if data block 1039 105 1026 {Waste:699} if data block 1040 103 1027 Items[{id:"alexscaves:waste_drum",count:1}]
 expect Test passed
 cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stop_nuclear_furnace_meltdown=false}]
 expect Test passed
+# Reopen the actual already-critical machine after its diagnostic counter setup.
 cmd data merge block 1039 105 1026 {Waste:800}
+client look_at {"pos":[1039.5,105.6,1026.05]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Nuclear Furnace"}
+client close_screen
 tick 50
 cmd execute if data block 1039 105 1026 {Waste:800} unless data block 1039 105 1026 Items[{Slot:2b}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stop_nuclear_furnace_meltdown=false}]
 expect Test passed
