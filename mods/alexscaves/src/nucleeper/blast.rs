@@ -196,6 +196,10 @@ pub(crate) fn launch_bomb(world: World<'_>, position: [f64; 3]) -> bool {
     launch_at(world, position, DEFAULT_BOMB_SIZE)
 }
 
+pub(crate) fn launch_furnace(world: World<'_>, position: [f64; 3]) -> bool {
+    launch_at(world, position, 0.75)
+}
+
 fn launch_at(world: World<'_>, position: [f64; 3], size: f32) -> bool {
     let (Some(named), Some(uuid)) = (NAMED.get(), crate::abyssal_waves::new_uuid(world)) else {
         return false;
