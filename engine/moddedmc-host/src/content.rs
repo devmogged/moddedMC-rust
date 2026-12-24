@@ -2162,6 +2162,7 @@ pub struct Registration {
     dispense: Option<DispenserAction>,
     item_tick: Option<(f64, abi::GroundItemTickFn)>,
     carried_item_tick: Option<abi::CarriedItemTickFn>,
+    nested_wearer: NestedWearerHooks,
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
     falling: bool,
@@ -2222,6 +2223,7 @@ pub struct ItemRegistration {
     dispense: Option<DispenserAction>,
     item_tick: Option<(f64, abi::GroundItemTickFn)>,
     carried_item_tick: Option<abi::CarriedItemTickFn>,
+    nested_wearer: NestedWearerHooks,
     mining_overflow: Option<u8>,
     gauge: Option<content_pack::ItemGauge>,
 }
@@ -2819,6 +2821,7 @@ struct Runtime {
     dispenser_actions: HashMap<u16, DispenserAction>,
     item_ticks: HashMap<u16, crate::stacks::ItemTick>,
     carried_item_ticks: HashMap<u16, abi::CarriedItemTickFn>,
+    nested_wearers: HashMap<u16, NestedWearerHooks>,
     fluid_reactions: ResidentFluidReactions,
 }
 
@@ -3677,6 +3680,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         dispense: None,
         item_tick: None,
         carried_item_tick: None,
+        nested_wearer: NestedWearerHooks::default(),
         states: registered,
         material: None,
         placement: def.on_place,
@@ -5347,6 +5351,7 @@ fn set_block_item_alias(
     if block.item_components.is_some()
         || block.item_tick.is_some()
         || block.carried_item_tick.is_some()
+        || block.nested_wearer.active()
         || block.dispense.is_some()
     {
         return code::INVALID_DEFINITION;
@@ -5710,6 +5715,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         dispense: None,
         item_tick: None,
         carried_item_tick: None,
+        nested_wearer: NestedWearerHooks::default(),
         mining_overflow: None,
         gauge: None,
     });
@@ -5927,32 +5933,240 @@ unsafe extern "C" fn on_carried_item_tick(
     code::OK
 }
 
-fn has_carried_item_tick(item: u16) -> bool {
-    RUNTIME
-        .get()
-        .is_some_and(|runtime| runtime.carried_item_ticks.contains_key(&item))
+#[derive(Clone, Copy, Default)]
+struct NestedWearerHooks {
+    observer: Option<abi::NestedWearerObserverFn>,
+    container_slots: Option<u8>,
 }
 
-fn carried_item_tick(player: &Player, item: u16, slot: u8, count: u8) {
-    let Some((callback, item)) = RUNTIME
-        .get()
-        .and_then(|runtime| runtime.carried_item_ticks.get(&item))
-        .zip(Item::from_id(item))
+impl NestedWearerHooks {
+    const fn active(self) -> bool {
+        self.observer.is_some() || self.container_slots.is_some()
+    }
+}
+
+pub static NESTED_WEARER_OBSERVERS: abi::NestedWearerObserversV1 = abi::NestedWearerObserversV1 {
+    size: size_of::<abi::NestedWearerObserversV1>(),
+    register_observer: register_nested_wearer_observer,
+    register_container: register_nested_wearer_container,
+};
+
+fn staged_nested_wearer<'a>(
+    staging: &'a mut crate::Staging<'_>,
+    item: &str,
+) -> Option<&'a mut NestedWearerHooks> {
+    staging
+        .content_items
+        .iter_mut()
+        .find(|entry| entry.id == item)
+        .map(|entry| &mut entry.nested_wearer)
+        .or_else(|| {
+            staging
+                .content
+                .iter_mut()
+                .find(|entry| entry.id == item && entry.item_alias.is_none())
+                .map(|entry| &mut entry.nested_wearer)
+        })
+}
+
+unsafe extern "C" fn register_nested_wearer_observer(
+    reg: Reg,
+    item: Str,
+    callback: abi::NestedWearerObserverFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registration and item ID are borrowed during staging.
+    let (staging, item) = unsafe { (native::staging(reg), item.str()) };
+    let Some(hooks) = staged_nested_wearer(staging, item) else {
+        return code::INVALID_DEFINITION;
+    };
+    if hooks.observer.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    hooks.observer = Some(callback);
+    code::OK
+}
+
+unsafe extern "C" fn register_nested_wearer_container(reg: Reg, item: Str, slots: u8) -> i32 {
+    if RUNTIME.get().is_some() || !(1..=54).contains(&slots) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registration and item ID are borrowed during staging.
+    let (staging, item) = unsafe { (native::staging(reg), item.str()) };
+    let Some(hooks) = staged_nested_wearer(staging, item) else {
+        return code::INVALID_DEFINITION;
+    };
+    if hooks.container_slots.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    hooks.container_slots = Some(slots);
+    code::OK
+}
+
+fn has_carried_item_tick(item: u16) -> bool {
+    RUNTIME.get().is_some_and(|runtime| {
+        runtime.carried_item_ticks.contains_key(&item)
+            || runtime
+                .nested_wearers
+                .get(&item)
+                .is_some_and(|h| h.container_slots.is_some())
+    })
+}
+
+/// Release-order occupied slots. A malformed native container never partially
+/// dispatches an effect. Do not invent indices or recurse into a child bag.
+fn nested_wearer_children(
+    container: &pumpkin_data::data_component_impl::ContainerImpl,
+    slots: u8,
+) -> Option<Vec<&ItemStack>> {
+    if !(1..=54).contains(&slots) || container.items.len() > usize::from(slots) {
+        return None;
+    }
+    let mut seen = 0u64;
+    let mut children = Vec::with_capacity(container.items.len());
+    for (index, stack) in &container.items {
+        if *index >= slots
+            || seen & (1u64 << *index) != 0
+            || stack.is_empty()
+            || stack.item_count > stack.get_max_stack_size()
+        {
+            return None;
+        }
+        seen |= 1u64 << *index;
+        children.push((*index, stack));
+    }
+    children.sort_unstable_by_key(|(index, _)| *index);
+    Some(children.into_iter().map(|(_, stack)| stack).collect())
+}
+
+fn observe_nested_wearer(runtime: &Runtime, player: &Player, item: u16, slot: u8, count: u8) {
+    let Some(slots) = runtime
+        .nested_wearers
+        .get(&item)
+        .and_then(|h| h.container_slots)
     else {
         return;
     };
+    let inventory = player.inventory();
+    let slot = usize::from(slot);
+    if inventory.equipment_slot_index(&EquipmentSlot::CHEST) != Some(slot)
+        || count != 1
+        || player.get_entity().is_removed()
+    {
+        return;
+    }
+    // Read again after the normal carried-item callback: an actually spilled
+    // or removed owner cannot emit wearer effects from the old tick snapshot.
+    let owner = inventory.get_slot(slot);
+    if owner.is_empty() || owner.item.id != item || owner.item_count != 1 {
+        return;
+    }
+    let Some(container) =
+        owner.get_data_component::<pumpkin_data::data_component_impl::ContainerImpl>()
+    else {
+        return;
+    };
+    let Some(children) = nested_wearer_children(container, slots) else {
+        return;
+    };
+    let mut planned = Vec::new();
+    let mut total = 0usize;
+    for child in children {
+        let Some(callback) = runtime
+            .nested_wearers
+            .get(&child.item.id)
+            .and_then(|h| h.observer)
+        else {
+            continue;
+        };
+        let Some(saved) = child.to_nbt() else {
+            return;
+        };
+        let bytes = Nbt::from(saved).write_canonical();
+        total = total.saturating_add(bytes.len());
+        if total > abi::MAX_STACK_BYTES {
+            return;
+        }
+        planned.push((child, callback, bytes));
+    }
+    if planned.is_empty() {
+        return;
+    }
     let world = player.world();
     let entity: &dyn EntityBase = player;
-    // SAFETY: the world, entity reference and item ID are live through the callback.
-    unsafe {
-        callback(
-            ptr::from_ref(world.as_ref()).cast(),
-            ptr::from_ref(&entity).cast(),
-            item.registry_key.into(),
-            u32::from(slot),
-            u32::from(count),
-        );
+    for (child, callback, bytes) in planned {
+        if player.get_entity().is_removed()
+            || !std::ptr::eq(world.as_ref(), player.world().as_ref())
+            || !crate::player_transactions::same(&owner, &inventory.get_slot(slot))
+        {
+            return;
+        }
+        // SAFETY: these are immutable actual native child bytes and the live
+        // wearer. The separately opted-in observer receives no virtual slot.
+        unsafe {
+            callback(
+                ptr::from_ref(world.as_ref()).cast(),
+                ptr::from_ref(&entity).cast(),
+                child.item.registry_key.into(),
+                Str::new(&bytes),
+                u32::from(child.item_count),
+            );
+        }
+    }
+}
+
+fn carried_item_tick(player: &Player, item_id: u16, slot: u8, count: u8) {
+    let Some(runtime) = RUNTIME.get() else {
+        return;
     };
+    if let Some((callback, item)) = runtime
+        .carried_item_ticks
+        .get(&item_id)
+        .zip(Item::from_id(item_id))
+    {
+        // Only the exact accepted physical compare_equipped within this
+        // actual carried-item callback may renew a negotiated worn owner.
+        // Release the scope before dispatching the independent nested observer.
+        let _owner_tick = crate::inventory_menu::worn_cargo_session::owner_tick_scope(
+            player, item.id, slot, count,
+        );
+        let world = player.world();
+        let entity: &dyn EntityBase = player;
+        // SAFETY: the world, entity reference and item ID are live through the callback.
+        unsafe {
+            callback(
+                ptr::from_ref(world.as_ref()).cast(),
+                ptr::from_ref(&entity).cast(),
+                item.registry_key.into(),
+                u32::from(slot),
+                u32::from(count),
+            );
+        };
+    }
+    observe_nested_wearer(runtime, player, item_id, slot, count);
+}
+
+#[test]
+fn nested_wearer_children_are_bounded_unique_and_release_ordered() -> Result<(), &'static str> {
+    use pumpkin_data::data_component_impl::ContainerImpl;
+    let stone = ItemStack::new(3, &Item::STONE);
+    let dirt = ItemStack::new(2, &Item::DIRT);
+    let mut container = ContainerImpl {
+        items: vec![(5, stone.clone()), (1, dirt)],
+    };
+    let children = nested_wearer_children(&container, 27).ok_or("valid nested children")?;
+    assert_eq!(children.len(), 2);
+    assert_eq!(children[0].item.id, Item::DIRT.id);
+    assert_eq!(children[0].item_count, 2);
+    assert_eq!(children[1].item.id, Item::STONE.id);
+    container.items.push((1, stone.clone()));
+    assert!(nested_wearer_children(&container, 27).is_none());
+    let _ = container.items.pop();
+    container.items.push((27, stone));
+    assert!(nested_wearer_children(&container, 27).is_none());
+    Ok(())
 }
 
 pub fn dispenser_callback(item: u16) -> Option<abi::DispenseItemFn> {
@@ -9267,6 +9481,17 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 .map(|hook| (block.id.clone(), hook))
         }))
         .collect();
+    let nested_wearers: Vec<_> = items
+        .iter()
+        .filter(|(_, item)| item.nested_wearer.active())
+        .map(|(_, item)| (item.id.clone(), item.nested_wearer))
+        .chain(
+            blocks
+                .iter()
+                .filter(|(_, block)| block.nested_wearer.active())
+                .map(|(_, block)| (block.id.clone(), block.nested_wearer)),
+        )
+        .collect();
     let mining_overflow: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| {
@@ -9380,6 +9605,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         dispenser_actions: HashMap::new(),
         item_ticks: HashMap::new(),
         carried_item_ticks: HashMap::new(),
+        nested_wearers: HashMap::new(),
         fluid_reactions: ResidentFluidReactions::default(),
     };
     let mut assets = Vec::with_capacity(blocks.len());
@@ -9477,6 +9703,11 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         let item = Item::from_registry_key(&key)
             .ok_or_else(|| io::Error::other("carried ticking item missing after registration"))?;
         runtime.carried_item_ticks.insert(item.id, callback);
+    }
+    for (key, hooks) in nested_wearers {
+        let item = Item::from_registry_key(&key)
+            .ok_or_else(|| io::Error::other("nested wearer item missing after registration"))?;
+        runtime.nested_wearers.insert(item.id, hooks);
     }
     runtime.overlays = content_pack::configure(
         &config.networking.java.address,
@@ -9603,7 +9834,11 @@ fn after_resident_fluid_update(world: &Arc<World>, pos: BlockPos, family: u16) {
 
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_item_ticks = !runtime.item_ticks.is_empty();
-    let has_carried_item_ticks = !runtime.carried_item_ticks.is_empty();
+    let has_carried_item_ticks = !runtime.carried_item_ticks.is_empty()
+        || runtime
+            .nested_wearers
+            .values()
+            .any(|hooks| hooks.container_slots.is_some());
     let has_piston_block_entity_policies = !runtime.piston_block_entity_policies.is_empty();
     let has_piston_connection_policies = !runtime.piston_connection_policies.is_empty();
     let has_conversion = !runtime.conversion.is_empty();
@@ -15239,11 +15474,13 @@ pub fn native_mob_tick_callbacks(kind: u16) -> &'static [(usize, abi::NativeMobT
         .map_or(&[], Vec::as_slice)
 }
 
-pub fn pre_use_living_callbacks() -> impl Iterator<Item = abi::UseMobFn> {
-    RUNTIME
-        .get()
-        .into_iter()
-        .flat_map(|runtime| runtime.pre_use_living.values().copied())
+pub fn pre_use_living_callbacks() -> impl Iterator<Item = (usize, abi::UseMobFn)> {
+    RUNTIME.get().into_iter().flat_map(|runtime| {
+        runtime
+            .pre_use_living
+            .iter()
+            .map(|(&owner, &callback)| (owner, callback))
+    })
 }
 
 pub unsafe extern "C" fn on_pre_use_living(reg: Reg, callback: abi::UseMobFn) -> i32 {
@@ -15765,6 +16002,7 @@ mod carrier_tests {
                 dispense: None,
                 item_tick: None,
                 carried_item_tick: None,
+                nested_wearer: NestedWearerHooks::default(),
                 states,
                 material: None,
                 placement: None,

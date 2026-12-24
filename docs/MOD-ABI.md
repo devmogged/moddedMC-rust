@@ -165,6 +165,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
 | [moddedmc:archived_cell_transition](#archived-cell-transitions-moddedmcarchived_cell_transition-v1-and-v2) | v1, v2, v3, v4 | `compare_owned_cell` |
 | [moddedmc:armor_set_fire_immunity](#armor-set-fire-immunity-moddedmcarmor_set_fire_immunity-v1) | v1 | `qualify` |
+| [moddedmc:armor_stand_chest_swap](#armor-stand-chest-exchange-moddedmcarmor_stand_chest_swap-v1) | v1 | `swap` |
 | [moddedmc:armor_stands](#armor-stand-defaults-moddedmcarmor_stands-v1) | v1 | `enable_arms` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | [moddedmc:arrow_recovery](#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
@@ -322,6 +323,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4, v5 | `attach_physical` |
 | [moddedmc:native_screen_slot_style](#managed-slot-style-moddedmcnative_screen_slot_style-v1) | v1 | `attach` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
+| [moddedmc:nested_wearer_observers](#nested-wearer-observers-moddedmcnested_wearer_observers-v1) | v1 | `register_observer`, `register_container` |
 | [moddedmc:non_player_break_split](#non-player-secondary-split-moddedmcnon_player_break_split-v1) | v1 | `split` |
 | [moddedmc:pack_recipe_reload](#reloadable-package-recipes-moddedmcpack_recipe_reload-v1) | v1 | `register` |
 | [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
@@ -339,6 +341,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:player_hand_wear](#player-hand-wear-moddedmcplayer_hand_wear-v1) | v1 | `damage` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
 | [moddedmc:player_pair_slots](#paired-player-slots-moddedmcplayer_pair_slots-v1) | v1 | `compare` |
+| [moddedmc:player_slot_outputs](#physical-player-slot-outputs-moddedmcplayer_slot_outputs-v1) | v1 | `replace` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:player_swing](#player-hand-swings-moddedmcplayer_swing-v1) | v1 | `swing` |
 | [moddedmc:portal_travel](#portal-travel-moddedmcportal_travel-v1) | v1 | `enter` |
@@ -398,6 +401,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:worldgen_structure_replacements` | v1 | `register` |
 | [moddedmc:worldgen_structure_terrain](#structure-terrain-moddedmcworldgen_structure_terrain-v1) | v1 | `sample`, `ocean_floor`, `floor`, `align_floor` |
 | `moddedmc:worldgen_structures` | v1 | `structures`, `placements`, `spread_candidate`, `ring_chunks`, `structure_start` |
+| [moddedmc:worn_cargo_menu](#acknowledged-worn-player-cargo-moddedmcworn_cargo_menu-v1) | v1 | `register`, `request` |
 | [moddedmc:worn_fluid_motion](#worn-fluid-motion-moddedmcworn_fluid_motion-v1) | v1 | `adjust` |
 <!-- interface-index:end -->
 
@@ -1838,6 +1842,10 @@ does not model delayed, asynchronous effects as captured synchronous outputs.
 For item-use callbacks that return no native result, applied means the use was
 dispatched without cancellation, not a guarantee that a block or item changed.
 
+### Acknowledged worn-player cargo (`moddedmc:worn_cargo_menu` v1)
+
+The independent 24-byte v1 table (64-bit) binds one already registered owned count-one content item and its declared pressed action to a native player-inventory extension with a real resolved item insertion exclusion tag. A request from that exact callback compares the actual chest image and offers an actual connection-bound native view; it never changes a payer by itself. The ordinary vanilla view remains active unless the matching live client acknowledges the one-shot token. The resulting real 73-slot screen uses a private native trial, complete player/grid/cursor/owner images, exact actual view/revisions and the existing durable player journal; no separate cargo archive or arbitrary component-write callback. Stale gestures cannot pay a new owner, and a supported different-world transfer or close returns the real current physical resources. No claim for old unnegotiated clients, unsupported custom recipe/drop modes or other equipment owners.
+
 ### Recipe selection (`moddedmc:recipe_selection` v1)
 
 `selected_recipe(player, out)`: The effective recipe definition ID in the active 2×2 or 3×3 crafting, Crafter, smithing, furnace, blast furnace or smoker menu, including its default match. The sink receives one UTF-8 ID at key zero, using the same identities as the crafting choice enumeration. No match, missing identity, unsupported menu, spectator, replaced machine or a changed recipe catalog returns false without emitting an ID. This query does not select or consume a recipe. SDK: `recipe_selection::require()` and `RecipeSelection::selected_recipe()`.
@@ -2210,6 +2218,12 @@ another for a flowing member of that same family. The original v1 registration
 still uses one product for both states. The neighboring fluid's level never
 selects the product. Create uses this for Obsidian from source Lava, versus
 Limestone or Scoria from flowing Lava next to its two food liquids.
+
+## Physical player slot outputs (`moddedmc:player_slot_outputs` v1)
+
+`replace(world, player, slot, drops, count)` compares one occupied physical main, armor or offhand slot against its full native saved image, then replaces or clears it and queues 1–64 native item entities at the actual player's current position with supplied velocities and native pickup delay. It uses the same player/output journal decision, exact equipment admission, plugin spawn-event refusal and recovery as other native queued outputs. Stale or wrong-world players, unchanged or invalid slot images, staged hand use, external checkpoints, contention and invalid or oversized output plans reject without a debit. Caller owns conservation of the source contents. This deliberately does not replace an active managed menu's trial or supply random vanilla split/offset rules.
+
+The SDK entry point is `player_transactions::require_player_slot_outputs()`.
 
 ## Paired player slots (`moddedmc:player_pair_slots` v1)
 
@@ -3351,6 +3365,26 @@ Logical carrier breeding keeps its own offspring factory.
 `mobs::require_armor_stands()?.enable_arms(registry)` sets the initial arm
 flag on new armor stands. Explicit `ShowArms` values take precedence.
 The native stand handles equipment exchange, disabled slots and drops.
+
+## Armor stand chest exchange (`moddedmc:armor_stand_chest_swap` v1)
+
+Use `interaction::require_armor_stand_chest_swap()?.swap(ctx, expected_player,
+expected_stand)` only during a registered pre-living use callback. The active
+owner must own at least one of the exact physical chest items. The clicked
+native ArmorStand, actual same-world player, main-hand callback, both empty
+physical hands, non-crouching pose, complete saved stack images, and live
+equipment are rechecked. Empty bytes represent an empty slot.
+
+This is an exact inverse exchange: the host derives both replacements from
+the occupied native slots, not from a caller-proposed stack. The caller cannot
+write attributes, other equipment, hand items, or the stand's other saved
+data. It is the explicit owner-specific chest exchange, not ordinary armor
+removal or a change to Binding, disabled slots, or generic armor admission.
+The complete player checkpoint and native stand root record settle under
+one recoverable journal decision. False preserves both; a committed decision
+publishes the two real equipment updates. The adopter owns any explicit swing
+and released interaction cue. Mounted or duplicate roots, malformed/stale
+images, unrelated owners, and out-of-frame calls refuse.
 
 ## Entity loot (`moddedmc:entity_loot` v1)
 
@@ -8313,6 +8347,20 @@ The callback receives the borrowed world and player, the item ID, the slot
 index and the stack count. Slots 0–35 are the main inventory, 36–39 are feet
 through head, and 40 is offhand. Inventory locks are released before dispatch.
 The callback observes the snapshot and has no direct mutable stack handle.
+
+### Nested wearer observers (`moddedmc:nested_wearer_observers` v1)
+
+`carried_item_ticks::require_nested_wearer_observers()` exposes an explicit
+one-level owner opt-in for actual effects from the native Container component.
+An owning port registers a bounded occupied container (1–54 logical slots) and
+an item-owning port independently registers a `NestedWearerObserver`. Only
+a real count-one opted-in item actually in the player's chest equipment slot
+can supply immutable, complete saved child images after its ordinary carried
+inventory tick. Occupied children are observed in slot order. Duplicate,
+out-of-range, invalid-count or oversized images refuse; no old carried
+callback is invoked with an invented slot. No nested stack writes, recursion,
+nonplayer wearer or detached mutation persistence are provided. The observer
+receives the actual wearer, item identifier, immutable stack NBT and count.
 
 `ItemStacksV1Portable` appends `portable_block_entity`. Require it at startup
 with `ItemStacks::require_portable_block_entity`. It attaches full saved

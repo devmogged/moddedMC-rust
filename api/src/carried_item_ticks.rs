@@ -66,3 +66,80 @@ impl CarriedItemTicks {
         })
     }
 }
+
+/// Immutable real item from a physically worn registered container. It has
+/// no ordinary player slot; an observer cannot mutate a virtual detached stack.
+pub struct NestedWearerTick<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub item: &'a str,
+    pub stack: &'a [u8],
+    pub count: u32,
+}
+
+pub trait NestedWearerObserver {
+    fn observe(event: NestedWearerTick<'_>);
+}
+
+#[derive(Clone, Copy)]
+pub struct NestedWearerObservers(&'static abi::NestedWearerObserversV1);
+
+pub fn require_nested_wearer_observers() -> Result<NestedWearerObservers, InterfaceUnavailable> {
+    crate::content::require()?;
+    crate::entities::require()?;
+    // SAFETY: this is the complete fixed v1 table.
+    unsafe { require_interface(abi::NESTED_WEARER_OBSERVERS, 1) }.map(NestedWearerObservers)
+}
+
+impl NestedWearerObservers {
+    /// Register an explicit wearer effect for a staged owned item.
+    pub fn register<I: NestedWearerObserver>(
+        self,
+        registry: &mut Registry<'_>,
+        item: &str,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn observe<I: NestedWearerObserver>(
+            world: abi::WorldRef,
+            player: abi::EntityRef,
+            item: abi::Str,
+            stack: abi::Str,
+            count: u32,
+        ) {
+            guard("nested wearer item observer", (), || {
+                let (Some(world), Some(player)) =
+                    (World::borrowed(world), Entity::borrowed(player))
+                else {
+                    return;
+                };
+                // SAFETY: the host lends the exact item ID and native stack
+                // image for this synchronous, read-only observation.
+                I::observe(NestedWearerTick {
+                    world,
+                    player,
+                    item: unsafe { item.str() },
+                    stack: unsafe { stack.bytes() },
+                    count,
+                });
+            });
+        }
+        // SAFETY: registration and ID are borrowed; trampoline is static.
+        RegistrationError::from_code(unsafe {
+            (self.0.register_observer)(registry.reg, item.into(), observe::<I>)
+        })
+    }
+
+    /// Opt in a count-one owned item with a bounded native Container component.
+    /// Only its actual occupied player chest slot is observed, after its
+    /// normal inventory tick. No recursion, nonplayer or stack writeback.
+    pub fn register_container(
+        self,
+        registry: &mut Registry<'_>,
+        item: &str,
+        slots: u8,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registration and item identifier are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            (self.0.register_container)(registry.reg, item.into(), slots)
+        })
+    }
+}

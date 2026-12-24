@@ -1769,6 +1769,47 @@ impl MobContainers {
 }
 
 #[derive(Clone, Copy)]
+pub struct ArmorStandChestSwap(InterfacePrefix<abi::ArmorStandChestSwapV1>);
+
+pub fn require_armor_stand_chest_swap() -> Result<ArmorStandChestSwap, InterfaceUnavailable> {
+    // SAFETY: the fixed v1 interface has a size word and one function.
+    unsafe {
+        InterfacePrefix::require(
+            abi::ARMOR_STAND_CHEST_SWAP,
+            1,
+            size_of::<abi::ArmorStandChestSwapV1>(),
+        )
+    }
+    .map(ArmorStandChestSwap)
+}
+
+impl ArmorStandChestSwap {
+    /// Exchange the exact physical chest stacks without reconstructing either.
+    /// Empty bytes mean the empty slot. The actual clicked native stand, both
+    /// empty live hands, non-crouching player, owner scope and durable record
+    /// must still match. This released opt-in interaction does not remove
+    /// enchantments or use ordinary Binding removal rules.
+    pub fn swap(self, ctx: &UseMob<'_>, expected_player: &[u8], expected_stand: &[u8]) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ArmorStandChestSwapV1, swap))
+        else {
+            return false;
+        };
+        // SAFETY: these handles and exact borrowed NBT images belong to this callback.
+        unsafe {
+            ((&raw const (*api).swap).read())(
+                ctx.raw_player,
+                ctx.stack.raw,
+                ctx.raw_mob,
+                abi::Str::new(expected_player),
+                abi::Str::new(expected_stand),
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MobHandTransaction(InterfacePrefix<abi::MobHandTransactionV1>);
 
 /// Exact native equipment to settle with a clicked mob's saved state.
