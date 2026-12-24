@@ -100,12 +100,7 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
         root,
         patterns.len(),
         patterns.iter().map(|p| &p.layout),
-        |consumer, index| {
-            let [(chosen, _)] = patterns.get(consumer)?.ingredients.get(&index)?.entries() else {
-                return None;
-            };
-            Some(chosen)
-        },
+        |consumer, index| Some(patterns.get(consumer)?.ingredients.get(&index)?.entries()),
     )
 }
 
@@ -113,7 +108,7 @@ fn connected_intermediates<'a>(
     root: usize,
     count: usize,
     layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
-    selected: impl Fn(usize, usize) -> Option<&'a Resource>,
+    selected: impl Fn(usize, usize) -> Option<&'a [(Resource, u64)]>,
 ) -> bool {
     fn identity(key: &Resource) -> (bool, &str) {
         match key {
@@ -138,25 +133,34 @@ fn connected_intermediates<'a>(
     let mut edges = std::collections::HashSet::new();
     for (consumer, layout) in layouts.enumerate() {
         for (index, ingredient) in layout.ingredients.iter().enumerate() {
-            let mut supplier = None;
-            for wanted in &ingredient.inputs {
+            // AbstractTaskPattern keeps an order-preserving allocation per
+            // ingredient. An ordinary recipe with two paid alternatives may
+            // require a stored variant in one iteration and an exact child
+            // output in the next. Only the actual calculator allocation is
+            // authority here, never all the members of the allowed tag.
+            let wanted: Vec<_> = match selected(consumer, index) {
+                Some(chosen) => {
+                    if chosen.is_empty()
+                        || chosen
+                            .iter()
+                            .any(|(key, amount)| *amount == 0 || !ingredient.inputs.contains(key))
+                    {
+                        return false;
+                    }
+                    chosen.iter().map(|(key, _)| key).collect()
+                }
+                None if ingredient.inputs.len() == 1 => ingredient.inputs.iter().collect(),
+                None => return false,
+            };
+            for wanted in wanted {
+                let mut supplier = None;
                 for &(provider, produced) in outputs.get(&identity(wanted)).into_iter().flatten() {
                     if produced != wanted {
                         continue;
                     }
-                    // One exact resource may be required by several recipes.
-                    // Two distinct producers for that same ingredient are not
-                    // interchangeable and a fuzzy alternative isn't authority.
-                    // A tag is not a resource identity. Use the calculator's
-                    // actual paid choice; never infer a member from the tag
-                    // alone or let another allowed member pay this edge.
-                    if ingredient.inputs.len() != 1 {
-                        match selected(consumer, index) {
-                            Some(chosen) if chosen != wanted => continue,
-                            Some(_) => {}
-                            None => return false,
-                        }
-                    }
+                    // Distinct exact alternatives can legitimately have
+                    // different providers. Still refuse competing producers
+                    // of the very same exact resource, and actual cycles.
                     if provider == consumer
                         || provider == root
                         || supplier.is_some_and(|known| known != provider)
@@ -165,12 +169,12 @@ fn connected_intermediates<'a>(
                     }
                     supplier = Some(provider);
                 }
-            }
-            if let Some(provider) = supplier
-                && edges.insert((provider, consumer))
-            {
-                upstream[consumer].push(provider);
-                consumers[provider] += 1;
+                if let Some(provider) = supplier
+                    && edges.insert((provider, consumer))
+                {
+                    upstream[consumer].push(provider);
+                    consumers[provider] += 1;
+                }
             }
         }
     }
@@ -1330,6 +1334,47 @@ mod chain_admission {
             0,
             3,
             [&root, &cycle_a, &cycle_b].into_iter()
+        ));
+    }
+
+    #[test]
+    fn selected_alternatives_can_split_between_initial_stock_and_a_typed_dependency() {
+        let coal = Resource::Item(Stack::of("minecraft:coal").unwrap());
+        let charcoal = Resource::Item(Stack::of("minecraft:charcoal").unwrap());
+        let torch = Resource::Item(Stack::of("minecraft:torch").unwrap());
+        let mut root = stage(coal.clone(), torch);
+        root.external = false;
+        root.ingredients[0].inputs.push(charcoal.clone());
+        let child = stage(fluid("minecraft:lava"), charcoal.clone());
+        let layouts = [&root, &child];
+        let chosen = [(coal.clone(), 1), (charcoal.clone(), 1)];
+        assert!(super::connected_intermediates(
+            0,
+            2,
+            layouts.into_iter(),
+            |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice())
+        ));
+        // A permitted but unallocated output is not an edge.
+        let unchosen = [(coal.clone(), 2)];
+        assert!(!super::connected_intermediates(
+            0,
+            2,
+            layouts.into_iter(),
+            |consumer, index| (consumer == 0 && index == 0).then_some(unchosen.as_slice())
+        ));
+        let absent = Resource::Item(Stack::of("minecraft:iron_ingot").unwrap());
+        let wrong = [(coal, 1), (absent, 1)];
+        assert!(!super::connected_intermediates(
+            0,
+            2,
+            layouts.into_iter(),
+            |consumer, index| (consumer == 0 && index == 0).then_some(wrong.as_slice())
+        ));
+        assert!(!super::connected_intermediates(
+            0,
+            3,
+            [&root, &child, &child].into_iter(),
+            |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice())
         ));
     }
 
