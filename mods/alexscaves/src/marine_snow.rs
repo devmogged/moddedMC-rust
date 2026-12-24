@@ -8,6 +8,7 @@ use moddedmc_api::{
 
 use crate::{CONTENT, neodymium::relative};
 
+const ITEM: &str = "alexscaves:marine_snow";
 const CORALS: [&str; 5] = ["tube", "brain", "bubble", "fire", "horn"];
 const FORMS: [&str; 4] = ["_coral_block", "_coral", "_coral_fan", "_coral_wall_fan"];
 
@@ -54,8 +55,11 @@ fn growth_target(selector: &str) -> Option<String> {
 
 fn duplicate_item(id: &str) -> Option<String> {
     match id {
-        "minecraft:wet_sponge"
-        | "alexscaves:dusk_anemone"
+        // The original lookup includes the dry Sponge as well as the wet one.
+        // The separate scanForWater gate, not the clicked block's own variant,
+        // decides whether an actual Marine Snow attempt is admitted.
+        "minecraft:sponge" | "minecraft:wet_sponge" => return Some("minecraft:wet_sponge".into()),
+        "alexscaves:dusk_anemone"
         | "alexscaves:twilight_anemone"
         | "alexscaves:midnight_anemone" => return Some(id.into()),
         _ => {}
@@ -85,8 +89,23 @@ fn wet(ray: &PreUseRay<'_>, pos: Pos) -> Option<bool> {
     )
 }
 
+fn marine_snow_stack(bytes: &[u8]) -> bool {
+    let Ok(stack) = fastnbt::from_bytes::<std::collections::HashMap<String, fastnbt::Value>>(bytes)
+    else {
+        return false;
+    };
+    matches!(stack.get("id"), Some(fastnbt::Value::String(id)) if id == ITEM)
+        && matches!(stack.get("count"), Some(fastnbt::Value::Int(count)) if *count > 0)
+}
+
 fn apply(ray: &PreUseRay<'_>) -> Option<bool> {
-    if !ray.may_build || !matches!(mobs::require().ok()?.game_mode(ray.player)?, 0 | 1) {
+    // The global native use ray lends any actual clicked hand. The original
+    // method belongs to MarineSnowItem, not every item that touches a coral.
+    // Refuse before sampling water, random or constructing a paid result.
+    if !marine_snow_stack(ray.stack_nbt)
+        || !ray.may_build
+        || !matches!(mobs::require().ok()?.game_mode(ray.player)?, 0 | 1)
+    {
         return None;
     }
     let (pos, _) = ray.block?;
@@ -118,7 +137,22 @@ pub(crate) fn pre_use(ray: &PreUseRay<'_>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{CORALS, FORMS, duplicate_item, growth_target};
+    use super::{CORALS, FORMS, duplicate_item, growth_target, marine_snow_stack};
+
+    #[test]
+    fn only_the_exact_actual_marine_snow_hand_can_pay_growth() {
+        let stack = |id: &str, count| {
+            fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": id, "count": count,
+                "components": {"minecraft:custom_data": {"Marker": 90i32}}
+            }))
+            .unwrap()
+        };
+        assert!(marine_snow_stack(&stack("alexscaves:marine_snow", 1i32)));
+        assert!(!marine_snow_stack(&stack("minecraft:diamond", 3i32)));
+        assert!(!marine_snow_stack(&stack("alexscaves:marine_snow", 0i32)));
+        assert!(!marine_snow_stack(b"invalid"));
+    }
 
     #[test]
     fn released_duplicate_shapes_choose_the_held_item_without_replacing_the_cell() {
@@ -138,7 +172,10 @@ mod tests {
         ] {
             assert_eq!(duplicate_item(block).as_deref(), Some(block));
         }
-        assert_eq!(duplicate_item("minecraft:sponge"), None);
+        assert_eq!(
+            duplicate_item("minecraft:sponge").as_deref(),
+            Some("minecraft:wet_sponge")
+        );
         assert_eq!(duplicate_item("minecraft:sea_pickle"), None);
     }
 
