@@ -620,9 +620,16 @@ impl RopePulley {
     }
 
     fn try_settle(
-        &mut self, world: World<'_>, checks: &BlockMovementChecks, pos: Pos, kinetics: &Kinetics,
+        &mut self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        pos: Pos,
+        kinetics: &Kinetics,
     ) -> bool {
-        if !self.movement_mode.linear(self.data.offset, self.data.initial_offset) {
+        if !self
+            .movement_mode
+            .linear(self.data.offset, self.data.initial_offset)
+        {
             self.data.waiting = true;
             return false;
         }
@@ -632,7 +639,11 @@ impl RopePulley {
     fn hold(&mut self, world: World<'_>, pos: Pos) -> bool {
         let translation = [0.0, -f64::from(self.data.offset), 0.0];
         collider::collide_entities(
-            world, &mut self.data.blocks, below(pos, 1), translation, translation,
+            world,
+            &mut self.data.blocks,
+            below(pos, 1),
+            translation,
+            translation,
         );
         let changed = self.update_moving_contacts(world, pos, true);
         self.show(world, pos);
@@ -936,7 +947,9 @@ impl RopePulley {
         let previous = std::mem::replace(&mut self.previous_speed, rpm);
         let speed = actuator_speed(rpm);
         let speed_changed = previous != rpm;
-        if speed_changed { self.data.waiting = false; }
+        if speed_changed {
+            self.data.waiting = false;
+        }
         let queued = std::mem::take(&mut self.assemble_next_tick) || speed_changed;
         if !self.data.running {
             return queued && rpm != 0.0 && self.assemble(world, states, pos, speed, kinetics);
@@ -946,7 +959,9 @@ impl RopePulley {
             return self.hold(world, pos) || used;
         }
         if speed == 0.0 {
-            if self.try_settle(world, checks, pos, kinetics) { return true; }
+            if self.try_settle(world, checks, pos, kinetics) {
+                return true;
+            }
             if self.data.waiting {
                 self.hold(world, pos);
                 return true;

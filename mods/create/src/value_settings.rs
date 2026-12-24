@@ -517,7 +517,9 @@ pub(crate) fn use_block(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
     if !matches!(
         crate::states()?.kind(ctx.state),
         Some(Kind::Motor(_) | Kind::WeightedEjector(_))
-    ) && !crate::states()?.kind(ctx.state).is_some_and(crate::movement_mode::supports)
+    ) && !crate::states()?
+        .kind(ctx.state)
+        .is_some_and(crate::movement_mode::supports)
         && crate::cart_assembler_rail::passage_rail(ctx.state).is_none()
     {
         return None;

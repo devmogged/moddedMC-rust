@@ -630,7 +630,11 @@ impl MechanicalBearing {
             self.contact_origin = Some(pos);
             let axis = face_axis(facing);
             let can_settle = self.movement_mode.rotation(self.data.angle)
-                || self.data.contraption.as_ref().is_none_or(|body| body.blocks.block_list.is_empty());
+                || self
+                    .data
+                    .contraption
+                    .as_ref()
+                    .is_none_or(|body| body.blocks.block_list.is_empty());
             if !windmill && speed == 0.0 && can_settle && self.disassemble(world, blocks, axis) {
                 return true;
             }

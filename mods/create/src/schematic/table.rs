@@ -446,7 +446,10 @@ fn install(
         .read_to_end(&mut data)
         .map_err(|_| FORMAT)?;
     let (label, extension) = filename.rsplit_once('.').ok_or(FORMAT)?;
-    if label.trim().is_empty() || !extension.eq_ignore_ascii_case("nbt") || !super::archive::file_name(filename) {
+    if label.trim().is_empty()
+        || !extension.eq_ignore_ascii_case("nbt")
+        || !super::archive::file_name(filename)
+    {
         return Err(FORMAT);
     }
     if data.len() > CELL_TEMPLATE_BYTES {
@@ -474,16 +477,33 @@ fn install(
     // the exact managed projections to all current viewers. No independent
     // overwrite or eviction can precede a refused payment.
     super::archive::publish(
-        world, ticket.owner, filename, &source, max_named_files(),
+        world,
+        ticket.owner,
+        filename,
+        &source,
+        max_named_files(),
         super::archive::Admission::Table,
-        |archive| menus.replace_journaled(
-            world, kind, image.incarnation, &ACCESS, &view, None, Some(archive),
-            Some(CellEdit {
-                position: ticket.pos, state: image.state, incarnation: image.incarnation,
-                expected: Some(&image.nbt), replacement_state: image.state, replacement: Some(&after),
-            }),
-        ),
-    ).ok_or(CHANGED)
+        |archive| {
+            menus.replace_journaled(
+                world,
+                kind,
+                image.incarnation,
+                &ACCESS,
+                &view,
+                None,
+                Some(archive),
+                Some(CellEdit {
+                    position: ticket.pos,
+                    state: image.state,
+                    incarnation: image.incarnation,
+                    expected: Some(&image.nbt),
+                    replacement_state: image.state,
+                    replacement: Some(&after),
+                }),
+            )
+        },
+    )
+    .ok_or(CHANGED)
 }
 
 pub(crate) fn click(player: &Player<'_>, action: &str) {
@@ -608,8 +628,14 @@ mod upload_tests {
         assert_eq!(defaults.max_bytes, 256_000);
         assert_eq!(defaults.part_bytes, 1024);
         assert_eq!(defaults.max_files, 10);
-        assert_eq!(UploadSettings::from_source("[schematics]\nmaxSchematics = 2").max_files, 2);
-        assert_eq!(UploadSettings::from_source("[schematics]\nmaxSchematics = 0").max_files, 1);
+        assert_eq!(
+            UploadSettings::from_source("[schematics]\nmaxSchematics = 2").max_files,
+            2
+        );
+        assert_eq!(
+            UploadSettings::from_source("[schematics]\nmaxSchematics = 0").max_files,
+            1
+        );
         let valid = UploadSettings::from_source(
             "[schematics]\nmaxTotalSchematicSize = 16\nmaxSchematicPacketSize = 512",
         );

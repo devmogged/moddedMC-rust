@@ -6,11 +6,16 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError, content::World,
+    Pos, RegistrationError,
+    content::World,
     services::{self, create_value_settings as api},
 };
 
-use crate::{filtering::Compound, kinetics::{Be, FACES, Kind, face_axis}, value_settings};
+use crate::{
+    filtering::Compound,
+    kinetics::{Be, FACES, Kind, face_axis},
+    value_settings,
+};
 
 const ROTATION_LABELS: &[&str] = &[
     "Always Place when Stopped",
@@ -78,7 +83,11 @@ pub(crate) fn register() -> Result<(), RegistrationError> {
     for (id, key, labels) in [
         ("create:mechanical_bearing", "RotationMode", ROTATION_LABELS),
         ("create:mechanical_piston", "MovementMode", LINEAR_LABELS),
-        ("create:sticky_mechanical_piston", "MovementMode", LINEAR_LABELS),
+        (
+            "create:sticky_mechanical_piston",
+            "MovementMode",
+            LINEAR_LABELS,
+        ),
         ("create:rope_pulley", "MovementMode", LINEAR_LABELS),
     ] {
         // Released ScrollOptionBehaviour does not require a wrench.
@@ -92,12 +101,17 @@ pub(crate) fn register() -> Result<(), RegistrationError> {
 /// DirectionalExtenderScrollOptionSlot shifts another 2/16 away from
 /// its extension vector. The released scale .5 uses strict radius .25.
 fn target(kind: Kind, face: u8, hit: [f32; 3]) -> bool {
-    if face >= 6 { return false; }
+    if face >= 6 {
+        return false;
+    }
     let axis = face_axis(face);
     let extension = match kind {
         Kind::Bearing(facing) if face_axis(facing) != axis => Some(facing),
-        Kind::Piston(piston) if face_axis(piston.extension_face()) != axis
-            && piston.shaft_axis() != axis => Some(piston.extension_face()),
+        Kind::Piston(piston)
+            if face_axis(piston.extension_face()) != axis && piston.shaft_axis() != axis =>
+        {
+            Some(piston.extension_face())
+        }
         Kind::Pulley(_) if face == 1 => None,
         _ => return false,
     };
@@ -105,7 +119,11 @@ fn target(kind: Kind, face: u8, hit: [f32; 3]) -> bool {
         0.5 + FACES[usize::from(face)][i] as f32 * 0.46875
             - extension.map_or(0.0, |side| FACES[usize::from(side)][i] as f32 * 0.125)
     });
-    hit.into_iter().zip(center).map(|(a,b)| (a-b).powi(2)).sum::<f32>() < 0.0625
+    hit.into_iter()
+        .zip(center)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum::<f32>()
+        < 0.0625
 }
 
 fn mode(be: &Be) -> Option<Mode> {
@@ -128,8 +146,14 @@ pub(crate) fn restore(be: &mut Be, value: Option<i32>) {
     let rpm = be.get_speed();
     match be.kind {
         Kind::Bearing(_) => be.bearing.get_or_insert_with(Box::default).movement_mode = mode,
-        Kind::Piston(_) => be.piston.get_or_insert_with(Box::default).restore_mode(mode, rpm),
-        Kind::Pulley(_) => be.pulley.get_or_insert_with(Box::default).restore_mode(mode, rpm),
+        Kind::Piston(_) => be
+            .piston
+            .get_or_insert_with(Box::default)
+            .restore_mode(mode, rpm),
+        Kind::Pulley(_) => be
+            .pulley
+            .get_or_insert_with(Box::default)
+            .restore_mode(mode, rpm),
         _ => (),
     }
 }
@@ -137,8 +161,11 @@ pub(crate) fn restore(be: &mut Be, value: Option<i32>) {
 /// A moved fresh physical controller owns only the saved scalar configuration;
 /// never attach a stale serialized moving body/network to a newly placed cell.
 pub(crate) fn restore_placed(world: World<'_>, pos: Pos, be: &mut Be) {
-    if !supports(be.kind) { return; }
-    let value = world.entity(pos)
+    if !supports(be.kind) {
+        return;
+    }
+    let value = world
+        .entity(pos)
         .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
         .and_then(|fields| match fields.get("ScrollValue") {
             Some(Value::Int(value)) => Some(*value),
@@ -154,49 +181,79 @@ fn reading(be: &Be, ctx: &api::Context) -> Option<api::Reading> {
         return None;
     }
     Some(api::Reading {
-        row: 0, value: mode(be)?.value(), min: 0, max: 2, step: 1, rows: 1,
+        row: 0,
+        value: mode(be)?.value(),
+        min: 0,
+        max: 2,
+        step: 1,
+        rows: 1,
     })
 }
 
 unsafe extern "C" fn read(ctx: *const api::Context, out: *mut api::Reading) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: this registered callback receives live, synchronously borrowed pointers.
-        let Some((ctx, out)) = (unsafe { ctx.as_ref() }).zip(unsafe { out.as_mut() }) else { return false; };
+        let Some((ctx, out)) = (unsafe { ctx.as_ref() }).zip(unsafe { out.as_mut() }) else {
+            return false;
+        };
         // SAFETY: the provider's world handle is borrowed for this call only.
-        let result = unsafe { services::with_borrowed_world(ctx.world, |world| {
-            crate::with_world(world, |kinetics| {
-                let snapshot = world.entity_snapshot(ctx.position)?;
-                if snapshot.state != ctx.state || snapshot.incarnation != ctx.incarnation { return None; }
-                let be = kinetics.get(ctx.position)?;
-                if crate::states()?.kind(snapshot.state) != Some(be.kind) { return None; }
-                reading(be, ctx)
+        let result = unsafe {
+            services::with_borrowed_world(ctx.world, |world| {
+                crate::with_world(world, |kinetics| {
+                    let snapshot = world.entity_snapshot(ctx.position)?;
+                    if snapshot.state != ctx.state || snapshot.incarnation != ctx.incarnation {
+                        return None;
+                    }
+                    let be = kinetics.get(ctx.position)?;
+                    if crate::states()?.kind(snapshot.state) != Some(be.kind) {
+                        return None;
+                    }
+                    reading(be, ctx)
+                })
             })
-        }) }.flatten();
-        let Some(result) = result else { return false; };
+        }
+        .flatten();
+        let Some(result) = result else {
+            return false;
+        };
         *out = result;
         true
-    })).unwrap_or(false)
+    }))
+    .unwrap_or(false)
 }
 
 fn write_mode(world: World<'_>, ctx: &api::Context, expected: api::Reading, value: Mode) -> bool {
     crate::with_world(world, |kinetics| {
-        let Some(be) = kinetics.get_mut(ctx.position) else { return false; };
-        let Some(snapshot) = world.entity_snapshot(ctx.position) else { return false; };
-        if snapshot.state != ctx.state || snapshot.incarnation != ctx.incarnation
+        let Some(be) = kinetics.get_mut(ctx.position) else {
+            return false;
+        };
+        let Some(snapshot) = world.entity_snapshot(ctx.position) else {
+            return false;
+        };
+        if snapshot.state != ctx.state
+            || snapshot.incarnation != ctx.incarnation
             || crate::states().and_then(|states| states.kind(snapshot.state)) != Some(be.kind)
             || reading(be, ctx) != Some(expected)
         {
             return false;
         }
-        let Some(current) = mode(be) else { return false; };
-        let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&snapshot.nbt) else { return false; };
+        let Some(current) = mode(be) else {
+            return false;
+        };
+        let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&snapshot.nbt) else {
+            return false;
+        };
         let saved_mode = match fields.get("ScrollValue") {
             None => Some(Mode::Always),
             Some(Value::Int(value)) => Mode::read(*value),
             _ => None,
         };
-        if saved_mode != Some(current) { return false; }
-        if current == value { return true; }
+        if saved_mode != Some(current) {
+            return false;
+        }
+        if current == value {
+            return true;
+        }
         fields.insert("ScrollValue".into(), Value::Int(value.value()));
         // The released linear callback clears Waiting only on an actual mode
         // change. Preserve every live moving cell/stack and pose in the saved body.
@@ -206,21 +263,31 @@ fn write_mode(world: World<'_>, ctx: &api::Context, expected: api::Reading, valu
             _ => None,
         };
         if let Some(body) = body_key.and_then(|name| fields.get_mut(name)) {
-            let Value::Compound(body) = body else { return false; };
+            let Value::Compound(body) = body else {
+                return false;
+            };
             body.insert("Waiting".into(), Value::Byte(0));
         }
-        if !fastnbt::to_bytes(&fields).is_ok_and(|bytes| world.compare_entity(ctx.position, &snapshot, &bytes)) {
+        if !fastnbt::to_bytes(&fields)
+            .is_ok_and(|bytes| world.compare_entity(ctx.position, &snapshot, &bytes))
+        {
             return false;
         }
         match be.kind {
             Kind::Bearing(_) => {
-                if let Some(bearing) = &mut be.bearing { bearing.movement_mode = value; }
+                if let Some(bearing) = &mut be.bearing {
+                    bearing.movement_mode = value;
+                }
             }
             Kind::Piston(_) => {
-                if let Some(piston) = &mut be.piston { piston.set_mode(value); }
+                if let Some(piston) = &mut be.piston {
+                    piston.set_mode(value);
+                }
             }
             Kind::Pulley(_) => {
-                if let Some(pulley) = &mut be.pulley { pulley.set_mode(value); }
+                if let Some(pulley) = &mut be.pulley {
+                    pulley.set_mode(value);
+                }
             }
             _ => return false,
         }
@@ -230,15 +297,29 @@ fn write_mode(world: World<'_>, ctx: &api::Context, expected: api::Reading, valu
 }
 
 unsafe extern "C" fn write(
-    ctx: *const api::Context, expected: *const api::Reading, row: i32, value: i32,
+    ctx: *const api::Context,
+    expected: *const api::Reading,
+    row: i32,
+    value: i32,
 ) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: these pointers are live for the provider call only.
-        let Some((ctx, expected)) = (unsafe { ctx.as_ref() }).zip(unsafe { expected.as_ref() }) else { return false; };
-        let Some(value) = Mode::read(value).filter(|_| row == 0) else { return false; };
+        let Some((ctx, expected)) = (unsafe { ctx.as_ref() }).zip(unsafe { expected.as_ref() })
+        else {
+            return false;
+        };
+        let Some(value) = Mode::read(value).filter(|_| row == 0) else {
+            return false;
+        };
         // SAFETY: this synchronous callback uses the actual borrowed world.
-        unsafe { services::with_borrowed_world(ctx.world, |world| write_mode(world, ctx, *expected, value)) }.unwrap_or(false)
-    })).unwrap_or(false)
+        unsafe {
+            services::with_borrowed_world(ctx.world, |world| {
+                write_mode(world, ctx, *expected, value)
+            })
+        }
+        .unwrap_or(false)
+    }))
+    .unwrap_or(false)
 }
 
 #[cfg(test)]

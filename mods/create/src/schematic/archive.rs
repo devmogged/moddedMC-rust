@@ -51,7 +51,10 @@ struct Entry {
 
 impl Entry {
     fn by(&self, owner: [u8; 16]) -> bool {
-        self.owner.iter().copied().eq(owner.into_iter().map(u8::cast_signed))
+        self.owner
+            .iter()
+            .copied()
+            .eq(owner.into_iter().map(u8::cast_signed))
     }
 }
 
@@ -90,15 +93,21 @@ impl Shard {
         // the quota before replacing its filename. Publish either final image
         // only after the validated template and actual payment are admitted.
         if matches!(admission, Admission::Table) {
-            self.entries.retain(|entry| !(entry.by(owner) && entry.filename == filename));
+            self.entries
+                .retain(|entry| !(entry.by(owner) && entry.filename == filename));
         }
         if self.entries.iter().filter(|entry| entry.by(owner)).count() >= cap {
-            let oldest = self.entries.iter().enumerate()
+            let oldest = self
+                .entries
+                .iter()
+                .enumerate()
                 .filter(|(_, entry)| entry.by(owner))
-                .min_by_key(|(_, entry)| entry.serial)?.0;
+                .min_by_key(|(_, entry)| entry.serial)?
+                .0;
             self.entries.remove(oldest);
         }
-        self.entries.retain(|entry| !(entry.by(owner) && entry.filename == filename));
+        self.entries
+            .retain(|entry| !(entry.by(owner) && entry.filename == filename));
         self.sequence = self.sequence.checked_add(1)?;
         self.entries.push(Entry {
             owner: owner_bytes(owner),
@@ -118,8 +127,11 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     for i in 0..SHARDS {
         keys.push(api.register(registry, &format!("schematic_files_{i}"))?);
     }
-    KEYS.set(keys.try_into().map_err(|_| RegistrationError::InvalidDefinition)?)
-        .map_err(|_| RegistrationError::InvalidDefinition)
+    KEYS.set(
+        keys.try_into()
+            .map_err(|_| RegistrationError::InvalidDefinition)?,
+    )
+    .map_err(|_| RegistrationError::InvalidDefinition)
 }
 
 pub(super) fn locked<T>(f: impl FnOnce() -> Option<T>) -> Option<T> {
@@ -129,7 +141,9 @@ pub(super) fn locked<T>(f: impl FnOnce() -> Option<T>) -> Option<T> {
 
 fn read(world: World<'_>, owner: [u8; 16]) -> Option<(Key, Option<Vec<u8>>, Shard)> {
     let key = KEYS.get()?[usize::from(owner[0]) % SHARDS];
-    let raw = player_transactions::require_archive_transfers().ok()?.read(world, key)?;
+    let raw = player_transactions::require_archive_transfers()
+        .ok()?
+        .read(world, key)?;
     let shard = match raw.as_deref() {
         Some(bytes) if bytes.len() <= MAX_SHARD_BYTES => fastnbt::from_bytes(bytes).ok()?,
         Some(_) => return None,
@@ -180,10 +194,12 @@ pub(super) fn publish(
 pub(super) fn file_name(name: &str) -> bool {
     name.len() <= 100
         && !name.starts_with('.')
-        && name.rsplit_once('.').is_some_and(|(stem, ext)| {
-            !stem.trim().is_empty() && ext.eq_ignore_ascii_case("nbt")
-        })
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.- ".contains(&b))
+        && name
+            .rsplit_once('.')
+            .is_some_and(|(stem, ext)| !stem.trim().is_empty() && ext.eq_ignore_ascii_case("nbt"))
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_.- ".contains(&b))
 }
 
 /// Match the existing local Quill filename normalization and exact chosen
@@ -239,27 +255,41 @@ pub(super) fn refresh(world: World<'_>, item: &mut Value) -> Option<bool> {
     let (owner, filename) = match (settings.get(OWNER), settings.get(FILE)) {
         (None, None) => return Some(true),
         (Some(Value::ByteArray(owner)), Some(Value::String(filename))) if file_name(filename) => {
-            let owner: [u8; 16] = owner.iter().copied().map(i8::cast_unsigned)
-                .collect::<Vec<_>>().try_into().ok()?;
+            let owner: [u8; 16] = owner
+                .iter()
+                .copied()
+                .map(i8::cast_unsigned)
+                .collect::<Vec<_>>()
+                .try_into()
+                .ok()?;
             (owner, filename.clone())
         }
         _ => return None,
     };
     let (_, _, shard) = read(world, owner)?;
-    let Some(entry) = shard.entries.iter().find(|entry| entry.by(owner) && entry.filename == filename) else {
+    let Some(entry) = shard
+        .entries
+        .iter()
+        .find(|entry| entry.by(owner) && entry.filename == filename)
+    else {
         return Some(false);
     };
     let gzip: Vec<u8> = entry.gzip.iter().copied().map(i8::cast_unsigned).collect();
     let mut data = Vec::new();
-    flate2::read::GzDecoder::new(gzip.as_slice()).take(MAX_TEMPLATE as u64 + 1)
-        .read_to_end(&mut data).ok()?;
+    flate2::read::GzDecoder::new(gzip.as_slice())
+        .take(MAX_TEMPLATE as u64 + 1)
+        .read_to_end(&mut data)
+        .ok()?;
     if data.len() > MAX_TEMPLATE {
         return None;
     }
     super::template::Template::read(&data)?;
-    settings.insert("Template".into(), Value::ByteArray(ByteArray::new(
-        data.into_iter().map(u8::cast_signed).collect()
-    )));
+    settings.insert(
+        "Template".into(),
+        Value::ByteArray(ByteArray::new(
+            data.into_iter().map(u8::cast_signed).collect(),
+        )),
+    );
     Some(true)
 }
 
@@ -279,10 +309,25 @@ mod tests {
         put(&mut shard, a, "b.nbt", Admission::Immediate);
         put(&mut shard, b, "a.nbt", Admission::Immediate);
         put(&mut shard, a, "a.nbt", Admission::Table);
-        assert!(shard.entries.iter().any(|entry| entry.by(a) && entry.filename == "b.nbt"));
+        assert!(
+            shard
+                .entries
+                .iter()
+                .any(|entry| entry.by(a) && entry.filename == "b.nbt")
+        );
         put(&mut shard, a, "c.nbt", Admission::Table);
-        assert!(!shard.entries.iter().any(|entry| entry.by(a) && entry.filename == "b.nbt"));
-        assert!(shard.entries.iter().any(|entry| entry.by(b) && entry.filename == "a.nbt"));
+        assert!(
+            !shard
+                .entries
+                .iter()
+                .any(|entry| entry.by(a) && entry.filename == "b.nbt")
+        );
+        assert!(
+            shard
+                .entries
+                .iter()
+                .any(|entry| entry.by(b) && entry.filename == "a.nbt")
+        );
         put(&mut shard, a, "c.nbt", Admission::Immediate);
         assert_eq!(shard.entries.iter().filter(|entry| entry.by(a)).count(), 1);
         assert!(shard.valid());
@@ -292,8 +337,14 @@ mod tests {
 
     #[test]
     fn names_are_logical_game_file_labels_not_paths() {
-        assert_eq!(quill_file("My Schematic", 0).as_deref(), Some("my_schematic.nbt"));
-        assert_eq!(quill_file("My Schematic", 2).as_deref(), Some("my_schematic_2.nbt"));
+        assert_eq!(
+            quill_file("My Schematic", 0).as_deref(),
+            Some("my_schematic.nbt")
+        );
+        assert_eq!(
+            quill_file("My Schematic", 2).as_deref(),
+            Some("my_schematic_2.nbt")
+        );
         assert_eq!(quill_file("CON", 0).as_deref(), Some("_con.nbt"));
         assert!(!file_name("../outside.nbt"));
         assert!(!file_name("dir/other.nbt"));

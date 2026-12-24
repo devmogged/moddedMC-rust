@@ -459,7 +459,10 @@ mod tests {
         ] {
             assert_eq!(material(&block(plant, &[]), item), None);
             assert_eq!(material(&block(plant, &[("half", "upper")]), item), None);
-            assert_eq!(material(&block(plant, &[("half", "lower")]), item), Some((item, 2)));
+            assert_eq!(
+                material(&block(plant, &[("half", "lower")]), item),
+                Some((item, 2))
+            );
         }
     }
 

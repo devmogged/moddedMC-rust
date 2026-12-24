@@ -479,8 +479,12 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     } else if let Some(name) = op.strip_prefix("name/") {
         let name = name.trim();
         (if name.is_empty() { DEFAULT_NAME } else { name }, 0)
-    } else if let Some((suffix, name)) = op.strip_prefix("uploaded/").and_then(|v| v.split_once('/')) {
-        let Ok(suffix) = suffix.parse::<u32>() else { return };
+    } else if let Some((suffix, name)) =
+        op.strip_prefix("uploaded/").and_then(|v| v.split_once('/'))
+    {
+        let Ok(suffix) = suffix.parse::<u32>() else {
+            return;
+        };
         let name = name.trim();
         (if name.is_empty() { DEFAULT_NAME } else { name }, suffix)
     } else {
@@ -489,7 +493,9 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     if name.encode_utf16().count() > MAX_NAME || name.chars().any(char::is_control) {
         return;
     }
-    let Some(filename) = super::archive::quill_file(name, suffix) else { return };
+    let Some(filename) = super::archive::quill_file(name, suffix) else {
+        return;
+    };
     let _ = player.with_entity_context(|world, entity| {
         let Some(owner) = uuid(entity) else { return };
         let (first, second, prompt) = {
@@ -594,13 +600,28 @@ fn print(
         replacement: &replacement,
     }];
     super::archive::publish(
-        world, owner, filename, &compressed, super::table::max_named_files(),
+        world,
+        owner,
+        filename,
+        &compressed,
+        super::table::max_named_files(),
         super::archive::Admission::Immediate,
-        |archive| api.compare(world, entity, player_transactions::ArchiveEdit {
-            key: archive.key, expected: archive.expected, replacement: archive.replacement,
-            slots: &slots, selected: Some(selected), selected_after: None,
-            cursor: None, item: None,
-        }),
+        |archive| {
+            api.compare(
+                world,
+                entity,
+                player_transactions::ArchiveEdit {
+                    key: archive.key,
+                    expected: archive.expected,
+                    replacement: archive.replacement,
+                    slots: &slots,
+                    selected: Some(selected),
+                    selected_after: None,
+                    cursor: None,
+                    item: None,
+                },
+            )
+        },
     )
 }
 

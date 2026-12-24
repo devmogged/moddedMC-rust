@@ -812,8 +812,13 @@ impl MechanicalPiston {
         base: Pos,
         piston: PistonBlock,
     ) -> bool {
-        let Some(body) = &self.data.contraption else { return false; };
-        if !self.movement_mode.linear(self.data.offset, body.initial_length) {
+        let Some(body) = &self.data.contraption else {
+            return false;
+        };
+        if !self
+            .movement_mode
+            .linear(self.data.offset, body.initial_length)
+        {
             self.data.waiting = true;
             return false;
         }
@@ -823,8 +828,14 @@ impl MechanicalPiston {
     fn show(&mut self, world: World<'_>, base: Pos, piston: PistonBlock) {
         if let Some(body) = &self.data.contraption {
             self.displays.show(
-                world, &body.blocks,
-                StructureTransform { incline: None, anchor: base, axis: 0, angle: 0.0 },
+                world,
+                &body.blocks,
+                StructureTransform {
+                    incline: None,
+                    anchor: base,
+                    axis: 0,
+                    angle: 0.0,
+                },
                 FACES[usize::from(piston.facing)].map(|axis| axis as f32 * self.data.offset),
             );
         }
@@ -836,10 +847,14 @@ impl MechanicalPiston {
         let changed = if let Some(body) = &mut self.data.contraption {
             collider::collide_entities(world, &mut body.blocks, base, shift, shift);
             body.blocks.tick_moving_contacts(
-                world, crate::mounted_contacts::Owner::Piston(base),
-                collider::Frame::translated(base, shift), true,
+                world,
+                crate::mounted_contacts::Owner::Piston(base),
+                collider::Frame::translated(base, shift),
+                true,
             )
-        } else { false };
+        } else {
+            false
+        };
         self.show(world, base, piston);
         changed
     }
@@ -862,7 +877,9 @@ impl MechanicalPiston {
         let movement = piston.movement_speed(rpm);
         let extending = movement > 0.0;
         let speed_changed = previous != rpm;
-        if speed_changed { self.data.waiting = false; }
+        if speed_changed {
+            self.data.waiting = false;
+        }
         let queued = std::mem::take(&mut self.assemble_next_tick) || speed_changed;
         if self.data.contraption.is_none() {
             return queued
@@ -873,7 +890,9 @@ impl MechanicalPiston {
             return self.hold(world, base, piston) || used;
         }
         if movement == 0.0 {
-            if self.try_settle(world, checks, base, piston) { return true; }
+            if self.try_settle(world, checks, base, piston) {
+                return true;
+            }
             if self.data.waiting {
                 self.hold(world, base, piston);
                 return true;
@@ -940,7 +959,12 @@ impl MechanicalPiston {
             return true;
         }
         self.show(world, base, piston);
-        speed != 0.0 || speed_changed || self.data.waiting || used || storage_changed || contacts_changed
+        speed != 0.0
+            || speed_changed
+            || self.data.waiting
+            || used
+            || storage_changed
+            || contacts_changed
     }
 }
 
