@@ -7863,12 +7863,21 @@ fn stand_chest_record_replaces_only_exact_native_equipment() -> Result<(), &'sta
     record.put_string("id", "minecraft:armor_stand".to_owned());
     record.put_int("DisabledSlots", 31);
     let mut equipped = NbtCompound::new();
-    equipped.put_compound(EquipmentSlot::CHEST.to_name(), old.to_nbt().ok_or("old chest image")?);
-    equipped.put_compound(EquipmentSlot::FEET.to_name(), boots.to_nbt().ok_or("old boots image")?);
+    equipped.put_compound(
+        EquipmentSlot::CHEST.to_name(),
+        old.to_nbt().ok_or("old chest image")?,
+    );
+    equipped.put_compound(
+        EquipmentSlot::FEET.to_name(),
+        boots.to_nbt().ok_or("old boots image")?,
+    );
     record.put_compound("equipment", equipped);
-    let after = stand_chest_record_after(&record, &gear, &old, &next).ok_or("exact stand replacement")?;
+    let after =
+        stand_chest_record_after(&record, &gear, &old, &next).ok_or("exact stand replacement")?;
     assert_eq!(after.get_int("DisabledSlots"), Some(31));
-    let equipped = after.get_compound("equipment").ok_or("stand equipment image")?;
+    let equipped = after
+        .get_compound("equipment")
+        .ok_or("stand equipment image")?;
     assert_eq!(
         equipped.get_compound(EquipmentSlot::CHEST.to_name()),
         next.to_nbt().as_ref()

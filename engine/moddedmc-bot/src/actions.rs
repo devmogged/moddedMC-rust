@@ -417,9 +417,10 @@ pub async fn perform(
             let packet = state.lock().await.close()?;
             send(writer, &packet).await
         }
-        ("worn-cargo-stale-base-close" | "worn-cargo-stale-pickup" | "worn-cargo-recipe-book", _) => {
-            worn_test_action(state, writer, verb, parts.as_slice()).await
-        }
+        (
+            "worn-cargo-stale-base-close" | "worn-cargo-stale-pickup" | "worn-cargo-recipe-book",
+            _,
+        ) => worn_test_action(state, writer, verb, parts.as_slice()).await,
         ("respawn", []) => {
             send(
                 writer,

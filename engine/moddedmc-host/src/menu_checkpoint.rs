@@ -224,7 +224,11 @@ pub fn prepare_worn_cargo(
         return None;
     }
     let (cargo_changed, exited) = prepare_worn_owner(
-        before, after.player, after.grid, after.cargo, receipts.is_empty(),
+        before,
+        after.player,
+        after.grid,
+        after.cargo,
+        receipts.is_empty(),
     )?;
     let compact_grid = |grid: &[ItemStack]| {
         grid.iter()
@@ -346,19 +350,9 @@ fn worn_cargo_requires_a_paid_native_debit_before_owner_replacement() -> Result<
         effects: &[],
         crafts: &crafts,
     };
-    assert!(worn_cargo_conserved(
-        &before,
-        &after,
-        checked,
-        &[]
-    ));
+    assert!(worn_cargo_conserved(&before, &after, checked, &[]));
     after.cargo = &cargo;
-    assert!(!worn_cargo_conserved(
-        &before,
-        &after,
-        checked,
-        &[]
-    ));
+    assert!(!worn_cargo_conserved(&before, &after, checked, &[]));
     Ok(())
 }
 
