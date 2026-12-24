@@ -1,0 +1,306 @@
+# Real stock Java: exact typed fluid Regulator, ordinary local Importer/Exporter, physical paid Tank and cold refill.
+# Same configured upgrade moves between ordinary machines; no linked, archived or other provider claims.
+seed 12345
+area -8 95 -8 8 109 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add -6 -6 6 6
+tick 40
+cmd execute if loaded -6 99 -6 if loaded -6 99 6 if loaded 6 99 -6 if loaded 6 99 6 run say RF_TYPED_REG_ARENA
+expect RF_TYPED_REG_ARENA$
+cmd fill -5 99 -5 5 99 5 minecraft:stone
+cmd fill -5 100 -5 5 105 5 minecraft:air
+cmd setworldspawn 0 100 3
+cmd setblock 0 100 0 refinedstorage:creative_controller
+cmd setblock 0 100 -1 refinedstorage:64b_fluid_storage_block
+cmd setblock 0 100 1 refinedstorage:grid[facing=south]
+cmd setblock -1 100 0 refinedstorage:importer[facing=west]
+cmd setblock 1 100 0 refinedstorage:exporter[facing=east]
+tick 40
+cmd execute if block 0 100 0 refinedstorage:creative_controller if block 0 100 -1 refinedstorage:64b_fluid_storage_block if block 0 100 1 refinedstorage:grid[active=true] if block -1 100 0 refinedstorage:importer[facing=west] if block 1 100 0 refinedstorage:exporter[facing=east] run say RF_TYPED_REG_NETWORK
+expect RF_TYPED_REG_NETWORK$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 2
+client hotbar_select {"slot":0}
+client camera {"pos":[-1.5,100,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[-1.5,99.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,99,0]}
+client-step 12 use {"ticks":1}
+cmd execute if block -2 100 0 sophisticatedstorage:tank if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}] run say RF_TYPED_REG_SOURCE_PLACED
+expect RF_TYPED_REG_SOURCE_PLACED$
+client camera {"pos":[2.5,100,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[2.5,99.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,99,0]}
+client-step 12 use {"ticks":1}
+cmd execute if block 2 100 0 sophisticatedstorage:tank unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] run say RF_TYPED_REG_BOTH_PLACED
+expect RF_TYPED_REG_BOTH_PLACED$
+cmd item replace entity TestClient hotbar.0 with refinedstorage:regulator_upgrade[minecraft:custom_data={marker:42}]
+cmd item replace entity TestClient hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,RegulatorPaint:420}]
+cmd item replace entity TestClient hotbar.2 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:8,TypedFunding:611}]
+cmd item replace entity TestClient hotbar.3 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2,TypedFunding:612}]
+client camera {"pos":[0.5,100,3.5],"yaw":180,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,106,6.5]}
+client assert_result {"pointer":"/target","equals":null}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":5,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:regulator_upgrade",components:{"minecraft:custom_data":{marker:42,"refinedstorage:regulator_upgrade":{fluid_edit:1b}}}}] run say RF_TYPED_REG_MODE
+expect RF_TYPED_REG_MODE$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":4,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/properties/name","equals":"railways:paint [Color=red]: 1000 mB"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Desired amount: 0.9 B"}
+client-step 12 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Desired amount: 0.8 B"}
+client-step 12 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Desired amount: 0.7 B"}
+client-step 12 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Desired amount: 0.6 B"}
+client-step 12 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Desired amount: 0.5 B"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:regulator_upgrade",count:1,components:{"minecraft:custom_data":{marker:42,"refinedstorage:regulator_upgrade":{amount:0L,fraction:500s,fluid_edit:1b,fluid:{id:"railways:paint",amount:1000L,components:{Color:"red"}}}}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,RegulatorPaint:420}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:regulator_upgrade".resource run say RF_TYPED_REG_GHOST_PAID
+expect RF_TYPED_REG_GHOST_PAID$
+client camera {"pos":[-0.5,100,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[-0.5,100.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,100,0]}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+cmd execute if data block -1 100 0 {refinedstorage_port:{upgrades:[{id:"refinedstorage:regulator_upgrade",count:1,components:{"minecraft:custom_data":{marker:42,"refinedstorage:regulator_upgrade":{amount:0L,fraction:500s,fluid_edit:1b,fluid:{id:"railways:paint",amount:1000L,components:{Color:"red"}}}}}}]}} unless data entity TestClient Inventory[{id:"refinedstorage:regulator_upgrade"}] run say RF_TYPED_REG_IMPORT_MOUNT
+expect RF_TYPED_REG_IMPORT_MOUNT$
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:red_dye"}
+client-step 12 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:lime_dye"}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 1000 mB"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"railways:red_paint_pitcher"}
+client close_screen
+cmd execute if data block -1 100 0 {refinedstorage_port:{allow:1b,fluid_edit:1b,fluid_filters:[{id:"railways:paint",amount:1000L,components:{Color:"red"}}]}} unless data block -1 100 0 refinedstorage_port.filters[0].id if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,RegulatorPaint:420}}}] run say RF_TYPED_IMPORT_GHOST
+expect RF_TYPED_IMPORT_GHOST$
+# Paid red fuel enters the actual source Tank; the configured Importer leaves its exact reserve.
+client camera {"pos":[-1.5,100,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[-1.5,100.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,100,0]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:bucket"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":16,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/properties/model","equals":"railways:empty_paint_pitcher"}
+client close_screen
+tick 20
+cmd execute if data block -2 100 0 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:500L,components:{Color:"red"}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{TypedFunding:611}}}] unless data block 2 100 0 tankFluid run say RF_TYPED_IMPORT_RETAINS_500
+expect RF_TYPED_IMPORT_RETAINS_500$
+# A separate real blue measure enters the owned bank, not the red ghost.
+client camera {"pos":[0.5,100,3.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[0.5,100.5,1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 500 mB"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/properties/model","equals":"railways:blue_paint_pitcher"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":4,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/properties/model","equals":"railways:empty_paint_pitcher"}
+client close_screen
+cmd execute if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:500L,components:{Color:"red"}}] if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:250L,components:{Color:"blue"}}] if data block -2 100 0 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} if data entity TestClient Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{TypedFunding:612}}}] run say RF_TYPED_BLUE_INDEPENDENT
+expect RF_TYPED_BLUE_INDEPENDENT$
+# Removing the actual paid Regulator releases only the remaining exact red source.
+client camera {"pos":[-0.5,100,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[-0.5,100.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,100,0]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/properties/model","equals":"refinedstorage:regulator_upgrade"}
+client-step 12 slot_click {"slot":18,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/81/properties/model","equals":"refinedstorage:regulator_upgrade"}
+client close_screen
+tick 20
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:regulator_upgrade",count:1,components:{"minecraft:custom_data":{marker:42,"refinedstorage:regulator_upgrade":{amount:0L,fraction:500s,fluid_edit:1b,fluid:{id:"railways:paint",amount:1000L,components:{Color:"red"}}}}}}] unless data block -1 100 0 refinedstorage_port.upgrades[0] unless data block -2 100 0 tankFluid if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:1000L,components:{Color:"red"}}] if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:250L,components:{Color:"blue"}}] run say RF_TYPED_REG_IMPORT_REMOVED
+expect RF_TYPED_REG_IMPORT_REMOVED$
+# Reinstall that same physical regulator at the actual Exporter. Its default allowlist waits for the red sample.
+client camera {"pos":[1.5,100,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1.5,100.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,0]}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1 100 0 {refinedstorage_port:{upgrades:[{id:"refinedstorage:regulator_upgrade",count:1,components:{"minecraft:custom_data":{marker:42,"refinedstorage:regulator_upgrade":{amount:0L,fraction:500s,fluid_edit:1b,fluid:{id:"railways:paint",amount:1000L,components:{Color:"red"}}}}}}]}} unless data entity TestClient Inventory[{id:"refinedstorage:regulator_upgrade"}] run say RF_TYPED_REG_EXPORT_MOUNT
+expect RF_TYPED_REG_EXPORT_MOUNT$
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:lime_dye"}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 1000 mB"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"railways:red_paint_pitcher"}
+client close_screen
+tick 20
+cmd execute if data block 1 100 0 {refinedstorage_port:{allow:1b,fluid_edit:1b,fluid_filters:[{id:"railways:paint",amount:1000L,components:{Color:"red"}}]}} unless data block 1 100 0 refinedstorage_port.filters[0].id if data block 2 100 0 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:500L,components:{Color:"red"}}] if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:250L,components:{Color:"blue"}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,RegulatorPaint:420}}}] unless data block -2 100 0 tankFluid run say RF_TYPED_EXPORT_LIMIT_500
+expect RF_TYPED_EXPORT_LIMIT_500$
+client disconnect
+client wait_ticks {"ticks":20,"timeout_ms":60000}
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,100,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+tick 20
+cmd execute if data block 1 100 0 {refinedstorage_port:{upgrades:[{id:"refinedstorage:regulator_upgrade",count:1,components:{"minecraft:custom_data":{marker:42,"refinedstorage:regulator_upgrade":{amount:0L,fraction:500s,fluid_edit:1b,fluid:{id:"railways:paint",amount:1000L,components:{Color:"red"}}}}}}]}} if data block 2 100 0 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:500L,components:{Color:"red"}}] if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:250L,components:{Color:"blue"}}] unless data block -2 100 0 tankFluid run say RF_TYPED_REG_COLD_LIMIT
+expect RF_TYPED_REG_COLD_LIMIT$
+# The real post-cold withdrawal reopens exactly the regulated target measure.
+client look_at {"pos":[2.5,100.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,0]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:glass_bottle"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/properties/model","equals":"railways:empty_paint_pitcher"}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":16,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/properties/model","equals":"railways:red_paint_pitcher"}
+client close_screen
+tick 20
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,TypedFunding:611}}}] if data block 2 100 0 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} unless data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"}}] if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:250L,components:{Color:"blue"}}] run say RF_TYPED_REG_COLD_REFILL
+expect RF_TYPED_REG_COLD_REFILL$
+client camera {"pos":[1.5,100,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1.5,100.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,0]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/properties/model","equals":"refinedstorage:regulator_upgrade"}
+client-step 12 slot_click {"slot":18,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/81/properties/model","equals":"refinedstorage:regulator_upgrade"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:regulator_upgrade",count:1,components:{"minecraft:custom_data":{marker:42,"refinedstorage:regulator_upgrade":{amount:0L,fraction:500s,fluid_edit:1b,fluid:{id:"railways:paint",amount:1000L,components:{Color:"red"}}}}}}] unless data block 1 100 0 refinedstorage_port.upgrades[0] if data block 2 100 0 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} run say RF_TYPED_REG_EXPORT_REMOVED
+expect RF_TYPED_REG_EXPORT_REMOVED$
+client camera {"pos":[2.5,100,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[2.5,100.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,0]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:glass_bottle"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/properties/model","equals":"railways:empty_paint_pitcher"}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":16,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/properties/model","equals":"railways:red_paint_pitcher"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:regulator_upgrade",count:1,components:{"minecraft:custom_data":{marker:42,"refinedstorage:regulator_upgrade":{amount:0L,fraction:500s,fluid_edit:1b,fluid:{id:"railways:paint",amount:1000L,components:{Color:"red"}}}}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,RegulatorPaint:420}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,TypedFunding:611}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,TypedFunding:612}}}] unless data block -2 100 0 tankFluid unless data block 2 100 0 tankFluid unless data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"}}] if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:250L,components:{Color:"blue"}}] run say RF_TYPED_REG_ALL_PAID
+expect RF_TYPED_REG_ALL_PAID$
+client assert_no_render_errors
+client disconnect
+stop

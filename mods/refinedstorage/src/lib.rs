@@ -7,6 +7,7 @@ mod bridge;
 mod colors;
 mod configuration_card;
 mod constructor;
+mod controller_panel;
 mod craft;
 mod destructor;
 mod detector;
@@ -1913,10 +1914,7 @@ fn show_view_scoped(
             };
             for (index, item) in policy.filters.iter().enumerate() {
                 slots[index] = if let Some(fluid) = &policy.fluid_filters[index] {
-                    let name = format!("Fluid: {}", fluid.id);
-                    let icon = fluid_storage::bucket_item(fluid);
-                    Stack::of(icon.as_deref().unwrap_or("minecraft:bucket"))
-                        .and_then(|icon| decorated(&icon, Some(&name), &[], false))
+                    fluid_storage::filter_icon(fluid)
                 } else {
                     item.as_ref().and_then(|item| item.with_count(1))
                 };
@@ -2561,16 +2559,14 @@ fn show_view_scoped(
             )
         }
         Role::Controller if !opened.wireless() => {
-            let Some((stored, capacity)) = energy::status(api, world, site) else {
+            if controller_panel::render(api, &snapshot, &mut slots, &mut controls).is_none() {
                 return false;
-            };
-            let (icon, label) = if definition.base() == "refinedstorage:creative_controller" {
-                ("minecraft:netherite_block", "Unlimited FE".to_owned())
+            }
+            if definition.base() == "refinedstorage:creative_controller" {
+                "Creative Controller".to_owned()
             } else {
-                ("minecraft:redstone", format!("{stored} / {capacity} FE"))
-            };
-            slots[22] = Stack::of(icon).and_then(|item| decorated(&item, Some(&label), &[], false));
-            format!("{} - {label}", definition.label)
+                "Controller".to_owned()
+            }
         }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
             let preferences = grid_preferences::get(world, player);
@@ -3062,6 +3058,10 @@ fn show_view_scoped(
         sessions.values().any(|s| s.bridge_status.is_some()),
         Ordering::Release,
     );
+    controller_panel::HAS_VIEWS.store(
+        sessions.values().any(controller_panel::is_panel),
+        Ordering::Release,
+    );
     drop(sessions);
     // The released processing ghosts distinguish unmodified empty clicks
     // from Shift. Bind only their live controls, not the catalogue or a
@@ -3080,6 +3080,7 @@ fn show_view_scoped(
         || pattern_buttons != 0
         || is_monitor
         || is_manager
+        || (role == Role::Controller && !opened.wireless())
         || matches!(
             role,
             Role::Interface | Role::Exporter | Role::NetworkTransmitter
@@ -4903,6 +4904,11 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
             ctx.player
                 .action_bar("Storage disk ejected with its full contents");
             let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+        }
+        Role::Controller if !session.opened.wireless() => {
+            if ctx.tag == PORT_POWER {
+                let _ = controller_panel::cycle(ctx.world, session.site, &snapshot);
+            }
         }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
             let reopen = |page| {
@@ -6944,6 +6950,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     }
     tick_work(api, world, dim, now, events);
     energy::tick(api, world, dim, now, events);
+    controller_panel::tick(api, world, dim, now);
 }
 
 fn transfer_seed(now: u64, site: Pos) -> u64 {

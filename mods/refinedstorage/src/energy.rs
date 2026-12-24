@@ -2,7 +2,7 @@
 //! consumption policy is separate from the external capability.
 use crate::release_saved_fields::{CHARGE_KEY, SavedFields as Charge};
 use crate::{
-    RUNTIME, Runtime, autocrafting, blocks, destructor, disk,
+    RUNTIME, Runtime, autocrafting, blocks, controller_panel, destructor, disk,
     network::{Network, Role},
     settings::{self, Compound, Settings},
     stack::Stack,
@@ -11,7 +11,7 @@ use crate::{
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{Content, NativeBlockDrop, NativeBlockLootResult, World},
+    content::{Content, EntitySnapshot, NativeBlockDrop, NativeBlockLootResult, World},
     interaction::{BlockItemPlaced, Interaction},
     items,
     services::stationary_energy::{self, RECEIVE, StoreQuote, settlement},
@@ -362,14 +362,22 @@ pub fn usable(
     if !usage().required {
         return Ok(net);
     }
-    if world
+    let controller = world
         .entity_snapshot(net.controller)
-        .and_then(|snapshot| blocks::kind(api.content, snapshot.state))
-        .is_some_and(|(definition, _)| definition.base() == CREATIVE)
+        .ok_or(crate::network::Error::Unpowered)?;
+    let supplies_energy = controller_panel::Mode::from_snapshot(&controller)
+        .is_some_and(|mode| mode.active(world.has_neighbor_signal(net.controller)));
+    if supplies_energy
+        && blocks::kind(api.content, controller.state)
+            .is_some_and(|(definition, _)| definition.base() == CREATIVE)
     {
         return Ok(net);
     }
-    let (stored, _) = status(api, world, net.controller).ok_or(crate::network::Error::Unpowered)?;
+    let (actual, _) = status_from_snapshot(api, &controller)
+        .ok_or(crate::network::Error::Unpowered)?;
+    // The released Controller exposes zero available energy when its mode
+    // disables the node, while its own actual buffer remains chargeable.
+    let stored = if supplies_energy { actual } else { 0 };
     let (mut active, _) = budget(api, world, &net, stored);
     if !net.bridges.is_empty() || net.nodes.values().any(|node| node.role == Role::Relay) {
         let reachable = crate::network::reachable_with_active_bridges(&net, &active);
@@ -451,6 +459,12 @@ pub fn tick(
         if stored == 0 {
             continue;
         }
+        if usage().required
+            && !settings::load::<controller_panel::Mode>(world, site)
+                .is_some_and(|mode| mode.active(world.has_neighbor_signal(site)))
+        {
+            continue;
+        }
         let Ok(net) = crate::raw_graph(api, world, site) else {
             continue;
         };
@@ -477,7 +491,11 @@ pub fn tick(
         else {
             continue;
         };
-        if ordinary_state(api, before.state) {
+        if ordinary_state(api, before.state)
+            && (!usage().required
+                || controller_panel::Mode::from_snapshot(&before)
+                    .is_some_and(|mode| mode.active(world.has_neighbor_signal(site))))
+        {
             world.compare_entity(site, &before, &replacement);
         }
     }
@@ -493,8 +511,14 @@ fn refresh_display(api: Runtime, world: World<'_>, site: Pos) {
     if definition.role != Role::Controller {
         return;
     }
-    let display = status(api, world, site).map_or(DisplayState::Off, |(stored, capacity)| {
-        DisplayState::from_charge(crate::raw_graph(api, world, site).is_ok(), stored, capacity)
+    let supplies_energy = controller_panel::Mode::from_snapshot(&snapshot)
+        .is_some_and(|mode| mode.active(world.has_neighbor_signal(site)));
+    let display = status_from_snapshot(api, &snapshot).map_or(DisplayState::Off, |(stored, capacity)| {
+        DisplayState::from_charge(
+            supplies_energy && crate::raw_graph(api, world, site).is_ok(),
+            stored,
+            capacity,
+        )
     });
     if let Some(next) = blocks::controller_state(api.content, definition.id, display)
         && next != snapshot.state
@@ -799,7 +823,10 @@ pub fn register_controller_items(
 /// Source CreativeEnergyStorage is infinite and does not expose an external
 /// capability. Keep its energy independent of any ordinary-controller NBT.
 pub fn status(api: Runtime, world: World<'_>, site: Pos) -> Option<(i64, i64)> {
-    let before = world.entity_snapshot(site)?;
+    status_from_snapshot(api, &world.entity_snapshot(site)?)
+}
+
+pub(crate) fn status_from_snapshot(api: Runtime, before: &EntitySnapshot) -> Option<(i64, i64)> {
     let (definition, _) = blocks::kind(api.content, before.state)?;
     match definition.base() {
         CREATIVE => Some((i64::MAX, i64::MAX)),

@@ -375,6 +375,43 @@ pub(crate) fn from_bucket(item: &Stack) -> Option<Resource> {
         .then(|| Resource::vanilla(vanilla))
 }
 
+/// The release's alternate filter factory drains a copy to identify the
+/// first extractable fluid. A ghost copies only the resource, never the
+/// transformed container or its remaining amount.
+pub(crate) fn filter_sample(item: &Stack) -> Option<Resource> {
+    let one = Stack::parse(&item.with_count(1)?)?;
+    if let Some(resource) = from_bucket(&one) {
+        return Some(resource);
+    }
+    let (fluid, _, _) = item_fluid::for_item(&one.id)?.first_drain(&one.raw, u32::MAX)?;
+    let resource = Resource {
+        id: fluid.id,
+        components: if fluid.components.is_empty() {
+            Compound::new()
+        } else {
+            fastnbt::from_bytes(&fluid.components).ok()?
+        },
+    };
+    resource.valid().then_some(resource)
+}
+
+/// Keep the existing vanilla filter label; a registered exact variant also
+/// shows its components using the catalogue's resource representation.
+/// The alternate filter factory's sample measure is one bucket, independent
+/// of the held container's actual level or a regulator's desired amount.
+pub(crate) fn filter_icon(resource: &Resource) -> Option<Vec<u8>> {
+    if !resource.components.is_empty() {
+        return Record {
+            resource: resource.clone(),
+            amount: BUCKET,
+        }
+        .icon();
+    }
+    let icon = bucket_item(resource);
+    Stack::of(icon.as_deref().unwrap_or("minecraft:bucket"))
+        .and_then(|icon| decorated(&icon, Some(&format!("Fluid: {}", resource.id)), &[], false))
+}
+
 pub(crate) struct BucketCell {
     pub site: Pos,
     pub before: EntitySnapshot,

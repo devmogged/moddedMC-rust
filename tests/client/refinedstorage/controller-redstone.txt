@@ -1,0 +1,282 @@
+# Stock Survival: actual finite Controller's own energy readout refreshes without reopening, same redstone control, physical color-compatible card, paid storage cut and cold repair.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add -7 -7 7 7
+tick 24
+cmd execute if loaded -7 149 -7 if loaded -7 149 7 if loaded 7 149 -7 if loaded 7 149 7 run say RF_CONTROLLER_PANEL_ARENA
+expect RF_CONTROLLER_PANEL_ARENA$
+cmd fill -7 149 -7 7 149 7 minecraft:bedrock
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setworldspawn 0 150 -4
+tick 40
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:controller[minecraft:block_entity_data={id:"refinedstorage:controller",stored:1200L}] 1
+tick 10
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 12 use {"ticks":1}
+tick 14
+tick 10
+cmd execute if block 0 150 0 refinedstorage:controller if data block 0 150 0 {stored:1200L} unless data entity TestClient Inventory[{id:"refinedstorage:controller"}] run say RF_CONTROLLER_PANEL_PHYSICAL_A
+expect \bRF_CONTROLLER_PANEL_PHYSICAL_A$
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":7}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 12 use {"ticks":1}
+tick 14
+tick 10
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/22/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/properties/name","equals":"1200 / 100000 FE"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lever"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Ignore redstone"}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+tick 8
+tick 40
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"High signal"}
+cmd execute if data block 0 150 0 {stored:1200L,rm:1} run say RF_CONTROLLER_PANEL_HIGH_NO_SIGNAL
+expect \bRF_CONTROLLER_PANEL_HIGH_NO_SIGNAL$
+client assert_model {"pos":[0,150,0],"expected":"refinedstorage:block/controller/off"}
+cmd setblock 1 150 0 refinedstorage:grid
+tick 10
+cmd setblock 0 150 1 refinedstorage:1k_storage_block
+tick 10
+tick 60
+cmd execute if data block 0 150 0 {stored:1200L,rm:1} unless data block 0 150 1 refinedstorage_storage_block.items[0] run say RF_CONTROLLER_PANEL_NO_UNPAID_DRAIN
+expect \bRF_CONTROLLER_PANEL_NO_UNPAID_DRAIN$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/properties/name","equals":"1200 / 100000 FE"}
+client screenshot {"name":"controller-own-buffer-disabled"}
+client-step 10 close_screen
+tick 8
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald[minecraft:custom_data={ControllerPaid:9341}] 3
+tick 10
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 12 use {"ticks":1}
+tick 14
+tick 10
+tick 30
+cmd execute if data block 0 150 0 {rm:1,stored:1200L} unless data block 0 150 1 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ControllerPaid:9341}}}] run say RF_CONTROLLER_PANEL_REFUSED_REAL_OFFER
+expect \bRF_CONTROLLER_PANEL_REFUSED_REAL_OFFER$
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":7}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 12 use {"ticks":1}
+tick 14
+tick 10
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/properties/name","equals":"1200 / 100000 FE"}
+# The exact paid buffer now supplies the connected two-device network; keep the same Controller menu.
+cmd setblock -1 150 0 minecraft:redstone_block
+tick 10
+tick 160
+cmd execute if data block 0 150 0 {stored:0L,rm:1} unless data block 0 150 1 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ControllerPaid:9341}}}] run say RF_CONTROLLER_PANEL_REAL_DEPLETION
+expect \bRF_CONTROLLER_PANEL_REAL_DEPLETION$
+client assert_model {"pos":[0,150,0],"expected":"refinedstorage:block/controller/off"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/properties/name","equals":"0 / 100000 FE"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client screenshot {"name":"controller-own-buffer-depleted-same-screen"}
+client-step 10 close_screen
+tick 8
+cmd item replace entity TestClient hotbar.0 with refinedstorage:red_controller[minecraft:block_entity_data={id:"refinedstorage:controller",stored:60000L}] 1
+tick 10
+client camera {"pos":[5.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,0]}
+client-step 12 use {"ticks":1}
+tick 14
+tick 10
+cmd execute if block 5 150 0 refinedstorage:red_controller if data block 5 150 0 {stored:60000L} unless data entity TestClient Inventory[{id:"refinedstorage:red_controller"}] run say RF_CONTROLLER_PANEL_PHYSICAL_B
+expect \bRF_CONTROLLER_PANEL_PHYSICAL_B$
+cmd item replace entity TestClient hotbar.3 with refinedstorage:configuration_card[minecraft:custom_data={ControllerModeCard:9342}] 1
+tick 10
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":3}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 12 use {"ticks":1}
+tick 14
+tick 10
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."refinedstorage:configuration_card".config.stored if data block 0 150 0 {stored:0L,rm:1} run say RF_CONTROLLER_PANEL_CARD_COPIED
+expect \bRF_CONTROLLER_PANEL_CARD_COPIED$
+client camera {"pos":[5.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":3}
+client look_at {"pos":[5.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,0]}
+client-step 12 use {"ticks":1}
+tick 14
+tick 10
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] if data block 5 150 0 {stored:60000L,rm:1} if data block 0 150 0 {stored:0L,rm:1} run say RF_CONTROLLER_PANEL_CARD_PAID_TYPE
+expect \bRF_CONTROLLER_PANEL_CARD_PAID_TYPE$
+cmd setblock 6 150 0 refinedstorage:grid
+tick 10
+cmd setblock 5 150 1 refinedstorage:1k_storage_block
+tick 10
+tick 40
+cmd execute if data block 5 150 0 {rm:1,stored:60000L} unless data block 5 150 1 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ControllerPaid:9341}}}] run say RF_CONTROLLER_PANEL_SECOND_NO_FREE_DRAIN
+expect \bRF_CONTROLLER_PANEL_SECOND_NO_FREE_DRAIN$
+cmd setblock 4 150 0 minecraft:redstone_block
+tick 10
+tick 40
+client camera {"pos":[6.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[6.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,0]}
+client-step 12 use {"ticks":1}
+tick 14
+tick 10
+tick 20
+cmd execute if data block 5 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{ControllerPaid:9341}}},amount:3L}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] if data block 5 150 0 {rm:1} if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] run say RF_CONTROLLER_PANEL_PAID_STOCK
+expect \bRF_CONTROLLER_PANEL_PAID_STOCK$
+client camera {"pos":[5.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":7}
+client look_at {"pos":[5.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,0]}
+client-step 12 use {"ticks":1}
+tick 14
+tick 10
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+tick 8
+tick 40
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Low signal"}
+cmd execute if data block 5 150 0 {rm:2} if data block 5 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{ControllerPaid:9341}}},amount:3L}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] run say RF_CONTROLLER_PANEL_LOW_REFUSES_HIGH
+expect \bRF_CONTROLLER_PANEL_LOW_REFUSES_HIGH$
+client-step 10 close_screen
+tick 8
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond 1
+tick 10
+client camera {"pos":[6.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":2}
+client look_at {"pos":[6.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,0]}
+client-step 12 use {"ticks":1}
+tick 14
+tick 10
+tick 30
+cmd execute if data block 0 150 0 {stored:0L,rm:1} if data block 5 150 0 {rm:2} if data block 5 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{ControllerPaid:9341}}},amount:3L}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1}] unless data block 5 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"}}] run say RF_CONTROLLER_PANEL_COLD_PREPARED
+expect \bRF_CONTROLLER_PANEL_COLD_PREPARED$
+client assert_no_render_errors
+client disconnect
+stop
+
+start
+cmd forceload add -7 -7 7 7
+tick 24
+cmd execute if loaded -7 149 -7 if loaded -7 149 7 if loaded 7 149 -7 if loaded 7 149 7 run say RF_CONTROLLER_PANEL_COLD_ARENA
+expect RF_CONTROLLER_PANEL_COLD_ARENA$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+tick 24
+cmd execute if data block 0 150 0 {stored:0L,rm:1} if data block 5 150 0 {rm:2} if block 4 150 0 minecraft:redstone_block if data block 5 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{ControllerPaid:9341}}},amount:3L}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1}] run say RF_CONTROLLER_PANEL_COLD_MODES
+expect \bRF_CONTROLLER_PANEL_COLD_MODES$
+client camera {"pos":[6.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":2}
+client look_at {"pos":[6.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,0]}
+client-step 12 use {"ticks":1}
+tick 14
+tick 10
+tick 30
+cmd execute if data block 5 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{ControllerPaid:9341}}},amount:3L}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] unless data block 5 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"}}] run say RF_CONTROLLER_PANEL_COLD_REFUSED
+expect \bRF_CONTROLLER_PANEL_COLD_REFUSED$
+cmd setblock 4 150 0 minecraft:air
+tick 10
+tick 40
+client camera {"pos":[6.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":7}
+client look_at {"pos":[6.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,0]}
+client-step 12 use {"ticks":1}
+tick 14
+tick 10
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+tick 8
+tick 30
+client-step 10 close_screen
+tick 8
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ControllerPaid:9341}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] unless data block 5 150 1 refinedstorage_storage_block.items[0] if data block 0 150 0 {stored:0L,rm:1} if data block 5 150 0 {rm:2} run say RF_CONTROLLER_PANEL_COLD_PAID_COLLECTED
+expect \bRF_CONTROLLER_PANEL_COLD_PAID_COLLECTED$
+client camera {"pos":[5.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":7}
+client look_at {"pos":[5.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,0]}
+client-step 12 use {"ticks":1}
+tick 14
+tick 10
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Low signal"}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+tick 8
+tick 20
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lever"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Ignore redstone"}
+client-step 10 close_screen
+tick 8
+cmd execute if data block 5 150 0 {rm:0} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ControllerPaid:9341}}}] run say RF_CONTROLLER_PANEL_FINAL_SAVED
+expect \bRF_CONTROLLER_PANEL_FINAL_SAVED$
+client assert_no_render_errors
+client disconnect
+stop

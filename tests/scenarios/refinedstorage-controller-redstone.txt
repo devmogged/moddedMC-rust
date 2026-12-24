@@ -1,0 +1,188 @@
+# Released Refined Controller redstone mode gates its real finite owner, but the physical menu remains readable. Paid marked card and storage survive two boots.
+mods target/mods/refinedstorage.mmc
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -7 -7 7 7
+await-cmd 30 RF_CONTROLLER_PANEL_ARENA$ && execute if loaded -7 149 -7 if loaded -7 149 7 if loaded 7 149 -7 if loaded 7 149 7 run say RF_CONTROLLER_PANEL_ARENA
+cmd fill -7 149 -7 7 149 7 minecraft:bedrock
+await 10 (Successfully filled|No blocks were filled)
+cmd fill -7 150 -7 7 155 7 minecraft:air
+await 10 (Successfully filled|No blocks were filled)
+cmd setworldspawn 0 150 -4
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with refinedstorage:controller[minecraft:block_entity_data={id:"refinedstorage:controller",stored:1200L}] 1
+await 8 Replaced a slot on tester
+cmd tp tester 0.5 150 -2.5
+await 8 \[bot\] teleported to
+bot hotbar 0
+bot use 0 149 0 up
+wait 0.5
+await-cmd 12 \bRF_CONTROLLER_PANEL_PHYSICAL_A$ && execute if block 0 150 0 refinedstorage:controller if data block 0 150 0 {stored:1200L} unless data entity tester Inventory[{id:"refinedstorage:controller"}] run say RF_CONTROLLER_PANEL_PHYSICAL_A
+cmd tp tester 0.5 150 -2.5
+await 8 \[bot\] teleported to
+bot hotbar 7
+bot-await 3 menu-mark
+bot use 0 150 0 north
+bot-await 12 expect inventory-within 10 menu-next 90
+wait 0.5
+bot-await 10 expect inventory-within 8 slot 22 minecraft:redstone 1
+bot-await 10 expect inventory-within 8 slot 49 minecraft:lever 1
+bot inventory-click 49 left
+wait 0.4
+wait 2.0
+bot-await 10 expect inventory-within 8 slot 49 minecraft:redstone_torch 1
+await-cmd 12 \bRF_CONTROLLER_PANEL_HIGH_NO_SIGNAL$ && execute if data block 0 150 0 {stored:1200L,rm:1} run say RF_CONTROLLER_PANEL_HIGH_NO_SIGNAL
+cmd setblock 1 150 0 refinedstorage:grid
+await 10 Changed the block at 1, 150, 0
+cmd setblock 0 150 1 refinedstorage:1k_storage_block
+await 10 Changed the block at 0, 150, 1
+wait 3.0
+await-cmd 12 \bRF_CONTROLLER_PANEL_NO_UNPAID_DRAIN$ && execute if data block 0 150 0 {stored:1200L,rm:1} unless data block 0 150 1 refinedstorage_storage_block.items[0] run say RF_CONTROLLER_PANEL_NO_UNPAID_DRAIN
+bot inventory-close
+wait 0.4
+cmd item replace entity tester hotbar.1 with minecraft:emerald[minecraft:custom_data={ControllerPaid:9341}] 3
+await 8 Replaced a slot on tester
+cmd tp tester 1.5 150 -2.5
+await 8 \[bot\] teleported to
+bot hotbar 1
+bot use 1 150 0 north
+wait 0.5
+wait 1.5
+await-cmd 12 \bRF_CONTROLLER_PANEL_REFUSED_REAL_OFFER$ && execute if data block 0 150 0 {rm:1,stored:1200L} unless data block 0 150 1 refinedstorage_storage_block.items[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ControllerPaid:9341}}}] run say RF_CONTROLLER_PANEL_REFUSED_REAL_OFFER
+cmd tp tester 0.5 150 -2.5
+await 8 \[bot\] teleported to
+bot hotbar 7
+bot-await 3 menu-mark
+bot use 0 150 0 north
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 10 expect inventory-within 8 slot 22 minecraft:redstone 1
+bot-await 10 expect inventory-within 8 slot 49 minecraft:redstone_torch 1
+wait 0.5
+# The exact paid buffer now supplies the connected two-device network; keep the same Controller menu.
+cmd setblock -1 150 0 minecraft:redstone_block
+await 10 Changed the block at -1, 150, 0
+wait 8.0
+await-cmd 12 \bRF_CONTROLLER_PANEL_REAL_DEPLETION$ && execute if data block 0 150 0 {stored:0L,rm:1} unless data block 0 150 1 refinedstorage_storage_block.items[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ControllerPaid:9341}}}] run say RF_CONTROLLER_PANEL_REAL_DEPLETION
+bot-await 10 expect inventory-within 8 slot 49 minecraft:redstone_torch 1
+bot inventory-close
+wait 0.4
+cmd item replace entity tester hotbar.0 with refinedstorage:red_controller[minecraft:block_entity_data={id:"refinedstorage:controller",stored:60000L}] 1
+await 8 Replaced a slot on tester
+cmd tp tester 5.5 150 -2.5
+await 8 \[bot\] teleported to
+bot hotbar 0
+bot use 5 149 0 up
+wait 0.5
+await-cmd 12 \bRF_CONTROLLER_PANEL_PHYSICAL_B$ && execute if block 5 150 0 refinedstorage:red_controller if data block 5 150 0 {stored:60000L} unless data entity tester Inventory[{id:"refinedstorage:red_controller"}] run say RF_CONTROLLER_PANEL_PHYSICAL_B
+cmd item replace entity tester hotbar.3 with refinedstorage:configuration_card[minecraft:custom_data={ControllerModeCard:9342}] 1
+await 8 Replaced a slot on tester
+cmd tp tester 0.5 150 -2.5
+await 8 \[bot\] teleported to
+bot hotbar 3
+bot use 0 150 0 north
+wait 0.5
+await-cmd 12 \bRF_CONTROLLER_PANEL_CARD_COPIED$ && execute if data entity tester Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] unless data entity tester Inventory[{Slot:3b}].components."minecraft:custom_data"."refinedstorage:configuration_card".config.stored if data block 0 150 0 {stored:0L,rm:1} run say RF_CONTROLLER_PANEL_CARD_COPIED
+cmd tp tester 5.5 150 -2.5
+await 8 \[bot\] teleported to
+bot hotbar 3
+bot use 5 150 0 north
+wait 0.5
+await-cmd 12 \bRF_CONTROLLER_PANEL_CARD_PAID_TYPE$ && execute if data entity tester Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] if data block 5 150 0 {stored:60000L,rm:1} if data block 0 150 0 {stored:0L,rm:1} run say RF_CONTROLLER_PANEL_CARD_PAID_TYPE
+cmd setblock 6 150 0 refinedstorage:grid
+await 10 Changed the block at 6, 150, 0
+cmd setblock 5 150 1 refinedstorage:1k_storage_block
+await 10 Changed the block at 5, 150, 1
+wait 2.0
+await-cmd 12 \bRF_CONTROLLER_PANEL_SECOND_NO_FREE_DRAIN$ && execute if data block 5 150 0 {rm:1,stored:60000L} unless data block 5 150 1 refinedstorage_storage_block.items[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ControllerPaid:9341}}}] run say RF_CONTROLLER_PANEL_SECOND_NO_FREE_DRAIN
+cmd setblock 4 150 0 minecraft:redstone_block
+await 10 Changed the block at 4, 150, 0
+wait 2.0
+cmd tp tester 6.5 150 -2.5
+await 8 \[bot\] teleported to
+bot hotbar 1
+bot use 6 150 0 north
+wait 0.5
+wait 1.0
+await-cmd 12 \bRF_CONTROLLER_PANEL_PAID_STOCK$ && execute if data block 5 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{ControllerPaid:9341}}},amount:3L}] unless data entity tester Inventory[{id:"minecraft:emerald"}] if data block 5 150 0 {rm:1} if data entity tester Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] run say RF_CONTROLLER_PANEL_PAID_STOCK
+cmd tp tester 5.5 150 -2.5
+await 8 \[bot\] teleported to
+bot hotbar 7
+bot-await 3 menu-mark
+bot use 5 150 0 north
+bot-await 12 expect inventory-within 10 menu-next 90
+wait 0.5
+bot-await 10 expect inventory-within 8 slot 49 minecraft:redstone_torch 1
+bot inventory-click 49 left
+wait 0.4
+wait 2.0
+bot-await 10 expect inventory-within 8 slot 49 minecraft:redstone 1
+await-cmd 12 \bRF_CONTROLLER_PANEL_LOW_REFUSES_HIGH$ && execute if data block 5 150 0 {rm:2} if data block 5 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{ControllerPaid:9341}}},amount:3L}] if data entity tester Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] run say RF_CONTROLLER_PANEL_LOW_REFUSES_HIGH
+bot inventory-close
+wait 0.4
+cmd item replace entity tester hotbar.2 with minecraft:diamond 1
+await 8 Replaced a slot on tester
+cmd tp tester 6.5 150 -2.5
+await 8 \[bot\] teleported to
+bot hotbar 2
+bot use 6 150 0 north
+wait 0.5
+wait 1.5
+await-cmd 12 \bRF_CONTROLLER_PANEL_COLD_PREPARED$ && execute if data block 0 150 0 {stored:0L,rm:1} if data block 5 150 0 {rm:2} if data block 5 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{ControllerPaid:9341}}},amount:3L}] if data entity tester Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:1}] unless data block 5 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"}}] run say RF_CONTROLLER_PANEL_COLD_PREPARED
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add -7 -7 7 7
+await-cmd 30 RF_CONTROLLER_PANEL_COLD_ARENA$ && execute if loaded -7 149 -7 if loaded -7 149 7 if loaded 7 149 -7 if loaded 7 149 7 run say RF_CONTROLLER_PANEL_COLD_ARENA
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 12 \bRF_CONTROLLER_PANEL_COLD_MODES$ && execute if data block 0 150 0 {stored:0L,rm:1} if data block 5 150 0 {rm:2} if block 4 150 0 minecraft:redstone_block if data block 5 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{ControllerPaid:9341}}},amount:3L}] if data entity tester Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:1}] run say RF_CONTROLLER_PANEL_COLD_MODES
+cmd tp tester 6.5 150 -2.5
+await 8 \[bot\] teleported to
+bot hotbar 2
+bot use 6 150 0 north
+wait 0.5
+wait 1.5
+await-cmd 12 \bRF_CONTROLLER_PANEL_COLD_REFUSED$ && execute if data block 5 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{ControllerPaid:9341}}},amount:3L}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:1}] if data entity tester Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] unless data block 5 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"}}] run say RF_CONTROLLER_PANEL_COLD_REFUSED
+cmd setblock 4 150 0 minecraft:air
+await 10 Changed the block at 4, 150, 0
+wait 2.0
+cmd tp tester 6.5 150 -2.5
+await 8 \[bot\] teleported to
+bot hotbar 7
+bot-await 3 menu-mark
+bot use 6 150 0 north
+bot-await 12 expect inventory-within 10 menu-next 90
+wait 0.5
+bot-await 10 expect inventory-within 8 slot 0 minecraft:emerald 3
+bot inventory-click 0 shift-left
+bot-await 10 expect inventory-within 8 slot 0 minecraft:air 0
+wait 0.4
+wait 1.5
+bot inventory-close
+wait 0.4
+await-cmd 12 \bRF_CONTROLLER_PANEL_COLD_PAID_COLLECTED$ && execute if data entity tester Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ControllerPaid:9341}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:1}] if data entity tester Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] unless data block 5 150 1 refinedstorage_storage_block.items[0] if data block 0 150 0 {stored:0L,rm:1} if data block 5 150 0 {rm:2} run say RF_CONTROLLER_PANEL_COLD_PAID_COLLECTED
+cmd tp tester 5.5 150 -2.5
+await 8 \[bot\] teleported to
+bot hotbar 7
+bot-await 3 menu-mark
+bot use 5 150 0 north
+bot-await 12 expect inventory-within 10 menu-next 90
+wait 0.5
+bot-await 10 expect inventory-within 8 slot 49 minecraft:redstone 1
+bot inventory-click 49 left
+wait 0.4
+wait 1.0
+bot-await 10 expect inventory-within 8 slot 49 minecraft:lever 1
+bot inventory-close
+wait 0.4
+await-cmd 12 \bRF_CONTROLLER_PANEL_FINAL_SAVED$ && execute if data block 5 150 0 {rm:0} if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:1}] if data entity tester Inventory[{Slot:3b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{ControllerModeCard:9342,"refinedstorage:configuration_card":{kind:"refinedstorage:controller",config:{rm:1}}}}}] if data entity tester Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ControllerPaid:9341}}}] run say RF_CONTROLLER_PANEL_FINAL_SAVED
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

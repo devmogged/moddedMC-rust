@@ -41,7 +41,9 @@ fn configuration_type(kind: &str) -> &str {
             variant.id == kind
                 && matches!(
                     variant.base,
-                    "refinedstorage:importer"
+                    "refinedstorage:controller"
+                        | "refinedstorage:creative_controller"
+                        | "refinedstorage:importer"
                         | "refinedstorage:exporter"
                         | "refinedstorage:external_storage"
                         | "refinedstorage:detector"
@@ -59,6 +61,7 @@ fn matches_target(card: &Card, kind: &str) -> bool {
 fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
     let mut config = Compound::new();
     match role {
+        Role::Controller => crate::controller_panel::Mode::decode(root)?.encode(&mut config)?,
         Role::Importer | Role::Exporter => {
             Port::decode(root, role == Role::Exporter)?.encode(&mut config)?
         }
@@ -144,6 +147,7 @@ fn apply(
     }
     let config = &card.config;
     match role {
+        Role::Controller => crate::controller_panel::Mode::decode(config)?.encode(root)?,
         Role::Importer | Role::Exporter => {
             let exporter = role == Role::Exporter;
             let mut state = Port::decode(config, exporter)?;

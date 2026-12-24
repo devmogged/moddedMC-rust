@@ -399,12 +399,13 @@ impl Port {
         self.filters.add(item, &self.fluid_filters)
     }
     pub fn set_filter(&mut self, index: usize, item: Option<&Stack>) -> bool {
-        set_resource_filter(
+        set_resource_filter_with(
             &mut self.filters,
             &mut self.fluid_filters,
             self.fluid_edit,
             index,
             item,
+            fluid_storage::filter_sample,
         )
     }
     pub fn clear_filters(&mut self) -> bool {
@@ -545,13 +546,28 @@ pub(crate) fn set_resource_filter(
     index: usize,
     item: Option<&Stack>,
 ) -> bool {
+    set_resource_filter_with(
+        items,
+        fluids,
+        fluid_edit,
+        index,
+        item,
+        fluid_storage::from_bucket,
+    )
+}
+
+fn set_resource_filter_with(
+    items: &mut Filters,
+    fluids: &mut [Option<Resource>; FILTER_SLOTS],
+    fluid_edit: bool,
+    index: usize,
+    item: Option<&Stack>,
+    sample_fluid: fn(&Stack) -> Option<Resource>,
+) -> bool {
     let Some(slot) = fluids.get_mut(index) else {
         return false;
     };
-    if let Some(fluid) = item
-        .filter(|_| fluid_edit)
-        .and_then(fluid_storage::from_bucket)
-    {
+    if let Some(fluid) = item.filter(|_| fluid_edit).and_then(sample_fluid) {
         let changed = slot.as_ref() != Some(&fluid);
         *slot = Some(fluid);
         return items.set(index, None) || changed;
