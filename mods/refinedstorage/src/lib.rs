@@ -5812,8 +5812,9 @@ impl task::Sinks<autocrafting::Resource> for Patterns<'_> {
             .filter(|candidate| *candidate == layout)
             .count()
     }
-    /// The source inserts a whole iteration in one transaction; the host has no
-    /// multi-stack transaction, so each stack is simulated on its own.
+    /// Legacy sink compatibility for machines without an exact staged plan.
+    /// The released whole-vector transaction is used whenever the order and
+    /// physical receivers can use our guarded item/measured executor.
     fn insert(
         &mut self,
         layout: &task::Layout<autocrafting::Resource>,
@@ -5827,7 +5828,7 @@ impl task::Sinks<autocrafting::Resource> for Patterns<'_> {
         else {
             return task::SinkResult::Skipped;
         };
-        if fluid_processing::guard_ordinary(self.api, self.world, site, resources.len()) {
+        if fluid_processing::guard_ordinary(self.api, self.world, site, resources) {
             return task::SinkResult::Skipped;
         }
         let Some(container) = sink_container(self.api, self.world, site) else {
@@ -6558,15 +6559,13 @@ impl Waiting {
     fn typed_child_items(&self) -> std::collections::HashMap<&str, Vec<&autocrafting::Resource>> {
         let mut wanted = std::collections::HashMap::<_, Vec<_>>::new();
         for state in &self.states {
-            for task in state
-                .tasks
-                .iter()
-                .filter(|task| fluid_processing::uses_fluid(task))
-            {
+            for task in state.tasks.iter().filter(|task| {
+                !task.cancelled && (task.guarded_items || fluid_processing::uses_fluid(task))
+            }) {
                 for pattern in task.patterns.iter().filter(|pattern| !pattern.root) {
                     if let task::Progress::External(work) = &pattern.progress {
-                        for (key, n) in work.expected_outputs.entries() {
-                            if *n > 0
+                        for (key, _) in work.expected_outputs.entries() {
+                            if pattern.claimable_output(key) > 0
                                 && let autocrafting::Resource::Item(item) = key
                             {
                                 wanted.entry(item.id.as_str()).or_default().push(key);
@@ -6577,6 +6576,20 @@ impl Waiting {
             }
         }
         wanted
+    }
+
+    fn guarded_output(&self, key: &autocrafting::Resource, root: bool) -> bool {
+        self.states
+            .iter()
+            .flat_map(|state| &state.tasks)
+            .any(|task| {
+                (task.guarded_items || fluid_processing::uses_fluid(task))
+                    && (root || !task.cancelled)
+                    && task
+                        .patterns
+                        .iter()
+                        .any(|pattern| pattern.root == root && pattern.claimable_output(key) > 0)
+            })
     }
 
     fn notify(
@@ -6727,9 +6740,10 @@ fn run_autocrafter(
     }
     let mut storage = Digital { api, world, net };
     let mut tasks = state.tasks;
-    let native = fluid_processing::guarded_orders(api, world, net, &tasks);
+    let admitted_orders = fluid_processing::guarded_orders(api, world, net, &tasks);
     let guarded = |task: &task::Task<autocrafting::Resource>| {
-        native.contains(&task.id) || fluid_processing::guarded(task, !net.external.is_empty())
+        admitted_orders.contains(&task.id)
+            || fluid_processing::guarded(task, !net.external.is_empty())
     };
     let has_guarded = tasks.iter().any(guarded);
     // Sinks are needed to send an iteration or to report a received one.
@@ -6777,7 +6791,7 @@ fn run_autocrafter(
         return;
     }
     if has_guarded {
-        fluid_processing::tick(api, world, site, net, &native, &mut steps);
+        fluid_processing::tick(api, world, site, net, &admitted_orders, &mut steps);
     }
 }
 
@@ -7377,9 +7391,28 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             world,
         };
         if definition.role == Role::Importer {
+            // Fluid-only allowlists and extraction-only contacts cannot receive
+            // an item. They remain available to the separate fluid route.
+            let external: Vec<_> = external
+                .into_iter()
+                .filter(|(_, policy)| {
+                    policy.can_insert
+                        && (!policy.allowlist || policy.filters.iter().any(Option::is_some))
+                })
+                .collect();
             let waiting = waiting_tasks(world, net);
             let claimed = waiting.as_ref().and_then(|tasks| {
                 mixed_import::typed_child_output(api, &mut io, attached, &policy, net, tasks)
+                    .or_else(|| {
+                        if !external.is_empty() || !linked.is_empty() {
+                            return None;
+                        }
+                        let targets =
+                            transfer::machine_providers(&external, &digital, linked, true);
+                        mixed_import::guarded_root_output(
+                            api, &mut io, attached, &policy, net, &targets, tasks,
+                        )
+                    })
             });
             let moved = match (claimed, waiting) {
                 (Some(settled), _) => settled,

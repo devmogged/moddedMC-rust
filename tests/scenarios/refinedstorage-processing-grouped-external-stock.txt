@@ -159,6 +159,159 @@ await-cmd 10 ^Test passed$ && execute unless data block 0 150 -2 refinedstorage_
 bot inventory-close
 await-cmd 15 following block data: 750$ && execute unless data block 0 150 -2 refinedstorage_autocrafting.tasks[0] unless data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"red"}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"blue"},amount:625L}] if data block 2 150 0 tankFluid{amount:3000,components:{Color:"red"}} if data block 2 151 0 tankFluid{amount:750,components:{Color:"red"}} run data get block 2 151 0 tankFluid.amount
 
+
+# Plain grouped Tank as the actual machine-side receiver. Retained V7 is
+# required for Empty lock: the old single-cell planner refuses this real
+# upper contact, and an ordinary accepted/Void amount is not proof of stock.
+cmd setblock 1 150 1 refinedstorage:cable
+cmd setblock 2 150 1 refinedstorage:cable
+cmd setblock 3 150 1 refinedstorage:cable
+cmd setblock 3 151 1 refinedstorage:autocrafter[facing=east]
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"railways:paint",components:{Color:"blue"},amount:625L},{id:"minecraft:water",amount:8000L}]}}
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:324000L},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{EmptyGroup:881}}},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd tp tester 4.5 150 3.5 180 24
+await 8 teleported to .*4\.5.*3\.5
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 4 149 1 up
+await-cmd 10 \bRF_EMPTY_GROUP_BOTTOM$ && execute if block 4 150 1 sophisticatedstorage:tank run say RF_EMPTY_GROUP_BOTTOM
+bot place 4 150 1 up
+await-cmd 12 \bRF_EMPTY_GROUP_PLACED$ && execute if block 4 150 1 sophisticatedstorage:tank[form=bottom] if block 4 151 1 sophisticatedstorage:tank[form=top] unless data entity tester Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 1 tankFluid.amount unless data block 4 151 1 tankFluid.amount run say RF_EMPTY_GROUP_PLACED
+cmd tp tester 0.5 150 3.5 180 24
+await 8 teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+cmd tp tester 3.5 150 3.5 180 6
+await 8 teleported to
+bot use 3 151 1 south
+await 8 Autocrafter Pattern installed
+bot use 3 151 1 south
+bot expect inventory-within 8 slot 0 minecraft:emerald 1
+bot inventory-click 52 left
+wait 0.3
+bot inventory-click 52 left
+await-cmd 12 \bRF_EMPTY_GROUP_MODE$ && execute if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:0b} run say RF_EMPTY_GROUP_MODE
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 15 \bRF_EMPTY_GROUP_RESERVED$ && execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] if data block 3 151 1 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EmptyGroup:881}}}}] run say RF_EMPTY_GROUP_RESERVED
+cmd data get block 3 151 1 refinedstorage_autocrafting.tasks[0].internal
+cmd data get block 4 150 1 tankFluid
+cmd data get block 4 151 1 tankFluid
+await-cmd 20 \bRF_EMPTY_GROUP_FULL_RETAINED$ && execute if data block 4 150 1 tankFluid{id:"minecraft:water",amount:3000} if data block 4 151 1 tankFluid{id:"minecraft:water",amount:1000} unless data block 3 151 1 refinedstorage_autocrafting.tasks[0].internal[0] if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:625L}] if data block 2 150 0 tankFluid{amount:3000,components:{Color:"red"}} if data block 2 151 0 tankFluid{amount:750,components:{Color:"red"}} run say RF_EMPTY_GROUP_FULL_RETAINED
+# The real item output pays the task; it does not empty the still-full Tank.
+cmd tp tester 4.5 150 -0.5 90 24
+await 8 teleported to
+cmd item replace entity tester hotbar.0 with minecraft:emerald[minecraft:custom_data={EmptyGroup:881}]
+bot hotbar 0
+bot use 2 150 -1 east
+bot expect inventory-within 8 slot 54 minecraft:emerald 1
+bot inventory-click 54 left
+bot expect inventory-within 8 cursor minecraft:emerald 1
+bot inventory-click 0 left
+bot inventory-close
+await-cmd 20 \bRF_EMPTY_GROUP_FIRST_OUTPUT_LOCKED$ && execute unless data block 3 151 1 refinedstorage_autocrafting.tasks[0] if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} if data block 0 150 -1 refinedstorage_storage_block.items[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EmptyGroup:881}}}}] if data block 4 150 1 tankFluid{amount:3000} if data block 4 151 1 tankFluid{amount:1000} run say RF_EMPTY_GROUP_FIRST_OUTPUT_LOCKED
+cmd tp tester 3.5 150 3.5 180 6
+await 8 teleported to
+bot use 3 151 1 south
+bot expect inventory-within 8 slot 0 minecraft:emerald 1
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 16 \bRF_EMPTY_GROUP_SECOND_WAITING$ && execute if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} if data block 3 151 1 refinedstorage_autocrafting.tasks[0].internal[{amount:4000L,item:{fluid:"minecraft:water"}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 4 150 1 tankFluid{amount:3000} if data block 4 151 1 tankFluid{amount:1000} run say RF_EMPTY_GROUP_SECOND_WAITING
+bot quit
+stop
+start
+await-cmd 30 \bRF_EMPTY_GROUP_COLD_WAITING$ && execute if loaded 4 151 1 if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} if data block 3 151 1 refinedstorage_autocrafting.tasks[0].internal[{amount:4000L,item:{fluid:"minecraft:water"}}] if data block 4 150 1 tankFluid{amount:3000} if data block 4 151 1 tankFluid{amount:1000} run say RF_EMPTY_GROUP_COLD_WAITING
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 4.5 150 3.5 180 6
+await 8 teleported to
+cmd item replace entity tester hotbar.1 with minecraft:bucket
+cmd item replace entity tester hotbar.2 with minecraft:bucket
+cmd item replace entity tester hotbar.3 with minecraft:bucket
+cmd item replace entity tester hotbar.4 with minecraft:bucket
+await-cmd 10 ^Found 4 matching item && clear tester minecraft:bucket 0
+await-cmd 10 \bRF_EMPTY_GROUP_BUCKETS_REAL$ && execute unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] run say RF_EMPTY_GROUP_BUCKETS_REAL
+bot hotbar 8
+bot use 4 151 1 south
+bot expect inventory-within 8 slot 46 minecraft:bucket 1
+await 8 expect inventory ok slot 46 bucket 1
+bot expect inventory-within 8 slot 16 minecraft:water_bucket 1
+await 8 expect inventory ok slot 16 water_bucket 1
+bot inventory-click 46 left
+bot expect inventory-within 8 cursor minecraft:bucket 1
+await 8 expect inventory ok cursor bucket 1
+bot inventory-click 16 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
+bot inventory-click 46 left
+bot expect inventory-within 8 slot 46 minecraft:water_bucket 1
+await 8 expect inventory ok slot 46 water_bucket 1
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot expect inventory-within 8 slot 47 minecraft:bucket 1
+await 8 expect inventory ok slot 47 bucket 1
+bot inventory-click 47 left
+bot expect inventory-within 8 cursor minecraft:bucket 1
+await 8 expect inventory ok cursor bucket 1
+bot inventory-click 16 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 47 minecraft:water_bucket 1
+await 8 expect inventory ok slot 47 water_bucket 1
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot expect inventory-within 8 slot 48 minecraft:bucket 1
+await 8 expect inventory ok slot 48 bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 cursor minecraft:bucket 1
+await 8 expect inventory ok cursor bucket 1
+bot inventory-click 16 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 expect inventory ok slot 48 water_bucket 1
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+await-cmd 10 \bRF_EMPTY_GROUP_ONE_BUCKET_BLOCKS$ && execute if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} if data block 3 151 1 refinedstorage_autocrafting.tasks[0].internal[{amount:4000L,item:{fluid:"minecraft:water"}}] if data block 4 150 1 tankFluid{id:"minecraft:water",amount:1000} unless data block 4 151 1 tankFluid.amount run say RF_EMPTY_GROUP_ONE_BUCKET_BLOCKS
+bot expect inventory-within 8 slot 49 minecraft:bucket 1
+await 8 expect inventory ok slot 49 bucket 1
+bot inventory-click 49 left
+bot expect inventory-within 8 cursor minecraft:bucket 1
+await 8 expect inventory ok cursor bucket 1
+bot inventory-click 16 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
+# The fourth real withdrawal empties the column and admits the next task
+# immediately. Close the paid cursor normally instead of clicking a stale
+# Tank slot. The native close must return one real water bucket to a free slot.
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+await-cmd 10 ^Found 4 matching item && clear tester minecraft:water_bucket 0
+await-cmd 22 \bRF_EMPTY_GROUP_RESTARTED_ITERATION$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] if data block 4 150 1 tankFluid{id:"minecraft:water",amount:3000} if data block 4 151 1 tankFluid{id:"minecraft:water",amount:1000} if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} unless data block 3 151 1 refinedstorage_autocrafting.tasks[0].internal[0] run say RF_EMPTY_GROUP_RESTARTED_ITERATION
+cmd tp tester 4.5 150 -0.5 90 24
+await 8 teleported to
+# The returned fourth bucket may occupy formerly free hotbar.0. Do not
+# overwrite it with the marked process output; fund a separately empty slot.
+await-cmd 8 \bRF_EMPTY_GROUP_OUTPUT_PAYER_FREE$ && execute unless data entity tester Inventory[{Slot:5b}] run say RF_EMPTY_GROUP_OUTPUT_PAYER_FREE
+cmd item replace entity tester hotbar.5 with minecraft:emerald[minecraft:custom_data={EmptyGroup:881}]
+bot hotbar 5
+bot use 2 150 -1 east
+bot expect inventory-within 8 slot 59 minecraft:emerald 1
+await 8 expect inventory ok slot 59 emerald 1
+bot inventory-click 59 left
+bot expect inventory-within 8 cursor minecraft:emerald 1
+bot inventory-click 0 left
+bot inventory-close
+await-cmd 20 \bRF_EMPTY_GROUP_SECOND_OUTPUT$ && execute unless data block 3 151 1 refinedstorage_autocrafting.tasks[0] if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} if data block 0 150 -1 refinedstorage_storage_block.items[{amount:2L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EmptyGroup:881}}}}] if data block 4 150 1 tankFluid{amount:3000} if data block 4 151 1 tankFluid{amount:1000} if data block 2 150 0 tankFluid{amount:3000,components:{Color:"red"}} if data block 2 151 0 tankFluid{amount:750,components:{Color:"red"}} run say RF_EMPTY_GROUP_SECOND_OUTPUT
+await-cmd 10 ^Found 4 matching item && clear tester minecraft:water_bucket 0
+await-cmd 8 \bRF_EMPTY_GROUP_ALL_RETURNED$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:bucket"}] unless data entity tester Inventory[{Slot:5b,id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] run say RF_EMPTY_GROUP_ALL_RETURNED
 bot quit
 stop
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
