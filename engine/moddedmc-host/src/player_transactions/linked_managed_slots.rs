@@ -87,7 +87,7 @@ unsafe extern "C" fn compare(
             actor,
             local,
             remote,
-            Payment {
+            &Payment {
                 kind: payment.kind,
                 inventory: payment.inventory,
                 control: payment.control,
@@ -116,7 +116,7 @@ unsafe extern "C" fn compare_v2(
             actor,
             local,
             remote,
-            Payment {
+            &Payment {
                 kind: payment.kind,
                 inventory: payment.inventory,
                 control: payment.control,
@@ -135,7 +135,7 @@ unsafe fn compare_bounded<const N: usize>(
     actor: PlayerRef,
     local: WorldRef,
     remote: WorldRef,
-    payment: Payment<'_>,
+    payment: &Payment<'_>,
 ) -> bool {
     // SAFETY: the caller lends the actual player and both loaded worlds for this call.
     let (Some(player), Some(local), Some(remote)) = (unsafe {
