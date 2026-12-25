@@ -39,7 +39,7 @@ pub(crate) fn native_meal(state: &Recruit, stack: &[u8]) -> bool {
         else {
             return false;
         };
-        requested.is_none_or(|value| same_sound_actions(value, &actual))
+        requested.is_none_or(|value| same_consumption_actions(value, &actual))
     })
 }
 
@@ -84,9 +84,9 @@ fn bounded_native_use(component: &Value) -> bool {
     })
 }
 
-// A saved reserve can contain independently encoded stacks. The host turns an
-// unknown string sound into its generic eating cue: never accept that loss of identity.
-fn same_sound_actions(requested: &Value, normalized: &[u8]) -> bool {
+// Independently encoded reserve stacks can lose an action or a nested status during
+// native decoding. Only borrow the hand when the host retained the consequences.
+fn same_consumption_actions(requested: &Value, normalized: &[u8]) -> bool {
     fn effects(value: &Value) -> Option<&[Value]> {
         let Value::Compound(fields) = value else {
             return None;
@@ -96,30 +96,44 @@ fn same_sound_actions(requested: &Value, normalized: &[u8]) -> bool {
         };
         Some(list)
     }
-    fn sound(effect: &Value) -> Option<&Value> {
-        let Value::Compound(fields) = effect else {
-            return None;
+    fn matches_action(a: &Value, b: &Value) -> bool {
+        let (Value::Compound(a), Value::Compound(b)) = (a, b) else {
+            return false;
         };
-        let Value::String(kind) = fields.get("type")? else {
-            return None;
+        let (Some(Value::String(left)), Some(Value::String(right))) =
+            (a.get("type"), b.get("type"))
+        else {
+            return false;
         };
-        matches!(kind.as_str(), "play_sound" | "minecraft:play_sound")
-            .then(|| fields.get("sound"))
-            .flatten()
+        let kind = left.strip_prefix("minecraft:").unwrap_or(left);
+        if kind != right.strip_prefix("minecraft:").unwrap_or(right) {
+            return false;
+        }
+        match kind {
+            "play_sound" => a.get("sound").is_some() && a.get("sound") == b.get("sound"),
+            "apply_effects" => {
+                matches!(a.get("effects"), Some(Value::List(v)) if !v.is_empty())
+                    && matches!(a.get("probability"), Some(Value::Float(p)) if (0.0..=1.0).contains(p))
+                    && a.get("probability") == b.get("probability")
+                    && a.get("effects") == b.get("effects")
+            }
+            "remove_effects" => a.get("effects").is_some() && a.get("effects") == b.get("effects"),
+            "clear_all_effects" => true,
+            _ => false,
+        }
     }
     let Some(before) = effects(requested) else {
         return false;
     };
-    if !before.iter().any(|effect| sound(effect).is_some()) {
-        return true;
-    }
     let Ok(Value::Compound(wrapper)) = fastnbt::from_bytes::<Value>(normalized) else {
         return false;
     };
     let Some(after) = wrapper.get("value").and_then(effects) else {
         return false;
     };
-    before.len() == after.len() && before.iter().zip(after).all(|(a, b)| sound(a) == sound(b))
+    !before.is_empty()
+        && before.len() == after.len()
+        && before.iter().zip(after).all(|(a, b)| matches_action(a, b))
 }
 
 /// The complete remainder is already reserved durably by `prepare_reserved_meal`.
@@ -418,19 +432,79 @@ mod tests {
         let effective = |value| {
             fastnbt::to_bytes(&Value::Compound(HashMap::from([("value".into(), value)]))).unwrap()
         };
-        assert!(same_sound_actions(
+        assert!(same_consumption_actions(
             &requested,
             &effective(requested.clone())
         ));
-        assert!(!same_sound_actions(
+        assert!(!same_consumption_actions(
             &use_sound("minecraft:no_such_sound"),
             &effective(use_sound("minecraft:entity.generic.eat"))
         ));
-        assert!(!same_sound_actions(
+        assert!(!same_consumption_actions(
             &requested,
             &effective(use_sound("minecraft:entity.generic.eat"))
         ));
-        assert!(!same_sound_actions(&requested, &[]));
+        assert!(!same_consumption_actions(&requested, &[]));
+    }
+
+    #[test]
+    fn requires_the_same_ordered_status_actions_and_each_nested_effect() {
+        fn make(kind: &str, fields: Vec<(&str, Value)>) -> Value {
+            let mut fields: HashMap<String, Value> =
+                fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
+            fields.insert("type".into(), Value::String(kind.into()));
+            Value::Compound(fields)
+        }
+        fn use_data(actions: Vec<Value>) -> Value {
+            Value::Compound(HashMap::from([(
+                "on_consume_effects".into(),
+                Value::List(actions),
+            )]))
+        }
+        fn normalized(actions: Vec<Value>) -> Vec<u8> {
+            fastnbt::to_bytes(&HashMap::from([("value", use_data(actions))])).unwrap()
+        }
+        let status = |id: &str| {
+            Value::Compound(HashMap::from([
+                ("id".into(), Value::String(id.into())),
+                ("duration".into(), Value::Int(50)),
+            ]))
+        };
+        let apply = |v: Vec<Value>, p: f32| {
+            make(
+                "apply_effects",
+                vec![
+                    ("effects", Value::List(v)),
+                    ("probability", Value::Float(p)),
+                ],
+            )
+        };
+        let haste = status("minecraft:haste");
+        let speed = status("minecraft:speed");
+        let both = apply(vec![haste.clone(), speed.clone()], 1.0);
+        let clear = make("clear_all_effects", vec![]);
+        let requested = use_data(vec![both.clone(), clear.clone()]);
+        assert!(same_consumption_actions(
+            &requested,
+            &normalized(vec![both.clone(), clear.clone()])
+        ));
+        for changed in [
+            vec![clear.clone()],
+            vec![clear.clone(), both],
+            vec![apply(vec![haste.clone()], 1.0), clear.clone()],
+            vec![
+                apply(vec![haste.clone(), speed.clone()], 0.5),
+                clear.clone(),
+            ],
+            vec![apply(vec![speed, haste], 1.0), clear.clone()],
+        ] {
+            assert!(!same_consumption_actions(&requested, &normalized(changed)));
+        }
+        let empty = apply(vec![], 1.0);
+        assert!(!same_consumption_actions(
+            &use_data(vec![empty.clone()]),
+            &normalized(vec![empty])
+        ));
     }
 
     #[test]
