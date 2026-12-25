@@ -143,9 +143,11 @@ client-step 8 close_screen
 cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:102b}] if block 1027 100 1027 sophisticatedbackpacks:netherite_backpack_block run say CAMP_RETURN_OWNER_EMPTY
 expect \bCAMP_RETURN_OWNER_EMPTY$
 tick 10
+client-step 8 sneak {"ticks":4,"phase":"hold"}
 client look_at {"pos":[1027.5,100.23,1027.97]}
 client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1027]}
-client-step 24 use {"ticks":1,"sneaking":true}
+client-step 24 use {"ticks":1}
+client-step 6 sneak {"ticks":1,"phase":"release"}
 cmd execute if block 1027 100 1027 minecraft:air if block 1027 100 1026 minecraft:air if block 1027 100 1025 minecraft:air if data entity TestClient Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CampReturnShell:941}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say CAMP_RETURN_OWNER_CHEST
 expect \bCAMP_RETURN_OWNER_CHEST$
 client open_screen {"screen":"inventory"}
@@ -222,9 +224,11 @@ client assert_result {"pointer":"/cursor/count","equals":0}
 cmd execute if data entity TestClient Inventory[{Slot:102b,id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{CampReturnArmor:944}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient {SelectedItemSlot:0} if block 1030 100 1034 sophisticatedbackpacks:netherite_backpack_block if block 1030 100 1033 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1030 100 1032 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] run say CAMP_RETURN_ARMOR_PAID
 expect \bCAMP_RETURN_ARMOR_PAID$
 client-step 8 close_screen
+client-step 8 sneak {"ticks":4,"phase":"hold"}
 client look_at {"pos":[1030.5,100.23,1034.97]}
 client assert_result {"pointer":"/target/block_pos","equals":[1030,100,1034]}
-client-step 24 use {"ticks":1,"sneaking":true}
+client-step 24 use {"ticks":1}
+client-step 6 sneak {"ticks":1,"phase":"release"}
 cmd execute if block 1030 100 1034 minecraft:air if block 1030 100 1033 minecraft:air if block 1030 100 1032 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{CampReturnShell:941}}}] if data entity TestClient Inventory[{Slot:102b,id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{CampReturnArmor:944}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] run say CAMP_RETURN_OCCUPIED_FALLBACK
 expect \bCAMP_RETURN_OCCUPIED_FALLBACK$
 tick 10
