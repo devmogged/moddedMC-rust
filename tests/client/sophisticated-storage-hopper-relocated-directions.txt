@@ -63,6 +63,7 @@ client camera {"pos":[10.5,149,0.5],"yaw":90,"pitch":24}
 client look_at {"pos":[8.99,149.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[8,149,0]}
 client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
 cmd execute if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:101,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] run say HOPPER_DIR_STOCK_BASIC_REINSTALL_PAYER
 expect HOPPER_DIR_STOCK_BASIC_REINSTALL_PAYER
 client-step 16 use {"ticks":1}
@@ -116,6 +117,7 @@ client camera {"pos":[14.5,149,0.5],"yaw":90,"pitch":24}
 client look_at {"pos":[12.99,149.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[12,149,0]}
 client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
 cmd execute if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] run say HOPPER_DIR_STOCK_ADVANCED_REINSTALL_PAYER
 expect HOPPER_DIR_STOCK_ADVANCED_REINSTALL_PAYER
 client-step 16 use {"ticks":1}
