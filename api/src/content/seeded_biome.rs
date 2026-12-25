@@ -60,7 +60,10 @@ mod tests {
             let pos = abi::Pos { x, y: 0, z: 0 };
             // SAFETY: the probe ignores the world and selector, and uses only the coordinate.
             let value = unsafe { (v1.contains)(std::ptr::null(), pos, "test:biome".into()) };
-            assert_eq!(result(Some(value), || panic!("must not fall back")), expected);
+            assert_eq!(
+                result(Some(value), || panic!("must not fall back")),
+                expected
+            );
         }
     }
 }

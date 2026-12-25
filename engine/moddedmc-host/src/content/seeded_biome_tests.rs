@@ -44,9 +44,17 @@ fn named_interface_reads_the_seeded_palette_and_does_not_generate_its_neighbor()
     let west = ChunkData::empty_sync(63, 64);
     // Seed 7526: raw quart (257,20,257), selected quart (256,20,257).
     // Relative quart Y is offset from this Overworld chunk's -64 floor.
-    let center = Pos { x: 1028, y: 80, z: 1028 };
-    origin.section.set_relative_biome(1, 36, 1, Biome::PLAINS.id);
-    origin.section.set_relative_biome(0, 36, 1, Biome::LUSH_CAVES.id);
+    let center = Pos {
+        x: 1028,
+        y: 80,
+        z: 1028,
+    };
+    origin
+        .section
+        .set_relative_biome(1, 36, 1, Biome::PLAINS.id);
+    origin
+        .section
+        .set_relative_biome(0, 36, 1, Biome::LUSH_CAVES.id);
     level.loaded_chunks.insert(origin_key, Arc::clone(&origin));
     assert_eq!(read(center, "minecraft:lush_caves"), 1);
     assert_eq!(read(center, "minecraft:plains"), 0);
@@ -56,8 +64,14 @@ fn named_interface_reads_the_seeded_palette_and_does_not_generate_its_neighbor()
 
     // A second fixed point is in the loaded origin but selects the quart
     // containing (1020,200,1028), in the chunk immediately to its west.
-    let edge = Pos { x: 1024, y: 200, z: 1030 };
-    origin.section.set_relative_biome(0, 66, 1, Biome::PLAINS.id);
+    let edge = Pos {
+        x: 1024,
+        y: 200,
+        z: 1030,
+    };
+    origin
+        .section
+        .set_relative_biome(0, 66, 1, Biome::PLAINS.id);
     west.section.set_relative_biome(3, 66, 1, Biome::DESERT.id);
     assert_eq!(read(edge, "minecraft:desert"), -1);
     assert!(!level.loaded_chunks.contains_key(&west_key));
