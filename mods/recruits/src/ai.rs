@@ -71,6 +71,7 @@ struct RecruitAiRuntime {
     hold_retry: u8,
     move_retry: u64,
     follow_retry: u64,
+    protected: Option<ProtectedTarget>,
     face_rotation: Option<FaceRotation>,
     look: Option<watch::Look>,
     cavalry_charge: Option<ChargeRun>,
@@ -1453,6 +1454,72 @@ fn follow_retry_due(id: i32, now: u64, starting: bool) -> bool {
     )
 }
 
+/// Java keeps a living-entity reference after the initial 32-block search.
+/// Keep the equivalent cache transient and scoped to the order's owner and tenure.
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct ProtectedTarget {
+    owner: [u8; 16],
+    epoch: u64,
+    target: [u8; 16],
+}
+
+fn reconcile_protect_target(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<Recruit> {
+    let key = match (
+        state.owner,
+        state.order,
+        state.target_order,
+        state.army_leader,
+    ) {
+        (Some(owner), Order::Protect, Some(crate::orders::TargetOrder::Protect(target)), None) => {
+            ProtectedTarget {
+                owner,
+                epoch: state.ownership_epoch,
+                target,
+            }
+        }
+        _ => {
+            // Patrol leaders are assigned by the roster, not this goal.
+            if let Some(rt) = runtime().get_mut(&mob.id()) {
+                rt.protected = None;
+            }
+            return None;
+        }
+    };
+    if let Some(rt) = runtime().get_mut(&mob.id()) {
+        if rt.protected == Some(key) {
+            return None;
+        }
+        // A different owner, tenure or target cannot inherit the old reference,
+        // even if the new target is not loaded yet.
+        rt.protected = None;
+    }
+    let mobs = MOBS.get()?;
+    let target = mobs.by_uuid(world, &key.target)?;
+    let source_box = mob.body()?;
+    let target_box = ENTITIES.get()?.with_entity(world, target, |e| {
+        // The existing death path informs the owner; absence is not evidence of death.
+        (e.flags() & ENTITY_ALIVE != 0).then(|| e.body()).flatten()
+    })??;
+    if overlaps_recruit_search(source_box, target_box) {
+        runtime().entry(mob.id()).or_default().protected = Some(key);
+        return None;
+    }
+    // The UUID resolves to a live but never acquired target outside the search.
+    // Vanilla clears protection without sending the target-death message.
+    let mut next = state.clone();
+    crate::units::set_hold_post(&mut next, mob.view()?.position);
+    if !mobs.set_state(mob, &next.encode()) {
+        return None;
+    }
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+    }
+    if let Some(rt) = runtime().get_mut(&mob.id()) {
+        rt.protected = None;
+    }
+    Some(next)
+}
+
 // RecruitProtectEntityGoal.java:36–41,55–63: ground guards move at
 // 1.15 only when farther than ten blocks from the protected entity.
 fn protect_needs_move(position: [f64; 3], owner: [f64; 3], horseback: bool) -> bool {
@@ -1743,13 +1810,14 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     }
 }
 
-// RecruitMountEntityGoal searches the recruit's collision box inflated by 32.
-fn overlaps_mount_search(
+// Both native goal searches use the recruit collision box inflated by 32, not a sphere.
+fn overlaps_recruit_search(
     recruit: moddedmc_api::abi::EntityBody,
-    mount: moddedmc_api::abi::EntityBody,
+    candidate: moddedmc_api::abi::EntityBody,
 ) -> bool {
     (0..3).all(|axis| {
-        mount.max[axis] > recruit.min[axis] - 32.0 && mount.min[axis] < recruit.max[axis] + 32.0
+        candidate.max[axis] > recruit.min[axis] - 32.0
+            && candidate.min[axis] < recruit.max[axis] + 32.0
     })
 }
 
@@ -1767,7 +1835,7 @@ pub(crate) fn in_mount_search(
     );
     boxes.map_or_else(
         || near(position, target_pos, 32.0),
-        |(recruit, mount)| overlaps_mount_search(recruit, mount),
+        |(recruit, mount)| overlaps_recruit_search(recruit, mount),
     )
 }
 
@@ -2918,6 +2986,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(mut state) = state(mob) else {
         return false;
     };
+    if ((key == GUARD_TARGET && phase == goal_phase::TICK)
+        || (key == FOLLOW && phase == goal_phase::CAN_START))
+        && let Some(next) = reconcile_protect_target(world, mob, &state)
+    {
+        state = next;
+    }
     // These source goals consult getFleeing(). In particular, do not let a
     // standing hold order cancel the escape path on TICK or STOP.
     if (key == WANDER || (key == FOLLOW && state.order == Order::Follow))
@@ -3081,7 +3155,7 @@ mod hold_retry_tests {
 mod mount_search_tests {
     use moddedmc_api::abi::EntityBody;
 
-    use super::overlaps_mount_search;
+    use super::overlaps_recruit_search;
 
     #[test]
     fn mount_discovery_uses_inflated_boxes_not_center_distance() {
@@ -3091,19 +3165,19 @@ mod mount_search_tests {
             ..EntityBody::default()
         };
         let recruit = body([-0.3, 0.0, -0.3], [0.3, 1.8, 0.3]);
-        assert!(overlaps_mount_search(
+        assert!(overlaps_recruit_search(
             recruit,
             body([29.5, 0.0, 29.5], [30.5, 1.6, 30.5])
         ));
-        assert!(overlaps_mount_search(
+        assert!(overlaps_recruit_search(
             recruit,
             body([32.2, 0.0, -0.5], [33.2, 1.6, 0.5])
         ));
-        assert!(!overlaps_mount_search(
+        assert!(!overlaps_recruit_search(
             recruit,
             body([32.3, 0.0, -0.5], [33.3, 1.6, 0.5])
         ));
-        assert!(!overlaps_mount_search(
+        assert!(!overlaps_recruit_search(
             recruit,
             body([-0.5, 34.0, -0.5], [0.5, 35.6, 0.5])
         ));
