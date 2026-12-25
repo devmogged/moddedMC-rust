@@ -117,6 +117,13 @@
       },
       "sha256": "cf99df552f067220711d13895e49d10521abaddf189f8bf1a2e92c38abdcccad"
     },
+    "scalar_components": {
+      "path": "src/release_scalar_components.rs",
+      "rules": {
+        "scalar_components-rules.json": "31ed66c0ead37a4dcb1ca338e27fa0a5051236ab2e1bbd55a6d3f8d97d13cac0"
+      },
+      "sha256": "7d4592edb66731b6ab88f84917757feda80ee8a732193331b08bfd2fb3ba4676"
+    },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
