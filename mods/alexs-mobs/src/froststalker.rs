@@ -204,7 +204,7 @@ impl Animation {
         }
     }
 }
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     spikes: bool,
@@ -258,10 +258,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
     fn stand(&mut self, ticks: i32) {
         self.biped = true;

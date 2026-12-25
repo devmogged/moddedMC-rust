@@ -1,0 +1,59 @@
+# Unmodified Candy Cavity seed. Open the original nine-slot Gingerbarrel,
+# shift-take naturally seeded loot, then reopen the same empty barrel cold.
+seed 12345
+area -2512 -31 -1670 -2481 -3 -1633
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn -2501 -15 -1652
+cmd forceload add -2512 -1670 -2481 -1633
+cmd execute positioned -2260 -30 -1464 run locate structure alexscaves:gingerbread_town
+expect alexscaves:gingerbread_town is at \[-2496, ~, -1648\]
+cmd execute if biome -2496 -30 -1648 alexscaves:candy_cavity if block -2496 -16 -1662 alexscaves:gingerbread_bricks if block -2496 -15 -1666 alexscaves:gingerbread_bricks if block -2501 -16 -1653 alexscaves:wafer_cookie_block
+expect ^Test passed$
+cmd execute if block -2501 -15 -1653 alexscaves:gingerbarrel[facing=south] if block -2501 -14 -1653 minecraft:air if data block -2501 -15 -1653 {LootTable:"alexscaves:chests/gingerbread_town"} if data block -2491 -15 -1643 {LootTable:"alexscaves:chests/gingerbread_town"} unless data block -2501 -15 -1653 Items[0]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd tp TestClient -2500.5 -15 -1651.5 180 25
+client wait_position {"pos":[-2500.5,-15,-1651.5],"tolerance":0.15}
+client wait_chunks
+client look_at {"pos":[-2500.5,-14.55,-1652.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2501,-15,-1653]}
+client hotbar_select {"slot":8}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Gingerbarrel"}
+cmd execute if data block -2501 -15 -1653 Items[{Slot:1b,id:"alexscaves:sweetberry_ice_cream_scoop",count:1}] unless data block -2501 -15 -1653 LootTable if data block -2491 -15 -1643 {LootTable:"alexscaves:chests/gingerbread_town"}
+expect ^Test passed$
+client-step 6 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:sweetberry_ice_cream_scoop",count:1}] unless data block -2501 -15 -1653 Items[0] unless data block -2501 -15 -1653 LootTable if data block -2491 -15 -1643 {LootTable:"alexscaves:chests/gingerbread_town"}
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if biome -2496 -30 -1648 alexscaves:candy_cavity if block -2496 -16 -1662 alexscaves:gingerbread_bricks if block -2496 -15 -1666 alexscaves:gingerbread_bricks if block -2501 -16 -1653 alexscaves:wafer_cookie_block
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:sweetberry_ice_cream_scoop",count:1}] unless data block -2501 -15 -1653 Items[0] unless data block -2501 -15 -1653 LootTable if data block -2491 -15 -1643 {LootTable:"alexscaves:chests/gingerbread_town"}
+expect ^Test passed$
+cmd tp TestClient -2500.5 -15 -1651.5 180 25
+client wait_position {"pos":[-2500.5,-15,-1651.5],"tolerance":0.15}
+client look_at {"pos":[-2500.5,-14.55,-1652.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2501,-15,-1653]}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Gingerbarrel"}
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:sweetberry_ice_cream_scoop",count:1}] unless data block -2501 -15 -1653 Items[0] unless data block -2501 -15 -1653 LootTable if data block -2491 -15 -1643 {LootTable:"alexscaves:chests/gingerbread_town"}
+expect ^Test passed$
+client close_screen
+client assert_no_render_errors
+stop

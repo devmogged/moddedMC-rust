@@ -30,6 +30,13 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     private int sequence;
     private String initialText;
     private EditBox textInput;
+    // Only an explicitly attached, negotiated live field receives this mode. Names and item data never select it.
+    private int liveConfirm = -1, awaiting;
+    private DependencyTreeScreen.Graph graph;
+    private Button fullscreen;
+    private String lastSent;
+    private boolean changed, invalid, ready = true;
+    private com.google.common.util.concurrent.RateLimiter draftRate;
 
     NativeInventoryScreen(ChestMenu menu, Inventory inventory, Component title, NativeScreens.Message open) {
         this(menu, inventory, title, open, 0);
@@ -86,7 +93,7 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     boolean replacedControl(int index) { return false; }
 
     void sendControl(int index) {
-        NativeScreens.click(token, ++sequence, index);
+        if (index != liveConfirm || ready) NativeScreens.click(token, ++sequence, index);
     }
 
     final boolean hasBackgroundTexture() {
@@ -100,6 +107,11 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     void update(NativeScreens.Message update) {
         if (update.token() != token || !update.state().valid(controls)) return;
         state = update.state();
+        Integer confirm = update.live_confirm();
+        if (confirm != null && confirm >= 0 && confirm < roles.length && (controls & (1L << confirm)) != 0) {
+            liveConfirm = confirm;
+            if (draftRate == null) draftRate = com.google.common.util.concurrent.RateLimiter.create(1.0);
+        }
         if (initialText == null && update.input() != null) {
             initialText = update.input();
             installText(initialText);
@@ -109,6 +121,27 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     @Override protected void init() {
         super.init();
         if (initialText != null) installText(textInput == null ? initialText : textInput.getValue());
+        // This tool is outside the server's slot grid: no hidden container clicks or slot replacement.
+        fullscreen = addRenderableWidget(Button.builder(Component.literal("Full tree"), ignored -> {
+            if (graphUsable() && minecraft.player != null && minecraft.player.containerMenu == menu)
+                minecraft.gui.setScreen(new DependencyTreeScreen(this, graph));
+        }).bounds(Math.max(0, Math.min(width - 49, leftPos + imageWidth + 3)), 3, 46, 16).build());
+        syncGraphButton();
+    }
+
+    boolean matchesTree(long frameToken) { return token == frameToken; }
+
+    void acceptTree(DependencyTreeScreen.Graph replacement) {
+        graph = replacement;
+        syncGraphButton();
+    }
+
+    private boolean graphUsable() {
+        return graph != null && !changed && awaiting == 0 && !invalid;
+    }
+
+    private void syncGraphButton() {
+        if (fullscreen != null) fullscreen.visible = graphUsable();
     }
 
     private void installText(String value) {
@@ -116,9 +149,53 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
                 imageWidth - 65, 14, Component.literal("Name")));
         textInput.setMaxLength(50);
         textInput.setValue(value);
+        if (liveConfirm >= 0) {
+            textInput.setResponder(text -> {
+                changed = true;
+                ready = false;
+                invalid = !positive(text);
+                syncGraphButton();
+                textInput.setTextColor(invalid ? 0xffff5555 : 0xffe0e0e0);
+            });
+            return;
+        }
         addRenderableWidget(Button.builder(Component.literal("Apply"),
                 button -> NativeScreens.submit(token, ++sequence, textInput.getValue()))
                 .bounds(leftPos + imageWidth - 52, topPos + 15, 44, 14).build());
+    }
+
+    private static boolean positive(String text) {
+        try {
+            double value = Double.parseDouble(text.trim());
+            return value > 0 && Double.isFinite(value);
+        } catch (NumberFormatException invalid) { return false; }
+    }
+
+    @Override protected void containerTick() {
+        super.containerTick();
+        if (liveConfirm >= 0 && changed && awaiting == 0 && textInput != null && !invalid && draftRate.tryAcquire()) {
+            changed = false;
+            lastSent = textInput.getValue();
+            awaiting = ++sequence;
+            NativeScreens.submit(token, awaiting, lastSent);
+        }
+    }
+
+    void acknowledgeDraft(long current, int revision, boolean accepted) {
+        if (current == token && revision == awaiting && liveConfirm >= 0 && textInput != null) {
+            awaiting = 0;
+            ready = accepted && !changed && textInput.getValue().equals(lastSent);
+            if (!ready && !changed) {
+                invalid = true;
+                textInput.setTextColor(0xffff5555);
+            }
+            syncGraphButton();
+        }
+    }
+
+    @Override public Component getTitle() {
+        // The vanilla window is not reopened while typing: keep focus, caret and any newer text.
+        return liveConfirm >= 0 && state != null && !state.text().isEmpty() ? Component.literal(state.text()) : super.getTitle();
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor graphics, int mx, int my, float delta) {
@@ -141,6 +218,11 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
             }
         } else {
             extractDefaultBackground(graphics);
+        }
+        if (liveConfirm >= 0 && !ready) {
+            var confirm = menu.getSlot(liveConfirm);
+            int x = leftPos + confirm.x, y = topPos + confirm.y;
+            graphics.fill(x, y, x + 16, y + 16, 0x88737373);
         }
         if (state.progress() >= 0) {
             int x = leftPos + imageWidth - 58;
@@ -169,10 +251,14 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
 
     @Override protected void extractLabels(GuiGraphicsExtractor graphics, int mx, int my) {
         int width = imageWidth - (state.progress() < 0 ? 16 : 68);
-        graphics.text(font, font.plainSubstrByWidth(title.getString(), width), 8, 6, 0xff404040, false);
+        graphics.text(font, font.plainSubstrByWidth(getTitle().getString(), width), 8, 6, 0xff404040, false);
         if (background != null) {
             graphics.text(font, playerInventoryTitle, layout.inventory()[0], layout.inventory()[1] - 11,
                     0xff404040, false);
+        }
+        if (liveConfirm >= 0 && !ready) {
+            String pending = invalid ? "Invalid" : "Pending";
+            graphics.text(font, pending, imageWidth - 51, 18, 0xff505050, false);
         }
         if (textInput == null && !state.text().isEmpty()) {
             int y = layout.texture() == null ? 17 : layout.texture().status_y();
@@ -181,6 +267,13 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     @Override protected void slotClicked(Slot slot, int index, int button, ContainerInput action) {
+        if (index == liveConfirm && !ready) return;
+        if (ManagedSlotStyles.nativeGesture(this, index)) {
+            if (slot != null && slot.isActive() && action == ContainerInput.PICKUP
+                    && (button == 0 || button == 1) && menu.getCarried().isEmpty())
+                super.slotClicked(slot, index, button, action);
+            return;
+        }
         if (index >= 0 && index < roles.length) {
             int role = roles[index];
             if (role == NativeScreens.CONTROL || role == NativeScreens.CURSOR_CONTROL) {

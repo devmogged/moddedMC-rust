@@ -1,0 +1,53 @@
+# A real hostile wild Tremorsaurus won't accept Serene Salad until its
+# attacker actually stuns it with the registered Primitive Club.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 0 -8 31 8
+await-cmd 40 ^Test passed$ && execute if loaded 15 150 0
+cmd fill 3 149 -5 28 149 5 minecraft:smooth_stone
+cmd fill 3 150 -5 28 163 5 minecraft:air
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 12.5 150 0.5
+await 10 \[bot\] teleported to .*12\.5.*150\.0.*0\.5
+cmd attribute keeper minecraft:max_health base set 200
+cmd effect give keeper minecraft:instant_health 1 8 true
+await-cmd 6 entity data: 200(?:\.0)?f$ && data get entity keeper Health
+cmd item replace entity keeper hotbar.0 with alexscaves:primitive_club
+cmd item replace entity keeper hotbar.1 with alexscaves:serene_salad
+bot hotbar 1
+cmd summon alexscaves:tremorsaurus 15.5 150 0.5 {PersistenceRequired:1b,Tags:["hostile_primordial"]}
+cmd attribute @e[tag=hostile_primordial,limit=1] minecraft:max_health base set 200
+cmd attribute @e[tag=hostile_primordial,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=hostile_primordial,limit=1] {Health:200f}
+await-cmd 22 ^Test passed\. Count: 1$ && execute if entity @a[name=keeper,nbt=!{Health:200f}]
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+wait 0.35
+await-cmd 5 ^Test passed$ && execute if data entity keeper Inventory[{Slot:1b,id:"alexscaves:serene_salad",count:1}] unless data entity @e[tag=hostile_primordial,limit=1] data."alexscaves:tremorsaurus_tame_attempts"
+bot hotbar 0
+wait 4.75
+bot attack minecraft:ravager 15.5 150 0.5
+wait 4.75
+bot attack minecraft:ravager 15.5 150 0.5
+wait 4.75
+bot attack minecraft:ravager 15.5 150 0.5
+wait 4.75
+bot attack minecraft:ravager 15.5 150 0.5
+wait 4.75
+bot attack minecraft:ravager 15.5 150 0.5
+wait 4.75
+bot attack minecraft:ravager 15.5 150 0.5
+await-cmd 6 ^Test passed$ && execute if data entity @e[tag=hostile_primordial,limit=1] active_effects[{id:"alexscaves:stunned"}] if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club"}].components."minecraft:damage"
+bot hotbar 1
+wait 0.22
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+await-cmd 6 ^Test passed$ && execute if data entity keeper Inventory[{Slot:1b,id:"minecraft:bowl",count:1}] unless data entity @e[tag=hostile_primordial,limit=1] active_effects[{id:"alexscaves:stunned"}]
+await-cmd 5 entity data: \[B; 1b, 0b, 0b, 0b\]$ && data get entity @e[tag=hostile_primordial,limit=1] data."alexscaves:tremorsaurus_tame_attempts"
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

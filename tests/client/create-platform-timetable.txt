@@ -1,0 +1,223 @@
+# A real paid scheduled train serves a named platform; read the board on foot before and after restart.
+seed 20261207
+area -15 145 -8 15 160 10
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd setblock -5 151 1 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock -4 151 1 minecraft:redstone_wire
+cmd setblock 6 151 1 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock 7 151 1 minecraft:redstone_wire
+tick 6
+cmd execute if block -4 151 1 minecraft:redstone_wire[power=0] if block 7 151 1 minecraft:redstone_wire[power=0]
+expect ^Test passed$
+cmd fill -8 154 -6 -5 154 -4 minecraft:smooth_stone
+cmd item replace entity TestClient hotbar.0 with create:track_station 3
+client camera {"pos":[-4.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-6.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[-5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station -6 151 1
+expect Track Station targets -7 151 0 Connected
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected
+client camera {"pos":[0.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-2.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 0 151 1
+expect Track Station targets -3 151 0 Connected
+cmd setblock 1 151 1 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock 2 151 1 minecraft:redstone_wire
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[4.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 0 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":10}
+client look_at {"pos":[4.5,152.5,0.98]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[4.5,153.5,0.98]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=4.5,y=152,z=0.5,distance=..0.25]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2$
+tick 8
+cmd execute if block -4 151 1 minecraft:redstone_wire[power=0] if block 7 151 1 minecraft:redstone_wire[power=15]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Door Control"}
+client-step 8 screen_click {"label":"Rename station"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Name"}
+client type_text {"text":"Ore West"}
+client screen_key {"key":"enter"}
+tick 8
+cmd station -6 151 1
+expect ^Ore West targets -7 151 0 Connected
+cmd fill -10 153 4 -4 153 4 create:display_board[facing=north]
+cmd setblock -3 153 4 create:cogwheel[axis=z]
+cmd setblock -3 153 5 create:creative_motor[facing=north]
+tick 20
+cmd kinetics -3 153 5 64
+tick 25
+cmd data get block -4 153 4 XSize
+expect following block data: 7$
+cmd item replace entity TestClient hotbar.0 with create:display_link
+client camera {"pos":[-5.5,151,2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[-5.5,153.52,4.2]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,153,4]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b,id:"create:display_link"}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+client camera {"pos":[-5.5,151,2.5],"yaw":180,"pitch":50}
+client look_at {"pos":[-5.5,151.8125,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block -6 152 1 create:display_link[facing=up] unless data entity TestClient Inventory[{id:"create:display_link"}]
+expect ^Test passed$
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,152.47,1.51]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,152,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Display Link"}
+client-step 8 screen_click {"label":"Train Station Summary"}
+tick 8
+cmd data get block -6 152 1 Source.Filter
+expect following block data: "Ore West"
+client look_at {"pos":[-5.5,152.47,1.51]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,152,1]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Configure timetable"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Station Summary"}
+client type_text {"text":"Ore *"}
+client screen_key {"key":"enter"}
+tick 8
+cmd data get block -6 152 1 Source.Filter
+expect following block data: "Ore \*"
+client look_at {"pos":[-5.5,152.47,1.51]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,152,1]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Configure timetable"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Station Summary"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client type_text {"text":"4"}
+client screen_key {"key":"enter"}
+tick 8
+cmd data get block -6 152 1 Source.PlatformColumn
+expect following block data: 4$
+# A separately paid second link writes the physical station wait to a real sign.
+cmd setblock -9 151 3 minecraft:oak_sign[rotation=0]
+cmd item replace entity TestClient hotbar.0 with create:display_link
+client camera {"pos":[-8.5,151,2.5],"yaw":0,"pitch":35}
+client look_at {"pos":[-8.5,151.48,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-9,151,3]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[-7.5,151,1.5],"yaw":-90,"pitch":35}
+client look_at {"pos":[-5.5,151.45,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block -7 151 1 create:display_link[facing=west] unless data entity TestClient Inventory[{id:"create:display_link"}]
+expect ^Test passed$
+client look_at {"pos":[-6.68,151.46,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-7,151,1]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Train Schedule Status"}
+tick 8
+cmd data get block -7 151 1 Source.Id
+expect following block data: "create:train_status"
+cmd item replace entity TestClient hotbar.0 with create:schedule[minecraft:custom_data={PassengerNotice:31}]
+client camera {"pos":[3.5,151,3.5],"yaw":0,"pitch":-40}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client type_text {"text":"Ore *"}
+client screen_key {"key":"enter"}
+tick 8
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client type_text {"text":"1: powered"}
+client screen_key {"key":"enter"}
+tick 8
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"create:schedule"}]
+expect ^Test passed$
+tick 550
+cmd station -6 151 1
+expect ^Ore West targets .* Docked Carriages=1 WheelPoints=2 Waiting for redstone$
+cmd data get block -4 153 4 Display0.Sections
+expect following block data: .*now.*Unnamed Train.*West
+cmd data get block -9 151 3 front_text.messages[0]
+expect Waiting for redstone
+client camera {"pos":[-6.5,155,-4.5],"yaw":0,"pitch":15}
+client look_at {"pos":[-6.5,153.5,4.17]}
+client screenshot {"name":"ore-west-ready-timetable","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 115
+cmd station -6 151 1
+expect ^Ore West targets .* Docked Carriages=1 WheelPoints=2 Waiting for redstone$
+cmd data get block -4 153 4 Display0.Sections
+expect following block data: .*now.*Unnamed Train.*West
+cmd data get block -9 151 3 front_text.messages[0]
+expect Waiting for redstone
+client camera {"pos":[-6.5,155,-4.5],"yaw":0,"pitch":15}
+client look_at {"pos":[-6.5,153.5,4.17]}
+client screenshot {"name":"ore-west-restored-timetable","hide_hud":true}
+client assert_no_render_errors
+stop

@@ -1,0 +1,127 @@
+# Survival: a visitor keeps watching while the installed Pump exchanges a different builder's real offhand bucket.
+seed 2093
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 8
+bot join Builder
+cmd tp Builder 6.5 150 8.5 180 30
+bot Builder await-teleport
+cmd gamemode survival Builder
+cmd item replace entity Builder hotbar.0 with sophisticatedbackpacks:gold_backpack
+cmd item replace entity Builder hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={CampParent:5}]
+cmd item replace entity Builder hotbar.2 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity Builder hotbar.3 with minecraft:diamond[minecraft:custom_data={CampChild:3}] 3
+bot Builder hotbar 0
+bot Builder use-item main
+tick 20
+bot Builder inventory-click 49 left
+tick 14
+bot Builder inventory-click 82 shift-left
+tick 14
+bot Builder inventory-click 45 left
+tick 14
+bot Builder inventory-click 83 shift-left
+tick 14
+bot Builder inventory-click 47 left
+tick 14
+bot Builder inventory-click 0 left
+tick 14
+bot Builder inventory-click 84 shift-left
+tick 14
+bot Builder expect slot 0 minecraft:diamond 3
+bot Builder inventory-close
+tick 12
+bot Builder input sneak
+bot Builder place 5 149 6 up
+tick 15
+bot Builder input none
+cmd execute if block 5 150 6 sophisticatedbackpacks:gold_backpack_block unless data entity Builder Inventory[{id:"sophisticatedbackpacks:gold_backpack"}]
+expect ^Test passed$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 150 8.5 180 25
+client wait_position {"pos":[5.5,150,8.5],"tolerance":0.15}
+cmd item replace entity TestClient inventory.16 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={CampSource:1}]
+cmd item replace entity TestClient inventory.17 with sophisticatedbackpacks:advanced_pump_upgrade[minecraft:custom_data={CampSource:2}]
+cmd item replace entity TestClient hotbar.6 with minecraft:lava_bucket
+cmd tp Builder 11.5 150 8.5 180 25
+bot Builder await-teleport
+cmd item replace entity Builder hotbar.0 with minecraft:stick
+cmd item replace entity Builder weapon.offhand with minecraft:water_bucket
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+client-step 20 use {"ticks":1}
+client-step 18 slot_click {"slot":47,"button":0}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 18 slot_click {"slot":49,"button":0}
+client-step 18 slot_click {"slot":70,"button":0,"mode":"quick_move"}
+client-step 18 slot_click {"slot":71,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:bucket"}
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}]
+expect ^Test passed$
+client-step 18 slot_click {"slot":11,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Direction: Input"}
+tick 55
+cmd execute if data entity Builder Inventory[{Slot:-106b,id:"minecraft:water_bucket"}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket"}]
+expect ^Test passed$
+cmd tp Builder 6.5 150 8.5 180 25
+bot Builder await-teleport
+tick 65
+cmd execute if data entity Builder Inventory[{Slot:-106b,id:"minecraft:bucket",count:1}] if data entity Builder Inventory[{Slot:0b,id:"minecraft:stick"}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket"}]
+expect ^Test passed$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Direction: Input"}
+client close_screen
+client disconnect
+restart
+client join
+client wait_resource_pack
+client wait_chunks
+bot join Builder
+cmd tp Builder 6.5 150 8.5 180 25
+bot Builder await-teleport
+cmd execute if data entity Builder Inventory[{Slot:-106b,id:"minecraft:bucket",count:1}]
+expect ^Test passed$
+cmd item replace entity Builder weapon.offhand with minecraft:bucket 2
+cmd tp TestClient 5.5 150 8.5 180 25
+client wait_position {"pos":[5.5,150,8.5],"tolerance":0.15}
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.23,6.97]}
+client-step 20 use {"ticks":1}
+client-step 18 slot_click {"slot":47,"button":0}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 18 slot_click {"slot":49,"button":0}
+client-step 18 slot_click {"slot":11,"button":0}
+client-step 18 slot_click {"slot":10,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Direction: Output"}
+tick 65
+cmd execute if data entity Builder Inventory[{Slot:-106b,id:"minecraft:bucket",count:2}] unless data entity Builder Inventory[{id:"minecraft:water_bucket"}]
+expect ^Test passed$
+cmd item replace entity Builder weapon.offhand with minecraft:bucket
+tick 65
+cmd execute if data entity Builder Inventory[{Slot:-106b,id:"minecraft:water_bucket",count:1}] if data entity Builder Inventory[{Slot:0b,id:"minecraft:stick"}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}]
+expect ^Test passed$
+cmd item replace entity Builder hotbar.7 with minecraft:bucket
+bot Builder hotbar 7
+tick 65
+cmd execute if data entity Builder Inventory[{Slot:-106b,id:"minecraft:water_bucket",count:1}] if data entity Builder Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket"}]
+expect ^Test passed$
+client assert_no_render_errors
+client close_screen
+client disconnect
+stop

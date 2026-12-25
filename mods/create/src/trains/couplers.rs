@@ -557,6 +557,9 @@ fn apply(
                 return None;
             }
             let front_id = front.id;
+            // The runtime transfers the real cab with its owning carriage. Never
+            // restore a second copy of that cab's momentum on the other half.
+            front.manual_speed = 0.0;
             let carriages = front.carriages.split_off(split);
             let rear_wheels: usize = carriages.iter().map(|c| c.wheels.len() * 2).sum();
             let mut rear_gaps = Vec::new();
@@ -591,6 +594,7 @@ fn apply(
                 stopped_at: None,
                 derailed: false,
                 fuel_ticks: 0,
+                manual_speed: 0.0,
                 throttle: 1.0,
                 carriages,
                 wheel_gaps: rear_gaps,

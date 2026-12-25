@@ -1,5 +1,5 @@
-# A stock Survival player programs one concrete-powder item and one full
-# water measure. A one-slot Interface waits without receiving either.
+# A Survival player programs two powder, 1.25 buckets, and two output blocks
+# using one sample of each. A full receiving Interface cannot take either input.
 seed 46
 area -8 145 -8 8 158 8
 properties gamemode=survival
@@ -8,14 +8,23 @@ gamerules deterministic
 start
 cmd difficulty peaceful
 cmd time set noon
-cmd fill -7 149 -7 7 149 7 minecraft:stone
+# A held Survival pick continues into the floor after mining concrete. Keep the
+# test platform intact so the physical drops cannot fall out of the fixture.
+cmd fill -7 149 -7 7 149 7 minecraft:bedrock
 cmd fill -7 150 -7 7 155 7 minecraft:air
+# A two-by-two stone-lined work basin keeps water and the paid drops on the platform.
+cmd fill 4 150 1 7 150 4 minecraft:glass
+cmd fill 5 150 2 6 150 3 minecraft:air
 cmd setworldspawn 0 150 3
 cmd setblock 0 150 0 refinedstorage:creative_controller
 cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
-cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L}]}}
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1250L}]}}
 cmd setblock 0 150 -1 refinedstorage:1k_storage_block
-cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:white_concrete_powder",count:1},amount:1L}]}}
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:sand",count:1},amount:4L},{item:{id:"minecraft:gravel",count:1},amount:4L},{item:{id:"minecraft:white_dye",count:1},amount:1L}]}}
+cmd setblock -1 150 1 refinedstorage:pattern_grid
+cmd data merge block -1 150 1 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:sand",count:1},{id:"minecraft:sand",count:1},{id:"minecraft:sand",count:1},{id:"minecraft:sand",count:1},{id:"minecraft:gravel",count:1},{id:"minecraft:gravel",count:1},{id:"minecraft:gravel",count:1},{id:"minecraft:gravel",count:1},{id:"minecraft:white_dye",count:1}]}}
+cmd setblock -2 150 1 refinedstorage:pattern_grid
+cmd data merge block -2 150 1 {refinedstorage_pattern_editor:{type:2b,stonecutterInput:{id:"minecraft:white_concrete",count:1},stonecutterOutput:{id:"minecraft:white_concrete_slab",count:2}}}
 cmd setblock 0 150 1 refinedstorage:pattern_grid
 cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
 cmd setblock 2 150 0 refinedstorage:interface
@@ -28,7 +37,7 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
 client wait_chunks
 client hotbar_select {"slot":0}
-cmd item replace entity TestClient hotbar.1 with minecraft:white_concrete_powder
+cmd item replace entity TestClient hotbar.1 with minecraft:orange_concrete_powder
 cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket
 cmd item replace entity TestClient hotbar.3 with minecraft:white_concrete
 client look_at {"pos":[0.5,150.5,1.5]}
@@ -37,44 +46,173 @@ client-step 10 use {"ticks":1}
 client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":3,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":43,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":6,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":84,"button":0,"mode":"pickup"}
-client-step 10 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":84,"button":0,"mode":"pickup"}
+# Shift clears just the output ghost; the physical sample stays in its hotbar slot.
+client-step 10 slot_click {"slot":15,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/15/count","equals":0}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:white_concrete"}
+client-step 10 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":84,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":44,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
-client-step 10 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":7,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":42,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":43,"button":0,"mode":"pickup"}
 client read_screen
-client assert_result {"pointer":"/slots/0/item","equals":"minecraft:white_concrete_powder"}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:water_bucket"}
-client assert_result {"pointer":"/slots/9/item","equals":"minecraft:white_concrete"}
-client assert_result {"pointer":"/slots/82/item","equals":"minecraft:white_concrete_powder"}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:orange_concrete_powder"}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:white_concrete"}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:orange_concrete_powder"}
 client assert_result {"pointer":"/slots/83/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/slots/84/item","equals":"minecraft:white_concrete"}
+client-step 10 slot_click {"slot":6,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Configure input 10"}
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"2"}
+client-step 10 screen_click {"dx":58,"dy":-96,"button":0}
+client-step 10 slot_click {"slot":7,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Configure input 11"}
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"1.25"}
+client-step 10 screen_click {"dx":58,"dy":-96,"button":0}
+client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Configure output 10"}
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"2"}
+client-step 10 screen_click {"dx":58,"dy":-96,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/6/count","equals":2}
+client assert_result {"pointer":"/slots/15/count","equals":2}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
 client screenshot {"name":"mixed-processing-samples"}
-client-step 10 close_screen
-cmd execute if data block 0 150 1 refinedstorage_processing_editor.inputs[{id:"minecraft:white_concrete_powder"}] if data block 0 150 1 refinedstorage_processing_editor.inputs[{amount:81000L,resource:{type:"refinedstorage:fluid"}}] if data block 0 150 1 refinedstorage_processing_editor.outputs[{id:"minecraft:white_concrete"}]
+# Choose the real concrete-powders tag on the orange sample. Only white powder
+# can be produced from the network's paid recipe, not the original ghost.
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/21/properties/name","equals":"#minecraft:concrete_powders"}
+client-step 10 slot_click {"slot":21,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+cmd data get block 0 150 1 refinedstorage_processing_editor.alternatives[9][0]
+expect minecraft:concrete_powders
+# A physical supply stack and an output are durable, distinct station slots.
+cmd item replace entity TestClient hotbar.4 with refinedstorage:pattern[minecraft:custom_name="Reserve"] 2
+client-step 10 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Pattern Grid - pattern inventory"}
+client-step 10 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":11,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":13,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/11/count","equals":1}
+# The stock client renders the mapped stack on the paper carrier; the server owns its actual ID and mapping.
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:paper"}
+cmd data get block 0 150 1 refinedstorage_pattern_inventory.output.id
+expect refinedstorage:pattern
+cmd execute if data block 0 150 1 refinedstorage_pattern_inventory.output.components."minecraft:custom_data"."moddedmc:data"
 expect Test passed
+client-step 10 slot_click {"slot":13,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client screenshot {"name":"pattern-station-one-blank-remains"}
+client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
+cmd execute unless data block 0 150 1 refinedstorage_processing_editor.inputs[9].id
+expect Test passed
+client-step 10 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":11,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 150 1 refinedstorage_pattern_inventory.input.components."minecraft:custom_data"."moddedmc:data" unless data block 0 150 1 refinedstorage_pattern_inventory.output.id unless data block 0 150 1 refinedstorage_processing_editor.inputs[9].id
+expect Test passed
+client-step 10 slot_click {"slot":11,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":11,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
+cmd data get block 0 150 1 refinedstorage_processing_editor.inputs[9].id
+expect minecraft:orange_concrete_powder
+cmd data get block 0 150 1 refinedstorage_processing_editor.inputs[9].count
+expect following block data: 2
+cmd data get block 0 150 1 refinedstorage_processing_editor.inputs[10].amount
+expect following block data: 101250L
+cmd execute if data block 0 150 1 refinedstorage_pattern_inventory.output.components."minecraft:custom_data"."moddedmc:data"
+expect Test passed
+client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 10 close_screen
+cmd execute if data block 0 150 1 refinedstorage_processing_editor.inputs[{id:"minecraft:orange_concrete_powder",count:2}] if data block 0 150 1 refinedstorage_processing_editor.inputs[{amount:101250L,resource:{type:"refinedstorage:fluid"}}] if data block 0 150 1 refinedstorage_processing_editor.outputs[{id:"minecraft:white_concrete",count:2}]
+expect Test passed
+cmd data get block 0 150 1 refinedstorage_processing_editor.inputs[10].amount
+expect following block data: 101250L
+cmd data get block 0 150 1 refinedstorage_processing_editor.outputs[9].id
+expect minecraft:white_concrete
 # Remove the physical reference stacks before starting the actual task.
 cmd item replace entity TestClient hotbar.1 with minecraft:air
 cmd item replace entity TestClient hotbar.2 with minecraft:air
 cmd item replace entity TestClient hotbar.3 with minecraft:air
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect Test passed
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":23}
+client look_at {"pos":[1.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+# Real shapeless precursor and stonecutting finisher. The start button is on
+# the stonecutting result, not the intermediary Processing result.
 cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
-client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[-0.5,150,3.5],"yaw":180,"pitch":23}
+client look_at {"pos":[-0.5,150.5,1.5]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":23}
+client look_at {"pos":[1.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client camera {"pos":[-1.5,150,3.5],"yaw":180,"pitch":23}
+client look_at {"pos":[-1.5,150.5,1.5]}
 client-step 10 use {"ticks":1}
 client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":23}
 client look_at {"pos":[1.5,150.5,0.5]}
 client-step 10 use {"ticks":1}
 client-step 10 use {"ticks":1}
-client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:white_concrete_slab"}
+client-step 10 slot_click {"slot":2,"button":0,"mode":"pickup"}
 client-step 10 close_screen
 tick 50
-cmd execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:white_concrete_powder"}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1000L,item:{fluid:"minecraft:water"}}] unless data block 2 150 0 refinedstorage_interface.stock."0" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 -1 refinedstorage_storage_block.items[0]
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:8L,item:{id:"minecraft:white_concrete_powder"}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1250L,item:{fluid:"minecraft:water"}}] unless data block 2 150 0 refinedstorage_interface.stock."0" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 -1 refinedstorage_storage_block.items[0]
 expect Test passed
 client disconnect
 restart
 client reconnect {"timeout_ms":60000}
+cmd execute if data block 0 150 1 refinedstorage_pattern_inventory.input{count:1} unless data block 0 150 1 refinedstorage_pattern_inventory.output.id
+expect Test passed
 client camera {"pos":[2.5,150,2.5],"yaw":180,"pitch":28}
 client wait_chunks
 client look_at {"pos":[2.5,150.5,0.5]}
@@ -84,7 +222,7 @@ client-step 10 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/slots/28/count","equals":64}
 client screenshot {"name":"mixed-processing-receiver-too-full"}
-cmd execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1000L,item:{fluid:"minecraft:water"}}] unless data block 2 150 0 refinedstorage_interface.stock."0"
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1250L,item:{fluid:"minecraft:water"}}] unless data block 2 150 0 refinedstorage_interface.stock."0"
 expect Test passed
 # The player takes one physical stack. The freed second slot lets the same
 # saved job deliver both inputs, without another request or another debit.
@@ -93,11 +231,11 @@ client-step 10 slot_click {"slot":85,"button":0,"mode":"pickup"}
 client-step 45 wait_ticks {"ticks":40}
 client read_screen
 client assert_result {"pointer":"/slots/27/item","equals":"minecraft:white_concrete_powder"}
-client assert_result {"pointer":"/slots/27/count","equals":1}
+client assert_result {"pointer":"/slots/27/count","equals":2}
 client assert_result {"pointer":"/slots/28/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/slots/85/count","equals":64}
 client screenshot {"name":"mixed-processing-both-paid-inputs"}
-cmd execute if data block 2 150 0 refinedstorage_interface.stock."0".id if data block 2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:water",amount:1000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[0]
+cmd execute if data block 2 150 0 refinedstorage_interface.stock."0".id if data block 2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:water",amount:1250L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:6L,item:{id:"minecraft:white_concrete_powder"}}]
 expect Test passed
 client-step 10 slot_click {"slot":27,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
@@ -105,29 +243,49 @@ cmd item replace entity TestClient hotbar.1 with minecraft:bucket
 client-step 10 wait_ticks {"ticks":8}
 client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
 client-step 10 close_screen
-cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:white_concrete_powder",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data block 2 150 0 refinedstorage_interface.stock."0" unless data block 2 150 0 refinedstorage_interface.stock."1"
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:white_concrete_powder",count:2}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data block 2 150 0 refinedstorage_interface.stock."0" if data block 2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:water",amount:250L}]
 expect Test passed
 # Only the paid powder and paid water can make the requested block.
-client camera {"pos":[5.5,150,4.5],"yaw":180,"pitch":60}
+client camera {"pos":[5.5,151,4.5],"yaw":180,"pitch":60}
 client look_at {"pos":[5.5,149.98,2.5]}
 client hotbar_select {"slot":0}
 client-step 10 use {"ticks":1}
 cmd execute if block 5 150 2 minecraft:white_concrete_powder
 expect Test passed
+client look_at {"pos":[6.5,149.98,3.5]}
+client-step 10 use {"ticks":1}
+cmd execute if block 6 150 3 minecraft:white_concrete_powder
+expect Test passed
 client look_at {"pos":[6.5,149.98,2.5]}
 client hotbar_select {"slot":1}
 client-step 10 use {"ticks":1}
 tick 35
-cmd execute if block 5 150 2 minecraft:white_concrete
+cmd execute if block 5 150 2 minecraft:white_concrete if block 6 150 3 minecraft:white_concrete
+expect Test passed
+# Recover the paid source before breaking either cube; neither a camera nor drops ride the current.
+client look_at {"pos":[6.5,150.5,2.5]}
+client-step 10 use {"ticks":1}
+tick 50
+cmd execute unless block 6 150 2 minecraft:water if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}]
 expect Test passed
 cmd item replace entity TestClient hotbar.2 with minecraft:diamond_pickaxe
 client hotbar_select {"slot":2}
 client look_at {"pos":[5.5,150.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,2]}
 client-step 45 attack {"ticks":40}
+cmd execute if block 5 150 2 minecraft:air if block 5 149 2 minecraft:bedrock
+expect Test passed
+client look_at {"pos":[6.5,150.5,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,3]}
+client-step 45 attack {"ticks":40}
+cmd execute if block 6 150 3 minecraft:air if block 6 149 3 minecraft:bedrock
+expect Test passed
+client camera {"pos":[6.5,150,3.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":15}
 client camera {"pos":[5.5,150,2.5],"yaw":0,"pitch":0}
 client-step 20 wait_ticks {"ticks":15}
 cmd clear TestClient minecraft:white_concrete 0
-expect Found 1 matching item
+expect Found 2 matching item
 # Player returns the paid result via the same external job's real Importer.
 client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":28}
 client hotbar_select {"slot":8}
@@ -141,7 +299,7 @@ client-step 10 close_screen
 tick 45
 cmd data get block 1 150 0 refinedstorage_autocrafting.tasks
 expect following block data: \[\]$
-cmd execute if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete"},amount:1L}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete_powder"}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data entity TestClient Inventory[{id:"minecraft:white_concrete"}]
+cmd execute if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete_slab"},amount:2L}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete"},amount:1L}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:white_concrete_powder"},amount:6L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data entity TestClient Inventory[{id:"minecraft:white_concrete"}]
 expect Test passed
 client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":23}
 client look_at {"pos":[1.5,150.5,0.5]}

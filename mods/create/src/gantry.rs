@@ -446,6 +446,7 @@ impl GantryContraption {
 
     fn show(&mut self, world: World<'_>) {
         let transform = StructureTransform {
+            incline: None,
             anchor: self.anchor(),
             axis: 0,
             angle: 0.0,
@@ -460,6 +461,7 @@ impl GantryContraption {
 
     fn disassemble(&mut self, world: World<'_>, checks: &BlockMovementChecks) -> bool {
         let transform = StructureTransform {
+            incline: None,
             anchor: self.grid_pos(),
             axis: 0,
             angle: 0.0,
@@ -648,6 +650,7 @@ fn try_assemble(
         return None;
     }
     if let Some(gantry) = be.gantries.last_mut() {
+        gantry.blocks.detach_seats(world, pos);
         gantry.blocks.detach_glue(world);
     }
     be.dirty = true;

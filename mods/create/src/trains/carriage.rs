@@ -48,6 +48,10 @@ pub(super) struct Train {
     pub(super) derailed: bool,
     #[serde(rename = "Fuel", default, skip_serializing_if = "fuel_empty")]
     pub(super) fuel_ticks: u32,
+    /// Signed velocity from manual controls, never an input lease or player ID.
+    /// Automatic service owns its separately destination-bound speed.
+    #[serde(rename = "ManualSpeed", default, skip_serializing_if = "stopped")]
+    pub(super) manual_speed: f64,
     #[serde(rename = "Throttle", default = "full_throttle")]
     pub(super) throttle: f64,
     pub(super) carriages: Vec<Carriage>,
@@ -75,20 +79,99 @@ pub(super) struct Carriage {
     flywheel_angle: f32,
     #[serde(skip)]
     running_angles: [f32; 2],
+    #[serde(skip)]
+    belt_motion: [f32; 2],
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     seats: Vec<TrainSeat>,
+    // Write the released directional flags, not an entity id or a lease.
+    #[serde(rename = "FrontConductor", default)]
+    front_conductor: bool,
+    #[serde(rename = "BackConductor", default)]
+    back_conductor: bool,
     #[serde(skip)]
     previous_dock_frame: Option<crate::collider::Frame>,
     #[serde(skip)]
     previous_actor_frame: Option<crate::collider::Frame>,
     #[serde(skip)]
     mounted_world_actors: Option<MountedWorldActors>,
+    #[serde(skip)]
+    conductor_sites: std::sync::OnceLock<ConductorSites>,
+}
+
+/// Static release control geometry is compiled once for a carriage (and
+/// rebuilt on cold load). Only the actual passengers of eligible seats need
+/// a live query; irrelevant carriage cargo is never rescanned per tick.
+#[derive(Default)]
+struct ConductorSites {
+    burners: [bool; 2],
+    seats: std::collections::HashMap<[i32; 3], [bool; 2]>,
+}
+
+/// Actual release cab geometry is distinct from a bare controls-only extension
+/// train, which still has its legacy forward service.
+#[derive(Clone, Copy, Default)]
+pub(super) struct CabCrew {
+    pub(super) occupied: [bool; 2],
+    pub(super) has_station: bool,
+}
+
+impl ConductorSites {
+    fn collect(carriage: &Carriage) -> Self {
+        let mut sites = Self::default();
+        let Some(axis) = carriage.assembly_direction.filter(|d| (2..=5).contains(d)) else {
+            return sites;
+        };
+        let blocks: std::collections::HashMap<_, _> = carriage
+            .blocks
+            .block_list
+            .iter()
+            .filter_map(|b| {
+                Some((
+                    b.local_pos(),
+                    carriage.blocks.palette.get(b.palette_index())?,
+                ))
+            })
+            .collect();
+        for (&local, &entry) in &blocks {
+            let is_seat = crate::seat::is_seat(&entry.name);
+            let burner = entry.name == crate::blaze_burner::ID
+                && entry.properties.get("blaze").is_some_and(|heat| {
+                    matches!(
+                        heat.as_str(),
+                        "smouldering" | "fading" | "kindled" | "seething"
+                    )
+                });
+            if !is_seat && !burner {
+                continue;
+            }
+            let sides = cab_sides(local, axis, |at| blocks.get(&at).copied());
+            if sides == [false; 2] {
+                continue;
+            }
+            if is_seat {
+                sites.seats.insert(local, sides);
+            } else {
+                for (side, present) in sites.burners.iter_mut().zip(sides) {
+                    *side |= present;
+                }
+            }
+        }
+        sites
+    }
 }
 
 #[derive(Clone, Copy, Default)]
 struct MountedWorldActors {
     contacts: bool,
     bells: bool,
+    dispensing: bool,
+}
+
+#[derive(Default)]
+pub(super) struct MountedWorldChanges {
+    pub(super) owns_contact: bool,
+    pub(super) actor_state: bool,
+    pub(super) visits: Vec<crate::mounted_dispensing::Visit>,
 }
 
 /// The saved physical seat carrier follows its carriage through movement and coupling.
@@ -117,7 +200,7 @@ impl TrainSeat {
         };
         crate::ENTITIES.get().is_some_and(|entities| {
             entities.with_entity(world, id, |entity| {
-                crate::seat::mark_train_carrier(entity, active)
+                crate::seat::mark_train_carrier(world, entity, active)
             }) == Some(true)
         })
     }
@@ -127,10 +210,20 @@ impl TrainSeat {
 struct CarriageFrame {
     center: [f64; 3],
     yaw: f32,
+    #[serde(default, skip_serializing_if = "level_pitch")]
+    pitch: f32,
+}
+
+fn level_pitch(pitch: &f32) -> bool {
+    *pitch == 0.0
 }
 
 fn full_throttle() -> f64 {
     1.0
+}
+
+fn stopped(speed: &f64) -> bool {
+    *speed == 0.0
 }
 
 fn fuel_empty(ticks: &u32) -> bool {
@@ -316,10 +409,14 @@ impl Train {
                 assembly_direction: Some(direction),
                 flywheel_angle: 0.0,
                 running_angles: [0.0; 2],
+                belt_motion: [0.0; 2],
                 seats,
                 previous_dock_frame: None,
                 previous_actor_frame: None,
                 mounted_world_actors: None,
+                front_conductor: false,
+                back_conductor: false,
+                conductor_sites: Default::default(),
             });
             index = next;
         }
@@ -335,6 +432,7 @@ impl Train {
             stopped_at: None,
             derailed: false,
             fuel_ticks: 0,
+            manual_speed: 0.0,
             throttle: full_throttle(),
             carriages,
             wheel_gaps: Vec::new(),
@@ -369,6 +467,42 @@ impl Train {
         for carriage in &mut self.carriages {
             carriage.blocks.detach_glue(world);
         }
+    }
+
+    /// Original conductor seats are directional, as are nonempty Blaze
+    /// Burners next to controls. A nearby mob or a bare second cab is not
+    /// authority to drive an itinerary backwards.
+    pub(super) fn staffed_cabs(&self) -> CabCrew {
+        let mut crew = CabCrew::default();
+        for carriage in &self.carriages {
+            let sites = carriage
+                .conductor_sites
+                .get_or_init(|| ConductorSites::collect(carriage));
+            crew.has_station |= sites.burners != [false; 2] || !sites.seats.is_empty();
+            crew.occupied[0] |= sites.burners[0] || carriage.front_conductor;
+            crew.occupied[1] |= sites.burners[1] || carriage.back_conductor;
+            if crew.occupied == [true; 2] {
+                break;
+            }
+        }
+        crew
+    }
+
+    /// Train.doubleEnded is set by actual backward-facing controls in the assembled body.
+    pub(super) fn rear_controls(&self) -> bool {
+        self.carriages.iter().any(|carriage| {
+            carriage.assembly_direction.is_some_and(|direction| {
+                carriage.blocks.block_list.iter().any(|block| {
+                    carriage
+                        .blocks
+                        .palette
+                        .get(block.palette_index())
+                        .is_some_and(|entry| {
+                            entry.name == controls::ID && entry.facing() == Some(direction ^ 1)
+                        })
+                })
+            })
+        })
     }
 
     pub(super) fn cab(&self) -> Option<usize> {
@@ -407,20 +541,29 @@ impl Train {
             stopped_at: None,
             derailed: false,
             fuel_ticks: 0,
+            manual_speed: 0.0,
             throttle: full_throttle(),
             carriages: vec![Carriage {
                 anchor: center.map(|coordinate| coordinate.floor() as i32),
                 blocks: Blocks::default(),
                 portable: Some(item.to_owned()),
                 wheels: vec![wheels],
-                frame: Some(CarriageFrame { center, yaw }),
+                frame: Some(CarriageFrame {
+                    center,
+                    yaw,
+                    pitch: 0.0,
+                }),
                 assembly_direction: None,
                 flywheel_angle: 0.0,
                 running_angles: [0.0; 2],
+                belt_motion: [0.0; 2],
                 seats: Vec::new(),
                 previous_dock_frame: None,
                 previous_actor_frame: None,
                 mounted_world_actors: None,
+                front_conductor: false,
+                back_conductor: false,
+                conductor_sites: Default::default(),
             }],
             wheel_gaps: vec![spacing],
             schedule: None,
@@ -463,6 +606,10 @@ impl Train {
     }
 
     pub(super) fn player_passengers(&self, world: World<'_>) -> Option<usize> {
+        self.player_passenger_ids(world).map(|aboard| aboard.len())
+    }
+
+    pub(super) fn player_passenger_ids(&self, world: World<'_>) -> Option<HashSet<i32>> {
         let entities = crate::ENTITIES.get()?;
         let players = entities.players(world);
         let mut aboard = HashSet::new();
@@ -480,7 +627,7 @@ impl Train {
                 });
             }
         }
-        Some(aboard.len())
+        Some(aboard)
     }
 
     pub(super) fn mark_train_seats(&self, world: World<'_>, active: bool) -> bool {
@@ -511,10 +658,13 @@ impl Train {
         self.derailed = source.derailed;
         self.schedule.clone_from(&source.schedule);
         self.fuel_ticks = source.fuel_ticks;
+        self.manual_speed = source.manual_speed;
         self.throttle = source.throttle;
         self.wheel_gaps.clone_from(&source.wheel_gaps);
         for (carriage, moved) in self.carriages.iter_mut().zip(&source.carriages) {
             carriage.seats.clone_from(&moved.seats);
+            carriage.front_conductor = moved.front_conductor;
+            carriage.back_conductor = moved.back_conductor;
             carriage.wheels.clone_from(&moved.wheels);
             carriage.frame = moved.frame;
             carriage.flywheel_angle = moved.flywheel_angle;
@@ -529,6 +679,7 @@ impl Train {
     /// Relocation is the only recovery path for an explicit collision.
     pub(super) fn derail(&mut self) {
         self.derailed = true;
+        self.manual_speed = 0.0;
         self.stopped_at = None;
         if let Some(schedule) = self.schedule.as_mut() {
             schedule.interrupt_navigation();
@@ -891,6 +1042,8 @@ impl Train {
                 definition.wheel_angle(carriage.flywheel_angle, travelled)
             } else {
                 bogey_visuals::advance_angles(&mut carriage.running_angles, travelled);
+                carriage.belt_motion =
+                    bogey_visuals::advance_belt(carriage.belt_motion[0], travelled);
                 carriage.assembly_direction.map_or(0.0, |direction| {
                     flywheel_angle(carriage.flywheel_angle, direction, travelled)
                 })
@@ -900,7 +1053,12 @@ impl Train {
         Some(travelled)
     }
 
-    pub(super) fn disassemble(&self, world: World<'_>, checks: &BlockMovementChecks) -> bool {
+    pub(super) fn disassemble(
+        &self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        docked_flag: &[BlockUpdate],
+    ) -> bool {
         let Some(first) = self.carriages.first() else {
             return false;
         };
@@ -912,7 +1070,7 @@ impl Train {
             (angle / 90.0 - (angle / 90.0).round()).abs() < 0.001
                 && shift.into_iter().all(|v| v.abs() < 0.01)
         };
-        if !aligned(transform.angle, translation) {
+        if transform.incline.is_some() || !aligned(transform.angle, translation) {
             return false;
         }
         let inverse = StructureTransform {
@@ -923,7 +1081,10 @@ impl Train {
         let mut occupied: HashSet<_> = blocks.positions(transform.anchor).collect();
         for carriage in &self.carriages[1..] {
             let (frame, shift) = carriage.transform();
-            if !aligned(frame.angle, shift) || (frame.angle - transform.angle).abs() > 0.01 {
+            if frame.incline.is_some()
+                || !aligned(frame.angle, shift)
+                || (frame.angle - transform.angle).abs() > 0.01
+            {
                 return false;
             }
             let anchor = inverse.apply([
@@ -941,7 +1102,7 @@ impl Train {
             blocks.append_at(transform.anchor, anchor, &carriage.blocks);
         }
         // Place every carriage in one batch, so an obstruction leaves the whole train docked.
-        blocks.place_structure(world, checks, transform, None)
+        blocks.place_structure_with_auxiliary(world, checks, transform, None, docked_flag)
     }
 }
 
@@ -986,10 +1147,39 @@ fn wheel_pair(
 }
 
 impl Carriage {
+    /// Recheck only when the carriage is present. As in the released
+    /// `updateConductors`, a partially restored ride keeps the whole last
+    /// observation; a fully published empty carrier clears that seat.
+    pub(super) fn refresh_conductors(&mut self, world: World<'_>) -> bool {
+        let sites = self
+            .conductor_sites
+            .get_or_init(|| ConductorSites::collect(self));
+        let mut observed = sites.burners;
+        for seat in &self.seats {
+            let Some(sides) = sites.seats.get(&seat.local) else {
+                continue;
+            };
+            let Some(staffed) = seat
+                .carrier_id(world)
+                .and_then(|carrier| crate::seat::observe_train_conductor(world, carrier))
+            else {
+                return false;
+            };
+            if staffed {
+                for (has_crew, &sits_here) in observed.iter_mut().zip(sides) {
+                    *has_crew |= sits_here;
+                }
+            }
+        }
+        let changed = [self.front_conductor, self.back_conductor] != observed;
+        [self.front_conductor, self.back_conductor] = observed;
+        changed
+    }
+
     fn seat_position(&self, local: [i32; 3]) -> [f64; 3] {
         let (transform, translation) = self.transform();
-        crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
-            .with_offset(translation.map(f64::from))
+        transform
+            .physical_frame(translation)
             .to_world(crate::seat::position(pos(local)))
     }
 
@@ -1038,7 +1228,10 @@ impl Carriage {
 
     fn mounted_world_actors(&mut self) -> MountedWorldActors {
         *self.mounted_world_actors.get_or_insert_with(|| {
-            let mut actors = MountedWorldActors::default();
+            let mut actors = MountedWorldActors {
+                dispensing: self.blocks.has_dispensing_actors(),
+                ..MountedWorldActors::default()
+            };
             for entry in &self.blocks.palette {
                 actors.contacts |= entry.name == crate::elevator::CONTACT;
                 actors.bells |= crate::mounted_bells::is_moving_bell(&entry.name);
@@ -1048,7 +1241,8 @@ impl Carriage {
     }
 
     pub(super) fn prepare_mounted_world_actors(&mut self) {
-        if self.mounted_world_actors().bells {
+        let actors = self.mounted_world_actors();
+        if actors.bells || actors.dispensing {
             self.previous_actor_frame = Some(self.collision_frame());
         }
     }
@@ -1060,15 +1254,15 @@ impl Carriage {
         world: World<'_>,
         owner: crate::mounted_contacts::Owner,
         cancelled: bool,
-    ) -> (bool, bool) {
+    ) -> MountedWorldChanges {
         let actors = self.mounted_world_actors();
-        if !actors.contacts && !actors.bells {
-            return (false, false);
+        if !actors.contacts && !actors.bells && !actors.dispensing {
+            return MountedWorldChanges::default();
         }
         let (transform, translation) = self.transform();
         if state_at(world, offset(transform.anchor, [0, -1, 0])).is_none() {
             self.previous_actor_frame = None;
-            return (false, false);
+            return MountedWorldChanges::default();
         }
         let frame = Self::collision_frame_for(transform, translation);
         let before = self.previous_actor_frame.take().unwrap_or(frame);
@@ -1078,10 +1272,15 @@ impl Carriage {
                 .tick_moving_contacts(world, owner, frame, cancelled);
         let bells_changed =
             actors.bells && !cancelled && self.blocks.tick_bells(world, before, frame, None);
-        (
-            actors.contacts && !cancelled,
-            contact_changed || bells_changed,
-        )
+        MountedWorldChanges {
+            owns_contact: actors.contacts && !cancelled,
+            actor_state: contact_changed || bells_changed,
+            visits: if actors.dispensing && !cancelled {
+                crate::mounted_dispensing::Visit::collect(&self.blocks, before, frame)
+            } else {
+                Vec::new()
+            },
+        }
     }
 
     pub(super) fn tick_docks(&mut self, world: World<'_>) -> bool {
@@ -1097,9 +1296,7 @@ impl Carriage {
             self.previous_dock_frame = None;
             return had_dock;
         }
-        let frame =
-            crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
-                .with_offset(translation.map(f64::from));
+        let frame = transform.physical_frame(translation);
         let before = self.previous_dock_frame.replace(frame).unwrap_or(frame);
         crate::addon_mounted_energy::tick_carriage_docks(&mut self.blocks, world, before, frame)
     }
@@ -1109,16 +1306,17 @@ impl Carriage {
         graph: &TrackGraph,
         wheels: &[[TravellingPoint; 2]],
     ) -> Option<CarriageFrame> {
-        let (_, previous_yaw) = Self::wheel_pose(graph, &self.wheels)?;
-        let (center, next_yaw) = Self::wheel_pose(graph, wheels)?;
+        let (_, previous_yaw, _) = Self::wheel_pose(graph, &self.wheels)?;
+        let (center, next_yaw, pitch) = Self::wheel_pose(graph, wheels)?;
         let yaw = next_yaw - previous_yaw + self.frame.map_or(0.0, |frame| frame.yaw);
         Some(CarriageFrame {
             center: [center.x, center.y + 1.5, center.z],
+            pitch: if self.portable.is_some() { 0.0 } else { pitch },
             yaw: (yaw + 180.0).rem_euclid(360.0) - 180.0,
         })
     }
 
-    fn wheel_pose(graph: &TrackGraph, wheels: &[[TravellingPoint; 2]]) -> Option<(Vec3, f32)> {
+    fn wheel_pose(graph: &TrackGraph, wheels: &[[TravellingPoint; 2]]) -> Option<(Vec3, f32, f32)> {
         let [front, rear] = wheels.first()?;
         let (front, rear) = (front.location(graph)?, rear.location(graph)?);
         let center = front.plus(rear).scale(0.5);
@@ -1135,6 +1333,10 @@ impl Carriage {
         Some((
             center,
             (-direction.z).atan2(direction.x).to_degrees() as f32,
+            -direction
+                .y
+                .atan2(direction.x.hypot(direction.z))
+                .to_degrees() as f32,
         ))
     }
 
@@ -1143,7 +1345,7 @@ impl Carriage {
         graph: &TrackGraph,
         wheels: &[[TravellingPoint; 2]],
     ) -> Option<CarriageFrame> {
-        let (center, next_yaw) = Self::wheel_pose(graph, wheels)?;
+        let (center, next_yaw, pitch) = Self::wheel_pose(graph, wheels)?;
         let base_yaw = if self.portable.is_some() {
             0.0
         } else {
@@ -1153,8 +1355,29 @@ impl Carriage {
         let yaw = next_yaw - base_yaw;
         Some(CarriageFrame {
             center: [center.x, center.y + 1.5, center.z],
+            pitch: if self.portable.is_some() { 0.0 } else { pitch },
             yaw: (yaw + 180.0).rem_euclid(360.0) - 180.0,
         })
+    }
+
+    /// Wheel heading is expressed in world space; pitch must first rotate around
+    /// the transverse axis of the original structure, which can face either way.
+    fn incline(&self) -> Option<(u8, f32)> {
+        self.local_incline(self.frame?.pitch)
+    }
+
+    fn local_incline(&self, pitch: f32) -> Option<(u8, f32)> {
+        if pitch == 0.0 {
+            return None;
+        }
+        let [x, _, z] = *FACES.get(usize::from(self.assembly_direction?))?;
+        if x != 0 {
+            Some((2, pitch * x as f32))
+        } else if z != 0 {
+            Some((0, -pitch * z as f32))
+        } else {
+            None
+        }
     }
 
     pub(super) fn transform(&self) -> (StructureTransform, [f32; 3]) {
@@ -1170,12 +1393,41 @@ impl Carriage {
         };
         (
             StructureTransform {
+                incline: self.incline(),
                 anchor,
                 axis: 1,
                 angle,
             },
             translation,
         )
+    }
+
+    /// A two-bogey body follows the chord between its pivots. Each standard
+    /// truck instead faces the line between its *own* wheel points. As in
+    /// translateBogey, keep the pivot attached to the body, then undo the
+    /// body's angles and apply that truck's local pitch and world yaw.
+    fn bogey_transform(
+        &self,
+        graph: &TrackGraph,
+        body: StructureTransform,
+        translation: [f32; 3],
+        local: [i32; 3],
+    ) -> Option<(StructureTransform, [f32; 3])> {
+        if self.wheels.len() != 2 || self.frame.is_none() {
+            return None;
+        }
+        let wheels = self.wheels.get(usize::from(local != [0; 3]))?;
+        let pose = self.relocated_frame(graph, std::slice::from_ref(wheels))?;
+        let truck = StructureTransform {
+            angle: pose.yaw,
+            incline: self.local_incline(pose.pitch),
+            ..body
+        };
+        let pivot = local.map(|c| f64::from(c) + 0.5);
+        let fixed = body.physical_frame(translation).to_world(pivot);
+        let projected = truck.physical_frame(translation).to_world(pivot);
+        let shift = std::array::from_fn(|i| translation[i] + (fixed[i] - projected[i]) as f32);
+        Some((truck, shift))
     }
 
     pub(super) fn mounted_cab(&self, local: [i32; 3]) -> Option<MountedCab> {
@@ -1263,8 +1515,21 @@ impl Carriage {
         transform: StructureTransform,
         translation: [f32; 3],
     ) -> crate::collider::Frame {
-        crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
-            .with_offset(translation.map(f64::from))
+        transform.physical_frame(translation)
+    }
+
+    /// Minecraft yaw for the control block's forward side, using its live carriage pose.
+    pub(super) fn cab_heading(&self, cab: Option<MountedCab>) -> f32 {
+        let direction = self.assembly_direction.unwrap_or(5);
+        let face = direction ^ u8::from(cab.is_some_and(|cab| cab.reversed));
+        let Some(&[x, _, z]) = FACES.get(usize::from(face)) else {
+            return 0.0;
+        };
+        let (transform, shift) = self.transform();
+        let frame = transform.physical_frame(shift);
+        let start = frame.to_world([0.0; 3]);
+        let end = frame.to_world([f64::from(x), 0.0, f64::from(z)]);
+        (-(end[0] - start[0]).atan2(end[2] - start[2]).to_degrees()) as f32
     }
 
     pub(super) fn driver_position(&self) -> [f64; 3] {
@@ -1292,17 +1557,27 @@ impl Carriage {
                 })
             })
             .unwrap_or([0, 1, 0]);
-        let (sin, cos) = f64::from(transform.angle).to_radians().sin_cos();
         let [x, y, z] = local.map(f64::from);
-        let offset = [x * cos + z * sin, y - 7.0 / 16.0, z * cos - x * sin];
-        let anchor = coords(transform.anchor);
-        std::array::from_fn(|i| f64::from(anchor[i]) + 0.5 + f64::from(shift[i]) + offset[i])
+        transform
+            .physical_frame(shift)
+            .to_world([x + 0.5, y + 0.5 - 7.0 / 16.0, z + 0.5])
     }
 }
 
 /// CarriageContraption.inControl: the controls must face the seat and lie on
 /// the assembly axis. The first flag denotes the forward cab.
 fn control_cabs(blocks: &Blocks, seat: [i32; 3], direction: u8) -> Option<[bool; 2]> {
+    let block = blocks
+        .block_list
+        .iter()
+        .find(|block| block.local_pos() == seat)?;
+    if !crate::seat::is_seat(&blocks.palette.get(block.palette_index())?.name) {
+        return None;
+    }
+    adjacent_controls(blocks, seat, direction)
+}
+
+fn adjacent_controls(blocks: &Blocks, seat: [i32; 3], direction: u8) -> Option<[bool; 2]> {
     if !(2..=5).contains(&direction) {
         return None;
     }
@@ -1313,15 +1588,20 @@ fn control_cabs(blocks: &Blocks, seat: [i32; 3], direction: u8) -> Option<[bool;
                 .flatten()
         })
     };
-    if !at(seat).is_some_and(|entry| crate::seat::is_seat(&entry.name)) {
-        return None;
-    }
-    let sides = [direction ^ 1, direction].map(|side| {
+    let sides = cab_sides(seat, direction, at);
+    (sides[0] || sides[1]).then_some(sides)
+}
+
+fn cab_sides<'a>(
+    seat: [i32; 3],
+    direction: u8,
+    at: impl Fn([i32; 3]) -> Option<&'a crate::contraption::PaletteEntry>,
+) -> [bool; 2] {
+    [direction ^ 1, direction].map(|side| {
         let adjacent = std::array::from_fn(|i| seat[i] + FACES[usize::from(side)][i]);
         at(adjacent)
             .is_some_and(|entry| entry.name == controls::ID && entry.facing() == Some(side ^ 1))
-    });
-    (sides[0] || sides[1]).then_some(sides)
+    })
 }
 
 #[derive(Default)]
@@ -1332,6 +1612,18 @@ pub(super) struct CarriageDisplays {
 }
 
 impl CarriageDisplays {
+    pub(super) fn event_source(&self) -> Option<i32> {
+        self.blocks
+            .event_source()
+            .or_else(|| self.portable.event_source())
+            .or_else(|| {
+                self.bogeys
+                    .as_ref()?
+                    .iter()
+                    .find_map(BogeyDisplay::event_source)
+            })
+    }
+
     pub(super) fn apply_clicks(
         &mut self,
         world: World<'_>,
@@ -1368,9 +1660,7 @@ impl CarriageDisplays {
         if super::targeting::state_at(world, offset(transform.anchor, [0, -1, 0])).is_none() {
             return false;
         }
-        let frame =
-            crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
-                .with_offset(translation.map(f64::from));
+        let frame = transform.physical_frame(translation);
         self.blocks
             .control_doors(world, &mut carriage.blocks, frame, mode, first_movement)
     }
@@ -1389,6 +1679,12 @@ impl CarriageDisplays {
             .animate_docked_doors(world, &carriage.blocks, frame, translation);
     }
 
+    pub(super) fn belt_moving(&self) -> bool {
+        self.bogeys
+            .as_ref()
+            .is_some_and(|bogeys| bogeys.iter().any(BogeyDisplay::belt_moving))
+    }
+
     pub(super) fn mount_changed(&self, mount: Option<i32>) -> bool {
         self.portable.mount_changed(mount)
     }
@@ -1399,6 +1695,7 @@ impl CarriageDisplays {
         carriage: &Carriage,
         moving: bool,
         mount: Option<i32>,
+        graph: Option<&TrackGraph>,
     ) {
         let (frame, translation) = carriage.transform();
         if let Some(id) = &carriage.portable {
@@ -1437,7 +1734,19 @@ impl CarriageDisplays {
                 .collect()
         });
         for bogey in bogeys {
-            bogey.show(world, frame, translation, carriage.running_angles);
+            let (truck, shift) = graph
+                .and_then(|g| carriage.bogey_transform(g, frame, translation, bogey.local))
+                .unwrap_or((frame, translation));
+            bogey.show(
+                world,
+                truck,
+                shift,
+                carriage.running_angles,
+                [
+                    carriage.belt_motion[0],
+                    if moving { carriage.belt_motion[1] } else { 0.0 },
+                ],
+            );
         }
     }
 

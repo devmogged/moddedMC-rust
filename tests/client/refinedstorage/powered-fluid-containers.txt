@@ -39,6 +39,15 @@ expect ^Test passed$
 client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
 cmd execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:375L}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:1,Marker:71}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,WirelessMark:95}}}]
 expect ^Test passed$
+# The carried pitcher and selected row contain the same paint. An ordinary
+# click could fill it, but a Command/Control deposit cannot fit one more level.
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"dx":-72,"dy":-84,"button":0,"control":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+cmd execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:375L}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:1,Marker:71}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,WirelessMark:95}}}]
+expect ^Test passed$
 client-step 12 slot_click {"slot":84,"button":0,"mode":"quick_move"}
 cmd execute unless data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L}}}]
 expect ^Test passed$
@@ -78,6 +87,15 @@ client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:l
 cmd execute if data block -3 150 0 {stored:15L}
 expect ^Test passed$
 client-step 12 slot_click {"slot":85,"button":0,"mode":"quick_move"}
+cmd execute if data block -3 150 0 {stored:10L} if data block -3 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",components:{Color:"red"},amount:375L}] if data entity TestClient Inventory[{Slot:4b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:1,Marker:141}}}]
+expect ^Test passed$
+# The carried pitcher and selected row contain the same paint. An ordinary
+# click could fill it, but a Command/Control deposit cannot fit one more level.
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"dx":-72,"dy":-84,"button":0,"control":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
 cmd execute if data block -3 150 0 {stored:10L} if data block -3 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",components:{Color:"red"},amount:375L}] if data entity TestClient Inventory[{Slot:4b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:1,Marker:141}}}]
 expect ^Test passed$
 client-step 12 slot_click {"slot":87,"button":0,"mode":"quick_move"}

@@ -1,0 +1,160 @@
+# Build, assemble, block a disassembly and recover the same train at its station using ordinary Survival controls.
+seed 20261207
+area -15 145 -8 15 160 10
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:track_station
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client-step 16 wait_ticks {"ticks":10}
+client look_at {"pos":[5.5,150.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,1]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected
+cmd item replace entity TestClient hotbar.0 with minecraft:cobblestone[minecraft:custom_data={PlatformKit:9}] 3
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.62,1.51]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Door Control"}
+client-step 8 screen_click {"label":"Enter assembly mode"}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected .* Assembling$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cobblestone",count:3,components:{"minecraft:custom_data":{PlatformKit:9}}}] if block 5 151 2 minecraft:air
+expect ^Test passed$
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.62,1.51]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Assembly"}
+client-step 8 screen_click {"label":"Leave assembly mode"}
+cmd execute if block 5 151 1 create:track_station[assembling=false]
+expect ^Test passed$
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.62,1.51]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Enter assembly mode"}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected .* Assembling$
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[4.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 0 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":10}
+client look_at {"pos":[4.5,152.5,0.98]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[4.5,153.5,0.98]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=4.5,y=152,z=0.5,distance=..0.25]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:cobblestone[minecraft:custom_data={PlatformKit:9}] 3
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.62,1.51]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Assembly"}
+client-step 8 screen_click {"label":"Assemble train"}
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cobblestone",count:3,components:{"minecraft:custom_data":{PlatformKit:9}}}] if block 5 151 2 minecraft:air
+expect ^Test passed$
+cmd execute if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air
+expect ^Test passed$
+# Keep a paid authored itinerary on this docked train. An unreachable name
+# holds it in place without replacing the real carriage or programming by command.
+cmd item replace entity TestClient hotbar.1 with create:schedule
+client hotbar_select {"slot":1}
+client camera {"pos":[5.5,151,3.5],"yaw":0,"pitch":0}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client type_text {"text":"No Departure Bay"}
+client screen_key {"key":"enter"}
+client-step 16 wait_ticks {"ticks":10}
+client look_at {"pos":[5.5,151.62,1.51]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
+client hotbar_select {"slot":0}
+client-step 12 wait_ticks {"ticks":8}
+cmd setblock 4 152 0 minecraft:obsidian
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.62,1.51]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Name"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"enter"}
+tick 8
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2 Named destination schedule$
+cmd execute if block 5 151 1 create:track_station[assembling=false] if block 4 152 0 minecraft:obsidian if block 4 153 0 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}]
+expect ^Test passed$
+cmd clear TestClient create:schedule 0
+expect No items were found
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd setblock 4 152 0 minecraft:air
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.62,1.51]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Name"}
+# Read the main hand when Disassemble is clicked, not when the screen opens.
+cmd item replace entity TestClient hotbar.2 with minecraft:cobblestone[minecraft:custom_data={UnrelatedKit:17}] 3
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+cmd execute unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"enter"}
+tick 8
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected .* Assembling$
+cmd execute if block 5 151 1 create:track_station[assembling=true] if block 4 152 0 create:small_bogey[axis=x] if block 4 153 0 create:controls[facing=east] positioned 4.5 152 0.5 unless entity @e[type=minecraft:item,distance=..4]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:3,components:{"minecraft:custom_data":{UnrelatedKit:17}}}] if block 5 151 2 minecraft:air
+expect ^Test passed$
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client hotbar_select {"slot":2}
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.62,1.51]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Assembly"}
+client-step 8 screen_click {"label":"Leave assembly mode"}
+cmd execute if block 5 151 1 create:track_station[assembling=false] if block 4 152 0 create:small_bogey
+expect ^Test passed$
+client assert_no_render_errors
+stop

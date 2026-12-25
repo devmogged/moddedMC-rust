@@ -42,13 +42,13 @@ export const HOSTING: {
   {
     id: "playit",
     title: "playit.gg",
-    blurb: "Game traffic only. A modded server also needs a reachable resource pack.",
+    blurb: "One game tunnel. Matching host and Companion versions can send mod assets over it.",
     icon: Globe,
     steps: () => [
       "Make the server, then click Get a playit address at the top of its page.",
       "Sign in to playit.gg in the browser window that opens and approve moddedMC. A free account is enough.",
       "moddedMC sets up a game tunnel and runs playit whenever the server runs.",
-      "If you use mods, use Tailscale instead unless your resource pack is already served at a separate reachable URL.",
+      "For mods, your friends need the Companion that matches the server. Older versions, or packs too large for in-game delivery, still need a reachable pack URL.",
       "Copy the playit.gg address next to the server's name and share it with your friends.",
     ],
   },

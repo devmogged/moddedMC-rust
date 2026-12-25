@@ -1,0 +1,87 @@
+# A real junction conflict and a full hive's paid withdrawal credit the pipe owner.
+mods target/mods/create.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1024.5 104 1021.5 0 0
+await 12 \[bot\] teleported
+wait 4
+cmd difficulty peaceful
+cmd fill 1019 100 1019 1030 112 1029 minecraft:air
+cmd fill 1019 99 1019 1030 99 1029 minecraft:stone
+cmd setblock 1022 104 1022 minecraft:stone
+cmd setblock 1026 104 1022 minecraft:stone
+cmd setblock 1021 102 1023 create:creative_motor[facing=east]
+cmd setblock 1022 102 1023 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1023 102 1023 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1023 103 1024 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1027 106 1025 create:creative_motor[facing=west]
+cmd setblock 1026 106 1025 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1025 106 1025 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 105 1024 create:cogwheel[axis=x,waterlogged=false]
+cmd kinetics 1021 102 1023 0
+cmd kinetics 1027 106 1025 0
+cmd setblock 1022 104 1024 create:item_drain
+cmd setblock 1023 104 1024 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 1024 103 1024 minecraft:stone
+cmd setblock 1024 105 1024 create:fluid_tank
+cmd setblock 1025 104 1024 create:mechanical_pump[facing=west,waterlogged=false]
+cmd setblock 1026 104 1024 create:item_drain
+cmd item replace entity tester weapon.mainhand with create:fluid_pipe
+await 10 Replaced a slot on tester
+bot place 1024 103 1024 up
+await-cmd 10 ^Test passed && execute if block 1024 104 1024 create:fluid_pipe[up=true,west=true,east=true] if data block 1024 104 1024 Owner
+cmd tp tester 1022.5 105 1022.5 0 35
+await 12 \[bot\] teleported
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+await 10 Replaced a slot on tester
+wait 0.5
+bot use 1022 104 1024 up
+await-cmd 8 Tank\(minecraft:water 1000/1500 mB\) && fluidpipe 1022 104 1024
+cmd tp tester 1026.5 105 1022.5 0 35
+await 12 \[bot\] teleported
+cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
+await 10 Replaced a slot on tester
+wait 0.5
+bot use 1026 104 1024 up
+await-cmd 8 Found 1 matching item && clear tester minecraft:bucket 0
+await-cmd 8 Tank\(minecraft:lava 1000/1500 mB\) && fluidpipe 1026 104 1024
+cmd kinetics 1021 102 1023 64
+cmd kinetics 1027 106 1025 64
+await-cmd 12 ^Test passed && execute if block 1024 104 1024 minecraft:cobblestone
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={create:cross_streams=true,create:honey_drain=false}]
+cmd kinetics 1021 102 1023 0
+cmd kinetics 1027 106 1025 0
+cmd setblock 1024 105 1024 minecraft:air
+cmd setblock 1024 104 1024 create:fluid_tank
+cmd setblock 1025 104 1024 minecraft:smooth_stone
+cmd setblock 1022 104 1024 minecraft:air
+cmd setblock 1022 103 1024 minecraft:smooth_stone
+cmd setblock 1021 104 1024 minecraft:beehive[facing=west,honey_level=4]
+cmd tp tester 1022.5 104 1021.5 0 0
+await 12 \[bot\] teleported
+cmd item replace entity tester weapon.mainhand with create:fluid_pipe
+await 10 Replaced a slot on tester
+bot place 1022 103 1024 up
+await-cmd 8 ^Test passed && execute if block 1022 104 1024 create:fluid_pipe if data block 1022 104 1024 Owner
+cmd kinetics 1021 102 1023 64
+wait 4
+await-cmd 8 Tank\(empty 0/8000 mB\) && fluidpipe 1024 104 1024
+await-cmd 8 ^Test passed && execute if block 1021 104 1024 minecraft:beehive[honey_level=4] if entity @a[name=tester,advancements={create:honey_drain=false}]
+cmd setblock 1021 104 1024 minecraft:beehive[facing=west,honey_level=5]
+await-cmd 15 Tank\(create:honey 250/8000 mB\) && fluidpipe 1024 104 1024
+await-cmd 8 ^Test passed && execute if block 1021 104 1024 minecraft:beehive[honey_level=0] if entity @a[name=tester,advancements={create:honey_drain=true}]
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={create:cross_streams=true,create:honey_drain=true}]
+await-cmd 8 Tank\(create:honey 250/8000 mB\) && fluidpipe 1024 104 1024
+cmd setblock 1021 104 1024 minecraft:bee_nest[facing=west,honey_level=5]
+await-cmd 15 Tank\(create:honey 500/8000 mB\) && fluidpipe 1024 104 1024
+await-cmd 8 ^Test passed && execute if block 1021 104 1024 minecraft:bee_nest[honey_level=0] if entity @a[name=tester,advancements={create:honey_drain=true}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

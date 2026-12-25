@@ -28,5 +28,54 @@
       "missing": "zero"
     }
   },
-  "read_via": "loadAdditional"
+  "read_via": "loadAdditional",
+  "profiles": {
+    "confection_oven": {
+      "owner": "com/github/alexmodguy/alexscaves/server/block/blockentity/ConfectionOvenBlockEntity",
+      "read": [
+        "m_142466_",
+        "(Lnet/minecraft/nbt/CompoundTag;)V"
+      ],
+      "write": [
+        "m_183515_",
+        "(Lnet/minecraft/nbt/CompoundTag;)V"
+      ],
+      "map": "BTreeMap",
+      "fields": {
+        "cooldown": {
+          "name": "cooldown",
+          "missing": "zero",
+          "expose_key": true
+        },
+        "gingerbreadSpawns": {
+          "name": "left",
+          "missing": "zero",
+          "expose_key": true
+        },
+        "gingerbreadTeamColor": {
+          "name": "color",
+          "missing": "zero",
+          "expose_key": true
+        }
+      }
+    },
+    "gobthumper": {
+      "owner": "com/github/alexmodguy/alexscaves/server/block/blockentity/GobthumperBlockEntity",
+      "read": [
+        "m_142466_",
+        "(Lnet/minecraft/nbt/CompoundTag;)V"
+      ],
+      "write": [
+        "m_183515_",
+        "(Lnet/minecraft/nbt/CompoundTag;)V"
+      ],
+      "map": "BTreeMap",
+      "fields": {
+        "summonedWormId": {
+          "name": "summoned",
+          "missing": "zero"
+        }
+      }
+    }
+  }
 }

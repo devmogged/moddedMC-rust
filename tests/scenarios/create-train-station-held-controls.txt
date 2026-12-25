@@ -1,0 +1,42 @@
+# Empty Depot: a real held mod block opens the linked station controls rather
+# than placing itself. The same gesture switches to the assembly screen.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+cmd gamemode survival tester
+cmd setblock 2451 100 2451 minecraft:air
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd item replace entity tester weapon.mainhand with create:andesite_casing[minecraft:custom_data={HeldStationMaterial:1b}] 3
+await 8 Replaced a slot on tester with .*Andesite Casing
+wait 0.45
+bot use 2451 100 2450 south
+await 8 dialog button: Disassemble train
+await-cmd 8 ^Test passed$ && execute if block 2451 100 2451 minecraft:air if data entity tester Inventory[{id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{HeldStationMaterial:1b}}}]
+bot click-label Disassemble train
+await-cmd 8 Connected .* Assembling$ && station 2451 100 2450
+bot use 2451 100 2450 south
+await 8 dialog button: Assemble train
+await 8 dialog button: Leave assembly mode
+await-cmd 8 ^Test passed$ && execute if block 2451 100 2451 minecraft:air if data entity tester Inventory[{id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{HeldStationMaterial:1b}}}]
+bot click-label Leave assembly mode
+await-cmd 8 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
+stop
+start
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+wait 0.45
+bot use 2451 100 2450 south
+await 8 dialog button: Enter assembly mode
+await-cmd 8 ^Test passed$ && execute if block 2451 100 2451 minecraft:air if data entity tester Inventory[{id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{HeldStationMaterial:1b}}}]
+# An actual off-hand ordinary item also opens controls without placement.
+cmd item replace entity tester weapon.offhand with create:andesite_casing[minecraft:custom_data={HeldStationMaterial:2b}] 2
+wait 0.5
+bot use 2451 100 2450 south off 0.5 0.62 1.0
+await 8 dialog button: Enter assembly mode
+await-cmd 8 ^Test passed$ && execute if block 2451 100 2451 minecraft:air if data entity tester Inventory[{Slot:-106b,id:"create:andesite_casing",count:2,components:{"minecraft:custom_data":{HeldStationMaterial:2b}}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+stop

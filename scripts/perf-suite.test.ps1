@@ -64,6 +64,9 @@ if ($Vanilla) {
         if ($Port -eq 31008) { $count = 0 }
         $lines += "moddedmc: loaded $count mods in 1s"
     }
+    $overflow = 'WARN moddedmc: 42 custom block states exceed the stock carrier pool and are drawn with display entities'
+    if ($Port -eq 32002) { $lines += "10:42:00.003  $overflow", $overflow }
+    if ($Port -eq 32004) { $lines += "[bot] $overflow", "10:42:00 $overflow (quoted)" }
     $lines += '10:42:00 WARN late tick', '10:42:00 ERROR invalid structure', '[bot] disconnected (os error 10053)'
 }
 $lines += '[perf] window end', 'The game time is 210 ticks', '[probe] items=8750', '[probe] xp_orbs=0'
@@ -113,6 +116,17 @@ $lines | Set-Content "$directory/scenario.log"
     $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
     if ($rows.Count -ne 2 -or @($rows | Where-Object { $_.ok -or $_.metrics -or $_.repeats -or
             $_.error -notmatch 'Expected every staged mod' }).Count) { throw 'accepted missing or zero load report' }
+    $params.PortBase = 32000
+    $params.BootPairs = 1
+    & "$dir/perf-suite.ps1" @params
+    $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
+    if ($rows.Count -ne 2 -or $rows[0].subject -ne 'main' -or $rows[0].ok -or $rows[0].metrics -or
+        $rows[0].carrier_overflow_warnings -ne 2 -or $rows[0].error -cne 'Full pack exceeded the stock carrier pool') {
+        throw 'full boot accepted exact carrier overflow warnings'
+    }
+    if ($rows[1].subject -ne 'previous' -or !$rows[1].ok -or $rows[1].carrier_overflow_warnings) {
+        throw 'full boot rejected non-server lookalikes'
+    }
     Write-Host 'Performance comparison runner passed'
 } finally {
     if ((Split-Path $dir -Parent) -eq $fixture -and (Split-Path $fixture -Leaf) -like 'perf-test-*') {

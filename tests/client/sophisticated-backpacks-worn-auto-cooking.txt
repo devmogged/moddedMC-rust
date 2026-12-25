@@ -1,0 +1,91 @@
+# A friend edits filters on the actual worn Auto Smelter, then supplies real cargo.
+seed 12345
+area -6 147 -6 6 156 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+bot join CampKeeper
+cmd tp CampKeeper 3.5 150 3.5 0 0
+bot CampKeeper await-teleport
+cmd gamemode survival CampKeeper
+cmd item replace entity CampKeeper hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity CampKeeper hotbar.1 with sophisticatedbackpacks:auto_smelting_upgrade[minecraft:custom_data={CampAuto:3}]
+bot CampKeeper hotbar 0
+bot CampKeeper use-item main
+tick 15
+bot CampKeeper inventory-click 49 left
+tick 12
+bot CampKeeper inventory-click 82 shift-left
+tick 12
+bot CampKeeper expect slot 10 minecraft:furnace 1
+bot CampKeeper inventory-close
+tick 8
+bot CampKeeper inventory-click 36 left
+tick 6
+bot CampKeeper inventory-click 6 left
+tick 8
+cmd execute if data entity CampKeeper Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity CampKeeper Inventory[{id:"sophisticatedbackpacks:auto_smelting_upgrade"}]
+expect ^Test passed$
+cmd tp TestClient 3.5 150 1.0 0 14
+client wait_position {"pos":[3.5,150,1.0],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with minecraft:raw_gold[minecraft:custom_data={GuestSample:"gold"}] 3
+cmd item replace entity TestClient hotbar.2 with minecraft:coal[minecraft:custom_data={GuestSample:"coal"}] 2
+cmd item replace entity TestClient hotbar.4 with minecraft:raw_iron[minecraft:custom_data={CampStock:"untouched"}]
+cmd item replace entity TestClient hotbar.5 with minecraft:charcoal[minecraft:custom_data={CampFuel:"untouched"}]
+cmd item replace entity TestClient hotbar.6 with minecraft:raw_gold[minecraft:custom_data={CampPaid:841}]
+cmd item replace entity TestClient hotbar.7 with minecraft:coal[minecraft:custom_data={CampFuel:842}]
+client hotbar_select {"slot":8}
+client look_at {"pos":[3.5,151.12,3.26]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 15 slot_click {"slot":49,"button":0}
+client-step 15 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:comparator"}
+client-step 12 slot_click {"slot":82,"button":0}
+client-step 12 slot_click {"slot":9,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 12 slot_click {"slot":82,"button":0}
+client-step 12 slot_click {"slot":83,"button":0}
+client-step 12 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 12 slot_click {"slot":83,"button":0}
+client screenshot {"name":"worn-auto-furnace-filters"}
+client-step 15 slot_click {"slot":45,"button":0}
+client-step 15 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":85,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":86,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":87,"button":0}
+client-step 12 slot_click {"slot":2,"button":0}
+client-step 12 slot_click {"slot":88,"button":0}
+client-step 12 slot_click {"slot":3,"button":0}
+client-step 8 close_screen
+tick 320
+client look_at {"pos":[3.5,151.12,3.26]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client-step 12 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1}] if data entity TestClient Inventory[{id:"minecraft:raw_iron",count:1,components:{"minecraft:custom_data":{CampStock:"untouched"}}}] if data entity TestClient Inventory[{id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{CampFuel:"untouched"}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:raw_gold",count:3,components:{"minecraft:custom_data":{GuestSample:"gold"}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{GuestSample:"coal"}}}] unless data entity TestClient Inventory[{id:"minecraft:raw_gold",components:{"minecraft:custom_data":{CampPaid:841}}}] unless data entity TestClient Inventory[{id:"minecraft:coal",components:{"minecraft:custom_data":{CampFuel:842}}}]
+expect ^Test passed$
+client-step 8 close_screen
+client assert_no_render_errors
+client disconnect
+stop

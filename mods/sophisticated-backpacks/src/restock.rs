@@ -17,6 +17,7 @@ struct Request {
 // so a replacement between the click and the world tick cannot receive items.
 fn target(world: World<'_>, position: Pos) -> Option<(u32, Option<u64>)> {
     let state = world.block_state(position)?;
+    storage_config::interaction_block(state)?;
     let incarnation = world.entity_snapshot(position).map(|cell| cell.incarnation);
     Some((state, incarnation))
 }
@@ -41,18 +42,25 @@ pub(super) fn use_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
     let Some((id, tier)) = event.stack.read().as_deref().and_then(single_bag) else {
         return UseResult::Pass;
     };
-    let Some(owner) = event.player.and_then(Owner::capture) else {
+    let Some((player, owner)) = event
+        .player
+        .and_then(|player| Some((player, Owner::capture(player)?)))
+    else {
         return UseResult::Pass;
     };
     let Ok(containers) = containers::require() else {
         return UseResult::Pass;
     };
-    if !containers.has_handler(event.world, event.position, event.face) {
+    let Some(target) = target(event.world, event.position) else {
+        // Upstream gives the same physical use to ordinary Backpack placement
+        // when interaction upgrades decline access to the clicked block.
+        return UseResult::Pass;
+    };
+    if !containers.player_may_access(event.world, player, event.position)
+        || !containers.has_handler(event.world, event.position, event.face)
+    {
         return UseResult::Pass;
     }
-    let Some(target) = target(event.world, event.position) else {
-        return UseResult::Fail;
-    };
     let Ok(_lock) = STORE_LOCK.try_lock() else {
         return UseResult::Fail;
     };
@@ -106,6 +114,7 @@ pub(super) fn key_interact(world: World<'_>, player: Entity<'_>) -> bool {
         {
             return None;
         }
+        let target = target(world, hit.block)?;
         let api = containers::require().ok()?;
         api.has_handler(world, hit.block, hit.face).then_some(())?;
         api.player_may_access(world, player, hit.block)
@@ -122,7 +131,7 @@ pub(super) fn key_interact(world: World<'_>, player: Entity<'_>) -> bool {
             position: hit.block,
             face: hit.face,
             by_key: true,
-            target: target(world, hit.block)?,
+            target,
         })
     })() else {
         return false;
@@ -468,32 +477,18 @@ fn deposit_slot(
     Some(planned)
 }
 
-/// The pure host planner evaluates a prefix of one-item insertions against
-/// the same cell preimage. A rejected prefix cannot become accepted by
-/// appending more items. Prefer the full offer, then search for the largest
-/// accepted prefix without invoking legacy live simulation or mutation.
+/// Use the exact side's unchanged preimage and preserve every item component.
 fn plan_provider_deposit(
     offer: &[u8],
     mut plan: impl FnMut(&[u8]) -> Option<Vec<u8>>,
 ) -> Option<(u32, Vec<u8>)> {
     let count = u32::try_from(stack_count(offer)?).ok()?;
-    if let Some(replacement) = plan(offer) {
-        return Some((count, replacement));
-    }
-    let mut low = 0;
-    let mut high = count.checked_sub(1)?;
-    let mut best = None;
-    while low < high {
-        let mid = low + (high - low).div_ceil(2);
-        let stack = processing::with_amount(offer, mid)?;
-        if let Some(replacement) = plan(&stack) {
-            low = mid;
-            best = Some((mid, replacement));
-        } else {
-            high = mid - 1;
+    crate::release_admission::DEPOSIT_DELIVERY.plan(count, |n| {
+        if n == count {
+            return plan(offer);
         }
-    }
-    best
+        plan(&processing::with_amount(offer, n)?)
+    })
 }
 
 #[allow(clippy::too_many_arguments)]

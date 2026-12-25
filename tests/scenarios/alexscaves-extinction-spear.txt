@@ -1,0 +1,86 @@
+# The original 2.0.2 spear creates a real ring only while it is actively held.
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 0 31 15
+await-cmd 16 Test passed && execute if loaded 6 150 6
+cmd fill 1 149 1 30 149 14 minecraft:smooth_stone
+cmd fill 1 150 1 30 156 14 minecraft:air
+cmd fill 16 150 2 16 155 10 minecraft:stone
+botstart bearer
+await 22 \[bot\] joined as bearer
+bot physics on
+cmd gamemode survival bearer
+cmd tp bearer 6.5 150 6.5 -90 0
+await 8 \[bot\] teleported to .*6\.5.*6\.5
+cmd item replace entity bearer hotbar.0 with alexscaves:extinction_spear[minecraft:damage=19,minecraft:custom_data={ExtinctionWitness:49}] 1
+cmd item replace entity bearer hotbar.1 with minecraft:stick
+bot hotbar 0
+bot look -90 0
+await-cmd 8 marked-extinction-spear-idle$ && execute if data entity bearer Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{ExtinctionWitness:49}}}] unless entity @e[type=alexscaves:dinosaur_spirit] run say marked-extinction-spear-idle
+bot use-item main
+await-cmd 8 ^Test passed\. Count: 3$ && execute at bearer if entity @e[type=alexscaves:dinosaur_spirit,distance=..4]
+await-cmd 8 ^Test passed\. Count: 3$ && execute at bearer if entity @e[type=alexscaves:dinosaur_spirit,distance=1.6..3]
+bot hotbar 1
+await-cmd 8 released-ring-fades-when-hand-changes$ && execute unless entity @e[type=alexscaves:dinosaur_spirit] unless entity @e[type=alexscaves:extinction_spear] if data entity bearer Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{ExtinctionWitness:49}}}] run say released-ring-fades-when-hand-changes
+# A real successful swing wears the blade and releases a delayed Chomping
+# Spirit. The second cow is a bystander, not another acceptable target.
+cmd summon minecraft:cow 8.8 150 6.5 {NoAI:1b,PersistenceRequired:1b,Tags:["extinction_bite"]}
+cmd summon minecraft:cow 8.8 150 8.5 {NoAI:1b,PersistenceRequired:1b,Tags:["extinction_bystander"]}
+cmd attribute @e[tag=extinction_bite,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=extinction_bite,limit=1] {Health:60f}
+bot hotbar 0
+bot look -90 0
+wait 1.1
+bot attack minecraft:cow 8.8 150 6.5
+await 8 \[bot\] did: attack minecraft:cow
+await-cmd 8 extinction-melee-wear-and-spirit$ && execute if data entity bearer Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{ExtinctionWitness:49}}}] if entity @e[type=alexscaves:dinosaur_spirit] run say extinction-melee-wear-and-spirit
+await-cmd 8 extinction-extra-bite-not-bystander$ && execute if entity @e[tag=extinction_bite,nbt={Health:48f}] if entity @e[tag=extinction_bystander,nbt={Health:10f}] run say extinction-extra-bite-not-bystander
+await-cmd 8 extinction-spirit-is-finite$ && execute unless entity @e[type=alexscaves:dinosaur_spirit] run say extinction-spirit-is-finite
+# The actual owner stays away from the wall. A second Survival player reaches
+# the lodged spear during its wiggle but may not steal the returning weapon.
+botstart guest
+await 22 \[bot\] joined as guest
+bot physics on
+cmd gamemode survival guest
+cmd tp guest 18.5 150 5.5
+await 8 \[bot\] teleported to .*18\.5.*5\.5
+botselect bearer
+cmd summon minecraft:cow 15.45 150 5.2 {NoAI:1b,PersistenceRequired:1b,Tags:["extinction_blast"]}
+cmd attribute @e[tag=extinction_blast,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=extinction_blast,limit=1] {Health:60f}
+cmd tp bearer 6.5 150 3.5 -90 0
+await 8 \[bot\] teleported to .*6\.5.*3\.5
+bot look -90 0
+bot use-item main
+wait 1.25
+bot release-item
+await-cmd 8 lodged-before-tephra$ && execute if entity @e[type=alexscaves:extinction_spear,x=15,y=149,z=2,dx=1,dy=5,dz=3] if entity @e[tag=extinction_blast,nbt={Health:60f}] unless data entity bearer Inventory[{id:"alexscaves:extinction_spear"}] run say lodged-before-tephra
+cmd execute at @e[type=alexscaves:extinction_spear,limit=1] run tp guest ~ ~ ~
+await-cmd 3 ^Test passed\. Count: 1$ && execute at guest if entity @e[type=alexscaves:extinction_spear,distance=..0.3]
+await-cmd 8 ext-return-is-never-guests-loot$ && execute unless data entity guest Inventory[{id:"alexscaves:extinction_spear"}] run say ext-return-is-never-guests-loot
+cmd give bearer minecraft:cobblestone 2240
+await-cmd 10 tephra-damages-without-removing-wall$ && execute if block 16 151 3 minecraft:stone unless entity @e[tag=extinction_blast,nbt={Health:60f}] run say tephra-damages-without-removing-wall
+await-cmd 12 full-owner-rejects-return-at-contact$ && execute positioned 6.5 151.6 3.5 if entity @e[type=alexscaves:extinction_spear,distance=..0.65] if data entity bearer Inventory[{Slot:0b,id:"minecraft:cobblestone",count:64}] unless data entity bearer Inventory[{id:"alexscaves:extinction_spear"}] run say full-owner-rejects-return-at-contact
+cmd item replace entity bearer hotbar.0 with minecraft:air
+await-cmd 18 owner-gets-same-wear-and-marker$ && execute if data entity bearer Inventory[{id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{ExtinctionWitness:49}}}] unless data entity guest Inventory[{id:"alexscaves:extinction_spear"}] unless entity @e[type=alexscaves:extinction_spear] unless entity @e[type=alexscaves:dinosaur_spirit] run say owner-gets-same-wear-and-marker
+# A real target on the next flight is carried by a different spirit. Its
+# neighbor at the same height does not get lifted or damaged.
+cmd summon minecraft:cow 10.5 150 12.5 {NoAI:1b,PersistenceRequired:1b,Tags:["extinction_lift"]}
+cmd summon minecraft:cow 10.5 150 14.2 {NoAI:1b,PersistenceRequired:1b,Tags:["extinction_lift_control"]}
+cmd attribute @e[tag=extinction_lift,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=extinction_lift,limit=1] {Health:60f}
+cmd tp bearer 6.5 150 12.5 -90 0
+await 8 \[bot\] teleported to .*6\.5.*12\.5
+bot hotbar 0
+bot look -90 1.2
+bot use-item main
+wait 1.25
+bot release-item
+await-cmd 10 winged-spirit-only-lifts-the-actual-hit-target$ && execute if entity @e[tag=extinction_lift,x=8,y=153,z=11,dx=5,dy=30,dz=4] if entity @e[tag=extinction_lift_control,x=8,y=149,z=13,dx=5,dy=2,dz=2,nbt={Health:10f}] run say winged-spirit-only-lifts-the-actual-hit-target
+botselect guest
+bot quit
+botselect bearer
+bot quit
+stop

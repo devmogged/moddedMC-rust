@@ -1,0 +1,131 @@
+# Original acquisition rewards run through the native inventory criterion, never an award command.
+mods target/mods/refinedstorage.mmc target/mods/create.mmc target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd clear tester
+cmd give tester minecraft:stick 8
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:root=false,refinedstorage:autocrafting=false,create:cardboard=false,alexscaves:alexscaves/nuclear_furnace_component=false}]
+cmd give tester refinedstorage:purple_controller
+await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:root=true,refinedstorage:autocrafting=false}]
+cmd give tester refinedstorage:pattern
+cmd give tester refinedstorage:pattern_grid
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:autocrafting=false}]
+cmd clear tester refinedstorage:pattern
+cmd give tester refinedstorage:autocrafter
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:autocrafting=false}]
+cmd give tester refinedstorage:pattern
+await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:autocrafting=true}]
+# Unlike a one-predicate criterion, a three-predicate criterion deliberately
+# scans the whole live inventory on an unrelated physical pickup.
+cmd advancement revoke tester only refinedstorage:autocrafting
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:autocrafting=false}]
+cmd execute at tester run summon minecraft:item ~ ~ ~ {Item:{id:"minecraft:feather",count:1},PickupDelay:0s}
+await-cmd 10 Found 1 matching item && clear tester minecraft:feather 0
+await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:autocrafting=true}]
+cmd give tester create:cardboard
+cmd give tester create:track
+cmd give tester alexscaves:nuclear_furnace_component 7
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={create:cardboard=true,create:track_0=true,alexscaves:alexscaves/nuclear_furnace_component=false}]
+# Only one item arrives, but the newly changed physical stack now contains eight.
+cmd execute at tester run summon minecraft:item ~ ~ ~ {Item:{id:"alexscaves:nuclear_furnace_component",count:1},PickupDelay:0s}
+await-cmd 10 Found 8 matching item && clear tester alexscaves:nuclear_furnace_component 0
+await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={alexscaves:alexscaves/nuclear_furnace_component=true}]
+# One real representative for every released node. Keep distinct simultaneous items in the same inventory.
+cmd clear tester
+cmd give tester refinedstorage:autocrafting_upgrade
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:autocrafting_on_demand=true}]
+cmd clear tester
+cmd give tester refinedstorage:storage_monitor
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:better_than_a_barrel=true}]
+cmd clear tester
+cmd give tester refinedstorage:white_relay
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:conditional_connecting=true}]
+cmd clear tester
+cmd give tester refinedstorage:cable
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:connecting=true}]
+cmd clear tester
+cmd give tester refinedstorage:white_constructor
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:construction=true}]
+cmd clear tester
+cmd give tester refinedstorage:white_destructor
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:destruction=true}]
+cmd clear tester
+cmd give tester refinedstorage:white_detector
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:detecting=true}]
+cmd clear tester
+cmd give tester refinedstorage:disk_drive
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:drives=true}]
+cmd clear tester
+cmd give tester refinedstorage:white_exporter
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:exporting=true}]
+cmd clear tester
+cmd give tester refinedstorage:white_importer
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:importing=true}]
+cmd clear tester
+cmd give tester refinedstorage:interface
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:interface_to_the_world=true}]
+cmd clear tester
+cmd give tester refinedstorage:white_disk_interface
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:interfacing_with_disks=true}]
+cmd clear tester
+cmd give tester refinedstorage:white_autocrafter_manager
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:managing_patterns=true}]
+cmd clear tester
+cmd give tester refinedstorage:white_autocrafting_monitor
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:monitoring=true}]
+cmd clear tester
+cmd give tester refinedstorage:white_network_transmitter
+cmd give tester refinedstorage:white_network_receiver
+cmd give tester refinedstorage:network_card
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:no_cables_required=true}]
+cmd clear tester
+cmd give tester refinedstorage:portable_grid
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:portable_storage=true}]
+cmd clear tester
+cmd give tester refinedstorage:white_security_manager
+cmd give tester refinedstorage:security_card
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:security=true}]
+cmd clear tester
+cmd give tester refinedstorage:white_external_storage
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:storing_externally=true}]
+cmd clear tester
+cmd give tester refinedstorage:64b_fluid_storage_disk
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:storing_fluids=true}]
+cmd clear tester
+cmd give tester refinedstorage:1k_storage_disk
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:storing_items=true}]
+cmd clear tester
+cmd give tester refinedstorage:upgrade
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:upgrading=true}]
+cmd clear tester
+cmd give tester refinedstorage:white_crafting_grid
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:upgrading_your_grid=true}]
+cmd clear tester
+cmd give tester refinedstorage:white_grid
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:viewing_your_storage=true}]
+cmd clear tester
+cmd give tester refinedstorage:wireless_grid
+cmd give tester refinedstorage:white_wireless_transmitter
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:wireless=true}]
+cmd clear tester
+cmd give tester refinedstorage:wireless_autocrafting_monitor
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:wireless_monitoring=true}]
+cmd clear tester
+cmd give tester alexscaves:cave_book
+cmd give tester alexscaves:moth_ball
+cmd give tester alexscaves:desolate_dagger
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={alexscaves:alexscaves/cave_book=true,alexscaves:alexscaves/moth_ball=true,alexscaves:alexscaves/desolate_dagger=true}]
+cmd clear tester
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={refinedstorage:root=true,refinedstorage:autocrafting=true,create:cardboard=true,create:track_0=true,alexscaves:alexscaves/nuclear_furnace_component=true}]
+reject (?i)panicked|trapped|failed to register|invalid advancement|\[bot\] error
+bot quit
+stop

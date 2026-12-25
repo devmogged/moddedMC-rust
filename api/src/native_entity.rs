@@ -540,6 +540,16 @@ impl Actor<'_> {
         unsafe { (table.enable_empty_hand_only)(self.raw) }
     }
 
+    /// Configure whether this actor forwards its own fall to its passengers.
+    /// Invoke after configuring its seats, including when restored. This is
+    /// not a general immunity for the actor or its riders.
+    pub fn set_passenger_fall_damage(self, enable: bool) -> bool {
+        passenger_fall_policy().is_ok_and(|table| {
+            // SAFETY: the actor is borrowed for the duration of the native call.
+            unsafe { (table.set_passenger_fall_damage)(self.entity.raw(), enable) }
+        })
+    }
+
     /// Configure one seat per offset and ordered dismount candidates, in local blocks.
     /// Reapply on Loaded; the configuration is runtime state.
     pub fn configure_seats(self, seats: &[[f64; 3]], dismounts: &[[f64; 3]]) -> bool {
@@ -649,11 +659,79 @@ impl Actor<'_> {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct TerrainCapture(&'static abi::NativeEntitiesV1TerrainCapture);
+
+impl TerrainCapture {
+    /// Settle exact loaded plain block states and the matching durable actor as
+    /// one decision. The source must be a live owned mob. Call from the serial
+    /// world tick rather than its borrowed entity or interaction callback.
+    /// Success owns every captured cell; do not remove or spawn it again.
+    pub fn capture(
+        self,
+        world: World<'_>,
+        source: Entity<'_>,
+        kind: ActorKind,
+        settings: &Spawn<'_>,
+        cells: &[abi::NativeTerrainCell],
+        require_mob_griefing: bool,
+    ) -> bool {
+        if !(1..=abi::MAX_NATIVE_TERRAIN_CAPTURE_CELLS).contains(&cells.len()) {
+            return false;
+        }
+        let spawn = settings.raw(world, kind);
+        // SAFETY: the source, request and slice are all borrowed for this call.
+        unsafe {
+            (self.0.capture_terrain)(
+                source.raw(),
+                &raw const spawn,
+                cells.as_ptr(),
+                cells.len(),
+                require_mob_griefing,
+            )
+        }
+    }
+
+    /// Retire the saved captured actor and publish its already-owned block
+    /// states' native loot at these loaded landing positions. Pass only the
+    /// captured states that pay at landing; fewer than the intake count is
+    /// valid, for example a broken root that yields no item.
+    pub fn settle_loot(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: [u8; 16],
+        expected: &[u8],
+        landings: &[abi::NativeTerrainCell],
+    ) -> bool {
+        if landings.len() > abi::MAX_NATIVE_TERRAIN_CAPTURE_CELLS {
+            return false;
+        }
+        // SAFETY: the handles and bounded descriptors are borrowed only for the call.
+        unsafe {
+            (self.0.settle_terrain_loot)(
+                world.raw(),
+                actor.raw(),
+                &raw const uuid,
+                abi::Str::new(expected),
+                landings.as_ptr(),
+                landings.len(),
+            )
+        }
+    }
+}
+
 pub struct Event<'a> {
     pub actor: Actor<'a>,
     pub world: World<'a>,
     pub player: Option<Player<'a>>,
     pub phase: Phase,
+}
+
+fn passenger_fall_policy()
+-> Result<&'static abi::NativeEntitiesV1PassengerFall, InterfaceUnavailable> {
+    // SAFETY: require_interface checks the complete appended table size.
+    unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }
 }
 
 pub type OnEvent = fn(Event<'_>) -> bool;
@@ -986,6 +1064,11 @@ impl Actors {
         Ok(())
     }
 
+    /// Require the opt-in native vehicle fall policy at startup.
+    pub fn require_passenger_fall_policy(self) -> Result<(), InterfaceUnavailable> {
+        passenger_fall_policy().map(|_| ())
+    }
+
     /// Register a pure conversion planner after registering the actor kind.
     /// The callback must not mutate the world or debit the original stack.
     pub fn on_item_spawn(
@@ -1006,6 +1089,12 @@ impl Actors {
         RegistrationError::from_code(unsafe {
             (table.on_item_spawn)(registry.reg, width, height, physics, dispatch_item_spawn)
         })
+    }
+
+    /// Require reversible admission of loaded plain terrain into a native actor.
+    pub fn require_terrain_capture(self) -> Result<TerrainCapture, InterfaceUnavailable> {
+        // SAFETY: require_interface validates the appended prefix before returning it.
+        unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }.map(TerrainCapture)
     }
 
     /// Require durable source-to-actor inventory transfer at startup.

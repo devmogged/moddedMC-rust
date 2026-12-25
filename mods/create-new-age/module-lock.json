@@ -7,9 +7,9 @@
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "894e63cb61d286336949c94d2e0f7947bc1c38e3f613f3f1fb0e6093f9f55983"
+        "layouts-rules.json": "653d0a930b0c6c92a149216f48832a5d13ccd0002d49a1722e8ee47f3e076654"
       },
-      "sha256": "601d00db4f6f1d241b4882a77e305a54d56458dc27c343f4a2dfcf514a86eebf"
+      "sha256": "4315ef8da8e0047e7b8acbf950c396a387641343e5956ab9ffc1c3867228cc05"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
@@ -19,35 +19,49 @@
       "rules": {
         "machine-rules.json": "4ffd875bae9c1fe65f547dd479454211ffefc6271ca2f1caec9273290cc1e821"
       },
-      "sha256": "74ce256d2864ee869be69eba46fc11a760b6962436f03ad6292f4421530dd1fa"
+      "sha256": "38b2860ff220eb96bb39c0683a249bf294bb38153ba7947625385ac868c6af3d"
+    },
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "e51db4d0622d5cb1498f6afdcf5ec322952d91113f02cf3fe779758a460110e2"
+      },
+      "sha256": "2306838fa531a701f439da2b1a4612541f688fc11d943e94315d9c8d6f0aa1f5"
+    },
+    "material": {
+      "path": "src/release_materials.rs",
+      "rules": {
+        "material-rules.json": "a9be590a79e3f7282dc8f049c6015643c9978605749e8ec59a84992ed8ee4fa8"
+      },
+      "sha256": "d573d61de02e7598203ce845d15fc9e67ad4494724e7f35053181d420bd12d15"
     },
     "models": {
       "path": "src/release_models.rs",
       "rules": {
-        "models-rules.json": "42c621c099ae52c1132f818a3c6355510f6315df7411240021c62ba4fe25cabe"
+        "models-rules.json": "c8a9610d5e9c7aa9010985c52c4703a1af9d72d860ec61c05048173a1ab998dc"
       },
-      "sha256": "b5156fa4d85c955450d393378dcb76949ffe341ad6d94ab8eeb69ab0fdd85571"
+      "sha256": "d9527f8a502a5b5b1933d7a1325796d25ffddc0ac48944ba8dfd01c3655283dc"
     },
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {
-        "persisted-rules.json": "84de736aebf33df1b31c99066e4558ec3231e5bf575df0e5af20dd84c7eebb44"
+        "persisted-rules.json": "8153a3286d6acc2b14cde1343cc94e4b994c00cca42f3482da6fd6db3695a432"
       },
-      "sha256": "81a470ff5806711bccc52cde80efcdec81471e5a8992c8a4b0fc2d48b4d70a23"
+      "sha256": "28b5e03c56e459306024d75dc30d1c2f13ac342849311e87a5f6477c4b516cd4"
     },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "97aa12a415a7c9ac7f12a0cef13d5e5cd13314d4b5571fd9036986e95918175e"
+        "settings-rules.json": "0744852af6c93393ac1e9479fe3bc264d0326a0466140fde7453b5295871437d"
       },
-      "sha256": "bbd2db87aed926f8c14af7c544a6aaf7d3bb5a9a08c9ea7845bcdc1aaa45d189"
+      "sha256": "dfc9f82d4316c095acbda377dab8f07e5e55650dd4088dc8f5f26f51a509a774"
     },
     "stress": {
       "path": "src/release_stress.rs",
       "rules": {
-        "stress-rules.json": "bcca52d5a4e7ba5ff23ede3292817fa11e6315e49c65476678812bd41211fb69"
+        "stress-rules.json": "f309a101f2f9c64594e1396b67d9b4cde5e98d05559cee4d8752bf3b30acf6f5"
       },
-      "sha256": "fb4b1fbebccff033554fdcd5ba1d2a35c06b347855bda620a3be62b725e79525"
+      "sha256": "b439be1e92cca10f4bff81527d90248cac28220f28108dcb2ffde323d7803c0c"
     }
   },
   "package": "create-new-age",

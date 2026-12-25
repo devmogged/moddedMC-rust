@@ -1,0 +1,32 @@
+{
+  "rust_module": "printer_recipes",
+  "book": "Book",
+  "loader": "legacy_json",
+  "return_generation": false,
+  "types": [
+    "create_enchantment_industry:printing"
+  ],
+  "registration": {
+    "owner": "plus/dragons/createenchantmentindustry/common/registry/CEIRecipes",
+    "field": "PRINTING",
+    "serializer": "plus/dragons/createenchantmentindustry/common/fluids/printer/PrintingRecipe$Serializer",
+    "recipe": "plus/dragons/createenchantmentindustry/common/fluids/printer/PrintingRecipe"
+  },
+  "profiles": {
+    "grinding": {
+      "rust_module": "grinding",
+      "book": "Book",
+      "loader": "legacy_json",
+      "return_generation": false,
+      "types": [
+        "create_enchantment_industry:grinding"
+      ],
+      "registration": {
+        "owner": "plus/dragons/createenchantmentindustry/common/registry/CEIRecipes",
+        "field": "GRINDING",
+        "serializer": "com/simibubi/create/content/processing/recipe/ProcessingRecipeSerializer",
+        "recipe": "plus/dragons/createenchantmentindustry/common/kinetics/grindstone/GrindingRecipe"
+      }
+    }
+  }
+}

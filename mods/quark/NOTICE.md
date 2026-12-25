@@ -14,6 +14,13 @@ crate are derived from that release. The Rust registration and placement impleme
 adapted for the moddedMC native mod ABI. The Toretoise, Stoneling, crab and Forgotten rigs and animations are
 adapted from the released models and their layers. Textures and sounds come from a local Quark jar.
 
+Parrot Egg behavior follows the same 4.1-490 release. The packaged
+compatibility icons tint the stock client's own egg model and do not include
+Quark's original Egg art. A permitted, isolated original-art AssetPack may
+replace the five `moddedmc/item_definitions/egg_parrot_*.json` descriptors
+with their exact-model bindings via `pack-mod.ps1 -ReplaceItemDefinitions`.
+Keep the original-art package private unless distribution has been cleared.
+
 The common biome tags and vanilla entries in the common stone tag follow
 [NeoForge 21.1.217](https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.217/).
 The noise shapes, source placement and biome checks follow

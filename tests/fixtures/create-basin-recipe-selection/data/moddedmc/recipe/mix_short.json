@@ -1,0 +1,12 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    "minecraft:diamond",
+    "minecraft:flint"
+  ],
+  "results": [
+    {
+      "id": "minecraft:quartz"
+    }
+  ]
+}

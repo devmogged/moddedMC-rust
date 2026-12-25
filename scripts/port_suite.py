@@ -332,7 +332,8 @@ def attempt(root, row, pair, args, *, native_pins=None):
         port_trial.workspace(directory)
         report, trial = port_project.generate(directory, pair, args.dependency, excluded,
                                               installed=args.verify_installed, all_stations=args.all_stations,
-                                              catalog=args.catalog, native_pins=native_pins)
+                                              catalog=args.catalog, native_pins=native_pins,
+                                              mixed_repeats=getattr(args, "probe_mixed_repeats", False))
         if "installed" in report:
             row["installed"] = report["installed"]
         port_tags.show_preflight(report)
@@ -460,6 +461,8 @@ def main(argv=None):
     port_creatures.arguments(parser)
     parser.add_argument("sources", nargs="+", type=Path, help="release JAR, ZIP, flat directory or port_batch manifest")
     parser.add_argument("--all-stations", action="store_true", help="exercise every supported workstation recipe")
+    parser.add_argument("--probe-mixed-repeats", action="store_true",
+                        help="verify one mixed concrete choice for each repeated crafting ingredient with proven tags")
     parser.add_argument("--catalog", action="store_true", help="list generated items in the companion Server Mods tab")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--verify", action="store_true", help="build and run generated checks on a fresh native server")
@@ -476,6 +479,8 @@ def main(argv=None):
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")
     parser.add_argument("--port-number", type=int, default=25565)
     args = parser.parse_args(argv)
+    if args.probe_mixed_repeats and not (args.verify or args.verify_installed):
+        parser.error("--probe-mixed-repeats requires --verify or --verify-installed")
     if args.catalog and args.verify_installed:
         parser.error("--catalog generates assets and cannot change installed mods")
     if args.asset_library and not (args.catalog and args.verify):

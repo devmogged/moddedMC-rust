@@ -14,7 +14,6 @@ use serde::{Deserialize, Serialize};
 
 const SAND_PAPER: &str = "create:sand_paper";
 const RED_SAND_PAPER: &str = "create:red_sand_paper";
-pub(crate) const DURABILITY: u16 = 8;
 const USE_TICKS: u16 = 32;
 
 use moddedmc_api::{
@@ -107,32 +106,33 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let interaction = INTERACTION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
-    for id in [SAND_PAPER, RED_SAND_PAPER] {
-        items.item_durability(registry, id, DURABILITY)?;
+    for (id, uses) in [
+        (SAND_PAPER, crate::release_tool_properties::SAND_PAPER),
+        (
+            RED_SAND_PAPER,
+            crate::release_tool_properties::RED_SAND_PAPER,
+        ),
+    ] {
+        items.item_durability(registry, id, uses)?;
         interaction.item_use_animation(registry, id, USE_TICKS)?;
     }
     Ok(())
 }
 
 pub(crate) fn is_sandpaper(id: &str) -> bool {
-    durability(id).is_some()
-}
-
-pub(crate) fn durability(id: &str) -> Option<u16> {
-    match id {
-        SAND_PAPER | RED_SAND_PAPER => Some(DURABILITY),
-        "createaddition:diamond_grit_sandpaper" => Some(1024),
-        _ => None,
-    }
+    matches!(
+        id,
+        SAND_PAPER | RED_SAND_PAPER | "createaddition:diamond_grit_sandpaper"
+    )
 }
 
 /// Use the actual registered item defaults (including addon configuration)
 /// for both handheld and automated polishing, not a fixed addon constant.
-pub(crate) fn stack_durability(stack: &[u8]) -> Option<i32> {
+pub(crate) fn wear(stack: &[u8]) -> Option<Vec<u8>> {
     let bytes = STACKS.get()?.component(stack, "minecraft:max_damage")?;
     let value: std::collections::HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
     match value.get("value") {
-        Some(Value::Int(max)) if *max > 0 => Some(*max),
+        Some(Value::Int(max)) if *max > 0 => STACKS.get()?.damage(stack, 1),
         _ => None,
     }
 }
@@ -267,10 +267,7 @@ fn complete(context: &mut ItemUse<'_>, saved: Polishing) {
         context.stack.set_data(&original);
         return;
     }
-    if wear
-        && let Some(durability) = context.stack.read().as_deref().and_then(stack_durability)
-        && let Some(updated) = crate::stack_after_damage(&context.stack, durability)
-    {
+    if wear && let Some(updated) = context.stack.read().as_deref().and_then(self::wear) {
         context.stack.write(&updated);
     }
 }

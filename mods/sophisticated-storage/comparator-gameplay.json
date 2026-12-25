@@ -1,0 +1,7 @@
+{
+  "block": "net/p3pp3rf1y/sophisticatedstorage/block/TankBlock",
+  "entity": "net/p3pp3rf1y/sophisticatedstorage/block/TankBlockEntity",
+  "signal": "getAnalogOutputSignal",
+  "shape": "wide-fluid",
+  "source_sha256": "a7dfcf7613d6a268c4edee29d9b0ccf53c84fc7c94d983ca034dbe4a8e8b0b49"
+}

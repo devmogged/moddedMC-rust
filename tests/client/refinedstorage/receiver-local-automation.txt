@@ -1,0 +1,111 @@
+# The two receiver-side machines keep working when a local digital bank joins the paid network.
+seed 46
+area -8 95 -8 8 109 8
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add -5 -5 6 6
+cmd execute in minecraft:the_nether run forceload add -5 -5 6 6
+tick 40
+cmd fill -4 99 -4 5 99 5 minecraft:stone
+cmd fill -4 100 -4 5 105 5 minecraft:air
+cmd execute in minecraft:the_nether run fill -4 99 -4 5 99 5 minecraft:stone
+cmd execute in minecraft:the_nether run fill -4 100 -4 5 105 5 minecraft:air
+cmd setblock 0 100 0 refinedstorage:controller
+cmd data merge block 0 100 0 {stored:90000L}
+cmd setblock -1 100 0 refinedstorage:1k_storage_block
+cmd data merge block -1 100 0 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{UpstreamPayment:4451}}},amount:6L}]}}
+cmd setblock 1 100 0 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 0 100 0 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1 100 0 refinedstorage:cable
+cmd setblock 0 100 1 refinedstorage:grid[facing=west]
+cmd setworldspawn 1 100 -3
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute in minecraft:the_nether run tp TestClient 1.5 100 -2.5 0 21
+client wait_position {"pos":[1.5,100,-2.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,100.5,0.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:the_nether"
+cmd execute in minecraft:overworld run tp TestClient 1.5 100 -2.5 0 21
+client wait_position {"pos":[1.5,100,-2.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1.5,100.5,0.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+cmd clear TestClient refinedstorage:network_card 0
+expect No items were found
+cmd execute in minecraft:the_nether run setblock 1 100 -1 refinedstorage:importer[facing=north]
+cmd execute in minecraft:the_nether run setblock 1 100 -2 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:emerald",count:7},{Slot:1b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{ReceiverImport:4451}}}]}
+cmd execute in minecraft:the_nether run data merge block 1 100 -1 {refinedstorage_port:{allow:1b,signal:1b,rate:1,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverImport:4451}}}]}}
+cmd execute in minecraft:the_nether run setblock 2 100 -1 refinedstorage:exporter[facing=north]
+cmd execute in minecraft:the_nether run setblock 2 100 -2 minecraft:barrel
+cmd execute in minecraft:the_nether run data merge block 2 100 -1 {refinedstorage_port:{allow:1b,signal:1b,rate:1,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{UpstreamPayment:4451}}}]}}
+cmd setblock 2 100 -2 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:emerald",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:4451}}}]}
+# No advance credit and no accidental same-coordinate edit when the source is out of power.
+cmd data merge block 0 100 0 {stored:0L}
+cmd execute in minecraft:the_nether run setblock 1 101 -1 minecraft:redstone_block
+cmd execute in minecraft:the_nether run setblock 2 101 -1 minecraft:redstone_block
+tick 60
+tick 105
+cmd execute if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:6L}] if data block 2 100 -2 Items[{Slot:0b,id:"minecraft:emerald",count:11}] in minecraft:the_nether unless data block 2 100 -2 Items[0] if data block 1 100 -2 Items[{Slot:1b,id:"minecraft:diamond",count:4}]
+expect ^Test passed$
+# Repair only the actual Controller and witness both directions using the same already-paid card.
+cmd data merge block 0 100 0 {stored:95000L}
+tick 105
+cmd execute if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{ReceiverImport:4451}}},amount:4L}] unless data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"}}] if data block 2 100 -2 Items[{Slot:0b,id:"minecraft:emerald",count:11}] in minecraft:the_nether if data block 2 100 -2 Items[{Slot:0b,id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{UpstreamPayment:4451}}}] unless data block 1 100 -2 Items[{Slot:1b,id:"minecraft:diamond"}] if data block 1 100 -2 Items[{Slot:0b,id:"minecraft:emerald",count:7}]
+expect ^Test passed$
+# Keep the same paid link, and connect a real local bank before sending the next order.
+cmd execute in minecraft:the_nether run setblock 1 101 -1 minecraft:air
+cmd execute in minecraft:the_nether run setblock 2 101 -1 minecraft:air
+cmd execute in minecraft:the_nether run setblock 2 100 0 refinedstorage:1k_storage_block
+cmd execute in minecraft:the_nether run data merge block 2 100 0 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{UpstreamPayment:4451}}},amount:2L}]}}
+cmd execute in minecraft:the_nether run data merge block 2 100 0 {refinedstorage_storage_policy:{insert_priority:20,extract_priority:20,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]}}
+cmd execute in minecraft:the_nether run item replace block 2 100 -2 container.0 with minecraft:air
+cmd execute in minecraft:the_nether run item replace block 1 100 -2 container.1 with minecraft:diamond[minecraft:custom_data={ReceiverImport:4451}] 3
+cmd data modify block -1 100 0 refinedstorage_storage_block.items append value {item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{UpstreamPayment:4451}}},amount:3L}
+tick 8
+cmd execute if data block 1 100 0 refinedstorage_network_transmitter.card if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:3L}] in minecraft:the_nether if data block 2 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:2L}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 101 -1 minecraft:redstone_block
+cmd execute in minecraft:the_nether run setblock 2 101 -1 minecraft:redstone_block
+cmd data merge block 0 100 0 {stored:95000L}
+tick 110
+cmd execute if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"},amount:4L}] unless data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"}}] in minecraft:the_nether if data block 2 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{ReceiverImport:4451}}},amount:3L}] unless data block 2 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"}}] if data block 2 100 -2 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{UpstreamPayment:4451}}}] unless data block 1 100 -2 Items[{Slot:1b,id:"minecraft:diamond"}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 101 -1 minecraft:air
+cmd execute in minecraft:the_nether run setblock 2 101 -1 minecraft:air
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+tick 30
+cmd execute if data block 1 100 0 refinedstorage_network_transmitter.card if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{ReceiverImport:4451}}},amount:4L}] if data block 2 100 -2 Items[{Slot:0b,id:"minecraft:emerald",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:4451}}}] in minecraft:the_nether if data block 2 100 -2 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{UpstreamPayment:4451}}}] if data block 2 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{ReceiverImport:4451}}},amount:3L}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run tp TestClient 2.5 100 -3.5 0 21
+client wait_position {"pos":[2.5,100,-3.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[2.5,100.5,-1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,-2]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{UpstreamPayment:4451}}}] in minecraft:the_nether unless data block 2 100 -2 Items[{Slot:0b}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

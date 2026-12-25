@@ -1,0 +1,112 @@
+# A paid linked Tank feeds and drains an ordinary Refined Storage Interface, including a cold return.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc target/mods/refinedstorage.mmc
+start
+await 25 moddedmc: loaded refinedstorage
+await 15 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 20 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart plumber
+await 20 joined as plumber
+cmd gamemode survival plumber
+cmd tp plumber 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028
+cmd item replace entity plumber hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 1028 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1028 sophisticatedstorage:tank
+bot place 1030 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1030 100 1028 sophisticatedstorage:tank unless data entity plumber Inventory[{id:"sophisticatedstorage:tank"}]
+cmd item replace entity plumber hotbar.0 with minecraft:water_bucket
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity plumber Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+cmd item replace entity plumber hotbar.1 with sophisticatedcore:ender_linker
+bot hotbar 1
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+# The same physical field as native fluid is now membership only, not a hidden paid copy.
+await-cmd 10 \bSS_TANK_PRIMARY_SHELL_DATA$ && execute if data block 1028 100 1028 tankFluid.Group if data block 1028 100 1028 tankFluid.Member unless data block 1028 100 1028 tankFluid.id unless data block 1028 100 1028 tankFluid.amount unless data block 1028 100 1028 tankContainerQueue[] run say SS_TANK_PRIMARY_SHELL_DATA
+bot use 1030 100 1028 north
+await-cmd 10 \bMACHINE_BOUND$ && execute if data block 1030 100 1028 tankFluid.Member unless data entity plumber Inventory[{id:"sophisticatedcore:ender_linker"}] run say MACHINE_BOUND
+cmd item replace entity plumber hotbar.3 with refinedstorage:interface
+bot hotbar 3
+bot place 1026 99 1028 up
+await-cmd 10 \bMACHINE_PLACED$ && execute if block 1026 100 1028 refinedstorage:interface unless data entity plumber Inventory[{id:"refinedstorage:interface"}] run say MACHINE_PLACED
+cmd item replace entity plumber hotbar.4 with minecraft:diamond_pickaxe
+bot hotbar 4
+bot dig start 1030 100 1028 north
+wait 2
+bot dig finish
+await-cmd 10 \bMACHINE_MINED$ && execute if block 1030 100 1028 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank",count:1}}] run say MACHINE_MINED
+cmd tp plumber 1030.5 100 1028.5
+await-cmd 10 \bMACHINE_HAND$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank"}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say MACHINE_HAND
+cmd tp plumber 1026.5 100 1025.5 0 25
+await 10 teleported to .*1026
+bot hotbar 1
+bot input sneak
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 10 \bMACHINE_DISPENSE$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}] run say MACHINE_DISPENSE
+bot input none
+bot use 1026 100 1028 north
+await-cmd 10 \bMACHINE_PAID$ && execute if data block 1026 100 1028 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:1000L}] unless data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.amount run say MACHINE_PAID
+# The primary cannot withdraw the same water while the machine owns it.
+bot hotbar 0
+bot use 1028 100 1028 north
+wait 0.5
+await-cmd 8 \bMACHINE_DEBIT$ && execute if data entity plumber Inventory[{Slot:0b,id:"minecraft:bucket"}] if data block 1026 100 1028 refinedstorage_interface.stock."0"[{amount:1000L}] run say MACHINE_DEBIT
+bot quit
+stop
+start
+await 20 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 20 joined as plumber
+bot hotbar 1
+bot input sneak
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 10 \bMACHINE_COLLECT$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}] run say MACHINE_COLLECT
+bot input none
+cmd gamemode adventure plumber
+bot use 1026 100 1028 north
+wait 0.5
+await-cmd 8 \bMACHINE_NO_PAY$ && execute if data block 1026 100 1028 refinedstorage_interface.stock."0"[{amount:1000L}] run say MACHINE_NO_PAY
+cmd gamemode survival plumber
+bot use 1026 100 1028 north
+await-cmd 10 \bMACHINE_EMPTY$ && execute unless data block 1026 100 1028 refinedstorage_interface.stock."0" if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say MACHINE_EMPTY
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 10 \bMACHINE_ONCE$ && execute if data entity plumber Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data block 1026 100 1028 refinedstorage_interface.stock."0" run say MACHINE_ONCE
+# One ordinary marked portable carries a 3/4 bucket fixture. The ordinary and linked
+# adapters must agree on the partial charge and must never silently blend it with water.
+bot use 1028 100 1028 north
+await-cmd 10 \bMACHINE_RESTOCK$ && execute if data entity plumber Inventory[{Slot:0b,id:"minecraft:bucket"}] run say MACHINE_RESTOCK
+cmd item replace entity plumber hotbar.5 with sophisticatedstorage:copper_tank[minecraft:custom_data={CampCarrier:91,"sophisticatedstorage:tank_item_mode":"dispense_fluid","pumpkin:portable_block_entity":{id:"sophisticatedstorage:copper_tank",tankFluid:{id:"minecraft:lava",amount:750}}}]
+bot hotbar 5
+bot use 1026 100 1028 north
+await-cmd 10 \bMACHINE_PARTIAL$ && execute if data entity plumber Inventory[{Slot:5b,id:"sophisticatedstorage:copper_tank",components:{"minecraft:custom_data":{CampCarrier:91}}}] unless data entity plumber Inventory[{Slot:5b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.amount if data block 1026 100 1028 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:750L}] run say MACHINE_PARTIAL
+bot hotbar 1
+bot use 1026 100 1028 north
+wait 0.5
+await-cmd 8 \bMACHINE_MIX_REFUSED$ && execute if data block 1026 100 1028 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:750L}] run say MACHINE_MIX_REFUSED
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 10 \bMACHINE_WATER_UNCHANGED$ && execute if data entity plumber Inventory[{Slot:0b,id:"minecraft:water_bucket"}] run say MACHINE_WATER_UNCHANGED
+bot hotbar 1
+bot use 1026 100 1028 north
+await-cmd 10 \bMACHINE_PARTIAL_COLLECTED$ && execute unless data block 1026 100 1028 refinedstorage_interface.stock."0" if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say MACHINE_PARTIAL_COLLECTED
+cmd item replace entity plumber hotbar.6 with minecraft:bucket
+bot hotbar 6
+bot use 1028 100 1028 north
+wait 0.5
+await-cmd 8 \bMACHINE_NO_ROUNDING$ && execute if data entity plumber Inventory[{Slot:6b,id:"minecraft:bucket"}] run say MACHINE_NO_ROUNDING
+bot hotbar 1
+bot input sneak
+bot action sophisticatedstorage:tank_next_mode pressed
+await-cmd 10 \bMACHINE_RETURN_MODE$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}] run say MACHINE_RETURN_MODE
+bot input none
+bot use 1026 100 1028 north
+await-cmd 10 \bMACHINE_PARTIAL_RETURN$ && execute if data block 1026 100 1028 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:750L}] if data entity plumber Inventory[{Slot:0b,id:"minecraft:water_bucket"}] if data entity plumber Inventory[{Slot:6b,id:"minecraft:bucket"}] run say MACHINE_PARTIAL_RETURN
+bot quit
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+stop

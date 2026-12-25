@@ -1,0 +1,264 @@
+# Two paid Survival Tanks, one water supply and two physical access points.
+properties save-player-data=true
+seed 20261219
+area 1 71 1 16 82 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add 0 0 15 15
+cmd fill 1 62 1 15 74 15 minecraft:smooth_stone
+cmd fill 1 75 1 15 81 15 minecraft:air
+cmd fill 7 76 10 11 76 12 minecraft:smooth_stone
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 2
+client hotbar_select {"slot":0}
+client camera {"pos":[8.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[8.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 8 75 8 sophisticatedstorage:tank
+expect Test passed
+client camera {"pos":[10.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[10.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 10 75 8 sophisticatedstorage:tank unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}]
+expect Test passed
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,75.5,8.1]}
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data block 8 75 8 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket"}]
+expect Test passed
+# Use a real paid, disabled lava filter before the tank is linked.
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_name="Kiln overflow",minecraft:custom_data={LinkedTankUpgrade:721,"sophisticatedstorage:filter_settings":{enabled:0b,is_allow_list:1b,filter_fluids:{"0":"minecraft:lava"}}}]
+client hotbar_select {"slot":7}
+client-step 20 use {"ticks":1}
+cmd execute if data block 8 75 8 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1}] unless data entity TestClient Inventory[{Slot:7b}]
+expect Test passed
+cmd item replace entity TestClient hotbar.1 with sophisticatedcore:ender_linker
+client hotbar_select {"slot":1}
+client-step 24 use {"ticks":1}
+client assert_sound {"id":"minecraft:entity.enderman.teleport"}
+client assert_result {"pointer":"/count","equals":1}
+client assert_particle {"id":"minecraft:witch","since_tick":0}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" unless data block 8 75 8 tankFluid.amount unless data block 8 75 8 UpgradeItems[]
+expect Test passed
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[10.5,75.5,8.1]}
+cmd item replace entity TestClient hotbar.2 with minecraft:lava_bucket
+client hotbar_select {"slot":2}
+client-step 20 use {"ticks":1}
+client hotbar_select {"slot":1}
+client-step 24 use {"ticks":1}
+client assert_particle {"id":"minecraft:witch","count":0}
+client assert_sound {"id":"minecraft:block.note_block.bass","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Could not link this tank. Check its contents and the Linker."}
+cmd execute if data block 10 75 8 {tankFluid:{id:"minecraft:lava",amount:1000}} if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect Test passed
+client hotbar_select {"slot":2}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket"}] unless data block 10 75 8 tankFluid
+expect Test passed
+client hotbar_select {"slot":1}
+client-step 24 use {"ticks":1}
+client assert_sound {"id":"minecraft:entity.enderman.teleport"}
+client assert_result {"pointer":"/count","equals":1}
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if data block 10 75 8 tankFluid.Member unless data block 10 75 8 tankFluid.id
+expect Test passed
+
+# Clearing a separately paid Tank key in the player's ordinary grid makes it
+# restack with its untouched authored blank, without dissolving either bank.
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:tank
+client camera {"pos":[11.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[11.5,74.999,8.5]}
+client hotbar_select {"slot":6}
+client-step 20 use {"ticks":1}
+cmd execute if block 11 75 8 sophisticatedstorage:tank unless data entity TestClient Inventory[{Slot:6b}]
+expect Test passed
+cmd item replace entity TestClient hotbar.1 with sophisticatedcore:ender_linker[minecraft:custom_name="Reclaim",minecraft:custom_data={ReclaimMark:718}]
+cmd item replace entity TestClient hotbar.3 with sophisticatedcore:ender_linker[minecraft:custom_name="Reclaim",minecraft:custom_data={ReclaimMark:718}]
+client camera {"pos":[11.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[11.5,75.5,8.1]}
+client hotbar_select {"slot":1}
+client-step 24 use {"ticks":1}
+cmd execute if data block 11 75 8 tankFluid.Member if data entity TestClient Inventory[{Slot:1b,count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect Test passed
+client open_screen {"screen":"inventory"}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 slot_click {"slot":39,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_name":"Reclaim","minecraft:custom_data":{ReclaimMark:718}}}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:1b}]
+expect Test passed
+
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":23}
+client assert_model {"pos":[10,75,8],"expected":"sophisticatedstorage:block/tank"}
+client assert_model {"pos":[8,75,8],"expected":"sophisticatedstorage:block/tank"}
+client look_at {"pos":[9.45,75.35,8.4]}
+client screenshot {"name":"linked-water-tanks"}
+client assert_no_render_errors
+client look_at {"pos":[10.5,75.5,8.1]}
+cmd item replace entity TestClient hotbar.5 with minecraft:bucket[minecraft:custom_data={CampPail:71}]
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:water"}
+client-step 20 slot_click {"slot":50,"button":0}
+client-step 20 slot_click {"slot":16,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client-step 20 slot_click {"slot":50,"button":0}
+client-step 20 slot_click {"slot":45,"button":0}
+client-step 20 slot_click {"slot":16,"button":0}
+# Listen only from the actual paid gauge click; earlier native world bucket
+# gestures also produce legitimate sounds and must not contribute.
+client assert_sound {"id":"minecraft:item.bucket.fill"}
+client assert_result {"pointer":"/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:bucket"}
+client-step 20 slot_click {"slot":45,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",components:{"minecraft:custom_data":{CampPail:71}}}]
+expect Test passed
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{ReclaimMark:718}}}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data" if data block 11 75 8 tankFluid.Member
+expect Test passed
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,75.5,8.1]}
+cmd item replace entity TestClient hotbar.3 with minecraft:bucket
+client hotbar_select {"slot":3}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}]
+expect Test passed
+# The primary updates the actual fluid host. A secondary updates only its local lock.
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+client hotbar_select {"slot":4}
+client-step 24 use {"ticks":1}
+cmd execute if data block 8 75 8 {locked:1b}
+expect Test passed
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[10.5,75.5,8.1]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+expect Test passed
+client hotbar_select {"slot":4}
+client-step 24 use {"ticks":1}
+cmd execute if data block 10 75 8 {locked:1b} if data block 8 75 8 {locked:1b}
+expect Test passed
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,75.5,8.1]}
+client-step 24 use {"ticks":1}
+cmd execute if data block 8 75 8 {locked:0b} if data block 10 75 8 {locked:1b}
+expect Test passed
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[10.5,75.5,8.1]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data block 10 75 8 {locked:1b}
+expect Test passed
+# Back at the genuinely linked cold pair, return the last paid water, then edit
+# the primary's real upgrade at the partner. A matching lava bucket has a real
+# payment but no retained fluid; removing the upgrade restores storage behavior.
+client hotbar_select {"slot":4}
+client-step 20 use {"ticks":1}
+cmd execute if data block 10 75 8 {locked:0b}
+expect Test passed
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+expect Test passed
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Kiln overflow"}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:comparator"}
+client-step 20 slot_click {"slot":17,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Advanced Void Upgrade"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/41/properties/name","equals":"Disabled"}
+client-step 20 slot_click {"slot":41,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/41/properties/name","equals":"Enabled"}
+client screenshot {"name":"linked-tank-paid-void-filter"}
+client-step 20 slot_click {"slot":36,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Kiln overflow"}
+client close_screen
+client hotbar_select {"slot":2}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data block 8 75 8 UpgradeItems[] unless data block 10 75 8 UpgradeItems[]
+expect Test passed
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,75.5,8.1]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:bucket"}
+client-step 20 slot_click {"slot":0,"button":0}
+client-step 20 slot_click {"slot":52,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_name":"Kiln overflow","minecraft:custom_data":{LinkedTankUpgrade:721,"sophisticatedstorage:filter_settings":{enabled:1b}}}}]
+expect Test passed
+client close_screen
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+expect Test passed
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[10.5,75.5,8.1]}
+client hotbar_select {"slot":2}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedstorage:advanced_void_upgrade",count:1}]
+expect Test passed
+# Install from a real stack at the secondary. Adventure pays nothing, the
+# owner-approved Survival gesture pays one. The primary returns the same item.
+cmd execute unless data entity TestClient Inventory[{Slot:6b}]
+expect Test passed
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:void_upgrade[minecraft:custom_name="Canister sieve",minecraft:custom_data={LinkedTankUpgrade:723}] 2
+client hotbar_select {"slot":6}
+cmd gamemode adventure TestClient
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedstorage:void_upgrade",count:2}]
+expect Test passed
+cmd gamemode survival TestClient
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedstorage:void_upgrade",count:1}] unless data block 10 75 8 UpgradeItems[]
+expect Test passed
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,75.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedstorage:void_upgrade",count:1}]
+expect Test passed
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Canister sieve"}
+client-step 20 slot_click {"slot":0,"button":0}
+client-step 20 slot_click {"slot":51,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedstorage:void_upgrade",count:2,components:{"minecraft:custom_data":{LinkedTankUpgrade:723}}}]
+expect Test passed
+client assert_no_render_errors
+client disconnect
+stop

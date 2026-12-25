@@ -2,7 +2,7 @@
 
 import re
 
-from port_jar import CONDITIONS
+from port_jar import CONDITIONS, opaque_condition_reason
 
 MOD_ID = re.compile("[a-z][a-z0-9_-]{0,63}")
 LOADERS = {"conditions": "forge", "forge:conditions": "forge", "neoforge:conditions": "neoforge",
@@ -67,6 +67,8 @@ def clause(rule, loader, budget, depth=0, *, live_tags=False):
 
 
 def predicate(value, *, live_tags=False):
+    if error := opaque_condition_reason(value):
+        raise ValueError(error)
     fields = value.keys() & CONDITIONS
     if len(fields) != 1 and not (len(fields) == 2 and "fabric:load_conditions" in fields):
         raise ValueError("ambiguous loader conditions")

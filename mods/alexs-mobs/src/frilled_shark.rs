@@ -157,7 +157,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     Ok(())
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     attack: Option<u8>,
@@ -166,10 +166,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
     fn advance_attack(&mut self) -> bool {
         let Some(tick) = self.attack else {

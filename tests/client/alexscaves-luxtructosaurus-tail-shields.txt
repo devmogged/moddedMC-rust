@@ -1,0 +1,83 @@
+# A real Java player raises an Epic Knights Pavise. The ordinary hit wears it,
+# but an actual 2.0.2 Lux tail must disable that same active offhand before hurt.
+seed 12345
+area 1026 148 1026 1062 170 1062
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:respawn_radius 0
+cmd forceload add 1024 1024 1071 1071
+cmd fill 1027 149 1027 1061 149 1061 minecraft:smooth_stone
+cmd fill 1027 150 1027 1061 169 1061 minecraft:air
+cmd setworldspawn 1040 150 1031
+cmd execute if block 1040 149 1031 minecraft:smooth_stone run say LUX_FLOOR_READY
+expect LUX_FLOOR_READY$
+live 120000
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+freeze
+bot join TailBait
+cmd gamemode survival TailBait
+cmd attribute TailBait minecraft:max_health base set 200
+cmd attribute TailBait minecraft:knockback_resistance base set 1
+cmd effect give TailBait minecraft:instant_health 1 8 true
+cmd tp TailBait 1040.5 150 1047.7 180 0
+bot TailBait await-teleport
+cmd attribute TestClient minecraft:max_health base set 200
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+cmd tp TestClient 1040.5 150 1031.0 0 0
+client wait_position {"pos":[1040.5,150,1031.0],"tolerance":0.25}
+client camera {"pos":[1040.5,150,1031.0],"yaw":0,"pitch":0}
+client wait_chunks
+cmd effect give TestClient minecraft:instant_health 1 8 true
+cmd item replace entity TestClient weapon.mainhand with minecraft:stick[minecraft:custom_data={Decoy:21}]
+cmd item replace entity TestClient weapon.offhand with magistuarmory:wood_pavese[minecraft:damage=3,minecraft:custom_data={TailProof:81}]
+client-step 30 use {"phase":"hold","ticks":25}
+cmd data get entity TestClient Health
+expect TestClient has the following entity data: 200f$
+cmd damage TestClient 4 minecraft:mob_attack at 1040.5 150 1036.0
+cmd data get entity TestClient equipment.offhand.components."minecraft:damage"
+expect TestClient has the following entity data: 12$
+cmd data get entity TestClient Health
+expect TestClient has the following entity data: 200f$
+client assert_sound {"id":"minecraft:item.shield.block","since_tick":0}
+client-step 25 wait_ticks {"ticks":20}
+cmd summon alexscaves:luxtructosaurus 1040.5 152 1040.5 {NoGravity:1b,PersistenceRequired:1b,Tags:["stock_tail_guard"]}
+cmd attribute @e[tag=stock_tail_guard,limit=1] minecraft:movement_speed base set 0
+client-step 102 wait_ticks {"ticks":100}
+client assert_sound {"id":"alexscaves:luxtructosaurus_tail","since_tick":0}
+client assert_sound {"id":"minecraft:item.shield.break","since_tick":0}
+cmd data get entity TestClient Health
+expect TestClient has the following entity data: (?:1[0-9]{2}|[1-9][0-9]?)(?:\.[0-9]+)?f$
+cmd data get entity TestClient equipment.offhand.components."minecraft:damage"
+expect TestClient has the following entity data: 12$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Decoy
+expect TestClient has the following entity data: 21$
+cmd kill @e[tag=stock_tail_guard,limit=1]
+client-step 6 use {"phase":"release","ticks":1}
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+freeze
+client wait_position {"pos":[1040.5,150,1031.0],"tolerance":0.35}
+client wait_chunks
+cmd data get entity TestClient equipment.offhand.components."minecraft:custom_data".TailProof
+expect TestClient has the following entity data: 81$
+cmd data get entity TestClient equipment.offhand.components."minecraft:damage"
+expect TestClient has the following entity data: 12$
+client-step 30 use {"phase":"hold","ticks":25}
+cmd damage TestClient 4 minecraft:mob_attack at 1040.5 150 1036.0
+cmd data get entity TestClient equipment.offhand.components."minecraft:damage"
+expect TestClient has the following entity data: 21$
+client-step 6 use {"phase":"release","ticks":1}
+client assert_no_render_errors
+client disconnect
+stop

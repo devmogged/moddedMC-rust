@@ -1,0 +1,33 @@
+# Disabled stress preserves raw load and capacity while paid production keeps moving.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+config-file ../fixtures/create-disabled-stress/server.toml create/server.toml
+config-file ../fixtures/create-released-stress/createaddition-common.toml createaddition/createaddition-common.toml
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 6.5 151 4.5
+await-cmd 30 ^Test passed && execute if loaded 0 149 0 if loaded 9 155 8
+cmd fill 0 149 0 9 149 8 minecraft:stone
+cmd fill 0 150 0 9 155 8 minecraft:air
+cmd setblock 2 150 2 create:creative_motor[facing=east]
+cmd setblock 3 150 2 create:shaft[axis=x,waterlogged=false]
+cmd setblock 4 150 2 createaddition:rolling_mill[facing=east]
+cmd setblock 5 150 2 create_new_age:generator_coil[axis=x]
+cmd setblock 6 150 2 create:speedometer[axis_along_first=true,facing=north]
+cmd setblock 7 150 2 create:stressometer[axis_along_first=true,facing=north]
+cmd setblock 6 150 3 minecraft:comparator[facing=north]
+cmd setblock 7 150 3 minecraft:comparator[facing=north]
+cmd kinetics 2 150 2 16
+await-cmd 20 rpm=16 theoretical=16 stress=640 capacity=576 overstressed=false && new_age_state 4 150 2
+await-cmd 15 ^Test passed && execute if block 6 150 3 minecraft:comparator[powered=true] if block 7 150 3 minecraft:comparator[powered=false]
+cmd save-all flush
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 6.5 151 4.5
+await-cmd 20 rpm=16 theoretical=16 stress=640 capacity=576 overstressed=false && new_age_state 4 150 2
+cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"minecraft:copper_ingot",count:1},PickupDelay:32767s}
+await-cmd 30 ^Test passed && execute unless data block 4 150 2 InputInventory.Items[0] if data block 4 150 2 OutputInventory.Items[{id:"createaddition:copper_rod",count:2}] unless data block 4 150 2 OutputInventory.Items[1]
+await-cmd 15 ^Test passed && execute if block 6 150 3 minecraft:comparator[powered=true] if block 7 150 3 minecraft:comparator[powered=false]
+stop

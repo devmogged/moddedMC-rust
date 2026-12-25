@@ -1,7 +1,9 @@
 package dev.moddedmc.companion.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.QuadInstance;
 import dev.moddedmc.companion.BlockEntityPresentation;
 import dev.moddedmc.companion.Companion;
@@ -20,6 +22,7 @@ import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -32,6 +35,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ModelBlockRenderer.class)
 abstract class ConnectedTexturesMixin {
+    @ModifyExpressionValue(method = "shouldRenderFace", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/block/Block;shouldRenderFace(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;)Z"))
+    private boolean moddedmc$exposedFloor(boolean visible, BlockAndTintGetter level, BlockState state,
+            Direction face, BlockPos neighborPos, @Local(ordinal = 1) BlockState neighbor) {
+        return visible || (face == Direction.UP && LogicalBlockShapes.exposesSupport(level, neighborPos, neighbor));
+    }
+
     @Unique private ScaffoldingCatalog.Entry moddedmc$scaffold;
     @Unique private BlockEntityPresentation.SignStyle moddedmc$sign;
     @Unique private Set<Identifier> moddedmc$trapdoorTextures = Set.of();

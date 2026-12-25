@@ -16,6 +16,33 @@ pub use abi::{
     PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, PLAYER_INPUT_SPRINT,
 };
 
+#[derive(Clone, Copy)]
+pub struct VanillaMobAdvancements(&'static abi::VanillaMobAdvancementsV1);
+
+/// Request startup-only extension of existing native advancement requirement groups.
+pub fn require_vanilla_advancements() -> Result<VanillaMobAdvancements, InterfaceUnavailable> {
+    // SAFETY: this is the complete version-one startup table.
+    unsafe { crate::require_interface(abi::VANILLA_MOB_ADVANCEMENTS, 1) }
+        .map(VanillaMobAdvancements)
+}
+
+impl VanillaMobAdvancements {
+    /// Add one already staged mob to Monster Hunter/Monsters Hunted and/or Two by Two.
+    /// The exact kind, rather than the carrier, becomes its criterion name.
+    pub fn set_membership(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        monster_hunter: bool,
+        two_by_two: bool,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the kind is borrowed for this synchronous registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.set_membership)(reg.reg, s(kind), monster_hunter, two_by_two)
+        })
+    }
+}
+
 /// Most bytes a mob's saved state may hold.
 pub const MAX_STATE: usize = 64 * 1024;
 
@@ -259,6 +286,30 @@ impl MobPush {
         // SAFETY: both identifiers and the registration are borrowed for this call.
         RegistrationError::from_code(unsafe {
             (self.0.exclude_push_pair)(reg.reg, s(first), s(second))
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct WitchCarrier(&'static abi::MobLifecycleV1WitchCarrier);
+
+pub fn require_witch_carrier() -> Result<WitchCarrier, InterfaceUnavailable> {
+    // SAFETY: require_interface negotiates the full appended table by size.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(WitchCarrier)
+}
+
+impl WitchCarrier {
+    /// Keep rendering as a Witch but leave the staged logical kind's hand to its authored
+    /// actions instead of native Witch self-drinking. Ordinary Witches and other native
+    /// behavior are unchanged. The kind must already be staged with the Witch carrier.
+    pub fn suppress_self_drink(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the staged registry and logical kind are borrowed for the registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.suppress_witch_self_drink)(reg.reg, s(kind))
         })
     }
 }
@@ -805,6 +856,54 @@ impl SlimeSplits {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct RegisteredSlimeSplits(&'static abi::SlimeSplitsV2);
+
+pub fn require_registered_slime_splits() -> Result<RegisteredSlimeSplits, InterfaceUnavailable> {
+    // SAFETY: this requests the complete, versioned child-preparation table.
+    unsafe { crate::require_interface(abi::SLIME_SPLITS, 2) }.map(RegisteredSlimeSplits)
+}
+
+impl RegisteredSlimeSplits {
+    /// Prepare a young member of the dying parent's registered species. The
+    /// child keeps the original persistence, rich name, NoAI and invulnerability.
+    /// No child is published if initialization refuses it.
+    pub fn spawn_child<F>(
+        self,
+        parent: Entity<'_>,
+        position: [f64; 3],
+        initialize: F,
+    ) -> Option<i32>
+    where
+        F: for<'child> FnOnce(Entity<'child>) -> bool,
+    {
+        unsafe extern "C" fn call<F>(context: *mut std::ffi::c_void, raw: abi::EntityRef) -> bool
+        where
+            F: for<'child> FnOnce(Entity<'child>) -> bool,
+        {
+            guard("registered slime offspring", false, || {
+                // SAFETY: the host borrows the context and unspawned child for this call.
+                let context = unsafe { &mut *context.cast::<Option<F>>() };
+                let (Some(callback), Some(entity)) = (context.take(), Entity::borrowed(raw)) else {
+                    return false;
+                };
+                callback(entity)
+            })
+        }
+        let mut context = Some(initialize);
+        // SAFETY: the parent, callback and stack context live through this synchronous call.
+        let child = unsafe {
+            (self.0.registered_child)(
+                parent.raw(),
+                abi::Vec3(position),
+                std::ptr::from_mut(&mut context).cast(),
+                call::<F>,
+            )
+        };
+        (child >= 0).then_some(child)
+    }
+}
+
 pub use abi::LivingFall;
 pub type FallAdjustment = fn(&str, LivingFall) -> LivingFall;
 static FALL_ADJUSTMENT: OnceLock<FallAdjustment> = OnceLock::new();
@@ -886,6 +985,86 @@ pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
 }
 
 impl MobLoot {
+    pub fn require_pulsed_death_drops(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, release_deferred_item))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.release_deferred_item",
+                version: 1,
+            })
+    }
+
+    /// Use the mob's already rolled native loot, not a second roll. During its
+    /// own death callback, release one pending stack near the actor with native
+    /// drop flags and the specified item velocity. The caller controls cadence.
+    pub fn release_deferred_item(
+        self,
+        mob: Entity<'_>,
+        position: [f64; 3],
+        velocity: [f64; 3],
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, release_deferred_item))
+        else {
+            return false;
+        };
+        // SAFETY: the host checks this callback's live mob; both vectors are by value.
+        unsafe {
+            ((&raw const (*api).release_deferred_item).read())(
+                mob.raw(),
+                abi::Vec3(position),
+                abi::Vec3(velocity),
+            )
+        }
+    }
+
+    pub fn require_drop_paid_stack(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, drop_paid_stack))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.drop_paid_stack",
+                version: 1,
+            })
+    }
+
+    /// Publish one already-funded stack and advance the exact live mob payload
+    /// in the same decision. Call from the serial world tick, not inside a
+    /// mob goal's shared tick fence. The height is relative to its feet (0..=4).
+    pub fn drop_paid_stack(
+        self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        uuid: &[u8; 16],
+        payload: crate::native_entity::PayloadEdit<'_>,
+        stack: &[u8],
+        height: f32,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, drop_paid_stack))
+        else {
+            return false;
+        };
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(payload.expected),
+            replacement: abi::Str::new(payload.replacement),
+        };
+        // SAFETY: the field is size checked and all descriptors are callback scoped.
+        unsafe {
+            ((&raw const (*api).drop_paid_stack).read())(
+                world.raw(),
+                mob.raw(),
+                uuid,
+                &raw const payload,
+                abi::Str::new(stack),
+                height,
+            )
+        }
+    }
+
     pub fn require_barter(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::MobLootV1, finish_barter))
@@ -1523,6 +1702,34 @@ impl FishBuckets {
         Ok(())
     }
 
+    pub fn require_retained_main_hand(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::FishBucketsV1, retain_main_hand))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:fish_buckets.retain_main_hand",
+                version: 1,
+            })
+    }
+
+    /// Preserve the fish's actual native main-hand stack through its bound bucket.
+    /// The same item-tag policy applies before capture and before a staged release.
+    pub fn retain_main_hand(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        item_tag: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::FishBucketsV1, retain_main_hand))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the checked field and both borrowed identifiers are valid.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).retain_main_hand).read())(reg.reg, s(item), s(item_tag))
+        })
+    }
+
     /// Bind a custom cod-bucket item to a registered fish mob. Both must be staged in
     /// the same registration call before binding. Each item and mob can have one binding.
     pub fn bind(
@@ -1879,6 +2086,9 @@ pub enum MobsExtension {
     SpawnPoolWeight,
     RememberAttacker,
     TravelRelationships,
+    /// Native stateless falling blocks, including lazy presentation-only content.
+    FallingBlockPreflight,
+    BiomeSpawner,
 }
 
 /// A native villager's remembered point of interest.
@@ -2059,20 +2269,106 @@ impl SpawnCategory {
     }
 }
 
+/// An owned row inspected from the live native biome pool, without spawning.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BiomeSpawnEntry {
+    pub kind: String,
+    pub weight: i32,
+    pub minimum: i32,
+    pub maximum: i32,
+    pub dimensions: [f32; 2],
+}
+
+unsafe extern "C" fn collect_biome_spawn_entry(
+    list: *mut std::ffi::c_void,
+    entry: *const abi::BiomeSpawnEntry,
+) {
+    // SAFETY: the host invokes our callback synchronously with a valid row.
+    let (list, entry) = unsafe { (&mut *list.cast::<Vec<BiomeSpawnEntry>>(), &*entry) };
+    // SAFETY: the kind is borrowed from the host only through this callback.
+    let kind = unsafe { entry.kind.str() }.to_owned();
+    list.push(BiomeSpawnEntry {
+        kind,
+        weight: entry.weight,
+        minimum: entry.minimum,
+        maximum: entry.maximum,
+        dimensions: entry.dimensions,
+    });
+}
+
 /// A biome spawn pool entry for a mob type this mod registered.
-pub struct Spawn<'a> {
+pub struct Spawn<'a, Category = SpawnCategory> {
     pub kind: &'a str,
     /// A biome id or `#tag`. Hosts supporting biome expressions also accept
     /// alternatives separated by `|`, intersections by `&`, and excluded terms
     /// prefixed by `!`.
     pub biomes: &'a str,
-    pub category: SpawnCategory,
+    pub category: Category,
     pub weight: i32,
     pub min_count: i32,
     pub max_count: i32,
     pub location: SpawnLocation,
     /// Also apply the carrier's vanilla spawn rules before the mod's check.
     pub carrier_rules: bool,
+}
+
+pub use abi::NamedSpawnPackLimits;
+
+/// An owned namespace's distinct native spawn population, with no carrier cap substitution.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct NamedSpawnCategory<'a> {
+    pub id: &'a str,
+    pub cap: i32,
+    pub despawn_distance: i32,
+    pub friendly: bool,
+    pub persistent: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct NamedNaturalSpawns(InterfacePrefix<abi::NamedNaturalSpawnsV1>);
+
+pub fn require_named_natural_spawns() -> Result<NamedNaturalSpawns, InterfaceUnavailable> {
+    // SAFETY: requires the complete first version including add.
+    unsafe {
+        InterfacePrefix::require(
+            abi::NAMED_NATURAL_SPAWNS,
+            1,
+            std::mem::size_of::<abi::NamedNaturalSpawnsV1>(),
+        )
+    }
+    .map(NamedNaturalSpawns)
+}
+
+impl NamedNaturalSpawns {
+    /// The same category id must specify identical policy on each entry. Each mob's
+    /// entries must use that one category so live and cold cap accounting agree.
+    pub fn add(
+        self,
+        reg: &mut Registry<'_>,
+        spawn: &Spawn<'_, NamedSpawnCategory<'_>>,
+        pack: NamedSpawnPackLimits,
+        rule: SpawnRule,
+    ) -> Result<(), RegistrationError> {
+        let _ = SPAWN_RULE.set(rule);
+        let category = spawn.category;
+        let def = spawn_definition_with_name(spawn, spawn.biomes, category.id);
+        let policy = abi::NamedSpawnCategoryPolicy {
+            cap: category.cap,
+            despawn_distance: category.despawn_distance,
+            friendly: category.friendly,
+            persistent: category.persistent,
+        };
+        // SAFETY: all fields are size checked and the registration and strings are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).add).read())(
+                reg.reg,
+                &raw const def,
+                policy,
+                pack,
+                spawn_rule,
+            )
+        })
+    }
 }
 
 /// A position the spawner is trying.
@@ -2305,10 +2601,18 @@ pub fn require() -> Result<Mobs, InterfaceUnavailable> {
 }
 
 fn spawn_definition(spawn: &Spawn<'_>, scope: &str) -> abi::SpawnDefinition {
+    spawn_definition_with_name(spawn, scope, spawn.category.name())
+}
+
+fn spawn_definition_with_name<Category>(
+    spawn: &Spawn<'_, Category>,
+    scope: &str,
+    category: &str,
+) -> abi::SpawnDefinition {
     abi::SpawnDefinition {
         kind: s(spawn.kind),
         biomes: s(scope),
-        category: s(spawn.category.name()),
+        category: s(category),
         weight: spawn.weight,
         min_count: spawn.min_count,
         max_count: spawn.max_count,
@@ -2570,6 +2874,14 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, controlling_passenger),
                 "moddedmc:mobs.travel_relationships",
             ),
+            MobsExtension::FallingBlockPreflight => (
+                std::mem::offset_of!(abi::MobsV1, can_spawn_falling_block),
+                "moddedmc:mobs.falling_block_preflight",
+            ),
+            MobsExtension::BiomeSpawner => (
+                std::mem::offset_of!(abi::MobsV1, biome_spawner_position),
+                "moddedmc:mobs.biome_spawner",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -2602,6 +2914,57 @@ impl Mobs {
             )
         };
         (weight >= 0).then_some(weight)
+    }
+
+    /// Read authored, positive rows from an actually loaded biome. No chunks
+    /// are generated; an unavailable query is distinct from an empty table.
+    pub fn biome_spawn_entries(
+        self,
+        world: World<'_>,
+        origin: crate::Pos,
+        category: &str,
+    ) -> Option<Vec<BiomeSpawnEntry>> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, biome_spawn_entries))?;
+        let mut list = Vec::new();
+        // SAFETY: the field is checked, and the world and row sink are borrowed.
+        unsafe {
+            ((&raw const (*api).biome_spawn_entries).read())(
+                world.raw(),
+                origin,
+                s(category),
+                (&raw mut list).cast(),
+                collect_biome_spawn_entry,
+            )
+        }
+        .then_some(list)
+    }
+
+    /// Check one active biome row at a different loaded destination using its
+    /// native spawner rules, without charging its natural cap or creating a mob.
+    pub fn biome_spawner_position(
+        self,
+        world: World<'_>,
+        origin: crate::Pos,
+        destination: crate::Pos,
+        category: &str,
+        kind: &str,
+    ) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobsV1, biome_spawner_position))
+            .is_some_and(|api| {
+                // SAFETY: the table field is checked and all inputs are borrowed.
+                unsafe {
+                    ((&raw const (*api).biome_spawner_position).read())(
+                        world.raw(),
+                        origin,
+                        destination,
+                        s(category),
+                        s(kind),
+                    )
+                }
+            })
     }
 
     /// Add `spawn` to the biome spawn pools, with `rule` deciding each position. Needs
@@ -3554,6 +3917,29 @@ impl Mobs {
         };
         // SAFETY: the field is present and both target and id are borrowed.
         unsafe { ((&raw const (*api).apply_instant_effect).read())(target.raw(), s(id), amplifier) }
+    }
+
+    /// Check the exact falling state before taking a block from the world.
+    /// A supplied source must be loaded, match this state and hold no native
+    /// block entity or gameplay payload. This neither takes nor reserves it.
+    /// Only use no source for already detached or intrinsically stateless material.
+    pub fn can_spawn_falling_block(
+        self,
+        world: World<'_>,
+        state: u32,
+        source: Option<Pos>,
+    ) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, can_spawn_falling_block))?;
+        // SAFETY: the appended field is present; source and world are borrowed until return.
+        Some(unsafe {
+            ((&raw const (*api).can_spawn_falling_block).read())(
+                world.raw(),
+                state,
+                source.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        })
     }
 
     /// Spawn a native falling block without taking a block from the world.

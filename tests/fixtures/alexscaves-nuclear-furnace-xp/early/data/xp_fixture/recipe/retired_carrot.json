@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:blasting",
+  "ingredient": "minecraft:carrot",
+  "result": {
+    "id": "minecraft:gold_ingot"
+  },
+  "cookingtime": 10,
+  "experience": 128.0
+}

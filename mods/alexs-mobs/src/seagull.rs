@@ -23,7 +23,7 @@ const BREED: &str = "alexsmobs:seagull_breedables";
 const OFFER: &str = "alexsmobs:seagull_offerings";
 const BIOMES: &str = "#minecraft:is_beach|minecraft:stony_shore|terralith:basalt_cliffs|terralith:granite_cliffs|terralith:gravel_beach|terralith:white_cliffs|terralith:skylands_autumn|terralith:skylands_spring|biomesoplenty:dune_beach";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     initialized: bool,
@@ -41,10 +41,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn fly(&mut self, m: mobs::Mobs, mob: Entity<'_>, enabled: bool) {
         self.flying = enabled && m.age(mob).unwrap_or(0) >= 0;

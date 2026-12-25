@@ -1115,6 +1115,9 @@ fn valid(v: Validity<'_>) -> bool {
     if crate::toolbox::menu_context(v.context) {
         return crate::toolbox::menu_valid(v);
     }
+    if crate::schematic::table::menu_context(v.context) {
+        return crate::schematic::table::menu_valid(v);
+    }
     decode_pos(v.context).is_some_and(|pos| {
         if !reachable(&v.player, pos) || v.world.dimension_id() != Some(v.player.dimension()) {
             return false;
@@ -1139,6 +1142,9 @@ fn accepts(ctx: &[u8], slot: u8, bytes: &[u8]) -> bool {
     if crate::toolbox::menu_context(ctx) {
         return crate::toolbox::menu_accepts(ctx, slot, bytes);
     }
+    if crate::schematic::table::menu_context(ctx) {
+        return crate::schematic::table::menu_accepts(bytes, slot);
+    }
     decode_pos(ctx).is_some()
         && usize::from(slot) < SLOTS
         && fastnbt::from_bytes::<Value>(bytes)
@@ -1149,16 +1155,24 @@ fn route(ctx: &[u8], bytes: &[u8]) -> u64 {
     if crate::toolbox::menu_context(ctx) {
         return 0;
     }
+    if crate::schematic::table::menu_context(ctx) {
+        return u64::from(crate::schematic::table::menu_accepts(bytes, 0));
+    }
     if accepts(ctx, 0, bytes) {
         (1u64 << SLOTS) - 1
     } else {
         0
     }
 }
-fn action(_action: Action<'_>) {}
+fn action(action: Action<'_>) {
+    crate::schematic::table::action(action);
+}
 fn changed(mut event: ManagedChange<'_>) {
     if crate::toolbox::menu_context(event.context) {
         return crate::toolbox::menu_changed(event);
+    }
+    if crate::schematic::table::menu_context(event.context) {
+        return crate::schematic::table::menu_changed(event);
     }
     let Some(pos) = decode_pos(event.context) else {
         return;

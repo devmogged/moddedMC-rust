@@ -1,0 +1,21 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:shears"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.defuse_nuclear_bomb.title",
+      "fallback": "Cut the Red Wire"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.defuse_nuclear_bomb.desc",
+      "fallback": "Defuse a Nuclear Bomb using shears"
+    }
+  },
+  "parent": "alexscaves:alexscaves/nuclear_bomb",
+  "criteria": {
+    "interact": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

@@ -1,0 +1,97 @@
+# Exercise the original owner gate with explicit recovered owner data.
+# The separate taming case is responsible for actual survival payment.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 -8 31 8
+await-cmd 40 ^Test passed$ && execute if loaded 15 150 0 if loaded 24 150 0
+cmd fill 3 149 -5 30 149 5 minecraft:smooth_stone
+cmd fill 3 150 -5 30 164 5 minecraft:air
+cmd summon alexscaves:tremorzilla 15.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["owned_tremorzilla"],"moddedmc:PetOwner":[I;-1261719165,-973326754,-1588483595,1320720137]}
+cmd summon alexscaves:tremorzilla 24.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Age:-1000,Tags:["juvenile_tremorzilla"],"moddedmc:PetOwner":[I;-1261719165,-973326754,-1588483595,1320720137]}
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 12.5 150 0.5
+await 10 \[bot\] teleported to .*12\.5.*150\.0.*0\.5
+botstart visitor
+await 25 \[bot\] joined as visitor
+bot physics manual
+cmd gamemode survival visitor
+cmd tp visitor 15.5 150 -3.5
+await 10 \[bot\] teleported to .*15\.5.*150\.0.*-3\.5
+bot expect entity-within 8 minecraft:ravager near 15.5 150 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+wait 0.5
+bot expect riding none
+await 6 \[bot\] expect riding ok none
+bot input sneak
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+wait 0.5
+await-cmd 4 ^Test passed$ && execute as @e[tag=owned_tremorzilla,limit=1] unless data entity @s data."alexscaves:dinosaur_command"
+bot input none
+botselect keeper
+bot input sneak
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+await 8 Tremorzilla is staying
+await-cmd 4 ^Test passed\. Count: 1$ && execute if entity @e[tag=owned_tremorzilla,nbt={"moddedmc:PetSitting":1b}]
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+await 8 Tremorzilla is following
+await-cmd 4 entity data: 2b$ && data get entity @e[tag=owned_tremorzilla,limit=1] data."alexscaves:dinosaur_command"[0]
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+await 8 Tremorzilla is wandering
+await-cmd 4 entity data: 0b$ && data get entity @e[tag=owned_tremorzilla,limit=1] data."alexscaves:dinosaur_command"[0]
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+await 8 Tremorzilla is staying
+bot expect entity-within 8 minecraft:ravager near 15.5 150 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
+bot input none
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+wait 0.5
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+await-cmd 4 ^Test passed\. Count: 1$ && execute positioned 15.5 161 0.5 if entity @a[name=keeper,distance=..1]
+bot input sneak
+wait 0.55
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+bot input none
+cmd tp keeper 21.5 150 0.5
+await 10 \[bot\] teleported to .*21\.5.*150\.0.*0\.5
+await-cmd 4 entity data: -[1-9][0-9]*$ && data get entity @e[tag=juvenile_tremorzilla,limit=1] Age
+bot expect entity-within 8 minecraft:ravager near 24.5 150 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
+bot use-entity minecraft:ravager 24.5 150 0.5 main
+wait 0.5
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+cmd save-all flush
+await 30 Saved the game
+bot quit
+botselect visitor
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 15 150 0
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd tp keeper 12.5 150 0.5
+await 10 \[bot\] teleported to .*12\.5.*150\.0.*0\.5
+await-cmd 4 ^Test passed\. Count: 1$ && execute if entity @e[tag=owned_tremorzilla,nbt={"moddedmc:PetSitting":1b,"moddedmc:PetOwner":[I;-1261719165,-973326754,-1588483595,1320720137]}]
+bot expect entity-within 8 minecraft:ravager near 15.5 150 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+wait 0.5
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+bot input sneak
+wait 0.55
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

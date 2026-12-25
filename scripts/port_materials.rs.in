@@ -15,6 +15,7 @@ impl Mod for Probe {
         api.require_extension(WorldExtension::Survival)?;
         api.require_extension(WorldExtension::RawBrightness)?;
         api.require_extension(WorldExtension::BlastResistance)?;
+        content::state_properties::require()?;
         tags::require().map(|_| ())
     }
 
@@ -52,7 +53,9 @@ impl Mod for Probe {
                     y: fields.next()?.parse().ok()?,
                     z: fields.next()?.parse().ok()?,
                 };
-                let state = api.describe_state(world.block_state(pos)?)?;
+                let block_state = world.block_state(pos)?;
+                let color = content::state_properties::require().ok()?.get(block_state)?.map_color;
+                let state = api.describe_state(block_state)?;
                 if state.split('[').next()? != id {
                     return None;
                 }
@@ -69,7 +72,7 @@ impl Mod for Probe {
                         }
                     })
                     .collect();
-                Some(format!("{hardness} {resistance} {light} {bits}"))
+                Some(format!("{hardness} {resistance} {light} {bits} {color}"))
             };
             command.reply(&format!(
                 "port_materials {index} {}",

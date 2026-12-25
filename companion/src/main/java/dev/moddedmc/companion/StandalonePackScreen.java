@@ -54,7 +54,7 @@ final class StandalonePackScreen extends Screen {
     private Button nameConfirm;
     private final HashMap<String, EditBox> formInputs = new HashMap<>();
     private final HashMap<String, ItemStack> formIcons = new HashMap<>();
-    private int formChoice;
+    private final HashMap<String, Integer> formChoices = new HashMap<>();
     private int choiceScroll;
     private int keyboardRow;
     private int animationTicks;
@@ -104,8 +104,10 @@ final class StandalonePackScreen extends Screen {
         if (selected.isEmpty()) selected = string(state, "selected");
         if (selectedEntry() == null) { selected = ""; page = 0; }
         var form = layout.form();
-        if (form != null) {
-            formChoice = Math.clamp(number(state, form.choice().name(), 0), 0, form.choice().options().size() - 1);
+        formChoices.clear();
+        if (form != null) for (var choice : form.choices()) {
+            formChoices.put(choice.name(),
+                    Math.clamp(number(state, choice.name(), 0), 0, choice.options().size() - 1));
         }
     }
 
@@ -169,7 +171,7 @@ final class StandalonePackScreen extends Screen {
         if (waiting || action.isEmpty()) return;
         var values = new JsonObject();
         for (var field : form.fields()) values.addProperty(field.name(), formInputs.get(field.name()).getValue());
-        values.addProperty(form.choice().name(), formChoice);
+        for (var choice : form.choices()) values.addProperty(choice.name(), formChoices.get(choice.name()));
         waiting = true;
         PackScreens.click(token, action, values.toString());
         minecraft.gui.setScreen(null);
@@ -190,6 +192,11 @@ final class StandalonePackScreen extends Screen {
 
     @Override public boolean isPauseScreen() { return false; }
     @Override public void onClose() {
+        if (layout.form() != null && layout.form().applyOnClose() && !waiting
+                && !string(state, layout.form().action()).isEmpty()) {
+            submitForm();
+            return;
+        }
         PackScreens.close(token);
         super.onClose();
     }
@@ -394,6 +401,49 @@ final class StandalonePackScreen extends Screen {
 
     private void sendRow(StandaloneLayout.Rows list, JsonElement row) {
         String action = string(row, list.actionField());
+        if (id.equals(SchematicFiles.TABLE_SCREEN) && action.equals("choose_local_file")) {
+            if (waiting) return;
+            String name = string(row, "file");
+            int max = number(state, "max_bytes", 0);
+            int part = number(state, "part_bytes", 0);
+            byte[] bytes = SchematicFiles.readSelected(minecraft, name, max);
+            if (bytes != null && PackScreens.upload(token, name, bytes, part)) {
+                waiting = true;
+                state.addProperty("status", "Uploading...");
+            } else {
+                state.addProperty("status", "This file could not be read.");
+            }
+            return;
+        }
+        if (id.equals(SchematicFiles.QUILL_SCREEN) && "true".equals(string(row, "local_file"))) {
+            if (waiting || action.isEmpty()) return;
+            var region = state.get("local_bounds");
+            var label = input == null ? "" : input.getValue().trim();
+            boolean upload = "true".equals(string(row, "local_upload"));
+            String localDone = upload ? string(row, "local_done") : action;
+            String typed = upload ? string(row, list.inputActionField()) : "";
+            if (localDone.isEmpty() || (upload && typed.isEmpty())) return;
+            var file = SchematicFiles.saveQuill(minecraft,
+                    region != null && region.isJsonArray() ? region.getAsJsonArray() : null, label);
+            if (file == null) {
+                if (minecraft.player != null) minecraft.player.sendSystemMessage(Component.literal("Could not save the local schematic."));
+                return;
+            }
+            int maxBytes = Math.min(SchematicFiles.MAX_FILE,
+                    Math.max(0, number(row, "local_max", SchematicFiles.MAX_FILE)));
+            waiting = true;
+            if (upload && file.bytes() <= maxBytes) {
+                PackScreens.click(token, label.isEmpty() ? action : typed, label);
+            } else {
+                PackScreens.click(token, localDone, "");
+            }
+            minecraft.player.sendSystemMessage(Component.literal("Saved as " + file.name()));
+            if (upload && file.bytes() > maxBytes) {
+                minecraft.player.sendSystemMessage(Component.literal("This schematic is too large to upload."));
+            }
+            minecraft.gui.setScreen(null);
+            return;
+        }
         String typedAction = string(row, list.inputActionField());
         String value = input == null || typedAction.isEmpty() ? "" : input.getValue().trim();
         boolean freeText = "true".equals(string(row, "free_text"));
@@ -876,11 +926,12 @@ final class StandalonePackScreen extends Screen {
                 graphics.setTooltipForNextFrame(Component.literal(control.label()), mx, my);
         }
         if (layout.form() != null) {
-            var choice = layout.form().choice();
-            graphics.text(font, choice.options().get(formChoice), left + choice.x() + 4,
-                    top + choice.y() + 6, 0xffffffff, true);
-            if (hit(mx - left, my - top, choice.x(), choice.y(), choice.width(), choice.height())) {
-                graphics.setTooltipForNextFrame(Component.literal(choice.label()), mx, my);
+            for (var choice : layout.form().choices()) {
+                graphics.text(font, choice.options().get(formChoices.get(choice.name())), left + choice.x() + 4,
+                        top + choice.y() + 6, 0xffffffff, true);
+                if (hit(mx - left, my - top, choice.x(), choice.y(), choice.width(), choice.height())) {
+                    graphics.setTooltipForNextFrame(Component.literal(choice.label()), mx, my);
+                }
             }
             if (layout.form().icons() != null) for (var icon : layout.form().icons()) {
                 var stack = formIcons.get(icon.model());
@@ -1069,10 +1120,10 @@ final class StandalonePackScreen extends Screen {
                 refreshPlot();
                 return true;
             }
-            if (layout.form() != null) {
-                var choice = layout.form().choice();
+            if (layout.form() != null) for (var choice : layout.form().choices()) {
                 if (hit(mx - left, my - top, choice.x(), choice.y(), choice.width(), choice.height())) {
-                    formChoice = Math.clamp(formChoice + (vertical > 0 ? 1 : -1), 0, choice.options().size() - 1);
+                    int next = formChoices.get(choice.name()) + (vertical > 0 ? 1 : -1);
+                    formChoices.put(choice.name(), Math.clamp(next, 0, choice.options().size() - 1));
                     return true;
                 }
             }

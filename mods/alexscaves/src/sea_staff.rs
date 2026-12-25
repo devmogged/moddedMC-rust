@@ -17,7 +17,10 @@ use moddedmc_api::{
     stacks,
 };
 
-use crate::abyssal_water_bolt::{self, StaffBolt};
+use crate::{
+    abyssal_water_bolt::{self, StaffBolt},
+    weapon_enchantments::Levels,
+};
 
 pub(crate) const ID: &str = "alexscaves:sea_staff";
 const SIGHT: f64 = 128.;
@@ -58,24 +61,13 @@ fn enchantments(archive: &[u8]) -> Enchantments {
     let Ok(root) = fastnbt::from_bytes::<HashMap<String, Value>>(archive) else {
         return Enchantments::default();
     };
-    let Some(Value::Compound(components)) = root.get("components") else {
-        return Enchantments::default();
-    };
-    let Some(Value::Compound(levels)) = components.get("minecraft:enchantments") else {
-        return Enchantments::default();
-    };
-    fn get(levels: &HashMap<String, Value>, id: &str) -> u8 {
-        match levels.get(id) {
-            Some(Value::Int(n)) => (*n).clamp(0, u8::MAX.into()) as u8,
-            _ => 0,
-        }
-    }
+    let levels = Levels::from_stack(&root);
     Enchantments {
-        seek_level: get(levels, "alexscaves:soak_seeking"),
-        triple: get(levels, "alexscaves:triple_splash") > 0,
-        bubble: get(levels, "alexscaves:enveloping_bubble") > 0,
-        ricochet: get(levels, "alexscaves:bouncing_bolt") > 0,
-        seapairing: get(levels, "alexscaves:seapairing") > 0,
+        seek_level: levels.level("alexscaves:soak_seeking", u8::MAX),
+        triple: levels.level("alexscaves:triple_splash", 1) > 0,
+        bubble: levels.level("alexscaves:enveloping_bubble", 1) > 0,
+        ricochet: levels.level("alexscaves:bouncing_bolt", 1) > 0,
+        seapairing: levels.level("alexscaves:seapairing", 1) > 0,
     }
 }
 

@@ -1,0 +1,15 @@
+cmd setblock 2571 102 2569 minecraft:budding_amethyst
+cmd summon minecraft:minecart 2569.5 101.1 2570.5 {Tags:["amethyst_cart"],Motion:[0.4d,0.0d,0.0d]}
+await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:block_display,x=2573,y=102,z=2568,dx=9,dy=3,dz=4]
+await-cmd 8 ^Test passed && execute if entity @e[tag=amethyst_cart,x=2575,y=101,z=2570,dx=1,dy=1,dz=1] if block 2571 102 2569 minecraft:air if block 2571 103 2570 minecraft:air
+cmd tp tester 2575.4 101 2568.4
+await 8 \[bot\] teleported to .*2575\.4.*2568\.4
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+bot look-at 2575.24 101.32 2570.5
+wait 0.5
+bot use-entity minecraft:minecart 2575.5 101.0625 2570.5 main
+await 5 \[bot\] did: use-entity
+wait 0.4
+await-cmd 8 No items were found && clear tester create:minecart_contraption 0
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:block_display,x=2573,y=102,z=2568,dx=9,dy=3,dz=4]

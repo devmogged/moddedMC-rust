@@ -1,0 +1,104 @@
+# A real Java Survival player frees a valid duplicate Processing Pattern destination after restart.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd setworldspawn 0 150 4
+cmd time set noon
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock -1 150 0 refinedstorage:autocrafter[facing=west]
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock -2 150 0 sophisticatedstorage:barrel
+cmd data merge block -2 150 0 {Items:[{Slot:0b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{ExternalPattern:71}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:stick",count:1}}}}}}]}
+cmd setblock 2 150 0 minecraft:barrel
+cmd data merge block 2 150 0 {Items:[{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock 0 150 -1 refinedstorage:1k_storage_block
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},amount:1L},{item:{id:"minecraft:iron_nugget",count:1},amount:2L}]}}
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},{id:"minecraft:iron_nugget",count:2},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[-0.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[-0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,0]}
+client-step 10 use {"ticks":1}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+cmd data merge block -1 150 0 {refinedstorage_autocrafting:{pri:80}}
+cmd execute if data block -1 150 0 refinedstorage_autocrafting.patterns[0] if data block 1 150 0 refinedstorage_autocrafting.patterns[0]
+expect ^Test passed$
+client camera {"pos":[-0.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[-0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 5 close_screen
+tick 50
+cmd execute if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:stick"},amount:1L}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget"},amount:2L}] if data block -2 150 0 Items[{Slot:0b,id:"minecraft:stick",count:2}] unless data block -2 150 0 Items[{id:"minecraft:iron_nugget"}] unless data block 2 150 0 Items[{Slot:0b}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget"},amount:2L}] if data block -2 150 0 Items[{Slot:0b,id:"minecraft:stick",count:2}] unless data block 2 150 0 Items[{Slot:0b}]
+expect ^Test passed$
+client camera {"pos":[2.5,150,3.5],"yaw":180,"pitch":25}
+client look_at {"pos":[2.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:cobblestone"}
+client-step 10 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+tick 60
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client-step 5 close_screen
+cmd execute if data block 2 150 0 Items[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block -2 150 0 Items[{Slot:0b,id:"minecraft:stick",count:2}] unless data block -2 150 0 Items[{id:"minecraft:iron_nugget"}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:emerald"},amount:1L}]
+expect ^Test passed$
+cmd setblock 1 150 -1 refinedstorage:importer[facing=east]
+cmd setblock 2 150 -1 minecraft:barrel
+client camera {"pos":[2.5,150,-3.5],"yaw":0,"pitch":25}
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald
+client hotbar_select {"slot":0}
+client look_at {"pos":[2.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,-1]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:emerald"}
+client-step 10 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 5 close_screen
+tick 80
+cmd execute unless data block -1 150 0 refinedstorage_autocrafting.tasks[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:1L}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

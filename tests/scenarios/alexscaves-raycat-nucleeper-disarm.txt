@@ -1,0 +1,38 @@
+# The original Raycat forces a real, navigable retreat and disarms a live Nucleeper.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 0 -16 48 16
+await-cmd 45 ^Test passed$ && execute if loaded 10 150 0 if loaded 27 150 0
+cmd fill 1 149 -12 36 149 12 minecraft:smooth_stone
+cmd fill 1 150 -12 36 156 12 minecraft:air
+cmd setblock 4 150 2 alexscaves:nuclear_siren[powered=false,waterlogged=false]
+cmd setblock 4 150 3 minecraft:comparator[facing=north]
+cmd setblock 4 150 4 minecraft:redstone_wire
+botstart witness
+await 24 \[bot\] joined as witness
+bot physics manual
+cmd gamemode survival witness
+cmd tp witness 12.5 150 0.5
+await 14 \[bot\] teleported to .*12\.5.*0\.5
+cmd summon alexscaves:nucleeper 14.5 150 0.5 {PersistenceRequired:1b,Tags:["flees_raycat"]}
+cmd item replace entity witness weapon.mainhand with minecraft:flint_and_steel
+await 10 \[bot\] entity dimensions creeper .*0\.9800 3\.9500
+bot use-entity minecraft:creeper 14.5 150 0.5 main
+await 10 \[bot\] entity sound: alexscaves:nucleeper_charge
+await-cmd 7 ^Test passed$ && execute if block 4 150 4 minecraft:redstone_wire[power=15]
+# The real cat is initially close to the actual mob. Remove the player as
+# quarry without killing or editing the threatened Nucleeper.
+cmd execute at @e[tag=flees_raycat,limit=1] run summon alexscaves:raycat ~-1 ~ ~ {NoAI:1b,PersistenceRequired:1b,Tags:["countering_raycat"]}
+cmd gamemode spectator witness
+await-cmd 14 ^Test passed\. Count: 1$ && execute at @e[tag=countering_raycat,limit=1] if entity @e[tag=flees_raycat,distance=4..]
+await-cmd 8 ^Test passed$ && execute if block 4 150 4 minecraft:redstone_wire[power=0] if block 4 150 2 alexscaves:nuclear_siren[powered=false]
+wait 17
+await-cmd 8 ^Test passed$ && execute if entity @e[tag=flees_raycat] if entity @e[tag=countering_raycat] unless entity @e[type=alexscaves:nuclear_explosion] if block 4 150 4 minecraft:redstone_wire[power=0]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

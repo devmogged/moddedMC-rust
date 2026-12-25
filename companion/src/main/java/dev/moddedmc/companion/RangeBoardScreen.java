@@ -16,9 +16,11 @@ import com.mojang.blaze3d.platform.InputConstants;
 final class RangeBoardScreen extends Screen {
     private final Identifier id;
     private final StandaloneLayout layout;
+    private final ChassisRangePreview terrain = new ChassisRangePreview();
     private RangeBoard board;
     private String token;
-    private int row, index, left, top, barX, barWidth, panelWidth, labelWidth, naturalBarWidth, ticks, soundCooldown;
+    private int row, index, left, top, barX, barWidth, panelWidth, labelWidth, ticks, soundCooldown;
+    private double naturalBarWidth;
     private int warpX = Integer.MIN_VALUE, warpY = Integer.MIN_VALUE;
     private boolean finished;
 
@@ -46,10 +48,10 @@ final class RangeBoardScreen extends Screen {
 
     @Override protected void init() {
         labelWidth = board.rows().stream().mapToInt(label -> font.width(rowLabel(label))).max().orElse(0);
-        naturalBarWidth = (board.last() + 1) * (board.last() > 128 ? 1 : 2) + 1
-                + (board.last() / board.milestone() + 1) * 4;
+        naturalBarWidth = (board.last() + 1.0) * (board.last() > 128 ? 1 : 2) + 1
+                + (board.last() / board.milestone() + 1.0) * 4;
         int available = Math.max(1, width - labelWidth - 40);
-        barWidth = Math.min(available, naturalBarWidth);
+        barWidth = (int)Math.min(available, naturalBarWidth);
         panelWidth = labelWidth + 14 + barWidth + 10;
         left = (width - panelWidth) / 2;
         top = (height - board.rows().size() * 11) / 2;
@@ -113,7 +115,8 @@ final class RangeBoardScreen extends Screen {
     private void confirm() {
         if (finished) return;
         finished = true;
-        PackScreens.click(token, board.action(), row + " " + board.at(index));
+        String bulk = board.bulk() && minecraft.hasControlDown() ? " bulk" : "";
+        PackScreens.click(token, board.action(), row + " " + board.at(index) + bulk);
         minecraft.gui.setScreen(null);
     }
     @Override public void onClose() {
@@ -124,6 +127,10 @@ final class RangeBoardScreen extends Screen {
         super.onClose();
     }
     @Override public boolean isPauseScreen() { return false; }
+    ChassisRangePreview.Selection terrain() {
+        return finished || minecraft.level == null ? null
+                : terrain.view(minecraft.level, board, board.at(index), minecraft.hasControlDown());
+    }
     @Override public void tick() {
         ticks++;
         if (soundCooldown > 0) soundCooldown--;
@@ -181,13 +188,12 @@ final class RangeBoardScreen extends Screen {
             int tile = Math.max(1, layout.atlases().get("bar").width() - 1);
             for (int offset = 0; offset < barWidth; offset += tile)
                 cropped(g, "bar", barX + offset, lineY, Math.min(tile, barWidth - offset), 8);
-            // Only render distinct screen pixels; large configured ranges remain bounded.
-            int previous = Integer.MIN_VALUE;
-            for (int i = 0; i <= board.last(); i += board.milestone()) {
-                int mark = x(i);
-                if (mark - previous < 5 && previous != Integer.MIN_VALUE) continue;
+            // Visit just the same visible marks, not every skipped value on a huge board.
+            long lastMark = board.last() / board.milestone();
+            for (long ordinal = 0; ordinal <= lastMark;) {
+                int mark = x((int)(ordinal * board.milestone()));
                 sprite(g, "milestone", mark - 3, lineY, 7, 8);
-                previous = mark;
+                ordinal = board.nextVisibleMilestone(ordinal, mark + 5, this::x);
             }
         }
         frame(g, left - 7, top - 3, labelWidth + 14, height + 5);

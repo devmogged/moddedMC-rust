@@ -1,0 +1,112 @@
+# Refined 3.2.1 Constructor: correct RootStorage provider priority for real block placement.
+# The plain same-world owned bank works first. An actual physically paid native Barrel is
+# then admitted through the live External Storage, and the higher-priority source must pay.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -8 -8 7 7
+await-cmd 30 \bRF_EXTERNAL_CONSTRUCTOR_LOADED$ && execute if loaded 2 100 0 if loaded 0 100 2 run say RF_EXTERNAL_CONSTRUCTOR_LOADED
+cmd fill -6 99 -6 6 99 6 minecraft:stone
+cmd fill -6 100 -6 6 106 6 minecraft:air
+cmd setblock 0 100 0 refinedstorage:controller
+cmd data merge block 0 100 0 {stored:90000L}
+cmd setblock -1 100 0 refinedstorage:1k_storage_block
+cmd data merge block -1 100 0 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:stone",count:1},amount:3L}]}}
+cmd data merge block -1 100 0 {refinedstorage_storage_policy:{insert_priority:-40,extract_priority:-40,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]}}
+cmd setblock 1 100 0 refinedstorage:constructor[facing=east]
+cmd setblock 2 100 0 minecraft:cobblestone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1.5 100 -2.5
+await 12 Teleported tester
+cmd item replace entity tester hotbar.1 with minecraft:stone 1
+cmd item replace entity tester hotbar.2 with minecraft:stone 2
+cmd item replace entity tester hotbar.3 with minecraft:stone[minecraft:custom_data={ExternalDecoy:59}] 3
+bot hotbar 8
+bot use 1 100 0 north
+bot expect inventory-within 8 slot 82 minecraft:stone 1
+await 8 expect inventory ok slot 82 stone 1
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor minecraft:stone 1
+await 8 expect inventory ok cursor stone 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:stone 1
+await 8 expect inventory ok cursor stone 1
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot inventory-click 49 left
+wait 0.5
+bot inventory-close
+await-cmd 10 \bRF_EXTERNAL_CONSTRUCTOR_REAL_CONFIG$ && execute if data block 1 100 0 {refinedstorage_constructor:{signal:1b,drop:0b}} if data block 1 100 0 refinedstorage_constructor.filters[{id:"minecraft:stone",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:stone",count:1}] run say RF_EXTERNAL_CONSTRUCTOR_REAL_CONFIG
+cmd setblock 2 100 0 minecraft:air
+cmd setblock 1 101 0 minecraft:redstone_block
+await-cmd 15 \bRF_EXTERNAL_CONSTRUCTOR_OWNED_CONTROL$ && execute if block 2 100 0 minecraft:stone if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:2L}] run say RF_EXTERNAL_CONSTRUCTOR_OWNED_CONTROL
+cmd setblock 1 101 0 minecraft:air
+cmd setblock 0 100 1 refinedstorage:external_storage[facing=south]
+cmd setblock 0 100 2 minecraft:barrel[facing=north]
+cmd data merge block 0 100 1 {refinedstorage_external:{priority:35,allow:1b,insert:0b,extract:1b,signal:0b,filters:[{id:"minecraft:stone",count:1}]}}
+# Move both independent real player stacks into the sided native Barrel. No synthetic stock credit.
+cmd tp tester 0.5 100 4.5
+await 12 Teleported tester
+bot use 0 100 2 south
+bot expect inventory-within 8 slot 56 minecraft:stone 2
+await 8 expect inventory ok slot 56 stone 2
+bot inventory-click 56 shift-left
+bot expect inventory-within 8 slot 0 minecraft:stone 2
+await 8 expect inventory ok slot 0 stone 2
+bot inventory-click 57 shift-left
+bot expect inventory-within 8 slot 1 minecraft:stone 3
+await 8 expect inventory ok slot 1 stone 3
+bot inventory-close
+await-cmd 10 \bRF_EXTERNAL_CONSTRUCTOR_REAL_FUNDS$ && execute if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:2}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{ExternalDecoy:59}}}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] run say RF_EXTERNAL_CONSTRUCTOR_REAL_FUNDS
+# This actual native Grid proves the external link can list the exact stock before any placement.
+cmd setblock 0 100 -1 refinedstorage:grid
+cmd tp tester 0.5 100 -3.5
+await 12 Teleported tester
+bot hotbar 8
+wait 2
+await-cmd 10 RF_EXTERNAL_CONSTRUCTOR_GRID_READY$ && execute if block 0 100 -1 refinedstorage:grid if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_EXTERNAL_CONSTRUCTOR_GRID_READY
+bot use 0 100 -1 north
+await 12 ^\[bot\] did: use 0 100 -1 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:stone 3
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:stone 3$
+bot expect inventory-within 8 slot 1 minecraft:stone 4
+await 10 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:stone 4$
+bot inventory-close
+# The now-connected provider must leave its paid stone when placement has no work.
+cmd setblock 2 100 0 minecraft:cobblestone
+cmd setblock 1 101 0 minecraft:redstone_block
+wait 2.5
+await-cmd 8 \bRF_EXTERNAL_CONSTRUCTOR_OCCUPIED$ && execute if block 2 100 0 minecraft:cobblestone if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:2}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:2L}] run say RF_EXTERNAL_CONSTRUCTOR_OCCUPIED
+cmd setblock 2 100 0 minecraft:air
+# Exact RED target on the shipped base: native RootStorage has available stock; Constructor returns early.
+await-cmd 16 \bRF_EXTERNAL_CONSTRUCTOR_PRIORITY$ && execute if block 2 100 0 minecraft:stone if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:1}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{ExternalDecoy:59}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:2L}] run say RF_EXTERNAL_CONSTRUCTOR_PRIORITY
+# Ineligible higher-priority provider must not disable the machine's ordinary eligible digital bank.
+cmd setblock 1 101 0 minecraft:air
+cmd data modify block 0 100 1 refinedstorage_external.extract set value 0b
+await-cmd 5 \bRF_EXTERNAL_CONSTRUCTOR_EXTRACT_OFF$ && execute if data block 0 100 1 {refinedstorage_external:{extract:0b}} run say RF_EXTERNAL_CONSTRUCTOR_EXTRACT_OFF
+cmd setblock 2 100 0 minecraft:air
+cmd setblock 1 101 0 minecraft:redstone_block
+await-cmd 15 \bRF_EXTERNAL_CONSTRUCTOR_DIGITAL_RETURN$ && execute if block 2 100 0 minecraft:stone if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:1}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:1L}] run say RF_EXTERNAL_CONSTRUCTOR_DIGITAL_RETURN
+cmd setblock 1 101 0 minecraft:air
+cmd data modify block 0 100 1 refinedstorage_external.extract set value 1b
+cmd setblock 2 100 0 minecraft:air
+cmd setblock 1 101 0 minecraft:redstone_block
+await-cmd 15 \bRF_EXTERNAL_CONSTRUCTOR_FINAL_NATIVE$ && execute if block 2 100 0 minecraft:stone unless data block 0 100 2 Items[{Slot:0b}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{ExternalDecoy:59}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:1L}] run say RF_EXTERNAL_CONSTRUCTOR_FINAL_NATIVE
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add -8 -8 7 7
+await-cmd 30 \bRF_EXTERNAL_CONSTRUCTOR_COLD$ && execute if block 2 100 0 minecraft:stone unless data block 0 100 2 Items[{Slot:0b}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{ExternalDecoy:59}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:1L}] run say RF_EXTERNAL_CONSTRUCTOR_COLD
+cmd data merge block 0 100 0 {stored:90000L}
+cmd setblock 2 100 0 minecraft:air
+await-cmd 15 \bRF_EXTERNAL_CONSTRUCTOR_LAST_DIGITAL$ && execute if block 2 100 0 minecraft:stone unless data block 0 100 2 Items[{Slot:0b}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{ExternalDecoy:59}}}] unless data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"}}] run say RF_EXTERNAL_CONSTRUCTOR_LAST_DIGITAL
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

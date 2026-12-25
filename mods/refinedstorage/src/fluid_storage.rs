@@ -9,6 +9,7 @@ use crate::{
         catalogue::{self, Layout, Page, Target},
     },
     network::{Network, Role},
+    player_storage,
     security_manager::{self, Permission},
     settings::Compound,
     stack::{Direction, Sort},
@@ -18,8 +19,13 @@ use crate::{
 use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
+    containers::{
+        self, CatalogueView, ItemSnapshotCell, LinkedCatalogueFluidProvider, LinkedFluidContainer,
+        LinkedFluidProvider,
+    },
     content::{EntitySnapshot, World},
     entities::Entity,
+    fluid_world::LiveFluidQuote,
     interaction::UseBlock,
     inventory_menu::{Action, GhostClick, GhostClickKind},
     multi_entity_cas::Participant,
@@ -27,6 +33,10 @@ use moddedmc_api::{
     services::{fluid_handlers, item_fluid},
 };
 use std::{borrow::Cow, cmp::Reverse};
+
+mod charged_bucket;
+pub(crate) mod combined_banks;
+pub(crate) use charged_bucket::can_open as charged_receiver_available;
 
 pub const BUCKET: u64 = 1000;
 const MAX_TYPES: usize = 1024;
@@ -43,6 +53,11 @@ impl Resource {
             components: Compound::new(),
         }
     }
+    fn plain_bucket_fluid(&self) -> bool {
+        self.components.is_empty()
+            && matches!(self.id.as_str(), "minecraft:water" | "minecraft:lava")
+    }
+
     pub(crate) fn name(&self, api: Runtime) -> String {
         let Some((namespace, path)) = self.id.split_once(':') else {
             return self.id.clone();
@@ -366,12 +381,212 @@ pub(crate) struct BucketCell {
     pub replacement: Vec<u8>,
 }
 
+#[derive(Default)]
+struct BucketQuote {
+    accepted: u32,
+    retained: u32,
+    cells: Vec<BucketCell>,
+    physical: PhysicalMeasure,
+}
+
+#[derive(Clone, Copy, Default)]
+enum PhysicalMeasure {
+    #[default]
+    None,
+    One(Endpoint, u32),
+    Several,
+}
+
+impl PhysicalMeasure {
+    fn record(&mut self, endpoint: Endpoint, amount: u32) {
+        *self = if matches!(self, Self::None) {
+            Self::One(endpoint, amount)
+        } else {
+            Self::Several
+        };
+    }
+}
+
+#[derive(Clone, Copy)]
+enum PhysicalBucketProvider {
+    Monitor,
+    MonitorRegistered,
+    LegacyCatalogue,
+    LinkedRegistered,
+    None,
+}
+
+struct RegisteredBucketPayer {
+    endpoint: Endpoint,
+    before: EntitySnapshot,
+    slot: u32,
+}
+
+enum NetworkBucketPayment {
+    Cells,
+    Registered(RegisteredBucketPayer),
+    Native {
+        endpoint: Endpoint,
+        state: u32,
+        slot: u32,
+        expected: Vec<u8>,
+    },
+}
+
 pub(crate) struct BucketTargets {
     digital: Vec<storage_policy::Target>,
     external: Vec<(Endpoint, External)>,
 }
 
+struct LinkedBankQuote {
+    cells: Vec<BucketCell>,
+    tank: Option<LinkedTank>,
+}
+
+struct LinkedTank {
+    endpoint: Endpoint,
+    before: EntitySnapshot,
+    amount: u32,
+    station: BucketCell,
+}
+
 impl BucketTargets {
+    fn linked_catalogue(
+        api: Runtime,
+        world: World<'_>,
+        net: &Network,
+        insert: bool,
+        live: Option<LinkedCatalogueFluidProvider>,
+    ) -> Option<Self> {
+        let mut targets = Self::digital(storage_policy::targets(api, world, net, insert)?);
+        if let Some(live) = live {
+            let external = transfer::external_connections(world, net, insert);
+            let mut compatible = external.into_iter().filter(|(endpoint, _)| {
+                live.supports(world, endpoint.pos, endpoint.face)
+                    && linked_tanks(world, *endpoint).is_some()
+            });
+            // Different physical aliases can describe the same archive or grouped Tank.
+            // Until independent providers can supply their canonical IDs, keep one exact side.
+            if let Some(one) = compatible.next()
+                && compatible.next().is_none()
+            {
+                targets.external.push(one);
+            }
+        }
+        Some(targets)
+    }
+
+    fn prepare_linked(
+        &self,
+        world: World<'_>,
+        live: Option<LinkedCatalogueFluidProvider>,
+        movement: &ContainerMove,
+        amount: u32,
+        actor: &str,
+    ) -> Option<(u32, LinkedBankQuote)> {
+        let insert = movement.into_grid;
+        let mut remaining = amount;
+        let mut cells: Vec<BucketCell> = Vec::new();
+        let mut tank = None;
+        let mut provider_cells = 0;
+        for provider in transfer::providers(&self.external, &self.digital, insert) {
+            match provider {
+                transfer::Provider::Digital(target) => {
+                    if target.is_interface() || cells.iter().any(|cell| cell.site == target.site) {
+                        continue;
+                    }
+                    let Some((before, replacement, (accepted, kept))) = target
+                        .prepare_fluid_move_as(
+                            world,
+                            &movement.resource,
+                            u64::from(remaining),
+                            insert,
+                            Some(actor),
+                        )
+                    else {
+                        continue;
+                    };
+                    if insert && accepted != kept {
+                        // Never translate a Void sink into a paid remote return.
+                        return None;
+                    }
+                    remaining = remaining.checked_sub(u32::try_from(accepted).ok()?)?;
+                    cells.push(BucketCell {
+                        site: target.site,
+                        before,
+                        replacement,
+                    });
+                }
+                transfer::Provider::Physical(endpoint, policy) => {
+                    if movement.resource.components.is_empty()
+                        && movement.resource.id.starts_with("minecraft:")
+                        && !movement.plain_bucket()
+                        || !policy.permits_fluid(&movement.resource, insert)
+                        || !linked_tanks(world, endpoint)?.iter().any(|tank| {
+                            let same = tank.fluid.as_ref().is_some_and(|known| {
+                                known.id == movement.resource.id
+                                    && if known.components.is_empty() {
+                                        movement.resource.components.is_empty()
+                                    } else {
+                                        fastnbt::from_bytes::<Compound>(&known.components)
+                                            .as_ref()
+                                            .is_ok_and(|components| {
+                                                components == &movement.resource.components
+                                            })
+                                    }
+                            });
+                            if insert {
+                                (same || tank.fluid.is_none()) && tank.capacity > tank.amount
+                            } else {
+                                same && tank.amount > 0
+                            }
+                        })
+                    {
+                        continue;
+                    }
+                    let at = crate::network::neighbor(endpoint.pos, endpoint.face)?;
+                    let station = world.entity_snapshot(at)?;
+                    let before = world.entity_snapshot(endpoint.pos)?;
+                    let LiveFluidQuote::Amount {
+                        amount,
+                        provider_cells: count,
+                    } = live?.quote(
+                        world,
+                        LinkedFluidProvider {
+                            target: (endpoint.pos, endpoint.face, &before),
+                            fluid: &movement.fluid,
+                            amount: remaining,
+                            insert,
+                        },
+                    )
+                    else {
+                        // An advertised and currently eligible side refused, not an absent side.
+                        return None;
+                    };
+                    provider_cells = count;
+                    remaining = remaining.checked_sub(amount)?;
+                    tank = Some(LinkedTank {
+                        endpoint,
+                        before,
+                        amount,
+                        station: BucketCell {
+                            site: at,
+                            replacement: station.nbt.clone(),
+                            before: station,
+                        },
+                    });
+                }
+            }
+            if remaining == 0 {
+                break;
+            }
+        }
+        // Two exact live route guards and optionally the External Storage station.
+        let total = cells.len() + provider_cells + 2 + usize::from(tank.is_some());
+        (remaining < amount && total <= moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS)
+            .then_some((amount - remaining, LinkedBankQuote { cells, tank }))
+    }
+
     pub(crate) fn digital(digital: Vec<storage_policy::Target>) -> Self {
         Self {
             digital,
@@ -387,7 +602,7 @@ impl BucketTargets {
     ) -> Option<Self> {
         Some(Self {
             digital: storage_policy::targets(api, world, net, insert)?,
-            external: transfer::external_connections(world, net),
+            external: transfer::external_connections(world, net, insert),
         })
     }
 
@@ -411,21 +626,179 @@ impl BucketTargets {
         insert: bool,
         actor: Option<&str>,
     ) -> Option<Vec<BucketCell>> {
-        let (accepted, cells) =
-            self.prepare_amount(world, resource, BUCKET as u32, insert, actor)?;
-        (u64::from(accepted) == BUCKET).then_some(cells)
+        let quote = self.prepare_amount(world, resource, BUCKET as u32, insert, actor)?;
+        (u64::from(quote.accepted) == BUCKET).then_some(quote.cells)
     }
 
-    /// Plan the exact plain bucket, composing rather than replacing a staged
-    /// edit when both debit sources share one on-block inventory.
+    /// Plan the exact plain bucket, preserving provider priority and composing
+    /// the owner-supplied debit when both resources share one physical cell.
     fn pay_empty_bucket(
         &self,
+        api: Runtime,
         world: World<'_>,
         item: &Stack,
         actor: &str,
         cells: &mut Vec<BucketCell>,
-    ) -> Option<()> {
-        for target in &self.digital {
+        physical: PhysicalBucketProvider,
+    ) -> Option<NetworkBucketPayment> {
+        for provider in transfer::providers(&self.external, &self.digital, false) {
+            let target = match provider {
+                transfer::Provider::Digital(target) => target,
+                transfer::Provider::Physical(endpoint, policy) => {
+                    if matches!(physical, PhysicalBucketProvider::None)
+                        || !policy.permits_item(item, false)
+                    {
+                        continue;
+                    }
+                    let registered = matches!(
+                        physical,
+                        PhysicalBucketProvider::MonitorRegistered
+                            | PhysicalBucketProvider::LinkedRegistered
+                    )
+                    .then(|| world.entity_snapshot(endpoint.pos))
+                    .flatten();
+                    if let Some(before) = registered {
+                        if !api
+                            .containers
+                            .has_handler(world, endpoint.pos, endpoint.face)
+                        {
+                            continue;
+                        }
+                        // A signal outside this cohort cannot be fenced by the saved image.
+                        if policy.redstone != storage_policy::Redstone::Ignore {
+                            return None;
+                        }
+                        let quote = if matches!(physical, PhysicalBucketProvider::MonitorRegistered)
+                        {
+                            crate::fluid_processing::monitor_bucket_quote(
+                                world, endpoint, before, item,
+                            )
+                        } else {
+                            crate::fluid_processing::linked_bucket_quote(api, world, endpoint)
+                        };
+                        let crate::fluid_processing::LinkedBucketQuote::Slot { before, slot } =
+                            quote?
+                        else {
+                            continue;
+                        };
+                        let guard = external_bucket_witness(api, world, endpoint, policy)?;
+                        if cells
+                            .iter()
+                            .any(|cell| cell.site == guard.site || cell.site == endpoint.pos)
+                        {
+                            return None;
+                        }
+                        cells.push(guard);
+                        return Some(NetworkBucketPayment::Registered(RegisteredBucketPayer {
+                            endpoint,
+                            before,
+                            slot,
+                        }));
+                    }
+                    if matches!(physical, PhysicalBucketProvider::LinkedRegistered) {
+                        continue;
+                    }
+                    use crate::item_exchange::{Change, ExternalSlots};
+                    let (logical, change) =
+                        if matches!(physical, PhysicalBucketProvider::LegacyCatalogue)
+                            && world.entity_snapshot(endpoint.pos).is_some()
+                        {
+                            if !api
+                                .containers
+                                .has_handler(world, endpoint.pos, endpoint.face)
+                            {
+                                continue;
+                            }
+                            let Some(paid) =
+                                crate::fluid_processing::bucket_quote(api, world, endpoint)?
+                            else {
+                                continue;
+                            };
+                            (
+                                None,
+                                Change::Entity {
+                                    site: endpoint.pos,
+                                    before: paid.before,
+                                    replacement: paid.replacement,
+                                },
+                            )
+                        } else {
+                            let Some(slots) = ExternalSlots::open_readonly(api, world, endpoint)
+                            else {
+                                continue;
+                            };
+                            let Some(result) = (0..slots.size).find_map(|logical| {
+                                let (_, moved, edit) =
+                                    slots.plan(logical, policy, item, 1, false, false)?;
+                                (moved == 1).then_some((Some(logical), edit))
+                            }) else {
+                                continue;
+                            };
+                            result
+                        };
+                    let guard = external_bucket_witness(api, world, endpoint, policy)?;
+                    let bridge = guard.site;
+                    let limit = moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
+                    if cells.len() >= limit || cells.iter().any(|cell| cell.site == bridge) {
+                        return None;
+                    }
+                    match change {
+                        Change::Slot {
+                            state,
+                            slot,
+                            expected,
+                            ..
+                        } => {
+                            cells.push(guard);
+                            return Some(NetworkBucketPayment::Native {
+                                endpoint,
+                                state,
+                                slot,
+                                expected,
+                            });
+                        }
+                        Change::Entity {
+                            site,
+                            before,
+                            replacement,
+                        } => {
+                            if site == bridge
+                                || !crate::item_exchange::changed_image(&before.nbt, &replacement)
+                            {
+                                return None;
+                            }
+                            if let Some(cell) = cells.iter_mut().find(|cell| cell.site == site) {
+                                if cell.before.state != before.state
+                                    || cell.before.incarnation != before.incarnation
+                                    || cell.before.nbt != before.nbt
+                                {
+                                    return None;
+                                }
+                                let staged = EntitySnapshot {
+                                    nbt: cell.replacement.clone(),
+                                    ..before
+                                };
+                                // This requires a second real provider quote based
+                                // on the already planned fluid edit, not the saved image.
+                                cell.replacement =
+                                    ExternalSlots::open_readonly(api, world, endpoint)?
+                                        .extract_one_from_image(&staged, logical?, item)?;
+                            } else {
+                                if cells.len() + 2 > limit {
+                                    return None;
+                                }
+                                cells.push(BucketCell {
+                                    site,
+                                    before,
+                                    replacement,
+                                });
+                            }
+                            cells.push(guard);
+                            return Some(NetworkBucketPayment::Cells);
+                        }
+                    }
+                }
+            };
             if let Some(cell) = cells.iter_mut().find(|cell| cell.site == target.site) {
                 if let Some(replacement) = target.extract_one_from_staged(
                     world,
@@ -435,7 +808,7 @@ impl BucketTargets {
                     actor,
                 ) {
                     cell.replacement = replacement;
-                    return Some(());
+                    return Some(NetworkBucketPayment::Cells);
                 }
                 continue;
             }
@@ -454,7 +827,7 @@ impl BucketTargets {
                 before,
                 replacement,
             });
-            return Some(());
+            return Some(NetworkBucketPayment::Cells);
         }
         None
     }
@@ -469,49 +842,58 @@ impl BucketTargets {
         amount: u32,
         insert: bool,
         actor: Option<&str>,
-    ) -> Option<(u32, Vec<BucketCell>)> {
+    ) -> Option<BucketQuote> {
+        self.prepare_accounted(world, resource, amount, insert, actor, false)
+    }
+
+    fn prepare_accounted(
+        &self,
+        world: World<'_>,
+        resource: &Resource,
+        amount: u32,
+        insert: bool,
+        actor: Option<&str>,
+        confirm_retained: bool,
+    ) -> Option<BucketQuote> {
         enum Target<'a> {
             Digital(&'a storage_policy::Target),
             External(Endpoint, &'a External),
         }
-        let mut targets: Vec<_> =
-            self.digital
-                .iter()
-                .map(|target| {
-                    let priority = if insert {
-                        target.policy.insert_priority
-                    } else {
-                        target.policy.extract_priority
-                    };
-                    (priority, Target::Digital(target))
-                })
-                .chain(self.external.iter().map(|(endpoint, policy)| {
-                    (policy.priority, Target::External(*endpoint, policy))
-                }))
-                .collect();
+        let mut targets: Vec<_> = self
+            .digital
+            .iter()
+            .map(|target| {
+                let priority = if insert {
+                    target.policy.insert_priority
+                } else {
+                    target.policy.extract_priority
+                };
+                (priority, Target::Digital(target))
+            })
+            .chain(self.external.iter().map(|(endpoint, policy)| {
+                (policy.priority(insert), Target::External(*endpoint, policy))
+            }))
+            .collect();
         targets.sort_by_key(|(priority, _)| Reverse(*priority));
 
         let mut remaining = u64::from(amount);
+        let mut retained = 0u64;
         let mut cells: Vec<BucketCell> = Vec::new();
+        let mut physical = PhysicalMeasure::None;
         for (_, target) in targets {
-            let site = match &target {
-                Target::Digital(target) => target.site,
-                Target::External(endpoint, _) => endpoint.pos,
+            let (site, endpoint) = match &target {
+                Target::Digital(target) => (target.site, None),
+                Target::External(endpoint, _) => (endpoint.pos, Some(*endpoint)),
             };
             if cells.iter().any(|cell| cell.site == site) {
                 continue;
             }
             let edit = match target {
-                Target::Digital(target) => target
-                    .prepare_fluid_move_as(world, resource, remaining, insert, actor)
-                    .map(|(before, replacement, (accepted, _))| (before, replacement, accepted)),
+                Target::Digital(target) => {
+                    target.prepare_fluid_move_as(world, resource, remaining, insert, actor)
+                }
                 Target::External(endpoint, policy) => {
-                    if !(if insert {
-                        policy.can_insert
-                    } else {
-                        policy.can_extract
-                    }) || !policy.allows_fluid(resource)
-                    {
+                    if !policy.permits_fluid(resource, insert) {
                         continue;
                     }
                     prepare_external(
@@ -521,15 +903,41 @@ impl BucketTargets {
                         u32::try_from(remaining).ok()?,
                         insert,
                     )
+                    .map(|(before, replacement, accepted)| {
+                        let kept = if confirm_retained
+                            && insert
+                            && u32::try_from(accepted).is_ok_and(|amount| {
+                                external_kept(
+                                    world,
+                                    endpoint,
+                                    &before,
+                                    &replacement,
+                                    resource,
+                                    amount,
+                                ) == Some(())
+                            }) {
+                            accepted
+                        } else {
+                            0
+                        };
+                        (before, replacement, (accepted, kept))
+                    })
                 }
             };
-            let Some((before, replacement, accepted)) = edit else {
+            let Some((before, replacement, (accepted, kept))) = edit else {
                 continue;
             };
             if cells.len() == moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS {
                 return None;
             }
             remaining = remaining.checked_sub(accepted)?;
+            retained = retained.checked_add(kept)?;
+            if !insert
+                && accepted != 0
+                && let Some(endpoint) = endpoint
+            {
+                physical.record(endpoint, u32::try_from(accepted).ok()?);
+            }
             cells.push(BucketCell {
                 site,
                 before,
@@ -539,8 +947,72 @@ impl BucketTargets {
                 break;
             }
         }
-        let moved = amount.checked_sub(u32::try_from(remaining).ok()?)?;
-        (moved > 0).then_some((moved, cells))
+        let accepted = amount.checked_sub(u32::try_from(remaining).ok()?)?;
+        (accepted > 0).then_some(BucketQuote {
+            accepted,
+            retained: u32::try_from(retained).ok()?,
+            cells,
+            physical,
+        })
+    }
+
+    /// Manual fluid returns enter the same in-flight output route as Importers:
+    /// an expected child resource is used before general storage, while a root
+    /// is only credited for a quantity that a bank keeps. The caller settles
+    /// these edits together with the exact transformed player container.
+    fn prepare_processing_return(
+        &self,
+        world: World<'_>,
+        net: &Network,
+        resource: &Resource,
+        amount: u32,
+        actor: &str,
+        simulate_storage_first: bool,
+    ) -> Option<BucketQuote> {
+        let arrivals = crate::fluid_processing::ResourceReceipts::plan(
+            world,
+            net,
+            crate::autocrafting::Resource::Fluid(resource.clone()),
+            amount,
+        );
+        let left = arrivals.unclaimed();
+        // Fabric TransferHelper first simulates the Root as ordinary storage.
+        // Its beforeInsert listeners intercept only execution, so a linked
+        // plain bucket that fails the whole native simulation pays nothing.
+        if simulate_storage_first
+            && left != amount
+            && self
+                .prepare_amount(world, resource, amount, true, None)?
+                .accepted
+                != amount
+        {
+            return None;
+        }
+        let mut bank = if left == 0 {
+            BucketQuote::default()
+        } else {
+            self.prepare_accounted(
+                world,
+                resource,
+                left,
+                true,
+                Some(actor),
+                arrivals.observed(),
+            )
+            .unwrap_or_default()
+        };
+        let intercepted = amount.checked_sub(left)?;
+        bank.accepted = intercepted.checked_add(bank.accepted)?;
+        if bank.accepted == 0 {
+            return None;
+        }
+        let room =
+            moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS.checked_sub(bank.cells.len())?;
+        bank.cells.extend(arrivals.finish(bank.retained, room)?);
+        // A routed intermediate is retained by its task instead of a disk.
+        // Voided storage still does not count toward a paid fluid receipt.
+        bank.retained = intercepted.checked_add(bank.retained)?;
+        Some(bank)
     }
 }
 
@@ -576,14 +1048,40 @@ pub(crate) fn prepare_external(
     amount: u32,
     insert: bool,
 ) -> Option<(EntitySnapshot, Vec<u8>, u64)> {
-    // Bucket representations have the default fluid component patch.
-    if !resource.components.is_empty() {
-        return None;
-    }
     let before = world.entity_snapshot(endpoint.pos)?;
     let handlers = fluid_handlers::require().ok()?;
     let Endpoint { pos, face } = endpoint;
-    let accepted = if insert {
+    let typed = !resource.components.is_empty();
+    let accepted = if typed {
+        // Do not identify a typed variant using the legacy fluid-ID quote.
+        // Bound the offer by this real face's matching contents or room,
+        // then require the registered owner's exact plan for that quantity.
+        let available =
+            handlers
+                .resources(world, pos, face)?
+                .into_iter()
+                .try_fold(0u64, |sum, tank| {
+                    if tank.amount == 0 {
+                        return Some(sum + if insert { u64::from(tank.capacity) } else { 0 });
+                    }
+                    let Some(stored) = tank.fluid.filter(|fluid| fluid.id == resource.id) else {
+                        return Some(sum);
+                    };
+                    if stored.components.is_empty()
+                        || fastnbt::from_bytes::<Compound>(&stored.components).ok()?
+                            != resource.components
+                    {
+                        return Some(sum);
+                    }
+                    let quantity = if insert {
+                        tank.capacity.saturating_sub(tank.amount)
+                    } else {
+                        tank.amount
+                    };
+                    Some(sum + u64::from(quantity))
+                })?;
+        u64::from(amount).min(available) as u32
+    } else if insert {
         handlers.insert(world, pos, face, &resource.id, amount, true)
     } else {
         handlers.extract(world, pos, face, &resource.id, amount, true)
@@ -593,12 +1091,52 @@ pub(crate) fn prepare_external(
     }
     let fluid = item_fluid::Fluid {
         id: resource.id.clone(),
-        components: Vec::new(),
+        components: if typed {
+            fastnbt::to_bytes(&resource.components).ok()?
+        } else {
+            Vec::new()
+        },
     };
     let replacement = moddedmc_api::fluid_world::require_provider_plans()
         .ok()?
         .plan(world, (pos, face, &before), &fluid, accepted, insert)?;
+    if typed && !crate::item_exchange::changed_image(&before.nbt, &replacement) {
+        return None;
+    }
     Some((before, replacement, u64::from(accepted)))
+}
+
+/// An external fill may report an accepted offer it voided. Credit a paid
+/// receipt only if extracting the same exact measure from its proposed saved
+/// image restores the provider's original image. This is a pure plan; the
+/// actual fill and receipt still commit together with the player's container.
+fn external_kept(
+    world: World<'_>,
+    endpoint: Endpoint,
+    before: &EntitySnapshot,
+    replacement: &[u8],
+    resource: &Resource,
+    amount: u32,
+) -> Option<()> {
+    let original = fastnbt::from_bytes::<Compound>(&before.nbt).ok()?;
+    if fastnbt::from_bytes::<Compound>(replacement).ok()? == original {
+        return None;
+    }
+    let after = EntitySnapshot {
+        state: before.state,
+        incarnation: before.incarnation,
+        nbt: replacement.to_vec(),
+    };
+    let restored = moddedmc_api::fluid_world::require_provider_plans()
+        .ok()?
+        .plan(
+            world,
+            (endpoint.pos, endpoint.face, &after),
+            &as_provider_fluid(resource)?,
+            amount,
+            false,
+        )?;
+    (fastnbt::from_bytes::<Compound>(&restored).ok()? == original).then_some(())
 }
 
 /// Replace one plain bucket and every affected cell in one durable transaction.
@@ -755,13 +1293,80 @@ pub(crate) fn deposit_bucket_charged(
     swap_bucket(api, world, entity, slot, item, &empty, &cells, charge)
 }
 
+/// The physical Storage Monitor's alternate ghost reads the first exact
+/// extractable fluid from a real singleton container, without consuming it.
+pub(crate) fn monitor_container_resource(item: &Stack) -> Option<Resource> {
+    from_bucket(item).or_else(|| {
+        if item.count != 1 {
+            return None;
+        }
+        ContainerMove::inspect(&item.raw, None, FluidClick::InsertEntire)
+            .map(|movement| movement.resource)
+    })
+}
+
+/// The Monitor is not a Grid gesture: the release simulates its entire
+/// drained measure and refuses a partial network acceptance. Preserve the
+/// existing ordinary bucket route; registered containers return the owner's
+/// exact transformed item and pay every affected cell together.
+pub(crate) fn deposit_monitor_container(
+    api: Runtime,
+    world: World<'_>,
+    payer: (Entity<'_>, u32),
+    item: &Stack,
+    resource: &Resource,
+    targets: &BucketTargets,
+    actor: &str,
+) -> Option<u32> {
+    let (entity, slot) = payer;
+    if let Some(bucket) = from_bucket(item) {
+        return (&bucket == resource
+            && deposit_bucket(api, world, entity, slot, item, targets, actor))
+        .then_some(BUCKET as u32);
+    }
+    if item.count != 1 {
+        return None;
+    }
+    let movement = ContainerMove::inspect(&item.raw, None, FluidClick::InsertEntire)?;
+    if &movement.resource != resource {
+        return None;
+    }
+    let (amount, replacement) = movement.item_after(movement.limit)?;
+    if amount != movement.limit {
+        return None;
+    }
+    let result = Stack::parse(&replacement)?;
+    let quote = targets.prepare_amount(world, resource, amount, true, Some(actor))?;
+    if quote.accepted != amount {
+        return None;
+    }
+    swap_bucket(api, world, entity, slot, item, &result, &quote.cells, None).then_some(amount)
+}
+
 #[derive(Clone)]
 pub(crate) struct Grid {
     site: Pos,
     incarnation: u64,
     state: u32,
     opened: crate::Opened,
+    wired: Option<crate::bridge::WiredGrid>,
     records: Vec<Record>,
+    pub(super) preview_rows: u64,
+}
+
+/// Actual installed processing outputs; buckets stay distinct item outputs.
+pub(super) fn pattern_fluids(api: Runtime, world: World<'_>, net: &Network) -> Vec<Resource> {
+    let mut resources = Vec::new();
+    for layout in crate::patterns(api, world, net, false).layouts {
+        for (key, _) in layout.outputs {
+            if let crate::autocrafting::Resource::Fluid(fluid) = key
+                && !resources.contains(&fluid)
+            {
+                resources.push(fluid);
+            }
+        }
+    }
+    resources
 }
 
 fn aggregate_network(
@@ -769,7 +1374,40 @@ fn aggregate_network(
     world: World<'_>,
     net: &crate::network::Network,
 ) -> Option<Vec<Record>> {
-    let targets = BucketTargets::network(api, world, net, false)?;
+    aggregate_targets(world, BucketTargets::network(api, world, net, false)?)
+}
+
+fn linked_tanks(world: World<'_>, at: Endpoint) -> Option<Vec<item_fluid::Tank>> {
+    fluid_handlers::require()
+        .ok()?
+        .resources(world, at.pos, at.face)
+}
+
+fn aggregate_targets(world: World<'_>, targets: BucketTargets) -> Option<Vec<Record>> {
+    aggregate_sided_targets(world, targets, false, false)
+}
+
+fn aggregate_linked_catalogue(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+) -> Option<Vec<Record>> {
+    let live = containers::require_linked_catalogue_fluid_provider().ok();
+    let targets = BucketTargets::linked_catalogue(api, world, net, false, live)?;
+    aggregate_sided_targets(
+        world,
+        targets,
+        true,
+        containers::require_linked_catalogue_bucket_provider().is_ok(),
+    )
+}
+
+fn aggregate_sided_targets(
+    world: World<'_>,
+    targets: BucketTargets,
+    linked: bool,
+    include_plain: bool,
+) -> Option<Vec<Record>> {
     let mut records: Vec<Record> = Vec::new();
     let mut add = |record: Record| {
         if let Some(existing) = records
@@ -786,11 +1424,18 @@ fn aggregate_network(
             add(record);
         }
     }
-    for (endpoint, policy) in targets.external {
-        if !policy.can_extract || world.entity_snapshot(endpoint.pos).is_none() {
+    // Root visibility is independent of the connected External's insertion
+    // filter and extraction access. The actual payer is separately quoted.
+    for (endpoint, _) in targets.external {
+        if world.entity_snapshot(endpoint.pos).is_none() {
             continue;
         }
-        for tank in external_tanks(world, endpoint).unwrap_or_default() {
+        let tanks = if linked {
+            linked_tanks(world, endpoint)
+        } else {
+            external_tanks(world, endpoint)
+        };
+        for tank in tanks.unwrap_or_default() {
             let Some(fluid) = tank.fluid else {
                 continue;
             };
@@ -803,7 +1448,12 @@ fn aggregate_network(
                 id: fluid.id,
                 components,
             };
-            if resource.valid() && policy.allows_fluid(&resource) {
+            if resource.valid()
+                && (!linked
+                    || !resource.components.is_empty()
+                    || !resource.id.starts_with("minecraft:")
+                    || (include_plain && resource.plain_bucket_fluid()))
+            {
                 add(Record {
                     resource,
                     amount: u64::from(tank.amount),
@@ -821,12 +1471,9 @@ pub(crate) fn prepare_records(
     prefs: grid_preferences::Preferences,
     history: &[Tracked],
     query: &str,
+    craftable: &[Resource],
 ) {
-    // The network does not yet provide autocrafting patterns for fluids.
-    if !prefs.view.accepts(false) {
-        records.clear();
-        return;
-    }
+    records.retain(|r| prefs.view.accepts(craftable.contains(&r.resource)));
     grid_search::filter_fluids(api, records, query);
     let (sort, direction) = (prefs.sort, prefs.direction);
     let key = |record: &Record| {
@@ -879,66 +1526,472 @@ pub(crate) fn network_amount(
     )
 }
 
-/// Shared whole-bucket withdrawal for wired grids and storage monitors.
-/// A partial fluid cell or a missing player bucket must not lose resources.
-pub(crate) fn withdraw_bucket(
-    api: Runtime,
-    world: World<'_>,
-    site: Pos,
-    player: &Player<'_>,
-    resource: &Resource,
-) -> bool {
-    withdraw_bucket_charged(api, world, site, player, resource, None)
+/// A front strike has no inventory menu. Never replay a refused payment as
+/// a second withdrawal or disguise a known, unsupported native payer as a recipe.
+pub(super) enum MonitorPayout {
+    Paid,
+    Unavailable,
+    Refused,
 }
 
-fn withdraw_bucket_charged(
+pub(super) fn monitor_withdraw(
     api: Runtime,
     world: World<'_>,
     site: Pos,
     player: &Player<'_>,
     resource: &Resource,
-    charge: Option<&crate::wireless_energy::Charge>,
-) -> bool {
-    if !security_manager::allowed(api, world, site, player, Permission::Extract) {
-        return false;
-    }
+) -> MonitorPayout {
     let Some(filled) = bucket_item(resource).as_deref().and_then(Stack::of) else {
-        return false;
-    };
-    let Some(empty) = Stack::of("minecraft:bucket") else {
-        return false;
+        return MonitorPayout::Unavailable;
     };
     let Ok(net) = crate::graph(api, world, site) else {
-        return false;
+        return MonitorPayout::Refused;
     };
     let Some(targets) = BucketTargets::network(api, world, &net, false) else {
-        return false;
+        return MonitorPayout::Refused;
+    };
+    let actor = player.name();
+    let Some(BucketQuote {
+        mut cells,
+        physical,
+        ..
+    }) = targets
+        .prepare_amount(world, resource, BUCKET as u32, false, Some(actor))
+        .filter(|quote| u64::from(quote.accepted) == BUCKET)
+    else {
+        return MonitorPayout::Unavailable;
     };
     player
         .with_entity_context(|_, entity| {
-            let Some((slot, bucket)) = (0..36)
-                .filter_map(|slot| {
-                    Some((slot, Stack::parse(&entity.player_inventory_stack(slot)?)?))
+            let snap = player_transactions::require_archive_transfers()
+                .ok()?
+                .snapshot(entity)?;
+            // Source 3.2.1 matches any carried BUCKET item, in inventory order (including offhand);
+            // the fallback stored item is specifically the plain bucket resource.
+            let carried = snap.slots.iter().enumerate().find_map(|(i, raw)| {
+                let s = Stack::parse(raw)?;
+                (s.id == "minecraft:bucket").then_some((i, s))
+            });
+            let paid_from_inventory = carried.is_some();
+            let mut native_payment = None;
+            let mut after = snap.slots.clone();
+            if let Some((i, s)) = carried {
+                after[i] = if s.count == 1 {
+                    Vec::new()
+                } else {
+                    s.with_count(s.count - 1)?
+                };
+            } else {
+                let plain = Stack::of("minecraft:bucket")?;
+                let mixed_network = after[..36].iter().all(|raw| !raw.is_empty())
+                    && matches!(physical, PhysicalMeasure::One(_, amount) if (1..BUCKET as u32).contains(&amount))
+                    && (2..=3).contains(&cells.len())
+                    && resource.components.is_empty()
+                    && matches!(resource.id.as_str(), "minecraft:water" | "minecraft:lava")
+                    && containers::require_player_registered_bucket_provider().is_ok();
+                let payment = if mixed_network {
+                    PhysicalBucketProvider::MonitorRegistered
+                } else {
+                    PhysicalBucketProvider::Monitor
+                };
+                match targets.pay_empty_bucket(api, world, &plain, actor, &mut cells, payment) {
+                    Some(NetworkBucketPayment::Cells) => {}
+                    Some(NetworkBucketPayment::Native {
+                        endpoint,
+                        state,
+                        slot,
+                        expected,
+                    }) => {
+                        native_payment = Some((endpoint, state, slot, expected));
+                    }
+                    Some(NetworkBucketPayment::Registered(payer)) if mixed_network => {
+                        let PhysicalMeasure::One(endpoint, amount) = physical else {
+                            return Some(MonitorPayout::Refused);
+                        };
+                        return Some(if settle_monitor_provider(
+                            api,
+                            world,
+                            (site, net.controller),
+                            entity,
+                            MonitorProviderQuote {
+                                endpoint,
+                                amount,
+                                resource,
+                                cells: &cells,
+                                payer: MonitorProviderPayer::Registered(payer),
+                            },
+                        )
+                        .unwrap_or(false) {
+                            MonitorPayout::Paid
+                        } else {
+                            MonitorPayout::Refused
+                        });
+                    }
+                    Some(NetworkBucketPayment::Registered(_)) => {
+                        return Some(MonitorPayout::Refused);
+                    }
+                    None => {
+                        return Some(if mixed_network {
+                            MonitorPayout::Refused
+                        } else {
+                            MonitorPayout::Unavailable
+                        });
+                    }
+                }
+                // Existing V21 still owns the registered payer path above.
+                // The selected native or owned blank only enters the new
+                // mixed-fluid settlement when both route pieces were measured.
+                if mixed_network
+                    && containers::require_player_network_bucket_provider().is_ok()
+                    && let PhysicalMeasure::One(endpoint, amount) = physical
+                {
+                    let native = native_payment.as_ref().map(
+                        |(endpoint, state, slot, expected)| MonitorNativeBucket {
+                            endpoint: *endpoint,
+                            state: *state,
+                            slot: *slot,
+                            expected,
+                        },
+                    );
+                    let paid = settle_monitor_provider(
+                        api,
+                        world,
+                        (site, net.controller),
+                        entity,
+                        MonitorProviderQuote {
+                            endpoint,
+                            amount,
+                            resource,
+                            cells: &cells,
+                            payer: MonitorProviderPayer::Network(native),
+                        },
+                    )
+                    .unwrap_or(false);
+                    return Some(if paid {
+                        MonitorPayout::Paid
+                    } else {
+                        MonitorPayout::Refused
+                    });
+                }
+            }
+            let dest = after[..36].iter().position(Vec::is_empty);
+            use moddedmc_api::containers::{self, LinkedItemEnd, PlayerBucket};
+            if (native_payment.is_some() || cells.len() > 1)
+                && cells
+                    .iter()
+                    .all(|cell| crate::blocks::kind(api.content, cell.before.state).is_some())
+                && let Ok(settlement) = containers::require_player_bucket()
+            {
+                let source = native_payment
+                    .as_ref()
+                    .map(|(endpoint, state, slot, expected)| LinkedItemEnd::Native {
+                        position: endpoint.pos,
+                        state: *state,
+                        slot: *slot,
+                        face: endpoint.face,
+                        expected,
+                    });
+                let participants = cells
+                    .iter()
+                    .map(|cell| Participant {
+                        position: cell.site,
+                        expected: &cell.before,
+                        replacement: &cell.replacement,
+                    })
+                    .collect::<Vec<_>>();
+                let paid = settlement.fill(
+                    world,
+                    entity,
+                    PlayerBucket {
+                        source,
+                        cells: &participants,
+                        fluid: &resource.id,
+                        carried: paid_from_inventory,
+                    },
+                );
+                return Some(if paid {
+                    MonitorPayout::Paid
+                } else {
+                    MonitorPayout::Refused
+                });
+            }
+            if native_payment.is_none()
+                && paid_from_inventory
+                && dest.is_none()
+                && cells.len() > 1
+                && let PhysicalMeasure::One(endpoint, amount) = physical
+            {
+                let paid = settle_monitor_provider(
+                    api,
+                    world,
+                    (site, net.controller),
+                    entity,
+                    MonitorProviderQuote {
+                        endpoint,
+                        amount,
+                        resource,
+                        cells: &cells,
+                        payer: MonitorProviderPayer::Carried,
+                    },
+                )
+                .unwrap_or(false);
+                return Some(if paid {
+                    MonitorPayout::Paid
+                } else {
+                    MonitorPayout::Refused
+                });
+            }
+            if native_payment.is_some() || (dest.is_none() && cells.len() > 1) {
+                // No speculative payment when a needed settlement or physical payer is absent.
+                return Some(MonitorPayout::Refused);
+            }
+            if let Some(i) = dest {
+                after[i].clone_from(&filled.raw);
+            }
+            let slots = snap
+                .slots
+                .iter()
+                .zip(&after)
+                .enumerate()
+                .filter(|(_, (a, b))| a != b)
+                .map(|(i, (expected, replacement))| SlotEdit {
+                    slot: i as u32,
+                    expected,
+                    replacement,
                 })
-                .find(|(_, bucket)| bucket.same_item(&empty))
-            else {
-                return false;
+                .collect::<Vec<_>>();
+            let ok = if dest.is_some() {
+                let participants = cells
+                    .iter()
+                    .map(|c| Participant {
+                        position: c.site,
+                        expected: &c.before,
+                        replacement: &c.replacement,
+                    })
+                    .collect::<Vec<_>>();
+                api.multi_entity_player
+                    .compare_player(world, entity, &slots, &participants, None)
+            } else if let [cell] = cells.as_slice() {
+                // No block placement/removal occurs: use the existing paid content
+                // exchange, not a player block-replacement permission on the bank.
+                let source = player_transactions::BlockEntityEdit {
+                    position: cell.site,
+                    expected: &cell.before,
+                    replacement: &cell.replacement,
+                };
+                if let [slot] = slots.as_slice() {
+                    api.player_transactions.compare_block_drop(
+                        world,
+                        entity,
+                        SlotEdit {
+                            slot: slot.slot,
+                            expected: slot.expected,
+                            replacement: slot.replacement,
+                        },
+                        source,
+                        &filled.raw,
+                    )
+                } else if slots.is_empty() {
+                    api.block_overflow_give
+                        .give_block(world, entity, &filled.raw, source)
+                } else {
+                    false
+                }
+            } else {
+                // Multi-record output needs an atomic content-cell and player drop
+                // operation. Never pay a partial source or echo the output on refusal.
+                false
             };
-            let Some(cells) = targets.prepare(world, resource, false, Some(player.name())) else {
-                return false;
-            };
-            swap_bucket(api, world, entity, slot, &bucket, &filled, &cells, charge)
+            Some(if ok {
+                MonitorPayout::Paid
+            } else {
+                MonitorPayout::Refused
+            })
         })
-        .unwrap_or(false)
+        .flatten()
+        .unwrap_or(MonitorPayout::Refused)
 }
 
-pub fn show(api: Runtime, ctx: &Action<'_>, site: Pos, opened: crate::Opened, query: &str) {
+struct MonitorNativeBucket<'a> {
+    endpoint: Endpoint,
+    state: u32,
+    slot: u32,
+    expected: &'a [u8],
+}
+
+enum MonitorProviderPayer<'a> {
+    Carried,
+    Registered(RegisteredBucketPayer),
+    Network(Option<MonitorNativeBucket<'a>>),
+}
+
+struct MonitorProviderQuote<'a> {
+    endpoint: Endpoint,
+    amount: u32,
+    resource: &'a Resource,
+    cells: &'a [BucketCell],
+    payer: MonitorProviderPayer<'a>,
+}
+
+fn settle_monitor_provider(
+    api: Runtime,
+    world: World<'_>,
+    (monitor, controller): (Pos, Pos),
+    player: Entity<'_>,
+    plan: MonitorProviderQuote<'_>,
+) -> Option<bool> {
+    let MonitorProviderQuote {
+        endpoint,
+        amount,
+        resource,
+        cells,
+        payer,
+    } = plan;
+    let provider = cells.iter().find(|cell| cell.site == endpoint.pos)?;
+    let station = crate::network::neighbor(endpoint.pos, endpoint.face)?;
+    let external = world.entity_snapshot(station)?;
+    let node = blocks::node(api.content, external.state)?;
+    let policy = External::decode(&fastnbt::from_bytes(&external.nbt).ok()?)?;
+    if node.role != Role::External
+        || node.face != (endpoint.face ^ 1)
+        || !policy.permits_fluid(resource, false)
+        || policy.redstone != storage_policy::Redstone::Ignore
+    {
+        return None;
+    }
+    let guards = [
+        (monitor, world.entity_snapshot(monitor)?),
+        (controller, world.entity_snapshot(controller)?),
+        (station, external),
+    ];
+    let guards = guards.each_ref().map(|(position, expected)| Participant {
+        position: *position,
+        expected,
+        replacement: &expected.nbt,
+    });
+    let item_contact = match &payer {
+        MonitorProviderPayer::Registered(payer) => Some(payer.endpoint),
+        MonitorProviderPayer::Network(Some(payer)) => Some(payer.endpoint),
+        MonitorProviderPayer::Carried | MonitorProviderPayer::Network(None) => None,
+    };
+    let item_guard = if let Some(contact) = item_contact {
+        let attached = crate::network::neighbor(contact.pos, contact.face)?;
+        let guard = cells.iter().find(|cell| cell.site == attached)?;
+        let policy = External::decode(&fastnbt::from_bytes(&guard.before.nbt).ok()?)?;
+        if attached == station || policy.redstone != storage_policy::Redstone::Ignore {
+            return None;
+        }
+        Some(guard)
+    } else {
+        None
+    };
+    let mut owned = Vec::new();
+    for cell in cells.iter().filter(|cell| {
+        cell.site != endpoint.pos && item_guard.is_none_or(|guard| guard.site != cell.site)
+    }) {
+        // Every changed consumer cell is owned. The Host independently
+        // re-plans each admitted foreign provider from its exact saved image.
+        blocks::kind(api.content, cell.before.state)?;
+        owned.push(Participant {
+            position: cell.site,
+            expected: &cell.before,
+            replacement: &cell.replacement,
+        });
+    }
+    let fluid = as_provider_fluid(resource)?;
+    let provider = LinkedFluidProvider {
+        target: (endpoint.pos, endpoint.face, &provider.before),
+        fluid: &fluid,
+        amount,
+        insert: false,
+    };
+    let owned_amount = (BUCKET as u32).checked_sub(amount)?;
+    let item_guard = item_guard.map(|guard| Participant {
+        position: guard.site,
+        expected: &guard.before,
+        replacement: &guard.before.nbt,
+    });
+    let paid = match payer {
+        MonitorProviderPayer::Carried => containers::require_player_bucket_provider().ok()?.fill(
+            world,
+            player,
+            containers::PlayerBucketProviderPayment {
+                provider,
+                local_guards: &guards,
+                cells: &owned,
+                owned_amount,
+            },
+        ),
+        MonitorProviderPayer::Registered(payer) => {
+            let [monitor, controller, exterior] = guards;
+            containers::require_player_registered_bucket_provider()
+                .ok()?
+                .fill(
+                    world,
+                    player,
+                    containers::PlayerRegisteredBucketProviderPayment {
+                        provider,
+                        payer: ItemSnapshotCell {
+                            world,
+                            position: payer.endpoint.pos,
+                            face: payer.endpoint.face,
+                            before: &payer.before,
+                        },
+                        slot: payer.slot,
+                        guards: &[monitor, controller, exterior, item_guard?],
+                        cells: &owned,
+                        owned_amount,
+                    },
+                )
+        }
+        MonitorProviderPayer::Network(native) => {
+            let mut witnesses = Vec::from(guards);
+            if let Some(item_guard) = item_guard {
+                witnesses.push(item_guard);
+            }
+            containers::require_player_network_bucket_provider()
+                .ok()?
+                .fill(
+                    world,
+                    player,
+                    containers::PlayerNetworkBucketProviderPayment {
+                        provider,
+                        native: native.map(|payer| containers::LinkedItemEnd::Native {
+                            position: payer.endpoint.pos,
+                            state: payer.state,
+                            slot: payer.slot,
+                            face: payer.endpoint.face,
+                            expected: payer.expected,
+                        }),
+                        guards: &witnesses,
+                        cells: &owned,
+                        owned_amount,
+                    },
+                )
+        }
+    };
+    Some(paid)
+}
+
+pub fn show(
+    api: Runtime,
+    ctx: &Action<'_>,
+    site: Pos,
+    opened: crate::Opened,
+    wired: Option<crate::bridge::WiredGrid>,
+    query: &str,
+) {
     let Some(snapshot) = ctx.world.entity_snapshot(site) else {
         return;
     };
     if !blocks::node(api.content, snapshot.state).is_some_and(|node| {
         if opened.wireless() {
-            !opened.monitor() && node.role == Role::Controller
+            !opened.monitor()
+                && if wired.is_some_and(crate::bridge::WiredGrid::wireless) {
+                    node.role == Role::Wireless && charged_receiver_available(opened, wired)
+                } else {
+                    node.role == Role::Controller
+                }
         } else {
             matches!(node.role, Role::Grid | Role::CraftingGrid)
         }
@@ -950,7 +2003,9 @@ pub fn show(api: Runtime, ctx: &Action<'_>, site: Pos, opened: crate::Opened, qu
         incarnation: snapshot.incarnation,
         state: snapshot.state,
         opened,
+        wired,
         records: Vec::new(),
+        preview_rows: 0,
     };
     let _ = catalogue::open(api, ctx.world, &ctx.player, Target::Fluid(grid), 0, query);
 }
@@ -973,6 +2028,13 @@ impl Grid {
             snapshot.incarnation == self.incarnation
                 && blocks::same_view_state(api.content, self.state, snapshot.state)
         }) && security_manager::allowed(api, world, self.site, player, Permission::Open)
+            && self.wired.is_none_or(|bound| {
+                crate::with_grid_network(api, world, self.site, Some(bound), |source, net| {
+                    security_manager::allowed(api, source, net.controller, player, Permission::Open)
+                        .then_some(())
+                })
+                .is_some()
+            })
     }
 
     pub fn draw(
@@ -985,20 +2047,70 @@ impl Grid {
         if self.depleted(player, world.dimension_id()?) {
             let (empty, mut layout) = page.select(Vec::new(), EXTRACT);
             self.records = empty;
+            self.preview_rows = 0;
             layout.title = self.opened.label().to_owned();
             return Some(layout);
         }
-        let net = crate::graph(api, world, self.site).ok()?;
-        let mut records = aggregate_network(api, world, &net)?;
         let preferences = grid_preferences::get(world, player);
-        let mut history = Vec::new();
-        if preferences.sort == Sort::LastModified {
-            for target in storage_policy::targets(api, world, &net, true)? {
-                history.extend(target.fluid_tracked(world)?);
+        let (mut records, history, craftable) =
+            crate::with_grid_network(api, world, self.site, self.wired, |source, net| {
+                let mut history = Vec::new();
+                if preferences.sort == Sort::LastModified {
+                    for target in storage_policy::targets(api, source, net, true)? {
+                        history.extend(target.fluid_tracked(source)?);
+                    }
+                }
+                if let Some(link) = self.wired.filter(|link| link.wireless()) {
+                    // The paid antenna boundary is only owned liquid stock.
+                    // Do not dispatch remote provider or crafting preview callbacks.
+                    let records = charged_bucket::records(api, world, source, net, link)?;
+                    return Some((records, history, Vec::new()));
+                }
+                if self.wired.is_none() || containers::require_linked_registered_bucket().is_ok() {
+                    crate::fluid_processing::warm(api, source, net);
+                }
+                if self.wired.is_some() {
+                    let mut records = aggregate_linked_catalogue(api, source, net)?;
+                    if combined_banks::supported()
+                        && let Some(link) = self.wired
+                        && let Some(banks) =
+                            combined_banks::Banks::of(api, world, source, net, link, false)
+                    {
+                        banks.records(&mut records)?;
+                    }
+                    Some((records, history, pattern_fluids(api, source, net)))
+                } else {
+                    Some((
+                        aggregate_network(api, source, net)?,
+                        history,
+                        pattern_fluids(api, source, net),
+                    ))
+                }
+            })?;
+        for resource in &craftable {
+            if !records.iter().any(|r| &r.resource == resource) {
+                records.push(Record {
+                    resource: resource.clone(),
+                    amount: 0,
+                });
             }
         }
-        prepare_records(api, &mut records, preferences, &history, &page.query);
+        prepare_records(
+            api,
+            &mut records,
+            preferences,
+            &history,
+            &page.query,
+            &craftable,
+        );
         let (shown, mut layout) = page.select(records, EXTRACT);
+        self.preview_rows = shown.iter().enumerate().fold(0, |mask, (n, record)| {
+            if craftable.contains(&record.resource) {
+                mask | (1 << n)
+            } else {
+                mask
+            }
+        });
         self.records = shown;
         for (i, record) in self.records.iter().enumerate() {
             layout.slots[i] = record.icon();
@@ -1012,6 +2124,272 @@ impl Grid {
             [50, 51, 52],
         );
         Some(layout)
+    }
+
+    /// The exact physical payer remains in the viewer's open Fluid Grid. Only
+    /// the powered Controller's owned digital cells are offered to the host.
+    fn deposit_linked_bucket(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        link: crate::bridge::WiredGrid,
+        carried: ContainerSource<'_>,
+    ) -> Option<()> {
+        use moddedmc_api::containers::{self, CatalogueView, LinkedBucketPayer};
+        let item = Stack::parse(carried.observed())?;
+        let fluid = from_bucket(&item)?;
+        if !matches!(fluid.id.as_str(), "minecraft:water" | "minecraft:lava") {
+            return None;
+        }
+        let payer = match carried.physical {
+            Some((slot, stack)) if ctx.quick_move && carried.cursor.is_empty() => {
+                LinkedBucketPayer::MainSlot(u8::try_from(slot).ok()?, stack)
+            }
+            None if !ctx.quick_move => LinkedBucketPayer::Cursor,
+            _ => return None,
+        };
+        let settlement = containers::require_linked_carried_catalogue_deposit().ok()?;
+        crate::bridge::with_wired_grid(
+            api,
+            ctx.world,
+            self.site,
+            Some(link),
+            |destination, net, link| {
+                if !security_manager::allowed(
+                    api,
+                    destination,
+                    net.controller,
+                    &ctx.player,
+                    Permission::Open,
+                ) || !security_manager::allowed(
+                    api,
+                    destination,
+                    net.controller,
+                    &ctx.player,
+                    Permission::Insert,
+                ) {
+                    return None;
+                }
+                let cells = linked_bucket_cells(
+                    api,
+                    destination,
+                    net,
+                    link,
+                    &fluid,
+                    true,
+                    ctx.player.name(),
+                )?;
+                let participants = cells
+                    .iter()
+                    .map(|cell| Participant {
+                        position: cell.site,
+                        expected: &cell.before,
+                        replacement: &cell.replacement,
+                    })
+                    .collect::<Vec<_>>();
+                settlement
+                    .deposit(
+                        destination,
+                        CatalogueView {
+                            player: &ctx.player,
+                            menu: (api.matrix_kind, ctx.inventory),
+                            cursor: carried.cursor,
+                        },
+                        &participants,
+                        &fluid.id,
+                        payer,
+                    )
+                    .then_some(())
+            },
+        )?;
+        ctx.player.action_bar("Stored 1000 mB in fluid storage");
+        let _ = catalogue::redraw_fluid(api, ctx.world, &ctx.player, ctx.inventory);
+        Some(())
+    }
+
+    fn withdraw_linked_bucket(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        link: crate::bridge::WiredGrid,
+        displayed: &Record,
+        gesture: FluidClick,
+    ) -> Option<()> {
+        use moddedmc_api::containers::{
+            self, ItemSnapshotCell, LinkedCarriedCatalogueBucket, LinkedNetworkCatalogueBucket,
+            LinkedRegisteredBucket, LinkedRegisteredBucketPayment,
+        };
+
+        enum Payer {
+            Carried(LinkedCarriedCatalogueBucket),
+            Network {
+                digital: LinkedNetworkCatalogueBucket,
+                registered: Option<LinkedRegisteredBucket>,
+            },
+        }
+
+        let cursor = api
+            .cursor
+            .get(&ctx.player, api.matrix_kind, ctx.inventory)?;
+        if gesture.deposit_only()
+            || !cursor.is_empty()
+            || !displayed.resource.components.is_empty()
+            || !matches!(
+                displayed.resource.id.as_str(),
+                "minecraft:water" | "minecraft:lava"
+            )
+        {
+            return None;
+        }
+        // One genuine result can be settled only once. Choose from the actual
+        // inventory before either ABI consumes the typed click; both Host
+        // paths recheck the chosen payer under the saved player fence.
+        let has_carried = ctx
+            .player
+            .with_entity_context(|_, entity| CarriedBucket::find(entity).is_some())?;
+        let payer = if has_carried {
+            Payer::Carried(containers::require_linked_carried_catalogue_bucket().ok()?)
+        } else {
+            Payer::Network {
+                digital: containers::require_linked_network_catalogue_bucket().ok()?,
+                registered: (!link.wireless())
+                    .then(|| containers::require_linked_registered_bucket().ok())
+                    .flatten(),
+            }
+        };
+        let paid = crate::bridge::with_wired_grid(
+            api,
+            ctx.world,
+            self.site,
+            Some(link),
+            |source, net, link| {
+                if !security_manager::allowed(
+                    api,
+                    source,
+                    net.controller,
+                    &ctx.player,
+                    Permission::Open,
+                ) || !security_manager::allowed(
+                    api,
+                    source,
+                    net.controller,
+                    &ctx.player,
+                    Permission::Extract,
+                ) {
+                    return None;
+                }
+                if gesture == FluidClick::Right {
+                    let current = aggregate_linked_catalogue(api, source, net)?;
+                    if u64::from(gesture.available(displayed.amount)) < BUCKET
+                        || !current.iter().any(|record| record == displayed)
+                    {
+                        return None;
+                    }
+                }
+                let actor = ctx.player.name();
+                // The old empty-cursor routes can only settle digital stock. Do
+                // not leapfrog a selected registered side to pay those instead.
+                if let Ok(live) = containers::require_linked_catalogue_fluid_provider()
+                    && containers::require_linked_catalogue_bucket_provider().is_ok()
+                {
+                    let targets =
+                        BucketTargets::linked_catalogue(api, source, net, false, Some(live))?;
+                    if !targets.external.is_empty() {
+                        let movement = ContainerMove::inspect(
+                            &Stack::of("minecraft:bucket")?.raw,
+                            Some(displayed),
+                            gesture,
+                        )?;
+                        let (_, _, quote) = movement.prepare(|amount| {
+                            targets.prepare_linked(source, Some(live), &movement, amount, actor)
+                        })?;
+                        if quote.tank.is_some() {
+                            ctx.player.action_bar(
+                                "Hold one empty bucket on the cursor to draw from this Tank",
+                            );
+                            return None;
+                        }
+                    }
+                }
+                let (paid, registered_payer) = match payer {
+                    Payer::Carried(_) => (
+                        linked_bucket_cells(
+                            api,
+                            source,
+                            net,
+                            link,
+                            &displayed.resource,
+                            false,
+                            actor,
+                        )?,
+                        None,
+                    ),
+                    Payer::Network { registered, .. } => linked_network_bucket_cells(
+                        api,
+                        source,
+                        net,
+                        link,
+                        &displayed.resource,
+                        actor,
+                        registered.is_some(),
+                    )?,
+                };
+                let participants = paid
+                    .iter()
+                    .map(|cell| Participant {
+                        position: cell.site,
+                        expected: &cell.before,
+                        replacement: &cell.replacement,
+                    })
+                    .collect::<Vec<_>>();
+                let view = containers::CatalogueView {
+                    player: &ctx.player,
+                    menu: (api.matrix_kind, ctx.inventory),
+                    cursor: &cursor,
+                };
+                let fluid = displayed.resource.id.as_str();
+                match payer {
+                    Payer::Carried(settlement) => {
+                        settlement.fill(source, view, &participants, fluid, ctx.quick_move)
+                    }
+                    Payer::Network {
+                        digital,
+                        registered,
+                    } => match registered_payer {
+                        None => digital.fill(source, view, &participants, fluid, ctx.quick_move),
+                        Some(payer) => {
+                            let local = crate::bridge::route_witnesses(
+                                ctx.world,
+                                [self.site, link.receiver_guard()],
+                            )?;
+                            registered?.fill(
+                                source,
+                                view,
+                                LinkedRegisteredBucketPayment {
+                                    local_guards: &crate::bridge::route_participants(&local),
+                                    remote_cells: &participants,
+                                    provider: ItemSnapshotCell {
+                                        world: source,
+                                        position: payer.endpoint.pos,
+                                        face: payer.endpoint.face,
+                                        before: &payer.before,
+                                    },
+                                    slot: payer.slot,
+                                    fluid,
+                                    quick_move: ctx.quick_move,
+                                },
+                            )
+                        }
+                    },
+                }
+                .then_some(())
+            },
+        );
+        paid?;
+        ctx.player
+            .action_bar("Extracted 1000 mB from fluid storage");
+        let _ = catalogue::redraw_fluid(api, ctx.world, &ctx.player, ctx.inventory);
+        Some(())
     }
 
     fn withdraw_network_bucket(
@@ -1030,9 +2408,13 @@ impl Grid {
                     .ok()?
                     .snapshot(entity)?;
                 if !snapshot.cursor.is_empty()
-                    || snapshot.slots[..36]
-                        .iter()
-                        .any(|raw| Stack::parse(raw).is_some_and(|stack| stack.same_item(&empty)))
+                    || carried_bucket_slots().any(|slot| {
+                        snapshot
+                            .slots
+                            .get(slot)
+                            .and_then(|raw| Stack::parse(raw))
+                            .is_some_and(|stack| stack.same_item(&empty))
+                    })
                 {
                     // The released order prefers a container on the cursor, then
                     // a plain carried bucket, even if its result doesn't fit.
@@ -1054,7 +2436,21 @@ impl Grid {
                 let targets = BucketTargets::network(api, world, &net, false)?;
                 let actor = ctx.player.name();
                 let mut cells = targets.prepare(world, resource, false, Some(actor))?;
-                targets.pay_empty_bucket(world, &empty, actor, &mut cells)?;
+                let native = moddedmc_api::containers::require_catalogue_bucket().ok();
+                let payment = targets.pay_empty_bucket(
+                    api,
+                    world,
+                    &empty,
+                    actor,
+                    &mut cells,
+                    // The existing legacy view permits a live, provider-planned
+                    // foreign cell. Typed catalogues may only settle owned cells.
+                    if native.is_some() && !catalogue::typed_fluids(ctx.inventory) {
+                        PhysicalBucketProvider::LegacyCatalogue
+                    } else {
+                        PhysicalBucketProvider::None
+                    },
+                )?;
                 let participants = cells
                     .iter()
                     .map(|cell| Participant {
@@ -1063,15 +2459,51 @@ impl Grid {
                         replacement: &cell.replacement,
                     })
                     .collect::<Vec<_>>();
+                if let NetworkBucketPayment::Native {
+                    endpoint,
+                    state,
+                    slot,
+                    expected,
+                } = payment
+                {
+                    let shown = self
+                        .records
+                        .get(usize::try_from(ctx.tag.checked_sub(EXTRACT)?).ok()?)?;
+                    if !aggregate_network(api, world, &net)?
+                        .iter()
+                        .any(|entry| entry == shown)
+                    {
+                        return None;
+                    }
+                    return native?
+                        .fill(
+                            world,
+                            moddedmc_api::containers::CatalogueView {
+                                player: &ctx.player,
+                                menu: (api.matrix_kind, ctx.inventory),
+                                cursor: &snapshot.cursor,
+                            },
+                            moddedmc_api::containers::CatalogueBucket {
+                                source: moddedmc_api::containers::LinkedItemEnd::Native {
+                                    position: endpoint.pos,
+                                    state,
+                                    slot,
+                                    face: endpoint.face,
+                                    expected: &expected,
+                                },
+                                cells: &participants,
+                                fluid: &resource.id,
+                                quick: ctx.quick_move,
+                                device: charge.map(crate::player_storage::device),
+                            },
+                        )
+                        .then_some(());
+                }
                 settle_container_menu(
                     api,
                     ctx,
                     entity,
-                    ContainerSource {
-                        cursor: &snapshot.cursor,
-                        physical: destination,
-                        bucket_payment: None,
-                    },
+                    ContainerSource::network_result(&snapshot.cursor, destination)?,
                     &filled.raw,
                     &participants,
                     charge,
@@ -1098,11 +2530,63 @@ impl Grid {
         slot: usize,
         mode: FluidClick,
     ) {
-        let action = Action {
-            tag: EXTRACT + slot as u64,
-            ..*ctx
-        };
+        let action = Action::click(
+            ctx.player,
+            ctx.world,
+            ctx.inventory,
+            EXTRACT + slot as u64,
+            ctx.quick_move,
+        );
         self.action_with(api, &action, page, dimension, mode);
+    }
+
+    pub(super) fn preview_row(&self, api: Runtime, ctx: &Action<'_>, slot: usize) {
+        if slot < catalogue::CAPACITY
+            && self.preview_rows & (1 << slot) != 0
+            && let Some(record) = self.records.get(slot)
+        {
+            self.preview_fluid(api, ctx, record);
+        }
+    }
+
+    fn preview_fluid(&self, api: Runtime, ctx: &Action<'_>, shown: &Record) {
+        let allowed = crate::request::with_owner(
+            api,
+            ctx.world,
+            self.site,
+            &ctx.player,
+            self.wired,
+            |source, owner| {
+                let net = crate::graph(api, source, owner).ok()?;
+                let current = if self.wired.is_some() {
+                    aggregate_linked_catalogue(api, source, &net)?
+                } else {
+                    aggregate_network(api, source, &net)?
+                };
+                (pattern_fluids(api, source, &net).contains(&shown.resource)
+                    && current
+                        .iter()
+                        .find(|r| r.resource == shown.resource)
+                        .map_or(0, |r| r.amount)
+                        == shown.amount)
+                    .then_some(())
+            },
+        );
+        if allowed.is_none() {
+            return;
+        }
+        let _ = crate::show_view_scoped(
+            &ctx.player,
+            ctx.world,
+            self.site,
+            0,
+            self.opened,
+            crate::ViewMode::Request(
+                crate::autocrafting::Resource::Fluid(shown.resource.clone()),
+                BUCKET,
+            ),
+            self.wired,
+        );
     }
 
     fn action_with(
@@ -1114,13 +2598,14 @@ impl Grid {
         gesture: FluidClick,
     ) {
         if ctx.tag == BACK {
-            crate::show_view(
+            crate::show_view_scoped(
                 &ctx.player,
                 ctx.world,
                 self.site,
                 0,
                 self.opened,
                 crate::ViewMode::GridSearch(&page.query),
+                self.wired,
             );
             return;
         }
@@ -1128,7 +2613,45 @@ impl Grid {
             return;
         };
         let record = self.records.get(index);
-        if gesture == FluidClick::Right
+        if index < catalogue::CAPACITY
+            && !ctx.quick_move
+            && let Some(shown) = record
+            && shown.amount == 0
+            && api
+                .cursor
+                .get(&ctx.player, api.matrix_kind, ctx.inventory)
+                .is_some_and(|s| s.is_empty())
+        {
+            self.preview_fluid(api, ctx, shown);
+            return;
+        }
+        if let Some(link) = self.wired {
+            if index >= catalogue::CAPACITY {
+                return;
+            }
+            let Some(cursor) = api.cursor.get(&ctx.player, api.matrix_kind, ctx.inventory) else {
+                return;
+            };
+            if link.wireless() {
+                charged_bucket::action(self, api, ctx, record, &cursor, gesture);
+                return;
+            }
+            if cursor.is_empty() {
+                if let Some(record) = record
+                    && !combined_banks::withdraw(self, api, ctx, link, record, gesture)
+                {
+                    let _ = self.withdraw_linked_bucket(api, ctx, link, record, gesture);
+                }
+            } else if !ctx.quick_move {
+                let source = ContainerSource::cursor_container(&cursor);
+                self.linked_carried(api, ctx, link, source, record, gesture);
+            }
+            return;
+        }
+        if gesture.deposit_only() && record.is_none() {
+            return;
+        }
+        if (gesture == FluidClick::Right || gesture.deposit_only())
             && let Some(shown) = record
         {
             let Some(live) = crate::graph(api, ctx.world, self.site)
@@ -1148,20 +2671,19 @@ impl Grid {
             let Some(cursor) = api.cursor.get(&ctx.player, api.matrix_kind, ctx.inventory) else {
                 return;
             };
+            if cursor.is_empty() && gesture.deposit_only() {
+                return;
+            }
             if !cursor.is_empty() {
-                if !ctx.quick_move {
-                    self.container_click(
-                        api,
-                        ctx,
-                        record,
-                        ContainerSource {
-                            cursor: &cursor,
-                            physical: None,
-                            bucket_payment: None,
-                        },
-                        gesture,
-                    );
-                }
+                // Fabric tries the actual cursor first, even for Shift extraction.
+                // Shift routes the result only when it uses a carried container.
+                self.container_click(
+                    api,
+                    ctx,
+                    record,
+                    ContainerSource::cursor_container(&cursor),
+                    gesture,
+                );
                 return;
             }
         }
@@ -1176,6 +2698,24 @@ impl Grid {
             ctx.player.action_bar("No permission to extract resources");
             return;
         }
+        // A carried bucket is the same paid gesture in the typed and legacy
+        // result views. Only Shift changes the destination to inventory.
+        let Some(carried) = ctx
+            .player
+            .with_entity_context(|_, entity| CarriedBucket::find(entity))
+        else {
+            return;
+        };
+        if let Some(bucket) = carried {
+            self.container_click(
+                api,
+                ctx,
+                Some(record),
+                bucket.for_gesture(ctx.quick_move),
+                gesture,
+            );
+            return;
+        }
         let charge = self.opened.charge(
             &ctx.player,
             dimension,
@@ -1185,50 +2725,7 @@ impl Grid {
         if self.opened.wireless() && charge.is_none() {
             return;
         }
-        let typed = catalogue::typed_fluids(ctx.inventory);
-        if typed {
-            let Some(carried) = ctx
-                .player
-                .with_entity_context(|_, entity| CarriedBucket::find(entity))
-            else {
-                return;
-            };
-            if let Some(bucket) = carried {
-                self.container_click(
-                    api,
-                    ctx,
-                    Some(record),
-                    bucket.for_gesture(ctx.quick_move),
-                    gesture,
-                );
-                return;
-            }
-        }
-        if !typed
-            && withdraw_bucket_charged(
-                api,
-                ctx.world,
-                self.site,
-                &ctx.player,
-                &record.resource,
-                charge.as_ref(),
-            )
-        {
-            ctx.player
-                .action_bar("Extracted 1000 mB from fluid storage");
-            if self.opened.discharged(&ctx.player, dimension, self.site) {
-                crate::show_inactive_wireless(api, &ctx.player, ctx.world, self.opened);
-                return;
-            }
-            let _ = catalogue::open(
-                api,
-                ctx.world,
-                &ctx.player,
-                Target::Fluid(self.clone()),
-                page.index,
-                &page.query,
-            );
-        } else if self
+        if self
             .withdraw_network_bucket(api, ctx, &record.resource, charge.as_ref())
             .is_none()
         {
@@ -1236,6 +2733,109 @@ impl Grid {
                 .action_bar("A whole bucket and an available inventory slot are required");
         }
     }
+}
+
+/// Bind one whole measure to the same source-side Controller and Transmitter
+/// snapshots used by the existing linked withdrawal. Keep foreign providers
+/// out of this menu transaction; they need their own admission contract.
+fn linked_bucket_cells(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    link: crate::bridge::WiredGrid,
+    resource: &Resource,
+    insert: bool,
+    actor: &str,
+) -> Option<Vec<BucketCell>> {
+    let targets = BucketTargets::digital(storage_policy::targets(api, world, net, insert)?);
+    let cells = if insert {
+        let quote =
+            targets.prepare_processing_return(world, net, resource, BUCKET as u32, actor, true)?;
+        if u64::from(quote.accepted) != BUCKET {
+            return None;
+        }
+        quote.cells
+    } else {
+        targets.prepare(world, resource, false, Some(actor))?
+    };
+    fence_linked_cells(world, link, cells)
+}
+
+fn external_bucket_witness(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: Endpoint,
+    shown: &External,
+) -> Option<BucketCell> {
+    let site = crate::network::neighbor(endpoint.pos, endpoint.face)?;
+    let before = world.entity_snapshot(site)?;
+    let wiring = blocks::node(api.content, before.state)?;
+    let policy = External::decode(&fastnbt::from_bytes(&before.nbt).ok()?)?;
+    (wiring.role == Role::External
+        && wiring.face == (endpoint.face ^ 1)
+        && policy.can_extract
+        && policy.enabled(world.has_neighbor_signal(site))
+        && policy.extract_priority == shown.extract_priority)
+        .then(|| BucketCell {
+            site,
+            replacement: before.nbt.clone(),
+            before,
+        })
+}
+
+/// Plan one whole owned fluid measure plus a plain bucket in released
+/// extraction order. An admitted registered source can only pay when its real
+/// sided quote is fresh; only a positive empty quote permits lower stock.
+fn linked_network_bucket_cells(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    link: crate::bridge::WiredGrid,
+    resource: &Resource,
+    actor: &str,
+    allow_registered: bool,
+) -> Option<(Vec<BucketCell>, Option<RegisteredBucketPayer>)> {
+    let mut targets = BucketTargets::digital(
+        storage_policy::targets(api, world, net, false)?
+            .into_iter()
+            .filter(|target| !target.is_interface())
+            .collect(),
+    );
+    let physical = if allow_registered {
+        targets.external = transfer::external_connections(world, net, false);
+        PhysicalBucketProvider::LinkedRegistered
+    } else {
+        PhysicalBucketProvider::None
+    };
+    let blank = Stack::of("minecraft:bucket")?;
+    let mut cells = targets.prepare(world, resource, false, Some(actor))?;
+    let payer = match targets.pay_empty_bucket(api, world, &blank, actor, &mut cells, physical)? {
+        NetworkBucketPayment::Cells => None,
+        NetworkBucketPayment::Registered(payer) => Some(payer),
+        NetworkBucketPayment::Native { .. } => return None,
+    };
+    Some((fence_linked_cells(world, link, cells)?, payer))
+}
+
+fn fence_linked_cells(
+    world: World<'_>,
+    link: crate::bridge::WiredGrid,
+    mut cells: Vec<BucketCell>,
+) -> Option<Vec<BucketCell>> {
+    let guards = link.source_guards();
+    if cells.len().checked_add(guards.len())? > moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+    {
+        return None;
+    }
+    for site in guards {
+        let before = world.entity_snapshot(site)?;
+        cells.push(BucketCell {
+            site,
+            replacement: before.nbt.clone(),
+            before,
+        });
+    }
+    Some(cells)
 }
 
 // Plan against the item owner's real capability. No fluid is published until
@@ -1256,9 +2856,35 @@ pub(crate) struct ContainerMove {
 pub(crate) enum FluidClick {
     Entire,
     Right,
+    InsertEntire,
+    InsertSingle,
 }
 
 impl FluidClick {
+    pub(crate) fn from_catalogue(ctx: &GhostClick<'_>) -> Option<Self> {
+        use moddedmc_api::abi::{MENU_CATALOGUE_INSERT_ENTIRE, MENU_CATALOGUE_INSERT_SINGLE};
+        match ctx.button {
+            0 => Some(Self::Entire),
+            1 => Some(Self::Right),
+            MENU_CATALOGUE_INSERT_ENTIRE | MENU_CATALOGUE_INSERT_SINGLE
+                if ctx.kind == GhostClickKind::Pickup
+                    && ctx.cursor.is_some()
+                    && ctx.player_slot.is_none() =>
+            {
+                Some(if ctx.button == MENU_CATALOGUE_INSERT_ENTIRE {
+                    Self::InsertEntire
+                } else {
+                    Self::InsertSingle
+                })
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn deposit_only(self) -> bool {
+        matches!(self, Self::InsertEntire | Self::InsertSingle)
+    }
+
     pub(crate) fn available(self, stored: u64) -> u32 {
         let amount = if self == Self::Right {
             stored / 2
@@ -1269,7 +2895,7 @@ impl FluidClick {
     }
 
     fn insert_limit(self, offered: u32) -> u32 {
-        if self == Self::Right {
+        if matches!(self, Self::Right | Self::InsertSingle) {
             offered.min(BUCKET as u32)
         } else {
             offered
@@ -1278,16 +2904,28 @@ impl FluidClick {
 }
 
 impl ContainerMove {
+    fn plain_bucket(&self) -> bool {
+        self.provider.is_none() && self.resource.plain_bucket_fluid()
+    }
+
     pub(crate) fn inspect(
         raw: &[u8],
         clicked: Option<&Record>,
         gesture: FluidClick,
     ) -> Option<Self> {
-        let item = Stack::parse(raw)?;
-        if item.count != 1 {
-            return None;
+        let mut item = Stack::parse(raw)?;
+        let stacked = item.count != 1;
+        if stacked {
+            // Player-slot and cursor insertion transform one real container at
+            // a time; the untouched part remains at the original location.
+            item = Stack::parse(&item.with_count(1)?)?;
         }
         let provider = item_fluid::for_item(&item.id);
+        // The original screen bypasses extraction entirely while Command/Control is down.
+        // A failed deposit must not turn into a withdrawal, even on the same fluid row.
+        if gesture.deposit_only() {
+            return Self::drain(item, provider, gesture);
+        }
         if let Some(record) = clicked {
             let fluid = as_provider_fluid(&record.resource)?;
             let offered = gesture.available(record.amount);
@@ -1299,14 +2937,15 @@ impl ContainerMove {
                 limit: offered,
                 into_grid: false,
             };
-            // A container that can accept this selected resource is an
-            // extraction, even if this particular half is too small. Don't
-            // respond to an unaffordable withdrawal by draining it instead.
+            // The selected fluid wins if the cursor could accept it. A
+            // compatible stacked cursor cannot hold the transformed variant;
+            // like an unaffordable half, this refuses without draining instead.
             if fill
                 .item_after(FluidClick::Entire.available(record.amount))
                 .is_some()
             {
-                return (offered > 0 && fill.item_after(offered).is_some()).then_some(fill);
+                return (!stacked && offered > 0 && fill.item_after(offered).is_some())
+                    .then_some(fill);
             }
             return Self::drain(fill.item, provider, gesture);
         }
@@ -1386,7 +3025,7 @@ impl ContainerMove {
     }
 }
 
-fn as_provider_fluid(resource: &Resource) -> Option<item_fluid::Fluid> {
+pub(crate) fn as_provider_fluid(resource: &Resource) -> Option<item_fluid::Fluid> {
     let sorted: std::collections::BTreeMap<_, _> = resource.components.iter().collect();
     Some(item_fluid::Fluid {
         id: resource.id.clone(),
@@ -1402,15 +3041,19 @@ fn as_provider_fluid(resource: &Resource) -> Option<item_fluid::Fluid> {
 pub(crate) struct ContainerSource<'a> {
     pub cursor: &'a [u8],
     pub physical: Option<(usize, &'a [u8])>,
-    // Ordinary inventory-supplied extraction debits a single plain bucket
-    // here and puts the paid filled container on the cursor, not in this slot.
-    pub bucket_payment: Option<BucketPayment<'a>>,
+    payment: ContainerPayment<'a>,
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct BucketPayment<'a> {
-    remaining: &'a [u8],
-    to_inventory: bool,
+enum ContainerPayment<'a> {
+    Container,
+    CarriedBucket {
+        remaining: &'a [u8],
+        to_inventory: bool,
+    },
+    // The bank edit has already reserved a bucket. The cursor or inventory
+    // slot here is an empty result destination, not an input container.
+    NetworkBucket,
 }
 
 pub(crate) struct CarriedBucket {
@@ -1419,10 +3062,16 @@ pub(crate) struct CarriedBucket {
     remainder: Vec<u8>,
 }
 
+fn carried_bucket_slots() -> impl Iterator<Item = usize> {
+    // Fabric scans the player container's normal slots before equipment.
+    // A plain bucket can also be in the offhand, never in an armor slot.
+    (0..36).chain(std::iter::once(40))
+}
+
 impl CarriedBucket {
     pub(crate) fn find(entity: Entity<'_>) -> Option<Self> {
         let empty = Stack::of("minecraft:bucket")?;
-        let (index, stack) = (0..36).find_map(|index| {
+        let (index, stack) = carried_bucket_slots().find_map(|index| {
             let stack = Stack::parse(&entity.player_inventory_stack(index as u32)?)?;
             stack.same_item(&empty).then_some((index, stack))
         })?;
@@ -1442,15 +3091,31 @@ impl CarriedBucket {
         ContainerSource {
             cursor: &[],
             physical: Some((self.index, &self.stack.raw)),
-            bucket_payment: Some(BucketPayment {
+            payment: ContainerPayment::CarriedBucket {
                 remaining: &self.remainder,
                 to_inventory,
-            }),
+            },
         }
     }
 }
 
 impl<'a> ContainerSource<'a> {
+    pub(crate) fn cursor_container(cursor: &'a [u8]) -> Self {
+        Self {
+            cursor,
+            physical: None,
+            payment: ContainerPayment::Container,
+        }
+    }
+
+    fn network_result(cursor: &'a [u8], physical: Option<(usize, &'a [u8])>) -> Option<Self> {
+        (cursor.is_empty() && physical.is_none_or(|(_, slot)| slot.is_empty())).then_some(Self {
+            cursor,
+            physical,
+            payment: ContainerPayment::NetworkBucket,
+        })
+    }
+
     pub(crate) fn shift(ctx: &'a GhostClick<'a>) -> Option<Self> {
         let (GhostClickKind::QuickMove, Some(slot @ 0..=35), Some(raw)) =
             (ctx.kind, ctx.player_slot, ctx.stack)
@@ -1460,7 +3125,7 @@ impl<'a> ContainerSource<'a> {
         Some(Self {
             cursor: ctx.cursor.unwrap_or_default(),
             physical: Some((slot, raw)),
-            bucket_payment: None,
+            payment: ContainerPayment::Container,
         })
     }
 
@@ -1469,7 +3134,13 @@ impl<'a> ContainerSource<'a> {
         record: Option<&Record>,
         gesture: FluidClick,
     ) -> Option<ContainerMove> {
-        if self.bucket_payment.is_some() {
+        if matches!(self.payment, ContainerPayment::NetworkBucket) {
+            return None;
+        }
+        if matches!(self.payment, ContainerPayment::CarriedBucket { .. }) {
+            if gesture.deposit_only() {
+                return None;
+            }
             let record = record?;
             bucket_item(&record.resource)?;
             if gesture == FluidClick::Right && u64::from(gesture.available(record.amount)) < BUCKET
@@ -1491,10 +3162,17 @@ impl<'a> ContainerSource<'a> {
     pub(crate) fn observed(self) -> &'a [u8] {
         self.physical.map_or(self.cursor, |(_, raw)| raw)
     }
+
+    fn registered(self) -> bool {
+        Stack::parse(self.observed()).is_some_and(|item| item_fluid::for_item(&item.id).is_some())
+    }
 }
 
 impl Grid {
     pub(crate) fn catalogue_cells_owned(&self, api: Runtime, world: World<'_>) -> bool {
+        if self.wired.is_some() {
+            return true;
+        }
         crate::graph(api, world, self.site)
             .is_ok_and(|net| !transfer::has_unplanned_external(world, &net))
     }
@@ -1507,14 +3185,189 @@ impl Grid {
         let Some(source) = ContainerSource::shift(ctx) else {
             return;
         };
-        let action = Action {
-            player: ctx.player,
-            world: ctx.world,
-            inventory: ctx.inventory,
-            tag: 0,
-            quick_move: true,
+        let action = Action::click(ctx.player, ctx.world, ctx.inventory, 0, true);
+        if let Some(link) = self.wired {
+            if link.wireless() {
+                charged_bucket::deposit(self, api, &action, source);
+            } else {
+                self.linked_carried(api, &action, link, source, None, FluidClick::Entire);
+            }
+        } else {
+            self.container_click(api, &action, None, source, FluidClick::Entire);
+        }
+    }
+
+    fn linked_carried(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        link: crate::bridge::WiredGrid,
+        source: ContainerSource<'_>,
+        shown: Option<&Record>,
+        gesture: FluidClick,
+    ) {
+        if combined_banks::deposit(self, api, ctx, link, source, shown.is_some()) {
+            return;
+        }
+        if source.registered() {
+            let _ = self.exchange_linked_container(api, ctx, link, source, shown, gesture);
+            return;
+        }
+        if containers::require_linked_catalogue_bucket_provider().is_ok()
+            && self.exchange_linked_container(api, ctx, link, source, shown, gesture) != Some(false)
+        {
+            return;
+        }
+        if shown.is_some() || source.physical.is_some() {
+            let _ = self.deposit_linked_bucket(api, ctx, link, source);
+        }
+    }
+
+    // False means no provider was chosen and no gesture was consumed. A refused
+    // or stale provider must never fall back to a different payment.
+    fn exchange_linked_container(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        link: crate::bridge::WiredGrid,
+        source: ContainerSource<'_>,
+        shown: Option<&Record>,
+        gesture: FluidClick,
+    ) -> Option<bool> {
+        if !matches!(source.payment, ContainerPayment::Container)
+            || Stack::parse(source.observed())?.count != 1
+        {
+            return None;
+        }
+        let movement = source.movement(shown, gesture)?;
+        let (plain, transfer) = if movement.plain_bucket() {
+            (
+                Some(containers::require_linked_catalogue_bucket_provider().ok()?),
+                None,
+            )
+        } else {
+            movement.provider?;
+            (
+                None,
+                Some(containers::require_linked_catalogue_fluid_container().ok()?),
+            )
         };
-        self.container_click(api, &action, None, source, FluidClick::Entire);
+        let payer = match source.physical {
+            Some((slot, item))
+                if ctx.quick_move && source.cursor.is_empty() && movement.into_grid =>
+            {
+                LinkedFluidContainer::MainSlot(u8::try_from(slot).ok()?, item)
+            }
+            None if !ctx.quick_move => LinkedFluidContainer::Cursor,
+            _ => return None,
+        };
+        let live = containers::require_linked_catalogue_fluid_provider().ok();
+        let permission = if movement.into_grid {
+            Permission::Insert
+        } else {
+            Permission::Extract
+        };
+        let paid = crate::bridge::with_wired_grid(
+            api,
+            ctx.world,
+            self.site,
+            Some(link),
+            |remote, net, link| {
+                if !security_manager::allowed(
+                    api,
+                    remote,
+                    net.controller,
+                    &ctx.player,
+                    Permission::Open,
+                ) || !security_manager::allowed(
+                    api,
+                    remote,
+                    net.controller,
+                    &ctx.player,
+                    permission,
+                ) {
+                    return None;
+                }
+                if (gesture == FluidClick::Right || gesture.deposit_only())
+                    && let Some(shown) = shown
+                    && !aggregate_linked_catalogue(api, remote, net)?
+                        .iter()
+                        .any(|current| current == shown)
+                {
+                    return None;
+                }
+                let targets =
+                    BucketTargets::linked_catalogue(api, remote, net, movement.into_grid, live)?;
+                if plain.is_some() && targets.external.is_empty() {
+                    return Some(None);
+                }
+                let (
+                    amount,
+                    _,
+                    LinkedBankQuote {
+                        mut cells,
+                        tank: grouped,
+                    },
+                ) = movement.prepare(|offered| {
+                    targets.prepare_linked(remote, live, &movement, offered, ctx.player.name())
+                })?;
+                if plain.is_some() && grouped.is_none() {
+                    return Some(None);
+                }
+                let group = grouped.map(|group| {
+                    cells.push(group.station);
+                    (group.endpoint, group.before, group.amount)
+                });
+                let cells = fence_linked_cells(remote, link, cells)?;
+                let participants = cells
+                    .iter()
+                    .map(|cell| Participant {
+                        position: cell.site,
+                        expected: &cell.before,
+                        replacement: &cell.replacement,
+                    })
+                    .collect::<Vec<_>>();
+                let view = CatalogueView {
+                    player: &ctx.player,
+                    menu: (api.matrix_kind, ctx.inventory),
+                    cursor: source.cursor,
+                };
+                let settled = if let Some((endpoint, before, paid)) = &group {
+                    let provider = LinkedFluidProvider {
+                        target: (endpoint.pos, endpoint.face, before),
+                        fluid: &movement.fluid,
+                        amount: *paid,
+                        insert: movement.into_grid,
+                    };
+                    if let Some(plain) = plain {
+                        plain.exchange(remote, view, &participants, provider, payer)
+                    } else {
+                        live?.exchange(remote, view, &participants, provider, amount, payer)
+                    }
+                } else {
+                    transfer?.exchange(
+                        remote,
+                        view,
+                        &participants,
+                        &movement.fluid,
+                        amount,
+                        !movement.into_grid,
+                        payer,
+                    )
+                };
+                settled.then_some(Some(amount))
+            },
+        )?;
+        let Some(amount) = paid else {
+            return Some(false);
+        };
+        ctx.player.action_bar(&if movement.into_grid {
+            format!("Stored {amount} mB in fluid storage")
+        } else {
+            format!("Extracted {amount} mB from fluid storage")
+        });
+        let _ = catalogue::redraw_fluid(api, ctx.world, &ctx.player, ctx.inventory);
+        Some(true)
     }
 
     fn container_click(
@@ -1574,13 +3427,26 @@ impl Grid {
         let net = crate::graph(api, world, self.site).ok()?;
         let targets = BucketTargets::network(api, world, &net, movement.into_grid)?;
         let (amount, replacement, cells) = movement.prepare(|amount| {
-            targets.prepare_amount(
-                world,
-                &movement.resource,
-                amount,
-                movement.into_grid,
-                Some(ctx.player.name()),
-            )
+            if movement.into_grid {
+                let quote = targets.prepare_processing_return(
+                    world,
+                    &net,
+                    &movement.resource,
+                    amount,
+                    ctx.player.name(),
+                    false,
+                )?;
+                Some((quote.accepted, quote.cells))
+            } else {
+                let quote = targets.prepare_amount(
+                    world,
+                    &movement.resource,
+                    amount,
+                    false,
+                    Some(ctx.player.name()),
+                )?;
+                Some((quote.accepted, quote.cells))
+            }
         })?;
         let cells: Vec<_> = cells
             .iter()
@@ -1624,29 +3490,45 @@ pub(crate) fn settle_container_menu(
         expected: &charge.before,
         replacement: &charge.after,
     });
-    let (slots, cursor_after) = container_menu_edits(&snapshot, source, replacement, charge)?;
-    let settlement = if catalogue::typed_fluids(ctx.inventory) {
-        moddedmc_api::multi_entity_cas::require_catalogue_menu()
-    } else {
-        moddedmc_api::multi_entity_cas::require_menu()
+    let stacked = stacked_remainder(
+        api,
+        &snapshot,
+        source,
+        replacement,
+        charge.as_ref().map(|edit| edit.slot),
+    )?;
+    let (mut slots, cursor_after) =
+        container_menu_edits(&snapshot, source, replacement, charge, stacked.as_ref())?;
+    let overflow = stacked.as_ref().is_some_and(StackedRemainder::drops);
+    if overflow {
+        fence_overflow_inventory(&snapshot, &mut slots)?;
     }
-    .ok()?;
-    let settled = settlement.compare(
-        world,
-        entity,
-        moddedmc_api::multi_entity_cas::MenuEdit {
-            menu: (api.matrix_kind, ctx.inventory),
-            selected: snapshot.selected,
-            cursor: StackEdit {
-                expected: source.cursor,
-                replacement: cursor_after,
-            },
-            slots: &slots,
-            cells,
-            archive: None,
-            drops: &[],
+    let dropped = [replacement];
+    let edit = moddedmc_api::multi_entity_cas::MenuEdit {
+        menu: (api.matrix_kind, ctx.inventory),
+        selected: snapshot.selected,
+        cursor: StackEdit {
+            expected: source.cursor,
+            replacement: cursor_after,
         },
-    );
+        slots: &slots,
+        cells,
+        archive: None,
+        drops: if overflow { &dropped } else { &[] },
+    };
+    let settled = if overflow {
+        moddedmc_api::multi_entity_cas::require_catalogue_overflow()
+            .ok()?
+            .compare(world, entity, edit)
+    } else {
+        let settlement = if catalogue::typed_fluids(ctx.inventory) {
+            moddedmc_api::multi_entity_cas::require_catalogue_menu()
+        } else {
+            moddedmc_api::multi_entity_cas::require_menu()
+        }
+        .ok()?;
+        settlement.compare(world, entity, edit)
+    };
     if !settled {
         ctx.player
             .action_bar("Fluid transfer not committed; no fluid or container was spent");
@@ -1666,23 +3548,129 @@ pub(crate) fn settle_held_container_menu(
     let snapshot = player_transactions::require_archive_transfers()
         .ok()?
         .snapshot(entity)?;
-    let (slots, cursor_after) = container_menu_edits(&snapshot, source, replacement, Some(device))?;
+    let stacked = stacked_remainder(api, &snapshot, source, replacement, Some(device.slot))?;
+    let (mut slots, cursor_after) = container_menu_edits(
+        &snapshot,
+        source,
+        replacement,
+        Some(device),
+        stacked.as_ref(),
+    )?;
+    let menu = (api.matrix_kind, ctx.inventory);
+    let cursor = StackEdit {
+        expected: source.cursor,
+        replacement: cursor_after,
+    };
+    if stacked.as_ref().is_some_and(StackedRemainder::drops) {
+        fence_overflow_inventory(&snapshot, &mut slots)?;
+        return moddedmc_api::multi_entity_cas::require_catalogue_overflow()
+            .ok()?
+            .compare(
+                ctx.world,
+                entity,
+                moddedmc_api::multi_entity_cas::MenuEdit {
+                    menu,
+                    selected: snapshot.selected,
+                    cursor,
+                    slots: &slots,
+                    cells: &[],
+                    archive: None,
+                    drops: &[replacement],
+                },
+            )
+            .then_some(());
+    }
     moddedmc_api::multi_entity_cas::require_menu_player()
         .ok()?
         .compare(
             ctx.world,
             entity,
             moddedmc_api::multi_entity_cas::PlayerMenuEdit {
-                menu: (api.matrix_kind, ctx.inventory),
+                menu,
                 selected: snapshot.selected,
-                cursor: StackEdit {
-                    expected: source.cursor,
-                    replacement: cursor_after,
-                },
+                cursor,
                 slots: &slots,
             },
         )
         .then_some(())
+}
+
+/// A ground remainder is valid only while all possible inventory destinations
+/// still match the snapshot that found no room. Never add armor or a second copy
+/// of a source, device, or selected-slot guard.
+fn fence_overflow_inventory<'a>(
+    snapshot: &'a player_transactions::InventorySnapshot,
+    guards: &mut Vec<SlotEdit<'a>>,
+) -> Option<()> {
+    for (slot, raw) in snapshot.slots.get(..36)?.iter().enumerate() {
+        let slot = slot as u32;
+        if !guards.iter().any(|guard| guard.slot == slot) {
+            guards.push(SlotEdit {
+                slot,
+                expected: raw,
+                replacement: raw,
+            });
+        }
+    }
+    Some(())
+}
+
+struct StackedRemainder {
+    original_slot: Vec<u8>,
+    result: Option<player_storage::Edit>,
+}
+
+impl StackedRemainder {
+    fn drops(&self) -> bool {
+        self.result.is_none()
+    }
+}
+
+fn stacked_remainder(
+    api: Runtime,
+    snapshot: &player_transactions::InventorySnapshot,
+    source: ContainerSource<'_>,
+    replacement: &[u8],
+    device_slot: Option<u32>,
+) -> Option<Option<StackedRemainder>> {
+    if !matches!(source.payment, ContainerPayment::Container) {
+        return Some(None);
+    }
+    let original = Stack::parse(source.observed())?;
+    if original.count == 1 {
+        return Some(None);
+    }
+    let result = Stack::parse(replacement).filter(|stack| stack.count == 1)?;
+    let limit = api.stacks.info(replacement)?.max_count;
+    let inventory: Vec<_> = snapshot
+        .slots
+        .get(..36)?
+        .iter()
+        .enumerate()
+        .map(|(slot, raw)| {
+            if source.physical.is_some_and(|(origin, _)| origin == slot)
+                || device_slot == Some(slot as u32)
+            {
+                // A present but empty byte image is neither an empty destination
+                // nor a merge match. These two participants have separate writes.
+                Some(Vec::new())
+            } else {
+                (!raw.is_empty()).then(|| raw.clone())
+            }
+        })
+        .collect();
+    if limit == 0 {
+        return None;
+    }
+    let result = match player_storage::plan_up_to(&inventory, &result, limit) {
+        Some((mut edits, 1)) if edits.len() == 1 => edits.pop(),
+        Some(_) => return None,
+        None => None,
+    };
+    Some(Some(StackedRemainder {
+        original_slot: original.with_count(original.count.checked_sub(1)?)?,
+        result,
+    }))
 }
 
 fn container_menu_edits<'a>(
@@ -1690,6 +3678,7 @@ fn container_menu_edits<'a>(
     source: ContainerSource<'a>,
     replacement: &'a [u8],
     device: Option<SlotEdit<'a>>,
+    stacked: Option<&'a StackedRemainder>,
 ) -> Option<(Vec<SlotEdit<'a>>, &'a [u8])> {
     let selected = usize::from(snapshot.selected);
     if source.cursor != snapshot.cursor.as_slice() {
@@ -1700,15 +3689,27 @@ fn container_menu_edits<'a>(
         expected: snapshot.slots.get(selected)?,
         replacement: snapshot.slots.get(selected)?,
     }];
+    let mut set = |i: usize, before: &'a [u8], after: &'a [u8]| {
+        let edit = SlotEdit {
+            slot: i as u32,
+            expected: before,
+            replacement: after,
+        };
+        if i == selected {
+            slots[0] = edit;
+        } else {
+            slots.push(edit);
+        }
+    };
     let cursor_after = if let Some((index, raw)) = source.physical {
         let saved = snapshot.slots.get(index)?;
         if raw != saved.as_slice() {
             return None;
         }
-        let (source_after, output, cursor) = if let Some(BucketPayment {
+        let (source_after, output, cursor) = if let ContainerPayment::CarriedBucket {
             remaining,
             to_inventory,
-        }) = source.bucket_payment
+        } = source.payment
         {
             if !source.cursor.is_empty() {
                 return None;
@@ -1735,19 +3736,11 @@ fn container_menu_edits<'a>(
                 (remaining, None, replacement)
             }
         } else {
-            (replacement, None, source.cursor)
-        };
-        let mut set = |i: usize, before: &'a [u8], after: &'a [u8]| {
-            let edit = SlotEdit {
-                slot: i as u32,
-                expected: before,
-                replacement: after,
-            };
-            if i == selected {
-                slots[0] = edit;
-            } else {
-                slots.push(edit);
-            }
+            (
+                stacked.map_or(replacement, |plan| plan.original_slot.as_slice()),
+                None,
+                source.cursor,
+            )
         };
         set(index, saved, source_after);
         if let Some(dest) = output {
@@ -1755,8 +3748,11 @@ fn container_menu_edits<'a>(
         }
         cursor
     } else {
-        replacement
+        stacked.map_or(replacement, |plan| plan.original_slot.as_slice())
     };
+    if let Some(output) = stacked.and_then(|plan| plan.result.as_ref()) {
+        set(output.slot as usize, &output.before, &output.after);
+    }
     if let Some(device) = device {
         if source
             .physical
@@ -1809,9 +3805,13 @@ impl Record {
         }
         decorated(
             &sample,
-            Some(&format!("{name}: {} mB", self.amount)),
+            Some(&if self.amount == 0 {
+                format!("{name}: Craftable")
+            } else {
+                format!("{name}: {} mB", self.amount)
+            }),
             &[],
-            false,
+            self.amount == 0,
         )
     }
 }

@@ -1,0 +1,19 @@
+{
+  "namespace": "create",
+  "release_fuels": {
+    "neoforge_map": "neoforge/data_maps/item/furnace_fuels.json"
+  },
+  "item_fuels": [
+    "create:blaze_cake",
+    "create:creative_blaze_cake",
+    "create:cardboard",
+    "create:cardboard_sword",
+    "create:cardboard_boots",
+    "create:cardboard_helmet",
+    "create:cardboard_chestplate",
+    "create:cardboard_leggings"
+  ],
+  "held_above_u16": [
+    "create:creative_blaze_cake"
+  ]
+}

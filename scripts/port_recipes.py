@@ -24,7 +24,8 @@ from port_processing import FAN_TYPES, GRIND_TYPES
 from port_mechanical import TYPE as MECHANICAL
 from port_pot import TYPE as POT
 from port_board import TYPE as BOARD
-from port_jar import CONDITIONS, Release, decode, native_manifest, plan, scaffold, target_recipe, write_files
+from port_jar import (CONDITIONS, Release, condition_fields, decode, native_manifest, plan, scaffold,
+                      resource_items, target_recipe, write_files)
 from port_trial import build_and_run, new_workspace
 
 FAMILIES = {
@@ -57,13 +58,169 @@ def selected_machine_codec(rules):
     return name, family, ingredient, result
 
 
+_STRING = "Ljava/lang/String;"
+_SUPPLIER = "Ljava/util/function/Supplier;"
+_COOKING = "net/minecraft/world/item/crafting/SimpleCookingSerializer"
+_FORGE = "net/minecraftforge/registries/DeferredRegister"
+_NEO = "net/neoforged/neoforge/registries/DeferredRegister"
+_SERIALIZER = "net/minecraft/world/item/crafting/RecipeSerializer"
+_FABRIC_SERIALIZER = "net/minecraft/class_1865"
+_ID = "net/minecraft/class_2960"
+
+
+def recipe_serializer_source(methods, rule, family):
+    """Trace a registered literal name and an unmodified serializer supplier, not data absence."""
+    from port_factories import straight
+
+    owner, field, serializer, recipe = (rule[k] for k in ("owner", "field", "serializer", "recipe"))
+    namespace, name = family.split(":")
+    code = methods.get((owner, "<clinit>", "()V"), [])
+    error = ValueError(f"{family}: unverified machine serializer {owner}.{field}")
+    puts = [i for i, op in enumerate(code) if op[:3] == ("PUTSTATIC", owner, field)]
+    if not code or not straight(code) or code[0] != ("STATIC",) or code[-1] != ("RETURN",) or len(puts) != 1:
+        raise error
+    at, = puts
+    if at < 4 or code[at - 3] != ("STRING", name):
+        raise error
+    handle, register = code[at - 2:at]
+    if handle[:4] != ("LAMBDA", "get", "()" + _SUPPLIER, "STATIC") or len(handle) != 7:
+        raise error
+    allocation = methods.get(handle[4:], [])
+    if (len(allocation) not in (6, 7) or allocation[:3] != [("STATIC",), ("NEW", serializer), ("DUP",)]
+            or allocation[-1] != ("ARETURN",) or not straight(allocation)):
+        raise error
+    inner = allocation[3]
+    if (len(inner) != 7 or inner[0] != "LAMBDA" or inner[3:6] != ("CONSTRUCTOR", recipe, "<init>")
+            or not re.fullmatch(r"[(][)]L[^;]+;", inner[2])):
+        raise error
+
+    if register[:3] in {("INVOKEVIRTUAL", _FORGE, "register"), ("INVOKEVIRTUAL", _NEO, "register")}:
+        registrar = register[1]
+        holder = ("Lnet/minecraftforge/registries/RegistryObject;" if registrar == _FORGE
+                  else "Lnet/neoforged/neoforge/registries/DeferredHolder;")
+        registry = "Lnet/minecraft/resources/ResourceKey;"
+        anchor = code[at - 4]
+        if (handle[6] != f"()L{_SERIALIZER};" or code[at][3] != holder
+                or register[3] != f"({_STRING}{_SUPPLIER}){holder}"
+                or anchor[:2] != ("GETSTATIC", owner) or anchor[3] != f"L{registrar};"):
+            raise error
+        earlier = [i for i, op in enumerate(code) if op == ("PUTSTATIC", *anchor[1:])]
+        if len(earlier) != 1 or not 4 <= earlier[0] < at - 4:
+            raise error
+        begin = earlier[0]
+        registry_keys = {"RECIPE_SERIALIZER"}
+        if registrar == _FORGE:
+            registry_keys.add("f_256764_")  # Forge 1.20.x SRG RecipeSerializer root.
+        first, second, third = code[begin - 3:begin]
+        if (first[:2] != ("GETSTATIC", "net/minecraft/core/registries/Registries")
+                or first[2] not in registry_keys or first[3] != registry or second != ("STRING", namespace)
+                or third != ("INVOKESTATIC", registrar, "create", f"({registry}{_STRING})L{registrar};")):
+            raise error
+    elif register[0] == "INVOKESTATIC":
+        if not fabric_serializer_source(methods, code[at][1:], register[1:], handle[6], namespace):
+            raise error
+    else:
+        raise error
+
+    if len(allocation) == 6:
+        if allocation[4] != ("INVOKESPECIAL", serializer, "<init>", f"({inner[2][2:]})V"):
+            raise error
+        return {}
+    # A literal positive default paid cooking duration is the one extra argument this codec consumes.
+    if (serializer != _COOKING or inner[2] != f"()L{_COOKING}$CookieBaker;"
+            or allocation[4][0] != "INT" or not 1 <= int(allocation[4][1]) <= 72_000
+            or allocation[5] != ("INVOKESPECIAL", serializer, "<init>", f"({inner[2][2:]}I)V")):
+        raise error
+    return {"default_ticks": int(allocation[4][1])}
+
+
+def fabric_serializer_source(methods, field, factory, return_type, namespace):
+    """Verify the common Fabric wrapper which stores the ID and supplier result before register()."""
+    owner, _, held = field
+    if not re.fullmatch(r"L[^;]+;", held) or return_type != f"()L{_FABRIC_SERIALIZER};":
+        return False
+    wrapper = held[1:-1]
+    ident, serialized = f"L{_ID};", f"L{_FABRIC_SERIALIZER};"
+    ctor = f"({ident}{_SUPPLIER})V"
+    create = methods.get(factory, ())
+    if (factory[0] != owner or factory[2] != f"({_STRING}{_SUPPLIER}){held}" or len(create) != 8
+            or create[:4] != [("STATIC",), ("NEW", wrapper), ("DUP",), ("LOAD", "0")]
+            or create[4][0] != "INVOKESTATIC" or create[4][3] != f"({_STRING}){ident}"
+            or create[5:] != [("LOAD", "1"), ("INVOKESPECIAL", wrapper, "<init>", ctor), ("ARETURN",)]):
+        return False
+    key = methods.get(create[4][1:], ())
+    if key != [("STATIC",), ("NEW", _ID), ("DUP",), ("STRING", namespace), ("LOAD", "0"),
+               ("INVOKESPECIAL", _ID, "<init>", f"({_STRING}{_STRING})V"), ("ARETURN",)]:
+        return False
+    constructor = methods.get((wrapper, "<init>", ctor), ())
+    if (len(constructor) < 12 or constructor[:5] != [
+            ("INSTANCE",), ("LOAD", "0"), ("INVOKESPECIAL", "java/lang/Object", "<init>", "()V"),
+            ("LOAD", "0"), ("LOAD", "1")] or constructor[6:10] != [
+            ("LOAD", "0"), ("LOAD", "2"), ("INVOKEINTERFACE", "java/util/function/Supplier", "get", "()Ljava/lang/Object;"),
+            ("CHECKCAST", _FABRIC_SERIALIZER)]):
+        return False
+    key_field, serializer = constructor[5], constructor[10]
+    for field_op, dtype in ((key_field, ident), (serializer, serialized)):
+        if field_op[:2] != ("PUTFIELD", wrapper) or field_op[3] != dtype or constructor.count(field_op) != 1:
+            return False
+    if (constructor[-1] != ("RETURN",) or any(op[0].startswith(("IF", "GOTO")) for op in constructor)
+            or any(op[0] == "PUTFIELD" and op[1:3] in {key_field[1:3], serializer[1:3]} for op in constructor[11:])):
+        return False
+    reg = methods.get((wrapper, "register", "()V"), ())
+    registry = "Lnet/minecraft/class_2378;"
+    expected = [("GETSTATIC", "net/minecraft/class_7923", "field_41189", registry),
+                ("LOAD", "0"), ("GETFIELD", *key_field[1:]), ("LOAD", "0"), ("GETFIELD", *serializer[1:]),
+                ("INVOKESTATIC", registry[1:-1], "method_10230", f"({registry}{ident}Ljava/lang/Object;)Ljava/lang/Object;"),
+                ("POP",)]
+    declared = methods.get((owner, "register", "()V"), ())
+    bound = [("GETSTATIC", *field), ("INVOKEVIRTUAL", wrapper, "register", "()V")]
+    return any(reg[i:i + len(expected)] == expected for i in range(len(reg))) and any(
+        declared[i:i + 2] == bound for i in range(len(declared))
+    )
+
+
+def registered_machine_serializer(release, registration, family):
+    from port_factory_receivers import ClassIndex
+
+    if (not isinstance(registration, dict) or registration.keys() != {"owner", "field", "serializer", "recipe"}
+            or not all(isinstance(registration[k], str) and re.fullmatch(r"[\w$/]+", registration[k], re.ASCII)
+                       for k in registration)
+            or "/" in registration["field"]):
+        raise ValueError("expected a reviewed machine serializer declaration")
+    with zipfile.ZipFile(release.source_path) as archive:
+        index = ClassIndex(archive, release.hashes, {"--tables": "<type>"})
+        owner = registration["owner"]
+        index.add([owner])
+        tables = index.tables["--tables"]
+        initializer = tables.get((owner, "<clinit>", "()V"), ())
+        candidates = [initializer[i-1] for i, op in enumerate(initializer) if i > 0
+                      and op[:3] == ("PUTSTATIC", owner, registration["field"])]
+        if len(candidates) == 1 and candidates[0][0] == "INVOKESTATIC":
+            create = tables.get(candidates[0][1:], ())
+            if len(create) == 8 and create[1][0] == "NEW" and create[4][0] == "INVOKESTATIC":
+                index.add([create[1][1], create[4][1]])
+        return recipe_serializer_source(tables, registration, family)
+
+
 def machine_recipe_policy(release, rules):
     """Only declared recipe families get the native reload adapter."""
-    if (not isinstance(rules, dict) or set(rules) - {"codec", "ingredient", "result", "rust_module", "book", "loader", "return_generation", "types", "file_policy", "fluid_recipes"}
+    return machine_family_policy(release, rules, allow_profiles=True)
+
+
+def machine_family_policy(release, rules, *, allow_profiles=False):
+    return _machine_family_policy(release, rules, allow_profiles=allow_profiles, evidence=None)
+
+
+def _machine_family_policy(release, rules, *, allow_profiles=False, evidence):
+    keys = {"codec", "ingredient", "result", "rust_module", "book", "loader", "return_generation",
+            "types", "file_policy", "registration"}
+    if allow_profiles:
+        keys |= {"fluid_recipes", "profiles"}
+    if (not isinstance(rules, dict) or set(rules) - keys
             or not {"rust_module", "book", "loader", "return_generation", "types"} <= rules.keys()
             or "ingredient" in rules and rules["ingredient"] not in ("item_tag_union", "legacy_create_union")
             or "result" in rules and rules["result"] not in ("legacy_wrapped", "fields_f64", "fields_f32")
-            or rules["loader"] not in ("items", "native")
+            or rules["loader"] not in ("items", "native", "typed_items", "legacy_json")
             or type(rules["return_generation"]) is not bool
             or not isinstance(rules["rust_module"], str)
             or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", rules["rust_module"], re.ASCII)
@@ -79,23 +236,45 @@ def machine_recipe_policy(release, rules):
     if "file_policy" in rules and (not codec or rules["file_policy"] != (
             "exclude_manual_only" if codec[0] == "create_processing" else "all")):
         raise ValueError("resource policy does not match the reviewed machine codec")
-    found = {value.get("type") for name, (value, _) in release.data.items()
-             if name.split("/")[1] == "recipe" and isinstance(value, dict)
-             and isinstance(value.get("type"), str) and name not in release.issues}
+    # All named profiles use the same immutable selection of actual recipe
+    # rows for this analysis. Keep original order for the first refused
+    # condition, including rows with canonical alias/other source issues.
+    if evidence is None:
+        rows = tuple((name, value) for name, (value, _) in resource_items(release.data, "recipe")
+                     if isinstance(value, dict) and isinstance(value.get("type"), str))
+        evidence = rows, frozenset(value["type"] for name, value in rows if name not in release.issues)
+    rows, observed = evidence
+    found = set(observed)  # serializer registration can add only to this profile
     if codec:
         # These codecs consume the actual merged resource again at every generation. Do not
         # emit a working-looking next-release adapter for a rule its native reader cannot model.
         # Per-world tag contents are purposely not evaluated by the offline importer.
-        for name, (value, _) in release.data.items():
-            if (name.split("/")[1] == "recipe" and isinstance(value, dict)
-                    and value.get("type") in kinds and value.keys() & CONDITIONS):
+        for name, value in rows:
+            if value["type"] in kinds and condition_fields(value):
                 try:
                     bind(predicate(value, live_tags=True), {})
                 except ValueError as error:
                     raise ValueError(f"{name}: unsupported machine recipe condition: {error}") from error
+    typed = rules["loader"] in ("typed_items", "legacy_json")
+    if typed and (len(kinds) != 1 or {"codec", "ingredient", "result"} & rules.keys()):
+        raise ValueError("typed machine book requires one exact family with its own decoder")
+    annotated = dict(rules)
+    if "registration" in rules:
+        if not typed:
+            raise ValueError("registered machine serializer requires a typed loader")
+        annotated["evidence"] = registered_machine_serializer(release, rules["registration"], kinds[0])
+        found.add(kinds[0])
     if missing := set(kinds) - found:
         raise ValueError(f"machine recipe family missing in pinned release: {min(missing)}")
-    return rules
+    if "profiles" in rules:
+        profiles = rules["profiles"]
+        if (not isinstance(profiles, dict) or not 1 <= len(profiles) <= 8
+                or any(not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", name, re.ASCII)
+                       or name in ("crate", "self", "super", "mod", "type", "use") for name in profiles)):
+            raise ValueError("expected bounded named machine book profiles")
+        annotated["profiles"] = {name: _machine_family_policy(release, policy, evidence=evidence)
+                                 for name, policy in sorted(profiles.items())}
+    return annotated
 
 
 def machine_fluid_resources(release, rules):
@@ -116,8 +295,8 @@ def machine_fluid_resources(release, rules):
         raise ValueError("expected an exact namespace, supported fluid consumers and loader condition policy")
     resources, represented = {}, set()
     namespace, kinds = policy["namespace"], set(policy["serializers"])
-    for name, (value, source) in sorted(release.data.items()):
-        if not name.startswith(namespace + "/recipe/") or not isinstance(value, dict):
+    for name, (value, source) in resource_items(release.data, "recipe", namespace=namespace, ordered=True):
+        if not isinstance(value, dict):
             continue
         kind = value.get("type")
         if not isinstance(kind, str) or kind not in kinds:
@@ -125,11 +304,15 @@ def machine_fluid_resources(release, rules):
         prefix = policy.get("exclude_prefix")
         if prefix and name.startswith(f"{namespace}/recipe/{prefix}"):
             continue  # Reviewed release resources only, never a native lookup filter.
-        conditions = {k: v for k, v in value.items() if k in CONDITIONS}
-        if conditions and policy["conditions"] == "unconditional":
+        fields = condition_fields(value)
+        if fields and policy["conditions"] == "unconditional":
             continue
-        if conditions:
-            bind(predicate(value, live_tags=True), {})
+        if fields:
+            try:
+                bind(predicate(value, live_tags=True), {})
+            except ValueError as error:
+                raise ValueError(f"{name}: unsupported machine recipe condition: {error}") from error
+        conditions = {k: v for k, v in value.items() if k in fields}
         if name in release.issues:
             raise ValueError(f"{name}: {release.issues[name]}")
         # Ordinary basin recipes without fluids are not part of this rule.
@@ -415,12 +598,40 @@ impl<'a> RecipeEnvelope<'a> {{
 def machine_codec_module(rules):
     if selected := selected_machine_codec(rules):
         codec, family, ingredient, result = selected
-        ordinary_input = """|raw, tags| {
+        if ingredient == "legacy_create_union":
+            operand = """
+pub(crate) use moddedmc_processing_ingredients::{
+    append_legacy_processing as append_ingredient, legacy_processing_id as canonical_item_id,
+};
+"""
+            ordinary_input = """|raw, tags| {
             let mut ids = std::collections::HashSet::new();
             append_ingredient(raw, tags, &mut ids);
             Some(ids.into_iter().collect())
-        }""" if codec == "create_processing" else "ingredient_items"
+        }"""
+        else:
+            operand = """
+pub(crate) use moddedmc_processing_ingredients::strict_item_tag_union as ingredient_items;
+"""
+            ordinary_input = "ingredient_items"
+        if result == "fields_f64":
+            result_module = """
+pub(crate) use moddedmc_processing_results::result_fields;
+"""
+        elif result == "fields_f32":
+            result_module = """
+pub(crate) fn result_fields(value: &serde_json::Value) -> Option<(&str, i32, f32)> {
+    let (id, count, chance) = moddedmc_processing_results::result_fields(value)?;
+    Some((id, count, chance as f32))
+}
+"""
+        else:
+            result_module = machine_result_module(result)
         template = f"""
+pub(crate) use moddedmc_processing_results::{{
+    item_template as result_template, roll_processing_count,
+}};
+
 pub(crate) fn recipe_input(
     raw: &serde_json::Value,
     tags: &mut impl FnMut(&str) -> Vec<String>,
@@ -430,46 +641,32 @@ pub(crate) fn recipe_input(
         tags,
         {ordinary_input},
         |source, stacks| {{
-            let mut stack = result_template(source.get("id")?.as_str()?, source.get("components"))?;
-            stack.insert("count".into(), fastnbt::Value::Int(1));
-            let bytes = fastnbt::to_bytes(&stack).ok()?;
-            (stacks.info(&bytes)?.count == 1).then_some(bytes)
+            moddedmc_processing_results::predicate_stack(source, |bytes| {{
+                Some(stacks.info(bytes)?.count)
+            }})
         }},
         moddedmc_processing_results::predicate_component,
     )
 }}
-
-pub(crate) fn result_template(
-    id: &str,
-    components: Option<&serde_json::Value>,
-) -> Option<moddedmc_processing_results::ItemTemplate> {{
-    moddedmc_processing_results::item_template(id, components)
-}}
 """
-        return (machine_ingredient_module(ingredient)
-                + machine_result_module(result)
-                + machine_envelope_module(codec, family)
-                + template
-                + """
-// Create ProcessingOutput rolls each nominal result unit, before any machine batch multiplier.
-pub(crate) fn roll_processing_count(
-    count: i32,
-    chance: f32,
-    mut next_float: impl FnMut() -> f32,
-) -> i32 {
-    if chance >= 1.0 {
-        return count;
-    }
-    (0..count).filter(|_| next_float() <= chance).count() as i32
-}
-""")
+        return operand + result_module + machine_envelope_module(codec, family) + template
     return machine_ingredient_module(rules.get("ingredient")) + machine_result_module(rules.get("result"))
 
 
-def machine_recipe_module(rules):
+def machine_book_module(rules, *, legacy_call="legacy_json_book"):
     module, book = rules["rust_module"], rules["book"]
     ready = f"(u64, Arc<{book}>)" if rules["return_generation"] else f"Arc<{book}>"
-    if rules["loader"] == "items" and rules.get("file_policy") == "all":
+    if rules["loader"] == "typed_items":
+        loader = f"""|resources| {{
+        resources.item_recipe_book::<{book}>(|book, id, bytes, tags, valid| {{
+            let _ = book.add(id, bytes, tags, valid);
+        }})
+    }}"""
+    elif rules["loader"] == "legacy_json":
+        loader = f"""|resources| {{
+        {legacy_call}(resources, crate::{module}::add_recipe)
+    }}"""
+    elif rules["loader"] == "items" and rules.get("file_policy") == "all":
         loader = f"""|resources| {{
         resources.item_recipe_book_filtered::<{book}>(
             |_| true,
@@ -492,19 +689,67 @@ def machine_recipe_module(rules):
         loader = f"crate::{module}::load"
     call = f"CACHE.current(resources, {loader})"
     body = call if rules["return_generation"] else f"let (_, book) = {call}?;\n    Some(book)"
-    return f"""// Generated by scripts/port_recipes.py from the reviewed machine recipe family.
-use std::sync::Arc;
+    typed = rules["loader"] in ("typed_items", "legacy_json")
+    fields = f"\npub(crate) const RECIPE_TYPE: &str = {json.dumps(rules['types'][0])};\n" if typed else ""
+    if ticks := rules.get("evidence", {}).get("default_ticks"):
+        fields += f"pub(crate) const DEFAULT_TICKS: u32 = {ticks};\n"
+    return f"""use std::sync::Arc;
 
 use moddedmc_api::resources::{{RecipeCache, Resources}};
 
 use crate::{module}::{book};
 
 static CACHE: RecipeCache<{book}> = RecipeCache::new();
-
+{fields}
 pub(crate) fn current(resources: Resources) -> Option<{ready}> {{
     {body}
 }}
-{machine_codec_module(rules)}""".encode()
+{machine_codec_module(rules)}"""
+
+
+def machine_recipe_module(rules):
+    from textwrap import indent
+
+    profiles = rules.get("profiles", {})
+    output = "// Generated by scripts/port_recipes.py from the reviewed machine recipe family.\n"
+    output += machine_book_module(rules)
+    for name, profile in profiles.items():
+        output += f"\npub(crate) mod {name} {{\n"
+        output += indent(machine_book_module(profile, legacy_call="super::legacy_json_book"), "    ")
+        output += "}\n"
+    if any(rule["loader"] == "legacy_json" for rule in [rules, *profiles.values()]):
+        output += """
+fn legacy_json_book<T: Default>(
+    resources: Resources,
+    add: impl Fn(&mut T, &serde_json::Value),
+) -> Option<T> {
+    let mut paths = std::collections::BTreeMap::new();
+    // Native singular recipe files override the same ID in an older Fabric datapack.
+    for directory in ["recipes", "recipe"] {
+        let prefix = format!("{directory}/");
+        for path in resources.list(directory)? {
+            let Some((namespace, rest)) = path.split_once(':') else {
+                continue;
+            };
+            let Some(rest) = rest.strip_prefix(&prefix) else {
+                continue;
+            };
+            paths.insert(format!("{namespace}:{rest}"), path);
+        }
+    }
+    let mut book = T::default();
+    for path in paths.into_values() {
+        let Some(bytes) = resources.read(&path) else {
+            continue;
+        };
+        if let Ok(raw) = serde_json::from_slice(&bytes) {
+            add(&mut book, &raw);
+        }
+    }
+    Some(book)
+}
+"""
+    return output.encode()
 
 
 def check_dependency_pin(path, expected_sha256):
@@ -568,7 +813,7 @@ def resolve_conditions(release, selected, mods, basin_bucket, *, aliases=None):
     for name in sorted(selected):
         value = release.data[name][0]
         if (name in release.issues or name.split("/")[1] != "recipe"
-                or not isinstance(value, dict) or not value.keys() & CONDITIONS):
+                or not isinstance(value, dict) or not condition_fields(value)):
             continue
         try:
             node = predicate(value)

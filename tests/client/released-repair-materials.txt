@@ -1,0 +1,252 @@
+# Real player, actual anvil result, deliberate datapack replacements, one charged repair per case.
+seed 12345
+area -5 149 -5 5 155 5
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+world-file ../fixtures/release-repair-materials/data/alexscaves/tags/item/repair_primitive_club.json datapacks/repair-materials/data/alexscaves/tags/item/repair_primitive_club.json
+world-file ../fixtures/release-repair-materials/data/create/tags/item/cardboard_repair_materials.json datapacks/repair-materials/data/create/tags/item/cardboard_repair_materials.json
+world-file ../fixtures/release-repair-materials/pack.mcmeta datapacks/repair-materials/pack.mcmeta
+start
+cmd datapack enable "file/repair-materials" last
+restart
+cmd difficulty peaceful
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+client join
+client wait_resource_pack
+cmd tp TestClient 0.5 150 -2.5 0 22
+client wait_position {"pos":[0.5,150,-2.5],"tolerance":0.25}
+cmd experience set TestClient 12 levels
+
+# create:cardboard_helmet: a stick is never the right material.
+cmd setblock 0 150 0 minecraft:anvil[facing=north]
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with create:cardboard_helmet[minecraft:damage=40,minecraft:custom_data={Marker:831},minecraft:custom_name={text:"Keepsake 831"}]
+cmd item replace entity TestClient hotbar.1 with minecraft:stick
+cmd clear TestClient #create:cardboard_repair_materials 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.2 with create:cardboard
+cmd clear TestClient #create:cardboard_repair_materials 0
+expect Found 1 matching item
+client look_at {"pos":[0.5,150.52,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":31,"button":0}
+client-step 5 slot_click {"slot":32,"button":0,"mode":"quick_move"}
+client read_screen {"include_damage":true}
+client assert_result {"pointer":"/slots/2/damage","equals":29}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 5 close_screen
+cmd execute if data entity TestClient Inventory[{id:"create:cardboard_helmet",components:{"minecraft:damage":29,"minecraft:custom_data":{Marker:831},"minecraft:custom_name":"Keepsake 831"}}] unless data entity TestClient Inventory[{id:"create:cardboard"}] if data entity TestClient Inventory[{id:"minecraft:stick",count:1}]
+expect ^Test passed
+cmd experience query TestClient levels
+expect TestClient has 11 experience levels
+
+# alexscaves:primitive_club: a stick is never the right material.
+cmd setblock 0 150 0 minecraft:cobblestone
+cmd setblock 0 150 0 minecraft:anvil[facing=north]
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with alexscaves:primitive_club[minecraft:damage=80,minecraft:custom_data={Marker:832},minecraft:custom_name={text:"Keepsake 832"}]
+cmd item replace entity TestClient hotbar.1 with minecraft:stick
+cmd clear TestClient #alexscaves:repair_primitive_club 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.2 with alexscaves:heavy_bone
+cmd clear TestClient #alexscaves:repair_primitive_club 0
+expect Found 1 matching item
+client look_at {"pos":[0.5,150.52,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":31,"button":0}
+client-step 5 slot_click {"slot":32,"button":0,"mode":"quick_move"}
+client read_screen {"include_damage":true}
+client assert_result {"pointer":"/slots/2/damage","equals":50}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 5 close_screen
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:primitive_club",components:{"minecraft:damage":50,"minecraft:custom_data":{Marker:832},"minecraft:custom_name":"Keepsake 832"}}] unless data entity TestClient Inventory[{id:"alexscaves:heavy_bone"}] if data entity TestClient Inventory[{id:"minecraft:stick",count:1}]
+expect ^Test passed
+cmd experience query TestClient levels
+expect TestClient has 10 experience levels
+
+# alexscaves:galena_gauntlet: a stick is never the right material.
+cmd setblock 0 150 0 minecraft:cobblestone
+cmd setblock 0 150 0 minecraft:anvil[facing=north]
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with alexscaves:galena_gauntlet[minecraft:damage=180,minecraft:custom_data={Marker:833},minecraft:custom_name={text:"Keepsake 833"}]
+cmd item replace entity TestClient hotbar.1 with minecraft:stick
+cmd item replace entity TestClient hotbar.2 with alexscaves:packed_galena
+client look_at {"pos":[0.5,150.52,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":31,"button":0}
+client-step 5 slot_click {"slot":32,"button":0,"mode":"quick_move"}
+client read_screen {"include_damage":true}
+client assert_result {"pointer":"/slots/2/damage","equals":80}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 5 close_screen
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:galena_gauntlet",components:{"minecraft:damage":80,"minecraft:custom_data":{Marker:833},"minecraft:custom_name":"Keepsake 833"}}] unless data entity TestClient Inventory[{id:"alexscaves:packed_galena"}] if data entity TestClient Inventory[{id:"minecraft:stick",count:1}]
+expect ^Test passed
+cmd experience query TestClient levels
+expect TestClient has 9 experience levels
+
+# alexscaves:desolate_dagger: a stick is never the right material.
+cmd setblock 0 150 0 minecraft:cobblestone
+cmd setblock 0 150 0 minecraft:anvil[facing=north]
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with alexscaves:desolate_dagger[minecraft:damage=900,minecraft:custom_data={Marker:834},minecraft:custom_name={text:"Keepsake 834"}]
+cmd item replace entity TestClient hotbar.1 with minecraft:stick
+cmd item replace entity TestClient hotbar.2 with alexscaves:pure_darkness
+client look_at {"pos":[0.5,150.52,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":31,"button":0}
+client-step 5 slot_click {"slot":32,"button":0,"mode":"quick_move"}
+client read_screen {"include_damage":true}
+client assert_result {"pointer":"/slots/2/damage","equals":510}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 5 close_screen
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:desolate_dagger",components:{"minecraft:damage":510,"minecraft:custom_data":{Marker:834},"minecraft:custom_name":"Keepsake 834"}}] unless data entity TestClient Inventory[{id:"alexscaves:pure_darkness"}] if data entity TestClient Inventory[{id:"minecraft:stick",count:1}]
+expect ^Test passed
+cmd experience query TestClient levels
+expect TestClient has 8 experience levels
+
+# create:copper_diving_boots: a stick is never the right material.
+cmd setblock 0 150 0 minecraft:cobblestone
+cmd setblock 0 150 0 minecraft:anvil[facing=north]
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with create:copper_diving_boots[minecraft:damage=70,minecraft:custom_data={Marker:835},minecraft:custom_name={text:"Keepsake 835"}]
+cmd item replace entity TestClient hotbar.1 with minecraft:stick
+cmd item replace entity TestClient hotbar.2 with minecraft:copper_ingot
+client look_at {"pos":[0.5,150.52,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":31,"button":0}
+client-step 5 slot_click {"slot":32,"button":0,"mode":"quick_move"}
+client read_screen {"include_damage":true}
+client assert_result {"pointer":"/slots/2/damage","equals":48}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 5 close_screen
+cmd execute if data entity TestClient Inventory[{id:"create:copper_diving_boots",components:{"minecraft:damage":48,"minecraft:custom_data":{Marker:835},"minecraft:custom_name":"Keepsake 835"}}] unless data entity TestClient Inventory[{id:"minecraft:copper_ingot"}] if data entity TestClient Inventory[{id:"minecraft:stick",count:1}]
+expect ^Test passed
+cmd experience query TestClient levels
+expect TestClient has 7 experience levels
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute if data entity TestClient Inventory[{id:"create:copper_diving_boots",components:{"minecraft:damage":48,"minecraft:custom_data":{Marker:835},"minecraft:custom_name":"Keepsake 835"}}] unless data entity TestClient Inventory[{id:"minecraft:copper_ingot"}]
+expect ^Test passed
+cmd experience query TestClient levels
+expect TestClient has 7 experience levels
+# Ordinary vanilla items and an intentional custom rename keep normal costs.
+cmd clear TestClient
+cmd setblock 0 150 0 minecraft:cobblestone
+cmd setblock 0 150 0 minecraft:anvil[facing=north]
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_pickaxe[minecraft:damage=100]
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot
+client look_at {"pos":[0.5,150.52,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+client read_screen {"include_damage":true}
+client assert_result {"pointer":"/slots/2/damage","equals":38}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 5 close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_pickaxe",components:{"minecraft:damage":38}}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:iron_pickaxe"}].components."minecraft:custom_name"
+expect ^Test passed
+cmd experience query TestClient levels
+expect TestClient has 6 experience levels
+
+# Unnamed stock carrier: merely opening the anvil is NOT a rename.
+# create:cardboard_helmet: a stick is never the right material.
+cmd setblock 0 150 0 minecraft:cobblestone
+cmd setblock 0 150 0 minecraft:anvil[facing=north]
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with create:cardboard_helmet[minecraft:damage=40,minecraft:custom_data={Marker:836}]
+cmd item replace entity TestClient hotbar.1 with minecraft:stick
+cmd clear TestClient #create:cardboard_repair_materials 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.2 with create:cardboard
+cmd clear TestClient #create:cardboard_repair_materials 0
+expect Found 1 matching item
+client look_at {"pos":[0.5,150.52,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":31,"button":0}
+client-step 5 slot_click {"slot":32,"button":0,"mode":"quick_move"}
+client read_screen {"include_damage":true}
+client assert_result {"pointer":"/slots/2/damage","equals":29}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 5 close_screen
+cmd execute if data entity TestClient Inventory[{id:"create:cardboard_helmet",components:{"minecraft:damage":29,"minecraft:custom_data":{Marker:836}}}] unless data entity TestClient Inventory[{id:"create:cardboard"}] if data entity TestClient Inventory[{id:"minecraft:stick",count:1}]
+expect ^Test passed
+cmd execute unless data entity TestClient Inventory[{id:"create:cardboard_helmet"}].components."minecraft:custom_name"
+expect ^Test passed
+cmd experience query TestClient levels
+expect TestClient has 5 experience levels
+
+cmd clear TestClient
+cmd setblock 0 150 0 minecraft:cobblestone
+cmd setblock 0 150 0 minecraft:anvil[facing=north]
+cmd item replace entity TestClient hotbar.0 with create:cardboard_helmet[minecraft:custom_name="Keepsake"]
+client look_at {"pos":[0.5,150.52,0.5]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 screen_click {"dx":12,"dy":-53}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 2 screen_key {"key":"select_all"}
+client-step 10 type_text {"text":"Keepsake Repair"}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 5 close_screen
+cmd data get entity TestClient Inventory[{id:"create:cardboard_helmet"}].components."minecraft:custom_name"
+expect Keepsake Repair
+cmd experience query TestClient levels
+expect TestClient has 4 experience levels
+
+client assert_no_render_errors
+stop

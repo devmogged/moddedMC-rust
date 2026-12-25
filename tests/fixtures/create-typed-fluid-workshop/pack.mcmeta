@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Typed item predicates in Create Spout and Basin processing",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

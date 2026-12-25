@@ -1,0 +1,87 @@
+# The paid attack works through the real companion part ray beyond the owner.
+# The client then sees individual native drops from the released dying animal.
+seed 12345
+area 4096 147 4096 4143 168 4143
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 4096 4096 4143 4143
+tick 35
+cmd fill 4104 151 4104 4136 164 4136 minecraft:glass hollow
+cmd fill 4105 152 4105 4135 163 4135 minecraft:water
+cmd setblock 4120 157 4122 minecraft:dispenser[facing=down]
+cmd item replace block 4120 157 4122 container.0 with alexscaves:spawn_egg_hullbreaker
+cmd setblock 4120 158 4122 minecraft:redstone_block
+tick 8
+cmd execute if entity @e[type=alexscaves:hullbreaker]
+expect ^Test passed\. Count: 1$
+cmd data merge entity @e[type=alexscaves:hullbreaker,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:400f,CustomName:{text:"Old Abyssal",color:"aqua"},Rotation:[0f,0f],Motion:[0d,0d,0d],Tags:["marked_hullbreaker"]}
+cmd setblock 4120 158 4122 minecraft:water
+cmd setblock 4120 157 4122 minecraft:water
+cmd tp @e[tag=marked_hullbreaker,limit=1] 4120.5 156 4122.5 0 0
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 4117.4 156 4111.4 -90 0
+client wait_chunks
+cmd effect give TestClient minecraft:water_breathing 120 0 true
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd setblock 4117 155 4111 minecraft:stone
+cmd setblock 4117 155 4122 minecraft:stone
+cmd gamemode survival TestClient
+tick 26
+cmd tp TestClient 4117.4 156 4111.4 -90 0
+client wait_position {"pos":[4117.4,156,4111.4],"tolerance":0.2}
+cmd execute positioned 4120.5 156 4122.5 if entity @a[name=TestClient,gamemode=survival,distance=10..12]
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_sword[minecraft:custom_data={HullTailWitness:1}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[4120.5,157.95,4111.4]}
+client-step 4 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_sword",components:{"minecraft:damage":1,"minecraft:custom_data":{HullTailWitness:1}}}]
+expect ^Test passed$
+cmd data get entity @e[tag=marked_hullbreaker,limit=1] Health
+expect data: 39[1-7](?:\.\d+)?f$
+tick 24
+
+# The exact same entity now dies to a second paid normal melee attack.
+cmd tp TestClient 4117.6 156 4122.5 -90 0
+client wait_position {"pos":[4117.6,156,4122.5],"tolerance":0.25}
+cmd data merge entity @e[tag=marked_hullbreaker,limit=1] {Health:1f}
+client look_at {"pos":[4120.5,157.6,4122.5]}
+client-step 4 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_sword",components:{"minecraft:damage":2,"minecraft:custom_data":{HullTailWitness:1}}}]
+expect ^Test passed$
+cmd data get entity @e[tag=marked_hullbreaker,limit=1] Health
+expect data: 0(?:\.0)?f$
+cmd execute unless entity @e[type=minecraft:item,x=4116,y=153,z=4118,dx=12,dy=9,dz=14]
+expect ^Test passed$
+tick 14
+cmd execute if entity @e[type=minecraft:item,x=4116,y=153,z=4124,dx=12,dy=9,dz=10,nbt={Glowing:1b}]
+expect ^Test passed\. Count: 1$
+tick 40
+cmd execute unless entity @e[tag=marked_hullbreaker]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=4116,y=153,z=4118,dx=16,dy=13,dz=17]
+expect ^Test passed\. Count: 5$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:enigmatic_engine"}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:immortal_embryo"}}]
+expect ^Test passed\. Count: 1$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute unless entity @e[tag=marked_hullbreaker]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:enigmatic_engine"}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:immortal_embryo"}}]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors {}
+stop

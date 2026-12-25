@@ -30,7 +30,8 @@ use pumpkin_core::{
     world::{
         World, install_structure_entity_loader,
         natural_spawner::{
-            EmbedderSpawn, EmbedderSpawns, install_embedder_spawns,
+            EmbedderSpawn, EmbedderSpawnPackLimits, EmbedderSpawns, FIRST_EMBEDDER_SPAWN_CATEGORY,
+            MAX_SPAWN_CATEGORIES, install_embedder_spawn_categories, install_embedder_spawns,
             install_embedder_structure_spawns, pool,
         },
     },
@@ -173,6 +174,9 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     leash_holder,
     ordered_to_sit,
     controlling_passenger,
+    can_spawn_falling_block,
+    biome_spawn_entries,
+    biome_spawner_position,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -1672,7 +1676,35 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     on_kill: crate::mob_ai::on_kill,
     set_immediate_death_drop_flags,
     finish_barter,
+    drop_paid_stack: crate::player_transactions::drop_paid_mob_stack,
+    release_deferred_item,
 };
+
+unsafe extern "C" fn release_deferred_item(raw: EntityRef, position: Vec3, velocity: Vec3) -> bool {
+    // SAFETY: the mod borrows this entity during its synchronous death callback.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let actor = base.get_entity();
+    if !crate::mob_ai::in_death_tick(actor.entity_id) || registered_kind(base).is_none() {
+        return false;
+    }
+    let origin = actor.pos.load();
+    let [x, y, z] = position.0;
+    let at = Vector3::new(x, y, z);
+    let [x, y, z] = velocity.0;
+    let motion = Vector3::new(x, y, z);
+    [at.x - origin.x, at.y - origin.y, at.z - origin.z]
+        .into_iter()
+        .all(|axis| axis.is_finite() && axis.abs() <= 16.0)
+        && velocity
+            .0
+            .into_iter()
+            .all(|axis| axis.is_finite() && axis.abs() <= 4.0)
+        && base
+            .get_living_entity()
+            .is_some_and(|living| living.release_one_deferred_item(at, motion))
+}
 
 unsafe extern "C" fn finish_barter(raw: EntityRef, table: Str) -> bool {
     use pumpkin_core::world::loot::{LootContextParameters, generate_loot_from_handle};
@@ -1770,6 +1802,7 @@ unsafe extern "C" fn defer_death_drops(
                 extended_lifetime: flags & f::EXTENDED_LIFETIME != 0,
                 pickup_delay,
                 experience_override: (experience != u16::MAX).then_some(experience),
+                immediate_experience: flags & f::IMMEDIATE_EXPERIENCE != 0,
             })
         })
 }
@@ -2516,44 +2549,51 @@ unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: S
     }
 }
 
-pub static MOB_LIFECYCLE: abi::MobLifecycleV1Push = abi::MobLifecycleV1Push {
-    base: abi::MobLifecycleV1Environment {
-        base: abi::MobLifecycleV1Policies {
-            base: abi::MobLifecycleV1Control {
-                base: abi::MobLifecycleV1MonsterCategory {
-                    base: abi::MobLifecycleV1Classification {
-                        base: abi::MobLifecycleV1Physics {
-                            base: abi::MobLifecycleV1 {
-                                size: size_of::<abi::MobLifecycleV1Push>(),
-                                configure: configure_lifecycle,
-                                age: native_age,
-                                name: native_name,
-                                attribute_base: native_attribute_base,
-                            },
-                            configure_physics,
-                            set_pose: set_mob_pose,
-                            set_no_physics: set_mob_no_physics,
-                            move_relative: move_mob_relative,
-                            block_slipperiness,
-                            travel_state: mob_travel_state,
-                        },
-                        no_ai: native_no_ai,
-                        monster_class: native_monster_class,
-                    },
-                    monster_category: native_monster_category,
-                },
-                configure_move_control,
-                set_experience_reward,
-            },
-            set_daylight_burning,
-            set_base_experience_reward,
-        },
-        add_standing_fluid,
-        set_pushed_by_fluids,
-        set_fire_immune,
-    },
-    exclude_push_pair,
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1WitchCarrier = abi::MobLifecycleV1WitchCarrier {
+    base: mob_lifecycle_prefix(size_of::<abi::MobLifecycleV1WitchCarrier>()),
+    suppress_witch_self_drink,
 };
+
+const fn mob_lifecycle_prefix(size: usize) -> abi::MobLifecycleV1Push {
+    abi::MobLifecycleV1Push {
+        base: abi::MobLifecycleV1Environment {
+            base: abi::MobLifecycleV1Policies {
+                base: abi::MobLifecycleV1Control {
+                    base: abi::MobLifecycleV1MonsterCategory {
+                        base: abi::MobLifecycleV1Classification {
+                            base: abi::MobLifecycleV1Physics {
+                                base: abi::MobLifecycleV1 {
+                                    size,
+                                    configure: configure_lifecycle,
+                                    age: native_age,
+                                    name: native_name,
+                                    attribute_base: native_attribute_base,
+                                },
+                                configure_physics,
+                                set_pose: set_mob_pose,
+                                set_no_physics: set_mob_no_physics,
+                                move_relative: move_mob_relative,
+                                block_slipperiness,
+                                travel_state: mob_travel_state,
+                            },
+                            no_ai: native_no_ai,
+                            monster_class: native_monster_class,
+                        },
+                        monster_category: native_monster_category,
+                    },
+                    configure_move_control,
+                    set_experience_reward,
+                },
+                set_daylight_burning,
+                set_base_experience_reward,
+            },
+            add_standing_fluid,
+            set_pushed_by_fluids,
+            set_fire_immune,
+        },
+        exclude_push_pair,
+    }
+}
 
 unsafe extern "C" fn native_monster_category(raw: EntityRef) -> bool {
     // SAFETY: the entity is borrowed for the call.
@@ -2577,6 +2617,7 @@ struct Lifecycle {
     standing_resolved: Option<&'static [&'static pumpkin_data::fluid::Fluid]>,
     pushed_by_fluids: Option<bool>,
     fire_immune: bool,
+    witch_self_drink_disabled: bool,
 }
 
 unsafe extern "C" fn configure_lifecycle(
@@ -2817,6 +2858,24 @@ unsafe extern "C" fn set_fire_immune(reg: Reg, kind: Str) -> i32 {
     code::OK
 }
 
+unsafe extern "C" fn suppress_witch_self_drink(reg: Reg, kind: Str) -> i32 {
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging
+        .mobs
+        .iter_mut()
+        .find(|mob| mob.id == kind && mob.carrier == &EntityType::WITCH)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    let lifecycle = mob.lifecycle.get_or_insert_with(Lifecycle::default);
+    if lifecycle.witch_self_drink_disabled {
+        return code::DUPLICATE_ID;
+    }
+    lifecycle.witch_self_drink_disabled = true;
+    code::OK
+}
+
 unsafe extern "C" fn exclude_push_pair(reg: Reg, first: Str, second: Str) -> i32 {
     // SAFETY: both identifiers and the staging area are borrowed for this registration.
     let (staging, first, second) = unsafe { (native::staging(reg), first.str(), second.str()) };
@@ -2922,6 +2981,10 @@ fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
     let mut flags = 0;
     for (enabled, native) in [
         (filter_push, native_flags::PUSH_FILTER),
+        (
+            config.witch_self_drink_disabled,
+            native_flags::WITCH_SELF_DRINK,
+        ),
         (
             config.suppress & abi::carrier_behavior::EGG_LAYING != 0,
             native_flags::EGG_LAYING,
@@ -3200,6 +3263,40 @@ pub fn death_name(base: &dyn EntityBase) -> Option<TextComponent> {
 }
 const STATE_KEY: &str = "state";
 
+use pumpkin_data::advancement_data::{
+    MobAdvancementMembership, register_mob_advancement_membership,
+};
+
+pub static VANILLA_MOB_ADVANCEMENTS: abi::VanillaMobAdvancementsV1 =
+    abi::VanillaMobAdvancementsV1 {
+        size: std::mem::size_of::<abi::VanillaMobAdvancementsV1>(),
+        set_membership: set_advancement_membership,
+    };
+
+unsafe extern "C" fn set_advancement_membership(
+    reg: Reg,
+    kind: Str,
+    monster_hunter: bool,
+    two_by_two: bool,
+) -> i32 {
+    // SAFETY: both handles are borrowed for this mod's synchronous registration.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    if !(monster_hunter || two_by_two) || kind.starts_with("minecraft:") {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.advancement_membership.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.advancement_membership = Some(MobAdvancementMembership {
+        monster_hunter,
+        two_by_two,
+    });
+    code::OK
+}
+
 pub struct Registration {
     id: &'static str,
     owner: &'static str,
@@ -3219,6 +3316,7 @@ pub struct Registration {
     sounds: Option<Arc<MobSoundOverrides>>,
     fish_air: Option<FishAir>,
     fast_idx: u32,
+    advancement_membership: Option<MobAdvancementMembership>,
 }
 
 #[derive(Clone, Copy)]
@@ -3578,11 +3676,46 @@ fn spawn_clear(world: &World, mob: &dyn EntityBase) -> bool {
             .collision_shape_contains(&bounds)
 }
 
+#[derive(PartialEq, Eq)]
+struct PendingSpawnCategory {
+    id: String,
+    policy: abi::NamedSpawnCategoryPolicy,
+}
+
+type NamedPopulation = (&'static MobCategory, abi::NamedSpawnCategoryPolicy);
+static NAMED_POPULATIONS: LazyLock<Mutex<BTreeMap<String, NamedPopulation>>> =
+    LazyLock::new(Mutex::default);
+
+fn publish_population(spec: PendingSpawnCategory) -> Option<&'static MobCategory> {
+    let mut known = NAMED_POPULATIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if let Some((category, policy)) = known.get(&spec.id) {
+        return (*policy == spec.policy).then_some(*category);
+    }
+    let id = FIRST_EMBEDDER_SPAWN_CATEGORY + known.len();
+    if id >= MAX_SPAWN_CATEGORIES {
+        return None;
+    }
+    // Startup definitions live for the process, like vanilla category constants.
+    let category = &*Box::leak(Box::new(MobCategory {
+        id,
+        max: spec.policy.cap,
+        is_friendly: spec.policy.friendly,
+        is_persistent: spec.policy.persistent,
+        despawn_distance: spec.policy.despawn_distance,
+    }));
+    known.insert(spec.id, (category, spec.policy));
+    Some(category)
+}
+
 /// An entry added to a biome pool or to a structure's natural spawn overrides.
 struct NaturalSpawn {
     scope: String,
     structure: bool,
     category: &'static MobCategory,
+    pending_category: Option<PendingSpawnCategory>,
+    pack_limits: Option<abi::NamedSpawnPackLimits>,
     weight: i32,
     min_count: i32,
     max_count: i32,
@@ -3766,6 +3899,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         egg_lay_table: None,
         killer_looting_bonus: None,
         fast_idx: u32::MAX,
+        advancement_membership: None,
     });
     code::OK
 }
@@ -3778,8 +3912,26 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
     let mut types = types_mut();
     for mut mob in mobs {
         mob.owner = owner;
+        mob.spawns.retain_mut(|spawn| {
+            let Some(spec) = spawn.pending_category.take() else {
+                return true;
+            };
+            let Some(category) = publish_population(spec) else {
+                tracing::error!("moddedmc: inconsistent admitted population for {}", mob.id);
+                return false;
+            };
+            spawn.category = category;
+            true
+        });
         if !pumpkin_core::entity::named_entity::register(mob.id, create_named_mob) {
             tracing::error!("moddedmc: duplicate named mob {}", mob.id);
+        } else if let Some(membership) = mob.advancement_membership
+            && !register_mob_advancement_membership(mob.id, membership)
+        {
+            tracing::error!(
+                "moddedmc: rejected startup advancement membership for {}",
+                mob.id
+            );
         }
         if mob.spawn_context.is_some() {
             crate::equipment::register_spawn_type(mob.carrier);
@@ -3905,6 +4057,67 @@ unsafe extern "C" fn spawn_with_reason(
     }
     let id = mob.get_entity().entity_id;
     if world.spawn_entity(mob) { id } else { -1 }
+}
+
+pub unsafe extern "C" fn spawn_registered_slime_child(
+    source: EntityRef,
+    position: Vec3,
+    context: *mut std::ffi::c_void,
+    initialize: abi::SlimeChildInit,
+) -> i32 {
+    // SAFETY: the source is borrowed while its registered death callback is active.
+    let Some(parent) = (unsafe { entity(source) }) else {
+        return -1;
+    };
+    let (Some(kind), Some(parent_mob), Some(parent_living)) = (
+        registered_kind(parent),
+        parent.get_mob(),
+        parent.get_living_entity(),
+    ) else {
+        return -1;
+    };
+    if parent_living.health.load() > 0.
+        || !position
+            .0
+            .into_iter()
+            .all(|x| x.is_finite() && x.abs() <= 30_000_000.)
+    {
+        return -1;
+    }
+    let [x, y, z] = position.0;
+    let world = parent.get_entity().world.load_full();
+    let Some(child) = create(kind, &world, Vector3::new(x, y, z)) else {
+        return -1;
+    };
+    let Some(child_mob) = child
+        .get_mob()
+        .map(pumpkin_core::entity::mob::Mob::get_mob_entity)
+    else {
+        return -1;
+    };
+    child_mob.finalize_spawn_base();
+    pumpkin_core::entity::mob::spawn::mark_spawn(child.as_ref(), EntitySpawnReason::MobSummoned);
+    if parent_mob
+        .get_mob_entity()
+        .persistence_required
+        .load(Ordering::Relaxed)
+    {
+        child_mob.set_persistence_required();
+    }
+    child_mob.set_no_ai(parent_mob.get_mob_entity().is_no_ai());
+    let (parent, body) = (parent.get_entity(), child.get_entity());
+    if let Some(name) = &**parent.custom_name.load() {
+        body.set_custom_name(name.clone());
+    }
+    body.set_invulnerable(parent.invulnerable.load(Ordering::Relaxed));
+    let child_ref: &dyn EntityBase = child.as_ref();
+    // SAFETY: no child is published yet. The entity handle and caller context
+    // are live for this synchronous initializer and are not retained.
+    if !unsafe { initialize(context, ptr::from_ref(&child_ref).cast()) } {
+        return -1;
+    }
+    let id = body.entity_id;
+    if world.spawn_entity(child) { id } else { -1 }
 }
 
 unsafe extern "C" fn spawn_conversion(raw: WorldRef, kind: Str, position: Vec3) -> i32 {
@@ -4042,7 +4255,7 @@ unsafe extern "C" fn add_spawn(
     check: abi::SpawnCheckFn,
 ) -> i32 {
     // SAFETY: the ABI callback borrows the mod's registration and spawn definition.
-    unsafe { stage_spawn(reg, def, check, false) }
+    unsafe { stage_spawn(reg, def, check, false, None) }
 }
 
 unsafe extern "C" fn add_structure_spawn(
@@ -4051,7 +4264,73 @@ unsafe extern "C" fn add_structure_spawn(
     check: abi::SpawnCheckFn,
 ) -> i32 {
     // SAFETY: the ABI callback borrows the mod's registration and spawn definition.
-    unsafe { stage_spawn(reg, def, check, true) }
+    unsafe { stage_spawn(reg, def, check, true, None) }
+}
+
+pub static NAMED_NATURAL_SPAWNS: abi::NamedNaturalSpawnsV1 = abi::NamedNaturalSpawnsV1 {
+    size: size_of::<abi::NamedNaturalSpawnsV1>(),
+    add: add_named_spawn,
+};
+
+unsafe extern "C" fn add_named_spawn(
+    reg: Reg,
+    def: *const abi::SpawnDefinition,
+    policy: abi::NamedSpawnCategoryPolicy,
+    pack_limits: abi::NamedSpawnPackLimits,
+    check: abi::SpawnCheckFn,
+) -> i32 {
+    // SAFETY: this call borrows the registration and spawn definition.
+    unsafe { stage_spawn(reg, def, check, false, Some((policy, pack_limits))) }
+}
+
+fn pending_population(
+    staging: &crate::Staging<'_>,
+    kind: &str,
+    id: &str,
+    policy: abi::NamedSpawnCategoryPolicy,
+) -> Option<PendingSpawnCategory> {
+    let namespace = id.split_once(':')?.0;
+    if id.len() > 256
+        || !crate::valid_id(id)
+        || kind.split_once(':')?.0 != namespace
+        || crate::module(staging.mod_idx).is_none_or(|owner| owner.id != namespace)
+        || !(1..=10_000).contains(&policy.cap)
+        || !(1..=1024).contains(&policy.despawn_distance)
+    {
+        return None;
+    }
+    let known = NAMED_POPULATIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if known
+        .get(id)
+        .is_some_and(|(_, existing)| *existing != policy)
+    {
+        return None;
+    }
+    let mut staged = BTreeSet::new();
+    for pending in staging
+        .mobs
+        .iter()
+        .flat_map(|mob| &mob.spawns)
+        .filter_map(|spawn| spawn.pending_category.as_ref())
+    {
+        if pending.id == id && pending.policy != policy {
+            return None;
+        }
+        if !known.contains_key(&pending.id) {
+            staged.insert(pending.id.as_str());
+        }
+    }
+    if !known.contains_key(id) {
+        staged.insert(id);
+    }
+    (FIRST_EMBEDDER_SPAWN_CATEGORY + known.len() + staged.len() <= MAX_SPAWN_CATEGORIES).then(
+        || PendingSpawnCategory {
+            id: id.to_owned(),
+            policy,
+        },
+    )
 }
 
 unsafe fn stage_spawn(
@@ -4059,6 +4338,7 @@ unsafe fn stage_spawn(
     def: *const abi::SpawnDefinition,
     check: abi::SpawnCheckFn,
     structure: bool,
+    named: Option<(abi::NamedSpawnCategoryPolicy, abi::NamedSpawnPackLimits)>,
 ) -> i32 {
     // SAFETY: the host owns staging and the definition is borrowed by the registration call.
     let (staging, Some(def)) = (unsafe { (native::staging(reg), def.as_ref()) }) else {
@@ -4066,8 +4346,19 @@ unsafe fn stage_spawn(
     };
     // SAFETY: the strings belong to the live definition.
     let (kind, scope, category) = unsafe { (def.kind.str(), def.biomes.str(), def.category.str()) };
-    let Some(category) = spawn_category(category) else {
-        return code::INVALID_DEFINITION;
+    let (category, pending_category, pack_limits) = if let Some((policy, pack_limits)) = named {
+        if !(1..=64).contains(&pack_limits.max_cluster_size) {
+            return code::INVALID_DEFINITION;
+        }
+        let Some(pending) = pending_population(staging, kind, category, policy) else {
+            return code::INVALID_DEFINITION;
+        };
+        (&MobCategory::MISC, Some(pending), Some(pack_limits))
+    } else {
+        let Some(category) = spawn_category(category) else {
+            return code::INVALID_DEFINITION;
+        };
+        (category, None, None)
     };
     let location = match def.location {
         abi::spawn_location::UNRESTRICTED => SpawnLocation::Unrestricted,
@@ -4081,7 +4372,13 @@ unsafe fn stage_spawn(
     let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
         return code::INVALID_DEFINITION;
     };
-    if def.weight < 0 || def.min_count < 1 || def.max_count < def.min_count || !valid_biomes(scope)
+    if def.weight < 0
+        || def.min_count < 1
+        || def.max_count < def.min_count
+        || !valid_biomes(scope)
+        || mob.spawns.iter().any(|prior| {
+            prior.pending_category != pending_category || prior.pack_limits != pack_limits
+        })
     {
         return code::INVALID_DEFINITION;
     }
@@ -4089,6 +4386,8 @@ unsafe fn stage_spawn(
         scope: scope.to_owned(),
         structure,
         category,
+        pending_category,
+        pack_limits,
         weight: def.weight,
         min_count: def.min_count,
         max_count: def.max_count,
@@ -4137,6 +4436,16 @@ pub fn install_natural_spawns() -> bool {
             || !pumpkin_world::chunk::install_spawn_structure_filter(caches_spawn_structure)
             || !install_embedder_structure_spawns(structure_spawn_entries))
     {
+        return false;
+    }
+    let mut named: Vec<_> = NAMED_POPULATIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .values()
+        .map(|(category, _)| *category)
+        .collect();
+    named.sort_unstable_by_key(|category| category.id);
+    if !named.is_empty() && !install_embedder_spawn_categories(named.into_boxed_slice()) {
         return false;
     }
     install_embedder_spawns(EmbedderSpawns {
@@ -4523,6 +4832,10 @@ fn spawn_pool_entries(pool: SpawnPool, category: &'static MobCategory) -> Arc<[E
                 max_count,
                 carrier_rules: spawn.carrier_rules,
                 default_ground_placement: spawn.default_ground_placement,
+                pack_limits: spawn.pack_limits.map(|limits| EmbedderSpawnPackLimits {
+                    max_cluster_size: limits.max_cluster_size,
+                    use_carrier_group_stop: limits.use_carrier_group_stop,
+                }),
             })
         })
         .collect::<Vec<_>>();
@@ -4619,6 +4932,204 @@ unsafe extern "C" fn spawn_pool_weight(
             .sum::<i64>()
 }
 
+fn active_spawn_category(name: &str) -> Option<&'static MobCategory> {
+    spawn_category(name).or_else(|| {
+        NAMED_POPULATIONS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(name)
+            .map(|(category, _)| *category)
+    })
+}
+
+/// Active biome data only: never use an absent quart's fallback while reading a
+/// spawner, and do not replace an empty mod-owned category with vanilla here.
+unsafe extern "C" fn biome_spawn_entries(
+    raw: WorldRef,
+    origin: abi::Pos,
+    category: Str,
+    context: *mut std::ffi::c_void,
+    emit: abi::BiomeSpawnEntrySink,
+) -> bool {
+    // SAFETY: the world, category and synchronous sink borrow this callback.
+    let (Some(world), Some(category)) =
+        (unsafe { (world(raw), active_spawn_category(category.str())) })
+    else {
+        return false;
+    };
+    let Some(biome) = world
+        .level
+        .get_biome_if_loaded(&crate::content::block_pos(origin))
+    else {
+        return false;
+    };
+    let row = |id: &str, weight, minimum, maximum, dimensions| {
+        let row = abi::BiomeSpawnEntry {
+            kind: Str::new(id.as_bytes()),
+            weight,
+            minimum,
+            maximum,
+            dimensions,
+        };
+        // SAFETY: the caller's sink copies the borrowed row before returning.
+        unsafe { emit(context, &raw const row) };
+    };
+    for entry in pool(biome, category)
+        .iter()
+        .filter(|entry| entry.weight > 0 && entry.max_count > 0)
+    {
+        let id = full_id(entry.r#type);
+        let Some(kind) = vanilla(&id) else {
+            continue;
+        };
+        row(
+            &id,
+            entry.weight,
+            entry.min_count,
+            entry.max_count,
+            kind.dimension,
+        );
+    }
+    for entry in spawn_entries(biome, category)
+        .iter()
+        .filter(|entry| entry.weight > 0 && entry.max_count > 0)
+    {
+        let size = entry
+            .dimensions
+            .map_or(entry.carrier.dimension, |dims| [dims.width, dims.height]);
+        row(
+            entry.id,
+            entry.weight,
+            entry.min_count,
+            entry.max_count,
+            size,
+        );
+    }
+    true
+}
+
+unsafe extern "C" fn biome_spawner_position(
+    raw: WorldRef,
+    origin: abi::Pos,
+    destination: abi::Pos,
+    category: Str,
+    kind: Str,
+) -> bool {
+    use pumpkin_core::{
+        entity::r#type::check_spawn_rules,
+        world::natural_spawner::{
+            is_on_ground_spawn_position_ok_loaded, is_spawn_position_ok, is_spawn_position_ok_at,
+        },
+    };
+    use pumpkin_util::math::boundingbox::EntityDimensions;
+
+    // SAFETY: the world and names are borrowed for this synchronous query.
+    let (Some(world), Some(category), kind) = (unsafe {
+        (
+            world(raw).and_then(shared),
+            active_spawn_category(category.str()),
+            kind.str(),
+        )
+    }) else {
+        return false;
+    };
+    let position = crate::content::block_pos(destination);
+    let Some(biome) = world
+        .level
+        .get_biome_if_loaded(&crate::content::block_pos(origin))
+    else {
+        return false;
+    };
+    if world.get_block_state_id_if_loaded(&position).is_none() || !world.is_in_build_limit(position)
+    {
+        return false;
+    }
+    let center = Vector3::new(
+        f64::from(destination.x) + 0.5,
+        f64::from(destination.y),
+        f64::from(destination.z) + 0.5,
+    );
+    let reason = EntitySpawnReason::Spawner;
+    if let Some(ty) = vanilla(kind) {
+        let id = ty.resource_name;
+        return pool(biome, category).iter().any(|row| {
+            row.weight > 0
+                && row.max_count > 0
+                && row.r#type.strip_prefix("minecraft:").unwrap_or(row.r#type)
+                    == id.strip_prefix("minecraft:").unwrap_or(id)
+        }) && is_spawn_position_ok(&world, &position, ty)
+            && check_spawn_rules(ty, &world, &position, world.is_thundering(), reason)
+            && spawn_bounds_clear(
+                &world,
+                center,
+                EntityDimensions::new(ty.dimension[0], ty.dimension[1], ty.eye_height),
+            );
+    }
+    let rows = spawn_entries(biome, category);
+    rows.iter()
+        .filter(|entry| entry.id == kind && entry.weight > 0 && entry.max_count > 0)
+        .any(|entry| {
+            let admitted = if entry.default_ground_placement {
+                is_on_ground_spawn_position_ok_loaded(&world, &position, entry.carrier)
+            } else {
+                is_spawn_position_ok_at(&world, &position, entry.carrier, entry.location)
+            };
+            admitted
+                && (!entry.carrier_rules
+                    || check_spawn_rules(
+                        entry.carrier,
+                        &world,
+                        &position,
+                        world.is_thundering(),
+                        reason,
+                    ))
+                && spawn_check(&world, entry, &position, reason)
+        })
+}
+
+static BIOME_FULL_IDS: OnceLock<std::sync::Mutex<HashMap<&'static str, &'static str>>> =
+    OnceLock::new();
+static VANILLA_SPAWN_WEIGHTS: OnceLock<[[std::sync::atomic::AtomicI32; 8]; 256]> = OnceLock::new();
+
+fn cached_biome_full_id(registry_id: &'static str) -> &'static str {
+    if registry_id.contains(':') {
+        return registry_id;
+    }
+    let map = BIOME_FULL_IDS.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
+    let mut guard = map.lock().unwrap_or_else(PoisonError::into_inner);
+    guard
+        .entry(registry_id)
+        .or_insert_with(|| Box::leak(full_id(registry_id).into_boxed_str()))
+}
+
+fn cached_vanilla_weight(biome: &'static Biome, category: &'static MobCategory) -> i32 {
+    let table = VANILLA_SPAWN_WEIGHTS.get_or_init(|| {
+        std::array::from_fn(|_| std::array::from_fn(|_| std::sync::atomic::AtomicI32::new(-1)))
+    });
+    let biome_idx = usize::from(biome.id);
+    let cat_idx = category.id;
+    if biome_idx < 256 && cat_idx < 8 {
+        let slot = &table[biome_idx][cat_idx];
+        let cached = slot.load(Ordering::Relaxed);
+        if cached >= 0 {
+            return cached;
+        }
+        let computed: i32 = pool(biome, category)
+            .iter()
+            .filter(|entry| entry.max_count > 0)
+            .map(|entry| entry.weight.max(0))
+            .sum();
+        slot.store(computed, Ordering::Relaxed);
+        computed
+    } else {
+        pool(biome, category)
+            .iter()
+            .filter(|entry| entry.max_count > 0)
+            .map(|entry| entry.weight.max(0))
+            .sum()
+    }
+}
+
 fn spawn_check(
     world: &Arc<World>,
     spawn: &EmbedderSpawn,
@@ -4643,12 +5154,8 @@ fn spawn_check(
     {
         return false;
     }
-    let name = full_id(biome.registry_id);
-    let vanilla_weight = pool(biome, spawn.category)
-        .iter()
-        .filter(|entry| entry.max_count > 0)
-        .map(|entry| entry.weight.max(0))
-        .sum();
+    let name = cached_biome_full_id(biome.registry_id);
+    let vanilla_weight = cached_vanilla_weight(biome, spawn.category);
     let check_data = abi::SpawnCheck {
         kind: Str::new(spawn.id.as_bytes()),
         position: abi::Pos {
@@ -4845,12 +5352,24 @@ unsafe extern "C" fn state(raw: EntityRef, out: Sink) -> bool {
     let Some(base) = (unsafe { entity(raw) }).filter(|b| registered_kind(*b).is_some()) else {
         return false;
     };
-    let bytes: Vec<u8> = match base.get_entity().get_custom_data(NAMESPACE, STATE_KEY) {
-        Some(NbtTag::ByteArray(bytes)) => bytes.iter().map(|&b| b as u8).collect(),
-        _ => Vec::new(),
-    };
-    // SAFETY: the sink is valid for this call.
-    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    let emitted = base
+        .get_entity()
+        .with_custom_data(NAMESPACE, STATE_KEY, |tag| {
+            let slice: &[u8] = match tag {
+                NbtTag::ByteArray(bytes) => {
+                    // SAFETY: `i8` and `u8` have identical size and alignment (1).
+                    unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast::<u8>(), bytes.len()) }
+                }
+                _ => &[],
+            };
+            // SAFETY: the sink is valid for this call and copies synchronously.
+            unsafe { (out.put)(out.ctx, 0, Str::new(slice)) };
+        })
+        .is_some();
+    if !emitted {
+        // SAFETY: the sink is valid for this call.
+        unsafe { (out.put)(out.ctx, 0, Str::new(&[])) };
+    }
     true
 }
 
@@ -4862,9 +5381,24 @@ unsafe extern "C" fn set_state(raw: EntityRef, state: Str) -> bool {
     if bytes.len() > MAX_STATE_BYTES || registered_kind(base).is_none() {
         return false;
     }
+    let entity = base.get_entity();
+    let unchanged = entity
+        .with_custom_data(NAMESPACE, STATE_KEY, |tag| match tag {
+            NbtTag::ByteArray(existing) => {
+                // SAFETY: `i8` and `u8` have identical size and alignment (1).
+                let existing_u8 = unsafe {
+                    std::slice::from_raw_parts(existing.as_ptr().cast::<u8>(), existing.len())
+                };
+                existing_u8 == bytes
+            }
+            _ => false,
+        })
+        .unwrap_or(false);
+    if unchanged {
+        return true;
+    }
     let bytes: Box<[i8]> = bytes.iter().map(|&b| b as i8).collect();
-    base.get_entity()
-        .set_custom_data(NAMESPACE, STATE_KEY, NbtTag::ByteArray(bytes));
+    entity.set_custom_data_preserving_host_tag(NAMESPACE, STATE_KEY, NbtTag::ByteArray(bytes));
     true
 }
 
@@ -5603,9 +6137,63 @@ unsafe extern "C" fn apply_instant_effect(raw: EntityRef, effect: Str, amplifier
     living.apply_instant_effect(effect, amplifier, Some(1.0), None)
 }
 
+fn stateless_falling_state(state: u32) -> Option<pumpkin_data::BlockStateId> {
+    use pumpkin_data::BlockStateId;
+
+    let state = BlockStateId::from_runtime_id(state)?;
+    let block = state.to_state();
+    (!block.is_air()
+        && !block.is_liquid()
+        && (!block.has_block_entity() || pumpkin_data::content::is_lazy_entity(state)))
+    .then_some(state)
+}
+
+unsafe extern "C" fn can_spawn_falling_block(
+    raw: WorldRef,
+    state: u32,
+    source: *const abi::Pos,
+) -> bool {
+    use pumpkin_core::block::entities::content::ContentBlockEntity;
+
+    // SAFETY: the world and optional source position are borrowed until return.
+    let (Some(world), Some(state), source) = (
+        unsafe { world(raw) },
+        stateless_falling_state(state),
+        unsafe { source.as_ref() },
+    ) else {
+        return false;
+    };
+    let Some(pos) = source.copied().map(crate::content::block_pos) else {
+        return true;
+    };
+    if world.get_block_state_id_if_loaded(&pos) != Some(state) {
+        return false;
+    }
+    let Some(entity) = world.get_block_entity(&pos) else {
+        return true;
+    };
+    // A materialized lazy default is admissible only when it holds exactly
+    // its identity and coordinates. Real inventory, ticking and populated
+    // content records cannot be consumed by a state-only falling path.
+    let (Some(entry), Some(entity)) = (
+        pumpkin_data::content::state(state.as_u32()).filter(|entry| entry.lazy_entity),
+        entity.as_any().downcast_ref::<ContentBlockEntity>(),
+    ) else {
+        return false;
+    };
+    let Some(id) = entry.entity else {
+        return false;
+    };
+    let mut empty = NbtCompound::new();
+    empty.put_string("id", id.to_owned());
+    empty.put_int("x", pos.0.x);
+    empty.put_int("y", pos.0.y);
+    empty.put_int("z", pos.0.z);
+    entity.data_matches(&empty)
+}
+
 unsafe extern "C" fn spawn_falling_block(raw: WorldRef, position: Vec3, state: u32) -> i32 {
     use pumpkin_core::entity::{Entity, falling::FallingEntity};
-    use pumpkin_data::BlockStateId;
     use pumpkin_world::block::BlockStateCodec;
 
     // SAFETY: the world handle is borrowed.
@@ -5623,13 +6211,9 @@ unsafe extern "C" fn spawn_falling_block(raw: WorldRef, position: Vec3, state: u
     if !world.is_loaded(&BlockPos::floored_v(position)) {
         return -1;
     }
-    let Some(state) = BlockStateId::from_runtime_id(state) else {
+    let Some(state) = stateless_falling_state(state) else {
         return -1;
     };
-    let flags = state.to_state();
-    if flags.is_air() || flags.has_block_entity() || flags.is_liquid() {
-        return -1;
-    }
     let entity = Entity::new(world.clone(), position, &EntityType::FALLING_BLOCK);
     let id = entity.entity_id;
     let falling = FallingEntity::new(entity, state);

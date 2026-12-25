@@ -27,7 +27,7 @@ class RecipeProbeTest(unittest.TestCase):
         policy = dict(source_sha256="pin", namespace="demo",recipe_namespace="demo-native",
                       serializers=[nxt],plain_sources=[])
         def read(recipe, rules=policy):
-            rel = SimpleNamespace(sha256="pin",data={"demo/recipe/alternate.json":(recipe,None)})
+            rel = SimpleNamespace(sha256="pin",issues={},data={"demo/recipe/alternate.json":(recipe,None)})
             return shapes.finisher_rows(rel,rules)
         self.assertEqual(read(row),[("demo-native:alternate",nxt,["demo:pickup"],"demo:magnet",None)])
         for wrong in (dict(row,pattern=["UU"]),dict(row,key={"U":"demo:pickup","D":"demo:other"}),
@@ -43,7 +43,7 @@ class RecipeProbeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             read(dict(book,level=True),dict(policy,serializers=[shapes.BOOK]))
         key="demo/recipe/coloring/red_cabinet.json"
-        rel=SimpleNamespace(sha256="pin",data={key:({"type":shapes.RECOLOR,"ingredient":"#demo:devices",
+        rel=SimpleNamespace(sha256="pin",issues={},data={key:({"type":shapes.RECOLOR,"ingredient":"#demo:devices",
                          "color":"red","result":"demo:red_cabinet"},None)})
         rows=shapes.finisher_rows(rel,dict(policy,recipe_namespace="demo",serializers=[shapes.RECOLOR]))
         module=shapes.finisher_module(rows).decode()

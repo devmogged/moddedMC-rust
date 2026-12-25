@@ -1,0 +1,73 @@
+# Native packet, stock Java view, original held movement resistance, cooldown,
+# cold player-body retention, and camera return on the exact Watcher's death.
+seed 12345
+area 1024 146 1024 1055 156 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+cmd fill 1026 149 1026 1044 149 1044 minecraft:smooth_stone
+cmd fill 1026 150 1026 1044 156 1044 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1033.5,150,1033.5],"yaw":90,"pitch":0}
+client wait_chunks
+cmd tp TestClient 1033.5 150 1033.5 90 0
+client wait_position {"pos":[1033.5,150,1033.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+client look_at {"yaw":90,"pitch":0}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+# The watcher is deliberately set at rest to keep different camera/body positions
+# deterministic; ordinary real pursuit and accepted hits stay in the separate hunt fixture.
+cmd summon alexscaves:watcher 1040.5 150 1033.5 {NoAI:1b,PersistenceRequired:1b,Tags:["borrowed_watcher"],UUID:[I;0,0,0,820]}
+cmd attribute @e[tag=borrowed_watcher,limit=1] minecraft:movement_speed base set 0
+tick 330
+cmd data merge entity @e[tag=borrowed_watcher,limit=1] {NoAI:0b}
+tick 24
+client look_at {"yaw":90,"pitch":0}
+client assert_result {"pointer":"/camera_entity","equals":"00000000-0000-0000-0000-000000000334"}
+client assert_result {"pointer":"/camera_is_player","equals":false}
+cmd execute positioned 1033.5 150 1033.5 if entity @a[name=TestClient,gamemode=survival,distance=..0.25]
+expect ^Test passed\. Count: 1$
+# A brief press must not pop the lease as it does for the old Eagle mode.
+client-step 12 move {"direction":"forward","ticks":6}
+client look_at {"yaw":90,"pitch":0}
+client assert_result {"pointer":"/camera_entity","equals":"00000000-0000-0000-0000-000000000334"}
+cmd execute positioned 1033.5 150 1033.5 if entity @a[name=TestClient,gamemode=survival,distance=..0.25]
+expect ^Test passed\. Count: 1$
+# Sustain real movement just beyond the released resistance threshold.
+client-step 70 move {"direction":"forward","ticks":64}
+client assert_sound {"id":"alexscaves:watcher_scare","since_tick":0}
+client look_at {"yaw":90,"pitch":0}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd kill @e[tag=borrowed_watcher,limit=1]
+# Respawn of the client process must not clear the persisted victim cooldown.
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd tp TestClient 1033.5 150 1033.5 90 0
+client wait_position {"pos":[1033.5,150,1033.5],"tolerance":0.2}
+cmd summon alexscaves:watcher 1040.5 150 1033.5 {PersistenceRequired:1b,Tags:["next_watcher"],UUID:[I;0,0,0,821]}
+cmd attribute @e[tag=next_watcher,limit=1] minecraft:movement_speed base set 0
+tick 135
+client look_at {"yaw":90,"pitch":0}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+# Wait past the original 300 loaded victim cooldown. Another exact body may
+# acquire, and removing that target is sufficient to return the view.
+tick 170
+client look_at {"yaw":90,"pitch":0}
+client assert_result {"pointer":"/camera_entity","equals":"00000000-0000-0000-0000-000000000335"}
+cmd kill @e[tag=next_watcher,limit=1]
+tick 12
+client look_at {"yaw":90,"pitch":0}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client assert_no_render_errors {}
+stop

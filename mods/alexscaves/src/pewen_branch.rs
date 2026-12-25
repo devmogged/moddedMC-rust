@@ -11,7 +11,7 @@ use crate::{
 };
 
 const ID: &str = "alexscaves:pewen_branch";
-const OFFSETS: [(i32, i32); 8] = [
+pub(crate) const OFFSETS: [(i32, i32); 8] = [
     (0, 1),
     (-1, 1),
     (-1, 0),

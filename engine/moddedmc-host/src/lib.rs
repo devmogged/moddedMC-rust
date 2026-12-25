@@ -9,6 +9,7 @@
 mod actor_controls;
 mod actor_leashes;
 mod actor_prediction;
+mod actor_tool_mining;
 mod actor_visual;
 #[cfg(feature = "perf-allocations")]
 mod allocations;
@@ -62,17 +63,20 @@ mod living_knockback;
 mod load_order;
 mod loaded_volume;
 mod loaded_worlds;
+mod machine_fireworks;
 mod menu_checkpoint;
 mod merchant_screen;
 mod mmc_archive;
 mod mob_ai;
 mod mob_presentation;
 mod mobs;
+mod mounted_native_dispensing;
 mod native;
 mod native_block_rules;
 mod native_entity;
 mod native_item_use;
 mod native_minecarts;
+mod native_mobs;
 mod pack_item_filter;
 mod pack_lock;
 mod pack_screen;
@@ -115,6 +119,7 @@ mod worldgen_piece_chests;
 mod worldgen_procedural_structures;
 mod worldgen_sampling;
 mod worldgen_structure_replacements;
+mod worn_armor;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -252,6 +257,8 @@ pub struct Staging<'a> {
     player_death_with_kept_inventory: Option<abi::PlayerDeathWithKeptInventoryCallback>,
     player_damage: Option<player_damage::Veto>,
     living_knockback: Option<abi::LivingKnockbackFn>,
+    armor_fire_immunity: Option<worn_armor::Rule>,
+    worn_fluid_motion: Option<abi::WornFluidMotionFn>,
     brewed_potion: Option<abi::BrewedPotionFn>,
     pre_actions: interaction::PreActions,
     projectile_impact: Option<abi::ProjectileImpactFn>,
@@ -275,6 +282,7 @@ pub struct Staging<'a> {
     disabled_structure_sets: Vec<String>,
     disabled_pack_items: Vec<String>,
     disabled_pack_resources: Vec<String>,
+    reload_pack_recipes: Option<resources::RecipeReloadRule>,
     worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
     worldgen_pools: Vec<pumpkin_world::generation::structure::structures::jigsaw::PoolAddition>,
     configured_features: worldgen_configured_features::Registrations,
@@ -285,6 +293,7 @@ pub struct Staging<'a> {
     structure_replacements: Vec<worldgen_structure_replacements::Rule>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
+    map_waypoint_source: Option<(String, abi::MapWaypointSourceFn)>,
     loot_weighted_entries: Vec<container_loot::WeightedEntry>,
     loot_result_transforms: Vec<container_loot::result_transform::Registration>,
     crafting_finishers: Vec<crafting::FinisherRegistration>,
@@ -297,6 +306,7 @@ pub struct Staging<'a> {
     living_fall: Option<abi::LivingFallFn>,
     dragon_drops: Vec<dragon_fight_drops::DropRule>,
     native_crafting: Vec<crafting::NativeRegistration>,
+    paid_crafting: Vec<crafting::PaidRegistration>,
     custom_effects: Vec<custom_effects::Registration>,
     brewing: brewing::Registration,
     trade_compost: trade_compost::Registration,
@@ -405,6 +415,7 @@ pub fn attach(server: &Arc<Server>) {
         content::protected_break,
     );
     let _ = pumpkin_core::world::install_protected_break_context(content::protected_break_context);
+    crafting::machine_recipe_view::attach(server);
     companion::attach(server, HAS_MODS.load(Ordering::Relaxed));
     player_actions::attach(server);
     interaction::attach_pre_mine(server);
@@ -438,6 +449,9 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::block::registry::install_player_block_placement_committed_hook(
         content::player_block_placement_committed,
     );
+    let _ = pumpkin_core::block::registry::install_player_block_mining_committed_hook(
+        content::player_block_mining_committed,
+    );
     let _ = pumpkin_core::entity::lightning::install_first_strike_hook(effects::first_strike);
     let _ = pumpkin_core::block::registry::install_player_block_permission_hook(
         content::player_block_permission,
@@ -452,6 +466,7 @@ pub fn attach(server: &Arc<Server>) {
     distant_lod::attach(server);
     visibility_tags::attach(server);
     inventory_menu::presentation::attach(server);
+    inventory_menu::worn_cargo_session::attach(server);
     inventory_menu::recipe_book::attach_events(server);
     crafting::attach_recipe_keys(server);
     let pm = &server.plugin_manager;
@@ -567,6 +582,7 @@ pub fn attach(server: &Arc<Server>) {
     install_commands(server);
     interfaces::watch_shutdown(server);
     content::attach_active_entity_tick_end(server);
+    native_mobs::attach(server);
     stats::attach(server);
     live_stats::attach(server);
 }
@@ -861,6 +877,8 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         player_death_with_kept_inventory_callback,
         player_damage_callback,
         living_knockback_callback,
+        armor_fire_immunity,
+        worn_fluid_motion,
         brewed_potion_callback,
         pre_actions,
         projectile_impact_callback,
@@ -884,6 +902,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         disabled_structure_sets,
         disabled_pack_items,
         disabled_pack_resources,
+        reload_pack_recipes,
         worldgen_features,
         worldgen_pools,
         configured_features,
@@ -894,6 +913,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         structure_replacements,
         loot_pools,
         loot_tables,
+        map_waypoint_source,
         loot_weighted_entries,
         loot_result_transforms,
         crafting_finishers,
@@ -906,6 +926,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         living_fall,
         dragon_drops,
         native_crafting,
+        paid_crafting,
         custom_effects,
         brewing,
         trade_compost,
@@ -948,6 +969,8 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             player_death_with_kept_inventory: None,
             player_damage: None,
             living_knockback: None,
+            armor_fire_immunity: None,
+            worn_fluid_motion: None,
             brewed_potion: None,
             pre_actions: interaction::PreActions::default(),
             projectile_impact: None,
@@ -971,6 +994,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             disabled_structure_sets: Vec::new(),
             disabled_pack_items: Vec::new(),
             disabled_pack_resources: Vec::new(),
+            reload_pack_recipes: None,
             worldgen_features: Vec::new(),
             worldgen_pools: Vec::new(),
             configured_features: worldgen_configured_features::Registrations::new(),
@@ -981,6 +1005,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             structure_replacements: Vec::new(),
             loot_pools: None,
             loot_tables: None,
+            map_waypoint_source: None,
             loot_weighted_entries: Vec::new(),
             loot_result_transforms: Vec::new(),
             crafting_finishers: Vec::new(),
@@ -993,6 +1018,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             living_fall: None,
             dragon_drops: Vec::new(),
             native_crafting: Vec::new(),
+            paid_crafting: Vec::new(),
             custom_effects: Vec::new(),
             brewing: brewing::Registration::default(),
             trade_compost: trade_compost::Registration::default(),
@@ -1030,6 +1056,8 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.player_death_with_kept_inventory,
             staging.player_damage,
             staging.living_knockback,
+            staging.armor_fire_immunity,
+            staging.worn_fluid_motion,
             staging.brewed_potion,
             staging.pre_actions,
             staging.projectile_impact,
@@ -1053,6 +1081,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.disabled_structure_sets,
             staging.disabled_pack_items,
             staging.disabled_pack_resources,
+            staging.reload_pack_recipes,
             staging.worldgen_features,
             staging.worldgen_pools,
             staging.configured_features,
@@ -1063,6 +1092,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.structure_replacements,
             staging.loot_pools,
             staging.loot_tables,
+            staging.map_waypoint_source,
             staging.loot_weighted_entries,
             staging.loot_result_transforms,
             staging.crafting_finishers,
@@ -1075,6 +1105,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.living_fall,
             staging.dragon_drops,
             staging.native_crafting,
+            staging.paid_crafting,
             staging.custom_effects,
             staging.brewing,
             staging.trade_compost,
@@ -1143,6 +1174,8 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     player_death::register_kept_inventory(player_death_with_kept_inventory_callback);
     player_damage::register(player_damage_callback);
     living_knockback::register(living_knockback_callback);
+    worn_armor::register(armor_fire_immunity);
+    worn_armor::register_motion(worn_fluid_motion);
     interaction::register_brewed_potion(brewed_potion_callback);
     interaction::register_pre_actions(&pre_actions);
     entities::register_projectile_impact(projectile_impact_callback);
@@ -1169,7 +1202,12 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
-    resources::commit_pack_filters(module.id, disabled_pack_items, disabled_pack_resources);
+    resources::commit_pack_filters(
+        module.id,
+        disabled_pack_items,
+        disabled_pack_resources,
+        reload_pack_recipes,
+    );
     worldgen_features::commit(worldgen_features, worldgen_pools);
     worldgen_configured_features::commit(configured_features);
     worldgen_biomes::commit(worldgen_biome_selectors, worldgen_surface_rules);
@@ -1178,6 +1216,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     worldgen_structure_replacements::commit(structure_replacements);
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);
+    interaction::map_waypoint::commit_source(module.id, mod_idx, map_waypoint_source);
     container_loot::commit_weighted_entries(loot_weighted_entries);
     container_loot::result_transform::commit(loot_result_transforms);
     crafting::register_finishers(module.id, crafting_finishers);
@@ -1196,6 +1235,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     mob_ai::register_living_fall(living_fall);
     dragon_fight_drops::commit(dragon_drops);
     crafting::register_native_serializers(native_crafting);
+    crafting::register_paid_recipes(module.id, paid_crafting);
     custom_effects::commit(custom_effects);
     brewing::commit(brewing);
     trade_compost::commit(trade_compost);

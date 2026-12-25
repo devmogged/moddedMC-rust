@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "HCS",
+    "BPW",
+    "AT "
+  ],
+  "key": {
+    "H": "create:honey_bucket",
+    "C": "create:chocolate_bucket",
+    "S": "createaddition:seed_oil_bucket",
+    "B": "createaddition:bioethanol_bucket",
+    "P": "alexscaves:purple_soda_bucket",
+    "W": "minecraft:water_bucket",
+    "A": "alexscaves:acid_bucket",
+    "T": "minecraft:stick"
+  },
+  "result": {
+    "id": "minecraft:gold_nugget"
+  }
+}

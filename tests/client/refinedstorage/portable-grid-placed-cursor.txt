@@ -90,6 +90,59 @@ cmd data get block 0 150 0 inv.components."minecraft:custom_data".PortableDisk
 expect following block data: 99$
 cmd data get block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount
 expect following block data: 2L$
+# A second placed carrier is independent from the exhausted first grid. Four
+# physical notches each move one marked resource and charge only this carrier.
+client close_screen
+cmd setblock 1 150 0 refinedstorage:portable_grid
+cmd data merge block 1 150 0 {stored:30L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableDisk:199,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableStock:9}}},amount:17L}]}}}}}
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond[minecraft:custom_data={PortableStock:9}] 2
+tick 20
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":17}
+# The old result callback has no right-button identity. The negotiated V8 view
+# uses the released floor-half (minimum one), not the left-click whole stack.
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":8}
+client assert_result {"pointer":"/slots/0/count","equals":9}
+client-step 12 slot_click {"slot":86,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 20 / 1000 FE"}
+client sneak {"phase":"hold","ticks":1}
+client scroll {"slot":0,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+cmd execute if data block 1 150 0 {stored:15L} if data block 1 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:8L}] if data entity TestClient Inventory[{Slot:4b,count:3,components:{"minecraft:custom_data":{PortableStock:9}}}]
+expect ^Test passed$
+client scroll {"slot":85,"amount":-1}
+client-step 12 wait_ticks {"ticks":5}
+client sneak {"phase":"release","ticks":1}
+cmd execute if data block 1 150 0 {stored:10L} if data block 1 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:9L}] if data entity TestClient Inventory[{Slot:4b,count:2,components:{"minecraft:custom_data":{PortableStock:9}}}]
+expect ^Test passed$
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client scroll {"slot":0,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 5 / 1000 FE"}
+client screenshot {"name":"placed-grid-wheel-paid-cursor"}
+client scroll {"slot":0,"amount":1}
+client-step 12 wait_ticks {"ticks":5}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 0 / 1000 FE"}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+cmd execute if data block 1 150 0 {stored:0L} if data block 1 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:7L}] if data block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:2L}] if data entity TestClient Inventory[{Slot:4b,count:4,components:{"minecraft:custom_data":{PortableStock:9}}}] if data entity TestClient Inventory[{Slot:5b,count:8,components:{"minecraft:custom_data":{PortableStock:9}}}]
+expect ^Test passed$
 client assert_no_render_errors
 client disconnect
 stop

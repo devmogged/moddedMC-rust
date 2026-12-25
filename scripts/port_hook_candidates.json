@@ -337,5 +337,46 @@
       "org/violetmoon/zeta/block/ZetaBlock.updateEntityAfterFallOn(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;)V",
       "org/violetmoon/zeta/block/ZetaFlammableBlock.updateEntityAfterFallOn(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;)V"
     ]
+  },
+  {
+    "kind": "override",
+    "candidate": "moddedmc:interaction.on_use_block",
+    "review": "Resolve empty-hand fallback independently from held item. Check sneak direction and endpoint no-op.",
+    "targets": [
+      "net/minecraft/world/level/block/FaceAttachedHorizontalDirectionalBlock.useWithoutItem(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;"
+    ]
+  },
+  {
+    "kind": "override",
+    "candidate": "moddedmc:interaction.on_redstone",
+    "review": "Keep the queried weak strength separate from the timing of neighbor notification. Check the mount-specific strong output separately from weak strength.",
+    "targets": [
+      "net/minecraft/world/level/block/FaceAttachedHorizontalDirectionalBlock.getSignal(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)I",
+      "net/minecraft/world/level/block/FaceAttachedHorizontalDirectionalBlock.getDirectSignal(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)I"
+    ]
+  },
+  {
+    "kind": "override",
+    "candidate": "moddedmc:content.on_tick",
+    "review": "Distinguish immediately readable state from delayed neighbor effects; check timer persistence and no-op handling.",
+    "targets": [
+      "com/simibubi/create/foundation/blockEntity/SmartBlockEntity.tick()V"
+    ]
+  },
+  {
+    "kind": "override",
+    "candidate": "moddedmc:interaction.on_use_block",
+    "review": "Separate editor opening and save from physical instruction start. Verify the expected program after reconnect/restart.",
+    "targets": [
+      "com/simibubi/create/content/kinetics/base/HorizontalAxisKineticBlock.useItemOn(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/ItemInteractionResult;"
+    ]
+  },
+  {
+    "kind": "override",
+    "candidate": "moddedmc:content.set_comparator_output",
+    "review": "Check by registered state only when the Java getter directly returns the state property; behavior derived from inventory or an entity needs a dynamic callback. Observe comparator dust, not just the phase property.",
+    "targets": [
+      "com/simibubi/create/content/kinetics/base/HorizontalAxisKineticBlock.getAnalogOutputSignal(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)I"
+    ]
   }
 ]

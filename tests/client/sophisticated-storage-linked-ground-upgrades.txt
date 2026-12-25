@@ -1,0 +1,82 @@
+# Stock Survival sees only the paid primary Magnet and contact Pickup in a linked bank.
+seed 491
+area -5 145 -5 20 155 7
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -4 148 -5 19 148 6 minecraft:smooth_stone
+cmd fill -4 149 -5 19 154 6 minecraft:air
+cmd setblock 0 149 0 sophisticatedstorage:iron_barrel[facing=north]
+cmd setblock 13 149 0 sophisticatedstorage:iron_barrel[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.02]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_magnet_upgrade[minecraft:custom_data={GroundBank:511,"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"minecraft:iron_ingot",count:1}}}}]
+client-step 24 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_magnet_upgrade",count:1,components:{"minecraft:custom_data":{GroundBank:511}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_magnet_upgrade"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_pickup_upgrade[minecraft:custom_data={GroundBank:512,"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"minecraft:gold_ingot",count:1}}}}]
+client-step 24 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_pickup_upgrade",count:1,components:{"minecraft:custom_data":{GroundBank:512}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_pickup_upgrade"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker
+client-step 24 use {"ticks":1}
+cmd execute if data block 0 149 0 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 0 149 0 UpgradeItems[0]
+expect ^Test passed$
+client camera {"pos":[13.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[13.5,149.5,0.02]}
+client-step 24 use {"ticks":1}
+cmd execute if data block 13 149 0 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[13.5,149.5,0.02]}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+# See the real live bank updates without reopening the remote.
+cmd summon minecraft:item 2.5 149.5 0.5 {PickupDelay:1000s,NoGravity:1b,Tags:["stock_magnet"],Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{GroundBank:513}}}}
+tick 70
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+cmd summon minecraft:item 0.5 150.2 0.5 {PickupDelay:32767s,Tags:["stock_pickup","PreventRemoteMovement"],Item:{id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{GroundBank:514}}}}
+cmd summon minecraft:item 14.5 149.5 0.5 {PickupDelay:1000s,NoGravity:1b,Tags:["stock_alias_near"],Item:{id:"minecraft:iron_ingot",count:5}}
+cmd summon minecraft:item 13.5 150.2 0.5 {PickupDelay:32767s,Tags:["stock_alias_contact","PreventRemoteMovement"],Item:{id:"minecraft:gold_ingot",count:3}}
+tick 70
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+cmd execute unless entity @e[type=minecraft:item,tag=stock_magnet] unless entity @e[type=minecraft:item,tag=stock_pickup] if entity @e[type=minecraft:item,tag=stock_alias_near,nbt={Item:{count:5}}] if entity @e[type=minecraft:item,tag=stock_alias_contact,nbt={Item:{count:3}}] unless data block 0 149 0 Items[0] unless data block 13 149 0 Items[0] run say STOCK_GROUND_ROLE
+expect \bSTOCK_GROUND_ROLE$
+client close_screen
+client disconnect
+restart
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[13.5,149,-2.5],"yaw":0,"pitch":30}
+client hotbar_select {"slot":8}
+client look_at {"pos":[13.5,149.5,0.02]}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client-step 24 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 24 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{GroundBank:513}}}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{GroundBank:514}}}] unless data block 0 149 0 Items[0] unless data block 13 149 0 Items[0] run say STOCK_GROUND_COLD
+expect \bSTOCK_GROUND_COLD$
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_no_render_errors
+client close_screen
+client disconnect
+stop

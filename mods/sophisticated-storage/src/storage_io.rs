@@ -97,6 +97,10 @@ pub(crate) fn root(world: World<'_>, pos: Pos, state: u32) -> Option<(Pos, Entit
             .flatten();
     }
 
+    if let Some(owner) = controller::automatic::owner(world, &snapshot.nbt) {
+        return controller_at(world, owner);
+    }
+
     // I/O blocks can discover a controller through storage but cannot bridge two networks.
     let mut seen = HashSet::from([pos]);
     let mut search = neighbors(pos).collect::<VecDeque<_>>();
@@ -110,6 +114,15 @@ pub(crate) fn root(world: World<'_>, pos: Pos, state: u32) -> Option<(Pos, Entit
         let Some(snapshot) = world.entity_snapshot(candidate) else {
             continue;
         };
+        if let Some(owner) = controller::automatic::owner(world, &snapshot.nbt) {
+            if controller::in_range(pos, owner)
+                && let Some(controller) = controller_at(world, owner)
+            {
+                return Some(controller);
+            }
+            // A loaded member cannot bridge an unbound port into a competing network.
+            continue;
+        }
         if connectors::is_connector(snapshot.state) {
             search.extend(neighbors(candidate));
             continue;

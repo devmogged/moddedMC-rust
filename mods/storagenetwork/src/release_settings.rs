@@ -32,3 +32,9 @@ pub(crate) const ITEMRANGE: StartupScalar<i64> = StartupScalar {
     default: -1,
     bounds: Some((-1, 8388607)),
 };
+pub(crate) const RECIPEMAXTAGS: StartupScalar<i64> = StartupScalar {
+    section: &["storagenetwork"],
+    key: "jeiMaximumRecipeTags",
+    default: 64,
+    bounds: Some((5, 128)),
+};

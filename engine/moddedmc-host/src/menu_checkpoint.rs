@@ -2,10 +2,11 @@
 
 use moddedmc_api::abi::{MAX_STACK_BYTES, Str};
 use pumpkin_core::{
+    data::player_server::PAID_CRAFTING_RECOVERY,
     entity::{EntityBase, experience_orb::ExperienceOrbEntity, player::Player},
     world::{DURABLE_ENTITY_MARKER, World},
 };
-use pumpkin_data::data_component_impl::{BundleContentsImpl, EquipmentSlot};
+use pumpkin_data::data_component_impl::{BundleContentsImpl, ContainerImpl, EquipmentSlot};
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_inventory::{
     native_menu::{MenuTransfer, PlayerSnapshot},
@@ -31,18 +32,328 @@ const EQUIPMENT: [(&str, i8); 5] = [
 const CURSOR: &str = "moddedmc:menu_cursor";
 const REVISION: &str = "moddedmc:menu_checkpoint";
 const PROOF: &str = "moddedmc:menu_checkpoint_proof";
-const MAX_IMAGE: usize = HEADER + (SLOTS + 1) * (4 + MAX_STACK_BYTES) + DIGEST;
+const MAX_PAID_GRID: usize = 9;
+const MAX_IMAGE: usize = HEADER + (SLOTS + 1 + MAX_PAID_GRID) * (4 + MAX_STACK_BYTES) + 1 + DIGEST;
 
+#[derive(Clone)]
 pub struct Image {
     pub player: Uuid,
     pub revision: i64,
     pub selected: u8,
     pub slots: Vec<ItemStack>,
     pub cursor: ItemStack,
+    pub paid_grid: Vec<ItemStack>,
 }
 
 fn same_stack(a: &ItemStack, b: &ItemStack) -> bool {
     crate::player_transactions::same(a, b)
+}
+
+pub fn owner_cargo_matches(stack: &ItemStack, slots: &[ItemStack]) -> bool {
+    if slots.is_empty() || slots.len() > 54 {
+        return false;
+    }
+    let mut seen = 0u64;
+    if let Some(contents) = stack.get_data_component::<ContainerImpl>() {
+        for (slot, stack) in &contents.items {
+            let slot = usize::from(*slot);
+            let Some(actual) = slots.get(slot) else {
+                return false;
+            };
+            if seen & (1 << slot) != 0
+                || stack.is_empty()
+                || stack.item_count > stack.get_max_stack_size()
+                || !same_stack(actual, stack)
+            {
+                return false;
+            }
+            seen |= 1 << slot;
+        }
+    }
+    slots
+        .iter()
+        .enumerate()
+        .all(|(slot, stack)| stack.is_empty() == (seen & (1 << slot) == 0))
+}
+
+/// The real active owner's ordered live preimages, never a synthetic cargo
+/// archive. The ordered grid is checked in its live screen, while the
+/// existing paid-grid NBT recovery field retains occupied ingredients cold.
+pub struct WornCargoBefore<'a> {
+    pub owner: &'a str,
+    pub tag_generation: u64,
+    pub active_view: Option<&'a pumpkin_inventory::screen_handler::SharedScreenHandler>,
+    pub recipe_revision: Option<u64>,
+    pub expected_owner: &'a ItemStack,
+    pub player: &'a PlayerSnapshot,
+    pub grid: &'a [ItemStack],
+    pub cargo: &'a [ItemStack],
+    pub cursor: &'a ItemStack,
+}
+
+pub struct WornCargoAfter<'a> {
+    pub player: &'a mut PlayerSnapshot,
+    pub grid: &'a [ItemStack],
+    pub cargo: &'a [ItemStack],
+    pub cursor: &'a ItemStack,
+    pub effects: &'a [pumpkin_inventory::screen_handler::SlotClickEffect],
+    pub crafts: &'a pumpkin_inventory::screen_handler::CraftReceipts,
+}
+
+pub struct WornCargoPrepared {
+    pub before: Vec<u8>,
+    pub after: Option<(Vec<u8>, NbtCompound)>,
+    pub drops: Vec<DropPlan>,
+    pub exited: bool,
+}
+
+fn same_ordered_stacks(left: &[ItemStack], right: &[ItemStack]) -> bool {
+    left.len() == right.len() && left.iter().zip(right).all(|(a, b)| same_stack(a, b))
+}
+
+fn worn_cargo_conserved(
+    before: &WornCargoBefore<'_>,
+    after: &WornCargoAfter<'_>,
+    receipts: &[pumpkin_inventory::screen_handler::CraftReceipt],
+    drops: &[&ItemStack],
+) -> bool {
+    // Owner component has not yet been rewritten. Balance actual ordinary
+    // slots, cursor, real grid, cargo and dropped items, with only a trusted
+    // native ResultSlot recipe receipt permitted to transform item identities.
+    let left = before
+        .player
+        .main()
+        .iter()
+        .chain(before.player.equipment().equipment.values())
+        .chain(before.grid)
+        .chain(before.cargo)
+        .chain(std::iter::once(before.cursor))
+        .chain(receipts.iter().flat_map(|receipt| &receipt.produced));
+    let right = after
+        .player
+        .main()
+        .iter()
+        .chain(after.player.equipment().equipment.values())
+        .chain(after.grid)
+        .chain(after.cargo)
+        .chain(std::iter::once(after.cursor))
+        .chain(drops.iter().copied())
+        .chain(receipts.iter().flat_map(|receipt| &receipt.consumed));
+    same_items(left, right)
+}
+
+fn prepare_worn_owner(
+    before: &WornCargoBefore<'_>,
+    player: &mut PlayerSnapshot,
+    grid: &[ItemStack],
+    cargo: &[ItemStack],
+    receipts_empty: bool,
+) -> Option<(bool, bool)> {
+    let old = before.expected_owner;
+    let cargo_changed = !same_ordered_stacks(before.cargo, cargo);
+    let exited = !same_stack(old, &player.equipment().get(&EquipmentSlot::CHEST));
+    if exited {
+        // An actual ordinary chest removal may exit, retaining the original
+        // full owner image in the already-paid physical player/cursor/drop.
+        // It cannot simultaneously edit cargo or leave an unpaid live grid.
+        if cargo_changed || !receipts_empty || grid.iter().any(|stack| !stack.is_empty()) {
+            return None;
+        }
+    } else if cargo_changed {
+        let mut replacement = old.clone();
+        replacement.set_data_component(ContainerImpl {
+            items: cargo
+                .iter()
+                .enumerate()
+                .filter(|(_, stack)| !stack.is_empty())
+                .map(|(index, stack)| (index as u8, stack.clone()))
+                .collect(),
+        });
+        if !owner_cargo_matches(&replacement, cargo)
+            || !player.replace_owner_slot(38, old, replacement)
+        {
+            return None;
+        }
+    }
+    Some((cargo_changed, exited))
+}
+
+/// Validate a native worn-cargo trial and derive the exact physical item
+/// component replacement, never accepting a caller-supplied replacement NBT.
+pub fn prepare_worn_cargo(
+    player: &Player,
+    save: &pumpkin_inventory::native_menu::MenuSave<'_>,
+    before: &WornCargoBefore<'_>,
+    after: &mut WornCargoAfter<'_>,
+) -> Option<WornCargoPrepared> {
+    use pumpkin_inventory::screen_handler::SlotClickEffect;
+    let old = before.expected_owner;
+    if player.is_creative()
+        || player.is_spectator()
+        || old.is_empty()
+        || old.item_count != 1
+        || old
+            .item
+            .identifier()
+            .split_once(':')
+            .map(|(namespace, _)| namespace)
+            != Some(before.owner)
+        || !same_stack(old, &before.player.equipment().get(&EquipmentSlot::CHEST))
+        || before.cargo.len() != 27
+        || after.cargo.len() != 27
+        || before.grid.len() != 4
+        || after.grid.len() != 4
+        || !owner_cargo_matches(old, before.cargo)
+        || before.player.selected() != after.player.selected()
+        || metadata(&save.nbt)? != save.predecessor
+    {
+        return None;
+    }
+    let receipts = after.crafts.checked()?;
+    let drops: Vec<_> = after
+        .effects
+        .iter()
+        .filter_map(|effect| match effect {
+            SlotClickEffect::Drop(stack, _) => Some(stack),
+            SlotClickEffect::Equipment(..) | SlotClickEffect::ItemAction(_) => None,
+        })
+        .collect();
+    if drops.len() > moddedmc_api::abi::MAX_BLOCK_BREAK_DROPS
+        || !worn_cargo_conserved(before, after, receipts, &drops)
+    {
+        return None;
+    }
+    let (cargo_changed, exited) = prepare_worn_owner(
+        before,
+        after.player,
+        after.grid,
+        after.cargo,
+        receipts.is_empty(),
+    )?;
+    let compact_grid = |grid: &[ItemStack]| {
+        grid.iter()
+            .filter(|stack| !stack.is_empty())
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let previous = Image::capture(
+        player.gameprofile.id,
+        save.predecessor.0,
+        before.player,
+        before.cursor,
+        compact_grid(before.grid),
+    );
+    if !previous.matches_nbt(&save.nbt) {
+        return None;
+    }
+    let before_bytes = previous.encode()?;
+    let changed = exited
+        || cargo_changed
+        || !before.player.same_state(after.player)
+        || !same_stack(before.cursor, after.cursor)
+        || !same_ordered_stacks(before.grid, after.grid)
+        || !drops.is_empty()
+        || !receipts.is_empty();
+    if !changed {
+        return Some(WornCargoPrepared {
+            before: before_bytes,
+            after: None,
+            drops: Vec::new(),
+            exited,
+        });
+    }
+    let next = Image::capture(
+        player.gameprofile.id,
+        save.predecessor.0.checked_add(1)?,
+        after.player,
+        after.cursor,
+        compact_grid(after.grid),
+    );
+    let mut nbt = save.nbt.clone();
+    next.write_nbt(&mut nbt)?;
+    let drops = drops
+        .iter()
+        .enumerate()
+        .map(|(index, stack)| DropPlan::capture(player, next.revision, index, stack, false))
+        .collect::<Option<Vec<_>>>()?;
+    Some(WornCargoPrepared {
+        before: before_bytes,
+        after: Some((next.encode()?, nbt)),
+        drops,
+        exited,
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn worn_cargo_requires_a_paid_native_debit_before_owner_replacement() -> Result<(), &'static str> {
+    use pumpkin_data::item::Item;
+    use pumpkin_inventory::{
+        entity_equipment::EntityEquipment, inventory::Inventory,
+        player::player_inventory::PlayerInventory, screen_handler::CraftReceipts,
+    };
+    use std::sync::{Arc, Mutex};
+    let gear = [
+        (36, EquipmentSlot::FEET),
+        (37, EquipmentSlot::LEGS),
+        (38, EquipmentSlot::CHEST),
+        (39, EquipmentSlot::HEAD),
+        (40, EquipmentSlot::OFF_HAND),
+    ]
+    .into_iter()
+    .collect();
+    let inventory =
+        PlayerInventory::new(Arc::new(Mutex::new(EntityEquipment::new())), Arc::new(gear));
+    let mut old = ItemStack::new(1, &Item::SHULKER_BOX);
+    let stone = ItemStack::new(3, &Item::STONE);
+    old.set_data_component(ContainerImpl {
+        items: vec![(2, stone.clone())],
+    });
+    inventory
+        .entity_equipment
+        .lock()
+        .map_err(|_| "test equipment lock")?
+        .put(&EquipmentSlot::CHEST, old.clone());
+    let original = PlayerSnapshot::capture(&inventory);
+    let mut cargo = vec![ItemStack::EMPTY.clone(); 27];
+    cargo[2] = stone.clone();
+    let empty_grid = vec![ItemStack::EMPTY.clone(); 4];
+    let before = WornCargoBefore {
+        owner: "minecraft",
+        tag_generation: 1,
+        active_view: None,
+        recipe_revision: Some(1),
+        expected_owner: &old,
+        player: &original,
+        grid: &empty_grid,
+        cargo: &cargo,
+        cursor: ItemStack::EMPTY,
+    };
+    inventory.set_stack(0, stone.copy_with_count(2));
+    let mut trial_player = PlayerSnapshot::capture(&inventory);
+    let mut remaining = cargo.clone();
+    remaining[2] = stone.copy_with_count(1);
+    assert!(owner_cargo_matches(&old, &cargo));
+    assert!(!owner_cargo_matches(&old, &remaining));
+    let mut duplicate = old.clone();
+    duplicate.set_data_component(ContainerImpl {
+        items: vec![(2, stone.clone()), (2, stone)],
+    });
+    assert!(!owner_cargo_matches(&duplicate, &cargo));
+    let crafts = CraftReceipts::default();
+    let checked = crafts.checked().ok_or("valid empty craft receipts")?;
+    let mut after = WornCargoAfter {
+        player: &mut trial_player,
+        grid: &empty_grid,
+        cargo: &remaining,
+        cursor: ItemStack::EMPTY,
+        effects: &[],
+        crafts: &crafts,
+    };
+    assert!(worn_cargo_conserved(&before, &after, checked, &[]));
+    after.cargo = &cargo;
+    assert!(!worn_cargo_conserved(&before, &after, checked, &[]));
+    Ok(())
 }
 
 /// The archive callback must see a conservation-checked trial, including the
@@ -123,6 +434,65 @@ fn same_weighted_items<'a>(
     counts.iter().all(|(_, count)| *count == 0)
 }
 
+fn paid_grid_from_nbt(nbt: &NbtCompound) -> Option<Vec<ItemStack>> {
+    if nbt.get(PAID_CRAFTING_RECOVERY).is_none() {
+        return Some(Vec::new());
+    }
+    let list = nbt.get_list(PAID_CRAFTING_RECOVERY)?;
+    if !(1..=MAX_PAID_GRID).contains(&list.len()) {
+        return None;
+    }
+    list.iter()
+        .map(|tag| {
+            let compound = tag.extract_compound()?;
+            let stack = crate::stacks::read_stack(Str::new(
+                &Nbt::from(compound.clone()).write_canonical(),
+            ))?;
+            (!stack.is_empty() && exact_stack_nbt(compound, &stack)).then_some(stack)
+        })
+        .collect()
+}
+
+fn write_stack(bytes: &mut Vec<u8>, stack: &ItemStack) -> Option<()> {
+    if stack.is_empty() {
+        bytes.extend_from_slice(&0u32.to_le_bytes());
+        return Some(());
+    }
+    let nbt = Nbt::from(stack.to_nbt()?).write_canonical();
+    if nbt.len() > MAX_STACK_BYTES
+        || stack.item_count > stack.get_max_stack_size()
+        || !crate::stacks::read_stack(Str::new(&nbt))
+            .is_some_and(|restored| same_stack(stack, &restored))
+    {
+        return None;
+    }
+    bytes.extend_from_slice(&u32::try_from(nbt.len()).ok()?.to_le_bytes());
+    bytes.extend_from_slice(&nbt);
+    Some(())
+}
+
+fn read_stack(bytes: &[u8]) -> Option<(ItemStack, &[u8])> {
+    let (length, tail) = bytes.split_at_checked(4)?;
+    let length = usize::try_from(u32::from_le_bytes(length.try_into().ok()?)).ok()?;
+    if length > MAX_STACK_BYTES {
+        return None;
+    }
+    let (nbt, tail) = tail.split_at_checked(length)?;
+    let stack = if nbt.is_empty() {
+        ItemStack::EMPTY.clone()
+    } else {
+        let stack = crate::stacks::read_stack(Str::new(nbt))?;
+        if stack.is_empty()
+            || stack.item_count > stack.get_max_stack_size()
+            || Nbt::from(stack.to_nbt()?).write_canonical().as_ref() != nbt
+        {
+            return None;
+        }
+        stack
+    };
+    Some((stack, tail))
+}
+
 impl Image {
     /// Decode the inventory projection of a player file, rejecting unknown or
     /// lossy stack encodings and inconsistent duplicated equipment slots.
@@ -155,12 +525,19 @@ impl Image {
             selected: u8::try_from(nbt.get_int("SelectedItemSlot")?).ok()?,
             slots,
             cursor,
+            paid_grid: paid_grid_from_nbt(nbt)?,
         };
         image.encode()?;
         image.matches_nbt(nbt).then_some(image)
     }
 
-    fn capture(player: Uuid, revision: i64, snapshot: &PlayerSnapshot, cursor: &ItemStack) -> Self {
+    fn capture(
+        player: Uuid,
+        revision: i64,
+        snapshot: &PlayerSnapshot,
+        cursor: &ItemStack,
+        paid_grid: Vec<ItemStack>,
+    ) -> Self {
         let mut slots = snapshot.main().to_vec();
         for slot in [
             EquipmentSlot::FEET,
@@ -177,6 +554,7 @@ impl Image {
             selected: snapshot.selected(),
             slots,
             cursor: cursor.clone(),
+            paid_grid,
         }
     }
     pub fn encode(&self) -> Option<Vec<u8>> {
@@ -189,20 +567,20 @@ impl Image {
         bytes.extend_from_slice(&self.revision.to_le_bytes());
         bytes.push(self.selected);
         for stack in self.slots.iter().chain(std::iter::once(&self.cursor)) {
-            if stack.is_empty() {
-                bytes.extend_from_slice(&0u32.to_le_bytes());
-                continue;
-            }
-            let nbt = Nbt::from(stack.to_nbt()?).write_canonical();
-            if nbt.len() > MAX_STACK_BYTES
-                || stack.item_count > stack.get_max_stack_size()
-                || !crate::stacks::read_stack(Str::new(&nbt))
-                    .is_some_and(|restored| same_stack(stack, &restored))
-            {
+            write_stack(&mut bytes, stack)?;
+        }
+        // Keep existing empty-grid images byte-for-byte backward compatible.
+        if !self.paid_grid.is_empty() {
+            if self.paid_grid.len() > MAX_PAID_GRID {
                 return None;
             }
-            bytes.extend_from_slice(&u32::try_from(nbt.len()).ok()?.to_le_bytes());
-            bytes.extend_from_slice(&nbt);
+            bytes.push(u8::try_from(self.paid_grid.len()).ok()?);
+            for stack in &self.paid_grid {
+                if stack.is_empty() {
+                    return None;
+                }
+                write_stack(&mut bytes, stack)?;
+            }
         }
         let digest = Sha256::digest(&bytes);
         bytes.extend_from_slice(&digest);
@@ -228,37 +606,33 @@ impl Image {
         let mut remaining = payload.get(HEADER..)?;
         let mut slots = Vec::with_capacity(SLOTS + 1);
         for _ in 0..=SLOTS {
-            let (length, tail) = remaining.split_at_checked(4)?;
-            let length = usize::try_from(u32::from_le_bytes(length.try_into().ok()?)).ok()?;
-            if length > MAX_STACK_BYTES {
-                return None;
-            }
-            let (nbt, tail) = tail.split_at_checked(length)?;
-            let stack = if nbt.is_empty() {
-                ItemStack::EMPTY.clone()
-            } else {
-                let stack = crate::stacks::read_stack(Str::new(nbt))?;
-                if stack.is_empty()
-                    || stack.item_count > stack.get_max_stack_size()
-                    || Nbt::from(stack.to_nbt()?).write_canonical().as_ref() != nbt
-                {
-                    return None;
-                }
-                stack
-            };
+            let (stack, tail) = read_stack(remaining)?;
             slots.push(stack);
             remaining = tail;
         }
-        if !remaining.is_empty() {
-            return None;
-        }
         let cursor = slots.pop()?;
-        Some(Self {
+        let mut paid_grid = Vec::new();
+        if let Some((&count, tail)) = remaining.split_first() {
+            if !(1..=MAX_PAID_GRID).contains(&usize::from(count)) {
+                return None;
+            }
+            remaining = tail;
+            for _ in 0..count {
+                let (stack, tail) = read_stack(remaining)?;
+                if stack.is_empty() {
+                    return None;
+                }
+                paid_grid.push(stack);
+                remaining = tail;
+            }
+        }
+        remaining.is_empty().then_some(Self {
             player,
             revision,
             selected,
             slots,
             cursor,
+            paid_grid,
         })
     }
 
@@ -315,6 +689,13 @@ impl Image {
             return false;
         }
         matches_stack_tag(nbt, CURSOR, &self.cursor)
+            && paid_grid_from_nbt(nbt).is_some_and(|loaded| {
+                loaded.len() == self.paid_grid.len()
+                    && loaded
+                        .iter()
+                        .zip(&self.paid_grid)
+                        .all(|(left, right)| same_stack(left, right))
+            })
     }
 
     /// Replace the entire inventory and cursor, leaving non-inventory NBT intact.
@@ -345,6 +726,19 @@ impl Image {
         } else {
             nbt.put_compound(CURSOR, self.cursor.to_nbt()?);
         }
+        if self.paid_grid.is_empty() {
+            nbt.child_tags.remove(PAID_CRAFTING_RECOVERY);
+        } else {
+            nbt.put(
+                PAID_CRAFTING_RECOVERY,
+                NbtTag::List(
+                    self.paid_grid
+                        .iter()
+                        .map(|stack| stack.to_nbt().map(NbtTag::Compound))
+                        .collect::<Option<Vec<_>>>()?,
+                ),
+            );
+        }
         nbt.put_long(REVISION, self.revision);
         nbt.put(
             PROOF,
@@ -358,6 +752,51 @@ impl Image {
         );
         Some(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn paid_craft_images_round_trip_exact_return_stacks() -> Result<(), &'static str> {
+    use pumpkin_data::item::Item;
+
+    let id = Uuid::new_v4();
+    let mut image = Image {
+        player: id,
+        revision: 1,
+        selected: 2,
+        slots: vec![ItemStack::EMPTY.clone(); SLOTS],
+        cursor: ItemStack::new(1, &Item::PAPER),
+        paid_grid: Vec::new(),
+    };
+    let old = image.encode().ok_or("ordinary inventory image")?;
+    assert!(
+        Image::decode(id, &old)
+            .ok_or("existing format")?
+            .paid_grid
+            .is_empty()
+    );
+    image.paid_grid = vec![
+        ItemStack::new(2, &Item::STICK),
+        ItemStack::new(1, &Item::CHEST),
+    ];
+    let encoded = image.encode().ok_or("native crafting recovery image")?;
+    let saved = Image::decode(id, &encoded).ok_or("recover exact intermediate grid")?;
+    assert_eq!(saved.encode().as_deref(), Some(encoded.as_slice()));
+    let mut nbt = NbtCompound::new();
+    saved
+        .write_nbt(&mut nbt)
+        .ok_or("persist physical returns")?;
+    assert!(saved.matches_nbt(&nbt));
+    nbt.child_tags.remove(PAID_CRAFTING_RECOVERY);
+    assert!(!saved.matches_nbt(&nbt));
+    assert_eq!(
+        Image::from_nbt(id, &nbt).and_then(|record| record.encode()),
+        Some(old)
+    );
+
+    image.paid_grid = vec![ItemStack::new(1, &Item::STICK); MAX_PAID_GRID + 1];
+    assert!(image.encode().is_none());
+    Ok(())
 }
 
 fn matches_stack_tag(nbt: &NbtCompound, key: &str, expected: &ItemStack) -> bool {
@@ -549,9 +988,21 @@ impl DropPlan {
                     .get_float("height")
                     .is_some_and(|height| (0.001..=16.0).contains(&height));
         }
+        if matches!(
+            self.record.get_string("id"),
+            Some("minecraft:minecart" | "minecraft:chest_minecart" | "minecraft:furnace_minecart")
+        ) {
+            return expected.is_none()
+                && pumpkin_core::entity::vehicle::minecart::mounted::matches_record(
+                    &self.record,
+                    None,
+                );
+        }
         if self.is_experience()
             || pumpkin_core::world::is_durable_controlled_projectile(&self.record)
             || pumpkin_core::world::is_durable_native_projectile(&self.record)
+            || pumpkin_core::entity::projectile::firework_rocket::FireworkRocketEntity::is_durable_machine_record(&self.record)
+            || pumpkin_core::entity::projectile::mounted_payload::is_durable_mounted_record(&self.record)
         {
             return expected.is_none();
         }
@@ -957,6 +1408,38 @@ pub fn read_wide(bytes: &[u8]) -> Option<WideStack> {
 
 impl Pending {
     pub fn add_experience(&mut self, world: &World, amount: u32) -> Option<()> {
+        self.drops.extend(self.plan_experience(world, amount)?);
+        Some(())
+    }
+
+    /// A cell-backed payout uses one actual native extraction, not input edits,
+    /// a converted token, displaced outputs or a presentation-only callback.
+    pub fn plan_result_experience(&self, world: &World, amount: u32) -> Option<Vec<DropPlan>> {
+        let trial = &self.trial;
+        if trial.wide.is_some()
+            || trial.converted.is_some()
+            || !trial.overflow.is_empty()
+            || !trial.drops.is_empty()
+        {
+            return None;
+        }
+        let mut changes = trial
+            .before
+            .iter()
+            .zip(&trial.after)
+            .filter(|(a, b)| !same_stack(a, b));
+        let (before, after) = changes.next()?;
+        if changes.next().is_some()
+            || before.is_empty()
+            || before.item_count <= after.item_count
+            || (!after.is_empty() && !before.are_items_and_components_equal(after))
+        {
+            return None;
+        }
+        self.plan_experience(world, amount)
+    }
+
+    pub fn plan_experience(&self, world: &World, amount: u32) -> Option<Vec<DropPlan>> {
         if amount == 0 || !self.trial.container_changed() {
             return None;
         }
@@ -974,12 +1457,15 @@ impl Pending {
             index += 1;
             id
         });
-        self.drops
-            .extend(records.into_iter().map(|record| DropPlan {
-                dimension: dimension.clone(),
-                record,
-            }));
-        Some(())
+        Some(
+            records
+                .into_iter()
+                .map(|record| DropPlan {
+                    dimension: dimension.clone(),
+                    record,
+                })
+                .collect(),
+        )
     }
 
     pub fn prepare(player: &Player, transfer: &MenuTransfer<'_>) -> Option<Self> {
@@ -1002,11 +1488,13 @@ impl Pending {
         {
             return None;
         }
+        let paid_grid = paid_grid_from_nbt(&save.nbt)?;
         let before = Image::capture(
             uuid,
             predecessor.0,
             transfer.before_player,
             transfer.before_cursor,
+            paid_grid.clone(),
         );
         if !before.matches_nbt(&save.nbt) {
             return None;
@@ -1016,6 +1504,7 @@ impl Pending {
             predecessor.0.checked_add(1)?,
             transfer.after_player,
             transfer.after_cursor,
+            paid_grid,
         );
         let trial = Trial::capture(transfer, player.is_creative(), wide, converted);
         if !trial.conserved(&before, &after) {

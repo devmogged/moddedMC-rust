@@ -81,7 +81,7 @@ impl Processing {
     }
 
     fn step(&mut self, speed: f32, recipes: &RecipeBook) {
-        if self.data.items.is_empty() || speed == 0.0 {
+        if speed == 0.0 || (self.data.items.is_empty() && !self.data.applied) {
             return;
         }
         if let Some(time) = self.data.remaining {
@@ -116,7 +116,7 @@ impl Processing {
                 self.data.duration = OUTPUT_TICKS;
                 self.data.remaining = Some(OUTPUT_TICKS);
             }
-        } else {
+        } else if !self.data.items.is_empty() {
             let duration = if let Some((duration, _)) =
                 recipes.assembly_cut(&self.data.items[0], &self.data.filter)
             {
@@ -137,6 +137,10 @@ impl Processing {
     }
 
     fn output(&mut self, world: World<'_>, kinetics: &mut Kinetics, pos: Pos, direction: u8) {
+        if self.data.items.is_empty() {
+            self.reset_cycle();
+            return;
+        }
         let Some(states) = crate::states() else {
             return;
         };
@@ -302,7 +306,9 @@ pub(crate) fn tick(
         return;
     };
     let direction = block.output_direction(speed);
-    let active = speed != 0.0 && !processing.data.items.is_empty();
+    let active = speed != 0.0
+        && (!processing.data.items.is_empty()
+            || (processing.data.applied && processing.data.remaining.is_some()));
     if active {
         if let Some(recipes) = processing_recipes::current() {
             processing.step(speed, &recipes);
@@ -402,7 +408,7 @@ pub(crate) fn prepare_basin_arrival(
 pub(crate) fn entity_inside(world: World<'_>, pos: Pos, block: SawBlock, entity: Entity<'_>) {
     let Some(view) = entity.view() else { return };
     if view.kind & ENTITY_ITEM == 0 {
-        crate::drill::entity_inside(world, pos, entity, crate::saw::ID);
+        crate::drill::entity_inside(world, pos, entity, crate::release_damage_keys::SAW);
         return;
     }
     if block.facing != UP

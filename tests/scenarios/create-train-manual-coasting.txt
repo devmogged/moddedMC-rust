@@ -1,0 +1,42 @@
+# No ticket or powered controls: one real cab drives, then the train coasts to rest without its driver.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+cmd gamemode survival tester
+cmd tp tester 2451.5 101 2452.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 100 2450
+await 8 Drive with W/S
+cmd tick freeze
+await 8 The game is frozen
+bot input forward
+wait 0.3
+cmd tick sprint 22t
+await 12 \[bot\].*commands.tick.sprint.report
+steps create-train-measure-cruise
+await-cmd 6 measured_manual_motion$ && execute at @e[type=minecraft:marker,tag=real_cruise_start,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.65..1.25] run say measured_manual_motion
+cmd kill @e[type=minecraft:marker,tag=real_cruise_start]
+bot quit
+stop
+start
+cmd tick freeze
+await 8 The game is frozen
+botstart observer
+await 25 \[bot\] joined as observer
+cmd tp observer 2446.5 101 2446.5 180 20
+await 8 \[bot\] teleported to .*2446\.5.*2446\.5
+await-cmd 12 witness_loaded$ && execute if loaded 2443 101 2449 unless entity @a[name=tester] run say witness_loaded
+cmd tick sprint 2t
+await 12 \[bot\].*commands.tick.sprint.report
+await-cmd 8 physical_bogey_visible$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say physical_bogey_visible
+steps create-train-measure-cruise
+await-cmd 6 unattended_coast$ && execute at @e[type=minecraft:marker,tag=real_cruise_start,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.50..0.98] positioned ~-0.75 ~ ~ if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.25] run say unattended_coast
+cmd kill @e[type=minecraft:marker,tag=real_cruise_start]
+cmd tick sprint 32t
+await 12 \[bot\].*commands.tick.sprint.report
+steps create-train-measure-cruise
+await-cmd 6 stopped_without_input$ && execute at @e[type=minecraft:marker,tag=real_cruise_start,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.01] run say stopped_without_input
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

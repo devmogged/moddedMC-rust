@@ -10,6 +10,15 @@ cmd difficulty peaceful
 cmd time set noon
 cmd fill 0 149 0 9 149 8 minecraft:stone
 cmd fill 0 150 0 9 155 8 minecraft:air
+# Separate physical lines avoid treating administrative same-block replacement as
+# a wrench rotation. Back output, transverse mill and transverse coil must not run.
+cmd setblock 2 150 6 create:creative_motor[facing=west]
+cmd setblock 3 150 6 createaddition:rolling_mill[facing=west]
+cmd setblock 2 150 4 create:creative_motor[facing=east]
+cmd setblock 3 150 4 createaddition:rolling_mill[facing=north]
+cmd setblock 5 150 6 create:creative_motor[facing=east]
+cmd setblock 6 150 6 createaddition:rolling_mill[facing=west]
+cmd setblock 7 150 6 create_new_age:generator_coil[axis=z]
 cmd setblock 2 150 2 create:creative_motor[facing=east]
 cmd setblock 3 150 2 create:shaft[axis=x,waterlogged=false]
 cmd setblock 4 150 2 createaddition:rolling_mill[facing=east]
@@ -19,6 +28,18 @@ client join
 client wait_resource_pack
 client wait_chunks
 tick 30
+cmd kinetics 2 150 6
+expect Speed=-16
+cmd new_age_state 3 150 6
+expect rpm=0 theoretical=0 .* faces=48
+cmd kinetics 2 150 4
+expect Speed=16
+cmd new_age_state 3 150 4
+expect rpm=0 theoretical=0 .* faces=12
+cmd new_age_state 6 150 6
+expect rpm=16 theoretical=16 stress=144 capacity=576 overstressed=false faces=48
+cmd new_age_state 7 150 6
+expect rpm=0 theoretical=0 .* faces=12
 cmd new_age_state 4 150 2
 expect rpm=0 theoretical=16 stress=640 capacity=576 overstressed=true
 cmd tp TestClient 4.5 151 2.5 0 90
@@ -62,6 +83,42 @@ client-step 20 wait_ticks {"ticks":20}
 cmd clear TestClient createaddition:copper_rod 0
 expect Found 2 matching item
 cmd execute unless data block 4 150 2 OutputInventory.Items[0] unless data block 4 150 2 InputInventory.Items[0]
+expect ^Test passed
+# The paid Press must orient to the adjacent registered Rolling Mill,
+# not the north/south aim of the player clicking the floor.
+cmd tp TestClient 5.5 150 0.5 0 30
+cmd item replace entity TestClient hotbar.0 with create:mechanical_press
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,149.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,2]}
+client-step 8 use {"ticks":1}
+cmd execute if block 5 150 2 create:mechanical_press[facing=west] unless data entity TestClient Inventory[{id:"create:mechanical_press"}]
+expect ^Test passed
+cmd kinetics 5 150 2
+expect Speed=16
+# Opposed horizontal shafts use the release's last matching 2D direction
+# (north over south). Competing axes restore the player's ordinary facing.
+cmd setblock 8 150 2 create:shaft[axis=z,waterlogged=false]
+cmd setblock 8 150 4 create:shaft[axis=z,waterlogged=false]
+cmd tp TestClient 6.5 150 3.5 -90 25
+client look_at {"pos":[8.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,149,3]}
+cmd item replace entity TestClient hotbar.0 with createaddition:rolling_mill
+client-step 8 use {"ticks":1}
+cmd execute if block 8 150 3 createaddition:rolling_mill[facing=north] unless data entity TestClient Inventory[{id:"createaddition:rolling_mill"}]
+expect ^Test passed
+cmd setblock 8 150 3 minecraft:air
+tick 5
+cmd item replace entity TestClient hotbar.0 with create_new_age:basic_energiser
+client-step 8 use {"ticks":1}
+cmd execute if block 8 150 3 create_new_age:basic_energiser[facing=north] unless data entity TestClient Inventory[{id:"create_new_age:basic_energiser"}]
+expect ^Test passed
+cmd setblock 8 150 3 minecraft:air
+tick 5
+cmd setblock 9 150 3 create:shaft[axis=x,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:mechanical_press
+client-step 8 use {"ticks":1}
+cmd execute if block 8 150 3 create:mechanical_press[facing=west] unless data entity TestClient Inventory[{id:"create:mechanical_press"}]
 expect ^Test passed
 client assert_no_render_errors
 stop

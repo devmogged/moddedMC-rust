@@ -1,0 +1,82 @@
+# One real source orb is partially debited at the placed primary; a remote stores no copy.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1055 1039
+await-cmd 20 \bXP_TANKS_LOADED$ && execute if loaded 1044 100 1028 if loaded 1028 100 1028 run say XP_TANKS_LOADED
+cmd fill 1024 99 1024 1055 99 1039 minecraft:stone
+cmd fill 1024 100 1024 1055 104 1039 minecraft:air
+botstart keeper
+await 15 joined as keeper
+cmd gamemode survival keeper
+cmd tp keeper 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028
+cmd item replace entity keeper hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 1028 99 1028 up
+await-cmd 10 \bXP_HOME_PAID$ && execute if block 1028 100 1028 sophisticatedstorage:tank if data entity keeper Inventory[{Slot:0b,count:1}] run say XP_HOME_PAID
+cmd item replace entity keeper hotbar.1 with sophisticatedcore:ender_linker
+bot hotbar 1
+bot use 1028 100 1028 north
+await-cmd 10 \bXP_HOME_BOUND$ && execute if data block 1028 100 1028 tankFluid.Group if data entity keeper Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" run say XP_HOME_BOUND
+cmd tp keeper 1044.5 100 1025.5 0 25
+await 10 teleported to .*1044
+bot hotbar 0
+bot place 1044 99 1028 up
+await-cmd 10 \bXP_REMOTE_PAID$ && execute if block 1044 100 1028 sophisticatedstorage:tank unless data entity keeper Inventory[{Slot:0b}] run say XP_REMOTE_PAID
+bot hotbar 1
+bot use 1044 100 1028 north
+await-cmd 10 \bXP_REMOTE_BOUND$ && execute if data block 1044 100 1028 tankFluid.Member unless data entity keeper Inventory[{Slot:1b}] run say XP_REMOTE_BOUND
+cmd item replace entity keeper hotbar.2 with sophisticatedstorage:magnet_upgrade[minecraft:custom_data={CampMagnet:11,"sophisticatedstorage:filter_settings":{pickup_items:0b}}]
+bot hotbar 2
+bot use 1044 100 1028 north
+await-cmd 10 \bPAID_MAGNET$ && execute unless data entity keeper Inventory[{Slot:2b}] unless data block 1028 100 1028 UpgradeItems[] unless data block 1044 100 1028 UpgradeItems[] run say PAID_MAGNET
+cmd tp keeper 1054.5 100 1036.5
+await 10 teleported to .*1054
+# The secondary is far from both the primary and the player.
+cmd summon minecraft:experience_orb 1044.5 100.5 1029.5 {Value:5s,NoGravity:1b,Tags:["SecondaryOrb"]}
+cmd summon minecraft:experience_orb 1028.5 100.5 1029.5 {Value:3s,NoGravity:1b,Tags:["PreventRemoteMovement"]}
+wait 1
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:experience_orb,tag=SecondaryOrb,nbt={Value:5s}] if entity @e[type=minecraft:experience_orb,tag=PreventRemoteMovement,nbt={Value:3s}]
+cmd summon minecraft:experience_orb 1029.5 100.5 1028.5 {Value:158s,NoGravity:1b,Tags:["BulkCampOrb"]}
+await-cmd 12 \bPAID_REMAINDER$ && execute if entity @e[type=minecraft:experience_orb,tag=BulkCampOrb,nbt={Value:8s}] if entity @e[type=minecraft:experience_orb,tag=SecondaryOrb] if entity @e[type=minecraft:experience_orb,tag=PreventRemoteMovement] run say PAID_REMAINDER
+# Remove only the observed negative control so vanilla player pickup at the remote cannot pay the later withdrawal.
+cmd kill @e[type=minecraft:experience_orb,tag=SecondaryOrb]
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart keeper
+await 15 joined as keeper
+cmd tp keeper 1044.5 100 1025.5
+await 10 teleported to .*1044
+bot hotbar 8
+bot use 1044 100 1028 north
+bot expect inventory-within 10 slot 0 sophisticatedstorage:magnet_upgrade 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedstorage:magnet_upgrade 1
+bot inventory-click 47 left
+await-cmd 10 ^Test passed$ && execute if data entity keeper Inventory[{Slot:2b,id:"sophisticatedstorage:magnet_upgrade",components:{"minecraft:custom_data":{CampMagnet:11}}}]
+bot inventory-close
+cmd item replace entity keeper hotbar.3 with sophisticatedstorage:xp_pump_upgrade
+bot hotbar 3
+bot use 1044 100 1028 north
+await-cmd 10 ^Test passed$ && execute unless data entity keeper Inventory[{Slot:3b}]
+cmd experience set keeper 0 levels
+cmd experience set keeper 0 points
+bot hotbar 8
+bot use 1044 100 1028 north
+bot expect inventory-within 10 slot 0 sophisticatedstorage:xp_pump_upgrade 1
+bot inventory-click 17 left
+bot expect inventory-within 10 slot 8 minecraft:emerald 1
+bot inventory-click 8 left
+await-cmd 10 keeper has 9 experience levels && experience query keeper levels
+await-cmd 5 keeper has 15 experience points && experience query keeper points
+bot inventory-click 8 left
+await-cmd 5 keeper has 15 experience points && experience query keeper points
+bot inventory-close
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

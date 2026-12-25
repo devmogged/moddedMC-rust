@@ -10,8 +10,13 @@ import port_books
 import port_breeding
 import port_diets
 import port_egg_bindings
+import port_effects
 import port_entity_bindings
+import port_entities
 import port_factories
+import port_factory_block_entities
+import port_factory_components
+from port_factory_receivers import reuse_class_tables
 import port_features
 import port_filters
 import port_fluids
@@ -19,6 +24,7 @@ import port_goal_bindings
 import port_goals
 import port_hooks
 import port_item_maps
+import port_item_profiles
 import port_native
 import port_landings
 import port_layouts
@@ -28,20 +34,22 @@ import port_modules
 import port_motion
 import port_recipes
 import port_recipe_shapes
+import port_probe
 import port_registry
 import port_settings
 import port_spawns
 import port_state_models
+import port_tags
 import port_trades
 import port_triggers
-from port_jar import Release, changed_files, decode, safe_path
+from port_jar import Release, changed_files, decode, reuse_release_metadata, safe_path
 
 
-def generated(entry, goals, *, products=None, peers=None, settings_bindings=None):
-    """Only an explicit policy owns a module. A matching file does not prove it is wired up."""
+def generated(entry, goals, *, products=None, peers=None, settings_bindings=None, families=None):
+    """Survey all policies, or render exactly the families requested by a module receipt."""
     port = Path(entry["port"])
     colors = port / port_egg_bindings.COLORS
-    if colors.exists():
+    if (families is None or "colors" in families) and colors.exists():
         row = dict(path=str(colors), family="colors")
         try:
             release = Release(entry["jar"], normalize=False)
@@ -57,7 +65,7 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
             row.update(status="review", reason=str(error))
         yield row
     filters = port / port_filters.OUTPUT
-    if filters.exists() and not (port / "release-lock.json").exists():
+    if families is None and filters.exists() and not (port / "release-lock.json").exists():
         row = dict(path=str(filters))
         try:
             release = Release(entry["jar"], normalize=False)
@@ -69,9 +77,15 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
         except (ValueError, OSError) as error:
             row.update(status="review", reason=str(error))
         yield row
-    for name, relative in port_modules.RUST.items():
+    for name in port_modules.RUST:
+        if families is not None and name not in families:
+            continue
         rules = port / f"{name}-rules.json"
-        output = port / relative
+        try:
+            output = port / port_modules.output_path(port, name)
+        except (ValueError, OSError) as error:
+            yield dict(rules=str(rules), family=name, status="review", reason=str(error))
+            continue
         if not rules.exists():
             if output.exists():
                 yield dict(path=str(output), status="missing rules", rules=str(rules))
@@ -79,6 +93,7 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
         row = dict(path=str(output), rules=str(rules), family=name)
         extra = {}
         resources = {}
+        scopes = {}
         try:
             safe_path(rules)
             if name == "factory":
@@ -87,6 +102,91 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 changed = {k: entry["methods"][path] for k, path in sources.items()
                            if entry.get("methods", {}).get(path, {}).get("status") not in (None, "normalized")}
                 row.update(bindings=len(selected), unbound=remaining, sources=sources, changed=changed)
+            elif name == "machine_owners":
+                policy, _ = decode(rules.read_bytes(), rules)
+                owners = port_factory_block_entities.machine_owners(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_factory_block_entities.machine_module(owners)
+                row.update(machine_owners=owners)
+            elif name == "drink_timing":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = port_item_profiles.released_drink_module(entry["jar"], policy, entry["sha256"])
+                row.update(profiles=len(policy["profiles"]))
+            elif name == "item_cooldowns":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = port_item_profiles.released_cooldown_module(entry["jar"], policy, entry["sha256"])
+                row.update(cooldown_profiles=len(policy["profiles"]), wear_profiles=len(policy.get("wear_profiles", {})))
+                if products is not None:
+                    products["item_cooldowns_source"] = expected
+            elif name == "effect_applications":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_effects.released_effect_applications(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_effects.effect_applications_module(chosen)
+                row.update(effect_applications=chosen)
+            elif name == "effect_definitions":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_effects.released_effect_definitions(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_effects.effect_definitions_module(chosen)
+                row.update(effect_definitions=chosen)
+            elif name == "tag_bindings":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_tags.released_tag_bindings(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_tags.tag_bindings_module(chosen)
+                row.update(tag_bindings=chosen)
+            elif name == "damage_keys":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_tags.released_damage_keys(entry["jar"], policy, entry["sha256"])
+                expected = port_tags.damage_keys_module(chosen)
+                row.update(damage_keys=chosen)
+                if products is not None:
+                    products["damage_keys_source"] = chosen
+            elif name == "world_cues":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_mob_sounds.released_world_cues(entry["jar"], policy, entry["sha256"])
+                expected = port_mob_sounds.world_cues_module(chosen)
+                row.update(world_cues=chosen)
+                if products is not None:
+                    products["world_cues_source"] = chosen
+            elif name == "world_tick_gates":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_hooks.released_world_tick_gates(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_hooks.world_tick_gates_module(chosen)
+                row.update(world_tick_gates=chosen)
+            elif name == "entity_traits":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_entities.select_traits(entry["jar"], policy, goals["entities"], expected=entry["sha256"])
+                expected = port_entities.traits_module(chosen)
+                if products is not None:
+                    products["entity_trait_memberships"] = chosen
+                row.update(entity_traits={
+                    key: {"members": [ident for ident, flag in values.items() if flag is True],
+                          "unresolved": [ident for ident, flag in values.items() if flag is None]}
+                    for key, values in chosen.items()
+                })
+            elif name == "full_outline_materials":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = port_blocks.full_outline_materials(entry["jar"], policy, entry["sha256"])
+                row.update(materials=len(policy["ids"]))
+            elif name == "support":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected, supports = port_blocks.support_module(entry["jar"], policy, entry["sha256"])
+                row.update(block_support=supports)
+            elif name == "block_defaults":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected, chosen = port_blocks.block_defaults_module(entry["jar"], policy, entry["sha256"])
+                row.update(block_defaults=chosen)
+                if products is not None:
+                    products["block_defaults_source"] = chosen
+            elif name == "scalar_components":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected, chosen = port_factory_components.released_scalar_components_module(entry["jar"], policy, entry["sha256"])
+                row.update(scalar_components=chosen)
+                if products is not None:
+                    products["scalar_components_source"] = chosen
+            elif name == "material":
+                from port_registrate import material_module
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = material_module(entry["jar"], policy, entry["sha256"])
+                row.update(registrations=len(policy["blocks"]))
             elif name == "stress":
                 from port_registrate import stress_module
                 policy, _ = decode(rules.read_bytes(), rules)
@@ -100,6 +200,10 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                            if "profiles" in policy else len(chosen), owner=policy["owner"])
                 if products is not None:
                     products["persisted_source"] = chosen
+            elif name == "comparator":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = port_blocks.comparator_module(entry["jar"], policy, entry["sha256"])
+                row.update(block=policy["block"], owner=policy["entity"])
             elif name == "catalog":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_native.reviewed_item_catalog(entry["jar"], policy, expected=entry["sha256"])
@@ -122,6 +226,13 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 expected = port_recipes.machine_recipe_module(chosen)
                 resources = port_recipes.machine_fluid_resources(release, chosen)
                 row.update(families=chosen["types"])
+                if "profiles" in chosen or "registration" in chosen:
+                    row["books"] = [
+                        dict(name=key, types=book["types"], loader=book["loader"],
+                             source="registered serializer" if "registration" in book else "packaged data",
+                             **book.get("evidence", {}))
+                        for key, book in [("primary", chosen), *chosen.get("profiles", {}).items()]
+                    ]
                 if resources:
                     row["fluid_recipes"] = len(resources)
                 if codec := chosen.get("codec"):
@@ -156,6 +267,28 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 row.update(port_state_models.summary(chosen))
                 if products is not None:
                     products["models_source"] = chosen
+            elif name == "parts":
+                policy, _ = decode(rules.read_bytes(), rules)
+                jar, digest = entry["jar"], entry["sha256"]
+                if source := policy.get("archive"):
+                    jar, digest = port_hooks.reviewed_gameplay_archive(jar, source)
+                chosen, resources = port_state_models.partial_products(jar, policy, port, expected=digest)
+                expected = port_state_models.partial_models_module(chosen)
+                scopes = {path: set(port_state_models.partial_aliases(chosen)) for path in resources}
+                row.update(groups=len(chosen), partials=sum(len(binding["parts"]) for binding in chosen.values()))
+                if motion := {key: value["motion"] for key, value in chosen.items() if "motion" in value}:
+                    row["animated_collars"] = motion
+            elif name == "ground":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_hooks.ground_routes(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_hooks.ground_module(chosen)
+                row.update(groups=chosen, items=sum(map(len, chosen.values())),
+                           operation="moddedmc:ground_entities.on_item_tick")
+            elif name == "admission":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_hooks.release_admission(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_hooks.offer_module(chosen)
+                row.update(offers=chosen, operation="OfferAdmission.plan (pure provider quote before settlement)")
             elif name == "layouts":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_layouts.select(entry["jar"], policy, expected=entry["sha256"])
@@ -164,21 +297,38 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 row.update(chosen)
                 if products is not None:
                     products["layouts_source"] = chosen
+            elif name == "startup_id_lists":
+                policy, _ = decode(rules.read_bytes(), rules)
+                if not isinstance(policy, dict) or policy.keys() != {"archive", "owner", "startup_id_lists"}:
+                    raise ValueError("expected a pinned release and reviewed ID list fields")
+                source, digest = port_hooks.reviewed_gameplay_archive(entry["jar"], policy["archive"])
+                if port_probe.java_ids(source) != port_probe.java_ids(entry["jar"]):
+                    raise ValueError("startup ID list archive changed the owning mod")
+                evidence = port_settings.scan(source, expected=digest)
+                chosen = port_settings.select(evidence, {k: policy[k] for k in ("owner", "startup_id_lists")})
+                expected = port_settings.module(chosen)
+                row.update(owner=policy["owner"], fields=len(chosen),
+                           defaults=sum(len(s["defaults"][0]) for s in chosen.values()))
             elif name == "settings":
                 policy, _ = decode(rules.read_bytes(), rules)
                 evidence = port_settings.scan(entry["jar"], expected=entry["sha256"])
                 proof = port_settings.provider.load(port) if isinstance(policy, dict) and "provider" in policy else None
                 chosen = port_settings.select(evidence, policy, proof=proof)
-                expected = port_settings.module(chosen)
-                source = evidence["owners"][policy["owner"]]
-                if proof:
-                    pending = source["review"]
-                    names = [k for g in policy["provider"]["groups"].values() for k in g["fields"]]
-                    source = dict(source, provider_sha256=proof["sha256"],
-                                  provider={k: chosen[k] for k in names},
-                                  review={k: v for k, v in pending.items() if k not in chosen})
-                row.update(fields=len(chosen), defaults=sum(len(s["defaults"]) for s in chosen.values()),
-                           owner=policy["owner"], source=source)
+                expected = port_settings.module(chosen, startup_bindings=policy.get("startup_bindings"),
+                                                startup_template=policy.get("startup_template", False))
+                if "sections" in policy:
+                    owners = sorted({section["owner"] for section in policy["sections"]})
+                    row.update(owners=owners, source={k: evidence["owners"][k] for k in owners})
+                else:
+                    source = evidence["owners"][policy["owner"]]
+                    if proof:
+                        pending = source["review"]
+                        names = [k for g in policy["provider"]["groups"].values() for k in g["fields"]]
+                        source = dict(source, provider_sha256=proof["sha256"],
+                                      provider={k: chosen[k] for k in names},
+                                      review={k: v for k, v in pending.items() if k not in chosen})
+                    row.update(owner=policy["owner"], source=source)
+                row.update(fields=len(chosen), defaults=sum(len(s["defaults"]) for s in chosen.values()))
                 if products is not None:
                     products["settings_fields"] = chosen
             elif name == "maps":
@@ -266,11 +416,13 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
             changes = changed_files(files, {}, False) | extra
             row["status"] = "matches" if not changes else "differs" if output.exists() else "missing"
             if not extra:
-                row["module"] = port_modules.describe(port, name, expected, resources)
+                row["module"] = port_modules.describe(port, name, expected, resources, scopes)
                 if products is not None:
                     products[name] = expected
                     if resources:
                         products[f"{name}_resources"] = resources
+                    if scopes:
+                        products[f"{name}_resource_scopes"] = scopes
                 if name == "settings" and settings_bindings is not None and not changes:
                     settings_bindings.update(chosen)
         except (ValueError, OSError) as error:
@@ -444,6 +596,11 @@ def factory_checks(outputs, events):
 
 
 def build(data, native, entries):
+    with reuse_release_metadata(), reuse_class_tables():
+        return _build(data, native, entries)
+
+
+def _build(data, native, entries):
     registries, hashes = port_registry.registries()
     goals = port_goals.batch(entries, with_sounds=True)
     hooks = port_hooks.report(entries, comparisons=data["releases"])
@@ -458,7 +615,8 @@ def build(data, native, entries):
                 raise ValueError(f"{entry['port']}: release changed between scans")
         port = events["port"]
         settings = {}
-        outputs = list(generated(entry, ai, peers=peers, settings_bindings=settings))
+        with reuse_release_metadata(), reuse_class_tables():
+            outputs = list(generated(entry, ai, peers=peers, settings_bindings=settings))
         factory_checks(outputs, events)
         if check := entry.get("patch_check"):
             outputs.append(check)

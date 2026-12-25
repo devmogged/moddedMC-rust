@@ -81,5 +81,40 @@ client read_screen {"bar_slot":36}
 client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":6,"color":15724527}}
 client screenshot {"name":"potato-cannon-air-bar"}
 client close_screen
+
+# The same real weapon spends air on dry land; low/depleted cues depend on
+# the accepted shot, not on wearing a diving helmet or merely clicking.
+tick 16
+cmd item replace entity TestClient hotbar.1 with minecraft:potato 2
+cmd item replace entity TestClient armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":93,ToolMark:45}]
+client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":-10}
+client-step 8 wait_ticks {"ticks":5}
+client-step 4 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potato",count:1}] if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":89,"create:backtank_warning":1,ToolMark:45} run say One paid shot crossed low pressure
+expect ^.*One paid shot crossed low pressure$
+client assert_hud_text {"pattern":"Backtank pressure low"}
+client assert_sound {"id":"minecraft:block.note_block.bass","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client assert_sound {"id":"create:steam","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+tick 16
+cmd item replace entity TestClient armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":4,ToolMark:46}]
+client-step 8 wait_ticks {"ticks":5}
+client-step 4 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":0,"create:backtank_warning":2,ToolMark:46} run say The last paid shot emptied the tank
+expect ^.*The last paid shot emptied the tank$
+client assert_hud_text {"pattern":"Backtank pressure depleted"}
+client assert_sound {"id":"minecraft:block.note_block.bass","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+client assert_sound {"id":"create:steam","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+tick 16
+client-step 4 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: 1$
+client assert_sound {"id":"minecraft:block.note_block.bass","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+client assert_sound {"id":"create:steam","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
 client assert_no_render_errors
 stop

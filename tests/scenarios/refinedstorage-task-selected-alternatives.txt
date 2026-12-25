@@ -1,0 +1,272 @@
+# One released torch ingredient is allocated from stored coal and a measured
+# charcoal child. Every real input is paid, and only the exact child return
+# may unlock the second ordinary recipe iteration.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -6 -6 6 6
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 -1 refinedstorage:1k_storage_block
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd setblock 0 150 -2 refinedstorage:grid[facing=north]
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock -1 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 2 150 0 refinedstorage:interface
+cmd setblock 1 150 -1 refinedstorage:importer[facing=east]
+cmd setblock 2 150 -1 minecraft:barrel
+cmd setblock 4 150 0 minecraft:furnace[facing=north]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 -4.5
+await 10 \[bot\] teleported to
+bot hotbar 0
+# Fund the three exact initial item resources through the actual Grid.
+cmd item replace entity tester hotbar.1 with minecraft:coal 1
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:stick 2
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.3 with minecraft:oak_log 1
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.8 with minecraft:lava_bucket 1
+await Replaced a slot on tester
+bot use 0 150 -2 north
+wait 0.7
+bot inventory-click 82 shift-left
+wait 0.3
+bot inventory-click 83 shift-left
+wait 0.3
+bot inventory-click 84 shift-left
+wait 0.3
+await-cmd 8 \bRF_ALT_PAID_ITEMS$ && execute if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:coal"},amount:1L}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick"},amount:2L}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data entity tester Inventory[{id:"minecraft:coal"}] unless data entity tester Inventory[{id:"minecraft:stick"}] unless data entity tester Inventory[{id:"minecraft:oak_log"}] run say RF_ALT_PAID_ITEMS
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+wait 0.5
+bot inventory-click 89 shift-left
+await-cmd 8 \bRF_ALT_PAID_LAVA$ && execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity tester Inventory[{Slot:8b,id:"minecraft:bucket",count:1}] run say RF_ALT_PAID_LAVA
+bot inventory-close
+# Author the measured child from three real samples. They cannot later pay it.
+cmd tp tester 0.5 150 3.5
+await 10 \[bot\] teleported to
+cmd item replace entity tester hotbar.1 with minecraft:oak_log
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:lava_bucket
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.3 with minecraft:charcoal
+await Replaced a slot on tester
+bot hotbar 0
+bot use 0 150 1 south
+wait 0.5
+bot inventory-click 48 left
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 84 left
+wait 0.3
+bot inventory-click 9 left
+wait 0.3
+bot inventory-click 84 left
+wait 0.3
+bot inventory-click 44 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot inventory-click 1 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot inventory-close
+await-cmd 8 \bRF_ALT_REAL_CHILD_EDITOR$ && execute if data block 0 150 1 refinedstorage_processing_editor.inputs[{id:"minecraft:oak_log",count:1}] if data block 0 150 1 refinedstorage_processing_editor.inputs[{amount:81000L,resource:{type:"refinedstorage:fluid",fluid:"minecraft:lava"}}] if data block 0 150 1 refinedstorage_processing_editor.outputs[{id:"minecraft:charcoal",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:oak_log",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:charcoal",count:1}] run say RF_ALT_REAL_CHILD_EDITOR
+cmd item replace entity tester hotbar.1 with minecraft:air
+cmd item replace entity tester hotbar.2 with minecraft:air
+cmd item replace entity tester hotbar.3 with minecraft:air
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern[minecraft:custom_data={AltPattern:8201}]
+await Replaced a slot on tester
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+bot use 1 150 0 south
+await 8 Autocrafter Pattern installed
+# Root: actual vanilla torch recipe, the released fuzzy ingredient setting.
+cmd item replace entity tester hotbar.1 with minecraft:coal
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:stick
+await Replaced a slot on tester
+bot hotbar 0
+bot use -1 150 1 south
+wait 0.7
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 36 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot inventory-click 39 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot expect inventory-within 8 slot 35 minecraft:gray_dye 1
+await 8 expect inventory ok slot 35 gray_dye 1
+bot inventory-click 35 left
+bot expect inventory-within 8 slot 35 minecraft:lime_dye 1
+await 8 expect inventory ok slot 35 lime_dye 1
+bot expect inventory-within 8 slot 49 minecraft:torch 4
+await 8 expect inventory ok slot 49 torch 4
+bot inventory-close
+await-cmd 8 \bRF_ALT_ROOT_EDITOR$ && execute if data block -1 150 1 refinedstorage_grid{fuzzy:1b} if data entity tester Inventory[{Slot:1b,id:"minecraft:coal",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}] run say RF_ALT_ROOT_EDITOR
+cmd item replace entity tester hotbar.1 with minecraft:air
+cmd item replace entity tester hotbar.2 with minecraft:air
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern[minecraft:custom_data={AltPattern:8202}]
+await Replaced a slot on tester
+bot use -1 150 1 south
+await 8 Pattern encoded with actual recipe identity and output
+bot use 1 150 0 south
+await 8 Autocrafter Pattern installed
+await-cmd 8 \bRF_ALT_REAL_PATTERNS$ && execute if data block 1 150 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{AltPattern:8201}}}}] if data block 1 150 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{AltPattern:8202}}}}] unless data entity tester Inventory[{id:"refinedstorage:pattern"}] unless data entity tester Inventory[{id:"minecraft:charcoal"}] run say RF_ALT_REAL_PATTERNS
+# Real Max preview requires both allocated alternatives for eight torches.
+cmd tp tester 0.5 150 -4.5
+await 10 \[bot\] teleported to
+bot hotbar 0
+bot use 0 150 -2 north
+wait 0.7
+# This real new opening is the ordinary item catalogue.
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 expect inventory ok slot 48 water_bucket 1
+bot expect inventory-within 8 slot 51 minecraft:hopper 1
+await 8 expect inventory ok slot 51 hopper 1
+bot inventory-click 51 left
+bot expect inventory-within 8 slot 51 minecraft:name_tag 1
+await 8 expect inventory ok slot 51 name_tag 1
+bot expect inventory-within 8 slot 50 minecraft:chest 1
+await 8 expect inventory ok slot 50 chest 1
+bot inventory-click 50 left
+bot expect inventory-within 8 slot 0 minecraft:charcoal 1
+await 8 expect inventory ok slot 0 charcoal 1
+bot expect inventory-within 8 slot 1 minecraft:torch 1
+await 8 expect inventory ok slot 1 torch 1
+bot inventory-click 1 left
+wait 0.5
+bot expect inventory-within 8 slot 45 minecraft:hopper 1
+await 8 expect inventory ok slot 45 hopper 1
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 4 minecraft:torch 8
+await 10 expect inventory ok slot 4 torch 8
+bot expect inventory-within 8 slot 49 minecraft:lime_dye 1
+await 8 expect inventory ok slot 49 lime_dye 1
+await-cmd 8 \bRF_ALT_EXACT_PREVIEW$ && execute if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:coal"},amount:1L}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick"},amount:2L}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] run say RF_ALT_EXACT_PREVIEW
+bot inventory-click 49 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 16 \bRF_ALT_FIRST_AND_MEASURE_PAID$ && execute if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:torch"},amount:4L}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:coal"}}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick"}}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 2 150 0 refinedstorage_interface.stock."0"{id:"minecraft:oak_log",count:1} if data block 2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:lava",amount:1000L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0] run say RF_ALT_FIRST_AND_MEASURE_PAID
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+await-cmd 30 ^Test passed$ && execute if loaded 2 150 0
+await-cmd 12 \bRF_ALT_COLD_PENDING_CHILD$ && execute if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:torch"},amount:4L}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:coal"}}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick"}}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 2 150 0 refinedstorage_interface.stock."0"{id:"minecraft:oak_log",count:1} if data block 2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:lava",amount:1000L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0] run say RF_ALT_COLD_PENDING_CHILD
+botstart tester
+await 30 \[bot\] joined as tester
+# Another allowed coal cannot satisfy the selected charcoal dependency.
+cmd tp tester 2.5 150 -3.5
+await 10 \[bot\] teleported to
+cmd item replace entity tester hotbar.1 with minecraft:coal 1
+await Replaced a slot on tester
+bot hotbar 8
+bot use 2 150 -1 north
+wait 0.6
+bot inventory-click 55 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 12 \bRF_ALT_WRONG_RETURN_UNCLAIMED$ && execute if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:coal"},amount:1L}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:torch"},amount:4L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block 2 150 0 refinedstorage_interface.stock."0"{id:"minecraft:oak_log",count:1} if data block 2 150 0 refinedstorage_interface.stock."1"[{id:"minecraft:lava",amount:1000L}] run say RF_ALT_WRONG_RETURN_UNCLAIMED
+# Remove the two actual measured inputs from the Interface.
+cmd tp tester 2.5 150 2.5
+await 10 \[bot\] teleported to
+bot hotbar 8
+bot use 2 150 0 south
+wait 0.7
+bot expect inventory-within 8 slot 27 minecraft:oak_log 1
+await 8 expect inventory ok slot 27 oak_log 1
+bot expect inventory-within 8 slot 28 minecraft:lava_bucket 1
+await 8 expect inventory ok slot 28 lava_bucket 1
+bot inventory-click 27 left
+wait 0.5
+bot inventory-click 81 left
+wait 0.5
+bot expect inventory-within 8 slot 89 minecraft:bucket 1
+await 8 expect inventory ok slot 89 bucket 1
+bot inventory-click 46 left
+await-cmd 10 \bRF_ALT_PHYSICAL_FURNACE_FUEL$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:oak_log",count:1}] if data entity tester Inventory[{Slot:8b,id:"minecraft:lava_bucket",count:1}] unless data block 2 150 0 refinedstorage_interface.stock."0" unless data block 2 150 0 refinedstorage_interface.stock."1" run say RF_ALT_PHYSICAL_FURNACE_FUEL
+bot inventory-close
+# A real native Furnace consumes the measured lava bucket and log.
+cmd tp tester 4.5 150 -2.5
+await 10 \[bot\] teleported to
+bot use 4 150 0 north
+wait 0.7
+bot inventory-click 30 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot inventory-click 38 left
+wait 0.3
+bot inventory-click 1 left
+await-cmd 8 \bRF_ALT_FURNACE_PAID$ && execute if data block 4 150 0 Items[{Slot:0b,id:"minecraft:oak_log",count:1}] if data block 4 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:oak_log"}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}] run say RF_ALT_FURNACE_PAID
+bot expect inventory-within 35 slot 2 minecraft:charcoal 1
+await 35 expect inventory ok slot 2 charcoal 1
+bot inventory-click 2 left
+wait 0.4
+bot inventory-click 30 left
+await-cmd 8 \bRF_ALT_REAL_CHARCOAL$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:charcoal",count:1}] unless data block 4 150 0 Items[{Slot:2b,id:"minecraft:charcoal"}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:torch"},amount:4L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0] run say RF_ALT_REAL_CHARCOAL
+bot inventory-close
+# Actual return through the paid Importer, not a scripted task completion.
+cmd tp tester 2.5 150 -3.5
+await 10 \[bot\] teleported to
+bot hotbar 8
+bot use 2 150 -1 north
+wait 0.6
+bot inventory-click 54 shift-left
+wait 0.4
+bot inventory-close
+await-cmd 16 \bRF_ALT_COMPLETED_ONCE$ && execute if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:torch"},amount:8L}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:coal"},amount:1L}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:charcoal"}}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick"}}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 2 150 0 refinedstorage_interface.stock."0" unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data entity tester Inventory[{id:"minecraft:charcoal"}] run say RF_ALT_COMPLETED_ONCE
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
+await-cmd 10 \bRF_ALT_COLD_COMPLETED$ && execute if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:torch"},amount:8L}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:coal"},amount:1L}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:charcoal"}}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick"}}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 2 150 0 refinedstorage_interface.stock."0" unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] run say RF_ALT_COLD_COMPLETED
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 0.5 150 -4.5
+await 10 \[bot\] teleported to
+bot hotbar 0
+bot use 0 150 -2 north
+wait 0.7
+bot expect inventory-within 8 slot 50 minecraft:crafting_table 1
+await 8 expect inventory ok slot 50 crafting_table 1
+bot inventory-click 50 left
+wait 0.5
+bot inventory-click 50 left
+bot expect inventory-within 8 slot 50 minecraft:chest 1
+await 8 expect inventory ok slot 50 chest 1
+bot expect inventory-within 8 slot 2 minecraft:torch 8
+await 8 expect inventory ok slot 2 torch 8
+bot inventory-click 2 shift-left
+await-cmd 8 \bRF_ALT_COLD_COLLECTED$ && execute if data entity tester Inventory[{id:"minecraft:torch",count:8}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:coal"},amount:1L}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:torch"}}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] run say RF_ALT_COLD_COLLECTED
+bot inventory-close
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,97 @@
+# A named Controller retains the energy indicator; a named Grid retains the real catalogue.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 -3
+cmd setblock 0 150 0 refinedstorage:red_creative_controller
+cmd data merge block 0 150 0 {CustomName:{text:"Ore ",color:"aqua",extra:[{text:"Hall",bold:1b}]}}
+cmd setblock 1 150 0 refinedstorage:purple_grid
+cmd data merge block 1 150 0 {CustomName:{text:"North Grid",color:"gold",bold:1b,insertion:"moddedmc:screen/moddedmc:search_status_47"}}
+cmd setblock 0 150 1 refinedstorage:1k_storage_block
+cmd data merge block 0 150 1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1},amount:7L}]}}
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:netherite_block"}
+client assert_result {"pointer":"/title","equals":"Ore Hall"}
+client screenshot {"name":"refined-named-styled-controller"}
+client close_screen
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":20}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/title","equals":"North Grid"}
+client screenshot {"name":"refined-named-styled-catalogue"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":7}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/82/count","equals":7}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:7}]
+expect ^Test passed$
+client-step 10 close_screen
+cmd clear TestClient minecraft:diamond 0
+expect Found 7 matching item
+cmd execute unless data block 0 150 1 refinedstorage_storage_block.items[0]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":20}
+client look_at {"pos":[1.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"North Grid"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+# A plain user-created name that resembles a reserved layout still opens the ordinary Grid.
+cmd data merge block 1 150 0 {CustomName:"moddedmc:screen/moddedmc:ordinary_name"}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"moddedmc:screen/moddedmc:ordinary_name"}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client close_screen
+cmd data remove block 1 150 0 CustomName
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"Refined Storage - 0 types / 1 pages"}
+client close_screen
+cmd setblock 1 150 0 refinedstorage:crafting_grid
+cmd data merge block 1 150 0 {CustomName:"Workbench"}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"Workbench"}
+client assert_result {"pointer":"/slots/35/item","equals":"minecraft:chest"}
+client close_screen
+cmd setblock 1 150 0 refinedstorage:pattern_grid
+cmd data merge block 1 150 0 {CustomName:{translate:"item.minecraft.emerald",color:"green"}}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"Emerald"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

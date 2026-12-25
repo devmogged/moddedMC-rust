@@ -1,5 +1,6 @@
 //! Refined Storage's item FE provider. Wireless batteries live in custom data;
-//! Portable Grid batteries stay with their physical block-entity payload.
+//! Portable Grids and ordinary Controllers carry the typed block-entity payload.
+use crate::release_scalar_components::{read_energy, write_energy};
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
@@ -20,7 +21,6 @@ use std::{
 };
 
 type Compound = HashMap<String, Value>;
-const ENERGY_KEY: &str = "refinedstorage:energy";
 const SESSION_KEY: &str = "refinedstorage:wireless_session";
 const SERVICE: &str = "refinedstorage:item_energy";
 const GRID: &str = "refinedstorage:wireless_grid";
@@ -191,10 +191,9 @@ fn decode_wireless(root: Compound, config: Config) -> Option<(Compound, i64, i64
     let capacity = config.capacity(id)?;
     let components = compound(root.get("components"))?;
     let custom = compound(components.and_then(|c| c.get("minecraft:custom_data")))?;
-    let stored = match custom.and_then(|c| c.get(ENERGY_KEY)) {
+    let stored = match custom {
         None => 0,
-        Some(Value::Long(value)) => (*value).clamp(0, capacity),
-        _ => return None,
+        Some(data) => read_energy(data)?.unwrap_or(0).clamp(0, capacity),
     };
     Some((root, stored, capacity))
 }
@@ -216,7 +215,7 @@ fn custom_mut(root: &mut Compound) -> Option<&mut Compound> {
 }
 
 fn set_stored(root: &mut Compound, stored: i64) -> Option<()> {
-    custom_mut(root)?.insert(ENERGY_KEY.into(), Value::Long(stored));
+    write_energy(custom_mut(root)?, stored);
     Some(())
 }
 
@@ -292,6 +291,15 @@ pub struct Charge {
     pub slot: u32,
     pub before: Vec<u8>,
     pub after: Vec<u8>,
+}
+
+impl Charge {
+    pub(super) fn spent_energy(&self) -> bool {
+        let config = config();
+        decode(&self.before, config)
+            .zip(decode(&self.after, config))
+            .is_some_and(|((_, before, _), (_, after, _))| before > after)
+    }
 }
 
 fn creative(id: &str) -> bool {
@@ -425,17 +433,27 @@ struct ServiceItem {
     root: Compound,
     stored: i64,
     capacity: i32,
-    portable: bool,
+    block_type: Option<&'static str>,
 }
 
 impl ServiceItem {
     fn read(raw: &[u8], config: Config) -> Option<Self> {
         let root: Compound = fastnbt::from_bytes(raw).ok()?;
-        let portable =
-            matches!(root.get("id"), Some(Value::String(id)) if id == crate::portable_grid::NORMAL);
-        let (root, stored, capacity) = if portable {
-            let capacity = config.portable.capacity;
-            let stored = crate::portable_grid::item_energy(&root, capacity)?;
+        let Value::String(id) = root.get("id")? else {
+            return None;
+        };
+        if root.get("count") != Some(&Value::Int(1)) {
+            return None;
+        }
+        let block_type = if id == crate::portable_grid::NORMAL {
+            Some((crate::portable_grid::NORMAL, config.portable.capacity))
+        } else if crate::colors::base_name(id) == Some("controller") {
+            Some(("refinedstorage:controller", crate::energy::capacity()))
+        } else {
+            None
+        };
+        let (root, stored, capacity) = if let Some((kind, capacity)) = block_type {
+            let stored = crate::energy::block_item_charge(&root, kind, capacity)?;
             (root, stored, capacity)
         } else {
             decode_wireless(root, config)?
@@ -446,30 +464,27 @@ impl ServiceItem {
             root,
             stored,
             capacity: i32::try_from(capacity).ok()?,
-            portable,
+            block_type: block_type.map(|(kind, _)| kind),
         })
     }
 
     fn accepted(&self, amount: i32, receive: bool) -> i32 {
-        let available = if receive {
-            i64::from(self.capacity) - self.stored
-        } else if self.portable {
-            self.stored
-        } else {
-            0
-        };
+        // 3.2.1 Fabric EnergyStorageAdapter.extract returns zero, even for
+        // internally drainable Portable Grids and ordinary Controllers.
+        if !receive {
+            return 0;
+        }
+        let available = i64::from(self.capacity) - self.stored;
         i64::from(amount.max(0)).min(available) as i32
     }
 
     fn updated(mut self, accepted: i32, receive: bool) -> Option<Vec<u8>> {
-        let amount = i64::from(accepted);
-        let stored = if receive {
-            self.stored + amount
-        } else {
-            self.stored - amount
-        };
-        if self.portable {
-            crate::portable_grid::set_item_energy(&mut self.root, stored)?;
+        if accepted <= 0 || self.accepted(accepted, receive) != accepted {
+            return None;
+        }
+        let stored = self.stored + i64::from(accepted);
+        if let Some(kind) = self.block_type {
+            crate::energy::set_block_item_charge(&mut self.root, kind, stored)?;
         } else {
             set_stored(&mut self.root, stored)?;
         }
@@ -493,7 +508,7 @@ unsafe extern "C" fn inspect(raw: abi::Str, out: *mut Energy) -> bool {
                 stored: item.stored as i32,
                 capacity: item.capacity,
                 can_receive: true,
-                can_extract: item.portable,
+                can_extract: false,
             })
         };
         true
@@ -534,6 +549,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_colored_controller_accepts_its_last_fe_without_offering_its_stored_balance() {
+        let color = fastnbt::nbt!({
+            "id":"refinedstorage:red_controller","count":1i32,
+            "components":{
+                "minecraft:custom_data":{"owner":42i32},
+                "minecraft:block_entity_data":{"id":"refinedstorage:controller","stored":997i64,"marker":59i32}
+            }
+        });
+        let bytes = fastnbt::to_bytes(&color).unwrap();
+        let item =
+            ServiceItem::read(&bytes, DEFAULT).expect("release registers colored Controllers");
+        assert_eq!(item.stored, 997);
+        assert_eq!(item.accepted(40, true), 3);
+        assert_eq!(item.accepted(5, false), 0);
+        let after: Value = fastnbt::from_bytes(&item.updated(3, true).unwrap()).unwrap();
+        let mut expected = color.clone();
+        let Value::Compound(root) = &mut expected else {
+            unreachable!()
+        };
+        let Some(Value::Compound(parts)) = root.get_mut("components") else {
+            unreachable!()
+        };
+        let Some(Value::Compound(data)) = parts.get_mut("minecraft:block_entity_data") else {
+            unreachable!()
+        };
+        data.insert("stored".into(), Value::Long(1000));
+        assert_eq!(after, Value::Compound(root.clone()));
+        root.insert(
+            "id".into(),
+            Value::String("refinedstorage:creative_controller".into()),
+        );
+        assert!(ServiceItem::read(&fastnbt::to_bytes(&expected).unwrap(), DEFAULT).is_none());
+    }
+
+    #[test]
     fn portable_charge_uses_its_own_capacity_and_preserves_the_disk_payload() {
         let config = Config::parse(
             "[wirelessGrid]\nenergyCapacity = 900\n[portableGrid]\nenergyCapacity = 79\n\
@@ -558,7 +608,7 @@ mod tests {
             ),
             ("count".into(), Value::Int(1)),
         ]);
-        crate::portable_grid::set_item_energy(&mut grid, 73).unwrap();
+        crate::energy::set_block_item_charge(&mut grid, crate::portable_grid::NORMAL, 73).unwrap();
         let Some(Value::Compound(components)) = grid.get_mut("components") else {
             panic!("missing portable components");
         };
@@ -588,7 +638,7 @@ mod tests {
         let item = ServiceItem::read(&updated, config).unwrap();
         assert_eq!(item.stored, 79);
         assert_eq!(item.accepted(1, true), 0);
-        assert_eq!(item.accepted(100, false), 79);
+        assert_eq!(item.accepted(100, false), 0);
         let Some(Value::Compound(components)) = item.root.get("components") else {
             panic!("missing charged components");
         };
@@ -598,8 +648,8 @@ mod tests {
         for (key, value) in &original_fields {
             assert_eq!(data.get(key), Some(value));
         }
-        let discharged = item.updated(79, false).unwrap();
-        assert_eq!(ServiceItem::read(&discharged, config).unwrap().stored, 0);
+        assert_eq!(item.accepted(79, false), 0);
+        assert!(item.updated(79, false).is_none());
 
         grid.insert(
             "id".into(),

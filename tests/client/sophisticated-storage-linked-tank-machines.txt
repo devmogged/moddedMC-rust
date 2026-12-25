@@ -1,0 +1,92 @@
+# A player takes the only linked Tank to a Refined Storage Interface, then brings its water home.
+properties save-player-data=true
+seed 20261219
+area 1 71 1 16 82 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add 0 0 15 15
+cmd fill 1 62 1 15 74 15 minecraft:smooth_stone
+cmd fill 1 75 1 15 81 15 minecraft:air
+cmd fill 7 76 10 11 76 12 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank
+client hotbar_select {"slot":0}
+client camera {"pos":[8.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[8.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 8 75 8 sophisticatedstorage:tank
+expect Test passed
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,75.5,8.1]}
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data block 8 75 8 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket"}]
+expect Test passed
+cmd item replace entity TestClient hotbar.1 with sophisticatedcore:ender_linker
+client hotbar_select {"slot":1}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" unless data block 8 75 8 tankFluid.amount
+expect Test passed
+client hotbar_select {"slot":2}
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond_pickaxe
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,75.83,8.1]}
+client-step 65 attack {"ticks":50}
+cmd execute if block 8 75 8 minecraft:air if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_pickaxe",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+cmd tp TestClient @e[type=minecraft:item,x=8,y=75,z=8,distance=..5,limit=1,nbt={Item:{id:"sophisticatedstorage:tank"}}]
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.4 with refinedstorage:interface
+client hotbar_select {"slot":4}
+client camera {"pos":[12.5,75,5.5],"yaw":0,"pitch":30}
+client look_at {"pos":[12.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 12 75 8 refinedstorage:interface unless data entity TestClient Inventory[{id:"refinedstorage:interface"}]
+expect ^Test passed$
+client hotbar_select {"slot":3}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":-1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client look_at {"pos":[12.5,75.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 12 75 8 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:1000L}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.amount
+expect ^Test passed$
+client screenshot {"name":"carried-bank-refined-interface"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":3}
+client camera {"pos":[12.5,75,5.5],"yaw":0,"pitch":23}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":-1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client look_at {"pos":[12.5,75.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute unless data block 12 75 8 refinedstorage_interface.stock."0" if data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member
+expect ^Test passed$
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":-1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":30}
+client look_at {"pos":[8.5,74.999,8.5]}
+client-step 25 use {"ticks":1}
+cmd execute if data block 8 75 8 tankFluid.Member unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client look_at {"pos":[8.5,75.5,8.1]}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data block 12 75 8 refinedstorage_interface.stock."0"
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

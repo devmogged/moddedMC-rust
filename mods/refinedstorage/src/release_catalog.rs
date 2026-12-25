@@ -232,7 +232,6 @@ const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const HORIZONTAL: [&str; 4] = ["north", "east", "south", "west"];
 const UP: [&str; 4] = ["up_north", "up_east", "up_south", "up_west"];
 const DOWN: [&str; 4] = ["down_north", "down_east", "down_south", "down_west"];
-const VERTICAL_PLACEMENT_PITCH: f32 = 65.0;
 const PORTABLE_GRID_DEPTH: f64 = 13.2 / 16.0;
 
 pub(crate) fn require(content: Content) -> Result<BlockItemDefaults, InterfaceUnavailable> {
@@ -324,6 +323,18 @@ pub(crate) fn manager_color(color: &str) -> Option<&'static str> {
         .map(|def| def.id)
 }
 
+/// Only rotate a released oriented manager, not a Relay, generic shared carrier or legacy guess.
+pub(crate) fn rotated_manager(content: Content, current: u32) -> Option<u32> {
+    let def = definition(content, current)?;
+    if def.family != Family::Manager {
+        return None;
+    }
+    let descriptor = content.describe_state(current)?;
+    let (base, dir) = descriptor.strip_suffix(']')?.rsplit_once(",direction=")?;
+    let dir = crate::release_placement::oriented_machine_next(dir)?;
+    content.state(&format!("{base},direction={dir}]"))
+}
+
 pub(crate) fn active_state(content: Content, current: u32, active: bool) -> Option<u32> {
     let descriptor = content.describe_state(current)?;
     let (id, direction) = descriptor.split_once('[')?;
@@ -375,18 +386,11 @@ pub(crate) fn placed(content: Content, ctx: &Placement<'_>) -> Option<u32> {
 }
 
 fn oriented_direction(yaw: f32, pitch: f32) -> Option<&'static str> {
-    if !yaw.is_finite() || !pitch.is_finite() {
-        return None;
-    }
-
-    let opposite = ((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize;
-    Some(if pitch > VERTICAL_PLACEMENT_PITCH {
-        UP[(opposite + 2) % 4]
-    } else if pitch < -VERTICAL_PLACEMENT_PITCH {
-        DOWN[opposite]
-    } else {
-        HORIZONTAL[opposite]
-    })
+    Some(
+        crate::release_placement::ORIENTED_MACHINE
+            .project(yaw, pitch)?
+            .oriented_name(),
+    )
 }
 
 pub(crate) fn register(

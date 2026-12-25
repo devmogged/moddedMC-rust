@@ -1,0 +1,61 @@
+# Five belt segments are one 20-SU/rpm controller; add-on mill (9) and energiser (4) stay independent.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+config-file ../fixtures/create-released-stress/helper-server.toml create/server.toml
+config-file ../fixtures/create-released-stress/createaddition-common.toml createaddition/createaddition-common.toml
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 3.5 151 4.5
+await-cmd 20 ^Test passed && execute if loaded 3 149 2
+cmd fill 0 149 0 12 149 10 minecraft:stone
+cmd fill 0 150 0 12 156 10 minecraft:air
+cmd setblock 2 150 2 create:creative_motor[facing=east]
+cmd setblock 3 150 2 create:shaft[axis=x,waterlogged=false]
+cmd setblock 3 150 6 create:shaft[axis=x,waterlogged=false]
+cmd setblock 4 150 6 createaddition:rolling_mill[facing=east]
+cmd setblock 5 150 6 create_new_age:basic_energiser[facing=east]
+cmd kinetics 2 150 2 16
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:belt_connector 2
+wait 0.5
+bot use 3 150 2
+await-cmd 6 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 10t
+await 8 commands.tick.sprint.report
+bot use 3 150 6
+await-cmd 10 ^Test passed && execute if block 3 150 2 create:belt[part=start] if block 3 150 4 create:belt[part=middle] if block 3 150 6 create:belt[part=end]
+await-cmd 8 Found 1 matching item && clear tester create:belt_connector 0
+await-cmd 12 rpm=16 theoretical=16 stress=528 capacity=576 overstressed=false && new_age_state 4 150 6
+cmd setblock 6 150 6 create:cuckoo_clock[facing=east]
+await-cmd 12 rpm=16 theoretical=16 stress=560 capacity=576 overstressed=false && new_age_state 4 150 6
+cmd setblock 6 150 6 create:mysterious_cuckoo_clock[facing=east]
+await-cmd 12 rpm=0 theoretical=16 stress=640 capacity=576 overstressed=true && new_age_state 4 150 6
+cmd summon minecraft:item 4.5 152 6.5 {Item:{id:"minecraft:copper_ingot",count:1},PickupDelay:32767s}
+await-cmd 12 ^Test passed && execute if data block 4 150 6 InputInventory.Items[{id:"minecraft:copper_ingot",count:1}] unless data block 4 150 6 OutputInventory.Items[0]
+cmd save-all flush
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 3.5 151 4.5
+await-cmd 18 rpm=0 theoretical=16 stress=640 capacity=576 overstressed=true && new_age_state 4 150 6
+cmd setblock 6 150 6 create:cuckoo_clock[facing=east]
+await-cmd 12 rpm=16 theoretical=16 stress=560 capacity=576 overstressed=false && new_age_state 4 150 6
+await-cmd 25 ^Test passed && execute unless data block 4 150 6 InputInventory.Items[0] if data block 4 150 6 OutputInventory.Items[{id:"createaddition:copper_rod",count:2}] unless data block 4 150 6 OutputInventory.Items[1]
+# Two pairs share a native kinetic Kind but each physical block has its own release key.
+cmd setblock 9 151 2 create:creative_motor[facing=down]
+cmd setblock 9 150 2 create:copper_backtank[facing=south,waterlogged=false]
+await-cmd 10 create:copper_backtank.*Speed=-?16 Stress=48\b && kinetics 9 150 2
+cmd setblock 9 150 2 create:netherite_backtank[facing=south,waterlogged=false]
+await-cmd 10 create:netherite_backtank.*Speed=-?16 Stress=128\b && kinetics 9 150 2
+cmd setblock 9 150 5 create:creative_motor[facing=east]
+cmd setblock 10 150 5 create:andesite_encased_shaft[axis=x]
+await-cmd 10 create:andesite_encased_shaft.*Speed=16 Stress=80\b && kinetics 10 150 5
+cmd setblock 10 150 5 create:brass_encased_shaft[axis=x]
+await-cmd 10 create:brass_encased_shaft.*Speed=16 Stress=176\b && kinetics 10 150 5
+cmd setblock 3 150 4 minecraft:air
+await-cmd 10 rpm=0 theoretical=0 && new_age_state 4 150 6
+stop

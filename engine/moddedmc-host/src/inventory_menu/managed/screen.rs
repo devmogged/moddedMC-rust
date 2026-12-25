@@ -9,7 +9,7 @@ use std::{
     },
 };
 
-use moddedmc_api::abi::{MENU_INFINITE_ADMIN, MENU_ROUTE_PLAYER_FALLBACK};
+use moddedmc_api::abi::{self, MENU_INFINITE_ADMIN, MENU_ROUTE_PLAYER_FALLBACK};
 use pumpkin_data::{
     data_component_impl::{BundleContentsImpl, CustomDataImpl},
     item_stack::ItemStack,
@@ -33,7 +33,10 @@ use pumpkin_inventory::{
 };
 use pumpkin_protocol::java::server::play::SlotActionType;
 
-use crate::inventory_menu::presentation::{Layout, Presentation, Search, Status};
+use crate::inventory_menu::{
+    cooking_awards::{self, Award},
+    presentation::{Layout, Presentation, Search, Status},
+};
 use crate::lock;
 
 mod recipe_book;
@@ -79,6 +82,16 @@ pub(super) struct State {
     pub drop_inputs: bool,
     pub wide: Option<WideState>,
 }
+fn read_only_slots(state: &State, slots: u64) -> bool {
+    let mask = state
+        .access
+        .iter()
+        .enumerate()
+        .filter(|(_, access)| !access.take && !access.insert)
+        .fold(0u64, |mask, (index, _)| mask | (1u64 << index));
+    slots & !mask == 0
+}
+
 pub(super) type View = Arc<Mutex<Option<State>>>;
 pub(super) type Rule = dyn Fn(u8, &ItemStack) -> bool + Send + Sync;
 pub(super) type Route = dyn Fn(&ItemStack) -> u64 + Send + Sync;
@@ -389,6 +402,11 @@ pub(in crate::inventory_menu) struct ManagedScreen {
     actions: Vec<(usize, super::super::ControlAction)>,
     cursor_actions: u64,
     result_actions: u64,
+    hotbar_actions: u64,
+    offhand_actions: u64,
+    cursor_debit_mask: u64,
+    paid_control_mask: u64,
+    pub(in crate::inventory_menu) hotbar_debit: Option<super::super::hotbar_debit::Capture>,
     catalogue: Option<Catalogue>,
     pending_action: Option<MenuAction>,
     results: Arc<AtomicU64>,
@@ -421,6 +439,7 @@ pub(super) type PersistManaged = dyn Fn(
         &MenuTransfer<'_>,
         Option<(&[WideStack], &[WideStack])>,
         Operation,
+        &mut Option<Award>,
     ) -> bool
     + Send
     + Sync;
@@ -454,7 +473,9 @@ impl ManagedScreen {
                 .presentation
                 .as_mut()
                 .is_some_and(|presentation| presentation.claim_input(token, sequence, slot))
-            && self.control_action(usize::from(slot), false).is_some()
+            && self
+                .control_action(usize::from(slot), false, false)
+                .is_some()
     }
 
     pub(in crate::inventory_menu) fn presentation_action(
@@ -465,10 +486,15 @@ impl ManagedScreen {
         if player.is_spectator() || !self.can_use(player) {
             return None;
         }
-        self.control_action(usize::from(slot), false)
+        self.control_action(usize::from(slot), false, false)
     }
 
-    fn control_action(&self, index: usize, quick_move: bool) -> Option<MenuAction> {
+    fn control_action(
+        &self,
+        index: usize,
+        quick_move: bool,
+        actual_pickup: bool,
+    ) -> Option<MenuAction> {
         let (_, callback) = self.actions.iter().find(|(slot, _)| *slot == index)?;
         let empty = lock(&self.inner.behaviour.cursor_stack).is_empty();
         let result = self.result_actions & (1 << index) != 0;
@@ -480,9 +506,97 @@ impl ManagedScreen {
                 );
         allowed.then(|| {
             let callback = Arc::clone(callback);
-            let action: MenuAction = Arc::new(move |player| callback(player, quick_move));
+            // This per-screen state is not shared even when a new viewer opens the same backing store.
+            let marker = result.then(|| Arc::clone(&self.results));
+            let cursor_offer = (actual_pickup && self.allows_cursor_debit(index))
+                .then(|| lock(&self.inner.behaviour.cursor_stack).clone())
+                .filter(|stack| !stack.is_empty());
+            let paid_view = (actual_pickup && self.is_paid_control(index, &self.results))
+                .then(|| Arc::clone(&self.results));
+            let action: MenuAction = Arc::new(move |player| {
+                callback(
+                    player,
+                    super::super::ControlPress::Click {
+                        quick_move,
+                        result: marker.as_deref(),
+                        cursor_offer: cursor_offer.clone(),
+                        paid_view: paid_view.clone(),
+                    },
+                );
+            });
             action
         })
+    }
+
+    pub(in crate::inventory_menu) fn allow_paid_controls(&mut self, mask: u64) -> bool {
+        if mask == 0
+            || mask
+                & (self.result_actions
+                    | self.hotbar_actions
+                    | self.offhand_actions
+                    | self.cursor_debit_mask)
+                != 0
+            || !self.has_controls(mask)
+            || !lock(&self.view)
+                .as_ref()
+                .is_some_and(|state| state.controls & mask == mask && read_only_slots(state, mask))
+        {
+            return false;
+        }
+        self.paid_control_mask |= mask;
+        true
+    }
+
+    pub(in crate::inventory_menu) fn is_paid_control(
+        &self,
+        index: usize,
+        marker: &AtomicU64,
+    ) -> bool {
+        if !std::ptr::eq(self.results.as_ref(), marker) || index >= u64::BITS as usize {
+            return false;
+        }
+        let mask = 1 << index;
+        self.paid_control_mask & mask != 0
+            && (self.result_actions
+                | self.hotbar_actions
+                | self.offhand_actions
+                | self.cursor_debit_mask)
+                & mask
+                == 0
+            && lock(&self.inner.behaviour.cursor_stack).is_empty()
+            && lock(&self.view)
+                .as_ref()
+                .is_some_and(|state| state.controls & mask == mask && read_only_slots(state, mask))
+    }
+
+    pub(in crate::inventory_menu) fn allows_swap_control(&self, index: usize, slot: u8) -> bool {
+        let Some(mask) = 1u64.checked_shl(u32::try_from(index).unwrap_or(u32::MAX)) else {
+            return false;
+        };
+        let active = if slot == abi::MENU_SWAP_OFFHAND {
+            self.offhand_actions
+        } else {
+            self.hotbar_actions
+        };
+        active & mask != 0
+            && lock(&self.inner.behaviour.cursor_stack).is_empty()
+            && lock(&self.view)
+                .as_ref()
+                .is_some_and(|state| read_only_slots(state, mask))
+    }
+
+    fn control_hotbar_action(&self, index: usize, button: i32) -> Option<MenuAction> {
+        let button = u8::try_from(button)
+            .ok()
+            .filter(|&slot| slot < 9 || slot == abi::MENU_SWAP_OFFHAND)?;
+        if !self.allows_swap_control(index, button) {
+            return None;
+        }
+        let (_, callback) = self.actions.iter().find(|(slot, _)| *slot == index)?;
+        let callback = Arc::clone(callback);
+        Some(Arc::new(move |player| {
+            callback(player, super::super::ControlPress::Hotbar(button));
+        }))
     }
 
     pub(super) fn is_view_of(&self, view: &View) -> bool {
@@ -561,6 +675,11 @@ impl ManagedScreen {
             actions,
             cursor_actions: 0,
             result_actions: 0,
+            hotbar_actions: 0,
+            offhand_actions: 0,
+            cursor_debit_mask: 0,
+            paid_control_mask: 0,
+            hotbar_debit: None,
             catalogue: None,
             pending_action: None,
             results,
@@ -615,27 +734,33 @@ impl ManagedScreen {
             } else {
                 std::slice::from_ref(&stack)
             };
-            if !after.commit(&self.player_inventory, &before, |after| {
-                (self.persist)(
-                    player,
-                    &MenuTransfer {
-                        before_container: &state.stacks,
-                        after_container: &proposed,
-                        overflow: &[],
-                        before_player: &before,
-                        after_player: after,
-                        before_cursor: &cursor,
-                        after_cursor: &cursor,
-                        drops,
-                        player_save: save.as_ref(),
-                    },
-                    None,
-                    Operation::Return {
-                        slot: index,
-                        ground,
-                    },
-                )
-            }) {
+            if !after.commit_with_inventory_event(
+                &self.player_inventory,
+                &before,
+                player,
+                |after| {
+                    (self.persist)(
+                        player,
+                        &MenuTransfer {
+                            before_container: &state.stacks,
+                            after_container: &proposed,
+                            overflow: &[],
+                            before_player: &before,
+                            after_player: after,
+                            before_cursor: &cursor,
+                            after_cursor: &cursor,
+                            drops,
+                            player_save: save.as_ref(),
+                        },
+                        None,
+                        Operation::Return {
+                            slot: index,
+                            ground,
+                        },
+                        &mut None,
+                    )
+                },
+            ) {
                 // The backing record still owns this and all later inputs.
                 return;
             }
@@ -674,6 +799,72 @@ impl ManagedScreen {
         true
     }
 
+    pub(super) fn allow_hotbar_actions(&mut self, slots: u64) -> bool {
+        self.allow_swap_actions(slots, false)
+    }
+
+    pub(in crate::inventory_menu) fn allow_swap_actions(
+        &mut self,
+        slots: u64,
+        offhand: bool,
+    ) -> bool {
+        if !self.has_controls(slots)
+            || self
+                .catalogue
+                .as_ref()
+                .is_some_and(|c| c.samples & slots != 0)
+            || !lock(&self.view)
+                .as_ref()
+                .is_some_and(|state| read_only_slots(state, slots))
+        {
+            return false;
+        }
+        if offhand {
+            self.offhand_actions = slots;
+        } else {
+            self.hotbar_actions = slots;
+        }
+        true
+    }
+
+    pub(in crate::inventory_menu) fn allow_cursor_debit(&mut self, slots: u64) -> bool {
+        if !self.has_controls(slots)
+            || self.result_actions & slots != slots
+            || self
+                .catalogue
+                .as_ref()
+                .is_some_and(|c| c.samples & slots != 0)
+            || !lock(&self.view)
+                .as_ref()
+                .is_some_and(|state| read_only_slots(state, slots))
+        {
+            return false;
+        }
+        self.cursor_debit_mask = slots;
+        true
+    }
+
+    pub(in crate::inventory_menu) fn allows_cursor_debit(&self, index: usize) -> bool {
+        let Some(mask) = 1u64.checked_shl(u32::try_from(index).unwrap_or(u32::MAX)) else {
+            return false;
+        };
+        self.cursor_debit_mask & mask != 0
+            && self.result_actions & mask != 0
+            && lock(&self.view)
+                .as_ref()
+                .is_some_and(|state| read_only_slots(state, mask))
+    }
+
+    pub(in crate::inventory_menu) fn is_result_from(
+        &self,
+        slot: usize,
+        marker: &AtomicU64,
+    ) -> bool {
+        std::ptr::eq(self.results.as_ref(), marker)
+            && slot < u64::BITS as usize
+            && self.result_actions & (1 << slot) != 0
+    }
+
     pub(super) const fn has_result_actions(&self) -> bool {
         self.result_actions != 0
     }
@@ -705,12 +896,15 @@ impl ManagedScreen {
         callback: Arc<GhostAction>,
     ) -> bool {
         if samples == 0
-            || self.presentation.is_some()
-            || samples & self.result_actions != 0
+            || samples & (self.result_actions | self.hotbar_actions) != 0
             || !self.has_controls(samples)
-            || lock(&self.view)
-                .as_ref()
-                .is_none_or(|state| quick_move_inputs & !state.return_slots != 0)
+            || lock(&self.view).as_ref().is_none_or(|state| {
+                quick_move_inputs & !state.return_slots != 0
+                    || (self.presentation.is_some()
+                        && (quick_move_inputs != 0
+                            || player_quick_move
+                            || !read_only_slots(state, samples)))
+            })
         {
             return false;
         }
@@ -721,6 +915,74 @@ impl ManagedScreen {
             callback,
         });
         true
+    }
+
+    pub(in crate::inventory_menu) fn wheel_samples(&self) -> Option<u64> {
+        self.catalogue
+            .as_ref()
+            .filter(|c| c.player_quick_move)
+            .map(|c| c.samples)
+    }
+
+    /// Native result slots can be selected for a preview but are never editable catalogue cells.
+    pub(in crate::inventory_menu) const fn registered_results(&self) -> u64 {
+        self.result_actions
+    }
+
+    /// Resolve an opted-in wheel target to the current native slot, never to a client stack.
+    pub(in crate::inventory_menu) fn modified_target(
+        &self,
+        index: usize,
+        button: i32,
+    ) -> Option<GhostClick> {
+        let catalogue = self.catalogue.as_ref()?;
+        let slot = self.inner.behaviour.slots.get(index)?;
+        let stack = slot.get_stack();
+        if stack.is_empty() {
+            return None;
+        }
+        let player_slot = if index < self.inner.count {
+            let mut visible = catalogue.samples;
+            if button == abi::MENU_CATALOGUE_PREVIEW {
+                visible |= self.registered_results();
+            }
+            if visible & (1 << index) == 0
+                || !lock(&self.view).as_ref().is_some_and(|v| {
+                    v.stacks
+                        .get(index)
+                        .is_some_and(|s| crate::player_transactions::same(s, &stack))
+                })
+            {
+                return None;
+            }
+            None
+        } else {
+            let physical = slot.get_index();
+            if !catalogue.player_quick_move
+                || physical >= 36
+                || !matches!(
+                    button,
+                    abi::MENU_CATALOGUE_WHEEL_FROM_INVENTORY
+                        | abi::MENU_CATALOGUE_WHEEL_TO_INVENTORY
+                )
+                || !crate::player_transactions::same(
+                    &self.player_inventory.get_stack(physical),
+                    &stack,
+                )
+            {
+                return None;
+            }
+            Some(physical)
+        };
+        Some(GhostClick {
+            kind: GhostClickKind::Pickup,
+            slot: Some(index),
+            player_slot,
+            button,
+            drag_slots: 0,
+            stack,
+            cursor: lock(&self.inner.behaviour.cursor_stack).clone(),
+        })
     }
 
     fn catalogue_click(&mut self, slot: i32, button: i32, action: &SlotActionType) -> bool {
@@ -770,6 +1032,34 @@ impl ManagedScreen {
         };
         self.pending_action = self.panel_action(click);
         true
+    }
+
+    pub(in crate::inventory_menu) fn admits_physical_search(&self, slots: u64) -> bool {
+        let count = self.inner.behaviour.container_slots;
+        slots != 0
+            && slots.checked_shr(u32::try_from(count).unwrap_or(u32::MAX)) == Some(0)
+            && self
+                .actions
+                .iter()
+                .all(|(index, _)| slots & (1u64 << index) == 0)
+    }
+
+    pub(in crate::inventory_menu) fn admits_slot_style(&self, samples: u64, gestures: u64) -> bool {
+        if samples == 0
+            || (samples | gestures).checked_shr(
+                u32::try_from(self.inner.behaviour.container_slots).unwrap_or(u32::MAX),
+            ) != Some(0)
+            || (gestures != 0
+                && self
+                    .catalogue
+                    .as_ref()
+                    .is_none_or(|route| gestures & !route.samples != 0))
+        {
+            return false;
+        }
+        lock(&self.view)
+            .as_ref()
+            .is_some_and(|state| read_only_slots(state, samples | gestures))
     }
 
     fn has_controls(&self, slots: u64) -> bool {
@@ -876,7 +1166,13 @@ impl ScreenHandler for ManagedScreen {
             &self.trial_player,
             &self.inner.behaviour.cursor_stack,
             &move |player, transfer| {
-                persist(player, transfer, None, Operation::Edit { converted: None })
+                persist(
+                    player,
+                    transfer,
+                    None,
+                    Operation::Edit { converted: None },
+                    &mut None,
+                )
             },
         );
         self.return_inputs(player);
@@ -934,6 +1230,7 @@ impl ScreenHandler for ManagedScreen {
         action: SlotActionType,
         player: &dyn InventoryPlayer,
     ) {
+        self.hotbar_debit = None;
         if player.is_spectator() || !self.can_use(player) {
             return;
         }
@@ -944,8 +1241,13 @@ impl ScreenHandler for ManagedScreen {
             && self.actions.iter().any(|(slot, _)| *slot == index)
         {
             if button == 0 && matches!(action, SlotActionType::Pickup | SlotActionType::QuickMove) {
-                self.pending_action =
-                    self.control_action(index, action == SlotActionType::QuickMove);
+                self.pending_action = self.control_action(
+                    index,
+                    action == SlotActionType::QuickMove,
+                    action == SlotActionType::Pickup,
+                );
+            } else if action == SlotActionType::Swap {
+                self.pending_action = self.control_hotbar_action(index, button);
             }
             return;
         }
@@ -1108,29 +1410,34 @@ impl ScreenHandler for ManagedScreen {
         let save = (changed || player_changed)
             .then(|| player.prepare_menu_save(&old_cursor))
             .flatten();
-        let committed = after.commit(&self.player_inventory, &before, |after| {
-            (!changed && !player_changed)
-                || (self.persist)(
-                    player,
-                    &MenuTransfer {
-                        before_container: &state.stacks,
-                        after_container: &proposed,
-                        overflow: &[],
-                        before_player: &before,
-                        after_player: after,
-                        before_cursor: &old_cursor,
-                        after_cursor: &new_cursor,
-                        drops: &drops,
-                        player_save: save.as_ref(),
-                    },
-                    state
-                        .wide
-                        .as_ref()
-                        .zip(wide.as_ref())
-                        .map(|(before, after)| (before.slots.as_slice(), after.slots.as_slice())),
-                    Operation::Edit { converted },
-                )
-        });
+        let mut cooking_award = None;
+        let committed =
+            after.commit_with_inventory_event(&self.player_inventory, &before, player, |after| {
+                (!changed && !player_changed)
+                    || (self.persist)(
+                        player,
+                        &MenuTransfer {
+                            before_container: &state.stacks,
+                            after_container: &proposed,
+                            overflow: &[],
+                            before_player: &before,
+                            after_player: after,
+                            before_cursor: &old_cursor,
+                            after_cursor: &new_cursor,
+                            drops: &drops,
+                            player_save: save.as_ref(),
+                        },
+                        state
+                            .wide
+                            .as_ref()
+                            .zip(wide.as_ref())
+                            .map(|(before, after)| {
+                                (before.slots.as_slice(), after.slots.as_slice())
+                            }),
+                        Operation::Edit { converted },
+                        &mut cooking_award,
+                    )
+            });
         if committed {
             if changed {
                 state.stacks.clone_from_slice(&proposed);
@@ -1144,6 +1451,17 @@ impl ScreenHandler for ManagedScreen {
         drop(projected);
         drop(view);
         if committed {
+            if let Some(award) = cooking_award {
+                let previous = self.pending_action.take();
+                self.pending_action = Some(Arc::new(move |player| {
+                    if let Some(player) = player.as_any().downcast_ref::<super::super::Player>() {
+                        cooking_awards::publish(player, &award);
+                    }
+                    if let Some(previous) = &previous {
+                        previous(player);
+                    }
+                }));
+            }
             for effect in effects {
                 if save.is_some()
                     && let SlotClickEffect::Drop(stack, _) = &effect

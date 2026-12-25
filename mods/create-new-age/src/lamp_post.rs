@@ -2,8 +2,7 @@
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{
-        self, Block, BlockMaterial, BlockUpdate, Content, ContentEvent, Place, Placement, ShapeBox,
-        State, World,
+        self, Block, BlockUpdate, Content, ContentEvent, Place, Placement, ShapeBox, State, World,
     },
 };
 
@@ -128,16 +127,6 @@ pub fn register(
             states: &states,
         },
         Some(placement),
-    )?;
-    // Create SharedProperties.softMetal is GOLD_BLOCK; New Age overrides sound to netherite.
-    content.set_block_material(
-        registry,
-        ID,
-        &BlockMaterial {
-            template: "minecraft:gold_block",
-            hardness: None,
-            map_color: Some("color_gray"),
-        },
     )
 }
 

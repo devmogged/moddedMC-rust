@@ -3,7 +3,7 @@
 import json
 
 from port_crafting import item
-from port_jar import CONDITIONS
+from port_jar import CONDITIONS, resource_items
 
 # These wrappers delegate grid matching to a vanilla recipe. Empty containers are
 # valid samples. Double chests need extra components and do not have that property.
@@ -72,10 +72,15 @@ def finisher_rows(release, policy):
             or not set(kinds) <= {NEXT, BOOK, RECOLOR, STORAGE} or len(kinds) != len(set(kinds))
             or not isinstance(plain, list) or not all(item(k).startswith(owner + ":") for k in plain)):
         raise ValueError("invalid finisher serializers or plain sources")
+    prefix = owner + "/recipe/"
+    # A conflicting canonical alias keeps the last decoded value in Release.data.
+    # Check before serializer selection: that value can hide a known finisher.
+    for member, issue in sorted(release.issues.items()):
+        if member.startswith(prefix) and issue == "conflicting plural and singular resources":
+            raise ValueError(f"{member}: {issue}")
     rows, seen, skipped = [], set(), set()
-    for member, (value, _) in sorted(release.data.items()):
-        prefix = owner + "/recipe/"
-        if not member.startswith(prefix) or not member.endswith(".json") or not isinstance(value, dict):
+    for member, (value, _) in resource_items(release.data, "recipe", namespace=owner, ordered=True):
+        if not member.endswith(".json") or not isinstance(value, dict):
             continue
         kind = value.get("type")
         if not isinstance(kind, str) or kind not in kinds:

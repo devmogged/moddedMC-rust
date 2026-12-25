@@ -18,12 +18,20 @@ use crate::{
     inventory::{Compound, Inventory},
 };
 
-const TAPE: &[(&str, &str, i32)] = &[
-    ("sophisticatedstorage:packing_tape", "Packing Tape", 8),
+use crate::release_tool_properties as released;
+
+const TAPE: &[(&str, &str, i32, bool)] = &[
+    (
+        "sophisticatedstorage:packing_tape",
+        "Packing Tape",
+        released::PACKING_TAPE as i32,
+        released::PACKING_TAPE_FOIL,
+    ),
     (
         "sophisticatedstorage:super_packing_tape",
         "Super Packing Tape",
-        32,
+        released::SUPER_PACKING_TAPE as i32,
+        released::SUPER_PACKING_TAPE_FOIL,
     ),
 ];
 pub(crate) const PACKED: &str = "packed";
@@ -31,6 +39,36 @@ const AVERAGE_DROP_SIZE: u32 = 20;
 const PORTABLE_PAYLOAD: &str = "pumpkin:portable_block_entity";
 const CARRIER: &str = "minecraft:paper";
 pub(crate) const PACKED_MODEL: &str = "sophisticatedstorage:packed_storage";
+
+// The .2257 ShulkerBoxFromChestRecipe assets use shulker_from_chest and
+// <tier>_shulker_from_<tier>_chest. Retain the packed recipe book's older IDs
+// but attach each original destination condition to its actual resource.
+pub(crate) const CHEST_CONVERSIONS: &[(&str, &[&str])] = &[
+    (
+        "sophisticatedstorage:shulker_box",
+        &["shulker_box_from_chest"],
+    ),
+    (
+        "sophisticatedstorage:copper_shulker_box",
+        &["copper_shulker_box_from_chest"],
+    ),
+    (
+        "sophisticatedstorage:iron_shulker_box",
+        &["iron_shulker_box_from_chest"],
+    ),
+    (
+        "sophisticatedstorage:gold_shulker_box",
+        &["gold_shulker_box_from_chest"],
+    ),
+    (
+        "sophisticatedstorage:diamond_shulker_box",
+        &["diamond_shulker_box_from_chest"],
+    ),
+    (
+        "sophisticatedstorage:netherite_shulker_box",
+        &["netherite_shulker_box_from_chest"],
+    ),
+];
 
 pub(crate) fn require(interaction: Interaction) -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::HandBlockTransaction)?;
@@ -44,13 +82,13 @@ pub(crate) fn require(interaction: Interaction) -> Result<(), InterfaceUnavailab
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for &(id, display_name, durability) in TAPE {
+    for &(id, display_name, durability, foil) in TAPE {
         let mut components = Compound::from([
             ("minecraft:max_stack_size".into(), Value::Int(1)),
             ("minecraft:max_damage".into(), Value::Int(durability)),
             ("minecraft:damage".into(), Value::Int(0)),
         ]);
-        if durability == 32 {
+        if foil {
             components.insert(
                 "minecraft:enchantment_glint_override".into(),
                 Value::Byte(1),
@@ -72,10 +110,10 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             &defaults_nbt,
         )?;
     }
-    let chest_conversions = STORAGE
+    let chest_conversions = CHEST_CONVERSIONS
         .iter()
-        .filter(|storage| storage.family == Family::Shulker)
-        .map(|storage| format!("{}_from_chest", storage.id))
+        .flat_map(|(_, recipes)| *recipes)
+        .map(|name| format!("sophisticatedstorage:{name}"))
         .collect::<Vec<_>>();
     let vanilla_conversions = crate::shulkers::COLORS
         .iter()
@@ -131,7 +169,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     recipes.extend_from_slice(crate::group_packing::DOUBLE_RECIPES);
     if crate::general_config::drop_packed() {
         let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-        for &(id, _, _) in TAPE {
+        for &(id, _, _, _) in TAPE {
             let name = id
                 .strip_prefix("sophisticatedstorage:")
                 .ok_or(RegistrationError::InvalidDefinition)?;
@@ -266,7 +304,7 @@ pub(crate) fn pack_chest(
     }
     let held = crate::inventory::decode_stack(&event.stack.read()?)?;
     let id = crate::filters::item_id(&held)?;
-    if !TAPE.iter().any(|(tape, _, _)| *tape == id) {
+    if !TAPE.iter().any(|(tape, _, _, _)| *tape == id) {
         return None;
     }
     let permitted = event.player.is_some_and(|actor| {
@@ -307,7 +345,7 @@ pub(crate) fn disabled_wood_tape(event: &UseBlock<'_>) -> Option<BlockUseResult>
     let hand = event.stack.read()?;
     let stack = crate::inventory::decode_stack(&hand)?;
     let id = crate::filters::item_id(&stack)?;
-    TAPE.iter().any(|(tape, _, _)| *tape == id).then(|| {
+    TAPE.iter().any(|(tape, _, _, _)| *tape == id).then(|| {
         event.action_bar("Packing Tape is disabled when automatic packed drops are enabled.");
         BlockUseResult::Fail
     })
@@ -326,7 +364,7 @@ pub(crate) fn seal(
     let Value::String(item) = stack.get("id")? else {
         return None;
     };
-    let &(_, _, durability) = TAPE.iter().find(|(id, _, _)| item == id)?;
+    let &(_, _, durability, _) = TAPE.iter().find(|(id, _, _, _)| item == id)?;
     let success = || {
         let mut entity: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
         if is_packed(&entity) || snapshot.state != event.state || !can_pack() {
@@ -352,7 +390,7 @@ pub(crate) fn tape_remainder(bytes: &[u8], double_chest: bool) -> Option<Vec<u8>
     let Value::String(id) = stack.get("id")? else {
         return None;
     };
-    let &(_, _, durability) = TAPE.iter().find(|(item, _, _)| id == item)?;
+    let &(_, _, durability, _) = TAPE.iter().find(|(item, _, _, _)| id == item)?;
     wear_tape(stack, durability, double_chest)
 }
 

@@ -1,0 +1,55 @@
+# The bridge and the line below are connected by a real grade beyond the depot;
+# equal X/Z projections must not derail the loaded train under the parked car.
+mods target/mods/create.mmc
+start
+botstart tester
+steps create-train-freight-collision-room
+cmd gamemode creative tester
+cmd tp tester 2462.5 105 2446.5 -90 30
+await 8 \[bot\] teleported to .*2462\.5.*2446\.5
+await-cmd 20 ^Test passed$ && execute if loaded 2478 103 2449
+cmd fill 2460 100 2447 2478 108 2451 minecraft:air
+cmd fill 2460 99 2447 2478 99 2451 minecraft:stone
+cmd fill 2436 103 2449 2474 103 2449 create:track[shape=xo,turn=false,waterlogged=false]
+await-cmd 10 Create railway: Graphs=2 .* Curves=1$ && railway 2453 100 2449
+cmd item replace entity tester weapon.mainhand with create:track 64
+cmd tp tester 2453.5 101 2447.5 -90 35
+await 8 \[bot\] teleported to .*2453\.5.*2447\.5
+bot use 2453 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2471.5 104 2447.5 90 35
+await 8 \[bot\] teleported to .*2471\.5.*2447\.5
+bot use 2471 103 2449 up
+await-cmd 12 Create railway: Graphs=1 .* Curves=2$ && railway 2453 100 2449
+# Park the standard unladen train on the upper flat. The real wreck-recovery
+# Wrench must resolve that rail without touching the lower freight's carriage.
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:wrench
+cmd tp tester 2443.5 101 2452.5 180 5
+await 8 \[bot\] teleported to .*2443\.5.*2452\.5
+bot use-item main
+await 8 Select a track to relocate the train
+cmd setblock 2441 103 2447 minecraft:stone
+cmd tp tester 2441.5 104 2447.5 45 28.253635
+await 8 \[bot\] teleported to .*2441\.5.*2447\.5
+bot look 45 28.253635
+bot use 2439 103 2449 up main 0.5 0.25 0.5
+await 8 Train relocated
+wait 0.7
+cmd execute as @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run data get entity @s Pos
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2438.5,y=103,z=2449.5,distance=..0.55,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+# The lower freight must pass completely beneath it on the same connected graph.
+cmd item replace entity tester weapon.mainhand with minecraft:air
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await 8 Drive with W/S
+bot input forward
+await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,x=2435,y=100,z=2447,dx=2,dy=3,dz=4]
+bot input none
+bot expect riding minecraft:item_display
+await 8 \[bot\] expect riding ok minecraft:item_display
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2438.5,y=103,z=2449.5,distance=..0.55,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+reject-log Train derailed in a collision|(?i:panicked|trapped|could not save|\[bot\] error:)
+bot quit
+stop

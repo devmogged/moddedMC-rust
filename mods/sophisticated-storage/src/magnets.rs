@@ -229,6 +229,32 @@ fn remote_allowed(entity: Entity<'_>) -> bool {
             .is_some()
 }
 
+pub(crate) fn linked_changed(world: World<'_>, position: Pos, owned: Option<&Compound>) {
+    let active = owned.and_then(xp_radius).is_some();
+    if !active && !HAS_SCHEDULE.load(Ordering::Acquire) {
+        return;
+    }
+    let Ok(mut all) = SCHEDULE.lock() else {
+        return;
+    };
+    if active {
+        all.entry(world.id())
+            .or_default()
+            .magnets
+            .entry(position)
+            .or_insert(0);
+        HAS_SCHEDULE.store(true, Ordering::Release);
+    } else if let Some(schedule) = all.get_mut(&world.id())
+        && schedule.magnets.remove(&position).is_some()
+    {
+        HAS_SCHEDULE.store(
+            all.values()
+                .any(|s| !s.contacts.is_empty() || !s.magnets.is_empty()),
+            Ordering::Release,
+        );
+    }
+}
+
 pub(crate) fn changed(world: World<'_>, position: Pos) {
     let container = Container::load(world, position);
     let Some(mut all) = SCHEDULE.lock().ok() else {
@@ -240,7 +266,10 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
         if container.position != position {
             schedule.magnets.remove(&position);
         }
-        let inventory = container.inventory();
+        let inventory = container
+            .is_tick_owner()
+            .then(|| container.inventory())
+            .flatten();
         if inventory
             .as_ref()
             .is_some_and(|inventory| contact_upgrades(inventory).next().is_some())
@@ -356,6 +385,12 @@ fn collect_xp(world: World<'_>, position: Pos, radius: f64) -> Option<bool> {
         origin.map(|coord| coord + 1.0 + radius),
         true,
     );
+    if ids.is_empty() {
+        return Some(true);
+    }
+    // In a linked Tank the bank is the physical destination for this debit.
+    // Never substitute the ordinary counter / partitioned cells for it.
+    let linked = crate::linked_storage::is_fluid_endpoint(&world.entity_snapshot(position)?.nbt);
     let mut moved = false;
     for id in ids {
         let collected = api
@@ -364,6 +399,17 @@ fn collect_xp(world: World<'_>, position: Pos, radius: f64) -> Option<bool> {
                 let transfer = || {
                     if !remote_allowed(entity) {
                         return None;
+                    }
+                    if linked {
+                        let orb = api.effects.experience_orb_snapshot(entity)?;
+                        return tanks::linked_magnet_orb(
+                            world,
+                            position,
+                            radius,
+                            entity,
+                            orb,
+                            api.ground_transfer,
+                        );
                     }
                     let key = *JOURNAL.get()?;
                     let mut before = journal(world, api, key)?;
@@ -425,6 +471,9 @@ fn collect_xp(world: World<'_>, position: Pos, radius: f64) -> Option<bool> {
 fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
     let api = INTERFACES.get()?;
     let container = Container::load(world, position)?;
+    if !container.is_tick_owner() {
+        return None;
+    }
     let inventory = container.inventory()?;
     let mut radii = item_magnets(&inventory).map(|(radius, ..)| radius);
     let first = radii.next()?;
@@ -471,6 +520,7 @@ fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
                     position,
                     item,
                     api.item_transfer,
+                    GroundRoute::Magnet,
                     |inventory, stack, stack_id| {
                         item_magnets(inventory).any(|(range, slots, settings)| {
                             (range == radius
@@ -501,6 +551,7 @@ fn collect_contacts(world: World<'_>, position: Pos) {
                 position,
                 item,
                 api.contact_transfer,
+                GroundRoute::Contact,
                 |inventory, stack, stack_id| {
                     contact_upgrades(inventory).any(|(slots, settings)| {
                         filters::FilterKind::Contents
@@ -513,18 +564,33 @@ fn collect_contacts(world: World<'_>, position: Pos) {
     }
 }
 
+#[derive(Clone, Copy)]
+enum GroundRoute {
+    Magnet,
+    Contact,
+}
+
 fn collect_item(
     world: World<'_>,
     position: Pos,
     item: Entity<'_>,
     transfer: GroundItemCells,
+    route: GroundRoute,
     admits: impl FnOnce(&Inventory, &Compound, &str) -> bool,
 ) -> Option<bool> {
     let api = INTERFACES.get()?;
     let stacks = API.get()?.stacks;
     let raw = stacks.entity_stack(item)?;
     let current = Container::load(world, position)?;
+    if !current.is_tick_owner() {
+        return None;
+    }
     let mut inventory = current.inventory()?;
+    if crate::compression::has_mode(inventory.entity_data())
+        && !crate::compression::admits_view(&current, &inventory)
+    {
+        return None;
+    }
     let stack = decode_stack(&raw)?;
     if !admits(&inventory, &stack, filters::item_id(&stack)?) {
         return Some(false);
@@ -536,7 +602,7 @@ fn collect_item(
     let mut stored = false;
     let accepted = (0..count)
         .take_while(
-            |_| match insert(current.storage, &mut inventory, &template) {
+            |_| match insert(world, current.storage, &mut inventory, &template) {
                 Some(voiding::Insertion::Stored(_)) => {
                     stored = true;
                     true
@@ -551,6 +617,23 @@ fn collect_item(
     }
     if stored {
         compacting::on_insert(world, current.storage, &mut inventory, &template, false);
+    }
+    if let Some(bank) = current.shared_bank() {
+        if !stored {
+            let debit = match route {
+                GroundRoute::Magnet => stacks::require_ground_archive_debit(),
+                GroundRoute::Contact => stacks::require_ground_contact_archive_debit(),
+            }
+            .ok()?;
+            return bank.commit_ground_void(world, &current, debit, (item, &raw, accepted));
+        }
+        let committed =
+            bank.commit_ground_item(world, &current, inventory, transfer, (item, &raw, accepted))?;
+        if committed && stored {
+            current.update_comparators(world);
+            pages::schedule_refresh(world, current.position);
+        }
+        return Some(committed);
     }
     let key = *JOURNAL.get()?;
     let journal = journal(world, api, key)?;
@@ -578,6 +661,7 @@ fn collect_item(
 }
 
 fn insert(
+    world: World<'_>,
     storage: &Storage,
     inventory: &mut Inventory,
     bytes: &[u8],
@@ -591,5 +675,16 @@ fn insert(
     }
     let base = stack_upgrades::base_limit(storage, inventory.entity_data());
     let limit = stack_limit(base, bytes, info.max_count);
+    if crate::compression::has_mode(inventory.entity_data()) {
+        if voiding::installed(inventory) {
+            return crate::compression::insert_processed(world, storage, inventory, bytes);
+        }
+        // Quote the real denomination before trying an ordinary gap. Never
+        // turn a displayed virtual stack into an extra physical item.
+        return crate::compression::quote_offer(world, inventory, base, bytes)
+            .map(|(slot, _)| slot)
+            .or_else(|| crate::compression::insert_ordinary(inventory, bytes, limit))
+            .map(voiding::Insertion::Stored);
+    }
     voiding::insert(inventory, storage, bytes, limit)
 }

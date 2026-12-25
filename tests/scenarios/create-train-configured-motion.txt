@@ -30,9 +30,11 @@ bot use 2451 100 2450
 await-cmd 8 Assembling$ && station 2451 100 2450
 cmd setblock 2451 101 2449 minecraft:barrel
 cmd setblock 2451 102 2449 minecraft:stone
+# The first fuel burns for 50 ticks. The release consumes the lava bucket on the slower final approach.
+cmd item replace block 2451 101 2449 container.0 with minecraft:bamboo
 cmd item replace block 2451 101 2449 container.1 with minecraft:lava_bucket
 cmd item replace block 2451 101 2449 container.2 with minecraft:iron_ingot 5
-await-cmd 8 ^Test passed$ && execute if data block 2451 101 2449 Items[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data block 2451 101 2449 Items[{Slot:2b,id:"minecraft:iron_ingot",count:5}]
+await-cmd 8 ^Test passed$ && execute if data block 2451 101 2449 Items[{Slot:0b,id:"minecraft:bamboo",count:1}] if data block 2451 101 2449 Items[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data block 2451 101 2449 Items[{Slot:2b,id:"minecraft:iron_ingot",count:5}]
 cmd item replace entity tester weapon.mainhand with create:super_glue
 await 8 Replaced a slot on tester with \[Super Glue\]
 bot use 2450 101 2449 south
@@ -75,6 +77,7 @@ bot input sneak
 wait 0.5
 bot use 2440 100 2450
 await-cmd 8 \bmotion_barrel_settled$ && execute if block 2441 101 2449 minecraft:barrel run say motion_barrel_settled
+cmd data get block 2441 101 2449 Items
 # Mounted fuel returns the bucket to the first available slot, independent of where the lava began.
 await-cmd 8 \bmotion_bucket_returned$ && execute if data block 2441 101 2449 Items[{Slot:0b,id:"minecraft:bucket",count:1}] unless data block 2441 101 2449 Items[{Slot:1b}] run say motion_bucket_returned
 await-cmd 8 \bmotion_iron_retained$ && execute if data block 2441 101 2449 Items[{Slot:2b,id:"minecraft:iron_ingot",count:5}] run say motion_iron_retained

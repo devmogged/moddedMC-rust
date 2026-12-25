@@ -1,0 +1,16 @@
+# Budding Amethyst is named by Create 6.0.10's exact NO_PICKUP provider.
+# It may travel assembled; holding a Wrench cannot turn it into an item, even in Creative.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+steps create-cart-assembler-wrench-amethyst
+cmd gamemode creative tester
+bot use-entity minecraft:minecart 2575.5 101.0625 2570.5 main
+await 5 \[bot\] did: use-entity
+wait 0.4
+await-cmd 8 No items were found && clear tester create:minecart_contraption 0
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:block_display,x=2573,y=102,z=2568,dx=9,dy=3,dz=4]
+await-cmd 8 ^Test passed && execute if entity @e[tag=amethyst_cart] unless entity @e[type=minecraft:item,x=2571,y=101,z=2567,dx=14,dy=4,dz=6]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

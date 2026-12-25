@@ -1,0 +1,42 @@
+# An exact lowered server range changes an actual paid kinetic operation.
+mods target/mods/create.mmc
+config-file ../fixtures/create-contraption-reach/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd tp tester 2342.5 101 2342.5
+cmd forceload add 2334 2336 2348 2348
+await-cmd 15 ^Test passed$ && execute if loaded 2334 101 2336 if loaded 2348 104 2348
+cmd fill 2334 100 2336 2348 100 2348 minecraft:stone
+cmd fill 2334 101 2336 2348 106 2348 minecraft:air
+cmd setblock 2340 100 2340 create:creative_motor[facing=up]
+cmd setblock 2340 100 2345 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2340 100 2340
+await-cmd 8 Speed=16 && kinetics 2340 100 2345
+cmd kinetics 2340 100 2340 0
+cmd kinetics 2340 100 2345 0
+cmd setblock 2340 101 2340 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd setblock 2340 101 2345 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2338 101 2340 2339 101 2340 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd fill 2337 101 2345 2339 101 2345 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2341 101 2340 minecraft:gold_block
+cmd setblock 2341 101 2345 minecraft:iron_block
+wait 0.4
+cmd kinetics 2340 100 2340 -128
+cmd kinetics 2340 100 2345 -128
+await-cmd 8 ^Test passed$ && execute if block 2342 101 2340 create:mechanical_piston_head[facing=east] if block 2343 101 2340 minecraft:gold_block
+await-cmd 8 ^Test passed$ && execute if block 2337 101 2345 create:piston_extension_pole[facing=east,waterlogged=false] if block 2341 101 2345 minecraft:iron_block if block 2340 101 2345 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+# The release scans rear cleanup strictly below the configured limit.
+cmd kinetics 2340 100 2345 0
+cmd tp tester 2341.5 101.0 2347.5
+await 8 \[bot\] teleported to .*2341\.5.*2347\.5
+cmd gamemode creative tester
+bot look-at 2340.5 101.5 2345.8
+wait 0.3
+bot break 2340 101 2345
+await-cmd 8 ^Test passed$ && execute if block 2340 101 2345 minecraft:air if block 2339 101 2345 minecraft:air if block 2338 101 2345 create:piston_extension_pole[facing=east,waterlogged=false] if block 2337 101 2345 create:piston_extension_pole[facing=east,waterlogged=false] if block 2341 101 2345 minecraft:iron_block
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

@@ -127,7 +127,7 @@ await 5 Drive with W/S
 bot input forward
 wait 1
 bot input jump
-await 12 Train arrived at the station
+await 12 (?:Train arrived at the station|create\.train\.arrived_at\b)
 await-cmd 15 block data:.*Destination.*count: 17.*minecraft:diamond && data get block 2441 100 2451 Inventory.Items
 bot input none
 bot input sneak

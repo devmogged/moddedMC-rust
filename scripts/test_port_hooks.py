@@ -78,6 +78,34 @@ SOURCES = {
 
 
 class BindingSelectionTest(unittest.TestCase):
+    @unittest.skipUnless(
+        (Path(__file__).resolve().parent.parent / "mods/create/hook-checks.json").is_file(),
+        "mods/create/hook-checks.json is not checked out in sparse CI",
+    )
+    def test_release_redstone_bindings_do_not_claim_runtime_or_match_wrong_overload(self):
+        mapping = port_hooks.aliases()
+        owner = "com/simibubi/create/content/redstone/analogLever/AnalogLeverBlock"
+        parent = "net/minecraft/world/level/block/FaceAttachedHorizontalDirectionalBlock"
+        method = ("getDirectSignal(Lnet/minecraft/world/level/block/state/BlockState;"
+                  "Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
+                  "Lnet/minecraft/core/Direction;)I")
+        exact = dict(owner=owner, method=method, kind="override",
+                     targets=[parent + "." + method])
+        wrong = dict(exact, method=method[:-1] + "J",
+                     targets=[parent + "." + method[:-1] + "J"])
+        row = dict(port="mods/create", hooks=[exact, wrong], registrations=[])
+        port_actions.bind(row)
+        triage = port_hooks.triage(row, mapping)
+        self.assertEqual(triage[port_actions.key(exact)]["operations"],
+                         ["moddedmc:interaction.on_redstone"])
+        self.assertEqual(triage[port_actions.key(exact)]["evidence"], "linked")
+        self.assertEqual(triage[port_actions.key(exact)]["activity"], "unknown")
+        self.assertEqual(triage[port_actions.key(wrong)]["sdk_review"], "unmapped")
+        self.assertEqual(triage[port_actions.key(wrong)]["evidence"], "unobserved")
+        self.assertEqual(row["actions"][port_actions.key(exact)]["scenarios"], ["create-analog-lever"])
+        port_hooks.select([row], ["mechanic:Create/Displays and redstone controls"])
+        self.assertEqual(row["hooks"], [exact])
+
     def test_body_effect_is_separate_from_hook_registration_and_needs_server_evidence(self):
         call = "net/minecraft/world/entity/player/Player.causeFoodExhaustion(F)V"
         sample = dict(method="use()V", kind="override", targets=["base"], calls=[call])
@@ -360,3 +388,77 @@ class HookTest(JavaFixture):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GroundRouteTest(unittest.TestCase):
+    def test_forge_drop_requires_an_item_entity_read_of_the_exact_bound_holder(self):
+        e = "net/minecraft/world/entity/item/ItemEntity"
+        stack = "net/minecraft/world/item/ItemStack"
+        reg = "net/minecraftforge/registries/RegistryObject"
+        item = "net/minecraft/world/item/Item"
+        holder = ("demo/Items", "REAGENT", f"L{reg};")
+        body = [
+            ("STATIC",), ("LOAD", "0"),
+            ("INVOKEVIRTUAL", e, "m_32055_", f"()L{stack};"),
+            ("GETSTATIC", *holder),
+            ("INVOKEVIRTUAL", reg, "get", "()Ljava/lang/Object;"),
+            ("CHECKCAST", item),
+            ("INVOKEVIRTUAL", stack, "m_150930_", f"(L{item};)Z"),
+            ("IRETURN",),
+        ]
+        self.assertEqual(port_hooks.ground_item_reads(body), {holder})
+        for wrong in (body[:2] + [("INVOKEVIRTUAL", "demo/Foreign", *body[2][2:])] + body[3:],
+                      body[:4] + [("INVOKEVIRTUAL", reg, "get", "()Lother/Thing;")] + body[5:],
+                      body[:5] + [("CHECKCAST", "other/Thing")] + body[6:]):
+            self.assertFalse(port_hooks.ground_item_reads(wrong))
+
+    def test_ground_module_emits_scoped_admission_using_sdk_item_route(self):
+        spec = {"catalyst": ["example:b", "example:a"], "ordinary": ["example:c"]}
+        rust = port_hooks.ground_module(spec).decode()
+        self.assertIn('pub(crate) fn catalyst(', rust)
+        self.assertLess(rust.index('"example:a"'), rust.index('"example:b"'))
+        self.assertIn('ground.on_item_tick(registry, id, max_y_exclusive, tick)?;', rust)
+        self.assertNotIn('world', rust)
+
+
+class OfferAdmissionTest(unittest.TestCase):
+    def test_only_direct_same_request_remainder_qualifies(self):
+        stack = "Lnet/minecraft/world/item/ItemStack;"
+        helper = ("INVOKESTATIC", "net/neoforged/neoforge/items/ItemHandlerHelper", "insertItemStacked",
+                  f"(Lnet/neoforged/neoforge/items/IItemHandler;{stack}Z){stack}")
+        port = [("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"), helper, ("ARETURN",)]
+        self.assertTrue(port_hooks.direct_remainder(port, f"({stack}Z){stack}"))
+        for bad in (port[:-2] + [("INT", "0"), helper, ("ARETURN",)],
+                    port[:-1] + [("POP",), ("LOAD", "1"), ("ARETURN",)],
+                    port[:1] + [("LOAD", "0"), ("ARETURN",)] + port[1:],
+                    port[:1] + [("NOP",)] + port[1:] + port[1:]):
+            self.assertFalse(port_hooks.direct_remainder(bad, f"({stack}Z){stack}"))
+
+    def test_generated_policy_calls_shared_settlement_free_adapter(self):
+        rendered = port_hooks.offer_module({"machine_sample": "Whole", "receiver": "Prefix"})
+        self.assertIn(b"machine_sample", rendered.lower())
+        self.assertIn(b"OfferAdmission::Whole", rendered)
+        self.assertIn(b"OfferAdmission::Prefix", rendered)
+        self.assertNotIn(b"commit", rendered)
+
+    def test_whole_quote_only_charges_after_full_source_and_destination(self):
+        load = lambda n: ("LOAD", str(n))
+        store = lambda n: ("STORE", str(n))
+        full, take = ("INT", "1"), ("INT", "0")
+        stack = port_hooks.STACK_TYPE
+        quote = ("INVOKEINTERFACE", "demo/Storage", "take", f"(Ldemo/Filter;IZ){stack}")
+        copy = ("INVOKEVIRTUAL", port_hooks.ITEM_STACK, "copy", f"(){stack}")
+        code = [("INSTANCE",)] + [("NOP",)] * 9
+        code += [load(1), load(2), load(3), port_hooks.STACK_COUNT, full, quote,
+                 store(4), load(4), port_hooks.STACK_COUNT, load(3), port_hooks.STACK_COUNT,
+                 ("IF_ICMPGE", "24"), take, store(5), ("GOTO", "53"),
+                 load(6), load(4), copy, full, port_hooks.INSERT_STACKED,
+                 store(7), load(7), port_hooks.STACK_EMPTY, ("IFNE", "36"), take, store(5), ("GOTO", "53"),
+                 load(1), load(2), load(3), port_hooks.STACK_COUNT, take, quote,
+                 store(8), load(6), load(8), take, port_hooks.INSERT_STACKED, ("POP",)] + [("NOP",)] * 5 + [("RETURN",)]
+        self.assertTrue(port_hooks.whole_quoted_offer(code))
+        for index, replacement in ((33, ("IFEQ", "36")), (39, load(9)), (44, load(9)), (28, take)):
+            with self.subTest(index=index):
+                changed = code.copy()
+                changed[index] = replacement
+                self.assertFalse(port_hooks.whole_quoted_offer(changed))

@@ -1,0 +1,155 @@
+# A previously marked Train Station refreshes only the already-painted column; its Depot and other maps remain independent.
+seed 18144
+area -14 146 -14 14 159 14
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill -14 151 -14 14 158 14 minecraft:air
+cmd fill -14 150 -14 14 150 14 minecraft:white_concrete
+cmd fill -14 150 -5 14 150 5 minecraft:blue_concrete
+cmd fill -9 150 5 0 150 12 minecraft:yellow_concrete
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:track_station
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected
+cmd item replace entity TestClient hotbar.0 with create:schedule[minecraft:custom_data={Waybill:32}]
+cmd tp TestClient 5.5 153.5 1.5 0 90
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 5.5 151 3.5
+tick 40
+cmd station 5 151 1
+expect Auto Schedule ready$
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Door Control"}
+client-step 8 screen_click {"label":"Rename station"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Name"}
+client type_text {"text":"Foundry Halt"}
+client screen_key {"key":"enter"}
+tick 8
+cmd station 5 151 1
+expect ^Foundry Halt targets 3 151 0 Connected .*Auto Schedule ready$
+# Genuine blank-map use centers two independent map IDs at (0,3), with scale 0.
+client camera {"pos":[0.5,151,3.5],"yaw":0,"pitch":-42}
+cmd item replace entity TestClient hotbar.0 with minecraft:map
+client-step 8 use {"ticks":1}
+cmd item replace entity TestClient hotbar.1 with minecraft:map
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":1}}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.42,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1}
+client-step 35 wait_ticks {"ticks":30}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5}
+cmd station 5 151 1
+expect Auto Schedule ready$
+# Rename the same real linked station; do not toggle it again with the map.
+client hotbar_select {"slot":2}
+cmd item replace entity TestClient hotbar.2 with create:wrench
+client look_at {"pos":[5.5,151.42,1.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Door Control"}
+client-step 8 screen_click {"label":"Rename station"}
+client type_text {"text":"Foundry Relay"}
+client screen_key {"key":"enter"}
+tick 8
+cmd station 5 151 1
+expect ^Foundry Relay targets 3 151 0 Connected .*Auto Schedule ready$
+client hotbar_select {"slot":0}
+client-step 35 wait_ticks {"ticks":30}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":-5}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5,"present":false}
+client hotbar_select {"slot":1}
+client-step 18 wait_ticks {"ticks":15}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":-5,"present":false}
+# Mark the second map separately. It will not sample the interim air block.
+client-step 8 use {"ticks":1}
+client-step 24 wait_ticks {"ticks":20}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":-5}
+# Break the source in Survival while not holding either of its old maps.
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond_pickaxe
+client hotbar_select {"slot":2}
+client look_at {"pos":[5.5,151.42,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 40 attack {"ticks":35}
+tick 12
+cmd execute if block 5 151 1 minecraft:air if block 3 151 0 create:track
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client-step 35 wait_ticks {"ticks":30}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":-5,"present":false}
+# Pay for a different live target at the same physical Station source. The
+# second map still carries the old location and must not move it automatically.
+client hotbar_select {"slot":2}
+cmd item replace entity TestClient hotbar.2 with create:track_station
+client camera {"pos":[5.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[7.5,151.1,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,151,0]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect ^Track Station targets 7 151 0 Connected
+cmd execute unless data entity TestClient Inventory[{Slot:2b,id:"create:track_station"}]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client-step 35 wait_ticks {"ticks":30}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":-5,"present":false}
+client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":14,"z":-5,"present":false}
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.42,1.5]}
+client-step 8 use {"ticks":1}
+client-step 35 wait_ticks {"ticks":30}
+client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":14,"z":-5}
+
+# An ordinary mod block is not placed into the station from either menu mode.
+client hotbar_select {"slot":2}
+cmd item replace entity TestClient hotbar.2 with create:andesite_casing[minecraft:custom_data={StationMaterial:8}] 3
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Door Control"}
+client-step 8 screen_click {"label":"Enter assembly mode"}
+cmd station 5 151 1
+expect Connected .* Assembling$
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Assembly"}
+client-step 8 screen_click {"label":"Leave assembly mode"}
+cmd execute if block 5 151 2 minecraft:air if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{StationMaterial:8}}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 24 wait_ticks {"ticks":20}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":-5,"present":false}
+client hotbar_select {"slot":1}
+client-step 24 wait_ticks {"ticks":20}
+client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":14,"z":-5}
+client assert_no_render_errors
+stop

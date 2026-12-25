@@ -29,6 +29,8 @@
           "can_drown": true
         }
       }
-    ]
+    ],
+    "bucket_sounds": true,
+    "bucket_items": {}
   }
 }

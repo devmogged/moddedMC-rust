@@ -1,0 +1,89 @@
+# Paid two-wrapper Iron Chest with five physical slots per half.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-compression-width/paired-five-slots.json sophisticated-storage/storage-slots.json
+config-file ../fixtures/sophisticated-storage-compression-width/three.json sophisticated-storage/compression.json
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 20 ^Test passed && execute if loaded 1025 100 1025
+cmd fill 1021 99 1020 1033 99 1030 minecraft:stone
+cmd fill 1021 100 1020 1033 107 1030 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1028.5 100 1023.5 0 10
+await 8 \[bot\] teleported to .*1028\.5.*1023\.5
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Bank:181}]
+cmd item replace entity tester hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Bank:182}]
+cmd item replace entity tester hotbar.5 with sophisticatedstorage:iron_chest 2
+bot hotbar 5
+bot place 1028 99 1025 up
+await-cmd 12 \bSS_COMPRESSION_PRIMARY$ && execute if block 1028 100 1025 sophisticatedstorage:iron_chest[type=single,facing=north] run say SS_COMPRESSION_PRIMARY
+bot place 1027 99 1025 up
+await-cmd 12 \bSS_COMPRESSION_PAIRED$ && execute if block 1027 100 1025 sophisticatedstorage:iron_chest[type=left,facing=north] if block 1028 100 1025 sophisticatedstorage:iron_chest[type=right,facing=north] run say SS_COMPRESSION_PAIRED
+bot hotbar 8
+bot use 1028 100 1025 north
+bot expect inventory-within 10 slot 45 sophisticatedstorage:compression_upgrade 1
+await 12 expect inventory ok slot 45 (?:sophisticatedstorage:)?compression_upgrade 1
+bot inventory-click 45 shift-left
+await-cmd 12 \bSS_COMPRESSION_FIRST_PAID$ && execute if data block 1028 100 1025 UpgradeItems[{Slot:0b,components:{"minecraft:custom_data":{Bank:181}}}] unless data entity tester Inventory[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Bank:181}}}] run say SS_COMPRESSION_FIRST_PAID
+bot inventory-close
+bot use 1028 100 1025 north
+bot expect inventory-within 10 slot 46 sophisticatedstorage:compression_upgrade 1
+await 12 expect inventory ok slot 46 (?:sophisticatedstorage:)?compression_upgrade 1
+bot inventory-click 46 shift-left
+await-cmd 12 \bSS_COMPRESSION_BOUNDARY_PAID$ && execute if block 1027 100 1025 sophisticatedstorage:iron_chest[type=left] if data block 1028 100 1025 UpgradeItems[{Slot:0b,components:{"minecraft:custom_data":{Bank:181}}}] if data block 1028 100 1025 UpgradeItems[{Slot:1b,components:{"minecraft:custom_data":{Bank:182}}}] if data block 1028 100 1025 "sophisticatedstorage:compression_parts"[{Upgrade:1,FirstSlot:3,Size:3}] unless data entity tester Inventory[{id:"sophisticatedstorage:compression_upgrade"}] run say SS_COMPRESSION_BOUNDARY_PAID
+cmd setblock 1028 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1028 101 1025 container.0 with minecraft:blue_ice
+await-cmd 20 \bSS_COMPRESSION_PRIMARY_ICE_PAID$ && execute if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:blue_ice",count:1}] unless data block 1028 101 1025 Items[0] run say SS_COMPRESSION_PRIMARY_ICE_PAID
+cmd item replace block 1028 101 1025 container.0 with minecraft:gold_ingot 18
+await-cmd 23 \bSS_COMPRESSION_GOLD_PAID$ && execute if data block 1028 100 1025 Items[{Slot:3b,id:"minecraft:gold_block",count:2}] unless data block 1028 101 1025 Items[0] run say SS_COMPRESSION_GOLD_PAID
+cmd item replace block 1028 101 1025 container.0 with minecraft:gold_nugget 1
+await-cmd 20 \bSS_COMPRESSION_SECONDARY_NUGGET_PAID$ && execute if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:gold_nugget",count:1}] if data block 1028 100 1025 Items[{Slot:3b,id:"minecraft:gold_block",count:2}] unless data block 1028 101 1025 Items[0] run say SS_COMPRESSION_SECONDARY_NUGGET_PAID
+cmd setblock 1028 101 1025 minecraft:air
+cmd data merge block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_nugget",count:1},{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Bank:183}}}]}
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 20 \bSS_COMPRESSION_BOUNDARY_COLD$ && execute if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:gold_nugget",count:1}] if data block 1027 100 1025 Items[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Bank:183}}}] if data block 1028 100 1025 Items[{Slot:3b,id:"minecraft:gold_block",count:2}] if data block 1028 100 1025 UpgradeItems[{Slot:1b,components:{"minecraft:custom_data":{Bank:182}}}] run say SS_COMPRESSION_BOUNDARY_COLD
+# Mine the secondary normally. Its physical tail drops on that side; paid wrappers stay on the primary.
+cmd item replace entity tester hotbar.7 with minecraft:diamond_axe
+cmd tp tester 1027.5 100 1023.5 0 10
+await 8 \[bot\] teleported to .*1027\.5.*1023\.5
+bot hotbar 7
+bot dig start 1027 100 1025 north
+wait 1
+bot dig finish
+await-cmd 15 \bSS_COMPRESSION_TAIL_SPLIT$ && execute if block 1027 100 1025 minecraft:air if block 1028 100 1025 sophisticatedstorage:iron_chest[type=single] if data block 1028 100 1025 UpgradeItems[{Slot:0b,components:{"minecraft:custom_data":{Bank:181}}}] if data block 1028 100 1025 UpgradeItems[{Slot:1b,components:{"minecraft:custom_data":{Bank:182}}}] if data block 1028 100 1025 Items[{Slot:3b,id:"minecraft:gold_block",count:2}] positioned 1027.5 100 1025.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:gold_nugget",count:1}}] if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Bank:183}}}}] run say SS_COMPRESSION_TAIL_SPLIT
+cmd tp tester 1028.5 100 1023.5 0 10
+await 8 \[bot\] teleported to .*1028\.5.*1023\.5
+bot hotbar 8
+bot use 1028 100 1025 north
+bot expect inventory-within 10 slot 4 minecraft:gold_ingot 18
+await 12 expect inventory ok slot 4 gold_ingot 18
+bot inventory-click 4 left
+bot expect inventory-within 8 cursor minecraft:gold_ingot 18
+await 10 expect inventory ok cursor gold_ingot 18
+bot inventory-click 47 left
+bot inventory-close
+await-cmd 12 \bSS_COMPRESSION_CLIPPED_BANK_PAID$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:gold_ingot",count:18}] if data block 1028 100 1025 UpgradeItems[{Slot:1b,components:{"minecraft:custom_data":{Bank:182}}}] unless data block 1028 100 1025 Items[{Slot:3b}] run say SS_COMPRESSION_CLIPPED_BANK_PAID
+# Re-form the pair, then mine the opposite half. The restored tail is live again and remains physical.
+cmd item replace entity tester hotbar.5 with sophisticatedstorage:iron_chest
+bot hotbar 5
+bot place 1027 99 1025 up
+await-cmd 12 \bSS_COMPRESSION_REJOINED$ && execute if block 1027 100 1025 sophisticatedstorage:iron_chest[type=left] if block 1028 100 1025 sophisticatedstorage:iron_chest[type=right] if data block 1028 100 1025 "sophisticatedstorage:compression_parts"[{Upgrade:1,FirstSlot:3,Size:3}] run say SS_COMPRESSION_REJOINED
+cmd setblock 1028 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1028 101 1025 container.0 with minecraft:gold_ingot 9
+await-cmd 20 \bSS_COMPRESSION_REJOINED_GOLD$ && execute if data block 1028 100 1025 Items[{Slot:3b,id:"minecraft:gold_block",count:1}] unless data block 1028 101 1025 Items[0] run say SS_COMPRESSION_REJOINED_GOLD
+cmd item replace block 1028 101 1025 container.0 with minecraft:gold_nugget 2
+await-cmd 20 \bSS_COMPRESSION_REJOINED_TAIL$ && execute if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2}] unless data block 1028 101 1025 Items[0] run say SS_COMPRESSION_REJOINED_TAIL
+cmd setblock 1028 101 1025 minecraft:air
+bot hotbar 7
+bot dig start 1028 100 1025 north
+wait 1
+bot dig finish
+await-cmd 15 \bSS_COMPRESSION_PRIMARY_SPLIT$ && execute if block 1028 100 1025 minecraft:air if block 1027 100 1025 sophisticatedstorage:iron_chest[type=single] if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2}] unless data block 1027 100 1025 UpgradeItems[0] positioned 1028.5 100 1025.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:181}}}}] if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{Bank:182}}}}] run say SS_COMPRESSION_PRIMARY_SPLIT
+bot quit
+stop

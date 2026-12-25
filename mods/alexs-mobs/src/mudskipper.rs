@@ -174,9 +174,7 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         && world.block_solid(check.position) == Some(false)
 }
 fn water(world: World<'_>, p: Pos) -> bool {
-    world
-        .fluid_id(p)
-        .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
+    world.is_water(p)
 }
 fn wet(world: World<'_>, e: Entity<'_>) -> bool {
     e.water_contact().map_or_else(

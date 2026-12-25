@@ -4,14 +4,66 @@ import { pathToFileURL } from 'node:url';
 const nativeFull = () => ({ root: true, engine: true, app: true });
 const full = () => ({ ...nativeFull(), client_java: true });
 
+// Exact reviewed importer inputs are exercised by the unconditional Scripts job.
+// They are not inputs of the native workspace CI build/test jobs. Keep this
+// list explicit: a new tool, unknown path or mixed generated/native change retains the
+// original conservative workspace checks. If a native build/test starts consuming
+// one of these files, remove it in the change that adds the dependency.
+const importerScriptInputs = new Set([
+  'ReadRegistrations.java',
+  'port_batch.py',
+  'port_blocks.py',
+  'port_classfile.py',
+  'port_crafting.py',
+  'port_curios.py',
+  'port_diets.py',
+  'port_effects.py',
+  'port_entities.py',
+  'port_factories.py',
+  'port_factory_block_entities.py',
+  'port_factory_components.py',
+  'port_factory_receivers.py',
+  'port_goals.py',
+  'port_hooks.py',
+  'port_item_profiles.py',
+  'port_items.py',
+  'port_jar.py',
+  'port_layouts.py',
+  'port_mob_sounds.py',
+  'port_modules.py',
+  'port_native.py',
+  'port_plan.py',
+  'port_recipe_shapes.py',
+  'port_recipes.py',
+  'port_registrate.py',
+  'port_state_models.py',
+  'port_tags.py',
+  'port_tempt.py',
+  'port_unlocks.py',
+  'test_port_entities.py',
+  'test_port_hooks.py',
+  'test_port_item_profiles.py',
+  'test_port_jar.py',
+  'test_port_layouts.py',
+  'test_port_mob_sounds.py',
+  'test_port_modules.py',
+  'test_port_state_models.py',
+].map(name => 'scripts/' + name));
+
 export function classify(paths) {
   if (!paths) return full();
   const gates = { root: false, engine: false, app: false, client_java: false };
-  for (const path of paths) {
+  const files = [...paths];
+  // Only an entirely importer-tool/documentation change may take this narrow
+  // route. A mixed change gets precisely the preexisting conservative result.
+  const importerOnly = files.every(path => importerScriptInputs.has(path) ||
+    /\.md$/i.test(path) || /^docs\//.test(path));
+  for (const path of files) {
     // Changes to CI itself must exercise every workspace.
     if (/^\.github\/(scripts\/ci-changes\.|workflows\/ci\.yml$)/.test(path)) return full();
     if (/\.md$/i.test(path) || /^(docs\/|\.github\/)/.test(path)) continue;
-    if (/^(companion\/|client-testkit\/|api\/|engine\/moddedmc-host\/src\/(?:companion(?:\/|\.rs$)|content_pack\.rs$))/.test(path)) {
+    if (importerOnly && importerScriptInputs.has(path)) continue;
+    if (/^(companion\/|client-testkit\/|api\/|engine\/moddedmc-host\/src\/(?:companion|content_pack)(?:\/|\.rs$))/.test(path)) {
       gates.client_java = true;
     }
     if (/^(companion\/|client-testkit\/)/.test(path)) continue;

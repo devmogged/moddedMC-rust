@@ -15,3 +15,29 @@ pub(crate) fn rolling_mill_impact(settings: &crate::config::Settings) -> f32 {
 pub(crate) fn servo_motor_capacity(settings: &crate::config::Settings) -> f32 {
     settings.max_stress as f32 / 256.0
 }
+
+pub(crate) fn impact(path: &str, settings: &crate::config::Settings) -> f32 {
+    match path.strip_prefix("createaddition:").unwrap_or(path) {
+        "alternator" => alternator_impact(settings),
+        "rolling_mill" => rolling_mill_impact(settings),
+        _ => 0.0,
+    }
+}
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const ALTERNATOR_SHAFT: [(u8, u8); 6] =
+    [(1, 3), (1, 3), (2, 12), (2, 12), (0, 48), (0, 48)];
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const ELECTRIC_MOTOR_SHAFT: [(u8, u8); 6] =
+    [(1, 1), (1, 2), (2, 4), (2, 8), (0, 16), (0, 32)];
+
+/// Released HORIZONTAL_FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const ROLLING_MILL_SHAFT: [(u8, u8); 6] =
+    [(1, 0), (1, 0), (2, 12), (2, 12), (0, 48), (0, 48)];
+
+use moddedmc_api::services::create_kinetics::FacingPlacement;
+
+pub(crate) const ALTERNATOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;
+pub(crate) const ELECTRIC_MOTOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;
+pub(crate) const SERVO_MOTOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;

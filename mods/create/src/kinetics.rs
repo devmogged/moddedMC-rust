@@ -347,7 +347,6 @@ impl Kind {
             | Self::Wheel(axis)
             | Self::LargeWaterWheel(axis)
             | Self::Pulley(axis)
-            | Self::Press(axis)
             | Self::Valve(axis) => axis,
             Self::ChainDrive(drive) => drive.axis,
             Self::SequencedGearshift(gear) => gear.axis(),
@@ -362,11 +361,12 @@ impl Kind {
             Self::Gauge(gauge) => gauge.axis(),
             Self::Crafter(crafter) => face_axis(crafter.facing),
             Self::HosePulley(facing) => face_axis(crate::fluids::hose_pulley::shaft_side(facing)),
-            Self::Motor(facing)
-            | Self::WaterWheel(facing)
-            | Self::HandCrank(facing)
+            Self::Motor(f) => crate::release_stress::CREATIVE_MOTOR_SHAFT[f as usize].0,
+            Self::HandCrank(f) => crate::release_stress::HAND_CRANK_SHAFT[f as usize].0,
+            Self::Fan(f) => crate::release_stress::ENCASED_FAN_SHAFT[f as usize].0,
+            Self::Press(axis) => crate::release_stress::MECHANICAL_PRESS_SHAFT[axis as usize].0,
+            Self::WaterWheel(facing)
             | Self::ValveHandle(facing)
-            | Self::Fan(facing)
             | Self::Bearing(facing)
             | Self::Windmill(facing)
             | Self::Drill(facing)
@@ -396,16 +396,25 @@ impl Kind {
         match self {
             Self::Addon { shaft_faces, .. } => shaft_faces & (1 << face) != 0,
             Self::EncasedCogwheel(cog) => cog.has_shaft(face),
-            Self::Motor(facing) => facing == face,
+            Self::Motor(f) => {
+                crate::release_stress::CREATIVE_MOTOR_SHAFT[f as usize].1 & (1 << face) != 0
+            }
+            Self::HandCrank(f) => {
+                crate::release_stress::HAND_CRANK_SHAFT[f as usize].1 & (1 << face) != 0
+            }
+            Self::Fan(f) => {
+                crate::release_stress::ENCASED_FAN_SHAFT[f as usize].1 & (1 << face) != 0
+            }
+            Self::Press(axis) => {
+                crate::release_stress::MECHANICAL_PRESS_SHAFT[axis as usize].1 & (1 << face) != 0
+            }
             Self::Pump(_)
             | Self::Mixer
             | Self::Crafter(_)
             | Self::DisplayBoard(_)
             | Self::Arm(_) => false,
             Self::HosePulley(facing) => crate::fluids::hose_pulley::shaft_side(facing) == face,
-            Self::HandCrank(facing)
-            | Self::ValveHandle(facing)
-            | Self::Fan(facing)
+            Self::ValveHandle(facing)
             | Self::Bearing(facing)
             | Self::Windmill(facing)
             | Self::Drill(facing)
@@ -443,42 +452,6 @@ impl Kind {
             self,
             Self::Gearbox(_) | Self::Clutch(..) | Self::Gearshift(..) | Self::SequencedGearshift(_)
         )
-    }
-
-    /// Per-block impact from the original Registrate provider.
-    pub fn impact(self) -> f32 {
-        use crate::release_stress as released;
-        match self {
-            Self::Shaft(_) => released::SHAFT_IMPACT.value(),
-            Self::Small(_) => released::COGWHEEL_IMPACT.value(),
-            Self::Large(_) => released::LARGE_COGWHEEL_IMPACT.value(),
-            Self::Gearbox(_) => released::GEARBOX_IMPACT.value(),
-            Self::Clutch(..) => released::CLUTCH_IMPACT.value(),
-            Self::Gearshift(..) => released::GEARSHIFT_IMPACT.value(),
-            Self::ChainConveyor => released::CHAIN_CONVEYOR_IMPACT.value(),
-            Self::Fan(_) => released::ENCASED_FAN_IMPACT.value(),
-            Self::Turntable => released::TURNTABLE_IMPACT.value(),
-            Self::Millstone => released::MILLSTONE_IMPACT.value(),
-            Self::Wheel(_) => released::CRUSHING_WHEEL_IMPACT.value(),
-            Self::Press(_) => released::MECHANICAL_PRESS_IMPACT.value(),
-            Self::Mixer => released::MECHANICAL_MIXER_IMPACT.value(),
-            Self::WeightedEjector(_) => released::WEIGHTED_EJECTOR_IMPACT.value(),
-            Self::Pump(_) => released::MECHANICAL_PUMP_IMPACT.value(),
-            Self::HosePulley(_) => released::HOSE_PULLEY_IMPACT.value(),
-            Self::Bearing(_) => released::MECHANICAL_BEARING_IMPACT.value(),
-            Self::Clockwork(_) => released::CLOCKWORK_BEARING_IMPACT.value(),
-            Self::Pulley(_) => released::ROPE_PULLEY_IMPACT.value(),
-            Self::Elevator(_) => released::ELEVATOR_PULLEY_IMPACT.value(),
-            Self::Drill(_) => released::MECHANICAL_DRILL_IMPACT.value(),
-            Self::Saw(_) => released::MECHANICAL_SAW_IMPACT.value(),
-            Self::Deployer { .. } => released::DEPLOYER_IMPACT.value(),
-            Self::Crafter(_) => released::MECHANICAL_CRAFTER_IMPACT.value(),
-            Self::Arm(_) => released::MECHANICAL_ARM_IMPACT.value(),
-            // Nonliteral helper registrations retain their previously qualified defaults.
-            Self::Backtank | Self::Piston(_) => 4.0,
-            Self::CuckooClock(..) => 1.0,
-            _ => 0.0,
-        }
     }
 
     /// Per-block capacity from the original Registrate provider.
@@ -616,6 +589,9 @@ impl Passenger {
 #[derive(Clone, Debug)]
 pub struct Be {
     pub kind: Kind,
+    // The registry block is more specific than Kind (e.g. the two Backtanks).
+    // Set at load/physical replacement, never serialized or looked up on ticks.
+    registered_impact: f32,
     pub(crate) advancement_owner: Option<Box<crate::advancements::MachineOwner>>,
     pub(crate) addon: Option<crate::addon_kinetics::Node>,
     pub(crate) serial: u64,
@@ -676,6 +652,7 @@ impl Be {
     pub fn new(kind: Kind) -> Self {
         Self {
             kind,
+            registered_impact: 0.0,
             advancement_owner: None,
             addon: None,
             serial: 0,
@@ -777,10 +754,18 @@ impl Be {
         if self.overstressed { 0.0 } else { self.speed }
     }
 
-    fn calculate_stress_applied(&mut self) -> f32 {
-        self.last_stress_applied = self
-            .addon
-            .map_or_else(|| self.kind.impact(), |node| node.drive.impact);
+    /// Only the BeltBlockEntity at the saved physical controller position pays stress.
+    /// A noncontroller (including an uninitialized segment) still transmits rotation.
+    pub(crate) fn effective_impact(&self, pos: Pos) -> f32 {
+        if matches!(self.kind, Kind::Belt(_)) && self.controller != Some(pos) {
+            return 0.0;
+        }
+        self.addon
+            .map_or(self.registered_impact, |node| node.drive.impact)
+    }
+
+    fn calculate_stress_applied(&mut self, pos: Pos) -> f32 {
+        self.last_stress_applied = self.effective_impact(pos);
         self.last_stress_applied
     }
 
@@ -972,7 +957,7 @@ pub struct Kinetics {
     pub(crate) contraption_control_views: crate::contraption_controls::Stationary,
     pub(crate) chain_package_visuals: crate::logistics_chain::PackageVisuals,
     pub(crate) chain_riders: HashMap<i32, crate::logistics_chain::Rider>,
-    pub(crate) pending_arm_points: HashMap<(i32, Pos), Vec<crate::arm::Selection>>,
+    pub(crate) pending_arm_points: HashMap<(i32, Pos), crate::arm::PendingPoints>,
     pub(crate) placed_arm_points: Vec<(Pos, Vec<crate::arm::Selection>)>,
     pub(crate) machine_placers: HashMap<Pos, [u8; 16]>,
     pub dropped_bearings: Vec<(Pos, u8, Box<crate::bearing::MechanicalBearing>)>,
@@ -1364,6 +1349,36 @@ impl Kinetics {
         Some(be)
     }
 
+    /// Re-read a coefficient only when a different physical block is placed or loaded.
+    pub(crate) fn set_registered_impact(&mut self, pos: Pos, block: &str) {
+        let Some(be) = self.bes.get_mut(&pos) else {
+            return;
+        };
+        let impact = crate::release_stress::impact(block);
+        if be.registered_impact != impact {
+            be.registered_impact = impact;
+            self.refresh_member_impact(pos);
+        }
+    }
+
+    fn refresh_member_impact(&mut self, pos: Pos) {
+        let Some(be) = self.bes.get_mut(&pos) else {
+            return;
+        };
+        let Some(id) = be.network else { return };
+        // On cold load the saved network id does not imply live membership.
+        // silent_add must reconcile its old bookkeeping before the first charge.
+        if self
+            .networks
+            .get(&id)
+            .and_then(|n| n.members.get(&pos))
+            .is_some_and(|(serial, _)| *serial == be.serial)
+        {
+            let impact = be.calculate_stress_applied(pos);
+            self.update_stress_for(id, pos, impact);
+        }
+    }
+
     /// A state change that keeps the block entity (same block, same axis).
     pub fn set_kind(&mut self, pos: Pos, kind: Kind) {
         if let Some(be) = self.bes.get_mut(&pos) {
@@ -1475,7 +1490,7 @@ impl Kinetics {
             && let Some(be) = self.bes.get_mut(&pos)
             && let Some(id) = be.network
         {
-            let impact = be.calculate_stress_applied();
+            let impact = be.calculate_stress_applied(pos);
             self.update_stress_for(id, pos, impact);
         }
         self.bes.contains_key(&pos)
@@ -2270,10 +2285,14 @@ impl Kinetics {
                 self.destroy(level, current);
                 return;
             };
+            let was_controller = be.controller == Some(belt);
             be.controller = Some(current);
             be.belt_length = length;
             be.belt_index = index as i32;
             be.dirty = true;
+            if was_controller != (belt == current) {
+                self.refresh_member_impact(belt);
+            }
             self.attach(level, belt);
         }
     }
@@ -2399,7 +2418,7 @@ impl Kinetics {
         }
         network.unloaded_stress -= be.last_stress_applied * be.speed.abs();
         let size_before = network.size();
-        let stress = be.calculate_stress_applied();
+        let stress = be.calculate_stress_applied(pos);
         network.members.insert(pos, (be.serial, stress));
         network.unloaded_members = (network.unloaded_members - 1).max(0);
         network.unloaded_capacity = network.unloaded_capacity.max(0.0);
@@ -2424,7 +2443,7 @@ impl Kinetics {
             let capacity = be.calculate_added_stress_capacity();
             network.sources.insert(pos, (be.serial, capacity));
         }
-        let stress = be.calculate_stress_applied();
+        let stress = be.calculate_stress_applied(pos);
         network.members.insert(pos, (be.serial, stress));
         let (capacity, stress, size) = (
             network.current_capacity,
@@ -2568,7 +2587,7 @@ impl Kinetics {
         be.capacity = max_stress;
         be.stress = current_stress;
         be.network_size = size;
-        let overstressed = max_stress < current_stress;
+        let overstressed = crate::server_settings::overstressed(max_stress, current_stress);
         be.dirty = true;
         if overstressed != be.overstressed {
             let previous = be.get_speed();
@@ -2595,7 +2614,7 @@ impl Kinetics {
             && speed != 0.0
         {
             let capacity = be.calculate_added_stress_capacity();
-            let impact = be.calculate_stress_applied();
+            let impact = be.calculate_stress_applied(pos);
             self.update_capacity_for(id, pos, capacity);
             self.update_stress_for(id, pos, impact);
             self.update_stress(id);
@@ -2617,7 +2636,7 @@ impl Kinetics {
                         .bes
                         .get_mut(&pos)
                         .expect("generator")
-                        .calculate_stress_applied();
+                        .calculate_stress_applied(pos);
                     self.update_stress_for(id, pos, impact);
                 }
                 return;

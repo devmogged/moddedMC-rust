@@ -1,0 +1,57 @@
+# A real registered block's stack strength changes native moth movement.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1039
+await-cmd 45 ^Test passed$ && execute if loaded 1044 219 1031
+cmd fill 1026 218 1027 1053 218 1038 minecraft:smooth_stone
+cmd fill 1026 219 1027 1053 232 1038 minecraft:air
+cmd fill 1036 219 1028 1053 223 1028 minecraft:smooth_stone
+cmd fill 1036 219 1034 1053 223 1034 minecraft:smooth_stone
+cmd setblock 1040 219 1031 minecraft:campfire[lit=true]
+botstart observer
+await 25 \[bot\] joined as observer
+bot physics manual
+cmd gamemode survival observer
+cmd tp observer 1039.5 219 1032.5 180 0
+await 16 \[bot\] teleported to .*1039\.5.*1032\.5
+cmd item replace entity observer hotbar.0 with alexscaves:moth_ball 5
+bot hotbar 0
+bot use 1039 218 1031 up main 0.5 1 0.5
+await-cmd 5 ^Test passed$ && execute if block 1039 219 1031 alexscaves:moth_ball[balls=1,waterlogged=false]
+bot expect slot 36 alexscaves:moth_ball 4
+# One paid ball has release reach 4; the moth five cells away still approaches the same light.
+cmd summon alexscaves:gloomoth 1044.5 219 1031.5 {PersistenceRequired:1b,Tags:["weak_ball_moth"]}
+await-cmd 22 ^Test passed\. Count: 1$ && execute positioned 1040.5 219.5 1031.5 if entity @e[tag=weak_ball_moth,nbt={NoGravity:1b},distance=..2.6]
+cmd kill @e[tag=weak_ball_moth]
+bot use 1039 219 1031 up main 0.5 0.15 0.5
+bot use 1039 219 1031 up main 0.5 0.15 0.5
+bot use 1039 219 1031 up main 0.5 0.15 0.5
+bot use 1039 219 1031 up main 0.5 0.15 0.5
+await-cmd 4 ^Test passed$ && execute if block 1039 219 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 219 1031 minecraft:campfire[lit=true] unless data entity observer Inventory[{id:"alexscaves:moth_ball"}]
+bot expect inventory-within 5 slot 36 minecraft:air 0
+# Extinguish this actual rival for the first strong test. A transient orbit
+# overshoot cannot satisfy genuine repellent movement in an otherwise dark yard.
+cmd setblock 1040 219 1031 minecraft:campfire[lit=false]
+cmd summon alexscaves:gloomoth 1044.5 219 1031.5 {PersistenceRequired:1b,Tags:["strong_ball_moth"]}
+await-cmd 18 following entity data: 104[5-9](?:\.[0-9]+)?d$ && data get entity @e[tag=strong_ball_moth,limit=1] Pos[0]
+await-cmd 5 ^Test passed$ && execute if block 1040 219 1031 minecraft:campfire[lit=false]
+cmd kill @e[tag=strong_ball_moth]
+cmd setblock 1040 219 1031 minecraft:campfire[lit=true]
+bot quit
+stop
+start
+await-cmd 25 ^Test passed$ && execute if loaded 1044 219 1031 if block 1039 219 1031 alexscaves:moth_ball[balls=5,waterlogged=false]
+botstart observer
+await 25 \[bot\] joined as observer
+bot physics manual
+cmd tp observer 1042.5 219 1035.5
+await 16 \[bot\] teleported to .*1042\.5.*1035\.5
+cmd summon alexscaves:gloomoth 1044.5 219 1031.5 {PersistenceRequired:1b,Tags:["cold_ball_moth"]}
+await-cmd 18 following entity data: 104[5-9](?:\.[0-9]+)?d$ && data get entity @e[tag=cold_ball_moth,limit=1] Pos[0]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

@@ -5,6 +5,9 @@ expect sophisticated_backpacks ready
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode survival tester
+cmd effect give tester minecraft:hunger 60 255 true
+await-cmd 40 tester has the following entity data: 0$ && data get entity tester foodLevel
+cmd effect clear tester minecraft:hunger
 cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:feeding_upgrade
 cmd item replace entity tester hotbar.2 with minecraft:suspicious_stew[minecraft:suspicious_stew_effects=[{id:"minecraft:night_vision",duration:1200}]]
@@ -21,12 +24,10 @@ wait 1
 bot inventory-click 83 shift-left
 bot expect inventory-within 5 slot 0 minecraft:suspicious_stew 1
 wait 0.5
-cmd effect give tester minecraft:hunger 60 255 true
-await-cmd 40 tester has the following entity data: 0$ && data get entity tester foodLevel
-cmd effect clear tester minecraft:hunger
-bot inventory-close
 await-cmd 15 tester has the following entity data: 6$ && data get entity tester foodLevel
 await-cmd 5 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"minecraft:night_vision"}]}]
+bot expect inventory-within 8 slot 0 minecraft:bowl 1
+await 10 expect inventory ok slot 0 bowl 1
 bot quit
 stop
 start

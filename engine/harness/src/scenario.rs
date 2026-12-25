@@ -40,11 +40,13 @@ pub enum Action {
     Bot { name: String, input: String },
     Snapshot { name: String, packets: bool },
     Expect(Regex),
+    ExpectStartup(Regex),
     Probe(String),
     Client(ClientAction),
     Live(u64),
     Freeze,
     Restart,
+    UpdateConfig(Fixture),
     Stop,
 }
 
@@ -68,7 +70,8 @@ pub struct Allow {
     pub line: usize,
 }
 
-/// A file copied into an isolated game directory before it first starts.
+/// A test fixture copied into an isolated game directory.
+#[derive(Debug)]
 pub struct Fixture {
     /// Relative to the scenario file until the runner resolves it.
     pub source: PathBuf,
@@ -81,6 +84,7 @@ const MAX_FIXTURES: usize = 16;
 
 pub struct Scenario {
     pub seed: i64,
+    pub one_tunnel_pack: bool,
     pub area: Area,
     pub properties: BTreeMap<String, String>,
     pub ids: BTreeMap<String, String>,
@@ -93,6 +97,7 @@ pub struct Scenario {
 #[derive(Default)]
 struct Parser {
     client_mode: bool,
+    one_tunnel_pack: bool,
     seed: Option<i64>,
     area: Option<Area>,
     properties: BTreeMap<String, String>,
@@ -136,7 +141,10 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         return Err("scenario must end with stop".into());
     }
     if !parser.steps.iter().any(|step| match &step.action {
-        Action::Snapshot { .. } | Action::Probe(_) | Action::Expect(_) => true,
+        Action::Snapshot { .. }
+        | Action::Probe(_)
+        | Action::Expect(_)
+        | Action::ExpectStartup(_) => true,
         Action::Bot { input, .. } => input.starts_with("expect "),
         Action::Client(action) => action.command.starts_with("assert_"),
         _ => false,
@@ -147,6 +155,7 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         seed: parser.seed.unwrap_or(12345),
         area: parser.area.ok_or("scenario requires an area")?,
         properties: parser.properties,
+        one_tunnel_pack: parser.one_tunnel_pack,
         ids: parser.ids,
         server_fixtures: parser.server_fixtures,
         client_fixtures: parser.client_fixtures,
@@ -175,7 +184,12 @@ impl Parser {
         if !self.started && verb != "start" {
             return self.setup(verb, rest);
         }
-        if self.live && matches!(verb, "live" | "tick" | "client-step" | "restart" | "stop") {
+        if self.live
+            && matches!(
+                verb,
+                "live" | "tick" | "client-step" | "restart" | "config-update" | "stop"
+            )
+        {
             return Err("freeze the live visual window before this step".into());
         }
         let action = match verb {
@@ -200,6 +214,9 @@ impl Parser {
             ),
             "expect" if !rest.is_empty() => {
                 Action::Expect(Regex::new(rest).map_err(|error| error.to_string())?)
+            }
+            "expect-startup" if self.client_mode && !rest.is_empty() => {
+                Action::ExpectStartup(Regex::new(rest).map_err(|error| error.to_string())?)
             }
             "snapshot" => {
                 let (name, suffix) = split(rest);
@@ -238,6 +255,7 @@ impl Parser {
                     .ok_or("client-step requires 1 to 10000 server ticks")?;
                 Action::Client(client_action(action, count)?)
             }
+            "config-update" if self.client_mode => self.config_update(rest)?,
             "restart" if self.client_mode && rest.is_empty() => {
                 self.bots.clear();
                 Action::Restart
@@ -248,6 +266,17 @@ impl Parser {
         Ok(())
     }
 
+    fn config_update(&self, args: &str) -> Result<Action, String> {
+        let mut update = fixture("config-update", args, "config")?;
+        let staged = self
+            .server_fixtures
+            .iter()
+            .find(|file| same_fixture_destination(file, &update))
+            .ok_or("config-update requires a destination staged by config-file")?;
+        update.dest.clone_from(&staged.dest);
+        Ok(Action::UpdateConfig(update))
+    }
+
     fn setup(&mut self, verb: &str, rest: &str) -> Result<(), String> {
         match verb {
             "seed" if self.seed.is_none() => {
@@ -255,6 +284,9 @@ impl Parser {
                     rest.parse()
                         .map_err(|_| "seed must be a signed 64-bit integer")?,
                 );
+            }
+            "one-tunnel-pack" if self.client_mode && rest.is_empty() && !self.one_tunnel_pack => {
+                self.one_tunnel_pack = true;
             }
             "area" if self.area.is_none() => self.area = Some(parse_area(rest)?),
             "gamerules" if rest == "deterministic" && !self.explicit_rules => {
@@ -276,17 +308,7 @@ impl Parser {
                 } else {
                     "config"
                 };
-                let (source, dest) = split(rest);
-                let dest = relative_path(dest).ok_or_else(|| {
-                    format!("{verb} requires a relative destination inside {root}")
-                })?;
-                let source = Path::new(source);
-                if source.as_os_str().is_empty()
-                    || source.has_root()
-                    || matches!(source.components().next(), Some(Component::Prefix(_)))
-                {
-                    return Err(format!("{verb} requires a relative source inside tests/"));
-                }
+                let file = fixture(verb, rest, root)?;
                 if self.server_fixtures.len() + self.client_fixtures.len() == MAX_FIXTURES {
                     return Err(format!(
                         "a scenario may stage at most {MAX_FIXTURES} fixture files"
@@ -297,22 +319,16 @@ impl Parser {
                 } else {
                     &mut self.server_fixtures
                 };
-                if files.iter().any(|file| {
-                    file.root == root
-                        && (file.dest == dest
-                            || cfg!(windows)
-                                && file.dest.as_os_str().eq_ignore_ascii_case(dest.as_os_str()))
-                }) {
+                if files
+                    .iter()
+                    .any(|other| same_fixture_destination(other, &file))
+                {
                     return Err(format!(
                         "{verb} has a duplicate destination: {}",
-                        dest.display()
+                        file.dest.display()
                     ));
                 }
-                files.push(Fixture {
-                    source: source.into(),
-                    root,
-                    dest,
-                });
+                files.push(file);
             }
             "properties" => {
                 let (key, value) = rest
@@ -487,6 +503,7 @@ fn valid_bot_action(verb: &str, arguments: &str) -> bool {
                         | "double"
                         | "drop"
                         | "drop-stack"
+                        | "swap-offhand"
                 ) || button.strip_prefix("swap-").is_some_and(hotbar))
         }
         _ => false,
@@ -541,6 +558,23 @@ fn valid_bot_expectation(args: &[&str]) -> bool {
             id && within(x, y, z, radius)
                 && count.parse::<i32>().is_ok_and(|n| n >= 0)
                 && valid_particle_suffix(rest)
+        }
+        ["inventory-within", seconds, check @ ..] => {
+            // Leave headroom within the runner's existing 75-second bot deadline.
+            if !seconds.parse::<u64>().is_ok_and(|n| (1..=60).contains(&n)) {
+                return false;
+            }
+            let stack = |name: &str, count: &str| {
+                (pumpkin_data::item::Item::from_registry_key(name).is_some()
+                    || (!name.starts_with("minecraft:") && oracle::resource_id(name)))
+                    && count.parse::<u8>().is_ok()
+            };
+            match check {
+                ["menu", count] => count.parse::<i16>().is_ok_and(|n| (1..=4096).contains(&n)),
+                ["slot", slot, name, count] => slot_index(slot) && stack(name, count),
+                ["cursor", name, count] => stack(name, count),
+                _ => false,
+            }
         }
         ["pos" | "vel", x, y, z, "within", tolerance] => within(x, y, z, tolerance),
         ["slot", slot, name, count] => slot_index(slot) && item(name, count),
@@ -690,6 +724,34 @@ fn probe(rest: &str) -> Result<String, String> {
     Ok(text)
 }
 
+fn fixture(verb: &str, args: &str, root: &'static str) -> Result<Fixture, String> {
+    let (source, dest) = split(args);
+    let dest = relative_path(dest)
+        .ok_or_else(|| format!("{verb} requires a relative destination inside {root}"))?;
+    let source = Path::new(source);
+    if source.as_os_str().is_empty()
+        || source.has_root()
+        || matches!(source.components().next(), Some(Component::Prefix(_)))
+    {
+        return Err(format!("{verb} requires a relative source inside tests/"));
+    }
+    Ok(Fixture {
+        source: source.into(),
+        root,
+        dest,
+    })
+}
+
+fn same_fixture_destination(first: &Fixture, second: &Fixture) -> bool {
+    first.root == second.root
+        && (first.dest == second.dest
+            || cfg!(windows)
+                && first
+                    .dest
+                    .as_os_str()
+                    .eq_ignore_ascii_case(second.dest.as_os_str()))
+}
+
 /// A `/`-separated path of plain names that cannot leave the directory it is joined to.
 fn relative_path(text: &str) -> Option<PathBuf> {
     let parts = text.split('/').collect::<Vec<_>>();
@@ -737,4 +799,127 @@ fn uncomment(raw: &str) -> (&str, &str) {
         whitespace = ch.is_whitespace();
     }
     (raw.trim(), "")
+}
+
+#[cfg(test)]
+mod one_tunnel_scenario_tests {
+    use super::{Action, Path, parse, parse_client};
+
+    #[test]
+    fn startup_expectation_is_an_explicit_client_receipt() -> Result<(), String> {
+        let scenario = concat!(
+            "area 0 0 0 1 1 1\nstart\nexpect-startup loaded demo\n",
+            "restart\nexpect-startup loaded demo\nexpect ordinary\nstop"
+        );
+        let parsed = parse_client(scenario)?;
+        assert!(matches!(
+            &parsed.steps[1].action,
+            Action::ExpectStartup(regex) if regex.as_str() == "loaded demo"
+        ));
+        assert!(matches!(
+            &parsed.steps[3].action,
+            Action::ExpectStartup(regex) if regex.as_str() == "loaded demo"
+        ));
+        assert!(matches!(
+            &parsed.steps[4].action,
+            Action::Expect(regex) if regex.as_str() == "ordinary"
+        ));
+        assert!(parse(scenario).is_err());
+        assert!(
+            parse_client(&scenario.replace("expect-startup loaded demo", "expect-startup"))
+                .is_err()
+        );
+        assert!(
+            parse_client(&scenario.replace("expect-startup loaded demo", "expect-startup ["))
+                .is_err()
+        );
+        assert!(
+            parse_client("area 0 0 0 1 1 1\nexpect-startup loaded\nstart\nexpect ordinary\nstop")
+                .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn config_update_only_replaces_an_existing_server_config() -> Result<(), String> {
+        let steps = "start\nconfig-update ../fixtures/new.toml a/main.toml\nexpect fixture\nstop";
+        let scenario = |setup: &str| format!("area 0 0 0 1 1 1\n{setup}\n{steps}");
+        let parsed = parse_client(&scenario("config-file old.toml a/main.toml"))?;
+        assert!(matches!(&parsed.steps[1].action, Action::UpdateConfig(file)
+            if file.source == Path::new("../fixtures/new.toml") && file.dest == Path::new("a/main.toml")));
+        assert!(parse_client(&scenario("client-config-file old.toml a/main.toml")).is_err());
+        assert!(parse_client(&scenario("config-file old.toml b/main.toml")).is_err());
+        assert!(parse_client(&scenario("world-file old.toml a/main.toml")).is_err());
+        assert!(
+            parse_client(&scenario("config-file old.toml a/main.toml").replace(
+                "../fixtures/new.toml a/main.toml",
+                "../fixtures/new.toml ../main.toml"
+            ))
+            .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn inventory_wait_for_joined_peer_is_bounded_and_validated() -> Result<(), String> {
+        let scenario = |expectation: &str| {
+            format!(
+                "area 0 0 0 1 1 1\nstart\nbot join tester\nbot tester expect {expectation}\nstop"
+            )
+        };
+        for expectation in [
+            "inventory-within 1 menu 90",
+            "inventory-within 60 menu 4096",
+            "inventory-within 8 slot 37 refinedstorage:wireless_grid 1",
+            "inventory-within 8 slot 38 refinedstorage:wireless_autocrafting_monitor 1",
+            "inventory-within 8 slot 4095 minecraft:air 0",
+            "inventory-within 10 cursor minecraft:diamond 3",
+            "inventory-within 8 cursor railways:red_paint_pitcher 1",
+        ] {
+            let parsed = parse_client(&scenario(expectation))?;
+            let expected = format!("expect {expectation}");
+            assert!(matches!(
+                &parsed.steps[2].action,
+                Action::Bot { name, input } if name == "tester" && input == &expected
+            ));
+        }
+        for expectation in [
+            "inventory-within 0 menu 90",
+            "inventory-within 61 menu 90",
+            "inventory-within 8 menu 0",
+            "inventory-within 8 menu 4097",
+            "inventory-within 8 slot -1 minecraft:air 0",
+            "inventory-within 8 slot 4096 minecraft:air 0",
+            "inventory-within 8 slot 37 minecraft:not_a_real_item 1",
+            "inventory-within 8 slot 37 refinedstorage: 1",
+            "inventory-within 8 slot 37 RefinedStorage:wireless_grid 1",
+            "inventory-within 8 cursor minecraft:air 256",
+            "inventory-within 8 cursor minecraft:air -1",
+            "inventory-within 8 cursor minecraft:air 0 extra",
+            "inventory-within 8 inventory-within 8 menu 90",
+            "inventory-within 8 particle minecraft:smoke near 0 0 0 within 1 count 1",
+        ] {
+            assert!(
+                parse_client(&scenario(expectation)).is_err(),
+                "{expectation}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn dead_http_is_an_explicit_client_only_fixture() -> Result<(), String> {
+        let bare = "seed 1\narea 0 0 0 1 1 1\ngamerules deterministic\nstart\nexpect fixture\nstop";
+        let with = bare.replace("gamerules", "one-tunnel-pack\ngamerules");
+        assert!(!super::parse_client(bare)?.one_tunnel_pack);
+        assert!(super::parse_client(&with)?.one_tunnel_pack);
+        assert!(super::parse(&with).is_err());
+        assert!(
+            super::parse_client(
+                &with.replace("one-tunnel-pack", "one-tunnel-pack\none-tunnel-pack")
+            )
+            .is_err()
+        );
+        Ok(())
+    }
 }

@@ -157,6 +157,9 @@ impl State {
             };
             self.target.strength = ((rng.random::<f64>() + rng.random::<f64>()) * 0.5).max(floor);
             self.transition = c.wind_transition_time * 20;
+            if self.transition == 0 {
+                self.current = self.target;
+            }
             let min = c.wind_change_interval_min * 20;
             let max = c.wind_change_interval_max * 20;
             self.next_change = min + rng.random_range(0..(max - min).max(1));
@@ -390,5 +393,79 @@ pub fn tick(world: World<'_>) {
             data.write(&world, *key, &bytes);
         }
         cache.dirty_ticks = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Config, State};
+    use rand::{SeedableRng, rngs::StdRng};
+
+    #[test]
+    fn zero_transition_applies_new_wind_on_the_scheduling_tick() {
+        let config = Config {
+            wind_transition_time: 0,
+            wind_storm_min_strength: 1.,
+            ..Config::default()
+        };
+        let mut rng = StdRng::seed_from_u64(7);
+        let mut state = State {
+            next_change: 1,
+            ..State::default()
+        };
+        let before = state.current;
+
+        state.tick(&config, true, true, &mut rng);
+
+        assert_ne!(state.target, before);
+        assert_eq!(state.current, state.target);
+        assert_eq!(state.transition, 0);
+    }
+
+    #[test]
+    fn positive_transition_still_interpolates_after_the_scheduling_tick() {
+        let config = Config {
+            wind_transition_time: 1,
+            wind_storm_min_strength: 1.,
+            ..Config::default()
+        };
+        let mut rng = StdRng::seed_from_u64(7);
+        let mut state = State {
+            next_change: 1,
+            ..State::default()
+        };
+        let before = state.current;
+
+        state.tick(&config, true, true, &mut rng);
+        assert_ne!(state.target, before);
+        assert_eq!(state.current, before);
+        assert_eq!(state.transition, 20);
+
+        state.tick(&config, true, true, &mut rng);
+        assert!(state.current.strength > before.strength);
+        assert!(state.current.strength < state.target.strength);
+        assert_eq!(state.transition, 19);
+    }
+
+    #[test]
+    fn disabled_wind_does_not_schedule_a_new_target() {
+        let config = Config {
+            wind_enable: false,
+            wind_transition_time: 0,
+            ..Config::default()
+        };
+        let mut rng = StdRng::seed_from_u64(7);
+        let mut state = State {
+            next_change: 1,
+            ..State::default()
+        };
+        let before = state.current;
+
+        state.tick(&config, true, true, &mut rng);
+
+        assert_eq!(state.current, before);
+        assert_eq!(state.target, before);
+        assert_eq!(state.transition, 0);
+        assert_eq!(state.next_change, 1);
     }
 }

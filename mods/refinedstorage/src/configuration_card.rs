@@ -47,6 +47,7 @@ fn configuration_type(kind: &str) -> &str {
                         | "refinedstorage:detector"
                         | "refinedstorage:constructor"
                         | "refinedstorage:destructor"
+                        | "refinedstorage:wireless_transmitter"
                 )
         })
         .map_or(kind, |variant| variant.base)
@@ -113,6 +114,7 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
             let state = Autocrafter::decode(root)?;
             Autocrafter {
                 lock_mode: state.lock_mode,
+                priority: state.priority,
                 upgrades: state.upgrades,
                 ..Default::default()
             }
@@ -212,9 +214,10 @@ fn apply(
             state.encode(root)?;
         }
         Role::Wireless => {
-            let desired = Transmitter::decode(config)?.upgrades;
+            let copied = Transmitter::decode(config)?;
             let mut state = Transmitter::decode(root)?;
-            for item in desired {
+            state.redstone = copied.redstone;
+            for item in copied.upgrades {
                 pay(&item, &mut |stack| state.install(stack));
             }
             state.encode(root)?;
@@ -234,6 +237,7 @@ fn apply(
             let mut state = Autocrafter::decode(root)?;
             // readConfiguration sets the mode, not the saved task/lock state.
             state.lock_mode = copied.lock_mode;
+            state.priority = copied.priority;
             for item in copied.upgrades {
                 pay(&item, &mut |stack| state.install_upgrade(stack));
             }
@@ -495,6 +499,7 @@ fn old_color_cards_match_only_registered_variants_of_the_same_type() {
         ("detector", Role::Detector),
         ("constructor", Role::Constructor),
         ("destructor", Role::Destructor),
+        ("wireless_transmitter", Role::Wireless),
     ] {
         let blue = format!("refinedstorage:blue_{base}");
         let red = format!("refinedstorage:red_{base}");
@@ -520,4 +525,73 @@ fn old_color_cards_match_only_registered_variants_of_the_same_type() {
         configuration_type("refinedstorage:red_exporter"),
         configuration_type("refinedstorage:red_importer"),
     );
+}
+
+#[test]
+fn applying_a_wireless_card_copies_mode_without_creating_unpaid_upgrades() {
+    use crate::{storage_policy::Redstone, wireless::RANGE};
+
+    let source = Transmitter {
+        upgrades: vec![Stack::of(RANGE).unwrap()],
+        redstone: Redstone::High,
+    };
+    let mut root = Compound::new();
+    source.encode(&mut root).unwrap();
+    let mut card = capture("refinedstorage:wireless_transmitter", Role::Wireless, &root).unwrap();
+
+    let target = Transmitter {
+        upgrades: vec![Stack::of(RANGE).unwrap()],
+        redstone: Redstone::Low,
+    };
+    target.encode(&mut root).unwrap();
+    let mut offered = 0;
+    apply(
+        &card,
+        "refinedstorage:wireless_transmitter",
+        Role::Wireless,
+        &mut root,
+        |desired, _| {
+            offered += 1;
+            assert!(desired.same_item(&source.upgrades[0]));
+        },
+    )
+    .unwrap();
+    let saved = Transmitter::decode(&root).unwrap();
+    assert_eq!(offered, 1);
+    assert_eq!(saved.redstone, Redstone::High);
+    assert_eq!(saved.upgrades.len(), 1);
+    assert!(saved.upgrades[0].same_item(&target.upgrades[0]));
+
+    apply(
+        &card,
+        "refinedstorage:red_wireless_transmitter",
+        Role::Wireless,
+        &mut root,
+        |desired, pay| assert!(pay(desired)),
+    )
+    .unwrap();
+    let saved = Transmitter::decode(&root).unwrap();
+    assert_eq!(saved.redstone, Redstone::High);
+    assert_eq!(saved.upgrades.len(), 2);
+    assert!(saved.upgrades[0].same_item(&target.upgrades[0]));
+    assert!(saved.upgrades[1].same_item(&source.upgrades[0]));
+
+    // Released cards written before mode was present decode to Ignore, not
+    // the current target's mode and not an implicit paid upgrade.
+    let Value::Compound(saved_card) = card.config.get_mut("refinedstorage_wireless").unwrap()
+    else {
+        panic!("missing wireless configuration");
+    };
+    assert!(saved_card.remove("redstone").is_some());
+    apply(
+        &card,
+        "refinedstorage:red_wireless_transmitter",
+        Role::Wireless,
+        &mut root,
+        |_, _| {},
+    )
+    .unwrap();
+    let saved = Transmitter::decode(&root).unwrap();
+    assert_eq!(saved.redstone, Redstone::Ignore);
+    assert_eq!(saved.upgrades.len(), 2);
 }

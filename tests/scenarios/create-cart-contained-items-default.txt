@@ -1,0 +1,65 @@
+# The CKinetics default refuses a paid packed cart in a vanilla Shulker and
+# in a Bundle, but does not prevent a normal placed Chest from holding it.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+steps create-cart-assembler-restorable-ride
+steps create-cart-nested-item-capture
+steps create-cart-nested-shulker-menu
+# Put the refused item back, then prove the live slot also refuses shift-click.
+bot inventory-click 55 left
+bot inventory-click 55 shift-left
+bot expect slot 55 minecraft:paper 1
+bot inventory-close
+wait 0.4
+await-cmd 8 \bdefault_shulker_kept_cart_out$ && execute unless data block 2579 101 2574 Items[0] if data entity tester Inventory[{Slot:1b,id:"create:minecart_contraption",count:1}] run say default_shulker_kept_cart_out
+cmd setblock 2579 101 2574 minecraft:chest[facing=north,type=single,waterlogged=false]
+bot use 2579 101 2574
+wait 0.4
+bot inventory-click 55 left
+bot inventory-click 56 left
+bot inventory-click 55 left
+bot inventory-close
+wait 0.4
+await-cmd 8 \bdefault_bundle_kept_cart_out$ && execute if data entity tester Inventory[{Slot:1b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}] unless data entity tester Inventory[{Slot:2b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[0] run say default_bundle_kept_cart_out
+bot use 2579 101 2574
+wait 0.4
+bot inventory-click 55 left
+bot inventory-click 0 left
+bot inventory-close
+await-cmd 8 \bordinary_chest_accepted_cart$ && execute if data block 2579 101 2574 Items[{Slot:0b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}] unless data entity tester Inventory[{id:"create:minecart_contraption"}] run say ordinary_chest_accepted_cart
+# Seed the same already-paid saved Bundle image a player can have from a world
+# that permitted nesting before the default was restored. Do not mint a cart.
+cmd item replace block 2579 101 2574 container.1 with minecraft:bundle
+cmd data modify block 2579 101 2574 Items[{Slot:1b}].components."minecraft:bundle_contents" set value []
+cmd data modify block 2579 101 2574 Items[{Slot:1b}].components."minecraft:bundle_contents" append from block 2579 101 2574 Items[{Slot:0b}]
+await-cmd 8 \blegacy_bundle_contains_paid_cart$ && execute if data block 2579 101 2574 Items[{Slot:1b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[{id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}] run say legacy_bundle_contains_paid_cart
+cmd data remove block 2579 101 2574 Items[{Slot:0b}]
+# Seed the exact already-saved Bundle in a separate native Shulker, then
+# remove the fixture source. The following extraction gestures are real.
+cmd setblock 2580 101 2574 minecraft:shulker_box[facing=up]
+cmd data modify block 2580 101 2574 Items append from block 2579 101 2574 Items[{Slot:1b}]
+await-cmd 8 \blegacy_bundle_in_shulker$ && execute if data block 2580 101 2574 Items[{Slot:1b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[{id:"create:minecart_contraption",count:1}] run say legacy_bundle_in_shulker
+cmd item replace block 2579 101 2574 container.1 with minecraft:air
+cmd tp tester 2580.5 101 2572.5
+await 8 \[bot\] teleported to .*2580\.5.*2572\.5
+bot look-at 2580.5 101.4 2574.5
+wait 0.4
+bot use 2580 101 2574
+wait 0.4
+bot inventory-click 1 left
+bot inventory-click 0 right
+bot inventory-click 1 left
+bot inventory-close
+wait 0.4
+await-cmd 8 \bblocked_legacy_extract_retained_cart$ && execute unless data block 2580 101 2574 Items[{Slot:0b}] if data block 2580 101 2574 Items[{Slot:1b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[{id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}] run say blocked_legacy_extract_retained_cart
+bot use 2580 101 2574
+wait 0.4
+bot inventory-click 1 right
+bot inventory-click 55 left
+bot inventory-close
+wait 0.4
+await-cmd 8 \ballowed_legacy_extract_returned_cart$ && execute if data entity tester Inventory[{Slot:1b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}] unless data block 2580 101 2574 Items[{Slot:1b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[0] run say allowed_legacy_extract_returned_cart
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

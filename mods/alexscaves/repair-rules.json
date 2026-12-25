@@ -1,0 +1,23 @@
+{
+  "sha256": "131e205ce3eed384d701b336d8a0d4a671108ed56b6eff6014f0e407db2997f0",
+  "sources": [
+    {
+      "kind": "item",
+      "symbol": "PRIMITIVE_CLUB",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "item": "primitive_club"
+    },
+    {
+      "kind": "item",
+      "symbol": "GALENA_GAUNTLET",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "item": "galena_gauntlet"
+    },
+    {
+      "kind": "item",
+      "symbol": "DESOLATE_DAGGER",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "item": "desolate_dagger"
+    }
+  ]
+}

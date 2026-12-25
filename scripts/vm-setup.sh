@@ -45,12 +45,20 @@ git submodule update --init --recursive --depth 1
 
 jar="$root/cache/mc-$MC_VERSION/server.jar"
 if [[ ! -f "$jar" ]]; then
-  mkdir -p "$(dirname "$jar")"
-  manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
-  version_url=$(jq -er --arg v "$MC_VERSION" '.versions[] | select(.id == $v) | .url' <<< "$manifest")
-  metadata=$(curl -fsSL --retry 3 "$version_url")
-  curl -fsSL --retry 3 "$(jq -er '.downloads.server.url' <<< "$metadata")" -o "$jar"
-  printf '%s  %s\n' "$(jq -er '.downloads.server.sha1' <<< "$metadata")" "$jar" | sha1sum --check --quiet
+  (
+    mkdir -p "$(dirname "$jar")"
+    manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
+    version_url=$(jq -er --arg v "$MC_VERSION" '.versions[] | select(.id == $v) | .url' <<< "$manifest")
+    metadata=$(curl -fsSL --retry 3 "$version_url")
+    server_url=$(jq -er '.downloads.server.url' <<< "$metadata")
+    server_sha1=$(jq -er '.downloads.server.sha1' <<< "$metadata")
+    # Never leave a partial or unverified file at the reusable cache path.
+    staged=$(mktemp "$jar.download.XXXXXX")
+    trap 'rm -f -- "$staged"' EXIT
+    curl -fsSL --retry 3 "$server_url" -o "$staged"
+    printf '%s  %s\n' "$server_sha1" "$staged" | sha1sum --check --quiet
+    mv -T -- "$staged" "$jar"
+  )
 fi
 
 cat > cache/vm-env.sh <<EOF

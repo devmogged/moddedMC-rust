@@ -66,6 +66,14 @@ wait 1.5
 cmd data get block 2600 100 2600 HeldItem.Item.id
 wait 0.5
 expect "create:rose_quartz"$
+# The remaining single input can pay one more stroke. An unbreakable sheet is not consumed.
+cmd item replace entity tester weapon.mainhand with create:red_sand_paper[minecraft:unbreakable={},minecraft:damage=7,minecraft:custom_data={Marker:743}]
+wait 0.5
+bot use 2600 102 2600 down
+await-cmd 15 block data: "create:polished_rose_quartz"$ && data get block 2600 100 2600 HeldItem.Item.id
+await-cmd 5 ^Test passed && execute if data block 2600 102 2600 {Deployer:{HeldItem:{id:"create:red_sand_paper",components:{"minecraft:custom_data":{Marker:743},"minecraft:damage":7}}}}
+bot use 2600 100 2600
+await-cmd 5 Found 3 matching item && clear tester create:polished_rose_quartz 0
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

@@ -1,0 +1,54 @@
+# Stock Java: real charged spirits, a paid wall throw, delayed Tephra and
+# recovery of exactly the same marked/damaged spear, then a real melee bite.
+seed 12345
+area 0 146 0 31 159 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 0 31 15
+cmd fill 1 149 1 30 149 14 minecraft:smooth_stone
+cmd fill 1 150 1 30 155 14 minecraft:air
+cmd fill 16 150 2 16 155 10 minecraft:stone
+cmd summon minecraft:cow 15.45 150 5.2 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_ext_blast"]}
+cmd attribute @e[tag=stock_ext_blast,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=stock_ext_blast,limit=1] {Health:60f}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 6.5 150 3.5 -90 0
+client wait_position {"pos":[6.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:extinction_spear[minecraft:damage=19,minecraft:custom_data={StockExtinction:52}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[16.5,151.62,3.5]}
+tick 4
+client-step 28 use {"phase":"hold","ticks":24}
+cmd execute at TestClient if entity @e[type=alexscaves:dinosaur_spirit,distance=1.6..3]
+expect ^Test passed\. Count: 3$
+client assert_sound {"id":"alexscaves:extinction_spear_summon","since_tick":0}
+client assert_particle {"id":"minecraft:soul","since_tick":0}
+client-step 7 use {"phase":"release"}
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:extinction_spear"}] if entity @e[type=alexscaves:extinction_spear,x=15,y=149,z=2,dx=1,dy=5,dz=3] if entity @e[tag=stock_ext_blast,nbt={Health:60f}]
+expect ^Test passed\. Count: 1$
+client assert_sound {"id":"alexscaves:extinction_spear_throw","since_tick":0}
+tick 90
+cmd execute if block 16 151 3 minecraft:stone unless entity @e[tag=stock_ext_blast,nbt={Health:60f}] unless entity @e[type=alexscaves:dinosaur_spirit] unless entity @e[type=alexscaves:extinction_spear] if data entity TestClient Inventory[{id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{StockExtinction:52}}}]
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:tephra_hit","since_tick":0}
+cmd summon minecraft:cow 8.8 150 3.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_ext_bite"]}
+cmd attribute @e[tag=stock_ext_bite,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=stock_ext_bite,limit=1] {Health:60f}
+client look_at {"pos":[8.8,151.15,3.5]}
+tick 25
+client-step 5 attack {"ticks":1}
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{StockExtinction:52}}}]
+expect ^Test passed$
+tick 12
+cmd data get entity @e[tag=stock_ext_bite,limit=1] Health
+expect following entity data: 4[78]f$
+client assert_no_render_errors
+client disconnect
+stop

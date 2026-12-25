@@ -1,0 +1,87 @@
+# A delayed dose stays bound to the exact paid source, even when the same linked chest returns to its old address.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1037 100 1028
+cmd difficulty easy
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1037 100 1028 sophisticatedstorage:iron_barrel[facing=north]
+botstart medic
+await 25 \[bot\] joined as medic
+cmd gamemode survival medic
+cmd tp medic 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity medic hotbar.4 with sophisticatedstorage:iron_chest 2
+bot hotbar 4
+bot place 1028 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1028 sophisticatedstorage:iron_chest[type=single]
+bot place 1027 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1028 sophisticatedstorage:iron_chest[type=right] if block 1027 100 1028 sophisticatedstorage:iron_chest[type=left]
+cmd item replace entity medic hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={MedicineLease:451,"sophisticatedstorage:filter_settings":{entity_match:"players",match_duration:0b,alchemy_rules:[{condition:"hurt",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:healing"}}}}]}}]
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MedicineLease:451}}}] unless data entity medic Inventory[{id:"sophisticatedstorage:advanced_alchemy_upgrade"}]
+cmd item replace entity medic hotbar.0 with sophisticatedcore:ender_linker
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 1027 100 1028 {"sophisticatedstorage:paired_bank_side":{Group:1L,Member:1L}}
+cmd tp medic 1037.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1037\.5.*1025\.5
+bot use 1037 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1037 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity medic Inventory[{id:"sophisticatedcore:ender_linker"}]
+cmd setblock 1037 101 1028 minecraft:hopper[facing=down]
+cmd item replace block 1037 101 1028 container.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"},minecraft:consumable={consume_seconds:8.0f,animation:"drink"},minecraft:custom_data={MedicineLease:452}]
+await-cmd 12 ^Test passed$ && execute unless data block 1037 101 1028 Items[0] unless data block 1037 100 1028 Items[0]
+cmd setblock 1037 101 1028 minecraft:air
+botstart porter
+await 25 \[bot\] joined as porter
+cmd gamemode survival porter
+cmd tp porter 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd damage medic 10 minecraft:generic
+cmd tp medic 1028.5 100 1025.5 0 25
+cmd summon minecraft:item 1038.5 100 1032.5 {Age:5840s,PickupDelay:32767s,Item:{id:"minecraft:stick",count:1},Tags:["source_lease_fence"]}
+wait 1
+# The recipient may leave after the drink starts. The original source may not.
+cmd tp medic 1037.5 100 1025.5 0 25
+cmd setblock 1027 100 1028 minecraft:air destroy
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1028 minecraft:air if block 1028 100 1028 minecraft:air
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1027,y=100,z=1028,distance=..5,nbt={Item:{id:"sophisticatedstorage:iron_chest",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}},{"sophisticatedstorage:paired_bank_side":{Group:1L,Member:1L}}]}}}}}]
+cmd tp porter @e[type=minecraft:item,x=1027,y=100,z=1028,distance=..5,limit=1,nbt={Item:{id:"sophisticatedstorage:iron_chest",components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{}}}}}]
+await-cmd 10 ^Test passed$ && execute if data entity porter Inventory[{Slot:0b,id:"sophisticatedstorage:iron_chest",count:1}].components."minecraft:custom_data"."sophisticatedstorage:packed_group"
+cmd tp porter 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+bot hotbar 0
+bot look 0 35
+bot place 1028 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1028 sophisticatedstorage:iron_chest[type=right] if block 1027 100 1028 sophisticatedstorage:iron_chest[type=left] if data block 1028 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data entity porter Inventory[{Slot:0b,id:"sophisticatedstorage:iron_chest"}]
+# The paid replacement landed before the original eight-second lease was due.
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=source_lease_fence]
+wait 9
+await-cmd 10 ^Test passed$ && execute unless entity @e[tag=source_lease_fence] if data entity medic {Health:10f} if data entity porter {Health:20f} unless data block 1028 100 1028 Items[0]
+botselect medic
+bot hotbar 8
+bot use 1037 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:potion 1
+await 10 expect inventory ok slot 0 potion 1
+bot inventory-close
+# A new selection from the restored source consumes that same real dose once.
+cmd tp medic 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+wait 2
+await-cmd 10 ^Test passed$ && execute if data entity medic {Health:10f}
+await-cmd 15 ^Test passed$ && execute if data entity medic {Health:14f} unless data block 1028 100 1028 Items[0] unless data block 1027 100 1028 Items[0]
+cmd tp medic 1037.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1037\.5.*1025\.5
+bot use 1037 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:glass_bottle 1
+await 10 expect inventory ok slot 0 glass_bottle 1
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+botselect porter
+bot quit
+stop

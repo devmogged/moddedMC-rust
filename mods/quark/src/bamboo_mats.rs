@@ -193,6 +193,6 @@ pub(crate) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
     if !ids.mats[1].contains(&state) {
         return true;
     }
-    // BambooMatCarpetBlock.canSurvive only requires a non-air block beneath it.
-    at(world, offset(pos, 0, -1, 0)).is_some_and(|below| !ids.air.contains(&below))
+    crate::release_support::BAMBOO_MAT.check(world, pos, 0, |below| ids.air.contains(&below))
+        == Some(true)
 }

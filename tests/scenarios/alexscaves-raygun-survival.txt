@@ -1,0 +1,124 @@
+# Alex's Caves 2.0.2: a marked depleted Raygun needs one real Uranium Rod.
+# Its next held beam damages the front target, not a distant occluded one.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd forceload add 1024 1024 1071 1055
+await-cmd 35 ^Test passed$ && execute if loaded 1040 150 1040 if loaded 1060 150 1040
+cmd fill 1027 149 1035 1063 149 1047 minecraft:smooth_stone
+cmd fill 1027 150 1035 1063 159 1047 minecraft:air
+cmd fill 1047 150 1038 1047 154 1044 minecraft:polished_andesite
+botstart chemist
+await 25 \[bot\] joined as chemist
+bot physics on
+cmd gamemode survival chemist
+cmd tp chemist 1032.5 150 1040.5 -90 0
+await 12 \[bot\] teleported to .*1032\.5.*1040\.5
+cmd item replace entity chemist hotbar.0 with alexscaves:raygun[minecraft:custom_data={ChargeUsed:1000,RaygunWitness:847}]
+cmd item replace entity chemist hotbar.1 with alexscaves:uranium_rod[minecraft:custom_data={AmmoWitness:274}] 2
+cmd item replace entity chemist hotbar.2 with alexscaves:uranium_rod 1
+cmd summon minecraft:cow 1042.5 150 1040.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ray_visible"]}
+cmd summon minecraft:cow 1052.5 150 1040.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ray_hidden"]}
+cmd attribute @e[tag=ray_visible,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=ray_visible,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=ray_visible,limit=1] {Health:80f}
+# The first real use must see both the server's paid inputs and the bot's received hand.
+await-cmd 10 ready-raygun-reload$ && execute if data entity chemist Inventory[{Slot:0b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{ChargeUsed:1000,RaygunWitness:847}}}] if data entity chemist Inventory[{Slot:1b,id:"alexscaves:uranium_rod",count:2,components:{"minecraft:custom_data":{AmmoWitness:274}}}] if data entity chemist Inventory[{Slot:2b,id:"alexscaves:uranium_rod",count:1}] if data entity @e[tag=ray_visible,limit=1] {Health:80f} run say ready-raygun-reload
+bot expect inventory-within 8 slot 36 alexscaves:raygun 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 36 alexscaves:raygun 1$
+bot expect inventory-within 8 slot 37 alexscaves:uranium_rod 2
+await 10 ^\[bot\] did: expect inventory-within 8 slot 37 alexscaves:uranium_rod 2$
+bot expect inventory-within 8 slot 38 alexscaves:uranium_rod 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 38 alexscaves:uranium_rod 1$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot look -90 2.5
+await 8 ^\[bot\] did: look -90 2\.5$
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+await-cmd 8 paid-raygun-reload$ && execute if data entity chemist Inventory[{Slot:0b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{ChargeUsed:0,RaygunWitness:847}}}] if data entity chemist Inventory[{Slot:1b,id:"alexscaves:uranium_rod",count:1,components:{"minecraft:custom_data":{AmmoWitness:274}}}] if data entity chemist Inventory[{Slot:2b,id:"alexscaves:uranium_rod",count:1}] if data entity @e[tag=ray_visible,limit=1] {Health:80f} run say paid-raygun-reload
+bot release-item
+bot use-item main
+wait 2.1
+bot release-item
+await-cmd 8 following entity data: (?:[1-6][0-9]|7[0-5])(?:\.[0-9]+)?f$ && data get entity @e[tag=ray_visible,limit=1] Health
+await-cmd 8 following entity data: (?:[1-9]|[1-9][0-9])$ && data get entity chemist Inventory[{Slot:0b}].components."minecraft:custom_data".ChargeUsed
+await-cmd 8 visible-irradiated-hidden-protected$ && execute if data entity @e[tag=ray_visible,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity @e[tag=ray_hidden,limit=1] {Health:10f} unless data entity @e[tag=ray_hidden,limit=1] active_effects[{id:"alexscaves:irradiated"}] if block 1047 151 1040 minecraft:polished_andesite run say visible-irradiated-hidden-protected
+# Only the mutually exclusive released X-Ray enchant lets the held beam pass
+# the same stone to reach the previously untouched quarry; the wall is intact.
+cmd kill @e[tag=ray_visible,limit=1]
+cmd attribute @e[tag=ray_hidden,limit=1] minecraft:max_health base set 160
+cmd attribute @e[tag=ray_hidden,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=ray_hidden,limit=1] {Health:160f}
+await-cmd 8 Applied enchantment .*x_ray && enchant chemist alexscaves:x_ray 1
+await-cmd 8 (?:[Cc]annot|unable to).*enchant && enchant chemist alexscaves:gamma_ray 1
+bot use-item main
+wait 2.1
+bot release-item
+await-cmd 8 xray-hit-only-after-enchanting$ && execute if block 1047 151 1040 minecraft:polished_andesite if data entity @e[tag=ray_hidden,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[tag=ray_hidden,limit=1] {Health:160f} run say xray-hit-only-after-enchanting
+
+# Gamma's independent native effect uses amplifier 4, not the ordinary aura.
+cmd item replace entity chemist hotbar.0 with alexscaves:raygun[minecraft:custom_data={GammaWitness:538}]
+await-cmd 8 Applied enchantment .*gamma_ray && enchant chemist alexscaves:gamma_ray 1
+cmd summon minecraft:cow 1042.5 150 1040.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ray_gamma"]}
+cmd attribute @e[tag=ray_gamma,limit=1] minecraft:max_health base set 160
+cmd attribute @e[tag=ray_gamma,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=ray_gamma,limit=1] {Health:160f}
+bot use-item main
+wait 1.8
+bot release-item
+await-cmd 8 following entity data: 4b$ && data get entity @e[tag=ray_gamma,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+
+# A Solar item is still an ordinary carried stack. Release daylight and an
+# open overhead cell allow its slow recharge, but darkness and roofs do not.
+cmd item replace entity chemist hotbar.0 with alexscaves:raygun[minecraft:custom_data={ChargeUsed:50,SolarWitness:159}]
+await-cmd 8 Applied enchantment .*solar && enchant chemist alexscaves:solar 1
+cmd time set midnight
+cmd tick sprint 450t
+await 25 commands.tick.sprint.report
+await-cmd 8 following entity data: 50$ && data get entity chemist Inventory[{Slot:0b}].components."minecraft:custom_data".ChargeUsed
+cmd time set noon
+cmd fill 1030 153 1038 1034 153 1042 minecraft:stone
+cmd tick sprint 450t
+await 25 commands.tick.sprint.report
+await-cmd 8 following entity data: 50$ && data get entity chemist Inventory[{Slot:0b}].components."minecraft:custom_data".ChargeUsed
+cmd fill 1030 153 1038 1034 153 1042 minecraft:air
+cmd tick sprint 700t
+await 25 commands.tick.sprint.report
+await-cmd 8 following entity data: (?:[0-9]|[1-4][0-9])$ && data get entity chemist Inventory[{Slot:0b}].components."minecraft:custom_data".ChargeUsed
+await-cmd 8 following entity data: 159$ && data get entity chemist Inventory[{Slot:0b}].components."minecraft:custom_data".SolarWitness
+
+# Use the same real hold duration on plain and Efficiency III stacks. Player
+# item actions keep running while the world is frozen, so /tick step is not
+# an accurate player-use timer.
+cmd tick unfreeze
+cmd item replace entity chemist hotbar.0 with alexscaves:raygun[minecraft:custom_data={EnergyWitness:665}]
+bot look -90 -20
+bot use-item main
+wait 2.1
+bot release-item
+await-cmd 8 following entity data: 1[1-7]$ && data get entity chemist Inventory[{Slot:0b}].components."minecraft:custom_data".ChargeUsed
+cmd item replace entity chemist hotbar.0 with alexscaves:raygun[minecraft:custom_data={EnergyWitness:666}]
+await-cmd 8 Applied enchantment .*energy_efficiency && enchant chemist alexscaves:energy_efficiency 3
+bot use-item main
+wait 2.1
+bot release-item
+await-cmd 8 following entity data: [3-6]$ && data get entity chemist Inventory[{Slot:0b}].components."minecraft:custom_data".ChargeUsed
+cmd clear chemist alexscaves:uranium_rod
+cmd item replace entity chemist hotbar.0 with alexscaves:raygun[minecraft:custom_data={ChargeUsed:1000,RaygunWitness:848}]
+bot use-item main
+await 8 \[bot\] entity sound: alexscaves:raygun_empty
+await-cmd 8 following entity data: 1000$ && data get entity chemist Inventory[{Slot:0b}].components."minecraft:custom_data".ChargeUsed
+bot release-item
+cmd gamemode creative chemist
+cmd item replace entity chemist weapon.offhand with alexscaves:uranium_rod[minecraft:custom_data={CreativeWitness:941}]
+bot use-item main
+await-cmd 8 creative-does-not-spend-its-rod$ && execute if data entity chemist Inventory[{Slot:0b,id:"alexscaves:raygun",components:{"minecraft:custom_data":{ChargeUsed:0,RaygunWitness:848}}}] if data entity chemist Inventory[{Slot:-106b,id:"alexscaves:uranium_rod",count:1,components:{"minecraft:custom_data":{CreativeWitness:941}}}] run say creative-does-not-spend-its-rod
+bot release-item
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

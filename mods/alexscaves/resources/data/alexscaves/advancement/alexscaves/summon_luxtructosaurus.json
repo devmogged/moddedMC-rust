@@ -1,0 +1,21 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:ominous_catalyst"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.summon_luxtructosaurus.title",
+      "fallback": "The Beginning of the End"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.summon_luxtructosaurus.desc",
+      "fallback": "Summon a monstrous undead dinosaur by tossing the Ominous Catalyst into the top of a volcano"
+    }
+  },
+  "parent": "alexscaves:alexscaves/ominous_catalyst",
+  "criteria": {
+    "summon_luxtructosaurus": {
+      "trigger": "alexscaves:summon_luxtructosaurus"
+    }
+  }
+}

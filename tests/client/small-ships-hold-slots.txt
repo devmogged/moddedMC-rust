@@ -1,0 +1,60 @@
+# Paid galley hold. Generated slot geometry must never change the underlying ship bank.
+seed 198
+area -5 147 -5 12 157 14
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -5 149 -5 12 149 14 minecraft:stone
+cmd fill -5 150 -5 12 155 14 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":28.37}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with smallships:oak_galley
+client-step 12 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:interaction,x=0.5,y=150,z=3.5,distance=..1,limit=1]
+expect ^Test passed
+cmd clear TestClient smallships:oak_galley 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 7
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,150.4,3.5]}
+client-step 12 key_press {"mapping":"key.sneak","phase":"hold","ticks":5}
+client-step 12 use {"ticks":1}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/53/pos","equals":[152,108]}
+client assert_result {"pointer":"/slots/54/pos","equals":[8,139]}
+client assert_result {"pointer":"/slots/81/pos","equals":[8,197]}
+client assert_result {"pointer":"/slots/81/count","equals":7}
+client-step 8 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+cmd clear TestClient minecraft:diamond 0
+expect No items were found
+client close_screen
+client-step 12 key_press {"mapping":"key.sneak","phase":"release"}
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":28.37}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,150.4,3.5]}
+client-step 12 key_press {"mapping":"key.sneak","phase":"hold","ticks":5}
+client-step 12 use {"ticks":1}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+cmd clear TestClient minecraft:diamond 0
+expect Found 7 matching item
+client close_screen
+client-step 12 key_press {"mapping":"key.sneak","phase":"release"}
+client assert_no_render_errors
+stop

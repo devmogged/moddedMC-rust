@@ -1,0 +1,206 @@
+# Stock Java Survival pays a stacked Storage member independently of its physical remainder.
+# Exercise both real inventory orientations, then cold-pick up and place the paid full-inventory drop.
+properties save-player-data=true
+seed 46
+area 1024 96 1024 1039 110 1039
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+tick 25
+cmd execute if loaded 1028 100 1028
+expect ^Test passed$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setworldspawn 1028 100 1025
+tick 10
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[1028.5,100,1025.5],"yaw":0,"pitch":25}
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_name="Starting key",minecraft:custom_data={HeldKey:801}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Starting box",minecraft:custom_data={HeldShell:802,"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{HeldCargo:803}}},{Slot:1b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ColdWitness:814}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{HeldUpgrade:804}}}]}}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:copper_barrel[minecraft:custom_name="Split barrel",minecraft:custom_data={SplitShell:805}] 3
+client-step 16 slot_click {"slot":36,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 16 slot_click {"slot":38,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 16 slot_click {"slot":36,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:custom_data":{HeldKey:801}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,components:{"minecraft:custom_data":{HeldShell:802,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}}}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems
+expect ^Test passed$
+
+# A real charged key on the cursor funds one singleton separately from the untouched remainder.
+client-step 16 slot_click {"slot":36,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 16 slot_click {"slot":37,"button":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:copper_barrel",count:2,components:{"minecraft:custom_data":{SplitShell:805}}}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{SplitShell:805,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L}}}}}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+
+# Full main inventory, other orientation: the charged singleton in the clicked slot is
+
+# consumed before payout, so the linked endpoint fills that now-free physical slot.
+cmd item replace entity TestClient hotbar.3 with sophisticatedcore:ender_linker[minecraft:custom_data={HeldKey:806}]
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:copper_chest[minecraft:custom_data={SplitShell:806}] 3
+client-step 16 slot_click {"slot":38,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":39,"button":1}
+client-step 16 slot_click {"slot":38,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+cmd give TestClient minecraft:cobblestone 1984
+tick 5
+client read_screen
+client assert_result {"pointer":"/slots/44/count","equals":64}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:cobblestone"}
+client-step 16 slot_click {"slot":40,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":3}
+cmd item replace entity TestClient hotbar.4 with minecraft:cobblestone 64
+client read_screen
+client assert_result {"pointer":"/slots/40/count","equals":64}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:cobblestone"}
+client-step 16 slot_click {"slot":39,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:copper_chest",count:1,components:{"minecraft:custom_data":{SplitShell:806,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L}}}}}] positioned 1028.5 100 1025.5 unless entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:copper_chest"}}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.4 with minecraft:air
+client read_screen
+client assert_result {"pointer":"/slots/40/count","equals":0}
+client-step 16 slot_click {"slot":40,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:copper_chest",count:2,components:{"minecraft:custom_data":{SplitShell:806}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
+expect ^Test passed$
+cmd clear TestClient minecraft:cobblestone
+
+# The limited-width bank accepts only equally wide empty secondaries. Saved cargo and
+
+# the other width do not consume the charged key or join the bank, regardless of count.
+cmd item replace entity TestClient hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={HeldKey:807}]
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:limited_copper_barrel_2[minecraft:custom_data={SplitShell:807}] 3
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:limited_barrel_2[minecraft:custom_data={"pumpkin:portable_block_entity":{id:"sophisticatedstorage:limited_barrel_2",Items:[{Slot:0b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SplitCargo:808}}}]}}]
+cmd item replace entity TestClient hotbar.8 with sophisticatedstorage:limited_barrel_1[minecraft:custom_data={SplitReject:809}] 2
+cmd item replace entity TestClient inventory.0 with sophisticatedstorage:limited_copper_barrel_2[minecraft:custom_data={SplitReject:810,"pumpkin:portable_block_entity":{id:"sophisticatedstorage:limited_copper_barrel_2",Items:[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SplitForeign:811}}}]}}] 2
+client-step 16 slot_click {"slot":41,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 16 slot_click {"slot":43,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 16 slot_click {"slot":41,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+expect ^Test passed$
+client-step 16 slot_click {"slot":41,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 16 slot_click {"slot":44,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 16 slot_click {"slot":9,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 16 slot_click {"slot":41,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:limited_barrel_1",count:2,components:{"minecraft:custom_data":{SplitReject:809}}}] if data entity TestClient Inventory[{Slot:9b,count:2}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SplitForeign:811}}}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.8 with minecraft:air
+cmd item replace entity TestClient inventory.0 with minecraft:air
+
+# A key on the cursor cannot free a main-inventory slot. Pay exactly one native drop.
+cmd give TestClient minecraft:cobblestone 1792
+tick 5
+client read_screen
+client assert_result {"pointer":"/slots/44/count","equals":64}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:cobblestone"}
+client-step 16 slot_click {"slot":41,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+cmd item replace entity TestClient hotbar.5 with minecraft:cobblestone 64
+client read_screen
+client assert_result {"pointer":"/slots/41/count","equals":64}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:cobblestone"}
+client-step 16 slot_click {"slot":42,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedstorage:limited_copper_barrel_2",count:2,components:{"minecraft:custom_data":{SplitShell:807}}}] unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" positioned 1028.5 100 1025.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:limited_copper_barrel_2",count:1,components:{"minecraft:custom_data":{SplitShell:807}}}}]
+expect ^Test passed\. Count: 1$
+client close_screen
+client disconnect
+
+# Reopen the world before freeing one slot and physically picking up the one paid drop.
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute positioned 1028.5 100 1025.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:limited_copper_barrel_2",count:1,components:{"minecraft:custom_data":{SplitShell:807}}}}]
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient hotbar.8 with minecraft:air
+cmd execute positioned 1028.5 100 1025.5 at @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"sophisticatedstorage:limited_copper_barrel_2",components:{"minecraft:custom_data":{SplitShell:807}}}}] run tp TestClient ~ ~ ~
+tick 60
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:limited_copper_barrel_2",count:1,components:{"minecraft:custom_data":{SplitShell:807}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" positioned 1028.5 100 1025.5 unless entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:limited_copper_barrel_2",components:{"minecraft:custom_data":{SplitShell:807}}}}]
+expect ^Test passed$
+cmd clear TestClient minecraft:cobblestone
+client camera {"pos":[1028.5,100.0,1025.5],"yaw":0.0,"pitch":25.0}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1028.5,99.99,1028.5]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 1028 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+client camera {"pos":[1032.5,100.0,1025.5],"yaw":0.0,"pitch":25.0}
+client hotbar_select {"slot":3}
+client look_at {"pos":[1032.5,99.99,1028.5]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 1032 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity TestClient Inventory[{Slot:3b}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,100.5,1028.5]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"swap"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{HeldCargo:803}}}] if data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+expect ^Test passed$
+client camera {"pos":[1028.5,100.0,1025.5],"yaw":0.0,"pitch":25.0}
+client hotbar_select {"slot":3}
+client look_at {"pos":[1028.5,100.5,1028.5]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client camera {"pos":[1036.5,100.0,1025.5],"yaw":0.0,"pitch":19.2}
+client hotbar_select {"slot":8}
+client look_at {"pos":[1036.5,99.99,1028.5]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 1036 100 1028 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:8b}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1036.5,100.75,1028.01]}
+client-step 16 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitCargo:808}}}] if block 1036 100 1028 sophisticatedstorage:limited_copper_barrel_2
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

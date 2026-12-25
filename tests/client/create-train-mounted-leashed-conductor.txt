@@ -77,10 +77,33 @@ client-step 8 use {"ticks":1,"sneaking":true}
 client screenshot {"name":"station-assembly-response"}
 cmd station 5 151 1
 expect Docked Carriages=1 WheelPoints=2$
+# Pay an actual forward service first. Neither the empty cab nor the pig
+# still standing on the platform can drive it; the installed program survives.
+cmd item replace entity TestClient hotbar.0 with create:schedule
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
+client-step 8 use {"ticks":1}
+tick 2
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" run say paid_destination_recorded
+expect paid_destination_recorded$
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
 # With the real carriage already assembled, there is no seat block to click.
 cmd execute if block 5 153 0 minecraft:air
 expect ^Test passed$
 cmd summon minecraft:pig 7.5 151 2.5 {NoAI:1b,PersistenceRequired:1b,Tags:["MountedLeashed"]}
+tick 160
+client assert_chat {"text":"Information about Train: Unnamed Train"}
+client assert_chat {"text":"Driver has gone missing"}
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2 .*schedule$
+cmd station -6 151 1
+expect ^Track Station targets -7 151 0 Connected at [0-9.]+/[0-9.]+$
 cmd item replace entity TestClient hotbar.0 with minecraft:lead 1
 client camera {"pos":[5.5,151,2.5],"yaw":-90,"pitch":20}
 client look_at {"pos":[7.5,151.45,2.5]}
@@ -93,6 +116,8 @@ client look_at {"pos":[5.5,153.2,0.75]}
 client-step 12 use {"ticks":1}
 cmd execute as @e[tag=MountedLeashed] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say mounted_ray_boarded_the_led_pig
 expect mounted_ray_boarded_the_led_pig$
+client-step 24 wait_ticks {"ticks":20}
+client assert_chat {"text":"A new driver has been found"}
 client screenshot {"name":"led-pig-on-assembled-carriage"}
 client disconnect
 restart
@@ -102,5 +127,19 @@ client wait_chunks
 tick 40
 cmd execute as @e[tag=MountedLeashed] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say mounted_led_pig_still_seated_cold
 expect mounted_led_pig_still_seated_cold$
+tick 200
+cmd station -6 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+$
+client hotbar_select {"slot":8}
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say forward_conductor_paid_once
+expect forward_conductor_paid_once$
 client assert_no_render_errors
 stop

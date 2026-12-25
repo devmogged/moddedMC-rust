@@ -85,8 +85,10 @@ impl Display {
 pub(super) struct Settings {
     pub memory: BTreeMap<usize, Vec<u8>>,
     pub no_sort: BTreeSet<usize>,
+    pub no_sort_color: sophisticated_template_data::NoSortColor,
     pub ignore_components: bool,
     pub another_player_can_open: bool,
+    pub search: sophisticated_template_data::SearchSettings,
     pub sort_mode: SortMode,
     pub display: Display,
 }
@@ -96,8 +98,10 @@ impl Default for Settings {
         Self {
             memory: BTreeMap::new(),
             no_sort: BTreeSet::new(),
+            no_sort_color: Default::default(),
             ignore_components: true,
             another_player_can_open: true,
+            search: sophisticated_template_data::SearchSettings::default(),
             sort_mode: SortMode::default(),
             display: Display::default(),
         }

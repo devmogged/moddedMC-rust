@@ -1,0 +1,114 @@
+# A bound Ender Linker on the cursor gets its source-release right-click before the bag's ordinary stash.
+mods target/mods/sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart traveler
+await 30 joined as traveler
+cmd difficulty peaceful
+cmd tp traveler 1025.5 100 1028.5 180 30
+await 12 teleported to .*1025
+await-cmd 20 \bCURSOR_AREA$ && execute if loaded 1025 99 1026 run say CURSOR_AREA
+cmd fill 1020 99 1020 1031 99 1032 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1032 minecraft:air
+cmd gamemode survival traveler
+# A singleton blank at the cursor and an unused endpoint can create the first group
+# even when the player's world has never saved a Backpack archive.
+cmd item replace entity traveler hotbar.4 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_name="Home bag",minecraft:custom_data={Home:841}]
+cmd item replace entity traveler hotbar.5 with sophisticatedbackpacks:iron_backpack[minecraft:custom_name="Road bag",minecraft:custom_data={Away:842}]
+cmd item replace entity traveler hotbar.6 with sophisticatedcore:ender_linker[minecraft:custom_name="Road key",minecraft:custom_data={Trip:843}]
+cmd item replace entity traveler hotbar.7 with minecraft:emerald[minecraft:custom_data={Fund:844}] 2
+bot inventory-click 42 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 40 right
+bot inventory-click 42 left
+await-cmd 10 \bHELD_FUNDED$ && execute if data entity traveler Inventory[{Slot:4b,components:{"minecraft:custom_name":"Home bag","minecraft:custom_data":{Home:841}}}].components."minecraft:custom_data"."moddedmc:data" if data entity traveler Inventory[{Slot:6b,count:1,components:{"minecraft:custom_name":"Road key","minecraft:custom_data":{Trip:843}}}].components."minecraft:custom_data"."moddedmc:data" run say HELD_FUNDED
+bot inventory-click 42 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot expect inventory-within 10 slot 42 minecraft:air 0
+await 10 expect inventory ok slot 42 air 0
+bot inventory-click 41 right
+await-cmd 10 \bROAD_ENROLLED$ && execute if data entity traveler Inventory[{Slot:5b,components:{"minecraft:custom_name":"Road bag","minecraft:custom_data":{Away:842}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity traveler Inventory[{id:"sophisticatedcore:ender_linker"}] run say ROAD_ENROLLED
+bot hotbar 4
+bot use-item main
+bot expect inventory-within 10 slot 88 minecraft:emerald 2
+await 10 expect inventory ok slot 88 emerald 2
+bot inventory-click 0 swap-7
+bot expect inventory-within 10 slot 0 minecraft:emerald 2
+await 10 expect inventory ok slot 0 emerald 2
+bot inventory-close
+await 10 did: inventory-close
+cmd item replace entity traveler hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity traveler hotbar.1 with sophisticatedbackpacks:copper_backpack[minecraft:custom_name="Field satchel"]
+cmd item replace entity traveler hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_name="Expedition linker"]
+cmd item replace entity traveler hotbar.3 with minecraft:diamond[minecraft:custom_data={Journey:840}] 3
+bot hotbar 0
+bot input sneak
+bot place 1025 99 1026 up
+await-cmd 10 \bCURSOR_ROOT_PLACED$ && execute if block 1025 100 1026 sophisticatedbackpacks:netherite_backpack_block unless data entity traveler Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}] run say CURSOR_ROOT_PLACED
+bot input none
+bot hotbar 2
+bot use 1025 100 1026 south
+await-cmd 10 \bCURSOR_FUNDED$ && execute if data entity traveler Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" run say CURSOR_FUNDED
+bot hotbar 8
+bot use 1025 100 1026 south
+bot expect inventory-within 10 slot 84 minecraft:diamond 3
+await 10 expect inventory ok slot 84 diamond 3
+bot inventory-click 0 swap-3
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-close
+await 10 did: inventory-close
+bot inventory-click 38 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 37 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 10 \bCURSOR_MEMBER$ && execute if data entity traveler Inventory[{Slot:1b,id:"sophisticatedbackpacks:copper_backpack",components:{"minecraft:custom_name":"Field satchel"}}].components."minecraft:custom_data"."moddedmc:data" unless data entity traveler Inventory[{id:"sophisticatedcore:ender_linker"}] run say CURSOR_MEMBER
+bot hotbar 1
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-close
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart traveler
+await 30 joined as traveler
+bot hotbar 1
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-click 0 swap-3
+await-cmd 10 \bCURSOR_PAID$ && execute if data entity traveler Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Journey:840}}}] run say CURSOR_PAID
+bot inventory-close
+await 10 did: inventory-close
+bot hotbar 8
+bot use 1025 100 1026 south
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 smithing_table 1
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-close
+await 10 did: inventory-close
+bot hotbar 5
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:emerald 2
+await 10 expect inventory ok slot 0 emerald 2
+bot inventory-click 0 swap-7
+await-cmd 10 \bROAD_PAID$ && execute if data entity traveler Inventory[{Slot:7b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{Fund:844}}}] run say ROAD_PAID
+bot inventory-close
+await 10 did: inventory-close
+bot hotbar 4
+bot use-item main
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 smithing_table 1
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-close
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

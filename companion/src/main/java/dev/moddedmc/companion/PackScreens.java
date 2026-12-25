@@ -3,6 +3,7 @@ package dev.moddedmc.companion;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -50,11 +51,26 @@ final class PackScreens {
                 var id = Identifier.tryParse(open.get("id").getAsString());
                 var token = open.get("token").getAsString();
                 var state = open.getAsJsonObject("state");
+                var upload = open.get("upload");
                 var reply = open.get("replyTo");
                 String replyTo = reply == null || reply.isJsonNull() ? null : reply.getAsString();
                 if (id == null || state == null || !token.matches("[0-9]{1,20}")) return;
                 context.client().execute(() -> {
                     if (!Companion.negotiated() || context.client().getConnection() == null) return;
+                    if (SchematicFiles.TABLE_SCREEN.equals(id) && upload != null && upload.isJsonObject()) {
+                        var settings = upload.getAsJsonObject();
+                        int max = uploadLimit(settings, "max_bytes", SchematicFiles.MAX_FILE);
+                        int part = uploadLimit(settings, "part_bytes", 32_000);
+                        if (max == 0 || part == 0) {
+                            close(token);
+                            return;
+                        }
+                        var files = SchematicFiles.localFiles(context.client(), max);
+                        state.add("rows", files);
+                        state.addProperty("max_bytes", max);
+                        state.addProperty("part_bytes", part);
+                        state.addProperty("status", files.isEmpty() ? "No Schematics Saved" : "Choose a file to upload");
+                    }
                     if (replyTo != null) {
                         if (!(context.client().gui.screen() instanceof StandalonePackScreen current)
                                 || !current.hasToken(replyTo)) {
@@ -134,6 +150,41 @@ final class PackScreens {
         var body = new JsonObject();
         body.addProperty("token", token);
         send(3, body);
+    }
+
+    static boolean upload(String token, String file, byte[] data, int part) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (!Companion.negotiated() || connection == null || !token.matches("[0-9]{1,20}")
+                || data.length == 0 || data.length > SchematicFiles.MAX_FILE || part <= 0 || part > 32_000) return false;
+        final long key;
+        try {
+            key = Long.parseUnsignedLong(token);
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+        byte[] label = file.getBytes(StandardCharsets.US_ASCII);
+        if (label.length == 0 || label.length > 100) return false;
+        var start = ByteBuffer.allocate(14 + label.length);
+        start.put((byte) 1).put((byte) 4).putLong(key).putInt(data.length).put(label);
+        connection.send(new ServerboundCustomPayloadPacket(new Packet(start.array())));
+        for (int offset = 0; offset < data.length; offset += part) {
+            int length = Math.min(part, data.length - offset);
+            var packet = ByteBuffer.allocate(10 + length);
+            packet.put((byte) 1).put((byte) 5).putLong(key).put(data, offset, length);
+            connection.send(new ServerboundCustomPayloadPacket(new Packet(packet.array())));
+        }
+        return true;
+    }
+
+    private static int uploadLimit(JsonObject settings, String field, int maximum) {
+        var value = settings.get(field);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return 0;
+        try {
+            int limit = value.getAsBigDecimal().intValueExact();
+            return limit > 0 && limit <= maximum ? limit : 0;
+        } catch (ArithmeticException | NumberFormatException ignored) {
+            return 0;
+        }
     }
 
     private static void send(int opcode, JsonObject body) {

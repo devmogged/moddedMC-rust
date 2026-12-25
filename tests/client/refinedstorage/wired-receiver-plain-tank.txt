@@ -1,0 +1,193 @@
+# Stock Survival: one physical plain bucket pays a linked registered Tank and digital remainder.
+seed 20261222
+area 1020 95 1020 1031 107 1031
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+config-file ../../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+tick 65
+cmd execute in minecraft:the_nether if loaded 1020 99 1020 if loaded 1031 106 1031
+expect ^Test passed$
+cmd fill 1021 99 1021 1030 99 1030 minecraft:smooth_stone
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1031 106 1031 minecraft:stone hollow
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1025 100 1024 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1025 100 1024 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:400L}]}}
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1},amount:5L}]}}
+cmd setblock 1025 100 1026 refinedstorage:cable
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run setblock 1023 100 1026 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:8081}}}]}
+cmd setworldspawn 1023 100 1029
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data merge block 1025 100 1025 {stored:90000L}
+client camera {"pos":[1023.5,100,1029.5],"yaw":180,"pitch":25}
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:tank
+client hotbar_select {"slot":2}
+client look_at {"pos":[1023.5,99.99,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,99,1026]}
+client-step 16 use {"ticks":1}
+cmd execute if block 1023 100 1026 sophisticatedstorage:tank unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}]
+expect ^Test passed$
+cmd data merge block 1023 100 1026 {tankFluid:{id:"minecraft:water",amount:600}}
+cmd setblock 1024 100 1026 refinedstorage:external_storage[facing=west]
+cmd data merge block 1024 100 1026 {refinedstorage_external:{priority:50,allow:0b,insert:1b,extract:1b,signal:0b,filters:[]}}
+cmd item replace entity TestClient hotbar.1 with minecraft:bucket 1
+cmd item replace entity TestClient hotbar.2 with minecraft:bucket[minecraft:custom_data={TankPaymentDecoy:604}] 1
+
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1023.5 0 24
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card
+client hotbar_select {"slot":0}
+client look_at {"pos":[1025.5,100.5,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 16 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:the_nether"
+cmd execute in minecraft:overworld run tp TestClient 1026.5 100 1023.5 0 24
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,100.5,1025.01]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1023.5 0 24
+client wait_position {"pos":[1027.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.5,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 1000 mB"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+# Right-click quotes the released half, which cannot fill the physical bucket.
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+cmd execute in minecraft:overworld if data block 1023 100 1026 {tankFluid:{id:"minecraft:water",amount:600}} if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}]
+expect ^Test passed$
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids[0].amount set value 399L
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+cmd execute in minecraft:overworld if data block 1023 100 1026 {tankFluid:{id:"minecraft:water",amount:600}} if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:399L}]
+expect ^Test passed$
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids[0].amount set value 400L
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",components:{"minecraft:custom_data":{TankPaymentDecoy:604}}}] in minecraft:overworld unless data block 1023 100 1026 tankFluid.amount unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}]
+expect ^Test passed$
+# A roomless unlike Tank and a full digital bank cannot take the paid return.
+client close_screen
+cmd data merge block 1023 100 1026 {tankFluid:{id:"minecraft:lava",amount:600}}
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids set value [{id:"minecraft:lava",amount:64000L}]
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] in minecraft:overworld if data block 1023 100 1026 {tankFluid:{id:"minecraft:lava",amount:600}} if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:64000L}]
+expect ^Test passed$
+cmd data remove block 1023 100 1026 tankFluid
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids set value []
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+tick 20
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket"}] in minecraft:overworld unless data block 1023 100 1026 tankFluid.amount
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd data merge block 1023 100 1026 {tankFluid:{id:"minecraft:water",amount:2600}}
+tick 24
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 3600 mB"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] in minecraft:overworld if data block 1023 100 1026 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:600L}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd execute in minecraft:overworld run forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1023.5 0 24
+client wait_position {"pos":[1027.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+cmd execute in minecraft:overworld run data merge block 1025 100 1025 {stored:90000L}
+tick 35
+cmd execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true] run say RFPLAIN_STOCK_COLD_GRID
+expect RFPLAIN_STOCK_COLD_GRID$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.5,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 3600 mB"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",components:{"minecraft:custom_data":{TankPaymentDecoy:604}}}] in minecraft:overworld if data block 1023 100 1026 {tankFluid:{id:"minecraft:water",amount:2000}} if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:600L}] in minecraft:the_nether if data block 1023 100 1026 Items[{id:"minecraft:diamond",count:9}]
+expect ^Test passed$
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 3600 mB"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] in minecraft:overworld if data block 1023 100 1026 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:600L}]
+expect ^Test passed$
+client close_screen
+cmd data merge block 1023 100 1026 {tankFluid:{id:"minecraft:lava",amount:425}}
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids set value [{id:"minecraft:lava",amount:575L}]
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:lava: 1000 mB"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] in minecraft:overworld unless data block 1023 100 1026 tankFluid.amount unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}]
+expect ^Test passed$
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",components:{"minecraft:custom_data":{TankPaymentDecoy:604}}}] in minecraft:overworld if data block 1023 100 1026 {tankFluid:{id:"minecraft:lava",amount:1000}} unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}]
+expect ^Test passed$
+client assert_no_render_errors
+client close_screen
+client disconnect
+stop

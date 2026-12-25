@@ -1,0 +1,81 @@
+# Two ordinary trains physically meet inside the same curve, not on its approach.
+mods target/mods/create.mmc
+start
+botstart tester
+steps create-train-freight-collision-room
+cmd item replace entity tester weapon.mainhand with create:wrench
+cmd tp tester 2443.5 101 2452.5 180 5
+await 8 \[bot\] teleported to .*2443\.5.*2452\.5
+bot use-item main
+await 8 Select a track to relocate the train
+# Both endpoints are several blocks away: the bare curve itself must take the wrench.
+cmd tp tester 2438.84 101 2447.16 45 90
+await 8 \[bot\] teleported to .*2438\.84.*2447\.16
+bot look 45 90
+wait 0.4
+bot use-item main
+await 8 Train relocated
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2438.84,y=101.5,z=2447.16,distance=..2.5,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+await-cmd 8 Connected at [0-9.]+/[0-9.]+$ && station 2443 100 2450
+cmd tp tester 2439.5 101 2438.5 90 35
+await 8 \[bot\] teleported to .*2439\.5.*2438\.5
+bot use 2438 100 2438
+await 8 Rename station -> create:train_name/1/open_station$
+bot click create:train_name/1/open_station
+await 8 Save station name -> create:train_name/1/set_station$
+bot click create:train_name/1/set_station/Freight Branch
+await 8 Station name saved
+cmd item replace entity tester weapon.mainhand with create:schedule
+bot use-item main
+await 8 Destination name -> create:mail_schedule/1/station_filter$
+bot click create:mail_schedule/1/station_filter/Freight Branch
+await 8 Destination name saved
+bot use-item main
+await 8 Run itinerary once -> create:mail_schedule/[1-9][0-9]*/one_shot$
+bot click-label Run itinerary once
+await 8 Schedule will run once
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await 8 Named destination schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 25 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=2438.84,y=101.5,z=2447.16,distance=..3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+# A momentary overlap while passing is not a collision. Let the schedule run
+# well beyond its ordinary arrival, then locate both physical bogeys again.
+wait 7
+await-cmd 8 ^Freight Branch targets .* Connected at [0-9.]+/[0-9.]+$ && station 2438 100 2438
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=2438.84,y=101.5,z=2447.16,distance=..3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2438.5 101 2447.5 180 15
+await 8 \[bot\] teleported to .*2438\.5.*2447\.5
+await-cmd 15 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=2438.84,y=101.5,z=2447.16,distance=..3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+# Resolve the opposed real carriages around the middle of the bend, not around
+# either registered track endpoint.
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2438.03,y=100,z=2446.42,distance=..0.65,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2439.12,y=100,z=2447.61,distance=..0.65,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+# The far service must not have received the train through the obstruction.
+await-cmd 8 ^Freight Branch targets .* Connected at [0-9.]+/[0-9.]+$ && station 2438 100 2438
+# Reach the outer roof of the paid freight on the bend without selecting the
+# train closer to the inside of the curve. Relocate beyond the obstruction.
+cmd item replace entity tester weapon.mainhand with create:wrench
+cmd setblock 2442 100 2450 minecraft:stone
+cmd tp tester 2442.5 101 2450.5 135 3
+await 8 \[bot\] teleported to .*2442\.5.*2450\.5
+wait 0.5
+bot look 135 3
+bot use-item main
+await 8 Select a track to relocate the train
+cmd tp tester 2438.5 100 2442.5 135 28.253635
+await 8 \[bot\] teleported to .*2438\.5.*2442\.5
+bot look 135 28.253635
+bot use 2436 100 2440 up main 0.5 0.25 0.5
+await 8 Train relocated
+await-cmd 25 ^Freight Branch targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2438
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2438.03,y=100,z=2446.42,distance=..0.65,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

@@ -1,0 +1,92 @@
+# Paid release assembly keeps a marked intermediate across reconnect, then consumes it with its eligible tool.
+seed 598
+area 0 148 0 16 158 16
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+world-file ../fixtures/create-sequenced-completion/pack.mcmeta datapacks/create-sequenced-completion/pack.mcmeta
+world-file ../fixtures/create-sequenced-completion/data/assembly_test/recipe/spent_tool.json datapacks/create-sequenced-completion/data/assembly_test/recipe/spent_tool.json
+world-file ../fixtures/create-sequenced-completion/data/assembly_test/recipe/spent_fluid.json datapacks/create-sequenced-completion/data/assembly_test/recipe/spent_fluid.json
+start
+cmd difficulty peaceful
+cmd fill 0 150 0 16 150 16 minecraft:stone
+cmd fill 0 151 0 16 157 16 minecraft:air
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 151 6.5
+client-step 14 wait_ticks {"ticks":14}
+cmd setblock 5 151 7 minecraft:stone
+cmd setblock 5 151 8 create:depot
+cmd setblock 4 153 8 create:creative_motor[facing=east]
+cmd setblock 5 153 8 create:mechanical_press[facing=east]
+tick 15
+cmd kinetics 4 153 8 128
+tick 10
+cmd kinetics 5 153 8
+expect ^create:mechanical_press.*Speed=128
+cmd tp TestClient 5.5 152 7.5
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[5.5,151.60,8.49]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,8]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={grade:4}]
+client-step 5 wait_ticks {"ticks":5}
+client-step 5 use {"ticks":1}
+client-step 80 wait_ticks {"ticks":80}
+cmd execute if data block 5 151 8 HeldItem.Item{id:"create:incomplete_track",count:1,components:{"minecraft:custom_data":{serial:426,"create:sequenced_assembly":{step:1}}}}
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if data block 5 151 8 HeldItem.Item{id:"create:incomplete_track",count:1,components:{"minecraft:custom_data":{serial:426,"create:sequenced_assembly":{id:"assembly_test:spent_tool",step:1}}}}
+expect ^Test passed$
+cmd setblock 5 153 8 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 5 154 8 create:chute
+cmd setblock 5 155 8 minecraft:chest
+cmd item replace block 5 155 8 container.0 with minecraft:flint[minecraft:custom_data={grade:3}]
+client-step 45 wait_ticks {"ticks":45}
+cmd execute if data block 5 153 8 Deployer.HeldItem{count:1,components:{"minecraft:custom_data":{grade:3}}} if data block 5 151 8 HeldItem.Item{components:{"minecraft:custom_data":{serial:426,"create:sequenced_assembly":{step:1}}}}
+expect ^Test passed$
+cmd setblock 5 153 8 minecraft:air
+cmd setblock 5 153 8 create:deployer[axis_along_first=true,facing=down]
+cmd item replace block 5 155 8 container.0 with minecraft:flint[minecraft:custom_data={grade:2}]
+client-step 90 wait_ticks {"ticks":90}
+cmd execute unless data block 5 151 8 HeldItem.Item.id unless data block 5 151 8 OutputBuffer.Items[0] unless data block 5 153 8 Deployer.HeldItem.id unless data block 5 155 8 Items[{id:"minecraft:flint"}]
+expect ^Test passed$
+client assert_item_displays {"pos":[5,151,8],"model":"create:item/incomplete_track","count":0}
+cmd clear TestClient create:track 0
+expect No items were found
+cmd clear TestClient minecraft:recovery_compass 0
+expect No items were found
+
+# The same declared no-product completion pays an actual Spout instead of leaving the workpiece.
+cmd setblock 5 153 8 create:spout
+cmd data merge block 5 153 8 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd tp TestClient 5.5 152 7.5
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[5.5,151.60,8.49]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,8]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:phantom_membrane
+client-step 5 wait_ticks {"ticks":5}
+client-step 5 use {"ticks":1}
+client-step 55 wait_ticks {"ticks":55}
+cmd execute unless data block 5 151 8 HeldItem.Item.id unless data block 5 151 8 OutputBuffer.Items[0] if data block 5 153 8 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250}
+expect ^Test passed$
+cmd clear TestClient minecraft:phantom_membrane 0
+expect No items were found
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if loaded 5 151 8 unless data block 5 151 8 HeldItem.Item.id unless data block 5 151 8 OutputBuffer.Items[0]
+expect ^Test passed$
+client assert_no_render_errors
+stop

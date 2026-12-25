@@ -1,6 +1,9 @@
 //! Processing patterns in the Refined Storage v3.2.1 `ProcessingPatternState`
-//! shape: nine ingredients, each an input with its allowed alternative tag ids,
-//! and nine outputs. Fabric fluid amounts are stored in droplets.
+//! shape. Its two scrolling matrices retain 81 positions each, including blank
+//! positions and allowed ingredient tags. Fabric fluid amounts are in droplets.
+
+mod amount;
+pub(super) use amount::AmountSlot;
 
 use crate::{Runtime, decorated, fluid_storage, stack::Stack};
 use fastnbt::{ByteArray, Value};
@@ -11,7 +14,8 @@ type Compound = HashMap<String, Value>;
 /// Version 1 is the 1.12.4 named-slot encoding, still read so patterns encoded
 /// before keep working.
 const VERSION: i32 = 2;
-const SLOTS: usize = 9;
+pub(super) const WINDOW: usize = 9;
+const SLOTS: usize = 81;
 const MAX_PATTERN_BYTES: usize = moddedmc_api::interaction::MAX_STACK_DATA;
 const EDITOR_KEY: &str = "refinedstorage_processing_editor";
 /// An item belongs to far fewer tags; bounds what a saved pattern can hold.
@@ -103,19 +107,19 @@ impl PartialEq for Sample {
 
 #[derive(Clone, Debug)]
 pub struct ProcessingPattern {
-    pub inputs: [Option<Sample>; SLOTS],
+    pub inputs: Box<[Option<Sample>]>,
     /// `ProcessingIngredient.allowedAlternativeIds`, sorted: item tags of the
     /// input whose members may stand in for it.
-    pub alternatives: [Vec<String>; SLOTS],
-    pub outputs: [Option<Sample>; SLOTS],
+    pub alternatives: Box<[Vec<String>]>,
+    pub outputs: Box<[Option<Sample>]>,
 }
 
 impl Default for ProcessingPattern {
     fn default() -> Self {
         Self {
-            inputs: std::array::from_fn(|_| None),
-            alternatives: std::array::from_fn(|_| Vec::new()),
-            outputs: std::array::from_fn(|_| None),
+            inputs: vec![None; SLOTS].into_boxed_slice(),
+            alternatives: vec![Vec::new(); SLOTS].into_boxed_slice(),
+            outputs: vec![None; SLOTS].into_boxed_slice(),
         }
     }
 }
@@ -254,22 +258,47 @@ fn decode_ids(value: &Value) -> Option<Vec<String>> {
     Some(ids)
 }
 
-fn decode_list<T>(value: &Value, decode: impl Fn(&Value) -> Option<T>) -> Option<[T; SLOTS]> {
+fn decode_list<T: Default>(
+    value: &Value,
+    decode: impl Fn(&Value) -> Option<T>,
+) -> Option<Box<[T]>> {
     let Value::List(entries) = value else {
         return None;
     };
-    if entries.len() != SLOTS {
+    if !matches!(entries.len(), WINDOW | SLOTS) {
         return None;
     }
-    entries
-        .iter()
-        .map(decode)
-        .collect::<Option<Vec<_>>>()?
-        .try_into()
-        .ok()
+    let mut slots = entries.iter().map(decode).collect::<Option<Vec<_>>>()?;
+    slots.resize_with(SLOTS, T::default);
+    Some(slots.into_boxed_slice())
 }
 
 impl ProcessingPattern {
+    /// The v3.2.1 renderer computes one scroll range from BOTH the number
+    /// occupied on either side and the highest occupied index, three per row.
+    pub(super) fn last_row(&self) -> usize {
+        let rows = |slots: &[Option<Sample>]| {
+            let count = slots.iter().flatten().count();
+            let last = slots.iter().rposition(Option::is_some).unwrap_or_default();
+            (count.saturating_sub(1) / 3).max((last / 3).saturating_sub(2))
+        };
+        rows(&self.inputs).max(rows(&self.outputs))
+    }
+
+    // Preserve the existing compact representation of first-window-only saves.
+    // Otherwise retain all original positions, including holes, on both sides.
+    fn saved_width(&self) -> usize {
+        if self.inputs[WINDOW..]
+            .iter()
+            .chain(&self.outputs[WINDOW..])
+            .any(Option::is_some)
+        {
+            SLOTS
+        } else {
+            WINDOW
+        }
+    }
+
     pub fn valid(&self) -> bool {
         self.outputs.iter().any(Option::is_some)
             && self
@@ -286,13 +315,13 @@ impl ProcessingPattern {
     }
 
     /// Version, Processing, `ingredients` (input and allowedAlternativeIds,
-    /// the ids left out when there are none) and `outputs`, nine entries each.
+    /// the ids left out when there are none) and position-preserving `outputs`.
     pub fn item_data(&self) -> Option<Vec<u8>> {
         if !self.valid() {
             return None;
         }
-        let ingredients = self
-            .inputs
+        let width = self.saved_width();
+        let ingredients = self.inputs[..width]
             .iter()
             .zip(&self.alternatives)
             .map(|(input, ids)| {
@@ -306,8 +335,7 @@ impl ProcessingPattern {
                 Some(Value::Compound(fields))
             })
             .collect::<Option<Vec<_>>>()?;
-        let outputs = self
-            .outputs
+        let outputs = self.outputs[..width]
             .iter()
             .map(|output| encode_sample(output.as_ref()))
             .collect::<Option<Vec<_>>>()?;
@@ -325,12 +353,29 @@ impl ProcessingPattern {
         if data.is_empty() || data.len() > MAX_PATTERN_BYTES {
             return None;
         }
-        let fields: Compound = fastnbt::from_bytes(data).ok()?;
+        let mut fields: Compound = fastnbt::from_bytes(data).ok()?;
+        // The mapping identifies the paid card, not a fifth recipe field.
+        // Keep legacy and current recipe payload validation equally strict.
+        if let Some(mapping) = fields.remove("mapping") {
+            let Value::Compound(mapping) = mapping else {
+                return None;
+            };
+            if mapping.len() != 2
+                || !matches!(mapping.get("type"), Some(Value::String(kind)) if kind == "processing")
+                || !matches!(mapping.get("id"), Some(Value::IntArray(id)) if id.len() == 4)
+            {
+                return None;
+            }
+        }
+        Self::from_item_fields(&fields)
+    }
+
+    pub(crate) fn from_item_fields(fields: &Compound) -> Option<Self> {
         if fields.get("Processing") != Some(&Value::Byte(1)) {
             return None;
         }
         let pattern = match fields.get("Version") {
-            Some(Value::Int(1)) => Self::from_named_slots(&fields)?,
+            Some(Value::Int(1)) => Self::from_named_slots(fields)?,
             Some(Value::Int(VERSION)) => {
                 if fields.len() != 4 {
                     return None;
@@ -373,7 +418,7 @@ impl ProcessingPattern {
             let matrix_slot = |prefix: &str| {
                 key.strip_prefix(prefix)
                     .and_then(|index| index.parse::<usize>().ok())
-                    .is_some_and(|index| index < SLOTS)
+                    .is_some_and(|index| index < WINDOW)
             };
             if key != "Version"
                 && key != "Processing"
@@ -385,7 +430,7 @@ impl ProcessingPattern {
             }
         }
         let mut pattern = Self::default();
-        for index in 0..SLOTS {
+        for index in 0..WINDOW {
             pattern.inputs[index] = match fields.get(&format!("Input_{index}")) {
                 Some(value) => Some(Sample::Item(decode_item(value)?)),
                 None => None,
@@ -533,8 +578,9 @@ impl Editor {
         true
     }
     pub fn encode(&self, root: &mut Compound) -> Option<()> {
-        let slots = |slots: &[Option<Sample>; SLOTS]| {
-            slots
+        let width = self.pattern.saved_width();
+        let slots = |slots: &[Option<Sample>]| {
+            slots[..width]
                 .iter()
                 .map(|slot| encode_sample(slot.as_ref()))
                 .collect::<Option<Vec<_>>>()
@@ -552,8 +598,7 @@ impl Editor {
             (
                 "alternatives".into(),
                 Value::List(
-                    self.pattern
-                        .alternatives
+                    self.pattern.alternatives[..width]
                         .iter()
                         .map(|ids| encode_ids(ids))
                         .collect(),
@@ -617,31 +662,28 @@ impl Editor {
 }
 
 fn fluid_sample(item: &Stack) -> Option<Sample> {
-    let (resource, amount) = if let Some(resource) = fluid_storage::from_bucket(item) {
-        (resource, fluid_storage::BUCKET)
+    let resource = if let Some(resource) = fluid_storage::from_bucket(item) {
+        resource
     } else {
-        let mut tanks = moddedmc_api::services::item_fluid::for_item(&item.id)?
-            .tanks(&item.raw)?
-            .into_iter()
-            .filter(|tank| tank.fluid.is_some());
-        let tank = tanks.next()?;
-        if tanks.next().is_some() {
-            return None;
-        }
-        let fluid = tank.fluid?;
-        let resource = fluid_storage::Resource {
+        // The release drains a copy to identify the first extractable variant.
+        // Neither the original stack nor the draft quantity pays its tank.
+        let one = item.with_count(1)?;
+        let (fluid, _, _) =
+            moddedmc_api::services::item_fluid::for_item(&item.id)?.first_drain(&one, u32::MAX)?;
+        fluid_storage::Resource {
             id: fluid.id,
             components: if fluid.components.is_empty() {
                 Compound::new()
             } else {
                 fastnbt::from_bytes(&fluid.components).ok()?
             },
-        };
-        (resource, u64::from(tank.amount))
+        }
     };
     let sample = Sample::Fluid {
         resource,
-        droplets: amount.checked_mul(DROPLETS_PER_MB)?,
+        // FluidResourceFactory uses Fabric's bucket amount rather than the
+        // sample's remaining volume. The amount screen sets the real recipe.
+        droplets: fluid_storage::BUCKET * DROPLETS_PER_MB,
     };
     sample.valid().then_some(sample)
 }
@@ -658,19 +700,67 @@ pub fn update_editor<T>(
     mutate: impl FnOnce(&mut Editor) -> Option<T>,
 ) -> Option<T> {
     let snapshot = world.entity_snapshot(site)?;
+    update_shown_editor(world, site, &snapshot, mutate)
+}
+
+/// A row click edits the snapshot that its live view just validated, not a
+/// subsequently replaced block or another player's newer pattern.
+pub fn update_shown_editor<T>(
+    world: World<'_>,
+    site: Pos,
+    snapshot: &moddedmc_api::content::EntitySnapshot,
+    mutate: impl FnOnce(&mut Editor) -> Option<T>,
+) -> Option<T> {
     let mut root: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
     let mut editor = Editor::decode(&root)?;
     let result = mutate(&mut editor)?;
     editor.encode(&mut root)?;
     let bytes = fastnbt::to_bytes(&root).ok()?;
     world
-        .compare_entity(site, &snapshot, &bytes)
+        .compare_entity(site, snapshot, &bytes)
         .then_some(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expanded_matrices_keep_position_tags_and_released_scroll_limits() -> Result<(), &'static str>
+    {
+        let mut editor = Editor {
+            enabled: true,
+            ..Editor::default()
+        };
+        let sample = Sample::Item(Stack::of("minecraft:birch_log").ok_or("sample")?);
+        editor.pattern.inputs[..4].fill(Some(sample.clone()));
+        assert_eq!(editor.pattern.last_row(), 1);
+        editor.pattern.inputs.fill(None);
+        editor.pattern.inputs[80] = Some(sample.clone());
+        editor.pattern.alternatives[80] = vec!["minecraft:birch_logs".into()];
+        editor.pattern.outputs[56] = Some(sample);
+        assert_eq!(editor.pattern.last_row(), 24);
+        editor.select_next();
+        assert_eq!(editor.selected, Some(80));
+        let mut root = Compound::new();
+        editor.encode(&mut root).ok_or("save grid")?;
+        let restored = Editor::decode(&root).ok_or("restore grid")?;
+        assert_eq!(restored.selected, Some(80));
+        let bytes = restored
+            .pattern
+            .item_data()
+            .ok_or("encode carried pattern")?;
+        let carried = ProcessingPattern::from_item_data(&bytes).ok_or("read pattern")?;
+        assert_eq!(carried.inputs, editor.pattern.inputs);
+        assert_eq!(carried.outputs, editor.pattern.outputs);
+        assert_eq!(carried.alternatives[80], ["minecraft:birch_logs"]);
+        editor
+            .pattern
+            .inputs
+            .fill(editor.pattern.outputs[56].clone());
+        assert_eq!(editor.pattern.last_row(), 26);
+        Ok(())
+    }
 
     // Match the pinned Fabric ResourceAmount and FluidResource map, including
     // a component-sensitive potion output and its exact 81,000-droplet volume.
@@ -704,7 +794,7 @@ mod tests {
         let fill = |first| {
             Value::List(
                 std::iter::once(first)
-                    .chain((1..SLOTS).map(|_| Value::Compound(Compound::new())))
+                    .chain((1..WINDOW).map(|_| Value::Compound(Compound::new())))
                     .collect(),
             )
         };
@@ -718,5 +808,14 @@ mod tests {
         let pattern = ProcessingPattern::from_item_data(&encoded).expect("released fluid pattern");
         let roundtrip: Compound = fastnbt::from_bytes(&pattern.item_data().unwrap()).unwrap();
         assert_eq!(roundtrip, original);
+
+        let expected = pattern.outputs.clone();
+        let card = crate::autocrafting::Installed::Processing(pattern);
+        let mapped = card.fresh_item_data().expect("mapping on a paid card");
+        let restored = ProcessingPattern::from_item_data(&mapped).expect("mapped fluid recipe");
+        assert_eq!(restored.outputs, expected);
+        let mut unknown: Compound = fastnbt::from_bytes(&mapped).unwrap();
+        unknown.insert("unknown".into(), Value::Byte(1));
+        assert!(ProcessingPattern::from_item_data(&fastnbt::to_bytes(&unknown).unwrap()).is_none());
     }
 }

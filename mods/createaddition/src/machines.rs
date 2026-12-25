@@ -28,14 +28,16 @@ use moddedmc_api::{
 use crate::{
     electricity::{Motor, alternator_production, motor_consumption},
     energy_storage::EnergyStore,
-    release_layouts::{ELECTRIC_MOTOR_SCROLL, ELECTRIC_PUMP_SCROLL},
+    release_layouts::{
+        ELECTRIC_MOTOR_SCROLL, ELECTRIC_MOTOR_TARGET, ELECTRIC_PUMP_SCROLL, ELECTRIC_PUMP_TARGET,
+    },
     wire_graph::{BlockPos, NodeRotation},
 };
 
 pub(crate) const MOTOR: &str = "createaddition:electric_motor";
 pub(crate) const ALTERNATOR: &str = "createaddition:alternator";
 const CREATIVE: &str = "createaddition:creative_energy";
-pub(crate) const PUMP: &str = "createaddition:electric_pump";
+pub(crate) const PUMP: &str = crate::release_machine_owners::ELECTRIC_PUMP[0];
 pub(crate) const SERVO: &str = "createaddition:servo_motor";
 pub(crate) const MOUNTED_KINETIC_IDS: [&str; 2] = [MOTOR, ALTERNATOR];
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
@@ -84,20 +86,11 @@ impl Kind {
     // CenteredSideValueBoxTransform: voxel (8,8,15.5) rotated to the
     // active side, hit radius half of the released half-block scale.
     fn scroll_hit(self, face: u8, hit: [f32; 3]) -> bool {
-        if face >= 6
-            || !match self {
-                Self::Motor { facing, .. } => face == facing ^ 1,
-                Self::Pump { facing, .. } => axis(face) != axis(facing),
-                _ => false,
-            }
-        {
-            return false;
+        match self {
+            Self::Motor { facing, .. } => ELECTRIC_MOTOR_TARGET.matches(facing, face, hit),
+            Self::Pump { facing, .. } => ELECTRIC_PUMP_TARGET.matches(facing, face, hit),
+            _ => false,
         }
-        hit.into_iter()
-            .zip(OFFSETS[usize::from(face)])
-            .map(|(a, n)| (a - (0.5 + n as f32 * 7.5 / 16.)).powi(2))
-            .sum::<f32>()
-            < 0.25_f32.powi(2)
     }
 
     fn clamp_rpm(self, rpm: i32) -> i32 {
@@ -210,23 +203,29 @@ impl Kind {
     fn drive(self, active: bool, rpm: i32) -> Option<Drive> {
         let cfg = crate::config::get();
         match self {
-            Self::Motor { facing, .. } => Some(Drive::generator(
-                axis(facing),
-                1 << facing,
-                if !active {
-                    0.0
-                } else if facing % 2 == 1 {
-                    rpm as f32
-                } else {
-                    -(rpm as f32)
-                },
-                crate::release_stress::electric_motor_capacity(cfg),
-            )),
-            Self::Alternator { facing } => Some(Drive::consumer(
-                axis(facing),
-                3 << (facing & !1),
-                crate::release_stress::alternator_impact(cfg),
-            )),
+            Self::Motor { facing, .. } => {
+                let (axis, mask) = crate::release_stress::ELECTRIC_MOTOR_SHAFT[usize::from(facing)];
+                Some(Drive::generator(
+                    axis,
+                    mask,
+                    if !active {
+                        0.0
+                    } else if facing % 2 == 1 {
+                        rpm as f32
+                    } else {
+                        -(rpm as f32)
+                    },
+                    crate::release_stress::electric_motor_capacity(cfg),
+                ))
+            }
+            Self::Alternator { facing } => {
+                let (axis, mask) = crate::release_stress::ALTERNATOR_SHAFT[usize::from(facing)];
+                Some(Drive::consumer(
+                    axis,
+                    mask,
+                    crate::release_stress::impact(ALTERNATOR, cfg),
+                ))
+            }
             Self::Creative | Self::Pump { .. } | Self::Servo { .. } => None,
         }
     }
@@ -672,7 +671,7 @@ pub(crate) fn power_readout(world: World<'_>, pos: Pos) -> Option<PowerReadout> 
         Kind::Alternator { .. } => {
             let reading = KINETICS.get()?.read(world, pos)?;
             Some(PowerReadout::Alternator {
-                impact: crate::release_stress::alternator_impact(cfg)
+                impact: crate::release_stress::impact(ALTERNATOR, cfg)
                     * reading.theoretical_rpm.abs(),
                 rate: alternator_production(
                     reading.rpm as i32,
@@ -759,24 +758,16 @@ fn placement(args: Placement<'_>) -> Option<u32> {
         );
     }
     let kinetics = KINETICS.get()?;
-    let mut preferred = None;
-    for face in 0..6 {
-        let shaft = kinetics.shaft_faces(args.world, offset(args.position, face));
-        if shaft & (1 << (face ^ 1)) == 0 {
-            continue;
-        }
-        if preferred.is_some_and(|p| axis(p) != axis(face)) {
-            preferred = None;
-            break;
-        }
-        preferred = Some(face);
-    }
-    let look = looking(args.yaw, args.pitch);
-    let facing = if args.sneak {
-        look
-    } else {
-        preferred.unwrap_or(look ^ 1)
+    use crate::release_stress as r;
+    let placement = match kind {
+        Kind::Motor { .. } => r::ELECTRIC_MOTOR_PLACEMENT,
+        Kind::Alternator { .. } => r::ALTERNATOR_PLACEMENT,
+        Kind::Servo { .. } => r::SERVO_MOTOR_PLACEMENT,
+        Kind::Creative | Kind::Pump { .. } => unreachable!(),
     };
+    let facing = placement.facing(looking(args.yaw, args.pitch), args.sneak, |face| {
+        kinetics.shaft_faces(args.world, offset(args.position, face)) & (1 << (face ^ 1)) != 0
+    });
     let state = match kind {
         Kind::Motor { .. } => Kind::Motor {
             facing,
@@ -977,15 +968,6 @@ fn register_pump(content: &Content, registry: &mut Registry<'_>) -> Result<(), R
             states: &states,
         },
         Some(placement),
-    )?;
-    content.set_block_material(
-        registry,
-        PUMP,
-        &content::BlockMaterial {
-            template: "minecraft:gold_block",
-            hardness: None,
-            map_color: None,
-        },
     )
 }
 
@@ -1060,11 +1042,6 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 }
             })
             .collect();
-        let model = if motor {
-            "createaddition:block/electric_motor/block"
-        } else {
-            "createaddition:block/alternator/block"
-        };
         let item_model = if motor {
             "createaddition:item/electric_motor"
         } else {
@@ -1079,9 +1056,12 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     Kind::Motor { facing, .. } | Kind::Alternator { facing } => *facing,
                     _ => unreachable!(),
                 };
-                let (x, y) =
-                    [(270, 90), (90, 90), (0, 180), (0, 0), (0, 90), (0, 270)][usize::from(facing)];
-                State {
+                // Powered is a native simulation flag; both values use the original facing selector.
+                let released = properties
+                    .split_once(',')
+                    .map_or(properties.as_str(), |(face, _)| face);
+                let (model, x, y) = crate::release_models::pose(id, released)?;
+                Some(State {
                     properties,
                     physical: "minecraft:gold_block",
                     model,
@@ -1090,9 +1070,10 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     y,
                     orientation: orientation(facing),
                     shape,
-                }
+                })
             })
-            .collect();
+            .collect::<Option<_>>()
+            .ok_or(RegistrationError::InvalidDefinition)?;
         content.add_block(
             registry,
             &Block {
@@ -1148,11 +1129,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         MOTOR,
         ALTERNATOR,
         CREATIVE,
-        PUMP,
+        crate::release_machine_owners::ELECTRIC_PUMP_ENERGY_PORTS[0],
         SERVO,
         "createaddition:modular_accumulator",
-        "createaddition:portable_energy_interface",
-        "createaddition:tesla_coil",
+        crate::release_machine_owners::PORTABLE_ENERGY_INTERFACE_ENERGY_PORTS[0],
+        crate::release_machine_owners::TESLA_COIL_ENERGY_PORTS[0],
         "createaddition:connector",
         "createaddition:small_light_connector",
         "createaddition:large_connector",
@@ -1607,6 +1588,7 @@ fn commit_motor_power(world: World<'_>, pos: Pos, machine: &mut Machine, next: K
 
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let kinetics = KINETICS.get().unwrap();
+    crate::portable_energy::visual_events(world, events);
     tick_machines(world, events, kinetics);
     crate::rolling_runtime::tick(world, tick, events, *kinetics);
     crate::accumulator::tick(world, tick, events);

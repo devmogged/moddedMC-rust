@@ -1,0 +1,4 @@
+[trains.trainStats]
+trainTopSpeed = 4
+trainTurningTopSpeed = 1
+trainAcceleration = 20

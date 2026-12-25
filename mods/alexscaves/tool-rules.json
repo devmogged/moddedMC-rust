@@ -1,0 +1,73 @@
+{
+  "sha256": "131e205ce3eed384d701b336d8a0d4a671108ed56b6eff6014f0e407db2997f0",
+  "namespace": "alexscaves",
+  "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+  "tools": [
+    "magic_conch",
+    "ortholance",
+    "primitive_club",
+    "sea_staff",
+    "sugar_staff"
+  ],
+  "fire_opt_ins": {
+    "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+    "items": [
+      "extinction_spear",
+      "ominous_catalyst",
+      "tectonic_shard"
+    ]
+  },
+  "enchantability": {
+    "items": [
+      "candy_cane_hook",
+      "dreadbow",
+      "extinction_spear",
+      "galena_gauntlet",
+      "magic_conch",
+      "primitive_club",
+      "raygun",
+      "resistor_shield",
+      "sea_staff",
+      "sugar_staff",
+      "totem_of_possession"
+    ]
+  },
+  "armor": {
+    "primordial": {
+      "kind": "legacy",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "field": "PRIMORDIAL_ARMOR_MATERIAL",
+      "type": "com/github/alexmodguy/alexscaves/server/item/ACArmorMaterial"
+    },
+    "hazmat_suit": {
+      "kind": "legacy",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "field": "HAZMAT_SUIT_ARMOR_MATERIAL",
+      "type": "com/github/alexmodguy/alexscaves/server/item/ACArmorMaterial"
+    },
+    "diving_suit": {
+      "kind": "legacy",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "field": "DIVING_SUIT_ARMOR_MATERIAL",
+      "type": "com/github/alexmodguy/alexscaves/server/item/ACArmorMaterial"
+    },
+    "darkness": {
+      "kind": "legacy",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "field": "DARKNESS_ARMOR_MATERIAL",
+      "type": "com/github/alexmodguy/alexscaves/server/item/ACArmorMaterial"
+    },
+    "gingerbread": {
+      "kind": "legacy",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "field": "GINGERBREAD_ARMOR_MATERIAL",
+      "type": "com/github/alexmodguy/alexscaves/server/item/ACArmorMaterial"
+    },
+    "rainbounce": {
+      "kind": "legacy",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "field": "RAINBOUNCE_ARMOR_MATERIAL",
+      "type": "com/github/alexmodguy/alexscaves/server/item/ACArmorMaterial"
+    }
+  }
+}

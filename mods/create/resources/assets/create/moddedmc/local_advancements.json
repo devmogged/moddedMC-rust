@@ -39,5 +39,6 @@
   "train_casing_00",
   "train_crash",
   "train_crash_backwards",
-  "train_roadkill"
+  "train_roadkill",
+  "train_whistle"
 ]

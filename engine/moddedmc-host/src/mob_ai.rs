@@ -201,6 +201,10 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     set_flight_control,
     move_control_has_wanted,
     set_climbing,
+    random_ground_away,
+    active_wooden_door,
+    random_ground_toward,
+    eye_visibility,
 };
 
 unsafe extern "C" fn request_jump(raw: EntityRef) -> bool {
@@ -548,6 +552,12 @@ pub static SLIME_SPLITS: abi::SlimeSplitsV1 = abi::SlimeSplitsV1 {
     magma_on: stage_magma_split,
 };
 
+pub static REGISTERED_SLIME_SPLITS: abi::SlimeSplitsV2 = abi::SlimeSplitsV2 {
+    size: size_of::<abi::SlimeSplitsV2>(),
+    magma_on: stage_magma_split,
+    registered_child: mobs::spawn_registered_slime_child,
+};
+
 static MAGMA_SPLITS: native::HookList<DamageType> = native::HookList::new();
 
 unsafe extern "C" fn stage_magma_split(reg: Reg, damage: Str) -> i32 {
@@ -670,7 +680,7 @@ unsafe extern "C" fn stage_target_veto(reg: Reg, callback: abi::TargetVetoCallba
 pub fn register_target_veto(callback: Option<abi::TargetVetoCallback>) {
     if let Some(callback) = callback {
         TARGET_VETO_CALLBACKS.push(callback);
-        let _ = pumpkin_core::entity::mob::install_target_veto_hook(target_veto);
+        let _ = pumpkin_core::entity::mob::install_local_target_veto_hook(target_veto);
     }
 }
 
@@ -1079,15 +1089,17 @@ pub fn target_changed(
 thread_local! {
     static DAMAGE_SOURCE: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
     static INCOMING_DAMAGE: Cell<Option<f32>> = const { Cell::new(None) };
+    static HIT_REGION: Cell<Option<(i32, usize)>> = const { Cell::new(None) };
 }
 
 /// Scope the damage source to a synchronous hurt callback, restoring any enclosing hit.
 pub fn with_damage_source<T>(event: &EntityDamageEvent, callback: impl FnOnce() -> T) -> T {
-    struct Restore(Option<(i32, i32)>, Option<f32>);
+    struct Restore(Option<(i32, i32)>, Option<f32>, Option<(i32, usize)>);
     impl Drop for Restore {
         fn drop(&mut self) {
             DAMAGE_SOURCE.set(self.0);
             INCOMING_DAMAGE.set(self.1);
+            HIT_REGION.set(self.2);
         }
     }
     let _restore = Restore(
@@ -1096,8 +1108,21 @@ pub fn with_damage_source<T>(event: &EntityDamageEvent, callback: impl FnOnce() 
             event.direct_entity_id.unwrap_or(-1),
         ))),
         INCOMING_DAMAGE.replace(None),
+        HIT_REGION.replace(event.hit_region.map(|region| (event.entity_id, region))),
     );
     callback()
+}
+
+pub unsafe extern "C" fn incoming_hit_region(raw: EntityRef) -> i32 {
+    // SAFETY: the hit callback lends its current entity reference.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return -1;
+    };
+    HIT_REGION
+        .get()
+        .filter(|(id, _)| *id == base.get_entity().entity_id)
+        .and_then(|(_, region)| i32::try_from(region).ok())
+        .unwrap_or(-1)
 }
 
 pub unsafe extern "C" fn set_incoming_damage(amount: f32) -> bool {
@@ -2007,6 +2032,14 @@ pub fn journal_pending_deaths() {
     }
 }
 
+thread_local! {
+    static DEATH_TICK_ACTOR: Cell<Option<i32>> = const { Cell::new(None) };
+}
+
+pub fn in_death_tick(actor: i32) -> bool {
+    DEATH_TICK_ACTOR.get() == Some(actor)
+}
+
 pub fn death_tick(base: &dyn EntityBase, tick: u8) {
     if base.get_entity().entity_type == &EntityType::ENDER_DRAGON {
         crate::dragon_fight_drops::death_tick(base.get_entity(), tick);
@@ -2024,6 +2057,13 @@ pub fn death_tick(base: &dyn EntityBase, tick: u8) {
     }
     let world = base.get_entity().world.load_full();
     if let Some(callback) = callback {
+        struct Restore(Option<i32>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                DEATH_TICK_ACTOR.set(self.0);
+            }
+        }
+        let _restore = Restore(DEATH_TICK_ACTOR.replace(Some(base.get_entity().entity_id)));
         // SAFETY: world and entity remain alive for the synchronous callback.
         unsafe {
             callback(
@@ -2130,10 +2170,77 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
     }
 }
 
+// Host-dispatched registered mob uses cancel the vanilla carrier gesture.
+// Only a successful committed payment can replace its native criterion event.
+fn award_paid_registered_use(
+    event: &PlayerInteractEntityEvent,
+    before: &pumpkin_data::item_stack::ItemStack,
+    result: i32,
+    committed: bool,
+) {
+    use pumpkin_core::entity::{
+        mob::piglin_ai::PiglinAi, player::advancement::trigger::AdvancementTrigger,
+    };
+    if !committed || !matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME) || before.is_empty() {
+        return;
+    }
+    let Some(kind) = mobs::registered_kind(event.target.as_ref()) else {
+        return;
+    };
+    let is_baby = event
+        .target
+        .get_entity()
+        .age
+        .load(std::sync::atomic::Ordering::Relaxed)
+        < 0;
+    event
+        .player
+        .trigger_advancement(AdvancementTrigger::PlayerInteractedWithEntity {
+            entity_type: kind.to_owned(),
+            item_id: before.item.registry_key.to_string(),
+            is_baby,
+            player_wearing_safe_armor: PiglinAi::is_wearing_safe_armor(&event.player.living_entity),
+        });
+}
+
+// A copied hand describes a first tame only after the same exact food
+// image was published to its original slot, not merely proposed by a callback.
+fn tame_payment_after(
+    before: &pumpkin_data::item_stack::ItemStack,
+    proposed: &pumpkin_data::item_stack::ItemStack,
+    creative: bool,
+    result: i32,
+) -> Option<pumpkin_data::item_stack::ItemStack> {
+    if before.is_empty() || !matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME) {
+        return None;
+    }
+    let mut paid = before.clone();
+    if !creative {
+        paid.decrement(1);
+    }
+    paid.are_equal(proposed).then_some(paid)
+}
+
+fn award_first_paid_tame(event: &PlayerInteractEntityEvent) {
+    use pumpkin_core::entity::player::advancement::trigger::AdvancementTrigger;
+    let Some(kind) = mobs::registered_kind(event.target.as_ref()) else {
+        return;
+    };
+    if event.target.get_mob().is_some_and(|mob| {
+        mob.is_tamed() && mob.get_owner_uuid() == Some(event.player.gameprofile.id)
+    }) {
+        event
+            .player
+            .trigger_advancement(AdvancementTrigger::TameAnimal {
+                entity_type: kind.to_owned(),
+            });
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 fn dispatch_entity_use(
     event: &mut PlayerInteractEntityEvent,
-    pre_callbacks: impl IntoIterator<Item = abi::UseMobFn>,
+    pre_callbacks: impl IntoIterator<Item = (usize, abi::UseMobFn)>,
     item_callback: impl FnOnce(u16) -> Option<abi::UseMobFn>,
 ) {
     use pumpkin_protocol::java::server::play::ActionType;
@@ -2170,10 +2277,12 @@ fn dispatch_entity_use(
     };
     let mut callbacks = pre_callbacks
         .into_iter()
+        .map(|(owner, callback)| (Some(owner), callback))
         .chain(
             (!before.is_empty())
                 .then(|| item_callback(before.item.id))
-                .flatten(),
+                .flatten()
+                .map(|callback| (None, callback)),
         )
         .peekable();
     if event.target.get_living_entity().is_some() && callbacks.peek().is_some() {
@@ -2196,19 +2305,21 @@ fn dispatch_entity_use(
             event.set_cancelled(true);
             return;
         }
-        for callback in callbacks {
+        for (owner, callback) in callbacks {
             let (result, committed) = crate::native_entity::with_clicked_hit(
                 event.target.as_ref(),
                 event.target_position,
                 || {
-                    crate::interaction::use_mob(
-                        callback,
-                        &world,
-                        &player,
-                        (&mut stack, hand, slot),
-                        event.target.as_ref(),
-                        &context,
-                    )
+                    crate::interaction::with_pre_living_owner(owner, || {
+                        crate::interaction::use_mob(
+                            callback,
+                            &world,
+                            &player,
+                            (&mut stack, hand, slot),
+                            event.target.as_ref(),
+                            &context,
+                        )
+                    })
                 },
             );
             if committed || result != abi::USE_PASS {
@@ -2220,6 +2331,7 @@ fn dispatch_entity_use(
                     inventory.set_slot(slot, stack.clone());
                     player.sync_hand_slot(slot, stack);
                 }
+                award_paid_registered_use(event, &before, result, committed);
                 event.set_cancelled(true);
                 return;
             }
@@ -2239,24 +2351,52 @@ fn dispatch_entity_use(
     let Some(callback) = target_callback else {
         return;
     };
+    // Serialize actor-owner item callbacks too. A first ownership transition
+    // is attributable to this used hand, not a second player's later click.
+    let _target_claim = if event.target.get_mob().is_some() {
+        let Some(claim) = LivingUseGuard::claim(event.target.get_entity().entity_id) else {
+            event.set_cancelled(true);
+            return;
+        };
+        Some(claim)
+    } else {
+        None
+    };
+    let was_unowned = event
+        .target
+        .get_mob()
+        .is_some_and(|mob| mob.get_owner_uuid().is_none());
     let (result, committed) = crate::native_entity::with_clicked_hit(
         event.target.as_ref(),
         event.target_position,
         || {
-            crate::interaction::use_mob(
-                callback,
-                &world,
-                &player,
-                (&mut stack, hand, slot),
-                event.target.as_ref(),
-                &context,
-            )
+            crate::interaction::with_pre_living_owner(None, || {
+                crate::interaction::use_mob(
+                    callback,
+                    &world,
+                    &player,
+                    (&mut stack, hand, slot),
+                    event.target.as_ref(),
+                    &context,
+                )
+            })
         },
     );
+    let expected_tame_payment = if was_unowned {
+        tame_payment_after(&before, &stack, context.creative, result)
+    } else {
+        None
+    };
     if !committed && !stack.are_equal(&before) {
         inventory.set_stack_in_hand(hand, stack);
     }
     if committed || result != abi::USE_PASS {
+        award_paid_registered_use(event, &before, result, committed);
+        if let (Some(slot), Some(expected)) = (slot, expected_tame_payment)
+            && inventory.get_slot(slot).are_equal(&expected)
+        {
+            award_first_paid_tame(event);
+        }
         event.set_cancelled(true);
     }
 }
@@ -2980,6 +3120,27 @@ impl Goal for ModGoal {
         .filter(|(bit, _)| self.controls & bit != 0)
         .fold(Controls::empty(), |all, (_, control)| all | control)
     }
+
+    fn tick_reach(
+        &self,
+        mob: &dyn Mob,
+        running: bool,
+    ) -> Option<pumpkin_core::entity::ai::goal::GoalReach> {
+        if running || self.controls & goal_control::CHECK_DORMANT == 0 {
+            return None;
+        }
+        let Handler::Shared(callback) = &self.handler else {
+            return None;
+        };
+        let world = mob.get_entity().world.load_full();
+        let base: &dyn EntityBase = mob;
+        let world_ref = ptr::from_ref(world.as_ref()).cast();
+        let entity_ref = ptr::from_ref(&base).cast();
+        // SAFETY: the world and the mob outlive this synchronous callback.
+        let dormant =
+            unsafe { callback(abi::goal_phase::IS_DORMANT, self.key, world_ref, entity_ref) };
+        dormant.then(pumpkin_core::entity::ai::goal::GoalReach::default)
+    }
 }
 
 /// # Safety
@@ -3022,11 +3183,16 @@ fn finite(Vec3([x, y, z]): Vec3) -> Option<Vector3<f64>> {
 
 fn native_navigator(profile: abi::MobNavigator) -> Navigator {
     use abi::MobNavigator::{
-        Amphibious, AmphibiousSwimmer, BreachingSwimmer, Flying, Ground, LiquidBreachingSwimmer,
-        LiquidGround, RegisteredFluidSwimmer, Swimming,
+        Amphibious, AmphibiousSwimmer, BreachingSwimmer, Flying, Ground, GroundWoodenDoors,
+        LiquidBreachingSwimmer, LiquidGround, RegisteredFluidSwimmer, Swimming,
     };
     match profile {
         Ground => Navigator::ground(),
+        GroundWoodenDoors => {
+            let mut navigator = Navigator::ground();
+            navigator.set_can_open_doors(true);
+            navigator
+        }
         Flying => Navigator::flying(),
         Swimming | BreachingSwimmer => {
             // WaterAnimal sets this on the mob. Replacing a carrier navigator
@@ -3045,8 +3211,8 @@ fn native_navigator(profile: abi::MobNavigator) -> Navigator {
 
 const fn decode_navigator(profile: u8) -> Option<abi::MobNavigator> {
     use abi::MobNavigator::{
-        Amphibious, AmphibiousSwimmer, BreachingSwimmer, Flying, Ground, LiquidBreachingSwimmer,
-        LiquidGround, RegisteredFluidSwimmer, Swimming,
+        Amphibious, AmphibiousSwimmer, BreachingSwimmer, Flying, Ground, GroundWoodenDoors,
+        LiquidBreachingSwimmer, LiquidGround, RegisteredFluidSwimmer, Swimming,
     };
     Some(match profile {
         0 => Ground,
@@ -3058,6 +3224,7 @@ const fn decode_navigator(profile: u8) -> Option<abi::MobNavigator> {
         6 => LiquidGround,
         7 => RegisteredFluidSwimmer,
         8 => AmphibiousSwimmer,
+        9 => GroundWoodenDoors,
         _ => return None,
     })
 }
@@ -3420,6 +3587,105 @@ unsafe extern "C" fn random_ground_position(
     true
 }
 
+unsafe extern "C" fn random_ground_away(
+    raw: EntityRef,
+    horizontal: i32,
+    vertical: i32,
+    avoid: Vec3,
+    out: *mut Vec3,
+) -> bool {
+    // SAFETY: the caller borrows the mob and output for this call.
+    let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    directional_ground(mob, out, horizontal, vertical, avoid, |mob, at| {
+        default_random_pos::get_pos_away(mob, horizontal, vertical, at)
+    })
+}
+
+unsafe extern "C" fn random_ground_toward(
+    raw: EntityRef,
+    horizontal: i32,
+    vertical: i32,
+    toward: Vec3,
+    half_angle: f64,
+    out: *mut Vec3,
+) -> bool {
+    if !(0.0..=std::f64::consts::PI).contains(&half_angle) {
+        return false;
+    }
+    // SAFETY: the caller borrows the mob and output for this call.
+    let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    directional_ground(mob, out, horizontal, vertical, toward, |mob, at| {
+        default_random_pos::get_pos_towards(mob, horizontal, vertical, at, half_angle)
+    })
+}
+
+fn directional_ground(
+    mob: &dyn Mob,
+    out: &mut Vec3,
+    horizontal: i32,
+    vertical: i32,
+    point: Vec3,
+    sample: impl FnOnce(&dyn Mob, Vector3<f64>) -> Option<Vector3<f64>>,
+) -> bool {
+    if !(0..=64).contains(&horizontal)
+        || !(0..=64).contains(&vertical)
+        || !point.0.into_iter().all(|n| n.abs() <= 30_000_000.)
+    {
+        return false;
+    }
+    let [x, y, z] = point.0;
+    let Some(pos) = sample(mob, Vector3::new(x, y, z)) else {
+        return false;
+    };
+    let world = mob.get_entity().world.load();
+    if !world.is_loaded(&BlockPos::floored_v(pos)) {
+        return false;
+    }
+    *out = Vec3([pos.x, pos.y, pos.z]);
+    true
+}
+
+unsafe extern "C" fn active_wooden_door(raw: EntityRef, out: *mut abi::Pos) -> bool {
+    use pumpkin_core::entity::ai::goal::door_interact::DoorInteractGoal;
+    // SAFETY: the callback borrows the live entity and the writable position.
+    let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let Some(mob) = base
+        .get_mob()
+        .filter(|_| crate::mobs::registered_kind(base).is_some())
+    else {
+        return false;
+    };
+    if !mob
+        .get_mob_entity()
+        .steered()
+        .navigator()
+        .can_navigate_ground()
+    {
+        return false;
+    }
+    let mut door = DoorInteractGoal::new();
+    // Native DoorInteract uses loaded state or air, never generating terrain.
+    if !door.can_use(mob) || door.is_open(mob) {
+        return false;
+    }
+    let pos = door.door_pos;
+    if !base.get_entity().world.load().is_loaded(&pos) {
+        return false;
+    }
+    *out = abi::Pos {
+        x: pos.0.x,
+        y: pos.0.y,
+        z: pos.0.z,
+    };
+    true
+}
+
 unsafe extern "C" fn navigation_score(
     raw: EntityRef,
     pos: abi::Pos,
@@ -3561,6 +3827,16 @@ unsafe extern "C" fn can_see(raw: EntityRef, target: EntityRef) -> bool {
         return false;
     };
     mob.has_line_of_sight(target.get_entity())
+}
+
+unsafe extern "C" fn eye_visibility(raw: EntityRef, target: EntityRef) -> bool {
+    // SAFETY: both exact entities are borrowed by the caller.
+    let (Some(observer), Some(other)) = (unsafe { entity(raw) }, unsafe { entity(target) }) else {
+        return false;
+    };
+    let (observer, other) = (observer.get_entity(), other.get_entity());
+    std::sync::Arc::ptr_eq(&observer.world.load_full(), &other.world.load_full())
+        && observer.has_line_of_sight(other)
 }
 
 unsafe extern "C" fn start_target_goal(raw: EntityRef, key: u64) -> bool {

@@ -125,7 +125,7 @@ await 5 Drive with W/S
 bot input forward
 wait 1
 bot input jump
-await 10 Train arrived at the station
+await 10 (?:Train arrived at the station|create\.train\.arrived_at\b)
 bot input none
 await-cmd 5 Docked Carriages=1 WheelPoints=2$ && station 2440 100 2450
 wait 0.5

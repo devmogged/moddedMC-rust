@@ -1,0 +1,101 @@
+# Upgrade one Ender Tank bank from its actual primary, never its lower-tier remote.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 20 \bLINKED_TANK_7_OK$ && execute if loaded 1028 100 1028 run say LINKED_TANK_7_OK
+cmd fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart plumber
+await 15 joined as plumber
+cmd tp plumber 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028
+cmd gamemode survival plumber
+cmd item replace entity plumber hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 1028 99 1028 up
+await-cmd 10 \bLINKED_TANK_18_OK$ && execute if block 1028 100 1028 sophisticatedstorage:tank run say LINKED_TANK_18_OK
+bot place 1030 99 1028 up
+await-cmd 10 \bLINKED_TANK_20_OK$ && execute if block 1030 100 1028 sophisticatedstorage:tank unless data entity plumber Inventory[{id:"sophisticatedstorage:tank"}] run say LINKED_TANK_20_OK
+# Both physical block entities must actually be installed by native placement.
+await-cmd 10 \bLINKED_TANK_22_OK$ && execute if data block 1028 100 1028 {id:"sophisticatedstorage:tank"} if data block 1030 100 1028 {id:"sophisticatedstorage:tank"} run say LINKED_TANK_22_OK
+cmd item replace entity plumber hotbar.1 with sophisticatedcore:ender_linker
+bot hotbar 1
+bot use 1028 100 1028 north
+await-cmd 10 \bLINKED_TANK_26_OK$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" run say LINKED_TANK_26_OK
+await-cmd 10 \bLINKED_TANK_27_OK$ && execute if data block 1028 100 1028 tankFluid.Group unless data block 1030 100 1028 tankFluid run say LINKED_TANK_27_OK
+bot use 1030 100 1028 north
+await-cmd 10 \bLINKED_TANK_29_OK$ && execute unless data entity plumber Inventory[{id:"sophisticatedcore:ender_linker"}] run say LINKED_TANK_29_OK
+cmd item replace entity plumber hotbar.2 with sophisticatedstorage:void_upgrade[minecraft:custom_data={CampFilter:91}]
+bot hotbar 2
+bot use 1028 100 1028 north
+await-cmd 10 \bSS_BANK_FILTER_PAID$ && execute unless data entity plumber Inventory[{Slot:2b}] unless data block 1028 100 1028 UpgradeItems[] run say SS_BANK_FILTER_PAID
+cmd item replace entity plumber hotbar.3 with minecraft:water_bucket
+bot hotbar 3
+bot use 1030 100 1028 north
+await-cmd 10 \bSS_BANK_WATER_PAID$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:bucket"}] run say SS_BANK_WATER_PAID
+# Configured Copper holds 1500 mB; both 1000-mB payments must stay in the bank on refusal.
+cmd item replace entity plumber hotbar.6 with minecraft:water_bucket
+bot hotbar 6
+bot use 1030 100 1028 north
+await-cmd 10 \bSS_BANK_SECOND_WATER$ && execute if data entity plumber Inventory[{Slot:6b,id:"minecraft:bucket"}] run say SS_BANK_SECOND_WATER
+cmd item replace entity plumber hotbar.4 with sophisticatedstorage:basic_to_copper_tier_upgrade[minecraft:custom_data={CampKit:42}] 2
+bot hotbar 4
+bot use 1030 100 1028 north
+await 10 Only Main linked storage can have its tier upgraded
+await-cmd 10 \bSS_BANK_REMOTE_DENIED$ && execute if block 1030 100 1028 sophisticatedstorage:tank if data entity plumber Inventory[{Slot:4b,count:2,components:{"minecraft:custom_data":{CampKit:42}}}] run say SS_BANK_REMOTE_DENIED
+cmd gamemode adventure plumber
+await 10 Set plumber.s game mode to Adventure Mode
+bot use 1028 100 1028 north
+wait 0.5
+await-cmd 10 \bSS_BANK_TIER_DENIED$ && execute if block 1028 100 1028 sophisticatedstorage:tank if data entity plumber Inventory[{Slot:4b,count:2,components:{"minecraft:custom_data":{CampKit:42}}}] run say SS_BANK_TIER_DENIED
+cmd gamemode survival plumber
+await 10 Set plumber.s game mode to Survival Mode
+bot use 1028 100 1028 north
+await 10 The new tier cannot hold this storage's contents and upgrades
+await-cmd 10 \bSS_BANK_AQUA_FIT_DENIED$ && execute if block 1028 100 1028 sophisticatedstorage:tank if data entity plumber Inventory[{Slot:4b,count:2,components:{"minecraft:custom_data":{CampKit:42}}}] run say SS_BANK_AQUA_FIT_DENIED
+bot hotbar 6
+bot use 1030 100 1028 north
+await-cmd 10 \bSS_BANK_SPARE_WATER$ && execute if data entity plumber Inventory[{Slot:6b,id:"minecraft:water_bucket"}] run say SS_BANK_SPARE_WATER
+bot hotbar 4
+bot use 1028 100 1028 north
+await-cmd 10 \bSS_BANK_COPPER_PAID$ && execute if block 1028 100 1028 sophisticatedstorage:copper_tank if block 1030 100 1028 sophisticatedstorage:tank if data entity plumber Inventory[{Slot:4b,count:1,components:{"minecraft:custom_data":{CampKit:42}}}] if data block 1028 100 1028 tankFluid.Group unless data block 1028 100 1028 tankFluid.amount unless data block 1028 100 1028 UpgradeItems[] run say SS_BANK_COPPER_PAID
+cmd setblock 1027 100 1028 sophisticatedstorage:controller[opaque=true]
+cmd item replace entity plumber hotbar.5 with sophisticatedstorage:copper_to_iron_tier_upgrade[minecraft:custom_data={CampKit:43}] 2
+bot hotbar 5
+# Configured Iron has no upgrade slot: never truncate the installed, paid Void Upgrade.
+bot use 1027 100 1028 north
+await 10 The new tier cannot hold this storage's contents and upgrades
+await-cmd 10 \bSS_BANK_FILTER_FIT_DENIED$ && execute if block 1028 100 1028 sophisticatedstorage:copper_tank if data entity plumber Inventory[{Slot:5b,count:2,components:{"minecraft:custom_data":{CampKit:43}}}] run say SS_BANK_FILTER_FIT_DENIED
+bot hotbar 8
+bot use 1030 100 1028 north
+bot expect inventory-within 10 slot 0 sophisticatedstorage:void_upgrade 1
+await 12 expect inventory ok slot 0 sophisticatedstorage:void_upgrade 1
+bot expect inventory-within 8 slot 47 minecraft:air 0
+await 10 expect inventory ok slot 47 air 0
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedstorage:void_upgrade 1
+await 12 expect inventory ok cursor sophisticatedstorage:void_upgrade 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 47 sophisticatedstorage:void_upgrade 1
+await 12 expect inventory ok slot 47 sophisticatedstorage:void_upgrade 1
+await-cmd 10 \bSS_BANK_FILTER_RETURNED$ && execute if data entity plumber Inventory[{Slot:2b,id:"sophisticatedstorage:void_upgrade",count:1,components:{"minecraft:custom_data":{CampFilter:91}}}] run say SS_BANK_FILTER_RETURNED
+bot inventory-close
+bot hotbar 5
+bot use 1027 100 1028 north
+await-cmd 10 \bSS_BANK_IRON_PAID$ && execute if block 1028 100 1028 sophisticatedstorage:iron_tank if block 1030 100 1028 sophisticatedstorage:tank if data entity plumber Inventory[{Slot:5b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:1,components:{"minecraft:custom_data":{CampKit:43}}}] unless data block 1028 100 1028 tankFluid.amount unless data block 1028 100 1028 UpgradeItems[] run say SS_BANK_IRON_PAID
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 15 joined as plumber
+bot hotbar 3
+bot use 1030 100 1028 north
+await-cmd 10 \bSS_BANK_TIER_COLD_WATER$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if block 1028 100 1028 sophisticatedstorage:iron_tank if block 1030 100 1028 sophisticatedstorage:tank run say SS_BANK_TIER_COLD_WATER
+await-cmd 10 \bSS_BANK_KITS_COLD$ && execute if data entity plumber Inventory[{Slot:2b,id:"sophisticatedstorage:void_upgrade",count:1,components:{"minecraft:custom_data":{CampFilter:91}}}] if data entity plumber Inventory[{Slot:4b,count:1,components:{"minecraft:custom_data":{CampKit:42}}}] if data entity plumber Inventory[{Slot:5b,count:1,components:{"minecraft:custom_data":{CampKit:43}}}] if data entity plumber Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1}] unless data block 1030 100 1028 UpgradeItems[] run say SS_BANK_KITS_COLD
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

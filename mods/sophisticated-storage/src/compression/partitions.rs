@@ -67,12 +67,26 @@ impl Layout {
         }
         let mut start: usize = 0;
         for existing in &self.0 {
-            if start.checked_add(len)? <= existing.start {
-                break;
+            if start < existing.start {
+                let len = existing.start.min(capacity).checked_sub(start)?.min(len);
+                return (len != 0).then_some(Part { owner, start, len });
             }
             start = existing.range().end;
         }
-        (start.checked_add(len)? <= capacity).then_some(Part { owner, start, len })
+        let len = capacity.checked_sub(start)?.min(len);
+        (len != 0).then_some(Part { owner, start, len })
+    }
+
+    pub(super) fn within(self, capacity: usize) -> Self {
+        Self(
+            self.0
+                .into_iter()
+                .filter_map(|mut part| {
+                    part.len = part.len.min(capacity.checked_sub(part.start)?);
+                    (part.len != 0).then_some(part)
+                })
+                .collect(),
+        )
     }
 
     pub(super) fn mask(&self, range: Range<usize>) -> u64 {
@@ -85,6 +99,7 @@ impl Layout {
         // A previously joined chest can now be a single. Only the live paired
         // caller may stamp this layout as belonging to a validated primary.
         data.remove(super::DOUBLE);
+        data.remove(super::PAIRED_CAPACITY);
         data.remove(BANK_SIZE);
         data.remove(PARTS);
         if self.0.is_empty() {
@@ -160,8 +175,22 @@ mod tests {
             0b111000
         );
         assert_eq!(layout.first_space(1, 4, 18).unwrap().start, 0);
-        assert_eq!(layout.first_space(1, 6, 18).unwrap().start, 8);
-        assert!(layout.first_space(1, 9, 15).is_none());
+        assert_eq!(
+            layout.first_space(1, 6, 18),
+            Some(Part {
+                owner: 1,
+                start: 0,
+                len: 5
+            })
+        );
+        assert_eq!(
+            layout.first_space(1, 9, 15),
+            Some(Part {
+                owner: 1,
+                start: 0,
+                len: 5
+            })
+        );
         layout.0 = vec![a];
         layout.save(&mut data);
         assert_eq!(data.get(PHYSICAL_MODE), Some(&Value::Byte(1)));

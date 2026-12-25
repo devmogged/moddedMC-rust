@@ -17,7 +17,7 @@ use crate::{
     CONTENT, DIRECTIONS, EFFECTS, ITEMS, RESOURCES, STACKS, TAGS, nearest_looking_direction,
 };
 
-const ID: &str = "create:blaze_burner";
+pub(crate) const ID: &str = "create:blaze_burner";
 const LIT: &str = "create:lit_blaze_burner";
 pub const EMPTY: &str = "create:empty_blaze_burner";
 const CREATIVE_FUEL: &str = "create:creative_blaze_cake";
@@ -126,7 +126,8 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             "create:item/creative_blaze_cake",
         ),
     ] {
-        items.add_item(
+        crate::decor::add_plain_item(
+            items,
             registry,
             &Item {
                 id,
@@ -352,6 +353,18 @@ pub struct Burner {
     remaining: u32,
     #[serde(default, rename = "isCreative")]
     creative: bool,
+}
+
+/// The release movement behaviour never ticks fuel server-side. Carry the
+/// original burner fields unchanged until the stationary block is restored.
+pub(crate) fn capture_mounted(world: World<'_>, pos: Pos) -> Option<HashMap<String, Value>> {
+    let bytes = world.entity(pos)?;
+    let _: Burner = fastnbt::from_bytes(&bytes).ok()?;
+    let mut data: HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
+    for coordinate in ["x", "y", "z"] {
+        data.remove(coordinate);
+    }
+    Some(data)
 }
 
 const NORMAL: u8 = 1;

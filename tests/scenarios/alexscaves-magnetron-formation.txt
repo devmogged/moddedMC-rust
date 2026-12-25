@@ -1,0 +1,130 @@
+# Survival damage forms the actual 2.0.2 Magnetron from real paid blocks.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing true
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1071 1055
+await-cmd 35 ^Test passed$ && execute if loaded 1040 150 1040 if loaded 1064 150 1040
+cmd fill 1028 146 1027 1053 155 1052 minecraft:air
+cmd fill 1028 149 1027 1066 149 1052 minecraft:bedrock
+cmd setblock 1040 150 1041 minecraft:anvil[facing=east]
+cmd setblock 1041 151 1041 minecraft:stonecutter[facing=west]
+cmd fill 1038 152 1043 1045 152 1043 alexscaves:scrap_metal
+cmd setblock 1042 151 1038 minecraft:obsidian
+cmd setblock 1045 151 1036 minecraft:chest[facing=south]
+cmd item replace block 1045 151 1036 container.0 with minecraft:diamond 1
+cmd setblock 1043 153 1042 alexscaves:metal_barrel[facing=east,open=false]{Items:[{Slot:0b,id:"minecraft:emerald",count:1}]}
+cmd setblock 1042 153 1041 alexscaves:scrap_metal{PlacedPayload:4937}
+cmd summon alexscaves:magnetron 1040.5 150 1040.5 {PersistenceRequired:1b,Tags:["quarry_magnetron"]}
+await-cmd 8 30(?:\.0)?$ && attribute @e[tag=quarry_magnetron,limit=1] minecraft:max_health base get
+botstart prospector
+await 25 \[bot\] joined as prospector
+bot physics manual
+cmd attribute prospector minecraft:max_health base set 100
+cmd effect give prospector minecraft:instant_health 1 5 true
+cmd gamemode creative prospector
+cmd tp prospector 1040.5 150 1050.5 180 0
+await 12 \[bot\] teleported to .*1040\.5.*1050\.5
+cmd damage @e[tag=quarry_magnetron,limit=1] 1 minecraft:player_attack by prospector
+cmd tick sprint 50t
+await 20 commands.tick.sprint.report
+await-cmd 8 creative-swing-does-not-form$ && execute if block 1040 150 1041 minecraft:anvil[facing=east] if block 1045 152 1043 alexscaves:scrap_metal run say creative-swing-does-not-form
+cmd gamemode survival prospector
+cmd damage @e[tag=quarry_magnetron,limit=1] 1 minecraft:player_attack by prospector
+cmd tick sprint 60t
+await 20 commands.tick.sprint.report
+await-cmd 10 native-ten-block-formation$ && execute if block 1040 150 1041 minecraft:air if block 1041 151 1041 minecraft:air if block 1038 152 1043 minecraft:air if block 1045 152 1043 minecraft:air if data block 1045 151 1036 Items[{Slot:0b,id:"minecraft:diamond",count:1}] if block 1043 153 1042 alexscaves:metal_barrel[facing=east,open=false] if data block 1043 153 1042 Items[{Slot:0b,id:"minecraft:emerald",count:1}] if block 1042 153 1041 alexscaves:scrap_metal if data block 1042 153 1041 {PlacedPayload:4937} if block 1042 151 1038 minecraft:obsidian run say native-ten-block-formation
+await-cmd 8 80(?:\.0)?$ && attribute @e[tag=quarry_magnetron,limit=1] minecraft:max_health base get
+# A fully formed Magnetron lifts into the released hover above a covered
+# flat lane. The same native player stays at ordinary ground elevation.
+cmd fill 1058 149 1030 1067 149 1051 minecraft:stone
+cmd fill 1058 150 1030 1067 159 1051 minecraft:air
+cmd tp @e[tag=quarry_magnetron,limit=1] 1060.5 150 1035.5 0 0
+cmd tp prospector 1060.5 150 1044.5 180 0
+cmd tick sprint 32t
+await 15 commands.tick.sprint.report
+await-cmd 5 following entity data: 15[2-4](?:\.[0-9]+)?d$ && data get entity @e[tag=quarry_magnetron,limit=1] Pos[1]
+# Native flying pursuit keeps paying the new ground correction after it
+# crosses onto a raised half-height floor, not a full-block approximation.
+cmd fill 1058 150 1041 1067 150 1051 minecraft:stone
+cmd fill 1058 151 1041 1067 151 1051 minecraft:smooth_stone_slab[type=bottom,waterlogged=false]
+cmd effect give prospector minecraft:resistance 20 4 true
+cmd tp prospector 1060.5 151.5 1049.5 180 0
+cmd tick sprint 65t
+await 15 commands.tick.sprint.report
+await-cmd 7 clear-shaped-rise$ && execute positioned 1060.5 154.5 1045.5 if entity @e[tag=quarry_magnetron,distance=..3] run say clear-shaped-rise
+await-cmd 7 following entity data: 154\.[2-8][0-9]*d$ && data get entity @e[tag=quarry_magnetron,limit=1] Pos[1]
+# No hidden floating platform: outside the released correction distance the
+# same formed body falls rather than hovering at the staged height.
+cmd tick freeze
+cmd tp @e[tag=quarry_magnetron,limit=1] 1060.5 166 1045.5 0 0
+await-cmd 7 following entity data: 166(?:\.0)?d$ && data get entity @e[tag=quarry_magnetron,limit=1] Pos[1]
+cmd tick step 55
+await-cmd 8 following entity data: 154\.[2-8][0-9]*d$ && data get entity @e[tag=quarry_magnetron,limit=1] Pos[1]
+cmd tick unfreeze
+cmd effect clear prospector minecraft:resistance
+cmd effect give prospector minecraft:instant_health 1 5 true
+# Stand in ordinary reach to witness the port's attack while still in Survival.
+cmd execute at @e[tag=quarry_magnetron,limit=1] run tp prospector ~ ~ ~2
+cmd tick sprint 30t
+await 20 commands.tick.sprint.report
+await-cmd 8 following entity data: (?:[1-9][0-9]|[1-9])(?:\.[0-9]+)?f$ && data get entity prospector Health
+cmd gamemode spectator prospector
+bot quit
+stop
+start
+await-cmd 50 80(?:\.0)?$ && attribute @e[tag=quarry_magnetron,limit=1] minecraft:max_health base get
+botstart prospector
+await 25 \[bot\] joined as prospector
+bot physics manual
+cmd gamemode survival prospector
+cmd effect give prospector minecraft:resistance 20 4 true
+cmd tp @e[tag=quarry_magnetron,limit=1] 1060.5 150 1035.5 0 0
+cmd tp prospector 1060.5 151.5 1049.5 180 0
+await 12 \[bot\] teleported to .*1060\.5.*1049\.5
+cmd tick sprint 85t
+await 20 commands.tick.sprint.report
+await-cmd 7 cold-formed-crosses-floor$ && execute positioned 1060.5 154.5 1045.5 if entity @e[tag=quarry_magnetron,distance=..3] run say cold-formed-crosses-floor
+await-cmd 7 following entity data: 154\.[2-8][0-9]*d$ && data get entity @e[tag=quarry_magnetron,limit=1] Pos[1]
+cmd effect clear prospector minecraft:resistance
+cmd tp prospector 1040.5 150 1035.5 0 0
+await 12 \[bot\] teleported to .*1040\.5.*1035\.5
+cmd tick freeze
+cmd tp @e[tag=quarry_magnetron,limit=1] 1040.5 154 1040.5 0 0
+cmd damage @e[tag=quarry_magnetron,limit=1] 200 minecraft:player_attack by prospector
+cmd tick step 1
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:heart_of_iron",Properties:{axis:"z",waterlogged:"false"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"minecraft:anvil",Properties:{facing:"east"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"minecraft:stonecutter",Properties:{facing:"west"}}}]
+await-cmd 8 ^Test passed\. Count: 8$ && execute if entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:scrap_metal"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=prospector,advancements={alexscaves:alexscaves/defeat_magnetron=true}]
+cmd tick unfreeze
+# A separate Magnetron may borrow its look with griefing off, but cannot turn
+# anyone's still-placed blocks into falling copies if the gamerule later changes.
+cmd forceload add 1064 1024 1087 1055
+await-cmd 35 ^Test passed$ && execute if loaded 1073 150 1040
+cmd fill 1067 146 1033 1086 155 1051 minecraft:air
+cmd fill 1067 149 1033 1086 149 1051 minecraft:bedrock
+cmd setblock 1073 150 1041 minecraft:anvil[facing=east]
+cmd setblock 1074 151 1041 minecraft:stonecutter[facing=west]
+cmd fill 1071 152 1043 1078 152 1043 alexscaves:scrap_metal
+cmd gamerule minecraft:mob_griefing false
+cmd summon alexscaves:magnetron 1073.5 150 1040.5 {PersistenceRequired:1b,Tags:["borrowed_magnetron"]}
+cmd tp prospector 1073.5 150 1050.5 180 0
+await 12 \[bot\] teleported to .*1073\.5.*1050\.5
+cmd damage @e[tag=borrowed_magnetron,limit=1] 1 minecraft:player_attack by prospector
+await-cmd 8 80(?:\.0)?$ && attribute @e[tag=borrowed_magnetron,limit=1] minecraft:max_health base get
+await-cmd 8 permission-refuses-payout$ && execute if block 1073 150 1041 minecraft:anvil[facing=east] if block 1074 151 1041 minecraft:stonecutter[facing=west] if block 1078 152 1043 alexscaves:scrap_metal run say permission-refuses-payout
+cmd gamerule minecraft:mob_griefing true
+cmd tick freeze
+cmd tp @e[tag=borrowed_magnetron,limit=1] 1073.5 154 1040.5 0 0
+cmd damage @e[tag=borrowed_magnetron,limit=1] 200 minecraft:player_attack by prospector
+cmd tick step 1
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1073.5 154 1040.5 if entity @e[type=minecraft:falling_block,distance=..4,nbt={BlockState:{Name:"alexscaves:heart_of_iron"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1073.5 154 1040.5 if entity @e[type=minecraft:falling_block,distance=..4]
+cmd tick unfreeze
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

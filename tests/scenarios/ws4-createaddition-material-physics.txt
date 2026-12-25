@@ -1,7 +1,7 @@
 # Released barbed wire strength and tool requirement; metal/kelp inheritance.
 # Exercise different emitting and wet physical carriers without changing
 # the native material properties of the actual registered custom blocks.
-mods target/mods/create.mmc target/mods/createaddition.mmc
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
 start
 cmd difficulty peaceful
 botstart tester
@@ -12,17 +12,30 @@ await-cmd 30 ^Test passed && execute if loaded 2156 99 2148 if loaded 2168 104 2
 cmd fill 2156 99 2148 2168 99 2159 minecraft:stone
 cmd fill 2156 100 2148 2168 104 2159 minecraft:air
 cmd setblock 2158 100 2150 createaddition:barbed_wire[facing=north,vertical=true,waterlogged=false]
-cmd setblock 2159 100 2150 createaddition:barbed_wire[facing=east,vertical=false,waterlogged=true]
+# Keep the waterlogged control in a separate stone trough; it is not a water-flow test.
+cmd fill 2156 100 2157 2158 100 2159 minecraft:stone
+cmd setblock 2157 100 2158 createaddition:barbed_wire[facing=east,vertical=false,waterlogged=true]
 cmd setblock 2160 100 2150 createaddition:portable_energy_interface[facing=north]
 cmd setblock 2161 100 2150 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
 cmd setblock 2162 100 2150 createaddition:electrum_block
 cmd setblock 2163 100 2150 createaddition:biomass_pellet_block
+cmd setblock 2164 100 2150 create:rotation_speed_controller
+cmd setblock 2165 100 2150 create:cuckoo_clock
+cmd setblock 2166 100 2150 createaddition:electric_pump
+cmd setblock 2167 100 2150 create_new_age:lamp_post
+cmd setblock 2168 100 2150 create:sticky_mechanical_piston
+await-cmd 12 ^Test passed && execute if block 2158 100 2150 createaddition:barbed_wire[waterlogged=false] if block 2157 100 2158 createaddition:barbed_wire[waterlogged=true]
 await-cmd 8 hardness=4 resistance=4$ && createaddition_material 2158 100 2150
-await-cmd 8 hardness=4 resistance=4$ && createaddition_material 2159 100 2150
+await-cmd 8 hardness=4 resistance=4$ && createaddition_material 2157 100 2158
 await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2160 100 2150
 await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2161 100 2150
 await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2162 100 2150
 await-cmd 8 hardness=0\.5 resistance=2\.5$ && createaddition_material 2163 100 2150
+await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2164 100 2150
+await-cmd 8 hardness=2 resistance=2$ && createaddition_material 2165 100 2150
+await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2166 100 2150
+await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2167 100 2150
+await-cmd 8 hardness=1\.5 resistance=6$ && createaddition_material 2168 100 2150
 cmd save-all flush
 stop
 start
@@ -30,11 +43,17 @@ botstart tester
 wait 3
 cmd tp tester 2162.5 101 2152.5
 await-cmd 30 ^Test passed && execute if loaded 2156 99 2148 if loaded 2168 104 2159
+await-cmd 12 ^Test passed && execute if block 2158 100 2150 createaddition:barbed_wire[waterlogged=false] if block 2157 100 2158 createaddition:barbed_wire[waterlogged=true]
 await-cmd 8 hardness=4 resistance=4$ && createaddition_material 2158 100 2150
-await-cmd 8 hardness=4 resistance=4$ && createaddition_material 2159 100 2150
+await-cmd 8 hardness=4 resistance=4$ && createaddition_material 2157 100 2158
 await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2160 100 2150
 await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2161 100 2150
 await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2162 100 2150
 await-cmd 8 hardness=0\.5 resistance=2\.5$ && createaddition_material 2163 100 2150
+await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2164 100 2150
+await-cmd 8 hardness=2 resistance=2$ && createaddition_material 2165 100 2150
+await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2166 100 2150
+await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2167 100 2150
+await-cmd 8 hardness=1\.5 resistance=6$ && createaddition_material 2168 100 2150
 reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
 stop

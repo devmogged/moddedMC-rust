@@ -1,0 +1,61 @@
+# Released 2.0.2 Tripodfish can stand in a shallow pool with an open air headroom;
+# the higher server AABB must be the same ordinary body, not a display substitute.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 35 ^Test passed$ && execute if loaded 1032 200 1032
+cmd fill 1025 199 1025 1039 205 1039 minecraft:glass hollow
+cmd fill 1026 200 1026 1038 204 1038 minecraft:air
+cmd fill 1026 200 1026 1038 200 1038 minecraft:water
+botstart diver
+await 25 \[bot\] joined as diver
+bot physics manual
+cmd gamemode spectator diver
+cmd tp diver 1032.5 202 1039.5
+cmd setblock 1031 200 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1031 200 1032 container.0 with alexscaves:spawn_egg_tripodfish
+cmd setblock 1031 201 1032 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:tripodfish]
+cmd data merge entity @e[type=alexscaves:tripodfish,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:8f,CustomName:{text:"Shallows Tripod",color:"aqua"},Pos:[1032.5d,200.05d,1032.5d],Motion:[0d,0d,0d],Tags:["shallows_tripod"]}
+cmd setblock 1031 200 1032 minecraft:water
+cmd setblock 1031 201 1032 minecraft:air
+await-cmd 10 ^Test passed$ && execute unless entity @e[tag=shallows_tripod,x=1026,y=201,z=1026,dx=12,dy=0,dz=12]
+cmd data merge entity @e[tag=shallows_tripod,limit=1] {NoAI:0b}
+cmd tick rate 40
+await-cmd 32 ^Test passed\. Count: 1$ && execute if entity @e[tag=shallows_tripod,x=1026,y=201,z=1026,dx=12,dy=0,dz=12]
+cmd tick rate 20
+cmd damage @e[tag=shallows_tripod,limit=1] 1 minecraft:magic
+await-cmd 10 following entity data: 7f$ && data get entity @e[tag=shallows_tripod,limit=1] Health
+await-cmd 10 ^Test passed$ && execute unless entity @e[tag=shallows_tripod,x=1026,y=201,z=1026,dx=12,dy=0,dz=12]
+cmd data merge entity @e[tag=shallows_tripod,limit=1] {NoAI:1b,Pos:[1032.5d,200.05d,1032.5d],Motion:[0d,0d,0d]}
+cmd tp diver 1032.5 200 1030.5
+cmd gamemode survival diver
+cmd item replace entity diver hotbar.0 with minecraft:water_bucket
+bot hotbar 0
+bot use-entity tropical_fish 1032.5 200.05 1032.5 main
+await-cmd 10 following entity data: "alexscaves:tripodfish_bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+await-cmd 10 following entity data: 7f$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:bucket_entity_data".Health
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=alexscaves:tripodfish]
+bot quit
+stop
+
+# Reload the actual marked bucket before spending it on an empty tank.
+start
+botstart diver
+await 25 \[bot\] joined as diver
+bot physics manual
+await-cmd 10 following entity data: "alexscaves:tripodfish_bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+cmd fill 1030 201 1030 1034 201 1035 minecraft:stone
+cmd tp diver 1032.5 202 1030.5
+bot look 0 40
+bot use-item main
+await-cmd 10 following entity data: "minecraft:bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+await-cmd 10 following entity data: .*Shallows Tripod && data get entity @e[type=alexscaves:tripodfish,limit=1] CustomName
+await-cmd 10 following entity data: 7f$ && data get entity @e[type=alexscaves:tripodfish,limit=1] Health
+await-cmd 10 following entity data: 1b$ && data get entity @e[type=alexscaves:tripodfish,limit=1] FromBucket
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:tripodfish]
+reject-log (?i)panicked|failed to register
+bot quit
+stop

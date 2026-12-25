@@ -1,6 +1,6 @@
 //! Stationary 1.7.2 Tesla coil FE and redstone discharge.
 //! Released belt/depot charging and redstone discharge.
-use crate::energy_storage::EnergyStore;
+use crate::{energy_storage::EnergyStore, release_saved_fields::SavedFields as Charge};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -19,7 +19,7 @@ use std::{
     sync::{Mutex, OnceLock, PoisonError},
 };
 
-pub(crate) const ID: &str = "createaddition:tesla_coil";
+pub(crate) const ID: &str = crate::release_machine_owners::TESLA_COIL[0];
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [
     [0, -1, 0],
@@ -208,10 +208,9 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
     ) else {
         return Proposal::Pass;
     };
-    let stored = match tag.get("energy") {
-        Some(Value::Int(n)) => (*n).clamp(0, crate::config::get().tesla_capacity),
-        _ => 0,
-    };
+    let stored = Charge::read(&tag)
+        .charge
+        .clamp(0, crate::config::get().tesla_capacity);
     let count = match stack.get("count") {
         Some(Value::Int(n)) => *n,
         Some(Value::Byte(n)) => i32::from(*n),
@@ -231,7 +230,10 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
     let Some((accepted, stack)) = charge else {
         return crate::charging::process(offer, tag, stack, stored);
     };
-    tag.insert("energy".into(), Value::Int(stored - accepted));
+    Charge {
+        charge: stored - accepted,
+    }
+    .write_to(&mut tag);
     // Create commits machine and item together in its synchronous callback.
     // The owner tick consumes this pending visual pulse.
     tag.insert("ChargePulse".into(), Value::Byte(1));
@@ -249,9 +251,7 @@ fn snapshot(world: World<'_>, p: Pos) -> Option<(EntitySnapshot, Spec, Tag, Ener
         crate::config::get().tesla_input,
         0,
     );
-    if let Some(Value::Int(energy)) = tag.get("energy") {
-        store.energy = *energy;
-    }
+    store.energy = Charge::read(&tag).charge;
     Some((s, spec, tag, store))
 }
 pub fn is_coil(world: World<'_>, p: Pos) -> bool {
@@ -269,7 +269,10 @@ pub(crate) fn energy_quote(world: World<'_>, p: Pos) -> Option<i64> {
     ))
 }
 fn save(world: World<'_>, p: Pos, s: &EntitySnapshot, mut tag: Tag, store: EnergyStore) -> bool {
-    tag.insert("energy".into(), Value::Int(store.energy));
+    Charge {
+        charge: store.energy,
+    }
+    .write_to(&mut tag);
     fastnbt::to_bytes(&tag).is_ok_and(|new| world.compare_entity(p, s, &new))
 }
 pub(crate) fn settle(
@@ -282,7 +285,10 @@ pub(crate) fn settle(
     if store.receive(amount, false) != amount {
         return None;
     }
-    tag.insert("energy".into(), Value::Int(store.energy));
+    Charge {
+        charge: store.energy,
+    }
+    .write_to(&mut tag);
     decision
         .commit_port(&before, &fastnbt::to_bytes(&tag).ok()?)
         .then_some(())
@@ -391,7 +397,7 @@ fn discharge(world: World<'_>, p: Pos, face: u8) {
                 return;
             }
             e.hurt(
-                "createaddition:tesla_coil",
+                crate::release_damage_keys::TESLA_COIL,
                 if player {
                     cfg.tesla_player_damage
                 } else {

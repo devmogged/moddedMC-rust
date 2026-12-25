@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Camp medicine effect holders",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

@@ -1,0 +1,134 @@
+# A real copper diving-boot repair in the paid Backpack Anvil. The same marked equipment
+# must return, not its client carrier; wrong ingredients and an XP shortfall are free.
+mods target/mods/sophisticated-backpacks.mmc target/mods/create.mmc
+start
+await 25 sophisticated_backpacks ready
+botstart smith
+await 25 joined as smith
+cmd difficulty peaceful
+cmd gamemode survival smith
+cmd item replace entity smith hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity smith hotbar.1 with sophisticatedbackpacks:anvil_upgrade
+cmd item replace entity smith hotbar.2 with create:copper_diving_boots[minecraft:damage=70,minecraft:custom_name="Deep Survey",minecraft:custom_data={"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}}]
+cmd item replace entity smith hotbar.3 with minecraft:stick
+cmd item replace entity smith hotbar.4 with minecraft:copper_ingot[minecraft:custom_data={MarkedRepair:17}]
+cmd experience set smith 0 levels
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 8 slot 10 minecraft:anvil 1
+await 10 expect inventory ok slot 10 anvil 1
+bot inventory-click 10 left
+wait 1
+bot inventory-click 83 left
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+bot inventory-click 84 left
+wait 0.5
+bot inventory-click 1 left
+wait 0.5
+bot expect inventory-within 8 slot 2 minecraft:air 0
+await 10 expect inventory ok slot 2 air 0
+bot inventory-click 1 left
+wait 0.5
+bot inventory-click 84 left
+wait 0.5
+bot inventory-click 85 left
+wait 0.5
+bot inventory-click 1 left
+wait 0.5
+bot inventory-click 2 left
+wait 0.5
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 8 smith has 0 experience levels && experience query smith levels
+cmd experience set smith 5 levels
+bot inventory-click 2 left
+wait 0.5
+bot inventory-click 83 left
+await-cmd 10 \bDIVING_BOOT_REPAIRED$ && execute if data entity smith Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}}}}] if data entity smith Inventory[{Slot:3b,id:"minecraft:stick"}] unless data entity smith Inventory[{id:"minecraft:copper_ingot"}] run say DIVING_BOOT_REPAIRED
+await-cmd 8 smith has 4 experience levels && experience query smith levels
+bot inventory-close
+bot quit
+stop
+start
+botstart smith
+await 25 joined as smith
+await-cmd 10 \bCOLD_BOOT$ && execute if data entity smith Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b}}}}] unless data entity smith Inventory[{id:"minecraft:copper_ingot"}] run say COLD_BOOT
+await-cmd 8 smith has 4 experience levels && experience query smith levels
+# An actual stored enchantment book enters the same native Anvil; its enchantment is not
+# copied by the Backpack. The prior-work cost and marked equipment must survive the second payment.
+cmd item replace entity smith hotbar.3 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:unbreaking":1}]
+cmd experience set smith 10 levels
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 10 minecraft:anvil 1
+await 10 expect inventory ok slot 10 anvil 1
+bot inventory-click 10 left
+wait 0.75
+bot inventory-click 83 left
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 84 left
+wait 0.5
+bot inventory-click 1 left
+wait 0.75
+bot inventory-click 2 left
+wait 0.5
+bot inventory-click 83 left
+await-cmd 12 \bDIVE_BOOK_PAID$ && execute if data entity smith Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}}}}] unless data entity smith Inventory[{id:"minecraft:enchanted_book"}] run say DIVE_BOOK_PAID
+# An authored max-stack override cannot pay two physical tools for one result.
+cmd item replace entity smith hotbar.6 with create:copper_diving_boots[!minecraft:max_damage,!minecraft:damage,minecraft:max_stack_size=4,minecraft:custom_data={DonorStack:2}] 2
+bot inventory-click 87 left
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-click 1 left
+wait 0.5
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 10 expect inventory ok slot 1 air 0
+bot inventory-click 87 left
+await-cmd 8 \bBOTH_TOOLS_RETURNED$ && execute if data entity smith Inventory[{Slot:6b,id:"create:copper_diving_boots",count:2,components:{"minecraft:custom_data":{DonorStack:2}}}] run say BOTH_TOOLS_RETURNED
+cmd item replace entity smith hotbar.6 with minecraft:air
+# A donor carrying private owning-mod state cannot be destroyed by combining gear.
+cmd item replace entity smith hotbar.6 with create:copper_diving_boots[minecraft:damage=80,minecraft:custom_data={"create:dive_fit":{Serial:430,calibrated:1b}}]
+bot inventory-click 87 left
+wait 0.5
+bot inventory-click 1 left
+wait 0.5
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 10 expect inventory ok slot 1 air 0
+bot inventory-click 87 left
+await-cmd 8 \bSEALED_DONOR_UNSPENT$ && execute if data entity smith Inventory[{Slot:6b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":80,"minecraft:custom_data":{"create:dive_fit":{Serial:430,calibrated:1b}}}}] run say SEALED_DONOR_UNSPENT
+cmd item replace entity smith hotbar.6 with minecraft:air
+# Both inputs can also be genuine registered equipment. The native same-item recipe
+# adds only the donor's remaining durability and its repair bonus, not a second pair.
+cmd item replace entity smith hotbar.4 with create:copper_diving_boots[minecraft:damage=80]
+cmd experience set smith 20 levels
+bot inventory-click 83 left
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 85 left
+wait 0.5
+bot inventory-click 1 left
+wait 0.75
+bot inventory-click 2 left
+wait 0.5
+bot inventory-click 83 left
+await-cmd 12 \bGEAR_COMBINED$ && execute if entity @a[name=smith,level=..19] if data entity smith Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":27,"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b}}}}] unless data entity smith Inventory[{Slot:4b}] run say GEAR_COMBINED
+await-cmd 8 Found 1 matching item && clear smith create:copper_diving_boots 0
+bot inventory-close
+bot quit
+stop

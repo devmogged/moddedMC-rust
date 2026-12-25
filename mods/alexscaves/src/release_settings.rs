@@ -8,15 +8,51 @@ pub(crate) const ABYSSAL_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScalar 
     default: 0.4,
     bounds: Some((0.0, 1.0)),
 };
+pub(crate) const AMBER_MONOLITH_MEAN_TIME: StartupScalar<i32> = StartupScalar {
+    section: &["block-behavior"],
+    key: "amber_monolith_mean_time",
+    default: 32000,
+    bounds: Some((1000, 2147483647)),
+};
+pub(crate) const ATLATITAN_MAX_EXPLOSION_RESISTANCE: StartupScalar<i32> = StartupScalar {
+    section: &["mob-behavior"],
+    key: "atlatitan_max_block_explosion_resistance",
+    default: 10,
+    bounds: Some((0, 2147483647)),
+};
 pub(crate) const CANDY_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScalar {
     section: &["vanilla-changes"],
     key: "candy_cavity_loot_chance",
     default: 0.9,
     bounds: Some((0.0, 1.0)),
 };
+pub(crate) const CAVE_MAP_SEARCH_ATTEMPTS: StartupScalar<i32> = StartupScalar {
+    section: &["item-behavior"],
+    key: "cave_map_search_attempts",
+    default: 128000,
+    bounds: Some((64, 2147483647)),
+};
+pub(crate) const CAVE_MAP_SEARCH_WIDTH: StartupScalar<i32> = StartupScalar {
+    section: &["item-behavior"],
+    key: "cave_map_search_width",
+    default: 64,
+    bounds: Some((4, 256)),
+};
+pub(crate) const DEVASTATING_TREMORZILLA_BEAM: StartupScalar<bool> = StartupScalar {
+    section: &["mob-behavior"],
+    key: "devastating_tremorzilla_beam",
+    default: true,
+    bounds: None,
+};
 pub(crate) const DROWNED_DIVING_GEAR_SPAWN_CHANCE: f64 = 0.2;
 pub(crate) const DROWNED_DIVING_GEAR_SPAWN_CHANCE_MIN: f64 = 0.0;
 pub(crate) const DROWNED_DIVING_GEAR_SPAWN_CHANCE_MAX: f64 = 1.0;
+pub(crate) const ENCHANTMENTS_IN_LOOT: StartupScalar<bool> = StartupScalar {
+    section: &["vanilla-changes"],
+    key: "enchantments_in_loot",
+    default: false,
+    bounds: None,
+};
 pub(crate) const FORLORN_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScalar {
     section: &["vanilla-changes"],
     key: "forlorn_tablet_loot_chance",
@@ -29,11 +65,35 @@ pub(crate) const LOOT_CHEST_IN_WITCH_HUTS: StartupScalar<bool> = StartupScalar {
     default: true,
     bounds: None,
 };
+pub(crate) const LUXTRUCTOSAURUS_BLOCK_DROP_CHANCE: StartupScalar<f64> = StartupScalar {
+    section: &["mob-behavior"],
+    key: "luxtructosaurus_block_drop_chance",
+    default: 0.75,
+    bounds: Some((0.0, 1.0)),
+};
 pub(crate) const MAGNETIC_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScalar {
     section: &["vanilla-changes"],
     key: "magnetic_tablet_loot_chance",
     default: 0.45,
     bounds: Some((0.0, 1.0)),
+};
+pub(crate) const NUCLEAR_FURNACE_BLASTING_ONLY: StartupScalar<bool> = StartupScalar {
+    section: &["block-behavior"],
+    key: "nuclear_furnace_blasting_only",
+    default: true,
+    bounds: None,
+};
+pub(crate) const NUCLEAR_FURNACE_CUSTOM_TYPE: StartupScalar<bool> = StartupScalar {
+    section: &["block-behavior"],
+    key: "nuclear_furnace_custom_type",
+    default: false,
+    bounds: None,
+};
+pub(crate) const NUCLEEPER_FUSE_TIME: StartupScalar<i32> = StartupScalar {
+    section: &["mob-behavior"],
+    key: "nucleeper_fuse_time",
+    default: 300,
+    bounds: Some((20, 2147483647)),
 };
 pub(crate) const ONLY_ONE_RESEARCH_NEEDED: StartupScalar<bool> = StartupScalar {
     section: &["item-behavior"],
@@ -47,9 +107,27 @@ pub(crate) const PRIMORDIAL_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScal
     default: 0.15,
     bounds: Some((0.0, 1.0)),
 };
+pub(crate) const TOTEM_OF_POSSESSION_PLAYERS: StartupScalar<bool> = StartupScalar {
+    section: &["item-behavior"],
+    key: "totem_of_possession_works_on_players",
+    default: true,
+    bounds: None,
+};
 pub(crate) const TOXIC_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScalar {
     section: &["vanilla-changes"],
     key: "toxic_tablet_loot_chance",
     default: 0.5,
     bounds: Some((0.0, 1.0)),
+};
+pub(crate) const WATCHER_POSSESSION: StartupScalar<bool> = StartupScalar {
+    section: &["mob-behavior"],
+    key: "watcher_possession",
+    default: true,
+    bounds: None,
+};
+pub(crate) const WATCHER_POSSESSION_COOLDOWN: StartupScalar<i32> = StartupScalar {
+    section: &["mob-behavior"],
+    key: "watcher_possession_cooldown",
+    default: 300,
+    bounds: Some((20, 24000)),
 };

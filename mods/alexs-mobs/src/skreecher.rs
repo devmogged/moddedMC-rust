@@ -20,7 +20,7 @@ const GROUND_SIZE: [f32; 3] = [0.99, 1.35, 1.35 * 0.85];
 const CLINGING_SIZE: [f32; 3] = [0.99, 0.95, 0.95 * 0.85];
 const WARDEN_BIOMES: &str = "#alexsmobs:skreechers_can_spawn_wardens";
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     clinging: bool,
@@ -36,10 +36,10 @@ struct State {
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        crate::load_mob_state(e)
+        crate::load_mob_state_cached(e)
     }
     fn save(&self, e: Entity<'_>) {
-        crate::save_mob_state(e, self);
+        crate::save_mob_state_cached(e, self);
     }
     fn stop_clapping(&mut self) {
         self.clapping = false;
