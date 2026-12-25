@@ -1,0 +1,74 @@
+# Exercise real Survival hiring at the configured individual and faction caps.
+# Original 1.15.2: RecruitsPlayerUnitManager.canPlayerRecruit uses the
+# individual cap without a faction, then the faction cap for its leader.
+# A denied worksite interaction must not consume either the currency or the villager.
+config-file ../fixtures/recruits-faction-cap.json recruits/server.json
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1032 1032
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1032 101 1032
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1032 108 1032 minecraft:air
+cmd fill 1020 100 1020 1032 100 1032 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_block
+await 15 Changed the block
+botstart alice
+await 30 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+cmd item replace entity alice hotbar.0 with minecraft:diamond 10
+bot hotbar 0
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,PersistenceRequired:1b,Tags:["first_original"]}
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:villager,tag=first_original,limit=1]
+bot use 1027 101 1025
+await 15 Recruited a recruits:recruit for 3 minecraft:diamond
+bot expect slot 36 minecraft:diamond 7
+await 10 \[bot\] did: expect slot 36 minecraft:diamond 7
+await-cmd 15 ^Test passed && execute unless entity @e[type=minecraft:villager,tag=first_original]
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,PersistenceRequired:1b,Tags:["second_original"]}
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:villager,tag=second_original,limit=1]
+bot use 1027 101 1025
+await 15 Recruit limit reached
+bot expect slot 36 minecraft:diamond 7
+await 10 \[bot\] did: expect slot 36 minecraft:diamond 7
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:villager,tag=second_original,limit=1] unless entity @e[type=minecraft:villager,tag=second_original,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+bot cmd recruits-faction create red
+await 15 Faction created
+bot use 1027 101 1025
+await 15 Recruited a recruits:recruit for 3 minecraft:diamond
+bot expect slot 36 minecraft:diamond 4
+await 10 \[bot\] did: expect slot 36 minecraft:diamond 4
+await-cmd 15 ^Test passed && execute unless entity @e[type=minecraft:villager,tag=second_original]
+bot cmd recruits status
+await 15 Your 2 loaded recruits
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,PersistenceRequired:1b,Tags:["third_original"]}
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:villager,tag=third_original,limit=1]
+bot use 1027 101 1025
+await 15 Recruit limit reached
+bot expect slot 36 minecraft:diamond 4
+await 10 \[bot\] did: expect slot 36 minecraft:diamond 4
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:villager,tag=third_original,limit=1] unless entity @e[type=minecraft:villager,tag=third_original,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1032 1032
+botstart alice
+await 30 \[bot\] joined as alice
+cmd tp alice 1024.5 101 1024.5
+bot hotbar 0
+bot cmd recruits status
+await 15 Your 2 loaded recruits
+bot use 1027 101 1025
+await 15 Recruit limit reached
+bot expect slot 36 minecraft:diamond 4
+await 10 \[bot\] did: expect slot 36 minecraft:diamond 4
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:villager,tag=third_original,limit=1] unless entity @e[type=minecraft:villager,tag=third_original,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+bot quit
+reject (?i)invalid server.json|panic|panicked|duplicate.*uuid|\[bot\] error
+stop

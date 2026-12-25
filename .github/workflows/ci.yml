@@ -220,7 +220,7 @@ jobs:
           bot="$PWD/engine/target/debug/moddedmc-bot"
           sha256sum "$host" "$bot" "$mods/recruits.mmc"
           port=30271
-          for case in caravan-guards caravan-restart protect-acquisition honey-reserve mounted-owner-follow wood-door-follow; do
+          for case in caravan-guards caravan-restart protect-acquisition honey-reserve mounted-owner-follow wood-door-follow faction-hire-caps faction-hire-member; do
             pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/recruits-$case.txt" -RunDir "run/ci-recruits-$case" -Port "$port" -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods"
             port=$((port + 1))
           done
