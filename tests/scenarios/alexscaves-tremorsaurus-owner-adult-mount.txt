@@ -1,0 +1,139 @@
+# Actual released grown owner empty-hand mount, ordinary native steering and cold custody.
+# Both owners are obtained through genuine paid eggs. The adult age below is
+# explicit controlled test acceleration, not a claim of natural maturation.
+mods target/mods/alexscaves.mmc
+# -Seed 12345
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 Test passed(?:\. Count: 1)?$ && execute if loaded 1031 150 1031 if loaded 1034 150 1031
+cmd fill 1026 149 1026 1037 149 1037 minecraft:stone
+cmd fill 1026 150 1026 1037 158 1037 minecraft:air
+cmd setblock 1031 149 1031 alexscaves:fern_thatch
+cmd setblock 1034 149 1031 alexscaves:fern_thatch
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd scoreboard objectives add roar_probe dummy
+cmd tick freeze
+await 10 The game is frozen
+cmd tp keeper 1031.5 150 1029.5 0 0
+await 12 \[bot\] teleported to .*1031\.5.*1029\.5
+cmd tp keeper 1031.5 150 1029.5 0 0
+await 12 \[bot\] teleported to .*1031\.5.*1029\.5
+cmd item replace entity keeper hotbar.0 with alexscaves:tremorsaurus_egg[minecraft:custom_data={RoarEgg:701}]
+await-cmd 10 paid-roar-egg-pre-0$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:tremorsaurus_egg",count:1,components:{"minecraft:custom_data":{RoarEgg:701}}}] run say paid-roar-egg-pre-0
+bot hotbar 0
+bot place 1031 149 1031 up
+await-cmd 10 paid-roar-egg-0$ && execute if block 1031 150 1031 alexscaves:tremorsaurus_egg unless data entity keeper Inventory[{Slot:0b,id:"alexscaves:tremorsaurus_egg"}] run say paid-roar-egg-0
+cmd tp keeper 1034.5 150 1029.5 0 0
+await 12 \[bot\] teleported to .*1034\.5.*1029\.5
+cmd item replace entity keeper hotbar.1 with alexscaves:vallumraptor_egg[minecraft:custom_data={RoarEgg:702}]
+await-cmd 10 paid-roar-egg-pre-1$ && execute if data entity keeper Inventory[{Slot:1b,id:"alexscaves:vallumraptor_egg",count:1,components:{"minecraft:custom_data":{RoarEgg:702}}}] run say paid-roar-egg-pre-1
+bot hotbar 1
+bot place 1034 149 1031 up
+await-cmd 10 paid-roar-egg-1$ && execute if block 1034 150 1031 alexscaves:vallumraptor_egg unless data entity keeper Inventory[{Slot:1b,id:"alexscaves:vallumraptor_egg"}] run say paid-roar-egg-1
+cmd gamerule minecraft:random_tick_speed 4096
+cmd tick sprint 120t
+await 60 commands.tick.sprint.report
+cmd gamerule minecraft:random_tick_speed 0
+await-cmd 10 real-both-paid-hatches$ && execute if block 1031 150 1031 minecraft:air if block 1034 150 1031 minecraft:air if entity @e[type=alexscaves:tremorsaurus,limit=1] if entity @e[type=alexscaves:vallumraptor,limit=1] run say real-both-paid-hatches
+cmd tag @e[type=alexscaves:tremorsaurus,limit=1] add paid_mounted_trex
+cmd tag @e[type=alexscaves:vallumraptor,limit=1] add paid_allied_raptor
+await-cmd 10 both-original-real-imprints$ && execute if data entity @e[tag=paid_mounted_trex,limit=1] "moddedmc:PetOwner" if data entity @e[tag=paid_allied_raptor,limit=1] Owner if data entity @e[tag=paid_allied_raptor,limit=1] {Sitting:1b} unless data entity keeper Inventory[{Slot:0b,id:"alexscaves:tremorsaurus_egg"}] unless data entity keeper Inventory[{Slot:1b,id:"alexscaves:vallumraptor_egg"}] run say both-original-real-imprints
+await-cmd 8 following entity data: -[12][0-9]{4}$ && data get entity @e[tag=paid_mounted_trex,limit=1] Age
+await-cmd 8 following entity data: -[12][0-9]{4}$ && data get entity @e[tag=paid_allied_raptor,limit=1] Age
+cmd forceload add 1024 1024 1087 1055
+await-cmd 30 Test passed(?:\. Count: 1)?$ && execute if loaded 1026 149 1026 if loaded 1040 149 1026 if loaded 1056 149 1026 if loaded 1072 149 1026 if loaded 1026 159 1048 if loaded 1040 159 1048 if loaded 1056 159 1048 if loaded 1074 159 1048 if loaded 1070 150 1035
+cmd fill 1026 149 1026 1074 149 1048 minecraft:stone
+cmd fill 1026 150 1026 1074 159 1048 minecraft:air
+# The actual owner/UUID is retained; only age is accelerated to isolate riding.
+cmd data merge entity @e[tag=paid_mounted_trex,limit=1] {Age:0}
+await-cmd 8 following entity data: 0$ && data get entity @e[tag=paid_mounted_trex,limit=1] Age
+cmd tp @e[tag=paid_mounted_trex,limit=1] 1031.5 150 1034.5 0 0
+cmd tp @e[tag=paid_allied_raptor,limit=1] 1044.5 150 1035.5
+cmd data merge entity @e[tag=paid_allied_raptor,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+cmd tp keeper 1031.5 150 1032.5 0 0
+await 12 \[bot\] teleported to .*1031\.5.*1032\.5
+bot hotbar 8
+bot input sneak
+cmd tick sprint 2t
+await 60 commands.tick.sprint.report
+bot-await 10 expect entity-within 8 minecraft:ravager near 1031.5 150 1034.5 within 1 count 1
+await-cmd 10 actual-current-paid-mount-target-1$ && execute positioned 1031.5 150 1034.5 if entity @e[type=alexscaves:tremorsaurus,tag=paid_mounted_trex,distance=..1,limit=1] run say actual-current-paid-mount-target-1
+bot use-entity minecraft:ravager 1031.5 150 1034.5 main
+await 8 Tremorsaurus is staying
+bot-await 10 expect entity-within 8 minecraft:ravager near 1031.5 150 1034.5 within 1 count 1
+await-cmd 10 actual-current-paid-mount-target-2$ && execute positioned 1031.5 150 1034.5 if entity @e[type=alexscaves:tremorsaurus,tag=paid_mounted_trex,distance=..1,limit=1] run say actual-current-paid-mount-target-2
+bot use-entity minecraft:ravager 1031.5 150 1034.5 main
+await 8 Tremorsaurus is following
+bot input none
+cmd tick sprint 2t
+await 60 commands.tick.sprint.report
+await-cmd 10 real-grown-owner-ready$ && execute if data entity @e[tag=paid_mounted_trex,limit=1] "moddedmc:PetOwner" if data entity @e[tag=paid_mounted_trex,limit=1] {"moddedmc:PetSitting":0b} unless data entity keeper Inventory[{Slot:8b}] run say real-grown-owner-ready
+cmd tp keeper 1031.5 150 1032.5 0 0
+await 12 \[bot\] teleported to .*1031\.5.*1032\.5
+bot hotbar 8
+bot-await 10 expect entity-within 8 minecraft:ravager near 1031.5 150 1034.5 within 1 count 1
+await-cmd 10 actual-current-paid-mount-target-3$ && execute positioned 1031.5 150 1034.5 if entity @e[type=alexscaves:tremorsaurus,tag=paid_mounted_trex,distance=..1,limit=1] run say actual-current-paid-mount-target-3
+bot use-entity minecraft:ravager 1031.5 150 1034.5 main
+await-cmd 10 owner-really-mounted-paid-hatch$ && execute as keeper on vehicle if entity @s[type=alexscaves:tremorsaurus,tag=paid_mounted_trex] run say owner-really-mounted-paid-hatch
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+await-cmd 10 actual-owner-steering-preimage$ && execute positioned 1031.5 150 1034.5 if entity @e[type=alexscaves:tremorsaurus,tag=paid_mounted_trex,distance=..0.15,limit=1] run say actual-owner-steering-preimage
+bot look 0 0
+bot input forward
+cmd tick sprint 20t
+await 60 commands.tick.sprint.report
+bot input none
+await-cmd 10 real-native-rider-steering$ && execute positioned 1031.5 150 1034.5 unless entity @e[tag=paid_mounted_trex,distance=..1.0,limit=1] if entity @e[tag=paid_mounted_trex,x=1029,y=149,z=1035,dx=5,dy=2,dz=20,limit=1] run say real-native-rider-steering
+await-cmd 10 real-native-steering-still-mounted$ && execute as keeper on vehicle if entity @s[type=alexscaves:tremorsaurus,tag=paid_mounted_trex] run say real-native-steering-still-mounted
+bot input sneak
+cmd tick sprint 3t
+await 60 commands.tick.sprint.report
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+cmd scoreboard players set ridden roar_probe 0
+cmd execute as keeper on vehicle run scoreboard players add ridden roar_probe 1
+await-cmd 10 real-native-dismounted-1$ && execute if score ridden roar_probe matches 0 run say real-native-dismounted-1
+bot input none
+cmd tick sprint 2t
+await 60 commands.tick.sprint.report
+cmd tp @e[tag=paid_mounted_trex,limit=1] 1031.5 150 1034.5 0 0
+cmd tp keeper 1031.5 150 1032.5 0 0
+await 12 \[bot\] teleported to .*1031\.5.*1032\.5
+bot hotbar 8
+bot-await 10 expect entity-within 8 minecraft:ravager near 1031.5 150 1034.5 within 1 count 1
+await-cmd 10 actual-current-paid-mount-target-4$ && execute positioned 1031.5 150 1034.5 if entity @e[type=alexscaves:tremorsaurus,tag=paid_mounted_trex,distance=..1,limit=1] run say actual-current-paid-mount-target-4
+bot use-entity minecraft:ravager 1031.5 150 1034.5 main
+await-cmd 10 same-real-owner-remounted$ && execute as keeper on vehicle if entity @s[type=alexscaves:tremorsaurus,tag=paid_mounted_trex] run say same-real-owner-remounted
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+bot input sneak
+cmd tick sprint 3t
+await 60 commands.tick.sprint.report
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+cmd scoreboard players set ridden roar_probe 0
+cmd execute as keeper on vehicle run scoreboard players add ridden roar_probe 1
+await-cmd 10 real-native-dismounted-2$ && execute if score ridden roar_probe matches 0 run say real-native-dismounted-2
+bot input none
+cmd tick sprint 2t
+await 60 commands.tick.sprint.report
+bot quit
+stop
+start
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 10 same-paid-owner-imprint-cold$ && execute if data entity @e[tag=paid_mounted_trex,limit=1] "moddedmc:PetOwner" if data entity @e[tag=paid_allied_raptor,limit=1] Owner if data entity @e[tag=paid_allied_raptor,limit=1] {Sitting:1b} unless data entity keeper Inventory[{Slot:0b,id:"alexscaves:tremorsaurus_egg"}] unless data entity keeper Inventory[{Slot:1b,id:"alexscaves:vallumraptor_egg"}] run say same-paid-owner-imprint-cold
+cmd tick unfreeze
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

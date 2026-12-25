@@ -4,6 +4,16 @@ use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, abi, content::World, entities::Entity, mobs,
 };
 
+// These four released Monster types use the same Magnetizing veto as the
+// existing Ferrouslime and Notor registrations. The logical species, never
+// its ordinary vanilla carrier, decides this added admission rule.
+const ADDITIONAL_MAGNETIZING_VETO: &[&str] = &[
+    "alexscaves:boundroid",
+    "alexscaves:boundroid_winch",
+    "alexscaves:teletor",
+    crate::magnetron::ID,
+];
+
 pub(crate) fn logical_entity_id(entity: Entity<'_>) -> &'static str {
     mobs::require()
         .ok()
@@ -63,6 +73,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::atlatitan::ID) => crate::atlatitan::tick(world, mob),
         Some(crate::grottoceratops::ID) => crate::grottoceratops::tick(mob),
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
+        Some(crate::tremorsaurus_riding::ID) => crate::tremorsaurus_riding::tick(world, mob),
         Some(crate::tremorzilla::ID) => crate::tremorzilla::tick(world, mob),
         Some(crate::gummy_bear::ID) => crate::gummy_bear::tick(world, mob),
         Some(crate::confection_oven::MAN) => crate::confection_oven::tick_man(mob),
@@ -153,10 +164,12 @@ pub(crate) fn turn(yaw: f32, target: f32, limit: f32) -> f32 {
 }
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::effects::require()?.require_effect_veto()?;
     crate::atlatitan::require(content)?;
     crate::dinosaur_breeding::require(content)?;
     crate::tremorsaurus_hunt::require()?;
     crate::tremorsaurus_taming::require()?;
+    crate::tremorsaurus_riding::require()?;
     crate::grottoceratops::require(content)?;
     crate::release_spawns::require(content)?;
     crate::nucleeper::require(content)?;
@@ -185,10 +198,16 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::release_entities::register(registry)?;
+    let effects = moddedmc_api::effects::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    for kind in ADDITIONAL_MAGNETIZING_VETO {
+        effects.on_effect(registry, kind, effect_allowed)?;
+    }
     crate::atlatitan::register(registry)?;
     crate::dinosaur_breeding::register(registry)?;
     crate::tremorsaurus_hunt::register(registry)?;
     crate::tremorsaurus_taming::register(registry)?;
+    crate::tremorsaurus_riding::register(registry)?;
     crate::pet_commands::register(registry)?;
     crate::deep_one_barter::register(registry)?;
     crate::deep_one_combat::register(registry)?;
@@ -259,9 +278,7 @@ pub(crate) fn interact(
         Some(crate::gumbeeper::ID) => crate::gumbeeper::ignite(ctx),
         Some(crate::gummy_bear::ID) => crate::gummy_bear::feed(ctx),
         Some(crate::sea_pig::ID) => crate::sea_pig::feed(ctx),
-        Some(crate::tremorsaurus_taming::ID) => {
-            crate::tremorsaurus_taming::meal(ctx).unwrap_or_else(|| crate::pet_commands::feed(ctx))
-        }
+        Some(crate::tremorsaurus_riding::ID) => crate::tremorsaurus_riding::interact(ctx),
         Some(crate::gammaroach::ID) => crate::gammaroach::feed(ctx),
         Some(crate::tremorzilla::ID) => crate::tremorzilla::interact(ctx),
         _ => crate::pet_commands::feed(ctx),
@@ -270,8 +287,13 @@ pub(crate) fn interact(
 
 // The SDK keeps one callback per module even though each kind opts in separately.
 pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32, _: u8) -> bool {
-    match logical_entity_id(mob) {
-        crate::ferrouslime::ID | crate::notor::ID => effect != crate::magnet::MAGNETIZING,
+    let kind = logical_entity_id(mob);
+    if matches!(kind, crate::ferrouslime::ID | crate::notor::ID)
+        || ADDITIONAL_MAGNETIZING_VETO.contains(&kind)
+    {
+        return effect != crate::magnet::MAGNETIZING;
+    }
+    match kind {
         crate::gammaroach::ID => crate::gammaroach::effect_allowed(effect),
         crate::caramel_cube::ID => effect != "minecraft:poison",
         _ => true,
@@ -282,6 +304,7 @@ pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32
 pub(crate) fn travel(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> Option<[f64; 3]> {
     match logical_entity_id(mob) {
         crate::atlatitan::ID => crate::atlatitan::travel(world, mob, input),
+        crate::tremorsaurus_riding::ID => crate::tremorsaurus_riding::travel(world, mob, input),
         crate::tremorzilla::ID => crate::tremorzilla::travel(world, mob, input),
         _ => None,
     }

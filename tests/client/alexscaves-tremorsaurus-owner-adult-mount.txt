@@ -1,0 +1,161 @@
+# Actual released grown owner empty-hand mount, ordinary native steering and cold custody.
+# Both owners are obtained through genuine paid eggs. The adult age below is
+# explicit controlled test acceleration, not a claim of natural maturation.
+seed 12345
+area 1024 148 1024 1076 160 1050
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1039 1039
+tick 40
+cmd execute if loaded 1031 150 1031 if loaded 1034 150 1031
+expect Test passed(?:\. Count: 1)?$
+cmd fill 1026 149 1026 1037 149 1037 minecraft:stone
+cmd fill 1026 150 1026 1037 158 1037 minecraft:air
+cmd setblock 1031 149 1031 alexscaves:fern_thatch
+cmd setblock 1034 149 1031 alexscaves:fern_thatch
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1031.5 151.5 1029.5 0 0
+client wait_position {"pos":[1031.5,151.5,1029.5],"tolerance":0.2}
+client wait_chunks
+cmd tp TestClient 1031.5 150.25 1029.5 0 0
+cmd gamemode survival TestClient
+tick 10
+client wait_position {"pos":[1031.5,150,1029.5],"tolerance":0.25}
+cmd scoreboard objectives add roar_probe dummy
+cmd tp TestClient 1031.5 150 1029.5 0 0
+client wait_position {"pos":[1031.5,150,1029.5],"tolerance":0.25}
+cmd item replace entity TestClient hotbar.0 with alexscaves:tremorsaurus_egg[minecraft:custom_data={RoarEgg:701}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:tremorsaurus_egg",count:1,components:{"minecraft:custom_data":{RoarEgg:701}}}] run say paid-roar-egg-pre-0
+expect paid-roar-egg-pre-0$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1031.5,149.99,1031.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,149,1031]}}
+client wait_ticks {"ticks":4}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if block 1031 150 1031 alexscaves:tremorsaurus_egg unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:tremorsaurus_egg"}] run say paid-roar-egg-0
+expect paid-roar-egg-0$
+cmd tp TestClient 1034.5 150 1029.5 0 0
+client wait_position {"pos":[1034.5,150,1029.5],"tolerance":0.25}
+cmd item replace entity TestClient hotbar.1 with alexscaves:vallumraptor_egg[minecraft:custom_data={RoarEgg:702}]
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:vallumraptor_egg",count:1,components:{"minecraft:custom_data":{RoarEgg:702}}}] run say paid-roar-egg-pre-1
+expect paid-roar-egg-pre-1$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1034.5,149.99,1031.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1034,149,1031]}}
+client wait_ticks {"ticks":4}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if block 1034 150 1031 alexscaves:vallumraptor_egg unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:vallumraptor_egg"}] run say paid-roar-egg-1
+expect paid-roar-egg-1$
+cmd gamerule minecraft:random_tick_speed 4096
+tick 120
+cmd gamerule minecraft:random_tick_speed 0
+cmd execute if block 1031 150 1031 minecraft:air if block 1034 150 1031 minecraft:air if entity @e[type=alexscaves:tremorsaurus,limit=1] if entity @e[type=alexscaves:vallumraptor,limit=1] run say real-both-paid-hatches
+expect real-both-paid-hatches$
+cmd tag @e[type=alexscaves:tremorsaurus,limit=1] add paid_mounted_trex
+cmd tag @e[type=alexscaves:vallumraptor,limit=1] add paid_allied_raptor
+cmd execute if data entity @e[tag=paid_mounted_trex,limit=1] "moddedmc:PetOwner" if data entity @e[tag=paid_allied_raptor,limit=1] Owner if data entity @e[tag=paid_allied_raptor,limit=1] {Sitting:1b} unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:tremorsaurus_egg"}] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:vallumraptor_egg"}] run say both-original-real-imprints
+expect both-original-real-imprints$
+cmd data get entity @e[tag=paid_mounted_trex,limit=1] Age
+expect following entity data: -[12][0-9]{4}$
+cmd data get entity @e[tag=paid_allied_raptor,limit=1] Age
+expect following entity data: -[12][0-9]{4}$
+cmd forceload add 1024 1024 1087 1055
+tick 40
+cmd execute if loaded 1026 149 1026 if loaded 1040 149 1026 if loaded 1056 149 1026 if loaded 1072 149 1026 if loaded 1026 159 1048 if loaded 1040 159 1048 if loaded 1056 159 1048 if loaded 1074 159 1048 if loaded 1070 150 1035
+expect Test passed(?:\. Count: 1)?$
+cmd fill 1026 149 1026 1074 149 1048 minecraft:stone
+cmd fill 1026 150 1026 1074 159 1048 minecraft:air
+client wait_chunks
+# The actual owner/UUID is retained; only age is accelerated to isolate riding.
+cmd data merge entity @e[tag=paid_mounted_trex,limit=1] {Age:0}
+cmd data get entity @e[tag=paid_mounted_trex,limit=1] Age
+expect following entity data: 0$
+cmd tp @e[tag=paid_mounted_trex,limit=1] 1031.5 150 1034.5 0 0
+cmd tp @e[tag=paid_allied_raptor,limit=1] 1044.5 150 1035.5
+cmd data merge entity @e[tag=paid_allied_raptor,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+cmd tp TestClient 1031.5 150 1032.5 0 0
+client wait_position {"pos":[1031.5,150,1032.5],"tolerance":0.25}
+client hotbar_select {"slot":8}
+tick 2
+client look_at {"pos":[1031.5,151.5,1034.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client wait_ticks {"ticks":4}
+client use {"ticks":1,"sneaking":true}
+client wait_ticks {"ticks":4}
+cmd data get entity @e[tag=paid_mounted_trex,limit=1] data."alexscaves:dinosaur_command"[0]
+expect entity data: 1b$
+client look_at {"pos":[1031.5,151.5,1034.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client wait_ticks {"ticks":4}
+client use {"ticks":1,"sneaking":true}
+client wait_ticks {"ticks":4}
+cmd data get entity @e[tag=paid_mounted_trex,limit=1] data."alexscaves:dinosaur_command"[0]
+expect entity data: 2b$
+tick 2
+cmd execute if data entity @e[tag=paid_mounted_trex,limit=1] "moddedmc:PetOwner" if data entity @e[tag=paid_mounted_trex,limit=1] {"moddedmc:PetSitting":0b} unless data entity TestClient Inventory[{Slot:8b}] run say real-grown-owner-ready
+expect real-grown-owner-ready$
+cmd tp TestClient 1031.5 150 1032.5 0 0
+client wait_position {"pos":[1031.5,150,1032.5],"tolerance":0.25}
+client hotbar_select {"slot":8}
+client look_at {"pos":[1031.5,151.5,1034.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client wait_ticks {"ticks":4}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+tick 2
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorsaurus,tag=paid_mounted_trex] run say owner-really-mounted-paid-hatch
+expect owner-really-mounted-paid-hatch$
+cmd execute positioned 1031.5 150 1034.5 if entity @e[type=alexscaves:tremorsaurus,tag=paid_mounted_trex,distance=..0.5,limit=1] run say actual-owner-steering-preimage
+expect actual-owner-steering-preimage$
+client look_at {"yaw":0,"pitch":0}
+client-step 20 move {"direction":"forward","ticks":20}
+cmd execute positioned 1031.5 150 1034.5 unless entity @e[tag=paid_mounted_trex,distance=..1.0,limit=1] if entity @e[tag=paid_mounted_trex,x=1029,y=149,z=1035,dx=5,dy=2,dz=20,limit=1] run say real-native-rider-steering
+expect real-native-rider-steering$
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorsaurus,tag=paid_mounted_trex] run say real-native-steering-still-mounted
+expect real-native-steering-still-mounted$
+client-step 3 sneak {"ticks":3}
+client wait_ticks {"ticks":4}
+cmd scoreboard players set ridden roar_probe 0
+cmd execute as TestClient on vehicle run scoreboard players add ridden roar_probe 1
+cmd execute if score ridden roar_probe matches 0 run say real-native-dismounted-1
+expect real-native-dismounted-1$
+tick 2
+cmd tp @e[tag=paid_mounted_trex,limit=1] 1031.5 150 1034.5 0 0
+cmd tp TestClient 1031.5 150 1032.5 0 0
+client wait_position {"pos":[1031.5,150,1032.5],"tolerance":0.25}
+client hotbar_select {"slot":8}
+client look_at {"pos":[1031.5,151.5,1034.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client wait_ticks {"ticks":4}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+tick 2
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorsaurus,tag=paid_mounted_trex] run say same-real-owner-remounted
+expect same-real-owner-remounted$
+client-step 3 sneak {"ticks":3}
+client wait_ticks {"ticks":4}
+cmd scoreboard players set ridden roar_probe 0
+cmd execute as TestClient on vehicle run scoreboard players add ridden roar_probe 1
+cmd execute if score ridden roar_probe matches 0 run say real-native-dismounted-2
+expect real-native-dismounted-2$
+tick 2
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity @e[tag=paid_mounted_trex,limit=1] "moddedmc:PetOwner" if data entity @e[tag=paid_allied_raptor,limit=1] Owner if data entity @e[tag=paid_allied_raptor,limit=1] {Sitting:1b} unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:tremorsaurus_egg"}] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:vallumraptor_egg"}] run say same-paid-owner-imprint-cold
+expect same-paid-owner-imprint-cold$
+client assert_no_render_errors
+client disconnect
+stop

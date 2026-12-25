@@ -157,6 +157,7 @@ mod tesla_bulb;
 mod totem_of_possession;
 mod toxic_materials;
 mod tremorsaurus_hunt;
+mod tremorsaurus_riding;
 mod tremorsaurus_taming;
 mod tremorzilla;
 mod tripodfish_perch;

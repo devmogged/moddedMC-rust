@@ -6,7 +6,7 @@ use moddedmc_api::{
     effects::{self, CloudParticle, CloudTimedEffect, RegisteredCloudGroup, SOUND_HOSTILE},
     entities::{self, EntitiesExtension, Entity},
     mob_ai::MobAi,
-    mobs::{self, ProjectileImpact},
+    mobs::{self, MobsExtension, ProjectileImpact},
 };
 
 use crate::{abyssal_water_bolt, deep_one_mage, deep_one_reputation, mob_catalog};
@@ -31,6 +31,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Projectiles)?;
     entities.require_opaque_data()?;
+    mobs::require()?.require_extension(MobsExtension::ControlledProjectiles)?;
     crate::ink_bombs::require()
 }
 
@@ -151,8 +152,21 @@ pub(crate) fn ink_impact(event: &ProjectileImpact<'_>) -> bool {
     };
     // Resolve an actual contact and remove the marked carrier once; never
     // let the native Snowball path add unrelated damage or a second impact.
+    // Capture the native owner before retirement clears the live registry entry.
+    let owner = event.projectile.projectile_owner();
     if !event.projectile.discard() || event.world_border {
         return true;
+    }
+    // The callback's actual projectile remains borrowed across discard. For
+    // a loaded thrower the original zero-damage thrown contact must still run
+    // normal hurt admission and source/retaliation bookkeeping, before ink.
+    // Its boolean is intentionally ignored: rejected hurt does not stop ink.
+    if let (Some(target), Some(owner), Ok(api), Ok(mobs)) =
+        (event.target, owner, entities::require(), mobs::require())
+    {
+        api.with_entity(event.world, owner, |thrower| {
+            mobs.hurt_from(target, event.projectile, thrower, "minecraft:thrown", 0.);
+        });
     }
     if let Some(rider) = event.target.and_then(crate::submarine::ink_blackout)
         && let Ok(api) = entities::require()
