@@ -165,6 +165,8 @@ bot expect inventory-within 10 slot 0 minecraft:air 0
 await 12 expect inventory ok slot 0 air 0
 bot inventory-close
 await 10 \[bot\] did: inventory-close
+bot hotbar 7
+await-cmd 12 \bREFILLVIEW_COLD_PICKUP_EMPTY_HAND$ && execute if data entity Viewer {SelectedItemSlot:7} unless data entity Viewer Inventory[{Slot:7b}] if data entity Viewer Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{RefillViewUpgrade:917}}}] if block 1028 100 1028 sophisticatedbackpacks:netherite_backpack_block run say REFILLVIEW_COLD_PICKUP_EMPTY_HAND
 wait 1
 bot input sneak
 await 10 \[bot\] did: input sneak$
