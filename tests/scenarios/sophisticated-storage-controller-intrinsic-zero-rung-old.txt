@@ -28,7 +28,7 @@ cmd item replace entity Hauler hotbar.1 with sophisticatedstorage:compression_up
 bot hotbar 1
 await-cmd 10 \bINTRINSIC_A_COMPRESSION_PAYER$ && execute if data entity Hauler {SelectedItemSlot:1} if data entity Hauler Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicUpgrade:883}}}] run say INTRINSIC_A_COMPRESSION_PAYER
 bot use 1027 100 1027 north
-await-cmd 12 \bINTRINSIC_A_COMPRESSION_PAID$ && execute if data block 1027 100 1027 {"sophisticatedstorage:compression_bank_size":3b,UpgradeItems:[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicUpgrade:883}}}]} unless data entity Hauler Inventory[{Slot:1b}] unless data block 1027 100 1027 Items[0] run say INTRINSIC_A_COMPRESSION_PAID
+await-cmd 12 \bINTRINSIC_A_COMPRESSION_PAID$ && execute if data block 1027 100 1027 {"sophisticatedstorage:compression_bank_size":5b,UpgradeItems:[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicUpgrade:883}}}]} unless data entity Hauler Inventory[{Slot:1b}] unless data block 1027 100 1027 Items[0] run say INTRINSIC_A_COMPRESSION_PAID
 cmd tp Hauler 1034.5 100 1031.5 0 25
 await 10 \[bot\] teleported to .*1034\.5.*1031\.5
 cmd item replace entity Hauler hotbar.0 with sophisticatedstorage:controller[minecraft:custom_data={IntrinsicController:882}]
@@ -42,7 +42,7 @@ cmd item replace entity Hauler hotbar.1 with sophisticatedstorage:compression_up
 bot hotbar 1
 await-cmd 10 \bINTRINSIC_B_COMPRESSION_PAYER$ && execute if data entity Hauler {SelectedItemSlot:1} if data entity Hauler Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicUpgrade:884}}}] run say INTRINSIC_B_COMPRESSION_PAYER
 bot use 1035 100 1034 north
-await-cmd 12 \bINTRINSIC_B_COMPRESSION_PAID$ && execute if data block 1035 100 1034 {"sophisticatedstorage:compression_bank_size":3b,UpgradeItems:[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicUpgrade:884}}}]} unless data entity Hauler Inventory[{Slot:1b}] unless data block 1035 100 1034 Items[0] run say INTRINSIC_B_COMPRESSION_PAID
+await-cmd 12 \bINTRINSIC_B_COMPRESSION_PAID$ && execute if data block 1035 100 1034 {"sophisticatedstorage:compression_bank_size":5b,UpgradeItems:[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicUpgrade:884}}}]} unless data entity Hauler Inventory[{Slot:1b}] unless data block 1035 100 1034 Items[0] run say INTRINSIC_B_COMPRESSION_PAID
 cmd tp Hauler 1033.5 100 1031.5 0 25
 await 10 \[bot\] teleported to .*1033\.5.*1031\.5
 cmd item replace entity Hauler hotbar.2 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={IntrinsicUpgrade:885,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:gold_ingot",count:1}}}}]
