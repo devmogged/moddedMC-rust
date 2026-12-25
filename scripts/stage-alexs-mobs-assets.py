@@ -10,6 +10,7 @@ import json
 import math
 import os
 from pathlib import Path
+import stat
 import re
 import sys
 import tempfile
@@ -99,6 +100,31 @@ def checked_java(path, digest):
     return data.decode("utf-8")
 
 
+def emit_variant_rig(kind, rig, output, model, renderer, textures, load_texture, all_assets):
+    """Generate one descriptor from verified source roles without traversing unrelated assets."""
+    cls = rig["class"]
+    text = checked_java(model, rig["model"])
+    checked_java(renderer, rig["renderer"])
+    data = model_data(text, cls, tuple(stem for _, stem, _ in rig["textures"]))
+    data["shadow_radius"] = rig["shadow"]
+    data["variant_textures"] = {
+        label: path for (label, _, _), path in zip(rig["textures"], data["textures"], strict=True)
+    }
+    for path, (_, _, digest) in zip(textures, rig["textures"], strict=True):
+        texture = load_texture(path)
+        if git_blob_id(texture) != digest:
+            raise ValueError(f"wrong release texture: {path}")
+        if all_assets:
+            output.getinfo(path)
+        else:
+            output.writestr(path, texture, compress_type=ZIP_STORED)
+    target = PREFIX + f"moddedmc/mob_models/{kind}.json"
+    if target in output.namelist():
+        raise ValueError(f"duplicate source rig: {target}")
+    output.writestr(target, json.dumps(data, separators=(",", ":")))
+
+
+
 def stage_variant_rigs(source, output, names, source_root, all_assets):
     for kind, rig in REVIEWED_VARIANT_RIGS.items():
         cls = rig["class"]
@@ -108,25 +134,54 @@ def stage_variant_rigs(source, output, names, source_root, all_assets):
         # Old narrow staging fixtures without this species need not supply its sources.
         if not model.exists() and not renderer.exists() and not any(path in names for path in textures):
             continue
-        text = checked_java(model, rig["model"])
-        checked_java(renderer, rig["renderer"])
-        data = model_data(text, cls, tuple(stem for _, stem, _ in rig["textures"]))
-        data["shadow_radius"] = rig["shadow"]
-        data["variant_textures"] = {
-            label: path for (label, _, _), path in zip(rig["textures"], data["textures"], strict=True)
-        }
-        for path, (_, _, digest) in zip(textures, rig["textures"], strict=True):
-            texture = read_asset(source, path)
-            if git_blob_id(texture) != digest:
-                raise ValueError(f"wrong release texture: {path}")
-            if all_assets:
-                output.getinfo(path)
-            else:
-                output.writestr(path, texture, compress_type=ZIP_STORED)
-        target = PREFIX + f"moddedmc/mob_models/{kind}.json"
-        if target in output.namelist():
-            raise ValueError(f"duplicate source rig: {target}")
-        output.writestr(target, json.dumps(data, separators=(",", ":")))
+        emit_variant_rig(kind, rig, output, model, renderer, textures,
+                         lambda path: read_asset(source, path), all_assets)
+
+
+
+def stage_source_rig(source_root: Path, destination: Path, kind: str) -> None:
+    """Read only the reviewed species' source files and PNGs, without requiring a JAR."""
+    root = source_root.resolve(strict=True)
+    if kind not in REVIEWED_VARIANT_RIGS:
+        raise ValueError("unreviewed species")
+    rig = REVIEWED_VARIANT_RIGS[kind]
+    cls = rig["class"]
+
+    def input_file(relative, limit):
+        path = (root / relative).resolve(strict=True)
+        if not path.is_relative_to(root):
+            raise ValueError(f"source path escapes the supplied directory: {relative}")
+        info = path.stat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            raise ValueError(f"invalid or oversized source file: {relative}")
+        return path
+
+    model = input_file(SOURCE_MODELS / f"Model{cls}.java", 1 << 20)
+    renderer = input_file(SOURCE_MODELS.parent / "render" / f"Render{cls}.java", 1 << 20)
+    sources = {
+        PREFIX + f"textures/entity/{stem}.png": input_file(
+            f"src/main/resources/{PREFIX}textures/entity/{stem}.png", MAX_ASSET)
+        for _, stem, _ in rig["textures"]
+    }
+    if destination.resolve() in (model, renderer, *sources.values()):
+        raise ValueError("output must not replace supplied source or texture")
+
+    def read_texture(name):
+        with sources[name].open("rb") as stream:
+            data = stream.read(MAX_ASSET + 1)
+        if len(data) > MAX_ASSET:
+            raise ValueError(f"oversized texture: {name}")
+        return data
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=destination.name + ".", delete=False) as tmp:
+        staged = Path(tmp.name)
+    try:
+        with ZipFile(staged, "w", compression=ZIP_DEFLATED) as output:
+            emit_variant_rig(kind, rig, output, model, renderer, tuple(sources), read_texture, False)
+        os.replace(staged, destination)
+    finally:
+        staged.unlink(missing_ok=True)
 
 
 def sound_path(identifier: str) -> str:
@@ -410,10 +465,18 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--jar", required=True, type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--jar", type=Path, help="matching original release JAR")
+    mode.add_argument("--rig-only", choices=sorted(REVIEWED_VARIANT_RIGS),
+                      help="stage only this reviewed rig and its textures from --source, without reading a JAR")
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--source", type=Path, help="matching 1.22.9 source checkout for model data")
     parser.add_argument("--legacy-client", type=Path, help="local Minecraft 1.20.1 client JAR for spawn egg layers")
     parser.add_argument("--all-assets", action="store_true", help="stage all release resources and ordinary item definitions")
     args = parser.parse_args()
-    stage(args.jar, args.out, args.source, all_assets=args.all_assets, legacy_client=args.legacy_client)
+    if args.rig_only:
+        if not args.source or args.all_assets or args.legacy_client:
+            parser.error("--rig-only requires --source and cannot be combined with --all-assets or --legacy-client")
+        stage_source_rig(args.source, args.out, args.rig_only)
+    else:
+        stage(args.jar, args.out, args.source, all_assets=args.all_assets, legacy_client=args.legacy_client)

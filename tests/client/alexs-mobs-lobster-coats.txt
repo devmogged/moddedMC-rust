@@ -14,12 +14,12 @@ client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-3],"yaw":0,"pitch":6}
 client wait_chunks {"timeout_ms":60000}
-cmd summon minecraft:cod -0.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17152],data:{moddedmc:{mob:"alexsmobs:lobster"},"alexsmobs:lobster_variant":{variant:0b}}}
-cmd summon minecraft:cod 0.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17153],data:{moddedmc:{mob:"alexsmobs:lobster"},"alexsmobs:lobster_variant":{variant:1b}}}
-cmd summon minecraft:cod 1.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17154],data:{moddedmc:{mob:"alexsmobs:lobster"},"alexsmobs:lobster_variant":{variant:2b}}}
-cmd summon minecraft:cod -0.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17155],data:{moddedmc:{mob:"alexsmobs:lobster"},"alexsmobs:lobster_variant":{variant:3b}}}
-cmd summon minecraft:cod 0.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17156],data:{moddedmc:{mob:"alexsmobs:lobster"},"alexsmobs:lobster_variant":{variant:4b}}}
-cmd summon minecraft:cod 1.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17157],data:{moddedmc:{mob:"alexsmobs:lobster"},"alexsmobs:lobster_variant":{variant:5b}}}
+cmd summon alexsmobs:lobster -0.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17152],data:{"alexsmobs:lobster_variant":{variant:0b}}}
+cmd summon alexsmobs:lobster 0.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17153],data:{"alexsmobs:lobster_variant":{variant:1b}}}
+cmd summon alexsmobs:lobster 1.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17154],data:{"alexsmobs:lobster_variant":{variant:2b}}}
+cmd summon alexsmobs:lobster -0.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17155],data:{"alexsmobs:lobster_variant":{variant:3b}}}
+cmd summon alexsmobs:lobster 0.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17156],data:{"alexsmobs:lobster_variant":{variant:4b}}}
+cmd summon alexsmobs:lobster 1.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17157],data:{"alexsmobs:lobster_variant":{variant:5b}}}
 cmd summon minecraft:cod 2.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17158]}
 client-step 20 entity_presentation {"entity":"00000000-0000-0000-0000-000000004300","expected":{"custom":true,"renderer":"alexsmobs:lobster","visible":true,"texture":"alexsmobs:textures/entity/lobster_red.png"},"ranges":{"shadow_radius":[0.249,0.251]}}
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000004301","expected":{"custom":true,"renderer":"alexsmobs:lobster","visible":true,"texture":"alexsmobs:textures/entity/lobster_blue.png"},"ranges":{"shadow_radius":[0.249,0.251]}}
