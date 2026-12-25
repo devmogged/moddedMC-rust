@@ -64,7 +64,7 @@ pub fn is_depot(states: &StateIds, id: u32) -> bool {
     states.by_id.get(&id).is_some_and(|state| state.block == ID)
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct DepotBehaviour {
     held_item: Option<TransportedItemStack>,
     processing_output_buffer: BTreeMap<u8, TransportedItemStack>,
@@ -656,22 +656,110 @@ pub fn use_item_on(
     if context.face != UP {
         return BlockUseResult::TryEmptyHand;
     }
-    let Some(player) = context.player else {
+    if context.player.is_none() {
         return BlockUseResult::Pass;
-    };
+    }
+    settle_hand(depots, context).unwrap_or(BlockUseResult::Fail)
+}
+
+/// Motion and presentation may be dirty, but the saved and live owners must
+/// agree on every actual stack before the player can return or replace them.
+fn same_hand_custody(live: &DepotBehaviour, saved: &DepotBehaviour) -> bool {
+    live.held_item.as_ref().map(|item| &item.item)
+        == saved.held_item.as_ref().map(|item| &item.item)
+        && live.processing_output_buffer.len() == saved.processing_output_buffer.len()
+        && live
+            .processing_output_buffer
+            .iter()
+            .zip(&saved.processing_output_buffer)
+            .all(|((a, x), (b, y))| a == b && x.item == y.item)
+}
+
+fn hand_preimage(bytes: &[u8]) -> Option<DepotBehaviour> {
+    let raw: DepotData = fastnbt::from_bytes(bytes).ok()?;
+    let saved = DepotBehaviour::decode(bytes)?;
+    // The ordinary reader tolerates malformed old output records. A paid
+    // interaction must not silently discard an unrecognized saved owner.
+    if raw.output_buffer.size != i32::from(OUTPUT_SLOTS)
+        || raw.output_buffer.items.len() != saved.processing_output_buffer.len()
+        || raw
+            .held_item
+            .as_ref()
+            .is_some_and(TransportedItemStack::is_empty)
+    {
+        return None;
+    }
+    Some(saved)
+}
+
+fn settle_hand(
+    depots: &mut FxHashMap<Pos, DepotBehaviour>,
+    context: &UseBlock<'_>,
+) -> Option<BlockUseResult> {
     let pos = context.position;
     let world = context.world;
-    let depot = depots
-        .entry(pos)
-        .or_insert_with(|| DepotBehaviour::load(world, pos));
-    let was_empty_handed = context.stack.read().is_none();
+    let snapshot = world.entity_snapshot(pos)?;
+    if snapshot.state != context.state || !is_depot(crate::states()?, snapshot.state) {
+        return None;
+    }
+    let saved = hand_preimage(&snapshot.nbt)?;
+    let depot = depots.entry(pos).or_insert_with(|| saved.clone());
+    if !same_hand_custody(depot, &saved) {
+        return None;
+    }
+    let mut plan = crate::transport_hand::HandPlan::read(context)?;
+    let should_place = if plan.held_before().is_empty() {
+        false
+    } else {
+        let item: Value = fastnbt::from_bytes(plan.held_before()).ok()?;
+        processing_recipes::item_id(&item)? != "create:mechanical_arm"
+    };
+    if !depot.is_occupied() && !should_place {
+        return Some(BlockUseResult::Success);
+    }
     if let Some(item) = &depot.held_item {
-        if !item.bytes().is_some_and(|bytes| context.give(&bytes)) {
-            return BlockUseResult::Fail;
-        }
+        plan.offer(item)?;
+    }
+    for item in depot.processing_output_buffer.values() {
+        plan.offer(item)?;
+    }
+    let mut next = DepotBehaviour {
+        saved_signal: depot.saved_signal,
+        ..DepotBehaviour::default()
+    };
+    let from = if should_place {
+        let mut item = TransportedItemStack::new(plan.take_hand()?);
+        let yaw = context.player?.view().map_or(0.0, |view| view.yaw);
+        let from = [3, 4, 2, 5][((yaw / 90.0 + 0.5).floor() as i32 & 3) as usize];
+        item.in_direction = i32::from(from);
+        item.pos = 0.25;
+        item.prev_pos = item.pos;
+        next.held_item = Some(item);
+        Some(from)
+    } else {
+        None
+    };
+    let Value::Compound(mut record) = fastnbt::from_bytes(&snapshot.nbt).ok()? else {
+        return None;
+    };
+    let fields: HashMap<String, Value> = fastnbt::from_bytes(&next.save().ok()?).ok()?;
+    record.remove("HeldItem");
+    record.remove("OutputBuffer");
+    record.extend(fields);
+    let replacement = fastnbt::to_bytes(&record).ok()?;
+    plan.settle(
+        context,
+        Participant {
+            position: pos,
+            expected: &snapshot,
+            replacement: &replacement,
+        },
+        None,
+    )?;
+    // Neither the hand nor the saved entity may be written again. Only
+    // publish the committed live contents, displays, comparator and cues.
+    if let Some(item) = &depot.held_item {
         remove_display(world, item);
-        depot.held_item = None;
-        depot.dirty = true;
         if let Some(&effects) = EFFECTS.get() {
             let pitch = 1.0 + next_int(1 << 24) as f32 / (1 << 24) as f32;
             effects.play_sound(
@@ -684,41 +772,15 @@ pub fn use_item_on(
             );
         }
     }
-    depot.processing_output_buffer.retain(|_, item| {
-        if item.bytes().is_some_and(|bytes| context.give(&bytes)) {
-            remove_display(world, item);
-            depot.dirty = true;
-            false
-        } else {
-            true
-        }
-    });
-    if !was_empty_handed {
-        let Some(item) = context
-            .stack
-            .read()
-            .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
-        else {
-            return BlockUseResult::Fail;
-        };
-        if matches!(&item, Value::Compound(tag) if tag.get("id") == Some(&Value::String("create:mechanical_arm".into())))
-        {
-            return BlockUseResult::Success;
-        }
-        if !context.stack.write(&[]) {
-            return BlockUseResult::Fail;
-        }
-        let mut item = TransportedItemStack::new(item);
-        let yaw = player.view().map_or(0.0, |view| view.yaw);
-        let from = [3, 4, 2, 5][((yaw / 90.0 + 0.5).floor() as i32 & 3) as usize];
-        item.in_direction = i32::from(from);
-        item.pos = 0.25;
-        item.prev_pos = item.pos;
-        depot.held_item = Some(item);
-        depot.dirty = true;
+    for item in depot.processing_output_buffer.values() {
+        remove_display(world, item);
+    }
+    *depot = next;
+    depot.saved(world, pos);
+    if let Some(from) = from {
         play_insert(world, pos, from);
     }
-    BlockUseResult::Success
+    Some(BlockUseResult::Success)
 }
 
 /// SharedDepotBlockMethods.onLanded for item entities whose feet reached the depot top.
