@@ -1,6 +1,7 @@
 # Survival planting and scheduler-driven growth on the stock 26.3 server.
-# Build tests/fixtures/host-sky-light/Cargo.toml in dev and copy its DLL to target/fixtures.
-mods target\mods\farmersdelight.mmc target\fixtures\host_sky_light_fixture.dll
+# Pack the same skylight observer on Linux or Windows:
+# scripts/pack-mod.ps1 -Crate host-sky-light-fixture -ManifestPath tests/fixtures/host-sky-light/Cargo.toml -Release -OutDir target/mods
+mods target\mods\farmersdelight.mmc target\mods\host-sky-light-fixture.mmc
 start
 expect registered content block farmersdelight:onions
 # Load both sides of the chunk boundary: the bot stands at z=1023.
