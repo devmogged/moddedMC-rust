@@ -14,6 +14,7 @@ struct Tool {
     name: &'static str,
     damage: f64,
     speed: f64,
+    settings_keys: Option<(&'static str, &'static str)>,
     weapon: Option<DragonheartWeapon>,
 }
 
@@ -34,6 +35,7 @@ const TOOLS: &[Tool] = &[
         name: "Worldroot Sword",
         damage: 7.8,
         speed: 1.6,
+        settings_keys: Some(("worldrootSwordAttackDamage", "worldrootSwordAttackSpeed")),
         weapon: None,
     },
     Tool {
@@ -42,6 +44,10 @@ const TOOLS: &[Tool] = &[
         name: "Worldroot Pickaxe",
         damage: 5.8,
         speed: 1.2,
+        settings_keys: Some((
+            "worldrootPickaxeAttackDamage",
+            "worldrootPickaxeAttackSpeed",
+        )),
         weapon: None,
     },
     Tool {
@@ -50,6 +56,7 @@ const TOOLS: &[Tool] = &[
         name: "Worldroot Axe",
         damage: 9.8,
         speed: 1.0,
+        settings_keys: Some(("worldrootAxeAttackDamage", "worldrootAxeAttackSpeed")),
         weapon: None,
     },
     Tool {
@@ -58,6 +65,7 @@ const TOOLS: &[Tool] = &[
         name: "Worldroot Shovel",
         damage: 6.3,
         speed: 1.0,
+        settings_keys: Some(("worldrootShovelAttackDamage", "worldrootShovelAttackSpeed")),
         weapon: None,
     },
     Tool {
@@ -66,6 +74,7 @@ const TOOLS: &[Tool] = &[
         name: "Worldroot Hoe",
         damage: 0.8,
         speed: 4.0,
+        settings_keys: Some(("worldrootHoeAttackDamage", "worldrootHoeAttackSpeed")),
         weapon: None,
     },
     Tool {
@@ -74,6 +83,7 @@ const TOOLS: &[Tool] = &[
         name: "Blood Tempest Katana",
         damage: 9.0,
         speed: 3.0,
+        settings_keys: None,
         weapon: Some(DragonheartWeapon {
             durability: 2600,
             enchantability: 18,
@@ -89,6 +99,7 @@ const TOOLS: &[Tool] = &[
         name: "Dragonlord Sword",
         damage: 13.0,
         speed: 1.4,
+        settings_keys: None,
         weapon: Some(DragonheartWeapon {
             durability: 3400,
             enchantability: 20,
@@ -99,6 +110,23 @@ const TOOLS: &[Tool] = &[
         }),
     },
 ];
+
+fn bounded_setting(root: Option<&toml::Value>, key: &str, default: f64, max: f64) -> f64 {
+    root.and_then(|root| root.get(key))
+        .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
+        .filter(|v| (0.0..=max).contains(v))
+        .unwrap_or(default)
+}
+
+fn tool_attributes_from(tool: &Tool, root: Option<&toml::Value>) -> (f64, f64) {
+    match tool.settings_keys {
+        Some((damage, speed)) => (
+            bounded_setting(root, damage, tool.damage, 100_000.0),
+            bounded_setting(root, speed, tool.speed, 100.0),
+        ),
+        None => (tool.damage, tool.speed),
+    }
+}
 
 pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
     if damage <= 0.0 {
@@ -215,9 +243,13 @@ pub fn register(
             .weapon
             .as_ref()
             .map_or("#saintsdragons:worldroot_repair", |weapon| weapon.repair);
+        // Item components are registered once at startup, unlike the live melee multiplier.
+        let (damage, speed) = crate::config::with_armor_settings("worldroot_tools", |root| {
+            tool_attributes_from(tool, root)
+        });
         let mut attributes = vec![
-            modifier("attack_damage", tool.damage - 1.0),
-            modifier("attack_speed", tool.speed - 4.0),
+            modifier("attack_damage", damage - 1.0),
+            modifier("attack_speed", speed - 4.0),
         ];
         let mut components = HashMap::from([
             ("minecraft:max_damage".to_owned(), Value::Int(durability)),
@@ -321,5 +353,78 @@ fn dispatch_successful_hit(item: &str, fire: impl FnOnce(u32), chain: impl FnOnc
         DRAGONLORD_SWORD => fire(FIRE_TICKS),
         BLOOD_TEMPEST_KATANA => chain(),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tool_settings_tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_five_exact_tool_keys_and_preserves_unrelated_weapons() {
+        let settings: toml::Value = toml::from_str(
+            r#"
+            worldrootSwordAttackDamage = 22.5
+            worldrootSwordAttackSpeed = 2.75
+            worldrootPickaxeAttackDamage = 11
+            worldrootPickaxeAttackSpeed = 1.25
+            worldrootAxeAttackDamage = 12
+            worldrootAxeAttackSpeed = 1.5
+            worldrootShovelAttackDamage = 13
+            worldrootShovelAttackSpeed = 1.75
+            worldrootHoeAttackDamage = 14
+            worldrootHoeAttackSpeed = 2
+            bloodTempestKatanaAttackDamage = 100000
+            dragonlordSwordAttackSpeed = 100
+        "#,
+        )
+        .unwrap();
+        let observed = TOOLS
+            .iter()
+            .map(|tool| (tool.path, tool_attributes_from(tool, Some(&settings))))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            observed,
+            [
+                ("worldroot_sword", (22.5, 2.75)),
+                ("worldroot_pickaxe", (11.0, 1.25)),
+                ("worldroot_axe", (12.0, 1.5)),
+                ("worldroot_shovel", (13.0, 1.75)),
+                ("worldroot_hoe", (14.0, 2.0)),
+                ("blood_tempest_katana", (9.0, 3.0)),
+                ("dragonlord_sword", (13.0, 1.4)),
+            ]
+        );
+        for tool in TOOLS {
+            assert_eq!(tool_attributes_from(tool, None), (tool.damage, tool.speed));
+        }
+    }
+
+    #[test]
+    fn valid_endpoints_and_invalid_values_do_not_leak_across_attributes() {
+        let settings: toml::Value = toml::from_str(
+            r#"
+            worldrootSwordAttackDamage = 100000
+            worldrootSwordAttackSpeed = 100
+            worldrootPickaxeAttackDamage = 0
+            worldrootPickaxeAttackSpeed = 0.0
+            worldrootAxeAttackDamage = 100000.01
+            worldrootAxeAttackSpeed = inf
+            worldrootShovelAttackDamage = true
+            worldrootShovelAttackSpeed = 100.01
+            worldrootHoeAttackDamage = "123"
+            worldrootHoeAttackSpeed = -0.01
+        "#,
+        )
+        .unwrap();
+        for (tool, expected) in TOOLS.iter().zip([
+            (100000.0, 100.0),
+            (0.0, 0.0),
+            (9.8, 1.0),
+            (6.3, 1.0),
+            (0.8, 4.0),
+        ]) {
+            assert_eq!(tool_attributes_from(tool, Some(&settings)), expected);
+        }
     }
 }
