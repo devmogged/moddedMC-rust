@@ -95,7 +95,7 @@ expect following entity data: 72(?:\.0)?f$
 cmd data get entity @e[type=minecraft:cow,tag=galena_stock_ench_target,limit=1] Fire
 expect following entity data: (?:[1-9]|[1-7][0-9]|80)s$
 cmd data get entity @e[type=minecraft:cow,tag=galena_stock_ench_target,limit=1] last_hurt_by_player
-expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd execute if entity @e[type=minecraft:cow,tag=galena_stock_ench_target,nbt={Health:72f},limit=1] unless entity @e[type=minecraft:cow,tag=galena_stock_ench_target,nbt={Fire:0s},limit=1] if entity @e[type=alexscaves:magnetic_weapon,x=1095,y=149,z=1036,dx=24,dy=7,dz=11,limit=1]
 expect ^Test passed(?:\. Count: 1)?$
 client-step 6 use {"phase":"release"}
