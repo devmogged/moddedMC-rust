@@ -1,0 +1,18 @@
+{
+  "namespace": "refinedstorage",
+  "sha256": "b4cfc44ebb3253256901cea7e82b9f48d50c915009a7c166c458be727af9252e",
+  "bindings": {
+    "energy": {
+      "owner": "com/refinedmods/refinedstorage/common/AbstractModInitializer",
+      "entry": "com/refinedmods/refinedstorage/fabric/ModInitializerImpl",
+      "callback": "com/refinedmods/refinedstorage/common/content/RegistryCallback",
+      "direct": "com/refinedmods/refinedstorage/common/content/DirectRegistryCallback",
+      "holder": "com/refinedmods/refinedstorage/common/content/DataComponents",
+      "identifier": "com/refinedmods/refinedstorage/common/util/IdentifierUtil",
+      "field": "energy",
+      "setter": "setEnergy",
+      "kind": "long",
+      "dialect": "direct_callback"
+    }
+  }
+}

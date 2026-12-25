@@ -242,8 +242,8 @@ impl Basin {
         true
     }
 
-    pub fn consume(&mut self, matches: impl Fn(&str) -> bool) -> bool {
-        self.take_ingredient(matches).is_some()
+    pub(crate) fn consume(&mut self, matches: impl Fn(&BasinStack) -> bool) -> bool {
+        self.take_matching_stack(matches).is_some()
     }
 
     pub(crate) fn take_ingredient(&mut self, matches: impl Fn(&str) -> bool) -> Option<BasinStack> {

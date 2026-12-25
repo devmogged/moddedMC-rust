@@ -25,6 +25,13 @@
       },
       "sha256": "1e5e38fea16c5fe4b16407f152a0788a7241337eb6fbc4f41645e5280419bf56"
     },
+    "scalar_components": {
+      "path": "src/release_scalar_components.rs",
+      "rules": {
+        "scalar_components-rules.json": "39fa20ef003421f1c4fb08877465f4dae6e15a04ffd2c22849a85d484c33b9d8"
+      },
+      "sha256": "30b4e6bd5941f3a2653ef4e5e52b87847d0edbf35a02e4e2b0302d853cfd63b5"
+    },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {

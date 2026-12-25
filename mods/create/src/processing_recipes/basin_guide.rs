@@ -19,11 +19,20 @@ fn visit(entry: &RoutedBasinRecipe, emit: &mut dyn FnMut(view::Recipe<'_>) -> bo
         ids.sort_unstable();
         ids
     };
-    let items = recipe
+    // The current guide cannot express stack-component gates. Do not show a
+    // typed item row as though an unmarked item were an eligible ingredient.
+    let Some(items) = recipe
         .items
         .iter()
-        .map(|ids| sorted(ids.iter().map(String::as_str).collect()))
-        .collect::<Vec<_>>();
+        .map(|input| {
+            input
+                .ordinary_items()
+                .map(|ids| ids.iter().map(String::as_str).collect::<Vec<_>>())
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
+        return true;
+    };
     let fluids = recipe
         .fluids
         .iter()

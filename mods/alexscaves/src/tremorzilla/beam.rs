@@ -157,6 +157,7 @@ fn step(
 
 const DATA: &str = "alexscaves:tremorzilla_beam";
 const ACTION: &str = "alexscaves:tremorzilla_beam";
+const DAMAGE: &str = crate::release_damage_keys::TREMORZILLA_BEAM;
 const REACH: f64 = 100.;
 const RADIUS: f64 = 6.;
 const STEP: f64 = 7.5;
@@ -693,7 +694,7 @@ fn pulse(
                 } else {
                     1.
                 };
-                if other.hurt_by(mob.id(), "alexscaves:tremorzilla_beam", 20.) != Some(true) {
+                if other.hurt_by(mob.id(), DAMAGE, 20.) != Some(true) {
                     return;
                 }
                 hit.insert(id);

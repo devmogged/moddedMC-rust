@@ -1,0 +1,1004 @@
+# Paid local mixed Fluid Disk Interface: exact genuine old solo controls, real one-work priority and fallback/refusal, cold paid cartridge. No raw bank/filter edits.
+# One ordinary ungrouped Soph Tank + one owned Fluid Storage Block; default quota, no linked/grouped/packed or upgrade claims.
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+await 30 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1032 1032
+await-cmd 30 RF_FDI_ARENA$ && execute if loaded 1020 99 1020 if loaded 1032 99 1020 if loaded 1020 99 1032 if loaded 1032 99 1032 run say RF_FDI_ARENA
+cmd fill 1020 99 1020 1032 99 1032 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd fill 1020 100 1020 1032 105 1032 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1024 100 1025 refinedstorage:cable
+cmd setblock 1023 100 1025 refinedstorage:64b_fluid_storage_block
+cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
+await-cmd 20 RF_FDI_NETWORK$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1024 100 1025 refinedstorage:cable if block 1023 100 1025 refinedstorage:64b_fluid_storage_block unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[0] if block 1026 100 1025 minecraft:air if block 1027 100 1025 minecraft:air run say RF_FDI_NETWORK
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1028.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.5 with refinedstorage:disk_interface
+await Replaced a slot on tester
+bot hotbar 5
+await 10 ^\[bot\] did: hotbar 5$
+bot use 1025 99 1026 up
+await 10 ^\[bot\] did: use 1025 99 1026 up$
+await-cmd 20 RF_FDI_PHYSICAL_INTERFACE$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] unless data entity tester Inventory[{Slot:5b,id:"refinedstorage:disk_interface"}] if block 1024 100 1025 refinedstorage:cable run say RF_FDI_PHYSICAL_INTERFACE
+cmd tp tester 1021.5 100 1025.5 270 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.2 with minecraft:water_bucket
+await Replaced a slot on tester
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+bot use 1023 100 1025 west
+await 10 ^\[bot\] did: use 1023 100 1025 west$
+await-cmd 20 RF_FDI_OWNED_WATER_PAID$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] run say RF_FDI_OWNED_WATER_PAID
+cmd tp tester 1021.5 100 1025.5 270 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.3 with minecraft:lava_bucket
+await Replaced a slot on tester
+bot hotbar 3
+await 10 ^\[bot\] did: hotbar 3$
+bot use 1023 100 1025 west
+await 10 ^\[bot\] did: use 1023 100 1025 west$
+await-cmd 20 RF_FDI_OWNED_LAVA_PAID$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] run say RF_FDI_OWNED_LAVA_PAID
+cmd tp tester 1025.5 100 1028.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.7 with minecraft:lava_bucket
+await Replaced a slot on tester
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_001_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_001_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot expect inventory-within 8 slot 47 minecraft:bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 47 minecraft:bucket 1$
+bot expect inventory-within 8 slot 9 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 9 minecraft:air 0$
+bot expect inventory-within 8 slot 88 minecraft:lava_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 88 minecraft:lava_bucket 1$
+bot inventory-click 47 left
+await 10 ^\[bot\] did: inventory-click 47 left$
+await-cmd 15 RF_FDI_READY_002_FLUID_MODE$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id run say RF_FDI_READY_002_FLUID_MODE
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 5
+await 8 Stepping 5 tick\(s\)
+wait 0.8
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick unfreeze
+await 8 The game is running normally
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 15 RF_FDI_READY_003_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_003_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 47 minecraft:bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 47 minecraft:bucket 1$
+bot inventory-click 88 left
+await 10 ^\[bot\] did: inventory-click 88 left$
+bot expect inventory-within 8 cursor minecraft:lava_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:lava_bucket 1$
+bot inventory-click 9 left
+await 10 ^\[bot\] did: inventory-click 9 left$
+await-cmd 15 RF_FDI_READY_004_ACTUAL_GHOST$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}]}} run say RF_FDI_READY_004_ACTUAL_GHOST
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 9 minecraft:lava_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 9 minecraft:lava_bucket 1$
+bot expect inventory-within 8 cursor minecraft:lava_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:lava_bucket 1$
+bot inventory-click 88 left
+await 10 ^\[bot\] did: inventory-click 88 left$
+bot expect inventory-within 8 slot 88 minecraft:lava_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 88 minecraft:lava_bucket 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-click 53 left
+await 10 ^\[bot\] did: inventory-click 53 left$
+await-cmd 15 RF_FDI_READY_005_DISK_DIRECTION$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id run say RF_FDI_READY_005_DISK_DIRECTION
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 5
+await 8 Stepping 5 tick\(s\)
+wait 0.8
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick unfreeze
+await 8 The game is running normally
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 15 RF_FDI_READY_006_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_006_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 20 RF_FDI_REAL_FLUID_FILTER$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] run say RF_FDI_REAL_FLUID_FILTER
+# Positive physical marked A extracts only the allowed owned water; actual lava decoy stays.
+cmd item replace entity tester hotbar.0 with refinedstorage:64b_fluid_storage_disk[minecraft:custom_data={DiskFluidA:1810}]
+await Replaced a slot on tester
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+bot use 1025 100 1026 south
+await-all 12 ^\[bot\] did: use 1025 100 1026 south$ && Disk Interface item installed
+await-cmd 25 RF_FDI_SOLO_OWNED_EXTRACT$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1026 100 1025 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:1000L}]}}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskFluidA unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk"}] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] run say RF_FDI_SOLO_OWNED_EXTRACT
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_007_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_007_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+await-cmd 15 RF_FDI_READY_008_ACTUAL_DISK_EJECT$ && execute unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id run say RF_FDI_READY_008_ACTUAL_DISK_EJECT
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 81 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 81 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-click 53 left
+await 10 ^\[bot\] did: inventory-click 53 left$
+await-cmd 15 RF_FDI_READY_009_DISK_DIRECTION$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id run say RF_FDI_READY_009_DISK_DIRECTION
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 5
+await 8 Stepping 5 tick\(s\)
+wait 0.8
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick unfreeze
+await 8 The game is running normally
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 15 RF_FDI_READY_010_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_010_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 20 RF_FDI_A_OWNED_CARRIED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:1000L}]}}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[1] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if block 1023 100 1025 refinedstorage:64b_fluid_storage_block unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] run say RF_FDI_A_OWNED_CARRIED
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+bot use 1025 100 1026 south
+await-all 12 ^\[bot\] did: use 1025 100 1026 south$ && Disk Interface item installed
+await-cmd 25 RF_FDI_SOLO_OWNED_INSERT$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskFluidA unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk"}] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] run say RF_FDI_SOLO_OWNED_INSERT
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_011_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_011_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+await-cmd 15 RF_FDI_READY_012_ACTUAL_DISK_EJECT$ && execute unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id run say RF_FDI_READY_012_ACTUAL_DISK_EJECT
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 81 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 81 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-click 53 left
+await 10 ^\[bot\] did: inventory-click 53 left$
+await-cmd 15 RF_FDI_READY_013_DISK_DIRECTION$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id run say RF_FDI_READY_013_DISK_DIRECTION
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 5
+await 8 Stepping 5 tick\(s\)
+wait 0.8
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick unfreeze
+await 8 The game is running normally
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 15 RF_FDI_READY_014_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_014_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 20 RF_FDI_A_OWNED_EMPTY$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] run say RF_FDI_A_OWNED_EMPTY
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+bot use 1025 100 1026 south
+await-all 12 ^\[bot\] did: use 1025 100 1026 south$ && Disk Interface item installed
+await-cmd 25 RF_FDI_SOLO_OWNED_REFILL$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:1000L}]}}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskFluidA unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk"}] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] run say RF_FDI_SOLO_OWNED_REFILL
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_015_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_015_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+await-cmd 15 RF_FDI_READY_016_ACTUAL_DISK_EJECT$ && execute unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id run say RF_FDI_READY_016_ACTUAL_DISK_EJECT
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 81 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 81 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-click 53 left
+await 10 ^\[bot\] did: inventory-click 53 left$
+await-cmd 15 RF_FDI_READY_017_DISK_DIRECTION$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id run say RF_FDI_READY_017_DISK_DIRECTION
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 5
+await 8 Stepping 5 tick\(s\)
+wait 0.8
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick unfreeze
+await 8 The game is running normally
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 15 RF_FDI_READY_018_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_018_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 20 RF_FDI_A_OWNED_LOADED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:1000L}]}}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[1] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if block 1023 100 1025 refinedstorage:64b_fluid_storage_block unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] run say RF_FDI_A_OWNED_LOADED
+# Cut only the cable; the owned lava remains in its original block. Place a real independent Sophisticated Tank, then attach its external station.
+cmd setblock 1024 100 1025 minecraft:air
+cmd tp tester 1029.5 100 1025.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.5 with sophisticatedstorage:tank
+await Replaced a slot on tester
+bot hotbar 5
+await 10 ^\[bot\] did: hotbar 5$
+bot place 1027 99 1025 up
+await 10 ^\[bot\] did: place 1027 99 1025 up$
+await-cmd 20 RF_FDI_PHYSICAL_TANK$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 minecraft:air if block 1026 100 1025 minecraft:air if block 1027 100 1025 sophisticatedstorage:tank unless data block 1027 100 1025 tankFluid unless data entity tester Inventory[{Slot:5b,id:"sophisticatedstorage:tank"}] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:1000L}]}}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[1] run say RF_FDI_PHYSICAL_TANK
+cmd setblock 1026 100 1025 refinedstorage:external_storage[facing=east]
+await-cmd 20 RF_FDI_SOLE_TANK_TOPOLOGY$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 minecraft:air if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 sophisticatedstorage:tank unless data block 1027 100 1025 tankFluid if block 1023 100 1025 refinedstorage:64b_fluid_storage_block unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id run say RF_FDI_SOLE_TANK_TOPOLOGY
+cmd tp tester 1029.5 100 1025.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.4 with minecraft:water_bucket
+await Replaced a slot on tester
+bot hotbar 4
+await 10 ^\[bot\] did: hotbar 4$
+bot use 1027 100 1025 east
+await 10 ^\[bot\] did: use 1027 100 1025 east$
+await-cmd 20 RF_FDI_TANK_REAL_WATER_PAID$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 minecraft:air if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 sophisticatedstorage:tank if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if block 1023 100 1025 refinedstorage:64b_fluid_storage_block unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:1000L}]}}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[1] run say RF_FDI_TANK_REAL_WATER_PAID
+cmd tp tester 1025.5 100 1028.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+bot use 1025 100 1026 south
+await-all 12 ^\[bot\] did: use 1025 100 1026 south$ && Disk Interface item installed
+await-cmd 25 RF_FDI_SOLE_TANK_INSERT$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 minecraft:air if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskFluidA unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk"}] if block 1027 100 1025 sophisticatedstorage:tank if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:2000}} if block 1023 100 1025 refinedstorage:64b_fluid_storage_block unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] run say RF_FDI_SOLE_TANK_INSERT
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_019_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_019_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+await-cmd 15 RF_FDI_READY_020_ACTUAL_DISK_EJECT$ && execute unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id run say RF_FDI_READY_020_ACTUAL_DISK_EJECT
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 81 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 81 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-click 53 left
+await 10 ^\[bot\] did: inventory-click 53 left$
+await-cmd 15 RF_FDI_READY_021_DISK_DIRECTION$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id run say RF_FDI_READY_021_DISK_DIRECTION
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 5
+await 8 Stepping 5 tick\(s\)
+wait 0.8
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick unfreeze
+await 8 The game is running normally
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 15 RF_FDI_READY_022_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_022_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 20 RF_FDI_A_TANK_EMPTY$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if block 1027 100 1025 sophisticatedstorage:tank if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:2000}} if block 1023 100 1025 refinedstorage:64b_fluid_storage_block unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] run say RF_FDI_A_TANK_EMPTY
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+bot use 1025 100 1026 south
+await-all 12 ^\[bot\] did: use 1025 100 1026 south$ && Disk Interface item installed
+await-cmd 25 RF_FDI_SOLE_TANK_EXTRACT$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:2000L}]}}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskFluidA unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk"}] if block 1027 100 1025 sophisticatedstorage:tank unless data block 1027 100 1025 tankFluid if block 1023 100 1025 refinedstorage:64b_fluid_storage_block unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] run say RF_FDI_SOLE_TANK_EXTRACT
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_023_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_023_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+await-cmd 15 RF_FDI_READY_024_ACTUAL_DISK_EJECT$ && execute unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id run say RF_FDI_READY_024_ACTUAL_DISK_EJECT
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 81 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 81 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-click 53 left
+await 10 ^\[bot\] did: inventory-click 53 left$
+await-cmd 15 RF_FDI_READY_025_DISK_DIRECTION$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id run say RF_FDI_READY_025_DISK_DIRECTION
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 5
+await 8 Stepping 5 tick\(s\)
+wait 0.8
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick unfreeze
+await 8 The game is running normally
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 15 RF_FDI_READY_026_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_026_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 20 RF_FDI_A_TANK_LOADED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:2000L}]}}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[1] if block 1027 100 1025 sophisticatedstorage:tank unless data block 1027 100 1025 tankFluid if block 1023 100 1025 refinedstorage:64b_fluid_storage_block unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] run say RF_FDI_A_TANK_LOADED
+# Reconnect the original bank; fund each actual provider with a distinct physical water bucket, no data merge.
+cmd setblock 1024 100 1025 refinedstorage:cable
+await-cmd 20 RF_FDI_MIXED_TOPOLOGY$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if block 1027 100 1025 sophisticatedstorage:tank unless data block 1027 100 1025 tankFluid if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:2000L}]}}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[1] run say RF_FDI_MIXED_TOPOLOGY
+cmd tp tester 1021.5 100 1025.5 270 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.5 with minecraft:water_bucket
+await Replaced a slot on tester
+bot hotbar 5
+await 10 ^\[bot\] did: hotbar 5$
+bot use 1023 100 1025 west
+await 10 ^\[bot\] did: use 1023 100 1025 west$
+await-cmd 20 RF_FDI_MIXED_OWNED_FUNDED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] if block 1027 100 1025 sophisticatedstorage:tank unless data block 1027 100 1025 tankFluid if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:2000L}]}}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[1] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] run say RF_FDI_MIXED_OWNED_FUNDED
+cmd tp tester 1029.5 100 1025.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.6 with minecraft:water_bucket
+await Replaced a slot on tester
+bot hotbar 6
+await 10 ^\[bot\] did: hotbar 6$
+bot use 1027 100 1025 east
+await 10 ^\[bot\] did: use 1027 100 1025 east$
+await-cmd 20 RF_FDI_MIXED_BOTH_FUNDED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] if block 1027 100 1025 sophisticatedstorage:tank if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:2000L}]}}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[1] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] run say RF_FDI_MIXED_BOTH_FUNDED
+# Both banks and the original paid A are already exact. Choose High by its real control so all following first-work proof boundaries are physical low/high.
+cmd tp tester 1025.5 100 1028.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_027_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_027_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 49 minecraft:lever 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:lever 1$
+bot inventory-click 49 left
+await 10 ^\[bot\] did: inventory-click 49 left$
+await-cmd 15 RF_FDI_READY_028_HIGH_MODE$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{refinedstorage_port:{signal:1b}}} run say RF_FDI_READY_028_HIGH_MODE
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 49 minecraft:redstone_torch 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:redstone_torch 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 25 RF_FDI_HIGH_MODE_PAID$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:2000L}]}}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_HIGH_MODE_PAID
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+bot use 1025 100 1026 south
+await-all 12 ^\[bot\] did: use 1025 100 1026 south$ && Disk Interface item installed
+await-cmd 25 RF_FDI_MIXED_INSERT_INPUT$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:2000L}]}}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".DiskFluidA unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_MIXED_INSERT_INPUT
+# Released default interval9. Real20 low ticks guarantee an overdue cycle without payment; first high tick pays exactly one 1000mB quota.
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 20
+await 8 Stepping 20 tick\(s\)
+wait 2
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 25 RF_FDI_INSERT_LOW_REFUSED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:2000L}]}}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".DiskFluidA unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_INSERT_LOW_REFUSED
+cmd setblock 1025 101 1026 minecraft:redstone_block
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 1
+await 8 Stepping 1 tick\(s\)
+wait 0.8
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 25 RF_FDI_FIRST_OWNED_PRIORITY$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:redstone_block if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:1000L}]}}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".DiskFluidA unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_FIRST_OWNED_PRIORITY
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 120
+await 8 Stepping 120 tick\(s\)
+wait 7
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 25 RF_FDI_MIXED_INSERT_ALL_PAID$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:redstone_block if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskFluidA unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_MIXED_INSERT_ALL_PAID
+cmd setblock 1025 101 1026 minecraft:air
+cmd tick unfreeze
+await 8 The game is running normally
+wait 0.5
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_029_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_029_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+await-cmd 15 RF_FDI_READY_030_ACTUAL_DISK_EJECT$ && execute unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id run say RF_FDI_READY_030_ACTUAL_DISK_EJECT
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 81 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 81 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot inventory-click 53 left
+await 10 ^\[bot\] did: inventory-click 53 left$
+await-cmd 15 RF_FDI_READY_031_DISK_DIRECTION$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id run say RF_FDI_READY_031_DISK_DIRECTION
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 5
+await 8 Stepping 5 tick\(s\)
+wait 0.8
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick unfreeze
+await 8 The game is running normally
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 15 RF_FDI_READY_032_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_032_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 25 RF_FDI_A_EMPTY_EXTRACT_MODE$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_A_EMPTY_EXTRACT_MODE
+cmd item replace entity tester hotbar.1 with refinedstorage:64b_fluid_storage_disk[minecraft:custom_data={DiskFluidB:1811}]
+await Replaced a slot on tester
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+bot use 1025 100 1026 south
+await-all 12 ^\[bot\] did: use 1025 100 1026 south$ && Disk Interface item installed
+await-cmd 25 RF_FDI_MIXED_EXTRACT_INPUT$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".DiskFluidB unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_MIXED_EXTRACT_INPUT
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 20
+await 8 Stepping 20 tick\(s\)
+wait 2
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 25 RF_FDI_EXTRACT_LOW_REFUSED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".DiskFluidB unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_EXTRACT_LOW_REFUSED
+cmd setblock 1025 101 1026 minecraft:redstone_block
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 1
+await 8 Stepping 1 tick\(s\)
+wait 0.8
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 25 RF_FDI_FIRST_TANK_PRIORITY$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:redstone_block if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:1000L}]}}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".DiskFluidB unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] unless data block 1027 100 1025 tankFluid if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_FIRST_TANK_PRIORITY
+cmd setblock 1025 101 1026 minecraft:air
+cmd tick unfreeze
+await 8 The game is running normally
+wait 0.5
+await-cmd 25 RF_FDI_PENDING_PAID_PRE_COLD$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:1000L}]}}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".DiskFluidB unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] unless data block 1027 100 1025 tankFluid if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_PENDING_PAID_PRE_COLD
+# Actual cold same paid input, both physical owners. Low is still refused before the live mixed route resumes.
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1032 1032
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1028.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+await-cmd 30 RF_FDI_COLD_ARENA$ && execute if loaded 1020 99 1020 if loaded 1032 99 1020 if loaded 1020 99 1032 if loaded 1032 99 1032 run say RF_FDI_COLD_ARENA
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 120
+await 8 Stepping 120 tick\(s\)
+wait 7
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 25 RF_FDI_COLD_PENDING_LOW$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:1000L}]}}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".DiskFluidB unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[2] unless data block 1027 100 1025 tankFluid if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_COLD_PENDING_LOW
+cmd setblock 1025 101 1026 minecraft:redstone_block
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 120
+await 8 Stepping 120 tick\(s\)
+wait 7
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 25 RF_FDI_COLD_MIXED_EXTRACT_ALL_PAID$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:redstone_block if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:4000L}]}}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskFluidB unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] unless data block 1027 100 1025 tankFluid if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_COLD_MIXED_EXTRACT_ALL_PAID
+cmd setblock 1025 101 1026 minecraft:air
+cmd tick unfreeze
+await 8 The game is running normally
+wait 0.5
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_033_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_033_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+await-cmd 15 RF_FDI_READY_034_ACTUAL_DISK_EJECT$ && execute unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id run say RF_FDI_READY_034_ACTUAL_DISK_EJECT
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 82 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 82 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot inventory-click 53 left
+await 10 ^\[bot\] did: inventory-click 53 left$
+await-cmd 15 RF_FDI_READY_035_DISK_DIRECTION$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id run say RF_FDI_READY_035_DISK_DIRECTION
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 5
+await 8 Stepping 5 tick\(s\)
+wait 0.8
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick unfreeze
+await 8 The game is running normally
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 15 RF_FDI_READY_036_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_036_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 25 RF_FDI_B_FULL_INSERT_MODE$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:4000L}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] unless data block 1027 100 1025 tankFluid if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_B_FULL_INSERT_MODE
+# Actual owned storage mode denies insertion. Independent physical External mode also refuses initially; neither owner nor B may be debited.
+cmd tp tester 1021.5 100 1025.5 270 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_037_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_037_EMPTY_HAND
+bot use 1023 100 1025 west
+await 10 ^\[bot\] did: use 1023 100 1025 west$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 46 minecraft:chest 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:chest 1$
+bot inventory-click 46 left
+await 10 ^\[bot\] did: inventory-click 46 left$
+await-cmd 15 RF_FDI_READY_038_OWNED_ACCESS$ && execute if data block 1023 100 1025 {refinedstorage_storage_policy:{access:1b}} run say RF_FDI_READY_038_OWNED_ACCESS
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 46 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:hopper 1$
+bot inventory-click 46 left
+await 10 ^\[bot\] did: inventory-click 46 left$
+await-cmd 15 RF_FDI_READY_039_OWNED_ACCESS$ && execute if data block 1023 100 1025 {refinedstorage_storage_policy:{access:2b}} run say RF_FDI_READY_039_OWNED_ACCESS
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 46 minecraft:dropper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:dropper 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 25 RF_FDI_OWNED_EXTRACT_ONLY$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:4000L}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] unless data block 1027 100 1025 tankFluid if data block 1023 100 1025 {refinedstorage_storage_policy:{access:2b}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_OWNED_EXTRACT_ONLY
+cmd tp tester 1026.5 100 1023.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_040_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_040_EMPTY_HAND
+bot use 1026 100 1025 north
+await 10 ^\[bot\] did: use 1026 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 46 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:hopper 1$
+bot inventory-click 46 left
+await 10 ^\[bot\] did: inventory-click 46 left$
+await-cmd 15 RF_FDI_READY_041_EXTERNAL_ACCESS$ && execute if data block 1026 100 1025 {refinedstorage_external:{insert:0b,extract:1b}} run say RF_FDI_READY_041_EXTERNAL_ACCESS
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 46 minecraft:barrier 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:barrier 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 25 RF_FDI_EXTERNAL_INSERT_DISABLED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:4000L}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] unless data block 1027 100 1025 tankFluid if data block 1023 100 1025 {refinedstorage_storage_policy:{access:2b}} if data block 1026 100 1025 {refinedstorage_external:{insert:0b,extract:1b}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_EXTERNAL_INSERT_DISABLED
+cmd tp tester 1025.5 100 1028.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+bot use 1025 100 1026 south
+await-all 12 ^\[bot\] did: use 1025 100 1026 south$ && Disk Interface item installed
+await-cmd 25 RF_FDI_B_REFUSED_INPUT$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:4000L}]}}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".DiskFluidB unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] unless data block 1027 100 1025 tankFluid if data block 1023 100 1025 {refinedstorage_storage_policy:{access:2b}} if data block 1026 100 1025 {refinedstorage_external:{insert:0b,extract:1b}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_B_REFUSED_INPUT
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 20
+await 8 Stepping 20 tick\(s\)
+wait 2
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1025 101 1026 minecraft:redstone_block
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 120
+await 8 Stepping 120 tick\(s\)
+wait 7
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 25 RF_FDI_ALL_INSERT_REFUSED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:redstone_block if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:4000L}]}}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".DiskFluidB unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] unless data block 1027 100 1025 tankFluid if data block 1023 100 1025 {refinedstorage_storage_policy:{access:2b}} if data block 1026 100 1025 {refinedstorage_external:{insert:0b,extract:1b}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_ALL_INSERT_REFUSED
+cmd setblock 1025 101 1026 minecraft:air
+cmd tick unfreeze
+await 8 The game is running normally
+wait 0.5
+# Re-enable only the actual Tank insertion through the External UI. The exact same physical B pays first native measure, then all four into the Tank.
+cmd tp tester 1026.5 100 1023.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_042_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_042_EMPTY_HAND
+bot use 1026 100 1025 north
+await 10 ^\[bot\] did: use 1026 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 46 minecraft:barrier 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:barrier 1$
+bot inventory-click 46 left
+await 10 ^\[bot\] did: inventory-click 46 left$
+await-cmd 15 RF_FDI_READY_043_EXTERNAL_ACCESS$ && execute if data block 1026 100 1025 {refinedstorage_external:{insert:1b,extract:1b}} run say RF_FDI_READY_043_EXTERNAL_ACCESS
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 46 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:hopper 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 25 RF_FDI_EXTERNAL_INSERT_RESTORED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:4000L}]}}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".DiskFluidB unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] unless data block 1027 100 1025 tankFluid if data block 1023 100 1025 {refinedstorage_storage_policy:{access:2b}} if data block 1026 100 1025 {refinedstorage_external:{insert:1b,extract:1b}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_EXTERNAL_INSERT_RESTORED
+cmd tp tester 1025.5 100 1028.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 20
+await 8 Stepping 20 tick\(s\)
+wait 2
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1025 101 1026 minecraft:redstone_block
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 1
+await 8 Stepping 1 tick\(s\)
+wait 0.8
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 25 RF_FDI_FIRST_TANK_FALLBACK$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:redstone_block if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811,refinedstorage_disk:{fluids:[{id:"minecraft:water",amount:3000L}]}}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".DiskFluidB unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.fluids[1] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data block 1023 100 1025 {refinedstorage_storage_policy:{access:2b}} if data block 1026 100 1025 {refinedstorage_external:{insert:1b,extract:1b}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_FIRST_TANK_FALLBACK
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 120
+await 8 Stepping 120 tick\(s\)
+wait 7
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 25 RF_FDI_TANK_FALLBACK_ALL_PAID$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:redstone_block if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskFluidB unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk"}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:4000}} if data block 1023 100 1025 {refinedstorage_storage_policy:{access:2b}} if data block 1026 100 1025 {refinedstorage_external:{insert:1b,extract:1b}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_TANK_FALLBACK_ALL_PAID
+cmd setblock 1025 101 1026 minecraft:air
+cmd tick unfreeze
+await 8 The game is running normally
+wait 0.5
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_044_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_044_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+await-cmd 15 RF_FDI_READY_045_ACTUAL_DISK_EJECT$ && execute unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id run say RF_FDI_READY_045_ACTUAL_DISK_EJECT
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 82 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 82 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot inventory-click 53 left
+await 10 ^\[bot\] did: inventory-click 53 left$
+await-cmd 15 RF_FDI_READY_046_DISK_DIRECTION$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id run say RF_FDI_READY_046_DISK_DIRECTION
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 5
+await 8 Stepping 5 tick\(s\)
+wait 0.8
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick unfreeze
+await 8 The game is running normally
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 15 RF_FDI_READY_047_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_047_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 25 RF_FDI_B_EMPTY_EXTRACT_MODE$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:4000}} if data block 1023 100 1025 {refinedstorage_storage_policy:{access:2b}} if data block 1026 100 1025 {refinedstorage_external:{insert:1b,extract:1b}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_B_EMPTY_EXTRACT_MODE
+# The actual wet Tank is now disabled only for extraction. The owned lava is filtered, so a blank disk completes without paying the inaccessible Tank.
+cmd tp tester 1026.5 100 1023.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_048_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_048_EMPTY_HAND
+bot use 1026 100 1025 north
+await 10 ^\[bot\] did: use 1026 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 47 minecraft:dropper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 47 minecraft:dropper 1$
+bot inventory-click 47 left
+await 10 ^\[bot\] did: inventory-click 47 left$
+await-cmd 15 RF_FDI_READY_049_EXTERNAL_ACCESS$ && execute if data block 1026 100 1025 {refinedstorage_external:{insert:1b,extract:0b}} run say RF_FDI_READY_049_EXTERNAL_ACCESS
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 47 minecraft:barrier 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 47 minecraft:barrier 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 25 RF_FDI_EXTERNAL_EXTRACT_DISABLED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:4000}} if data block 1023 100 1025 {refinedstorage_storage_policy:{access:2b}} if data block 1026 100 1025 {refinedstorage_external:{insert:1b,extract:0b}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_EXTERNAL_EXTRACT_DISABLED
+cmd tp tester 1025.5 100 1028.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+bot use 1025 100 1026 south
+await-all 12 ^\[bot\] did: use 1025 100 1026 south$ && Disk Interface item installed
+await-cmd 25 RF_FDI_A_DISABLED_EXTRACT_INPUT$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".DiskFluidA unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk"}] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:4000}} if data block 1023 100 1025 {refinedstorage_storage_policy:{access:2b}} if data block 1026 100 1025 {refinedstorage_external:{insert:1b,extract:0b}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_A_DISABLED_EXTRACT_INPUT
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 20
+await 8 Stepping 20 tick\(s\)
+wait 2
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1025 101 1026 minecraft:redstone_block
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick step 120
+await 8 Stepping 120 tick\(s\)
+wait 7
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 25 RF_FDI_DISABLED_EXTRACT_COMPLETES_EMPTY$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:redstone_block if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}]}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskFluidA unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk"}] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:4000}} if data block 1023 100 1025 {refinedstorage_storage_policy:{access:2b}} if data block 1026 100 1025 {refinedstorage_external:{insert:1b,extract:0b}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_DISABLED_EXTRACT_COMPLETES_EMPTY
+cmd setblock 1025 101 1026 minecraft:air
+cmd tick unfreeze
+await 8 The game is running normally
+wait 0.5
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 RF_FDI_READY_050_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_FDI_READY_050_EMPTY_HAND
+bot use 1025 100 1026 south
+await 10 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+await-cmd 15 RF_FDI_READY_051_ACTUAL_DISK_EJECT$ && execute unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id run say RF_FDI_READY_051_ACTUAL_DISK_EJECT
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 81 minecraft:music_disc_13 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 81 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 25 RF_FDI_PHYSICAL_FINAL_PRE_COLD$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:4000}} if data block 1023 100 1025 {refinedstorage_storage_policy:{access:2b}} if data block 1026 100 1025 {refinedstorage_external:{insert:1b,extract:0b}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_PHYSICAL_FINAL_PRE_COLD
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1032 1032
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1028.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+await-cmd 30 RF_FDI_FINAL_COLD_ARENA$ && execute if loaded 1020 99 1020 if loaded 1032 99 1020 if loaded 1020 99 1032 if loaded 1032 99 1032 run say RF_FDI_FINAL_COLD_ARENA
+await-cmd 25 RF_FDI_FINAL_EXACT_COLD$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:disk_interface[facing=south] if block 1024 100 1025 refinedstorage:cable if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 sophisticatedstorage:tank if block 1025 101 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L}],refinedstorage_port:{allow:0b,fuzzy:0b,signal:1b,rate:1}}} if data block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskFluidB:1811}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".refinedstorage_disk.fluids[0] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id unless data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1023 100 1025 refinedstorage_storage_block.fluids[1] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:4000}} if data block 1023 100 1025 {refinedstorage_storage_policy:{access:2b}} if data block 1026 100 1025 {refinedstorage_external:{insert:1b,extract:0b}} if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_FDI_FINAL_EXACT_COLD
+cmd clear tester refinedstorage:64b_fluid_storage_disk 0
+await Found 2 matching item
+cmd clear tester minecraft:bucket 0
+await Found 5 matching item
+cmd clear tester minecraft:lava_bucket 0
+await Found 1 matching item
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

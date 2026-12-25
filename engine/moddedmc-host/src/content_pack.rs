@@ -1221,7 +1221,7 @@ pub fn configure(
     let zip_url = std::env::var("MODDEDMC_PACK_URL")
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
     let offered_manifest = catalog
-        .map(|cat| attach_catalog_routes(&mut app, &asset_zip, &cat))
+        .map(|cat| attach_catalog_routes(&mut app, &asset_zip, &cat, &resource))
         .transpose()?;
     let logical_block_models = blocks
         .iter()
@@ -1395,6 +1395,7 @@ fn attach_catalog_routes(
     app: &mut Router,
     asset_zip: &FilePath,
     catalog: &CatalogFiles,
+    resource: &archive::Archive,
 ) -> io::Result<[u8; 32]> {
     let router = std::mem::take(app)
         .route(
@@ -1406,7 +1407,7 @@ fn attach_catalog_routes(
             asset_route(asset_zip, &catalog.blob_index_path)?,
         );
     *app = router;
-    game_pack::configure(catalog, asset_zip);
+    game_pack::configure(catalog, asset_zip, resource);
     Ok(catalog.manifest_hash)
 }
 

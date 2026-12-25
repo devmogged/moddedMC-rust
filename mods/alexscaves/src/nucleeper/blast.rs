@@ -14,7 +14,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub(crate) const ID: &str = "alexscaves:nuclear_explosion";
-const NUKE: &str = "alexscaves:nuke";
+const NUKE: &str = crate::release_damage_keys::NUKE;
 const RAYCAT: &str = "alexscaves:raycat";
 const TREMORZILLA: &str = "alexscaves:tremorzilla";
 const IMMUNITY_TAG: &str = "alexscaves:resists_radiation";
