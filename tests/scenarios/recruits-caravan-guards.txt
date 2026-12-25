@@ -4,7 +4,8 @@
 mods target\mods\recruits.mmc
 start
 await 30 moddedmc: loaded recruits
-cmd difficulty peaceful
+# Vanilla filters player combat targets on Peaceful. Use Normal for all three interactions.
+cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:spawn_patrols false
 cmd forceload add 1008 1008 1104 1104
@@ -88,6 +89,16 @@ cmd execute as @e[tag=renamed_guard,limit=1] on target run tag @s add wrongly_ta
 cmd execute as @e[tag=owned_guard,limit=1] on target run tag @s add wrongly_targeted
 cmd execute if entity @a[name=alice] unless entity @a[tag=wrongly_targeted]
 await 15 ^Test passed
+# The world remains frozen. Changing only the difficulty hides a player target
+# on Peaceful and exposes the same guard's stored target on Normal, without another click.
+cmd difficulty peaceful
+await 10 [Pp]eaceful
+cmd execute as @e[tag=observer,limit=1] on target run tag @s add peaceful_target
+cmd execute if entity @a[name=alice] unless entity @a[tag=peaceful_target]
+await 15 ^Test passed
+cmd difficulty normal
+await 10 [Nn]ormal
+await-cmd 15 ^Test passed && execute as @e[tag=observer,limit=1] on target if entity @s[name=alice]
 reject-log (?i)panicked at|duplicate.*uuid
 bot quit
 stop
