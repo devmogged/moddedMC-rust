@@ -1,0 +1,126 @@
+# Local physical Storage Monitor: old typed ghost and real front insertion discriminator.
+# Exact released FluidStorageMonitorInsertionStrategy drains a compatible held container, tests its whole exact amount, and returns the transformed item.
+# Positive OLD diagnostic only. No generic typed front extraction claim, no candidate source.
+mods target/mods/refinedstorage.mmc target/mods/create.mmc target/mods/railways.mmc
+start
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded create && moddedmc: loaded railways
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 RF_TYPED_MONITOR_ARENA$ && execute if loaded 1020 99 1020 if loaded 1031 99 1020 if loaded 1020 99 1031 if loaded 1031 99 1031 run say RF_TYPED_MONITOR_ARENA
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd fill 1020 100 1020 1031 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1024 100 1025 refinedstorage:64b_fluid_storage_block
+cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
+await-cmd 12 RF_TYPED_MONITOR_NETWORK$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:64b_fluid_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[0] run say RF_TYPED_MONITOR_NETWORK
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1028.5 100 1025.5 90 25
+await Teleported tester
+wait 0.5
+cmd item replace entity tester hotbar.5 with refinedstorage:storage_monitor
+await Replaced a slot on tester
+bot hotbar 5
+bot use 1026 99 1025 up
+await-cmd 12 RF_TYPED_MONITOR_PHYSICAL$ && execute if block 1026 100 1025 refinedstorage:storage_monitor[facing=east] unless data entity tester Inventory[{id:"refinedstorage:storage_monitor"}] run say RF_TYPED_MONITOR_PHYSICAL
+cmd item replace entity tester hotbar.0 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,MonitorPayer:502}]
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,MonitorSample:501}]
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,MonitorFunding:611}]
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.3 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2,MonitorFunding:612}]
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.4 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:4,MonitorDecoy:503}]
+await Replaced a slot on tester
+# Physically pay two independent stored variants through the ordinary local Fluid Grid.
+cmd tp tester 1025.5 100 1022.5 0 25
+await Teleported tester
+wait 0.5
+bot hotbar 8
+bot-await 3 menu-mark
+bot use 1025 100 1024 north
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 10 expect inventory-within 8 slot 48 minecraft:water_bucket 1
+bot-await 3 menu-mark
+bot inventory-click 48 left
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 10 expect inventory-within 8 slot 4 minecraft:air 0
+bot inventory-click 83 left
+bot-await 10 expect inventory-within 8 cursor railways:red_paint_pitcher 1
+bot inventory-click 4 left
+bot-await 10 expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+bot inventory-click 83 left
+bot-await 10 expect inventory-within 8 slot 83 railways:empty_paint_pitcher 1
+bot-await 10 expect inventory-within 8 slot 0 minecraft:bucket 1
+bot-await 10 expect inventory-within 8 slot 4 minecraft:air 0
+bot inventory-click 84 left
+bot-await 10 expect inventory-within 8 cursor railways:blue_paint_pitcher 1
+bot inventory-click 4 left
+bot-await 10 expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+bot inventory-click 84 left
+bot-await 10 expect inventory-within 8 slot 84 railways:empty_paint_pitcher 1
+bot-await 10 expect inventory-within 8 slot 1 minecraft:bucket 1
+bot inventory-close
+await-cmd 12 RF_TYPED_MONITOR_REAL_PAID_BANK$ && execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:500L,components:{Color:"red"}}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:250L,components:{Color:"blue"}}] if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorSample:501}}}] if data entity tester Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorPayer:502}}}] if data entity tester Inventory[{Slot:4b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorDecoy:503}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{MonitorFunding:611}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{MonitorFunding:612}}}] run say RF_TYPED_MONITOR_REAL_PAID_BANK
+# Choose the real marked carrier as a fluid alternative through the physical Monitor.
+cmd tp tester 1028.5 100 1025.5 90 25
+await Teleported tester
+wait 0.5
+bot hotbar 8
+bot-await 3 menu-mark
+bot use 1026 100 1025 east
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 10 expect inventory-within 8 slot 47 minecraft:bucket 1
+bot-await 10 expect inventory-within 8 slot 0 minecraft:air 0
+bot-await 3 menu-mark
+bot inventory-click 47 left
+bot-await 12 expect inventory-within 10 menu-next 90
+await-cmd 12 RF_TYPED_MONITOR_MODE$ && execute if data block 1026 100 1025 {refinedstorage_storage_monitor:{fluid_edit:1b}} run say RF_TYPED_MONITOR_MODE
+bot inventory-click 82 left
+bot-await 10 expect inventory-within 8 cursor railways:red_paint_pitcher 1
+bot-await 3 menu-mark
+bot inventory-click 0 left
+bot-await 12 expect inventory-within 10 menu-next 90
+# The old implementation displays an item ghost, not the exact fluid resource.
+bot-await 10 expect inventory-within 8 slot 0 railways:red_paint_pitcher 1
+bot-await 10 expect inventory-within 8 cursor railways:red_paint_pitcher 1
+bot inventory-click 82 left
+bot-await 10 expect inventory-within 8 slot 82 railways:red_paint_pitcher 1
+bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+bot inventory-close
+await-cmd 12 RF_TYPED_MONITOR_OLD_ITEM_GHOST$ && execute if data block 1026 100 1025 {refinedstorage_storage_monitor:{fluid_edit:1b,filter:{id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorSample:501}}}}} unless data block 1026 100 1025 refinedstorage_storage_monitor.fluid if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:500L,components:{Color:"red"}}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:250L,components:{Color:"blue"}}] if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorSample:501}}}] if data entity tester Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorPayer:502}}}] if data entity tester Inventory[{Slot:4b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorDecoy:503}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{MonitorFunding:611}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{MonitorFunding:612}}}] run say RF_TYPED_MONITOR_OLD_ITEM_GHOST
+# Both physical front inputs remain unpaid on old: wrong color should refuse, exact red should not.
+bot hotbar 4
+bot use 1026 100 1025 east
+wait 0.5
+await-cmd 12 RF_TYPED_MONITOR_BLUE_DECOY$ && execute if data block 1026 100 1025 {refinedstorage_storage_monitor:{fluid_edit:1b,filter:{id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorSample:501}}}}} unless data block 1026 100 1025 refinedstorage_storage_monitor.fluid if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:500L,components:{Color:"red"}}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:250L,components:{Color:"blue"}}] if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorSample:501}}}] if data entity tester Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorPayer:502}}}] if data entity tester Inventory[{Slot:4b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorDecoy:503}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{MonitorFunding:611}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{MonitorFunding:612}}}] run say RF_TYPED_MONITOR_BLUE_DECOY
+bot hotbar 0
+bot use 1026 100 1025 east
+wait 0.5
+await-cmd 12 RF_TYPED_MONITOR_OLD_FRONT_REFUSED$ && execute if data block 1026 100 1025 {refinedstorage_storage_monitor:{fluid_edit:1b,filter:{id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorSample:501}}}}} unless data block 1026 100 1025 refinedstorage_storage_monitor.fluid if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:500L,components:{Color:"red"}}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:250L,components:{Color:"blue"}}] if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorSample:501}}}] if data entity tester Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorPayer:502}}}] if data entity tester Inventory[{Slot:4b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorDecoy:503}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{MonitorFunding:611}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{MonitorFunding:612}}}] run say RF_TYPED_MONITOR_OLD_FRONT_REFUSED
+bot quit
+stop
+start
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded create && moddedmc: loaded railways
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 RF_TYPED_MONITOR_COLD_ARENA$ && execute if loaded 1020 99 1020 if loaded 1031 99 1020 if loaded 1020 99 1031 if loaded 1031 99 1031 run say RF_TYPED_MONITOR_COLD_ARENA
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1028.5 100 1025.5 90 25
+await Teleported tester
+wait 0.5
+bot hotbar 8
+bot-await 3 menu-mark
+bot use 1026 100 1025 east
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 10 expect inventory-within 8 slot 0 railways:red_paint_pitcher 1
+bot-await 10 expect inventory-within 8 slot 82 railways:red_paint_pitcher 1
+bot inventory-close
+await-cmd 12 RF_TYPED_MONITOR_OLD_COLD$ && execute if data block 1026 100 1025 {refinedstorage_storage_monitor:{fluid_edit:1b,filter:{id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorSample:501}}}}} unless data block 1026 100 1025 refinedstorage_storage_monitor.fluid if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:500L,components:{Color:"red"}}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:250L,components:{Color:"blue"}}] if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorSample:501}}}] if data entity tester Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorPayer:502}}}] if data entity tester Inventory[{Slot:4b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,MonitorDecoy:503}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{MonitorFunding:611}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{MonitorFunding:612}}}] if block 1026 100 1025 refinedstorage:storage_monitor[facing=east] run say RF_TYPED_MONITOR_OLD_COLD
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
