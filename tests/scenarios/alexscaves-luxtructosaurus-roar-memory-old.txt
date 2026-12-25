@@ -1,0 +1,155 @@
+# Old-only Luxtructosaurus roar: a real paid native player hit gives each ordinary Cow
+# the same actual living-attacker memory; only the nearby Cow hears the wounded boss.
+# Wounded boss state and the sitting/resistant comparison are ordinary fixture premises,
+# not a claim of Survival boss acquisition/taming or synthetic damage from the boss.
+# The independent wild Cow/Pig movement verifies the real roar/fear phase.
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1008 1008 1071 1071
+cmd forceload add 1120 1024 1151 1055
+await-cmd 45 lux-memory-arenas-loaded$ && execute if loaded 1008 150 1008 if loaded 1008 150 1024 if loaded 1008 150 1040 if loaded 1008 150 1056 if loaded 1024 150 1008 if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1024 150 1056 if loaded 1040 150 1008 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1040 150 1056 if loaded 1056 150 1008 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1056 150 1056 if loaded 1120 150 1024 if loaded 1120 150 1040 if loaded 1136 150 1024 if loaded 1136 150 1040 run say lux-memory-arenas-loaded
+cmd fill 1009 149 1009 1070 149 1070 minecraft:smooth_stone
+cmd fill 1009 150 1009 1070 156 1070 minecraft:air
+cmd fill 1026 157 1026 1062 169 1062 minecraft:air
+cmd fill 1127 149 1035 1145 149 1053 minecraft:smooth_stone
+cmd fill 1127 150 1035 1145 154 1053 minecraft:air
+cmd summon alexscaves:luxtructosaurus 1040.5 150 1040.5 {Health:149f,NoAI:1b,PersistenceRequired:1b,Tags:["lux_memory_boss"]}
+cmd attribute @e[tag=lux_memory_boss,limit=1] minecraft:movement_speed base set 0
+cmd summon minecraft:cow 1032.5 150 1044.5 {Health:10f,NoAI:1b,PersistenceRequired:1b,Tags:["lux_memory_near"]}
+cmd summon minecraft:cow 1135.5 150 1044.5 {Health:10f,NoAI:1b,PersistenceRequired:1b,Tags:["lux_memory_far"]}
+cmd attribute @e[tag=lux_memory_near,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=lux_memory_far,limit=1] minecraft:knockback_resistance base set 1
+await-cmd 12 lux-memory-real-source-and-paid-bodies$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_memory_boss,nbt={Health:149f,NoAI:1b},limit=1] if entity @e[type=minecraft:cow,tag=lux_memory_near,nbt={Health:10f,NoAI:1b},limit=1] if entity @e[type=minecraft:cow,tag=lux_memory_far,nbt={Health:10f,NoAI:1b},limit=1] if block 1032 149 1044 minecraft:smooth_stone if block 1135 149 1044 minecraft:smooth_stone unless data entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob run say lux-memory-real-source-and-paid-bodies
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=lux_memory_boss,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] UUID
+botstart memory_farmer
+await 25 \[bot\] joined as memory_farmer
+bot physics manual
+cmd gamemode survival memory_farmer
+cmd tp memory_farmer 1135.5 150 1042.5 0 0
+await 12 \[bot\] teleported to .*1135\.5.*1042\.5
+cmd item replace entity memory_farmer weapon.mainhand with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={LuxMemoryBlade:991}]
+bot hotbar 0
+await 5 \[bot\] did: hotbar 0
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity memory_farmer UUID
+bot expect entity-within 10 minecraft:cow near 1135.5 150 1044.5 within 0.3 count 1
+await 12 \[bot\] did: expect entity-within 10 minecraft:cow
+await-cmd 12 lux-memory-far-real-selected-payer$ && execute if entity @a[name=memory_farmer,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity memory_farmer Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{LuxMemoryBlade:991}}}] if entity @e[type=minecraft:cow,tag=lux_memory_far,nbt={Health:10f},limit=1] run say lux-memory-far-real-selected-payer
+botstart memory_keeper
+await 25 \[bot\] joined as memory_keeper
+bot physics manual
+cmd gamemode survival memory_keeper
+cmd tp memory_keeper 1032.5 150 1042.5 0 0
+await 12 \[bot\] teleported to .*1032\.5.*1042\.5
+cmd attribute memory_keeper minecraft:max_health base set 300
+cmd attribute memory_keeper minecraft:knockback_resistance base set 1
+cmd effect give memory_keeper minecraft:instant_health 1 8 true
+cmd item replace entity memory_keeper weapon.mainhand with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={LuxMemoryBlade:992}]
+bot hotbar 0
+await 5 \[bot\] did: hotbar 0
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity memory_keeper UUID
+bot expect entity-within 10 minecraft:cow near 1032.5 150 1044.5 within 0.3 count 1
+await 12 \[bot\] did: expect entity-within 10 minecraft:cow
+await-cmd 12 lux-memory-near-real-selected-payer$ && execute if entity @a[name=memory_keeper,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity memory_keeper Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{LuxMemoryBlade:992}}}] if entity @e[type=minecraft:cow,tag=lux_memory_near,nbt={Health:10f},limit=1] run say lux-memory-near-real-selected-payer
+# Initial real cooldown with both ordinary cows/boss NoAI; no paid action yet.
+cmd tick sprint 40t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+botselect memory_farmer
+bot attack minecraft:cow 1135.5 150 1044.5
+await 8 \[bot\] did: attack minecraft:cow 1135\.5 150 1044\.5
+cmd tick sprint 2t
+await 15 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 12 lux-memory-far-actual-hit-paid$ && execute if entity @a[name=memory_farmer,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity memory_farmer Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{LuxMemoryBlade:991}}}] if entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] if entity @a[name=memory_farmer,gamemode=survival,limit=1] unless entity @e[tag=lux_memory_far,nbt={Health:10f}] if data entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob run say lux-memory-far-actual-hit-paid
+await-cmd 8 following entity data: (?:[1-9](?:\.\d+)?)f$ && data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+botselect memory_keeper
+bot attack minecraft:cow 1032.5 150 1044.5
+await 8 \[bot\] did: attack minecraft:cow 1032\.5 150 1044\.5
+cmd tick sprint 2t
+await 15 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 12 lux-memory-near-actual-hit-paid$ && execute if entity @a[name=memory_keeper,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity memory_keeper Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{LuxMemoryBlade:992}}}] if entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] if entity @a[name=memory_keeper,gamemode=survival,limit=1] unless entity @e[tag=lux_memory_near,nbt={Health:10f}] if data entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob run say lux-memory-near-actual-hit-paid
+await-cmd 8 following entity data: (?:[1-9](?:\.\d+)?)f$ && data get entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+# Independent real standing wild controls and known sitting/resistant premises.
+cmd summon minecraft:cow 1035.5 150 1039.5 {PersistenceRequired:1b,Tags:["lux_memory_flee_cow"]}
+cmd attribute @e[tag=lux_memory_flee_cow,limit=1] minecraft:movement_speed base set 0.35
+cmd summon minecraft:pig 1045.5 150 1039.5 {PersistenceRequired:1b,Tags:["lux_memory_flee_pig"]}
+cmd attribute @e[tag=lux_memory_flee_pig,limit=1] minecraft:movement_speed base set 0.35
+cmd summon minecraft:wolf 1048.5 150 1035.5 {Sitting:1b,PersistenceRequired:1b,Tags:["lux_memory_sitting"]}
+cmd data modify entity @e[tag=lux_memory_sitting,limit=1] Owner set from entity memory_keeper UUID
+cmd summon alexscaves:tremorsaurus 1052.5 150 1035.5 {NoAI:1b,PersistenceRequired:1b,Tags:["lux_memory_resistant"]}
+await-cmd 12 lux-memory-real-roar-controls$ && execute if entity @e[type=minecraft:cow,tag=lux_memory_flee_cow,x=1035.5,y=150,z=1039.5,distance=..0.25] if entity @e[type=minecraft:pig,tag=lux_memory_flee_pig,x=1045.5,y=150,z=1039.5,distance=..0.25] if entity @e[type=minecraft:wolf,tag=lux_memory_sitting,nbt={Sitting:1b},limit=1] if entity @e[type=alexscaves:tremorsaurus,tag=lux_memory_resistant,limit=1] if data entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob run say lux-memory-real-roar-controls
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=lux_memory_sitting,limit=1] Owner
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=lux_memory_sitting,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=lux_memory_flee_cow,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=lux_memory_flee_pig,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=lux_memory_resistant,limit=1] UUID
+cmd tp memory_keeper 1046.5 150 1051.5 148 0
+await 12 \[bot\] teleported to .*1046\.5.*1051\.5
+cmd data merge entity @e[tag=lux_memory_boss,limit=1] {NoAI:0b}
+await-cmd 8 following entity data: 300f$ && data get entity memory_keeper Health
+await-cmd 12 lux-memory-real-wounded-boss-active$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_memory_boss,nbt={Health:149f},limit=1] unless data entity @e[tag=lux_memory_boss,limit=1] NoAI if entity @a[name=memory_keeper,gamemode=survival,x=1046.5,y=150,z=1051.5,distance=..0.3] if data entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob run say lux-memory-real-wounded-boss-active
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 82t
+await-all 35 \[bot\] entity sound: alexscaves:luxtructosaurus_roar && commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 lux-memory-actual-independent-fear-and-controls$ && execute positioned 1040.5 150 1040.5 if entity @e[type=minecraft:cow,tag=lux_memory_flee_cow,distance=9..] if entity @e[type=minecraft:pig,tag=lux_memory_flee_pig,distance=9..] positioned 1048.5 150 1035.5 if entity @e[type=minecraft:wolf,tag=lux_memory_sitting,nbt={Sitting:1b},distance=..1] positioned 1052.5 150 1035.5 if entity @e[type=alexscaves:tremorsaurus,tag=lux_memory_resistant,distance=..1] run say lux-memory-actual-independent-fear-and-controls
+# Old discriminant: native ordinary Cow's genuine recent attacker is not cleared.
+# Far naturally hit Cow remains outside the release 64x20x64 fear expansion.
+await-cmd 12 lux-memory-old-both-actual-recent-attacker-remain$ && execute if data entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob if entity @a[name=memory_keeper,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity memory_keeper Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{LuxMemoryBlade:992}}}] if entity @a[name=memory_farmer,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity memory_farmer Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{LuxMemoryBlade:991}}}] if entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] if entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] run say lux-memory-old-both-actual-recent-attacker-remain
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob
+await-cmd 8 following entity data: (?:[1-9](?:\.\d+)?)f$ && data get entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] Health
+await-cmd 8 following entity data: (?:[1-9](?:\.\d+)?)f$ && data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] Health
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[tag=lux_memory_flee_cow,limit=1] Pos
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[tag=lux_memory_flee_pig,limit=1] Pos
+cmd save-all flush
+await 20 Saved the game
+bot quit
+botselect memory_farmer
+bot quit
+stop
+start frozen
+cmd forceload add 1008 1008 1071 1071
+cmd forceload add 1120 1024 1151 1055
+await-cmd 45 lux-memory-cold-arenas-loaded$ && execute if loaded 1008 150 1008 if loaded 1008 150 1024 if loaded 1008 150 1040 if loaded 1008 150 1056 if loaded 1024 150 1008 if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1024 150 1056 if loaded 1040 150 1008 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1040 150 1056 if loaded 1056 150 1008 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1056 150 1056 if loaded 1120 150 1024 if loaded 1120 150 1040 if loaded 1136 150 1024 if loaded 1136 150 1040 run say lux-memory-cold-arenas-loaded
+botstart memory_farmer
+await 25 \[bot\] joined as memory_farmer
+bot physics manual
+botstart memory_keeper
+await 25 \[bot\] joined as memory_keeper
+bot physics manual
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 lux-memory-cold-real-payers-and-original-bodies$ && execute if entity @a[name=memory_keeper,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity memory_keeper Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{LuxMemoryBlade:992}}}] if entity @a[name=memory_farmer,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity memory_farmer Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{LuxMemoryBlade:991}}}] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_memory_boss,limit=1] if entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] if entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] if entity @e[type=minecraft:cow,tag=lux_memory_flee_cow,limit=1] if entity @e[type=minecraft:pig,tag=lux_memory_flee_pig,limit=1] if entity @e[type=minecraft:wolf,tag=lux_memory_sitting,nbt={Sitting:1b},limit=1] if entity @e[type=alexscaves:tremorsaurus,tag=lux_memory_resistant,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxMemoryBlade:991}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxMemoryBlade:992}}}}] run say lux-memory-cold-real-payers-and-original-bodies
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity memory_keeper UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity memory_farmer UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=lux_memory_boss,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=lux_memory_sitting,limit=1] Owner
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=lux_memory_sitting,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=lux_memory_flee_cow,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=lux_memory_flee_pig,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=lux_memory_resistant,limit=1] UUID
+await-cmd 8 following entity data: (?:[1-9](?:\.\d+)?)f$ && data get entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] Health
+await-cmd 8 following entity data: (?:[1-9](?:\.\d+)?)f$ && data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob
+await-cmd 12 lux-memory-old-cold-paid-attacker-history$ && execute if data entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob run say lux-memory-old-cold-paid-attacker-history
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+botselect memory_farmer
+bot quit
+stop

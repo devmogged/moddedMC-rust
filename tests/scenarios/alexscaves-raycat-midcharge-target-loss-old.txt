@@ -1,0 +1,164 @@
+# Alex's Caves 2.0.2 Raycat target-loss old discriminator.
+# -Seed 12345 -ViewDistance 4 -SimulationDistance 4
+# One real paid marked native Raycat egg. Explicit owned, sitting and ordinary native
+# irradiation fixture premises match the existing transfer case; no natural tame/exposure
+# claim. Genuine first absorption cue, actual partial charge interval, actual owner
+# disconnect while cat remains loaded, real alternate Cow and real recapture dose.
+# Old replays a second complete cue; released code preserves partial charge when target
+# lookup returns null and resumes it. No commanded healing, target, charge or dose edits
+# after the initial setup. Require actual raw clock/UUID and physical effect comparison.
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 35 ray-recap-real-pen-loaded$ && execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1031 150 1031 if loaded 1047 150 1031 run say ray-recap-real-pen-loaded
+cmd fill 1025 149 1026 1054 154 1036 minecraft:stone
+cmd fill 1026 150 1027 1053 153 1035 minecraft:air
+cmd fill 1038 150 1027 1038 153 1035 minecraft:glass
+cmd fill 1043 150 1027 1043 153 1035 minecraft:glass
+await-cmd 12 ray-recap-real-physical-pen$ && execute if block 1031 149 1031 minecraft:stone if block 1034 149 1031 minecraft:stone if block 1041 149 1031 minecraft:stone if block 1038 150 1031 minecraft:glass if block 1043 150 1031 minecraft:glass if block 1029 151 1030 minecraft:air run say ray-recap-real-physical-pen
+botstart ray_owner
+await 30 \[bot\] joined as ray_owner
+bot physics manual
+cmd tp ray_owner 1041.5 150 1031.5 0 0
+await 15 \[bot\] teleported to .*1041\.5.*1031\.5
+cmd gamemode survival ray_owner
+cmd item replace entity ray_owner armor.head with alexscaves:hazmat_mask
+cmd item replace entity ray_owner armor.chest with alexscaves:hazmat_chestplate
+cmd item replace entity ray_owner armor.legs with alexscaves:hazmat_leggings
+cmd item replace entity ray_owner armor.feet with alexscaves:hazmat_boots
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ray_owner UUID
+cmd setblock 1029 150 1030 minecraft:dispenser[facing=up]
+cmd item replace block 1029 150 1030 container.0 with alexscaves:spawn_egg_raycat[minecraft:custom_data={RayRecaptureEgg:978}]
+await-cmd 12 ray-recap-real-marked-egg-before$ && execute if block 1029 150 1030 minecraft:dispenser[facing=up] if data block 1029 150 1030 Items[{Slot:0b,id:"alexscaves:spawn_egg_raycat",count:1,components:{"minecraft:custom_data":{RayRecaptureEgg:978}}}] if entity @a[name=ray_owner,gamemode=survival,limit=1] run say ray-recap-real-marked-egg-before
+cmd setblock 1028 150 1030 minecraft:redstone_block
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 8t
+await 65 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:raycat,x=1029,y=151,z=1030,distance=..5]
+await-cmd 12 ray-recap-real-egg-paid$ && execute if entity @e[type=alexscaves:raycat,x=1029,y=151,z=1030,distance=..5,limit=1] if block 1029 150 1030 minecraft:dispenser[facing=up] unless data block 1029 150 1030 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_raycat"}}] run say ray-recap-real-egg-paid
+cmd tag @e[type=alexscaves:raycat,x=1029,y=151,z=1030,distance=..5,limit=1] add ray_recap_paid
+cmd setblock 1028 150 1030 minecraft:air
+cmd data merge entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:2f,Sitting:1b,Pos:[1031.5d,150d,1031.5d],Motion:[0d,0d,0d]}
+cmd data modify entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] Owner set from entity ray_owner UUID
+cmd attribute @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] minecraft:movement_speed base set 0
+cmd summon minecraft:cow 1034.5 150 1031.5 {PersistenceRequired:1b,NoAI:1b,Tags:["ray_recap_alternate"]}
+cmd attribute @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] minecraft:max_health base set 300
+cmd data merge entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] {Health:300f,Motion:[0d,0d,0d]}
+cmd effect give ray_owner alexscaves:irradiated 180 2 false
+cmd effect give @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] alexscaves:irradiated 180 1 false
+await-cmd 12 ray-recap-actual-owned-sitting-two-dose-premise$ && execute if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Sitting:1b},limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] Owner if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Health:2f,NoAI:1b},limit=1] if entity @e[type=minecraft:cow,tag=ray_recap_alternate,nbt={Health:300f,NoAI:1b},limit=1] if entity @a[name=ray_owner,gamemode=survival,limit=1] if data entity ray_owner Inventory[{Slot:103b,id:"alexscaves:hazmat_mask"}] if data entity ray_owner Inventory[{Slot:102b,id:"alexscaves:hazmat_chestplate"}] if data entity ray_owner Inventory[{Slot:101b,id:"alexscaves:hazmat_leggings"}] if data entity ray_owner Inventory[{Slot:100b,id:"alexscaves:hazmat_boots"}] unless data entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] active_effects[{id:"alexscaves:irradiated"}] if block 1029 150 1030 minecraft:dispenser[facing=up] unless data block 1029 150 1030 Items[0] run say ray-recap-actual-owned-sitting-two-dose-premise
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] Owner
+await-cmd 12 following entity data: \[[^\]]+\]$ && data get entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] Pos
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] UUID
+await-cmd 12 following entity data: \[[^\]]+\]$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] Pos
+await-cmd 12 following entity data: 2b$ && data get entity ray_owner active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 12 following entity data: 3600$ && data get entity ray_owner active_effects[{id:"alexscaves:irradiated"}].duration
+await-cmd 12 following entity data: 1b$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 12 following entity data: 3600$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+await-cmd 12 is 24(?:\.0+)?$ && attribute @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] minecraft:max_health get
+bot expect entity-within 15 minecraft:cat near 1031.5 150 1031.5 within 1 count 1
+await 18 \[bot\] did: expect entity-within 15 minecraft:cat
+cmd data merge entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] {NoAI:0b}
+await-cmd 12 ray-recap-real-owned-sitting-ai-ready$ && execute if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Sitting:1b},limit=1] unless entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={NoAI:1b}] if entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] Owner unless data entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] active_effects[{id:"alexscaves:irradiated"}] if block 1029 150 1030 minecraft:dispenser[facing=up] unless data block 1029 150 1030 Items[0] run say ray-recap-real-owned-sitting-ai-ready
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 570t
+await 65 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 ray-recap-before-first-possible-charge$ && execute if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Sitting:1b},limit=1] if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Health:2f},limit=1] if entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] if entity @a[name=ray_owner,gamemode=survival,limit=1] unless data entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] active_effects[{id:"alexscaves:irradiated"}] if block 1029 150 1030 minecraft:dispenser[facing=up] unless data block 1029 150 1030 Items[0] run say ray-recap-before-first-possible-charge
+await-cmd 12 following entity data: 2b$ && data get entity ray_owner active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 12 following entity data: 1b$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick rate 20
+cmd tick unfreeze
+await 45 \[bot\] entity sound: alexscaves:raycat_absorb$
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 ray-recap-first-real-owner-start-cue$ && execute if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Sitting:1b},limit=1] if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Health:2f},limit=1] if entity @a[name=ray_owner,gamemode=survival,limit=1] unless data entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] active_effects[{id:"alexscaves:irradiated"}] if block 1029 150 1030 minecraft:dispenser[facing=up] unless data block 1029 150 1030 Items[0] run say ray-recap-first-real-owner-start-cue
+await-cmd 12 following entity data: 2b$ && data get entity ray_owner active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 12 following entity data: 1b$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 65 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 ray-recap-first-actual-five-midcharge-unspent$ && execute if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Sitting:1b},limit=1] if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Health:2f},limit=1] if entity @a[name=ray_owner,gamemode=survival,limit=1] if entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] unless data entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] active_effects[{id:"alexscaves:irradiated"}] if block 1029 150 1030 minecraft:dispenser[facing=up] unless data block 1029 150 1030 Items[0] run say ray-recap-first-actual-five-midcharge-unspent
+await-cmd 12 following entity data: 2b$ && data get entity ray_owner active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 12 following entity data: [1-3]\d{3}$ && data get entity ray_owner active_effects[{id:"alexscaves:irradiated"}].duration
+await-cmd 12 following entity data: 1b$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+botstart ray_observer
+await 30 \[bot\] joined as ray_observer
+bot physics manual
+cmd gamemode spectator ray_observer
+cmd tp ray_observer 1031.5 150 1033.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1033\.5
+bot expect entity-within 15 minecraft:cat near 1031.5 150 1031.5 within 1 count 1
+await 18 \[bot\] did: expect entity-within 15 minecraft:cat
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ray_observer UUID
+await-cmd 12 ^Test passed\. Count: 2$ && execute if entity @a
+botselect ray_owner
+bot quit
+botselect ray_observer
+await-cmd 12 ray-recap-actual-owner-disconnected-live-cat$ && execute unless entity @a[name=ray_owner] if entity @a[name=ray_observer,gamemode=spectator,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Sitting:1b},limit=1] unless entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={NoAI:1b}] if data entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] Owner if entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] unless data entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] active_effects[{id:"alexscaves:irradiated"}] if block 1029 150 1030 minecraft:dispenser[facing=up] unless data block 1029 150 1030 Items[0] run say ray-recap-actual-owner-disconnected-live-cat
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @a
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] Owner
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] UUID
+await-cmd 12 following entity data: 1b$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick unfreeze
+await 40 \[bot\] entity sound: alexscaves:raycat_absorb$
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 ray-recap-old-second-real-cue-restarts-charge$ && execute unless entity @a[name=ray_owner] if entity @a[name=ray_observer,gamemode=spectator,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Sitting:1b},limit=1] if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Health:2f},limit=1] if entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] unless data entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] active_effects[{id:"alexscaves:irradiated"}] if block 1029 150 1030 minecraft:dispenser[facing=up] unless data block 1029 150 1030 Items[0] run say ray-recap-old-second-real-cue-restarts-charge
+await-cmd 12 following entity data: 1b$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 12 following entity data: [1-3]\d{3}$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 25t
+await 65 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 ray-recap-old-real-alternate-one-dose-and-heal$ && execute unless entity @a[name=ray_owner] if entity @a[name=ray_observer,gamemode=spectator,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Sitting:1b},limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] active_effects[{id:"alexscaves:irradiated"}] if block 1029 150 1030 minecraft:dispenser[facing=up] unless data block 1029 150 1030 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_raycat"}}] run say ray-recap-old-real-alternate-one-dose-and-heal
+await-cmd 12 following entity data: 0b$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 12 following entity data: [1-3]\d{3}$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+await-cmd 12 following entity data: 0b$ && data get entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 12 following entity data: (?:1[2-9]|2[0-4])(?:\.0)?f$ && data get entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] Health
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] Owner
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 25 Saved the game
+bot quit
+stop
+start frozen
+cmd forceload add 1024 1024 1055 1039
+await-cmd 35 ray-recap-cold-actual-paid-arena-loaded$ && execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1031 150 1031 if loaded 1047 150 1031 run say ray-recap-cold-actual-paid-arena-loaded
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+botstart ray_owner
+await 30 \[bot\] joined as ray_owner
+bot physics manual
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ray_owner UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] Owner
+await-cmd 12 ray-recap-cold-real-owner-unspent-and-alternate-paid$ && execute if entity @a[name=ray_owner,gamemode=survival,limit=1] if entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Sitting:1b},limit=1] if block 1029 150 1030 minecraft:dispenser[facing=up] unless data block 1029 150 1030 Items[0] if data entity ray_owner active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_raycat"}}] run say ray-recap-cold-real-owner-unspent-and-alternate-paid
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:raycat,tag=ray_recap_paid]
+await-cmd 12 following entity data: 2b$ && data get entity ray_owner active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 12 following entity data: [1-3]\d{3}$ && data get entity ray_owner active_effects[{id:"alexscaves:irradiated"}].duration
+await-cmd 12 following entity data: 0b$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 12 following entity data: [1-3]\d{3}$ && data get entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+await-cmd 12 following entity data: 0b$ && data get entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 12 following entity data: (?:1[2-9]|2[0-4])(?:\.0)?f$ && data get entity @e[type=alexscaves:raycat,tag=ray_recap_paid,limit=1] Health
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 ray-recap-cold-real-paid-no-copy-old-lifecycle$ && execute if entity @e[type=alexscaves:raycat,tag=ray_recap_paid,nbt={Sitting:1b},limit=1] if block 1029 150 1030 minecraft:dispenser[facing=up] unless data block 1029 150 1030 Items[0] if entity @e[type=minecraft:cow,tag=ray_recap_alternate,limit=1] if entity @a[name=ray_owner,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_raycat"}}] run say ray-recap-cold-real-paid-no-copy-old-lifecycle
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
