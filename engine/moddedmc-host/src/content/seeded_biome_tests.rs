@@ -9,6 +9,11 @@ use std::{io, ptr, sync::Arc};
 
 #[test]
 fn named_interface_reads_the_seeded_palette_and_does_not_generate_its_neighbor() -> io::Result<()> {
+    // The real Level owns a Tokio-backed chunk scheduler even when no chunk is generated.
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let _entered = runtime.enter();
     let folder = tempfile::tempdir()?;
     let level = Level::from_root_folder(
         &LevelConfig::default(),
@@ -58,6 +63,14 @@ fn named_interface_reads_the_seeded_palette_and_does_not_generate_its_neighbor()
     level.loaded_chunks.insert(origin_key, Arc::clone(&origin));
     assert_eq!(read(center, "minecraft:lush_caves"), 1);
     assert_eq!(read(center, "minecraft:plains"), 0);
+    let outside = Pos {
+        y: i32::MAX,
+        ..center
+    };
+    assert_eq!(read(outside, "minecraft:plains"), -1);
+    // SAFETY: the invalid UTF-8 byte remains readable for this call.
+    let invalid = unsafe { (api.contains)(raw, center, abi::Str::new(&[0xff])) };
+    assert_eq!(invalid, -1);
     // SAFETY: same live world, this time calling the unchanged raw-quart interface.
     let raw_plains = unsafe { in_biome(raw, center, "minecraft:plains".into()) };
     assert_eq!(raw_plains, 1);
