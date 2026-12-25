@@ -1,0 +1,54 @@
+# Alex’s Mobs 1.22.9, EntitySkelewag.tick: the stab calls target.knockback
+# with (target minus fish) before ordinary damage. Vanilla subtracts that
+# normalized vector. Mirror the lanes so a fixed world-axis sign cannot pass.
+# Each fish starts at {"initialized":true,"animation":"Stab","animation_tick":6}.
+# Real damage establishes revenge. No test command moves the targets after spawning
+# them or gives them motion. Normal hit damage still applies to the resistant pig.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1039 1055
+botstart witness
+await 40 \[bot\] joined as witness
+bot physics manual
+cmd gamemode spectator witness
+cmd tp witness 1036.5 190 1037.5
+await-cmd 35 ^Test passed && execute if loaded 1028 185 1031 if loaded 1035 185 1051
+cmd fill 1025 184 1027 1037 189 1053 minecraft:water
+cmd tick freeze
+await 15 The game is frozen
+cmd summon minecraft:drowned 1028.5 185 1031.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["FishEast"],CustomName:{text:"FishEast"},data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,83b,116b,97b,98b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,54b,125b]}}}
+cmd summon minecraft:pig 1030.5 185 1031.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["PigEast"],CustomName:{text:"PigEast"},Health:10f}
+cmd attribute @e[tag=FishEast,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=PigEast,limit=1] minecraft:knockback_resistance base set 0
+cmd damage @e[tag=FishEast,limit=1] 1 minecraft:mob_attack by @e[tag=PigEast,limit=1]
+await 10 ^Applied 1 damage to FishEast$
+cmd summon minecraft:drowned 1032.5 185 1040.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["FishWest"],CustomName:{text:"FishWest"},data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,83b,116b,97b,98b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,54b,125b]}}}
+cmd summon minecraft:pig 1030.5 185 1040.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["PigWest"],CustomName:{text:"PigWest"},Health:10f}
+cmd attribute @e[tag=FishWest,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=PigWest,limit=1] minecraft:knockback_resistance base set 0
+cmd damage @e[tag=FishWest,limit=1] 1 minecraft:mob_attack by @e[tag=PigWest,limit=1]
+await 10 ^Applied 1 damage to FishWest$
+cmd summon minecraft:drowned 1028.5 185 1049.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["FishResist"],CustomName:{text:"FishResist"},data:{moddedmc:{mob:"alexsmobs:skelewag",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,83b,116b,97b,98b,34b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,54b,125b]}}}
+cmd summon minecraft:pig 1030.5 185 1049.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["PigResist"],CustomName:{text:"PigResist"},Health:10f}
+cmd attribute @e[tag=FishResist,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=PigResist,limit=1] minecraft:knockback_resistance base set 1
+cmd damage @e[tag=FishResist,limit=1] 1 minecraft:mob_attack by @e[tag=PigResist,limit=1]
+await 10 ^Applied 1 damage to FishResist$
+cmd tick sprint 1t
+await 40 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=PigEast,nbt={Health:10f}] if entity @e[tag=PigWest,nbt={Health:10f}] if entity @e[tag=PigResist,nbt={Health:10f}]
+await-cmd 5 following entity data: 0d$ && data get entity @e[tag=PigEast,limit=1] Motion[0]
+await-cmd 5 following entity data: 0d$ && data get entity @e[tag=PigWest,limit=1] Motion[0]
+await-cmd 5 following entity data: 0d$ && data get entity @e[tag=PigResist,limit=1] Motion[0]
+cmd tick sprint 1t
+await 40 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=PigEast,nbt={Health:7f}] if entity @e[tag=PigWest,nbt={Health:7f}] if entity @e[tag=PigResist,nbt={Health:7f}]
+await-cmd 5 following entity data: -(?:0\.09[89][0-9]*|0\.1(?:0[0-9]*)?)d$ && data get entity @e[tag=PigEast,limit=1] Motion[0]
+await-cmd 5 following entity data: (?:0\.09[89][0-9]*|0\.1(?:0[0-9]*)?)d$ && data get entity @e[tag=PigWest,limit=1] Motion[0]
+await-cmd 5 following entity data: 0d$ && data get entity @e[tag=PigResist,limit=1] Motion[0]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

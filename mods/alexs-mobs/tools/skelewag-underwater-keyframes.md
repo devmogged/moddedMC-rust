@@ -24,3 +24,11 @@ Build/runtime provenance:
 - Scenario SHA-256 `8b2aa38f63ca35ba3d3cbf445e390f254197a6d0ed1d76eab3e2ab80df3d6777`, raw log `c9a318bbcaa193915b4e46b2f7411ef85904eff6a8e5dd8f2d230a46ec6e6da7`, console receipt `d04e8ba914ce70624e90ecde3c04f9c62ab02111a56599c6a6af982661105af4`.
 
 Replay `tests/scenarios/w1-alexs-mobs-skelewag-underwater-keyframes.txt` with `scripts/scenario.ps1`, the verified pair and the matching mod-only archive. Use a fresh isolated `-RunDir`, `-Seed 23410 -SimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -Keep -FailFast`, and the Java-only loopback settings above. No logs, test worlds or compiled artifacts are checked in.
+
+## Stab direction: before and after
+
+The [1.22.9 stab](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/entity/EntitySkelewag.java#L143-L150) passes the target position minus the fish position to vanilla knockback. Vanilla subtracts that direction. This first pulls the target toward the fish; ordinary hit damage then supplies its usual outward impulse. The old port accidentally added both impulses in the same direction.
+
+[The mirrored test](../../../tests/scenarios/alexs-mobs-skelewag-stab-motion.txt) measures actual horizontal velocity after a real damage event and the tick-7 stab. It never writes target motion. A pig two blocks east of the fish started at rest: the old package sent it **+0.9** east; the fixed package sent it **−0.1** west. A pig two blocks west got the opposite result (**+0.1** east). Full resistance produced zero motion, and all three pigs took exactly three damage. The two unresisted values are rounded here; the console reported ±0.09999999999999998.
+
+The new fixture passed 17 checks. The previous keyframe/sweep fixture passed 19 and the spontaneous-charge regression passed 14 on the same packaged native mod. Host and bot: official Linux build from `db18e26a`, engine `e6802932`. Native mod SHA-256: `8c84d0f51dbf7323633c15296cf7e0ee544a64f4493010aa617a146f7d4699b4`. The exact release source and real native behavior are verified; this is not an original Java-server replay, graphical test, or proof of the separate unforced route out of water.

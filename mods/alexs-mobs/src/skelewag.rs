@@ -286,22 +286,6 @@ fn target(world: World<'_>, e: Entity<'_>) -> Option<(i32, [f64; 3], f64)> {
         })
         .flatten()
 }
-fn knockback(motion: [f64; 3], dx: f64, dz: f64, resistance: f64, grounded: bool) -> [f64; 3] {
-    let strength = 1. - resistance.clamp(0., 1.);
-    let length = dx.hypot(dz);
-    if strength == 0. || length < 1e-6 {
-        return motion;
-    }
-    [
-        motion[0] * 0.5 + dx / length * strength,
-        if grounded {
-            (motion[1] * 0.5 + strength).min(0.4)
-        } else {
-            motion[1]
-        },
-        motion[2] * 0.5 + dz / length * strength,
-    ]
-}
 fn attack_hit(world: World<'_>, e: Entity<'_>, animation: Animation, target: i32) {
     let (Ok(ai), Ok(es), Ok(m), Some(v)) = (
         mob_ai::require(),
@@ -328,19 +312,15 @@ fn attack_hit(world: World<'_>, e: Entity<'_>, animation: Animation, target: i32
         });
         es.with_entity(world, target, |other| {
             if let Some(t) = other.view() {
-                other.change(&abi::EntityChange {
-                    mask: abi::SET_MOTION,
-                    motion: knockback(
-                        t.motion,
-                        t.position[0] - v.position[0],
-                        t.position[2] - v.position[2],
-                        other
-                            .attribute_value("minecraft:knockback_resistance")
-                            .unwrap_or(0.),
-                        t.on_ground,
-                    ),
-                    ..Default::default()
-                });
+                // EntitySkelewag calls vanilla knockback with (target - fish).
+                // Vanilla subtracts that vector; the SDK takes the direction
+                // of travel. Pull toward the fish, then apply normal hit damage.
+                m.projectile_knockback(
+                    other,
+                    1.,
+                    [v.position[0] - t.position[0], v.position[2] - t.position[2]],
+                    None,
+                );
             }
         });
         ai.attack(world, e, target, damage);
@@ -548,6 +528,7 @@ fn death(_: World<'_>, e: Entity<'_>) {
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::MonsterSpawnDark)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::ProjectileImpactActions)?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
     effects::require()?.require_mob_sounds()?;
