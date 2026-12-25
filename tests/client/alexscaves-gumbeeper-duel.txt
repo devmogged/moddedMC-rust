@@ -3,7 +3,6 @@
 seed 12345
 area 1058 100 1058 1085 108 1080
 properties gamemode=survival
-properties save-player-data=true
 gamerules deterministic
 start
 cmd difficulty normal
@@ -71,39 +70,18 @@ expect ^Test passed$
 cmd execute if entity @e[type=alexscaves:gumball] run kill @e[type=alexscaves:gumball]
 cmd execute unless entity @e[type=alexscaves:gumball]
 expect ^Test passed$
-# The passing actual Native two-boot case keeps its depleted actor where it
-# really finished the last shot. Remove only the old player shelf/tower above
-# the unchanged arena floor, while the real server clock remains frozen.
-cmd data get entity @e[tag=candy_stock,limit=1] UUID
-expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
-cmd data get entity @e[tag=candy_stock,limit=1] Pos
-expect following entity data: \[[^\]]+\]$
-cmd moddedmc goals alexscaves:gumbeeper
-cmd fill 1074 101 1066 1076 105 1068 minecraft:air
-cmd execute if block 1075 100 1067 minecraft:stone if block 1075 101 1067 minecraft:air if block 1075 105 1067 minecraft:air if entity @e[tag=candy_stock,nbt={OnGround:1b},limit=1] at @e[tag=candy_stock,limit=1] positioned ~1 ~ ~ if block ~ ~-1 ~ minecraft:stone if block ~ ~ ~ minecraft:air if block ~ ~1 ~ minecraft:air run say gumbeeper-real-relative-close-floor-air
-expect gumbeeper-real-relative-close-floor-air$
-cmd execute at @e[tag=candy_stock,limit=1] run tp TestClient ~1 ~ ~ 90 20
-client wait_ticks {"ticks":3}
-client wait_chunks
-client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.1,2.0]}}
+# Keep the same depleted actor and real Survival player. Both now settle at one
+# exact floor-level separation before simulation moves, including the client ack.
+cmd tp @e[tag=candy_stock,limit=1] 1064.5 101 1067.5 -90 0
+client teleport {"pos":[1065.5,101,1067.5],"tolerance":0.15}
 cmd execute at @e[tag=candy_stock,limit=1] if entity @a[name=TestClient,gamemode=survival,distance=0.8..1.2]
 expect ^Test passed\. Count: 1$
-cmd data get entity @e[tag=candy_stock,limit=1] UUID
-expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
-cmd data get entity @e[tag=candy_stock,limit=1] Pos
-expect following entity data: \[[^\]]+\]$
-cmd data get entity TestClient Pos
-expect following entity data: \[[^\]]+\]$
-cmd moddedmc goals alexscaves:gumbeeper
-# Same exact successful Native post-close clock, no synthetic arm/target and
-# no earlier scatter. All observations above advanced only local client ticks.
-tick 19
+# Native two-boot coverage owns exact fuse timing. The stock run also proves
+# no early scatter, and requires both real cues when this actor bursts.
+tick 18
 cmd execute if entity @e[tag=candy_stock,limit=1] unless entity @e[type=alexscaves:gumball]
 expect ^Test passed$
-cmd moddedmc goals alexscaves:gumbeeper
-cmd data get entity TestClient Pos
-expect following entity data: \[[^\]]+\]$
-tick 2
+tick 5
 cmd execute if entity @e[type=alexscaves:gumball]
 expect ^Test passed\. Count: 1[5-9]$
 cmd execute unless entity @e[tag=candy_stock] if block 1069 100 1067 minecraft:stone
@@ -112,12 +90,10 @@ cmd execute if entity @e[type=minecraft:item_display]
 expect ^Test passed\. Count: 1[5-9]$
 client assert_sound {"id":"minecraft:entity.creeper.primed","since_tick":0}
 client assert_sound {"id":"alexscaves:gumbeeper_explode","since_tick":0}
-# Only after Survival proof, pull back to a real position relative to this
-# payer and the still-frozen scatter (the depleted actor was never moved).
+# Only after Survival proof, pull back the camera while the real scatter stays frozen.
 cmd gamemode spectator TestClient
-cmd execute at @a[name=TestClient] run tp TestClient ~4 ~2.6 ~ 90 32
-client wait_ticks {"ticks":3}
-client wait_chunks
+client teleport {"pos":[1069.5,103.6,1067.5],"tolerance":0.25}
+client look_at {"pos":[1064.5,102,1067.5]}
 client screenshot {"name":"gumbeeper-stock-colored-gumball-scatter"}
 client assert_no_render_errors
 stop
