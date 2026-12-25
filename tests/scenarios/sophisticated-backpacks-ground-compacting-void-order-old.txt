@@ -67,7 +67,7 @@ bot-await 12 expect inventory-within 10 menu-next 90
 bot-await 10 expect inventory-within 8 slot 45 minecraft:arrow 1
 bot-await 10 expect inventory-within 8 slot 46 minecraft:lime_dye 1
 bot-await 10 expect inventory-within 8 slot 47 minecraft:red_wool 1
-bot-await 10 expect inventory-within 8 slot 0 minecraft:air 0
+bot-await 10 expect inventory-within 8 slot 0 minecraft:gray_stained_glass_pane 1
 bot-await 3 menu-mark
 bot inventory-click 45 left
 bot-await 12 expect inventory-within 10 menu-next 90
@@ -79,7 +79,7 @@ bot-await 10 expect inventory-within 8 slot 45 minecraft:arrow 1
 bot-await 10 expect inventory-within 8 slot 47 minecraft:red_wool 1
 bot-await 10 expect inventory-within 8 slot 48 minecraft:iron_block 1
 bot-await 10 expect inventory-within 8 slot 52 minecraft:gray_dye 1
-bot-await 10 expect inventory-within 8 slot 0 minecraft:air 0
+bot-await 10 expect inventory-within 8 slot 0 minecraft:gray_stained_glass_pane 1
 bot-await 3 menu-mark
 bot inventory-click 48 left
 bot-await 12 expect inventory-within 10 menu-next 90
@@ -207,7 +207,7 @@ bot-await 12 expect inventory-within 10 menu-next 90
 bot-await 10 expect inventory-within 8 slot 45 minecraft:arrow 1
 bot-await 10 expect inventory-within 8 slot 46 minecraft:lime_dye 1
 bot-await 10 expect inventory-within 8 slot 47 minecraft:red_wool 1
-bot-await 10 expect inventory-within 8 slot 0 minecraft:air 0
+bot-await 10 expect inventory-within 8 slot 0 minecraft:gray_stained_glass_pane 1
 bot-await 3 menu-mark
 bot inventory-click 45 left
 bot-await 12 expect inventory-within 10 menu-next 90
@@ -219,7 +219,7 @@ bot-await 10 expect inventory-within 8 slot 45 minecraft:arrow 1
 bot-await 10 expect inventory-within 8 slot 47 minecraft:red_wool 1
 bot-await 10 expect inventory-within 8 slot 48 minecraft:iron_block 1
 bot-await 10 expect inventory-within 8 slot 52 minecraft:gray_dye 1
-bot-await 10 expect inventory-within 8 slot 0 minecraft:air 0
+bot-await 10 expect inventory-within 8 slot 0 minecraft:gray_stained_glass_pane 1
 bot-await 3 menu-mark
 bot inventory-click 48 left
 bot-await 12 expect inventory-within 10 menu-next 90
@@ -251,7 +251,7 @@ bot-await 10 expect inventory-within 8 slot 45 minecraft:arrow 1
 bot-await 10 expect inventory-within 8 slot 47 minecraft:green_wool 1
 bot-await 10 expect inventory-within 8 slot 48 minecraft:lava_bucket 1
 bot-await 10 expect inventory-within 8 slot 52 minecraft:gray_dye 1
-bot-await 10 expect inventory-within 8 slot 0 minecraft:air 0
+bot-await 10 expect inventory-within 8 slot 0 minecraft:gray_stained_glass_pane 1
 bot-await 3 menu-mark
 bot inventory-click 48 left
 bot-await 12 expect inventory-within 10 menu-next 90
