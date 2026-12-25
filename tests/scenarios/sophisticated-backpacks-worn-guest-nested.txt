@@ -516,6 +516,11 @@ cmd item replace entity wearer inventory.16 with sophisticatedbackpacks:anvil_up
 cmd item replace entity wearer inventory.17 with minecraft:iron_axe[minecraft:damage=1,minecraft:custom_data={OwnerAxe:2}]
 cmd item replace entity wearer inventory.18 with minecraft:iron_ingot
 cmd experience set wearer 3 levels
+# Retain the one real furnace XP point at the new level; normalize both native point/progress fields.
+cmd experience set wearer 0 points
+cmd experience set wearer 1 points
+await-cmd 8 wearer has 3 experience levels && experience query wearer levels
+await-cmd 8 wearer has 1 experience points && experience query wearer points
 bot inventory-click 70 shift-left
 bot expect inventory-within 8 slot 10 minecraft:anvil 1
 await 10 expect inventory ok slot 10 anvil 1

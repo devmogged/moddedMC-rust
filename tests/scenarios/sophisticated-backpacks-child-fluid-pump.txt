@@ -3,10 +3,11 @@ mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.m
 start
 expect sophisticated_backpacks ready
 cmd difficulty peaceful
-cmd forceload add 1024 1024
-await-cmd 30 ^Test passed$ && execute if loaded 1024 101 1024
+cmd forceload add 1022 1022 1028 1029
+await-cmd 30 \bPACK_CHILD_ARENA_READY$ && execute if loaded 1022 101 1022 if loaded 1022 101 1029 if loaded 1028 101 1022 if loaded 1028 101 1029 run say PACK_CHILD_ARENA_READY
 cmd fill 1022 100 1022 1028 100 1029 minecraft:stone
 cmd fill 1022 101 1022 1028 105 1029 minecraft:air
+await-cmd 15 \bPACK_CHILD_SOLID_SUPPORT$ && execute if block 1024 100 1024 minecraft:stone if block 1024 101 1024 minecraft:air run say PACK_CHILD_SOLID_SUPPORT
 botstart tester
 await 30 \[bot\] joined as tester
 cmd tp tester 1024.5 101 1026.5 180 25
@@ -105,6 +106,8 @@ bot expect inventory-within 10 slot 28 minecraft:gray_stained_glass_pane 1
 await 10 expect inventory ok slot 28 gray_stained_glass_pane 1
 # Advanced defaults to hand on; use adjacent-handler mode only for this child.
 bot inventory-click 12 left
+# Wait for the server to publish the settings-click revision before taking a sample.
+wait 0.5
 bot expect inventory-within 10 slot 16 minecraft:hopper 1
 await 10 expect inventory ok slot 16 hopper 1
 bot expect inventory-within 10 slot 86 minecraft:lava_bucket 1
