@@ -594,6 +594,18 @@ class ReleaseMembers(NamedTuple):
     hashes: dict
 
 
+def comment_only_entity_alias(path, first, second):
+    """An entity folder migration may have added only loader-ignored prose."""
+    if path.split("/")[1:3] != ["tags", "entity_type"]:
+        return False
+    if any(reason(path, value, set()) for value in (first, second)):
+        return False
+    # reason() has checked the schema, literal IDs and required booleans.
+    # Retain ordering, optionality and presence of an explicit replace flag.
+    return ({k: v for k, v in first.items() if k != "__comment"}
+            == {k: v for k, v in second.items() if k != "__comment"})
+
+
 class Release:
     @classmethod
     def members(cls, path):
@@ -766,6 +778,65 @@ class Release:
                 self.issues.setdefault(name, error)
         self.data[name] = (value, raw)
         self.hashes[kind, name] = digest
+
+    def resolve_entity_tag_comments(self, exact_paths):
+        """Resolve only exact reviewed pairs, against this release's verified archive.
+
+        Normalized, raw and member-only caches intentionally do not remember a ZIP
+        alias's original spelling. Reopen only when a selected real conflict exists;
+        never change cached rows or infer the singular spelling from ZIP order.
+        """
+        pending = {key for key in exact_paths
+                   if self.issues.get(key) == "conflicting plural and singular resources"
+                   and key.split("/")[1:3] == ["tags", "entity_type"]}
+        if not pending:
+            return
+        choices = {}
+        with self.source_path.open("rb") as source:
+            stamp = _release_stamp(source)
+            if hashlib.file_digest(source, "sha256").hexdigest() != self.sha256:
+                raise ValueError("release changed before entity tag review")
+            source.seek(0)
+            with zipfile.ZipFile(source) as jar:
+                # Original intake hashes collisions in central-directory order,
+                # not local-header offset order (an archive need not sort them alike).
+                wanted = {"data/" + name for name in pending}
+                wanted.update("data/" + name.replace("/tags/entity_type/", "/tags/entity_types/", 1)
+                              for name in pending)
+                ordinal = {entry.orig_filename: i for i, entry in enumerate(jar.infolist())
+                           if entry.orig_filename in wanted}
+                for name in sorted(pending):
+                    ns, _, _, tail = name.split("/", 3)
+                    singular = "data/" + name
+                    plural = f"data/{ns}/tags/entity_types/{tail}"
+                    try:
+                        members = sorted((jar.getinfo(singular), jar.getinfo(plural)),
+                                         key=lambda info: ordinal[info.orig_filename])
+                    except KeyError:
+                        continue
+                    # The full intake already validated archive bounds and names.
+                    # Strictly compare the two exact source rows with their canonical receipt.
+                    pairs = []
+                    for member in members:
+                        raw = jar.read(member)
+                        verified_name, value, digest, issue = _release_data_evidence(member.orig_filename, raw)
+                        if verified_name != name or issue is not None:
+                            break
+                        pairs.append((member.orig_filename, value, raw, digest))
+                    if len(pairs) != 2:
+                        continue
+                    (_, first, _, d1), (_, second, _, d2) = pairs
+                    if (hashlib.sha256((d1 + d2).encode()).hexdigest() != self.hashes.get(("data", name))
+                            or not comment_only_entity_alias(name, first, second)):
+                        continue
+                    choices[name] = next((value, raw, digest) for original, value, raw, digest in pairs
+                                         if original == singular)
+            if _release_stamp(source) != stamp:
+                raise ValueError("release changed during entity tag review")
+        for name, (value, raw, digest) in choices.items():
+            self.data[name] = (value, raw)
+            self.hashes["data", name] = digest
+            del self.issues[name]
 
     def changes(self, before):
         previous = before.hashes if before else {}
@@ -1094,6 +1165,13 @@ def run(args):
         args.basin_thermal_sources = thermal_sources(decode(policy.read_bytes(), policy)[0])
     after = Release(args.jar, basin_bucket=args.basin_bucket, inventory_progression=args.inventory_progression)
     before = Release(args.against, basin_bucket=args.basin_bucket, inventory_progression=args.inventory_progression) if args.against else None
+    if args.resolve_entity_tag_comments:
+        if not args.select or any(canonical(path) != path or path.split("/")[1:3] != ["tags", "entity_type"]
+                                  for path in args.select):
+            raise ValueError("expected exact --select paths for reviewed entity tag aliases")
+        after.resolve_entity_tag_comments(args.select)
+        if before:
+            before.resolve_entity_tag_comments(args.select)
     changes = list(after.changes(before))
     data = [entry["path"] for entry in changes if entry["kind"] == "data"]
     selected = set()
@@ -1224,6 +1302,8 @@ def main(argv=None):
     parser.add_argument("--inventory-progression", action="store_true", help="adopt reviewed native inventory criteria and parent chains")
     parser.add_argument("--select", action="append", help="glob below data/ using singular names (repeatable)")
     parser.add_argument("--extend-tags", action="store_true", help="append reviewed missing tag members, keeping local additions")
+    parser.add_argument("--resolve-entity-tag-comments", action="store_true",
+                        help="review exact --select entity tag aliases differing only in __comment")
     parser.add_argument("--compat-tags", nargs=2, type=Path, metavar=("CURRENT_JAR", "RESULTS"),
                         help="select missing Forge tags backed by the current release and --verify-tags")
     parser.add_argument("--reviewed-maps", action="store_true",
