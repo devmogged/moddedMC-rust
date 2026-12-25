@@ -2265,11 +2265,16 @@ fn replace_trial(
 }
 
 fn wear_trial(
-    handler: &Handler, slot: usize, expected: &ItemStack,
-    before: &NbtCompound, current: &[ItemStack], trial: &mut [ItemStack],
+    handler: &Handler,
+    slot: usize,
+    expected: &ItemStack,
+    before: &NbtCompound,
+    current: &[ItemStack],
+    trial: &mut [ItemStack],
 ) -> Option<NbtCompound> {
     let worn = raw_worn_tool(expected)?;
-    if !supported(before) || before.get_list("Items") != Some(items(current).as_slice())
+    if !supported(before)
+        || before.get_list("Items") != Some(items(current).as_slice())
         || !archive_insert::extract_delta(handler, slot, expected, 1, current, trial)
     {
         return None;
@@ -2278,7 +2283,15 @@ fn wear_trial(
         // A normal count-one tool goes back to its original now-empty slot.
         // Do not swallow a tool if this native sided handler denies the return.
         let removed = trial.to_vec();
-        if !insert_delta(handler, slot, &ItemStack::EMPTY, &worn, &removed, trial, true) {
+        if !insert_delta(
+            handler,
+            slot,
+            &ItemStack::EMPTY,
+            &worn,
+            &removed,
+            trial,
+            true,
+        ) {
             return None;
         }
     }
@@ -2564,8 +2577,12 @@ unsafe fn compare_archive_guarded(
 /// tool is returned and the next use consumes it.
 fn raw_worn_tool(expected: &ItemStack) -> Option<ItemStack> {
     let max = expected.get_max_damage().filter(|&max| max > 0)?;
-    if expected.item_count != 1 || expected.is_empty() || expected.is_unbreakable()
-        || expected.get_data_component::<pumpkin_data::data_component_impl::DamageImpl>().is_none()
+    if expected.item_count != 1
+        || expected.is_empty()
+        || expected.is_unbreakable()
+        || expected
+            .get_data_component::<pumpkin_data::data_component_impl::DamageImpl>()
+            .is_none()
         || !(0..=max).contains(&expected.get_damage())
     {
         return None;
@@ -2582,26 +2599,41 @@ fn raw_worn_tool(expected: &ItemStack) -> Option<ItemStack> {
 }
 
 unsafe extern "C" fn can_wear_raw_tool(stack: Str) -> bool {
-    read_exact_stack(stack).as_ref().and_then(raw_worn_tool).is_some()
+    read_exact_stack(stack)
+        .as_ref()
+        .and_then(raw_worn_tool)
+        .is_some()
 }
 
 unsafe extern "C" fn compare_archive_wear(
-    raw: WorldRef, native: *const abi::LinkedItemSlot,
-    guard: *const abi::OutputCellGuard, archive: *const abi::OutputArchiveEdit,
+    raw: WorldRef,
+    native: *const abi::LinkedItemSlot,
+    guard: *const abi::OutputCellGuard,
+    archive: *const abi::OutputArchiveEdit,
 ) -> bool {
     // SAFETY: every descriptor and slice is borrowed only for the call.
     let (Some(world), Some(native), Some(guard), Some(archive)) = (
-        unsafe { world(raw) }, unsafe { native.as_ref() },
-        unsafe { guard.as_ref() }, unsafe { archive.as_ref() },
-    ) else { return false; };
-    if saved_data::external_checkpoint().is_some() { return false; }
+        unsafe { world(raw) },
+        unsafe { native.as_ref() },
+        unsafe { guard.as_ref() },
+        unsafe { archive.as_ref() },
+    ) else {
+        return false;
+    };
+    if saved_data::external_checkpoint().is_some() {
+        return false;
+    }
     let (Some(expected), Some(guard)) = (read_exact_stack(native.expected), decode_guard(guard))
-    else { return false; };
+    else {
+        return false;
+    };
     let cells = std::slice::from_ref(&guard);
     let (Some(owner), Some(archive)) = (
         crate::content::owner(guard.expected.state),
         crate::block_output::owned_guarded_archive(raw, cells, archive),
-    ) else { return false; };
+    ) else {
+        return false;
+    };
     let source = block_pos(native.position);
     if !crate::content::owns_content_item(owner, expected.item.id)
         || raw_worn_tool(&expected).is_none()
@@ -2611,10 +2643,19 @@ unsafe extern "C" fn compare_archive_wear(
                 || source.0.y.checked_add(step.y) != Some(guard.position.0.y)
                 || source.0.z.checked_add(step.z) != Some(guard.position.0.z)
         })
-    { return false; }
+    {
+        return false;
+    }
     settle_native::<3>(
-        world, source, native.state, native.face, native.slot, &expected,
-        NativeDelta::RawWear, MixedDestination::GuardedEntities(cells), Some(archive),
+        world,
+        source,
+        native.state,
+        native.face,
+        native.slot,
+        &expected,
+        NativeDelta::RawWear,
+        MixedDestination::GuardedEntities(cells),
+        Some(archive),
     )
 }
 
@@ -2915,7 +2956,9 @@ impl ResolvedSlot {
                                     trial,
                                 )
                         }
-                        NativeDelta::Replace(_) | NativeDelta::Batch(..) | NativeDelta::RawWear => false,
+                        NativeDelta::Replace(_) | NativeDelta::Batch(..) | NativeDelta::RawWear => {
+                            false
+                        }
                     }
                 },
                 persist,
@@ -3307,7 +3350,9 @@ mod raw_wear_tests {
         tool.set_data_component(CustomDataImpl::new(custom));
         let exact = raw_worn_tool(&tool).ok_or("one valid wear")?;
         assert_eq!(exact.get_damage(), max);
-        let custom = exact.get_data_component::<CustomDataImpl>().ok_or("retained mark")?;
+        let custom = exact
+            .get_data_component::<CustomDataImpl>()
+            .ok_or("retained mark")?;
         assert_eq!(custom.data.get_int("PaidTubeControl"), Some(41));
         assert_eq!(tool.get_damage(), max - 1);
         assert!(raw_worn_tool(&exact).ok_or("final wear")?.is_empty());

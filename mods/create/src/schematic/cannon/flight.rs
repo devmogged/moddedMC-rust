@@ -176,22 +176,33 @@ fn draw_entities(world: World<'_>, cannon: Pos, time: i64, shots: &[Flight]) {
     let mut previous = models.remove(&key).unwrap_or_default().0;
     let mut next = HashMap::new();
     for shot in shots.iter().filter(|shot| shot.glue.is_some()) {
-        let Some(display) = shot.display(cannon, time) else { continue; };
+        let Some(display) = shot.display(cannon, time) else {
+            continue;
+        };
         let pose = moddedmc_api::stacks::ItemDisplay {
-            position: std::array::from_fn(|i| display.position[i] + f64::from(display.translation[i])),
+            position: std::array::from_fn(|i| {
+                display.position[i] + f64::from(display.translation[i])
+            }),
             rotation: display.rotation,
-            scale: 1.2, context: 7, interpolation: 1,
+            scale: 1.2,
+            context: 7,
+            interpolation: 1,
         };
         let mut model = previous.remove(&shot.launched).unwrap_or_default();
         model.show_item(world, crate::glue::ID, &pose, None, || {
             fastnbt::to_bytes(&fastnbt::nbt!({
                 "id": crate::glue::ID, "count": 1_i32, "components": {},
-            })).ok()
+            }))
+            .ok()
         });
         next.insert(shot.launched, model);
     }
-    for mut old in previous.into_values() { old.clear(world); }
-    if !next.is_empty() { models.insert(key, EntityFlights(next)); }
+    for mut old in previous.into_values() {
+        old.clear(world);
+    }
+    if !next.is_empty() {
+        models.insert(key, EntityFlights(next));
+    }
 }
 
 type ModelIds = HashMap<i64, i32>;

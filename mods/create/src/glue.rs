@@ -49,16 +49,25 @@ pub struct GlueBox {
 impl GlueBox {
     /// Canonical native or released-template glue geometry, never arbitrary entity data.
     pub(crate) fn checked(from: [f64; 3], to: [f64; 3]) -> Option<Self> {
-        from.into_iter().zip(to).all(|(a, b)| {
-            a.is_finite() && b.is_finite() && a.abs() <= 30_000_001.0
-                && b.abs() <= 30_000_001.0 && a < b
-                && b - a <= MAX_SELECTION_DISTANCE as f64
-        }).then_some(Self { from, to })
+        from.into_iter()
+            .zip(to)
+            .all(|(a, b)| {
+                a.is_finite()
+                    && b.is_finite()
+                    && a.abs() <= 30_000_001.0
+                    && b.abs() <= 30_000_001.0
+                    && a < b
+                    && b - a <= MAX_SELECTION_DISTANCE as f64
+            })
+            .then_some(Self { from, to })
     }
 
     pub(crate) fn center(self) -> [f64; 3] {
-        [f64::midpoint(self.from[0], self.to[0]), self.from[1],
-         f64::midpoint(self.from[2], self.to[2])]
+        [
+            f64::midpoint(self.from[0], self.to[0]),
+            self.from[1],
+            f64::midpoint(self.from[2], self.to[2]),
+        ]
     }
 
     pub(crate) fn bounds(self) -> ([f64; 3], [f64; 3]) {
@@ -85,12 +94,17 @@ impl GlueBox {
     }
 
     pub(crate) fn from_marker(entity: moddedmc_api::entities::Entity<'_>) -> Option<Self> {
-        if entity.type_id() != "marker" { return None; }
+        if entity.type_id() != "marker" {
+            return None;
+        }
         let saved = fastnbt::from_bytes::<Self>(&entity.data(ID)?).ok()?;
         let box_ = Self::checked(saved.from, saved.to)?;
         let position = entity.view()?.position;
-        box_.center().into_iter().zip(position)
-            .all(|(a, b)| (a - b).abs() <= 1.0e-7).then_some(box_)
+        box_.center()
+            .into_iter()
+            .zip(position)
+            .all(|(a, b)| (a - b).abs() <= 1.0e-7)
+            .then_some(box_)
     }
 
     fn span(a: Pos, b: Pos) -> Self {
@@ -151,16 +165,24 @@ pub(crate) fn schematic_boxes(world: World<'_>, min: Pos, size: [i32; 3]) -> Opt
         return None;
     }
     let entities = ENTITIES.get()?;
-    entities.require_extension(moddedmc_api::entities::EntitiesExtension::Carriers).ok()?;
+    entities
+        .require_extension(moddedmc_api::entities::EntitiesExtension::Carriers)
+        .ok()?;
     let from = coords(min).map(f64::from);
     let to = std::array::from_fn(|i| from[i] + f64::from(size[i]));
     let distance = MAX_SELECTION_DISTANCE as f64;
     let mut result = Vec::new();
     for id in entities.entities_matching(
-        world, from.map(|n| n - distance), to.map(|n| n + distance), -1, 0,
+        world,
+        from.map(|n| n - distance),
+        to.map(|n| n + distance),
+        -1,
+        0,
     ) {
-        if let Some(cropped) = entities.with_entity(world, id, GlueBox::from_marker)
-            .flatten().and_then(|box_| box_.crop(from, to))
+        if let Some(cropped) = entities
+            .with_entity(world, id, GlueBox::from_marker)
+            .flatten()
+            .and_then(|box_| box_.crop(from, to))
         {
             // Bounded typed authoring payload, not silently truncated.
             if result.len() >= 256 {
@@ -170,7 +192,10 @@ pub(crate) fn schematic_boxes(world: World<'_>, min: Pos, size: [i32; 3]) -> Opt
         }
     }
     result.sort_by(|a, b| {
-        a.from.into_iter().chain(a.to).zip(b.from.into_iter().chain(b.to))
+        a.from
+            .into_iter()
+            .chain(a.to)
+            .zip(b.from.into_iter().chain(b.to))
             .map(|(one, two)| one.total_cmp(&two))
             .find(|comparison| !comparison.is_eq())
             .unwrap_or(std::cmp::Ordering::Equal)

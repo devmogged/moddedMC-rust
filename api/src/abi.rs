@@ -8211,14 +8211,19 @@ pub struct GuardedArchiveTransferV3 {
     pub base: GuardedArchiveTransferV2,
     pub can_wear: unsafe extern "C" fn(Str) -> bool,
     pub wear: unsafe extern "C" fn(
-        WorldRef, *const LinkedItemSlot, *const OutputCellGuard, *const OutputArchiveEdit,
+        WorldRef,
+        *const LinkedItemSlot,
+        *const OutputCellGuard,
+        *const OutputArchiveEdit,
     ) -> bool,
 }
 
 const _: () = {
     assert!(std::mem::offset_of!(GuardedArchiveTransferV3, base) == 0);
-    assert!(std::mem::offset_of!(GuardedArchiveTransferV3, can_wear)
-        == size_of::<GuardedArchiveTransferV2>());
+    assert!(
+        std::mem::offset_of!(GuardedArchiveTransferV3, can_wear)
+            == size_of::<GuardedArchiveTransferV2>()
+    );
     assert!(size_of::<GuardedArchiveTransferV3>() == 5 * size_of::<usize>());
 };
 
@@ -9154,7 +9159,12 @@ pub struct ArchiveDropsV3 {
 pub struct ArchiveDropsV4 {
     pub base: ArchiveDropsV3,
     pub spawn_marker: unsafe extern "C" fn(
-        WorldRef, Vec3, Str, Str, *const OutputArchiveEdit, *const OutputCellGuard,
+        WorldRef,
+        Vec3,
+        Str,
+        Str,
+        *const OutputArchiveEdit,
+        *const OutputCellGuard,
     ) -> bool,
 }
 

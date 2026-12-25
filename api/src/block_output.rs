@@ -399,16 +399,27 @@ impl ArchiveMarker {
     /// compound under the exact guarded carrier and archive decision.
     /// A true return owns publication; do not independently spawn or debit.
     pub fn spawn(
-        self, world: World<'_>, position: [f64; 3], key: &str, data: &[u8],
-        archive: ArchiveEdit<'_>, source: (Pos, &crate::content::EntitySnapshot),
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        key: &str,
+        data: &[u8],
+        archive: ArchiveEdit<'_>,
+        source: (Pos, &crate::content::EntitySnapshot),
     ) -> bool {
         let archive = raw_archive(archive);
         let source = raw_source(source);
         // SAFETY: all handles and bytes remain borrowed through the call.
-        unsafe { (self.0.spawn_marker)(
-            world.raw(), abi::Vec3(position), abi::Str::from(key),
-            abi::Str::new(data), &raw const archive, &raw const source,
-        ) }
+        unsafe {
+            (self.0.spawn_marker)(
+                world.raw(),
+                abi::Vec3(position),
+                abi::Str::from(key),
+                abi::Str::new(data),
+                &raw const archive,
+                &raw const source,
+            )
+        }
     }
 }
 

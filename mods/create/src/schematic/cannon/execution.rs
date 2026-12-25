@@ -25,16 +25,25 @@ struct Debit {
 
 impl Debit {
     fn wear(
-        &self, world: World<'_>, cannon: Pos, machine: &Machine,
-        saved: &mut SavedFeed, next: Feed,
+        &self,
+        world: World<'_>,
+        cannon: Pos,
+        machine: &Machine,
+        saved: &mut SavedFeed,
+        next: Feed,
     ) -> Option<bool> {
         saved.set(next);
         let bytes = saved.bytes()?;
         let committed = containers::require_guarded_archive_wear().ok()?.compare(
-            world, (self.position, self.face, self.slot, self.state), &self.expected,
-            (cannon, &machine.before), saved.edit(&bytes),
+            world,
+            (self.position, self.face, self.slot, self.state),
+            &self.expected,
+            (cannon, &machine.before),
+            saved.edit(&bytes),
         );
-        if committed { saved.advance(bytes); }
+        if committed {
+            saved.advance(bytes);
+        }
         Some(committed)
     }
 
@@ -185,19 +194,43 @@ fn attached(world: World<'_>, cannon: Pos, item: &str, mut remaining: u32) -> Op
 
 fn glue_tool(world: World<'_>, cannon: Pos) -> Option<Debit> {
     let wear = containers::require_guarded_archive_wear().ok()?;
-    for Source { position, face, state, container } in sources(world, cannon) {
+    for Source {
+        position,
+        face,
+        state,
+        container,
+    } in sources(world, cannon)
+    {
         let mut start = 0;
         while let Some(page) = container.page(start, 27) {
             for (slot, expected) in page.stacks {
-                let Ok(candidate) = fastnbt::from_bytes::<Value>(&expected) else { continue; };
-                if item_id(&candidate) != Some(crate::glue::ID) || count(&candidate) != 1
+                let Ok(candidate) = fastnbt::from_bytes::<Value>(&expected) else {
+                    continue;
+                };
+                if item_id(&candidate) != Some(crate::glue::ID)
+                    || count(&candidate) != 1
                     || !wear.can_wear(&expected)
-                { continue; }
-                let Some(moved) = container.extract(slot, 1, true) else { continue; };
-                if !wear.can_wear(&moved) { continue; }
-                return Some(Debit { position, face, slot, state, expected, moved });
+                {
+                    continue;
+                }
+                let Some(moved) = container.extract(slot, 1, true) else {
+                    continue;
+                };
+                if !wear.can_wear(&moved) {
+                    continue;
+                }
+                return Some(Debit {
+                    position,
+                    face,
+                    slot,
+                    state,
+                    expected,
+                    moved,
+                });
             }
-            if page.next <= start { break; }
+            if page.next <= start {
+                break;
+            }
             start = page.next;
         }
     }
@@ -324,8 +357,12 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
         // unchanged cannon guard + its exact archive retires it with one
         // new physical marker, rather than spawning then separately saving.
         let committed = block_output::require_archive_marker().ok()?.spawn(
-            world, glue.center(), crate::glue::ID, &data,
-            saved.edit(&bytes), (pos, &machine.before),
+            world,
+            glue.center(),
+            crate::glue::ID,
+            &data,
+            saved.edit(&bytes),
+            (pos, &machine.before),
         );
         return Some(!committed || !saved.feed().flights.is_empty());
     }
@@ -499,8 +536,14 @@ fn pay_supplies(
 
 #[allow(clippy::too_many_arguments)]
 fn run_glue(
-    world: World<'_>, pos: Pos, now: i64, machine: &Machine,
-    saved: &mut SavedFeed, mut feed: Feed, glue: crate::glue::GlueBox, creative: bool,
+    world: World<'_>,
+    pos: Pos,
+    now: i64,
+    machine: &Machine,
+    saved: &mut SavedFeed,
+    mut feed: Feed,
+    glue: crate::glue::GlueBox,
+    creative: bool,
 ) -> Option<()> {
     let flight = Flight::entity(pos, glue, now)?;
     let at = flight.position();
@@ -515,7 +558,9 @@ fn run_glue(
         commit_progress(world, pos, machine, saved, feed)?;
         return Some(());
     }
-    let debit = if creative { None } else {
+    let debit = if creative {
+        None
+    } else {
         containers::require_guarded_archive_wear().ok()?;
         let Some(tool) = glue_tool(world, pos) else {
             if machine.data.skip_missing {
@@ -530,7 +575,11 @@ fn run_glue(
     let index = usize::try_from(feed.index).ok()?;
     next_cell(&mut feed, index)?;
     feed.flights.push(flight);
-    feed.fuel = if creative { 0 } else { feed.fuel.checked_sub(1)? };
+    feed.fuel = if creative {
+        0
+    } else {
+        feed.fuel.checked_sub(1)?
+    };
     let committed = if let Some(debit) = debit {
         debit.wear(world, pos, machine, saved, feed)?
     } else {
@@ -593,12 +642,26 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
     let start = usize::try_from(feed.index).ok()?;
     if feed.printing_entities {
         if start < plan.template.glue.len() {
-            return run_glue(world, pos, now, &machine, &mut saved, feed, plan.glue(start)?, creative);
+            return run_glue(
+                world,
+                pos,
+                now,
+                &machine,
+                &mut saved,
+                feed,
+                plan.glue(start)?,
+                creative,
+            );
         }
-        if start != plan.template.glue.len() { return None; }
+        if start != plan.template.glue.len() {
+            return None;
+        }
     }
-    let end = if feed.printing_entities { start }
-        else { plan.size().min(start.saturating_add(SEARCH_LIMIT)) };
+    let end = if feed.printing_entities {
+        start
+    } else {
+        plan.size().min(start.saturating_add(SEARCH_LIMIT))
+    };
     for index in start..end {
         let shot = plan.shot_in_phase(content, index, tags, feed.finishing);
         let choice = shot.as_ref().map_or(Choice::Skip, |shot| {

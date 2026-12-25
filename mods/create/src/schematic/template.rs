@@ -66,9 +66,8 @@ struct GlueEntity {
 fn glue_entity(box_: GlueBox) -> Option<Value> {
     let pos = box_.center();
     let (from, to) = box_.bounds();
-    let relative = |point: [f64; 3]| {
-        Value::List((0..3).map(|i| Value::Double(point[i] - pos[i])).collect())
-    };
+    let relative =
+        |point: [f64; 3]| Value::List((0..3).map(|i| Value::Double(point[i] - pos[i])).collect());
     fastnbt::to_value(&GlueEntity {
         pos,
         block: pos.map(|v| v.floor() as i32),
@@ -77,7 +76,8 @@ fn glue_entity(box_: GlueBox) -> Option<Value> {
             ("From".into(), relative(from)),
             ("To".into(), relative(to)),
         ]),
-    }).ok()
+    })
+    .ok()
 }
 
 fn checked_glue(value: Value, size: [i32; 3]) -> Option<GlueBox> {
@@ -85,7 +85,11 @@ fn checked_glue(value: Value, size: [i32; 3]) -> Option<GlueBox> {
     if entity.nbt.remove("id") != Some(Value::String(crate::glue::ID.into()))
         || !entity.pos.into_iter().all(f64::is_finite)
         || entity.block != entity.pos.map(|v| v.floor() as i32)
-        || entity.pos.into_iter().zip(size).any(|(v, side)| v < 0.0 || v >= f64::from(side))
+        || entity
+            .pos
+            .into_iter()
+            .zip(size)
+            .any(|(v, side)| v < 0.0 || v >= f64::from(side))
     {
         return None;
     }
@@ -94,19 +98,42 @@ fn checked_glue(value: Value, size: [i32; 3]) -> Option<GlueBox> {
         Some(std::array::from_fn(|i| relative[i] + entity.pos[i]))
     };
     let box_ = GlueBox::checked(
-        point(entity.nbt.remove("From")?)?, point(entity.nbt.remove("To")?)?,
+        point(entity.nbt.remove("From")?)?,
+        point(entity.nbt.remove("To")?)?,
     )?;
     // Entity.save includes ordinary vanilla base fields. They have no place
     // in the newly created marker; import only the exact bounding box.
     // Unknown fields, passengers, arbitrary opaque mod data and other entity
     // types still refuse. Never copy the exported entity identity.
-    if !entity.nbt.keys().all(|key| matches!(key.as_str(),
-        "Pos" | "Motion" | "Rotation" | "FallDistance" | "Fire" | "Air"
-        | "OnGround" | "Invulnerable" | "PortalCooldown" | "UUID" | "Silent"
-        | "NoGravity" | "Glowing" | "CustomName" | "CustomNameVisible"
-        | "HasVisualFire" | "TicksFrozen" | "Tags"
-    )) || !box_.within(size) || !box_.is_multi()
-        || box_.center().into_iter().zip(entity.pos).any(|(a, b)| (a - b).abs() > 1.0e-7)
+    if !entity.nbt.keys().all(|key| {
+        matches!(
+            key.as_str(),
+            "Pos"
+                | "Motion"
+                | "Rotation"
+                | "FallDistance"
+                | "Fire"
+                | "Air"
+                | "OnGround"
+                | "Invulnerable"
+                | "PortalCooldown"
+                | "UUID"
+                | "Silent"
+                | "NoGravity"
+                | "Glowing"
+                | "CustomName"
+                | "CustomNameVisible"
+                | "HasVisualFire"
+                | "TicksFrozen"
+                | "Tags"
+        )
+    }) || !box_.within(size)
+        || !box_.is_multi()
+        || box_
+            .center()
+            .into_iter()
+            .zip(entity.pos)
+            .any(|(a, b)| (a - b).abs() > 1.0e-7)
     {
         return None;
     }
@@ -258,7 +285,10 @@ impl Template {
         if !additions.is_empty() || !source.entities.is_empty() {
             return None;
         }
-        source.entities = glue.into_iter().map(glue_entity).collect::<Option<Vec<_>>>()?;
+        source.entities = glue
+            .into_iter()
+            .map(glue_entity)
+            .collect::<Option<Vec<_>>>()?;
         data = fastnbt::to_bytes(&source).ok()?;
         Some((Self::read(&data)?, data))
     }
@@ -282,7 +312,10 @@ impl Template {
         {
             return None;
         }
-        let glue = src.entities.into_iter().map(|entity| checked_glue(entity, src.size))
+        let glue = src
+            .entities
+            .into_iter()
+            .map(|entity| checked_glue(entity, src.size))
             .collect::<Option<Vec<_>>>()?;
         let mut seen = HashSet::with_capacity(src.blocks.len());
         let mut cells = Vec::with_capacity(src.blocks.len());
@@ -460,10 +493,23 @@ mod tests {
         assert_eq!(Template::read(&raw).unwrap().glue, [glue]);
         let foreign = nbt!({"pos":[1.0_f64, 0.0, 0.5], "blockPos":[1_i32,0,0],
             "nbt":{"id":"minecraft:marker", "From":[-1.0_f64,0.0,-0.5],"To":[1.0_f64,1.0,0.5]}});
-        assert!(Template::read(&pack(palette.clone(), blocks.clone(), Value::List(vec![foreign]))).is_none());
+        assert!(
+            Template::read(&pack(
+                palette.clone(),
+                blocks.clone(),
+                Value::List(vec![foreign])
+            ))
+            .is_none()
+        );
         let outside = GlueBox::checked([0.0, 0.0, 0.0], [4.0, 1.0, 1.0]).unwrap();
-        assert!(Template::read(&pack(palette, blocks,
-            Value::List(vec![glue_entity(outside).unwrap()]))).is_none());
+        assert!(
+            Template::read(&pack(
+                palette,
+                blocks,
+                Value::List(vec![glue_entity(outside).unwrap()])
+            ))
+            .is_none()
+        );
     }
 
     #[test]

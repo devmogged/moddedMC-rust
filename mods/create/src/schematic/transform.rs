@@ -217,8 +217,16 @@ mod tests {
 
     #[test]
     fn glue_box_turn_uses_the_continuous_block_center_and_preserves_extent() {
-        let placement = Placement::new(Pos { x: 10, y: 20, z: 30 },
-            Transform::new(2, 1).unwrap(), [4, 2, 3]).unwrap();
+        let placement = Placement::new(
+            Pos {
+                x: 10,
+                y: 20,
+                z: 30,
+            },
+            Transform::new(2, 1).unwrap(),
+            [4, 2, 3],
+        )
+        .unwrap();
         let original = crate::glue::GlueBox::checked([0.0, 0.0, 0.0], [2.0, 1.0, 1.0]).unwrap();
         let turned = placement.glue(original).unwrap();
         assert_eq!(turned.bounds(), ([10.0, 20.0, 29.0], [11.0, 21.0, 31.0]));

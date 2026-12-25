@@ -75,54 +75,84 @@ pub static TABLE_V4: abi::ArchiveDropsV4 = abi::ArchiveDropsV4 {
 /// persisted archive. Uses the existing deferred publication worker and UUID
 /// absence witness for native item outputs.
 unsafe extern "C" fn spawn_marker(
-    raw: WorldRef, position: abi::Vec3, key: Str, data: Str,
-    archive: *const abi::OutputArchiveEdit, guard: *const abi::OutputCellGuard,
+    raw: WorldRef,
+    position: abi::Vec3,
+    key: Str,
+    data: Str,
+    archive: *const abi::OutputArchiveEdit,
+    guard: *const abi::OutputCellGuard,
 ) -> bool {
     // SAFETY: the caller lends all exact descriptors through this call.
     let (Some(world), Some(archive), Some(guard)) = (
-        unsafe { content::world(raw) }, unsafe { archive.as_ref() }, unsafe { guard.as_ref() }
-    ) else { return false; };
-    if saved_data::external_checkpoint().is_some() || key.ptr.is_null()
-        || data.ptr.is_null() || data.len == 0 || data.len > abi::MAX_ENTITY_DATA_BYTES
-    { return false; }
+        unsafe { content::world(raw) },
+        unsafe { archive.as_ref() },
+        unsafe { guard.as_ref() },
+    ) else {
+        return false;
+    };
+    if saved_data::external_checkpoint().is_some()
+        || key.ptr.is_null()
+        || data.ptr.is_null()
+        || data.len == 0
+        || data.len > abi::MAX_ENTITY_DATA_BYTES
+    {
+        return false;
+    }
     let (Some(key_name), Some(cell), Some(guard_image)) = (
         crate::entities::data_key(key),
         crate::menu_checkpoint::transfer::block::decode_guard(guard),
         source(guard),
-    ) else { return false; };
+    ) else {
+        return false;
+    };
     let Some(owner) = content::owner(cell.expected.state).and_then(crate::module) else {
         return false;
     };
-    if key_name.split_once(':').is_none_or(|(namespace, path)|
-        namespace != owner.id || path.is_empty())
-    { return false; }
-    let Some(archive) = super::owned_guarded_archive(raw, &[cell], archive) else { return false; };
+    if key_name
+        .split_once(':')
+        .is_none_or(|(namespace, path)| namespace != owner.id || path.is_empty())
+    {
+        return false;
+    }
+    let Some(archive) = super::owned_guarded_archive(raw, &[cell], archive) else {
+        return false;
+    };
     let [x, y, z] = position.0;
-    if ![x, y, z].into_iter().all(f64::is_finite) { return false; }
+    if ![x, y, z].into_iter().all(f64::is_finite) {
+        return false;
+    }
     let pos = Vector3::new(x, y, z);
-    if !crate::machine_fireworks::can_stage_at(world, pos) { return false; }
+    if !crate::machine_fireworks::can_stage_at(world, pos) {
+        return false;
+    }
     let (Some(shared), Some(dimension), Some(server), Some(gate)) = (
-        content::shared(world), dimension_key(world), world.server.upgrade(),
+        content::shared(world),
+        dimension_key(world),
+        world.server.upgrade(),
         world.try_entity_checkpoint(),
-    ) else { return false; };
-    let actor = pumpkin_core::entity::r#type::from_type(
-        &EntityType::MARKER, pos, &shared, Uuid::new_v4(),
-    );
+    ) else {
+        return false;
+    };
+    let actor =
+        pumpkin_core::entity::r#type::from_type(&EntityType::MARKER, pos, &shared, Uuid::new_v4());
     // SAFETY: the host constructs the native carrier and lends only validated
     // caller-owned compound bytes to the normal exact marker data writer.
-    if !unsafe { crate::entities::store_data(actor.get_entity(), key, data) } { return false; }
+    if !unsafe { crate::entities::store_data(actor.get_entity(), key, data) } {
+        return false;
+    }
     let mut record = NbtCompound::new();
     actor.write_nbt(&mut record);
     record.put_bool(DURABLE_ENTITY_MARKER, true);
     record.put(DURABLE_OWNED_MARKER_KEY, NbtTag::String(key_name.into()));
-    if !is_durable_owned_marker_record(&record) { return false; }
+    if !is_durable_owned_marker_record(&record) {
+        return false;
+    }
     let plan = DropPlan { dimension, record };
     let (Some(id), Some(transfer)) = (plan.id(), transfer(archive, &[plan])) else {
         return false;
     };
-    commit_guarded_publications(
-        world, &server, &gate, &transfer, &[id], Some(guard_image),
-    ).is_some()
+    commit_guarded_publications(world, &server, &gate, &transfer, &[id], Some(guard_image))
+        .is_some()
 }
 
 unsafe extern "C" fn spawn_with_held(
@@ -409,8 +439,11 @@ fn commit(
 }
 
 fn commit_guarded_publications(
-    world: &World, server: &pumpkin_core::server::Server,
-    gate: &tokio::sync::MutexGuard<'_, ()>, transfer: &Transfer, ids: &[Uuid],
+    world: &World,
+    server: &pumpkin_core::server::Server,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    transfer: &Transfer,
+    ids: &[Uuid],
     guard: Option<(BlockPos, BlockCellSnapshot)>,
 ) -> Option<()> {
     let decide = || {
