@@ -94,6 +94,7 @@ pub mod stacks;
 pub mod structure_cells;
 pub mod tags;
 pub mod text_localization;
+pub mod vanilla_target_melee;
 pub mod villager_trades;
 pub mod wandering_trades;
 pub mod weathering_copper;

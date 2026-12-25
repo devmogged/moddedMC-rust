@@ -4058,6 +4058,16 @@ pub type UseItemFn = unsafe extern "C" fn(
 /// Returns replacement damage before defenses. Empty `target_kind` means a vanilla entity.
 pub type MeleeDamageFn = unsafe extern "C" fn(item: Str, target_kind: Str, damage: f32) -> f32;
 
+pub const VANILLA_TARGET_MELEE: &str = "moddedmc:vanilla_target_melee";
+
+/// Optional target-owner modifier for direct primary hits with a nonempty vanilla item.
+#[repr(C)]
+pub struct VanillaTargetMeleeV1 {
+    pub size: usize,
+    /// The kind must be a mob staged by this mod. At most one callback per kind.
+    pub on_hit: unsafe extern "C" fn(reg: Reg, kind: Str, callback: MeleeDamageFn) -> i32,
+}
+
 /// A player right-clicking a mod mob with one hand.
 #[repr(C)]
 pub struct UseMob {

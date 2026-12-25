@@ -127,6 +127,34 @@ pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
     )
 }
 
+struct VanillaWorldroot;
+
+impl moddedmc_api::vanilla_target_melee::Modifier for VanillaWorldroot {
+    fn damage(item: &str, target_kind: &str, damage: f32) -> f32 {
+        melee_damage(item, target_kind, damage)
+    }
+}
+
+/// Older hosts retain the existing item-owner rule and omit only vanilla-sword overrides.
+pub fn register_vanilla_hits(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let Ok(api) = moddedmc_api::vanilla_target_melee::require() else {
+        return Ok(());
+    };
+    for kind in [
+        crate::CINDERVANE,
+        "saintsdragons:raevyx",
+        "saintsdragons:stegonaut",
+        "saintsdragons:varasuchus",
+        "saintsdragons:ignivorus",
+        "saintsdragons:volitans",
+        "saintsdragons:nulljaw",
+        "saintsdragons:atroxiia",
+    ] {
+        api.on_hit::<VanillaWorldroot>(registry, kind)?;
+    }
+    Ok(())
+}
+
 fn bounded_setting(root: Option<&toml::Value>, key: &str, default: f64, max: f64) -> f64 {
     root.and_then(|root| root.get(key))
         .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))

@@ -300,6 +300,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
 | [moddedmc:player_pair_slots](#paired-player-slots-moddedmcplayer_pair_slots-v1) | v1 | `compare` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
+| `moddedmc:vanilla_target_melee` | v1 | `on_hit(reg, kind, callback)` stages one pre-defense damage modifier for a mob kind owned by this registering mod. Only direct main-hand primary hits with nonempty vanilla items qualify. The callback receives the item ID, target kind and computed damage. A missing subscriber or invalid result leaves damage unchanged. This does not reuse another mod’s item-owner hooks or process projectiles, spin or secondary sweep damage. |
 | [moddedmc:player_swing](#player-hand-swings-moddedmcplayer_swing-v1) | v1 | `swing` |
 | [moddedmc:portal_travel](#portal-travel-moddedmcportal_travel-v1) | v1 | `enter` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect`, `claim_drops` |

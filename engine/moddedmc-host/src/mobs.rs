@@ -1,7 +1,10 @@
 //! `moddedmc:mobs`: mod mob types carried by vanilla mobs. A spawned mob's custom data
 //! (`data.moddedmc`) names its type and holds the mod's state, so both are saved with it.
 
+mod vanilla_target_melee;
 mod village_lifecycle;
+
+pub use vanilla_target_melee::vanilla_target_melee_table;
 
 use std::sync::atomic::{AtomicBool, AtomicU32};
 use std::{
@@ -3211,6 +3214,7 @@ pub struct Registration {
     attributes: Vec<(&'static Attributes, f64)>,
     structure_init: Option<abi::StructureMobInitFn>,
     effect_veto: Option<abi::EffectCallback>,
+    vanilla_melee: Option<abi::MeleeDamageFn>,
     spawns: Vec<NaturalSpawn>,
     spawned: Option<abi::MobSpawnedFn>,
     spawn_context: Option<abi::VanillaSpawnFn>,
@@ -3776,6 +3780,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         attributes,
         structure_init: None,
         effect_veto: None,
+        vanilla_melee: None,
         spawns: Vec::new(),
         spawned: None,
         spawn_context: None,
@@ -3800,6 +3805,9 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
     let mut types = types_mut();
     for mut mob in mobs {
         mob.owner = owner;
+        if mob.vanilla_melee.is_some() {
+            vanilla_target_melee::subscriber_registered();
+        }
         if !pumpkin_core::entity::named_entity::register(mob.id, create_named_mob) {
             tracing::error!("moddedmc: duplicate named mob {}", mob.id);
         }
