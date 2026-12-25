@@ -96,14 +96,29 @@ await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:mark
 # or the second disjoint paid box. Drive a genuine existing bearing against those blocks.
 cmd setblock 373 100 411 minecraft:emerald_block
 cmd setblock 374 98 411 create:creative_motor[facing=up]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 374 98 411 Speed=16(?:\.0)?\s && kinetics 374 98 411
 cmd kinetics 374 98 411 0
+await-cmd 12 ^create:creative_motor\[facing=up\] at 374 98 411 Speed=0(?:\.0)?\s && kinetics 374 98 411
 cmd setblock 374 99 411 create:mechanical_bearing[facing=up]
-wait 0.4
+await-cmd 12 ^create:mechanical_bearing\[facing=up\] at 374 99 411 Speed=0(?:\.0)?\s && kinetics 374 99 411
+await-cmd 12 has the following block data: 0b$ && data get block 374 99 411 Bearing.Running
+await-cmd 12 has the following block data: 0(?:\.0+)?f$ && data get block 374 99 411 Bearing.Angle
 cmd tick freeze
 await 8 The game is frozen
+await-cmd 12 ^create:creative_motor\[facing=up\] at 374 98 411 Speed=0(?:\.0)?\s && kinetics 374 98 411
+await-cmd 12 ^create:mechanical_bearing\[facing=up\] at 374 99 411 Speed=0(?:\.0)?\s && kinetics 374 99 411
+await-cmd 12 has the following block data: 0b$ && data get block 374 99 411 Bearing.Running
+await-cmd 12 has the following block data: 0(?:\.0+)?f$ && data get block 374 99 411 Bearing.Angle
 cmd kinetics 374 98 411 5
-cmd tick step 50
+await-cmd 12 ^create:creative_motor\[facing=up\] at 374 98 411 Speed=5(?:\.0)?\s && kinetics 374 98 411
+await-cmd 12 ^create:mechanical_bearing\[facing=up\] at 374 99 411 Speed=5(?:\.0)?\s && kinetics 374 99 411
+# Admit a large step only after two exact, different, actual native single-step angle receipts.
+cmd tick step 1
 await-cmd 12 has the following block data: 1b$ && data get block 374 99 411 Bearing.Running
+await-cmd 12 has the following block data: 1\.5f$ && data get block 374 99 411 Bearing.Angle
+cmd tick step 1
+await-cmd 12 has the following block data: 3(?:\.0+)?f$ && data get block 374 99 411 Bearing.Angle
+cmd tick step 48
 await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 374 99 411 Bearing.Angle
 cmd kinetics 374 98 411 0
 cmd tick step 8
