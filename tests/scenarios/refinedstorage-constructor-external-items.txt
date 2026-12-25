@@ -69,9 +69,15 @@ cmd tp tester 0.5 100 -3.5
 await 12 Teleported tester
 bot hotbar 8
 wait 2
+await-cmd 10 RF_EXTERNAL_CONSTRUCTOR_GRID_READY$ && execute if block 0 100 -1 refinedstorage:grid if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_EXTERNAL_CONSTRUCTOR_GRID_READY
 bot use 0 100 -1 north
-bot expect inventory-within 10 slot 0 minecraft:stone 4
-await 10 expect inventory ok slot 0 stone 4
+await 12 ^\[bot\] did: use 0 100 -1 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:stone 3
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:stone 3$
+bot expect inventory-within 8 slot 1 minecraft:stone 4
+await 10 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:stone 4$
 bot inventory-close
 # The now-connected provider must leave its paid stone when placement has no work.
 cmd setblock 2 100 0 minecraft:cobblestone
