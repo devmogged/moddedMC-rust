@@ -149,7 +149,7 @@ fn admitted(world: &World, player: &Player, target: &dyn EntityBase) -> bool {
         && actor.entity_type != &EntityType::ARMOR_STAND
         && target
             .get_living_entity()
-            .is_some_and(|living| living.is_alive())
+            .is_some_and(pumpkin_core::entity::living::LivingEntity::is_alive)
         && actor.get_vehicle().is_none()
         && !actor.has_passengers()
         && ptr::eq(world, player.world().as_ref())
@@ -273,7 +273,7 @@ fn settle_capture(
         })
 }
 
-pub(crate) fn bind(
+pub fn bind(
     world: &World,
     player: &Player,
     target: &dyn EntityBase,

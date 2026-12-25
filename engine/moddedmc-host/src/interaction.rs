@@ -3250,7 +3250,7 @@ unsafe extern "C" fn fill_mob_container(
 }
 
 /// The native registered item phase of an actual living-use packet.
-pub(crate) unsafe extern "C" fn capture_living_snapshot(
+pub unsafe extern "C" fn capture_living_snapshot(
     raw_world: abi::WorldRef,
     raw_player: abi::EntityRef,
     raw_stack: abi::StackRef,

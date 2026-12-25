@@ -2229,7 +2229,7 @@ pub struct ItemRegistration {
     gauge: Option<content_pack::ItemGauge>,
 }
 
-pub(crate) struct LivingSnapshotFields {
+pub struct LivingSnapshotFields {
     pub uuid: String,
     pub record: String,
 }
@@ -15554,11 +15554,11 @@ unsafe extern "C" fn register_living_snapshot(reg: Reg, item: Str, uuid: Str, re
     code::OK
 }
 
-pub(crate) fn living_snapshot_fields(item: u16) -> Option<&'static LivingSnapshotFields> {
+pub fn living_snapshot_fields(item: u16) -> Option<&'static LivingSnapshotFields> {
     RUNTIME.get()?.living_snapshots.get(&item)
 }
 
-pub(crate) fn living_snapshot_callback(item: u16) -> Option<abi::UseMobFn> {
+pub fn living_snapshot_callback(item: u16) -> Option<abi::UseMobFn> {
     living_snapshot_fields(item)
         .map(|_| crate::interaction::capture_living_snapshot as abi::UseMobFn)
 }

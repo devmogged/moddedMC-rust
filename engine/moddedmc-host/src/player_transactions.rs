@@ -36,7 +36,7 @@ use uuid::Uuid;
 
 pub mod custody;
 pub mod linked_managed_slots;
-pub(crate) mod living_snapshot;
+pub mod living_snapshot;
 pub mod managed_mob;
 pub mod menu_cells;
 pub mod mob_replacement;
