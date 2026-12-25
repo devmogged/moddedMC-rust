@@ -646,12 +646,7 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             }
             if priority == controller::Route::Any
                 && compressed
-                && compression::has_intrinsic_filter_item(
-                    offer.world,
-                    &inventory,
-                    base_limit,
-                    id,
-                )
+                && compression::has_intrinsic_filter_item(offer.world, &inventory, base_limit, id)
             {
                 priority = controller::Route::IntrinsicFilter;
             }
