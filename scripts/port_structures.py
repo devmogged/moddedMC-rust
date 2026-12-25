@@ -151,6 +151,92 @@ def weighted(rows, field, *, maximum=150, default=1, total_limit=None, total_lab
         yield row.get(field)
 
 
+def rule_probability(value):
+    # JSON booleans are not serde f32, and NaN fails the range comparison.
+    if type(value) not in (int, float) or not 0 <= value <= 1:
+        raise ValueError("invalid rule probability")
+
+
+def rule_state(value):
+    """Validate raw state shape without claiming registry/property resolution."""
+    if isinstance(value, str):
+        key(value)
+        return
+    state = obj(value)
+    ids = [field for field in ("id", "Name") if field in state]
+    property_fields = [field for field in ("properties", "Properties") if field in state]
+    if len(ids) != 1 or len(property_fields) > 1:
+        raise ValueError("ambiguous or missing rule state ID/properties")
+    key(state[ids[0]])
+    if property_fields:
+        properties = obj(state[property_fields[0]])
+        if any(not isinstance(value, str) for value in properties.values()):
+            raise ValueError("invalid rule state properties")
+
+
+def rule_test(value):
+    predicate = obj(value)
+    kind = key(predicate.get("predicate_type"))
+    if kind == "minecraft:always_true":
+        return
+    if kind in ("minecraft:block_match", "minecraft:random_block_match"):
+        key(predicate.get("block"))
+    elif kind in ("minecraft:blockstate_match", "minecraft:random_blockstate_match"):
+        block, state = predicate.get("block"), predicate.get("block_state")
+        if (block is None) == (state is None):
+            raise ValueError("rule state predicate requires exactly one block or block_state")
+        if block is not None:
+            key(block)
+        else:
+            rule_state(state)
+    elif kind == "minecraft:tag_match":
+        tag = predicate.get("tag")
+        key(tag.removeprefix("#") if isinstance(tag, str) else tag)
+    else:
+        raise ValueError(f"unsupported rule predicate {kind}")
+    if kind in ("minecraft:random_block_match", "minecraft:random_blockstate_match"):
+        rule_probability(predicate.get("probability"))
+
+
+def position_rule_test(value):
+    predicate = obj(value)
+    kind = key(predicate.get("predicate_type"))
+    if kind == "minecraft:always_true":
+        return
+    if kind not in ("minecraft:linear_pos", "minecraft:axis_aligned_linear_pos"):
+        # The native lenient deserializer treats invalid input as an absent
+        # predicate (AlwaysTrue). Report the loss rather than certifying it.
+        raise ValueError(f"unsupported position rule predicate {kind}")
+    lower, upper = (predicate.get(field, 0) for field in ("min_dist", "max_dist"))
+    if any(type(distance) is not int or not -MAX_NATIVE_I32 - 1 <= distance <= MAX_NATIVE_I32
+           for distance in (lower, upper)) or upper - lower > MAX_NATIVE_I32:
+        raise ValueError("invalid position rule distance range")
+    for field in ("min_chance", "max_chance"):
+        rule_probability(predicate.get(field, 0))
+    if kind == "minecraft:axis_aligned_linear_pos":
+        axis = predicate.get("axis", "y")
+        if not isinstance(axis, str) or axis.lower() not in ("x", "y", "z"):
+            raise ValueError("invalid position rule axis")
+
+
+def processor_rule(value):
+    rule = obj(value)
+    if "input_predicate" not in rule or "output_state" not in rule:
+        raise ValueError("rule requires input_predicate and output_state")
+    rule_test(rule["input_predicate"])
+    rule_state(rule["output_state"])
+    if rule.get("location_predicate") is not None:
+        rule_test(rule["location_predicate"])
+    if rule.get("position_predicate") is not None:
+        position_rule_test(rule["position_predicate"])
+    if (modifier := rule.get("block_entity_modifier")) is not None:
+        action = key(obj(modifier).get("type"))
+        if action == "minecraft:append_loot":
+            yield LOOT, modifier.get("loot_table")
+        elif action not in {"minecraft:clear", "minecraft:passthrough"}:
+            raise ValueError(f"review block entity modifier {action}")
+
+
 def processors(value):
     # A named processor-list resource is a definition, not another reference.
     if isinstance(value, str):
@@ -166,12 +252,7 @@ def processors(value):
                 raise ValueError(f"custom processor {kind}")
             if kind == "minecraft:rule":
                 for rule in entries(processor.get("rules")):
-                    if modifier := obj(rule).get("block_entity_modifier"):
-                        action = key(obj(modifier).get("type"))
-                        if action == "minecraft:append_loot":
-                            yield LOOT, modifier.get("loot_table")
-                        elif action not in {"minecraft:clear", "minecraft:passthrough"}:
-                            raise ValueError(f"review block entity modifier {action}")
+                    yield from processor_rule(rule)
             if kind != "minecraft:capped":
                 break
             processor = processor.get("delegate")

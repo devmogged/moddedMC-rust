@@ -187,7 +187,8 @@ class TestStructures(unittest.TestCase):
         rows = data()
         rows["worldgen/processor_list/processors.json"]["processors"] = [
             dict(processor_type="minecraft:rule", rules=[
-                dict(block_entity_modifier=dict(type="minecraft:append_loot", loot_table="demo:extra"))])]
+                dict(input_predicate=dict(predicate_type="minecraft:always_true"), output_state="minecraft:chest",
+                     block_entity_modifier=dict(type="minecraft:append_loot", loot_table="demo:extra"))])]
         rows["loot_tables/extra.json"] = dict(pools=[dict(entries=[
             dict(type="minecraft:loot_table", value="demo:missing")],
             conditions=[dict(condition="minecraft:random_chance", chance=0.25)])])
@@ -848,6 +849,101 @@ class TestStructures(unittest.TestCase):
         self.assertIn("empty start pool minecraft:empty", row["review"]["demo/worldgen/structure/town.json"])
         with self.assertRaisesRegex(ValueError, "unresolved"):
             structures.stage(self.root / "empty-alias-start.zip", release, report, files)
+
+    def test_named_processor_rules_preserve_supported_raw_state_and_predicate_shapes(self):
+        rows = data()
+        path = "demo/worldgen/processor_list/processors.json"
+        rules = [
+            dict(input_predicate=dict(predicate_type="always_true"), output_state="minecraft:air",
+                 position_predicate=dict(predicate_type="linear_pos")),
+            dict(input_predicate=dict(predicate_type="minecraft:block_match", block="stone"),
+                 output_state=dict(Name="minecraft:chest", Properties=dict(facing="north")),
+                 location_predicate=dict(predicate_type="minecraft:tag_match", tag="#minecraft:logs"),
+                 block_entity_modifier=dict(type="minecraft:append_loot", loot_table="demo:processor_only")),
+            dict(input_predicate=dict(predicate_type="minecraft:blockstate_match",
+                                      block_state=dict(id="minecraft:oak_log", properties=dict(axis="y"))),
+                 output_state=dict(id="minecraft:stone"), position_predicate=None,
+                 location_predicate=None, block_entity_modifier=None),
+            dict(input_predicate=dict(predicate_type="random_block_match", block="minecraft:stone",
+                                      probability=0.25), output_state="stone",
+                 position_predicate=dict(predicate_type="linear_pos", min_dist=2, max_dist=12,
+                                         min_chance=0, max_chance=1)),
+            dict(input_predicate=dict(predicate_type="random_blockstate_match", block="stone", probability=1),
+                 output_state="minecraft:stone", position_predicate=dict(
+                     predicate_type="axis_aligned_linear_pos", axis="X", max_dist=7, max_chance=0.8),
+                 block_entity_modifier=dict(type="clear")),
+            dict(input_predicate=dict(predicate_type="minecraft:random_blockstate_match",
+                                      block_state="minecraft:stone", probability=0),
+                 output_state=dict(Name="minecraft:stone"),
+                 position_predicate=dict(predicate_type="axis_aligned_linear_pos"),
+                 block_entity_modifier=dict(type="passthrough")),
+        ]
+        rows["loot_table/processor_only.json"] = dict(type="minecraft:chest", pools=[])
+        rows["worldgen/processor_list/processors.json"] = dict(
+            processors=[dict(processor_type="minecraft:rule", rules=rules)])
+        release = self.jar("valid-rules.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        self.assertIn("demo/loot_table/processor_only.json", row["resources"])
+        output = self.root / "valid-rules.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read("data/" + path),
+                             json.dumps(rows["worldgen/processor_list/processors.json"]).encode())
+            self.assertIn("data/demo/loot_table/processor_only.json", archive.namelist())
+
+    def test_invalid_raw_processor_rule_fields_require_review_before_staging(self):
+        path = "demo/worldgen/processor_list/processors.json"
+        good = dict(input_predicate=dict(predicate_type="always_true"), output_state="minecraft:stone")
+        invalid = [
+            ({}, "rule requires"),
+            (dict(input_predicate=good["input_predicate"]), "rule requires"),
+            (dict(output_state=good["output_state"]), "rule requires"),
+            (dict(good, input_predicate=dict(predicate_type="demo:custom")), "unsupported rule predicate"),
+            (dict(good, input_predicate=dict(predicate_type="blockstate_match")), "exactly one"),
+            (dict(good, input_predicate=dict(predicate_type="blockstate_match", block="stone",
+                                              block_state="air")), "exactly one"),
+            (dict(good, input_predicate=dict(predicate_type="random_block_match", block="stone")),
+             "invalid rule probability"),
+            (dict(good, input_predicate=dict(predicate_type="random_block_match", block="stone", probability=True)),
+             "invalid rule probability"),
+            (dict(good, input_predicate=dict(predicate_type="random_blockstate_match", block_state="stone",
+                                              probability=1.1)), "invalid rule probability"),
+            (dict(good, output_state=dict(id="stone", Name="stone")), "ambiguous or missing rule state"),
+            (dict(good, output_state=dict(properties={})), "ambiguous or missing rule state"),
+            (dict(good, output_state=dict(id="stone", properties={}, Properties={})),
+             "ambiguous or missing rule state"),
+            (dict(good, output_state=dict(id="stone", properties=dict(axis=1))), "invalid rule state properties"),
+            (dict(good, output_state=dict(id="stone", properties=None)), "expected an object"),
+            (dict(good, location_predicate=dict(predicate_type="blockstate_match")), "exactly one"),
+            (dict(good, position_predicate=dict(predicate_type="demo:custom")), "unsupported position rule"),
+            (dict(good, position_predicate=[]), "expected an object"),
+            (dict(good, position_predicate=dict(predicate_type="axis_aligned_linear_pos", axis="bad")),
+             "invalid position rule axis"),
+            (dict(good, position_predicate=dict(predicate_type="linear_pos", min_dist=True)),
+             "invalid position rule distance"),
+            (dict(good, position_predicate=dict(predicate_type="linear_pos", max_dist=1 << 31)),
+             "invalid position rule distance"),
+            (dict(good, position_predicate=dict(predicate_type="linear_pos", min_dist=-(1 << 31), max_dist=7)),
+             "invalid position rule distance"),
+            (dict(good, position_predicate=dict(predicate_type="linear_pos", min_chance=-0.01)),
+             "invalid rule probability"),
+            (dict(good, block_entity_modifier={}), "invalid structure reference"),
+            (dict(good, block_entity_modifier=False), "expected an object"),
+            (dict(good, block_entity_modifier=dict(type="append_static", data={})), "review block entity modifier"),
+        ]
+        for rule, message in invalid:
+            with self.subTest(rule=rule):
+                rows = data()
+                rows["worldgen/processor_list/processors.json"] = dict(
+                    processors=[dict(processor_type="minecraft:rule", rules=[rule])])
+                release = self.jar("invalid-rule.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(message, row["review"][path])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "invalid-rule.zip", release, report, files)
 
     def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
         self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])
