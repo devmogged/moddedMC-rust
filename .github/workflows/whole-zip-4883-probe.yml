@@ -1,0 +1,103 @@
+name: Whole ZIP game transport draft diagnosis
+
+on:
+  pull_request:
+    types: [synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  exact-whole-zip:
+    if: github.event.pull_request.number == 4883 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      CARGO_INCREMENTAL: '0'
+      MC_VERSION: '26.3'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: recursive
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          workspaces: |
+            . -> target
+            engine -> target
+          save-if: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: cache/mc-26.3/server.jar
+          key: mojang-server-26.3
+      - name: Confirm frozen head and cached registry input
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          test "$(git ls-tree HEAD engine/pumpkin | awk '{print $3}')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          git rev-parse HEAD
+          git -C engine/pumpkin rev-parse HEAD
+          jar="$GITHUB_WORKSPACE/cache/mc-26.3/server.jar"
+          printf '%s  %s\n' 33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c "$jar" | sha1sum --check
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Build one exact Linux host, bot and synthetic fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --manifest-path engine/Cargo.toml --locked --profile pack -p pack-dev -p moddedmc-bot
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Release -Crate host-whole-zip-fixture -ManifestPath tests/fixtures/host-whole-zip/Cargo.toml -OutDir target/whole-zip-native
+          mkdir -p target/whole-zip-staged
+          python3 scripts/stage-whole-zip-witness.py target/whole-zip-native/host-whole-zip-fixture.mmc target/whole-zip-staged/host-whole-zip-fixture.mmc
+          sha256sum engine/target/pack/pack-dev engine/target/pack/moddedmc-bot target/whole-zip-staged/host-whole-zip-fixture.mmc
+      - name: Real TCP game-only cold and warm restart, then older HTTP client
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/whole-zip-cache"
+          export MODDEDMC_BOT_WHOLE_ZIP_CACHE="$RUNNER_TEMP/whole-zip-cache"
+          export MODDEDMC_BOT_COMPANION_FLAGS=2236424
+          export MODDEDMC_PACK_TRANSPORT=game
+          export MODDEDMC_PACK_URL=http://127.0.0.1:1/dead.zip
+          export RUST_LOG=info,pumpkin_core::net::java::pending=debug
+          common=(-NoCache -Keep -FailFast -Seed 4123 -SimulationDistance 4 -ModsDirectory "$GITHUB_WORKSPACE/target/whole-zip-staged" -RequiredMmcCount 1 -Exe "$GITHUB_WORKSPACE/engine/target/pack/pack-dev" -BotExe "$GITHUB_WORKSPACE/engine/target/pack/moddedmc-bot")
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/whole-zip-game-transport.txt -RunDir run/whole-zip-cold-warm -Port 28578 "${common[@]}"
+          unset MODDEDMC_PACK_TRANSPORT MODDEDMC_PACK_URL MODDEDMC_BOT_WHOLE_ZIP_CACHE
+          export MODDEDMC_BOT_COMPANION_FLAGS=8200
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/whole-zip-legacy-http.txt -RunDir run/whole-zip-legacy -Port 28580 "${common[@]}"
+      - name: Verify exact generated ZIP, cold/warm counts and older HTTP fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, json, os, re, zipfile
+          game = Path('run/whole-zip-cold-warm/')
+          legacy = Path('run/whole-zip-legacy/')
+          packs = list((game/'cache/moddedmc').glob('resource-pack-*.zip'))
+          assert len(packs) == 1, packs
+          assert not list((game/'cache/moddedmc').glob('resource-pack-manifest-*'))
+          p = packs[0]
+          raw = p.read_bytes()
+          sha256, sha1 = hashlib.sha256(raw).hexdigest(), hashlib.sha1(raw).hexdigest()
+          with zipfile.ZipFile(p) as z:
+              langs = [e for e in z.infolist() if '/lang/zz_test_' in e.filename]
+              assert len(langs) == 33 and all(e.file_size == 8*1024*1024 for e in langs)
+              total = sum(e.file_size for e in z.infolist())
+              assert 256*1024*1024 < total <= 512*1024*1024
+              assert json.loads(z.read('assets/whole_zip_probe/lang/en_us.json')) == {'advancements.whole_zip_probe.witness.title':'Whole ZIP OK'}
+          cached = Path(os.environ['RUNNER_TEMP'])/'whole-zip-cache'/f'{sha256}.zip'
+          assert cached.read_bytes() == raw
+          log = (game/'scenario.log').read_text()
+          rows = re.findall(r'\[bot\] whole ZIP game transfer verified requests=(\d+) bytes=(\d+) HTTP refused', log)
+          assert rows == [(str((len(raw)+4*1024*1024-1)//(4*1024*1024)),str(len(raw))),('0','0')], rows
+          assert log.count('whole ZIP game transport available') >= 2
+          older = (legacy/'scenario.log').read_text()
+          assert re.search(r'\[bot\] fetched content resource pack SHA-1 [0-9a-f]{40}',older)
+          older_zips = list((legacy/'cache/moddedmc').glob('resource-pack-*.zip'))
+          assert len(older_zips) == 1 and older_zips[0].read_bytes() == raw
+          print(f'EXACT_WHOLE_ZIP sha256={sha256} sha1={sha1} compressed={len(raw)} expanded={total} locales={len(langs)} cold={rows[0]} warm={rows[1]} legacy_http=verified')
+          print('Real loopback game protocol and old HTTP, not graphical or public relay.')
+          PY
