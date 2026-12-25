@@ -53,10 +53,15 @@ public final class PackCache {
     static final int WINDOW_OBJECTS = 16;
     private static final long WINDOW_BYTES = MAX_ASSET;
     record Missing(String key, int size) {}
+    record ArchiveOffer(int bytes, String sha1) {}
     /** Game transport only. HTTP and existing fetch providers retain serial semantics. */
     interface Prefetch extends Fetch {
         void prepare(List<Missing> missing) throws IOException;
         void endWindow();
+        default ArchiveOffer archiveOffer() { return null; }
+        default InputStream openArchiveSlice(String hash, int index, int expectedSize) throws IOException {
+            throw new IOException("Pack archive slices are not available");
+        }
     }
 
     public static Path materialize(Path cache, String id, Fetch fetch) throws IOException {
@@ -80,7 +85,11 @@ public final class PackCache {
                 Manifest manifest = manifest(cache, id, fetch);
                 Path assembled = cache.resolve("pack-" + id + ".zip");
                 if (!managed || !reuseAssembly(assembled, zip, manifest, budget)) {
-                    assemble(cache, zip, manifest, fetch);
+                    if (fetch instanceof Prefetch game && coldArchive(cache, manifest, game.archiveOffer())) {
+                        assembleArchive(cache, zip, manifest, game);
+                    } else {
+                        assemble(cache, zip, manifest, fetch);
+                    }
                     if (managed) rememberAssembly(cache, assembled, zip, budget);
                 }
             } catch (IOException | RuntimeException error) {
@@ -171,22 +180,7 @@ public final class PackCache {
         boolean valid = false;
         try {
             Files.copy(assembled, zip);
-            try (var pack = new ZipFile(zip.toFile())) {
-                if (pack.size() != manifest.assets().size()) return false;
-                var remaining = new HashMap<String, Asset>();
-                for (Asset asset : manifest.assets()) remaining.put(asset.path(), asset);
-                var entries = pack.entries();
-                while (entries.hasMoreElements()) {
-                    ZipEntry entry = entries.nextElement();
-                    Asset asset = remaining.remove(entry.getName());
-                    if (asset == null || entry.isDirectory() || entry.getSize() != asset.size()) return false;
-                    try (var in = pack.getInputStream(entry)) {
-                        if (!matches(in.readNBytes(asset.size() + 1), asset.sha256(), MAX_ASSET, asset.size()))
-                            return false;
-                    }
-                }
-                if (!remaining.isEmpty()) return false;
-            }
+            if (!verifyArchive(zip, manifest, null)) return false;
             Files.setLastModifiedTime(assembled, FileTime.fromMillis(System.currentTimeMillis()));
             valid = true;
             return true;
@@ -196,6 +190,95 @@ public final class PackCache {
             return false;
         } finally {
             if (!valid) Files.deleteIfExists(zip);
+        }
+    }
+
+    // The same exact entry verification guards a retained assembly and a newly
+    // received archive. Populate only individually verified digest-named blobs,
+    // so subsequent changed catalogs retain the existing incremental cache.
+    private static boolean verifyArchive(Path zip, Manifest manifest, Path blobCache) throws IOException {
+        try (var pack = new ZipFile(zip.toFile())) {
+            if (pack.size() != manifest.assets().size()) return false;
+            var remaining = new HashMap<String, Asset>();
+            for (Asset asset : manifest.assets()) remaining.put(asset.path(), asset);
+            var published = new HashSet<String>();
+            var entries = pack.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                Asset asset = remaining.remove(entry.getName());
+                if (asset == null || entry.isDirectory() || entry.getSize() != asset.size()) return false;
+                try (var in = pack.getInputStream(entry)) {
+                    byte[] data = in.readNBytes(asset.size() + 1);
+                    if (!matches(data, asset.sha256(), MAX_ASSET, asset.size())) return false;
+                    if (blobCache != null && published.add(asset.sha256()))
+                        publishVerified(blobCache.resolve(asset.sha256()), data);
+                }
+            }
+            return remaining.isEmpty();
+        }
+    }
+
+    // A conservative cold-only alternative. Any cached expected object, even
+    // an unreadable one, retains the existing per-blob repair/fetch path.
+    private static boolean coldArchive(Path cache, Manifest manifest, ArchiveOffer archive) {
+        if (archive == null || archive.bytes() <= 0 || archive.bytes() > PackFrames.MAX_ARCHIVE_BYTES
+                || archive.sha1() == null || !archive.sha1().matches("[0-9a-f]{40}")) return false;
+        long uniqueBytes = 0;
+        var seen = new HashSet<String>();
+        Path blobs = cache.resolve("assets");
+        for (Asset asset : manifest.assets()) {
+            if (seen.add(asset.sha256())) {
+                if (!Files.notExists(blobs.resolve(asset.sha256()), LinkOption.NOFOLLOW_LINKS)) return false;
+                uniqueBytes += asset.size();
+            }
+        }
+        return seen.size() >= 1024 && archive.bytes() <= 2 * uniqueBytes;
+    }
+
+    private static void assembleArchive(Path cache, Path zip, Manifest manifest, Prefetch game) throws IOException {
+        ArchiveOffer archive = game.archiveOffer();
+        if (archive == null) throw new IOException("Missing pack archive offer");
+        Path temporary = Files.createTempFile(zip.getParent(), "pack-", ".tmp");
+        try {
+            var sha256 = digest("SHA-256");
+            var sha1 = digest("SHA-1");
+            byte[] buffer = new byte[64 * 1024];
+            try (var out = new BufferedOutputStream(Files.newOutputStream(temporary))) {
+                int remaining = archive.bytes();
+                for (int index = 0; remaining > 0; index++) {
+                    int expected = Math.min(PackFrames.ARCHIVE_SLICE_BYTES, remaining);
+                    try (var in = game.openArchiveSlice(manifest.pack_version(), index, expected)) {
+                        for (int need = expected; need > 0;) {
+                            int read = in.read(buffer, 0, Math.min(need, buffer.length));
+                            if (read <= 0) throw new IOException("Truncated pack archive slice");
+                            out.write(buffer, 0, read);
+                            sha256.update(buffer, 0, read);
+                            sha1.update(buffer, 0, read);
+                            need -= read;
+                        }
+                        if (in.read() != -1) throw new IOException("Oversized pack archive slice");
+                    }
+                    remaining -= expected;
+                }
+            }
+            var hex = HexFormat.of();
+            if (Files.size(temporary) != archive.bytes()
+                    || !hex.formatHex(sha256.digest()).equals(manifest.pack_version())
+                    || !hex.formatHex(sha1.digest()).equals(archive.sha1()))
+                throw new IOException("Pack archive SHA-256, SHA-1 or size mismatch");
+            if (!verifyArchive(temporary, manifest, cache.resolve("assets")))
+                throw new IOException("Pack archive entries differ from verified manifest");
+            Files.move(temporary, zip, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            finishArchiveWindow(temporary, game);
+        }
+    }
+
+    static void finishArchiveWindow(Path temporary, Prefetch game) throws IOException {
+        try {
+            Files.deleteIfExists(temporary);
+        } finally {
+            game.endWindow();
         }
     }
 
@@ -383,6 +466,11 @@ public final class PackCache {
             data = in.readNBytes(max + 1);
         }
         if (!matches(data, hash, max, size)) throw new IOException("SHA-256 or size mismatch for " + key);
+        publishVerified(path, data);
+        return data;
+    }
+
+    private static void publishVerified(Path path, byte[] data) throws IOException {
         Files.createDirectories(path.getParent());
         Path temporary = Files.createTempFile(path.getParent(), "asset-", ".tmp");
         try {
@@ -391,15 +479,18 @@ public final class PackCache {
         } finally {
             Files.deleteIfExists(temporary);
         }
-        return data;
+    }
+
+    private static MessageDigest digest(String algorithm) {
+        try {
+            return MessageDigest.getInstance(algorithm);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static boolean matches(byte[] data, String hash, int max, int size) {
         if (data.length > max || (size >= 0 && data.length != size)) return false;
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data)).equals(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return HexFormat.of().formatHex(digest("SHA-256").digest(data)).equals(hash);
     }
 }

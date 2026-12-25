@@ -5,6 +5,7 @@
 use crate::{
     settings::{self, Settings},
     stack::Stack,
+    storage_policy::Redstone,
     upgrade,
 };
 use fastnbt::Value;
@@ -98,8 +99,18 @@ pub fn load_config() {
 #[derive(Clone, Debug, Default)]
 pub struct Transmitter {
     pub upgrades: Vec<Stack>,
+    pub redstone: Redstone,
 }
 impl Transmitter {
+    pub fn enabled(&self, world: World<'_>, site: Pos) -> bool {
+        self.redstone.active(world.has_neighbor_signal(site))
+    }
+
+    /// A connected antenna still has to be active to validate this player.
+    pub fn allows_player(&self, world: World<'_>, site: Pos, player: [f64; 3]) -> bool {
+        self.enabled(world, site) && in_range(player, site, self.range())
+    }
+
     /// `getRange`: the base range, then `RANGE_UPGRADE_RANGE` per range upgrade.
     pub fn range(&self) -> u32 {
         self.configured_range(*CONFIG.get().unwrap_or(&DEFAULT))
@@ -135,7 +146,14 @@ impl Settings for Transmitter {
         let Value::Compound(data) = value else {
             return None;
         };
-        let mut state = Self::default();
+        let mut state = Self {
+            redstone: match data.get("redstone") {
+                None => Redstone::Ignore,
+                Some(Value::Byte(mode)) => Redstone::from_id(*mode)?,
+                _ => return None,
+            },
+            ..Self::default()
+        };
         match (data.get("upgrades"), data.get("rangeUpgrades")) {
             (Some(Value::List(items)), None) => {
                 if items.len() > MAX_UPGRADES {
@@ -166,15 +184,18 @@ impl Settings for Transmitter {
         }
         root.insert(
             KEY.into(),
-            Value::Compound(Compound::from([(
-                "upgrades".into(),
-                Value::List(
-                    self.upgrades
-                        .iter()
-                        .map(upgrade::encode_installed)
-                        .collect(),
+            Value::Compound(Compound::from([
+                ("redstone".into(), Value::Byte(self.redstone.id())),
+                (
+                    "upgrades".into(),
+                    Value::List(
+                        self.upgrades
+                            .iter()
+                            .map(upgrade::encode_installed)
+                            .collect(),
+                    ),
                 ),
-            )])),
+            ])),
         );
         Some(())
     }
