@@ -150,6 +150,7 @@ enum LeafStorage {
     Digital,
     ItemGrid,
     SecuredWireless,
+    SecuredMonitor,
 }
 
 impl LeafStorage {
@@ -170,7 +171,7 @@ fn receiver_leaf(
     receiver: Pos,
     storage: LeafStorage,
 ) -> Option<HashMap<Pos, crate::network::Node>> {
-    if storage == LeafStorage::SecuredWireless {
+    if matches!(storage, LeafStorage::SecuredWireless | LeafStorage::SecuredMonitor) {
         return secured_wireless::leaf(api, world, receiver).map(|leaf| leaf.nodes);
     }
     let (nodes, controller) =
@@ -260,6 +261,7 @@ pub(crate) struct WiredGrid {
     device_role: Role,
     leaf_storage: LeafStorage,
     security: Option<secured_wireless::Contact>,
+    monitor_provider: Option<(Pos, u64)>,
 }
 
 impl WiredGrid {
@@ -279,6 +281,33 @@ impl WiredGrid {
         self.security.is_some()
     }
 
+    pub(crate) fn secured_monitor(self) -> bool {
+        self.leaf_storage == LeafStorage::SecuredMonitor
+    }
+
+    pub(crate) fn monitor_provider(self) -> Option<(Pos, u64)> {
+        self.monitor_provider
+    }
+
+    /// No secured payment may acquire a replacement with the old route's
+    /// coordinates between its discovery and the subsequent exact compare.
+    pub(crate) fn monitor_guards_match(
+        self,
+        api: Runtime,
+        receiver: &(Pos, EntitySnapshot),
+        source: &[(Pos, EntitySnapshot); 2],
+    ) -> bool {
+        let matches = |witness: &(Pos, EntitySnapshot), position, incarnation, role| {
+            witness.0 == position
+                && witness.1.incarnation == incarnation
+                && blocks::node(api.content, witness.1.state).is_some_and(|node| node.role == role)
+        };
+        self.secured_monitor()
+            && matches(receiver, self.receiver, self.receiver_incarnation, Role::NetworkReceiver)
+            && matches(&source[0], self.sender, self.sender_incarnation, Role::NetworkTransmitter)
+            && matches(&source[1], self.controller, self.controller_incarnation, Role::Controller)
+    }
+
     pub(crate) fn security_witness(
         self,
         api: Runtime,
@@ -286,14 +315,24 @@ impl WiredGrid {
         player: &moddedmc_api::Player<'_>,
         permissions: &[crate::security_manager::Permission],
     ) -> Option<(Pos, EntitySnapshot)> {
+        let uuid = crate::security_manager::player_uuid(player)?;
+        self.security_witness_uuid(api, local, &uuid, permissions)
+    }
+
+    pub(crate) fn security_witness_uuid(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        uuid: &str,
+        permissions: &[crate::security_manager::Permission],
+    ) -> Option<(Pos, EntitySnapshot)> {
         let contact = self.security?;
         let before = contact.snapshot(local)?;
         let policy = secured_wireless::decode_policy(api, &before)?;
-        let uuid = crate::security_manager::player_uuid(player)?;
         permissions
             .iter()
             .all(|&permission| {
-                crate::security_manager::allows_connected_policy(&policy, &uuid, permission)
+                crate::security_manager::allows_connected_policy(&policy, uuid, permission)
             })
             .then_some((contact.position, before))
     }
@@ -447,11 +486,14 @@ pub(crate) fn with_receiver_device<R>(
     expected: Option<WiredGrid>,
     visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
 ) -> Option<R> {
-    let leaf = if expected.is_some_and(WiredGrid::secured) {
+    let leaf = if let Some(link) = expected.filter(|link| link.secured()) {
         if role != Role::Wireless || !secured_wireless_available() {
             return None;
         }
-        LeafStorage::SecuredWireless
+        if link.secured_monitor() && !secured_monitor_available() {
+            return None;
+        }
+        link.leaf_storage
     } else {
         LeafStorage::for_device(role)
     };
@@ -521,8 +563,11 @@ fn with_receiver_device_leaf<R>(
     if receivers.next().is_some() {
         return None;
     }
-    let security = if storage == LeafStorage::SecuredWireless {
-        if role != Role::Wireless || !secured_wireless_available() {
+    let security = if matches!(storage, LeafStorage::SecuredWireless | LeafStorage::SecuredMonitor) {
+        if role != Role::Wireless
+            || !secured_wireless_available()
+            || (storage == LeafStorage::SecuredMonitor && !secured_monitor_available())
+        {
             return None;
         }
         let leaf = secured_wireless::leaf(api, local, receiver)?;
@@ -550,9 +595,19 @@ fn with_receiver_device_leaf<R>(
             return None;
         }
         let net = crate::graph(api, world, sender).ok()?;
-        if security.is_some() && !secured_wireless::source_root(api, world, &net, sender) {
-            return None;
-        }
+        let monitor_provider = if storage == LeafStorage::SecuredMonitor {
+            let provider = secured_wireless::monitor_source_root(api, world, &net, sender)?;
+            let raw = crate::raw_graph(api, world, net.controller).ok()?;
+            if secured_wireless::monitor_source_root(api, world, &raw, sender) != Some(provider) {
+                return None;
+            }
+            Some((provider, world.entity_snapshot(provider)?.incarnation))
+        } else {
+            if security.is_some() && !secured_wireless::source_root(api, world, &net, sender) {
+                return None;
+            }
+            None
+        };
         let link = WiredGrid {
             source,
             sender,
@@ -565,6 +620,7 @@ fn with_receiver_device_leaf<R>(
             device_role: role,
             leaf_storage: storage,
             security,
+            monitor_provider,
         };
         if expected.is_some_and(|bound| bound != link) {
             return None;
@@ -1008,6 +1064,132 @@ pub(crate) fn secured_wireless_available() -> bool {
     moddedmc_api::containers::require_linked_catalogue_cohort().is_ok()
 }
 
+pub(crate) fn secured_monitor_available() -> bool {
+    secured_wireless_available()
+        && moddedmc_api::player_transactions::require_linked_managed_slot_edit_v2().is_ok()
+}
+
+pub(crate) enum SecuredMonitorAccess {
+    Missing,
+    Refused,
+    Available(Pos, WiredGrid),
+}
+
+/// Recognize an actual protected branch even before reading its policy or
+/// considering its energy budget. A recognized but unavailable protected
+/// route must not become a charged ordinary inactive opening.
+fn has_receiver_policy(api: Runtime, local: World<'_>, receiver: Pos) -> bool {
+    crate::current_block(api, local, receiver, Role::NetworkReceiver)
+        && ((0..6)
+            .filter_map(|face| crate::network::neighbor(receiver, face))
+            .any(|at| crate::current_block(api, local, at, Role::SecurityManager))
+            || crate::network::component(|at| crate::loaded_node(api, local, at), receiver, &[])
+                .is_ok_and(|(nodes, _)| {
+                    nodes.values().any(|node| node.role == Role::SecurityManager)
+                }))
+}
+
+/// Narrow separate route for the charged ordinary Monitor; the existing
+/// protected Grid discovery and ordinary receiver routes are untouched.
+pub(crate) fn secured_monitor_wireless(
+    api: Runtime,
+    local: World<'_>,
+    foreign: WorldKey,
+    anchor: Pos,
+    player: [f64; 3],
+) -> SecuredMonitorAccess {
+    let (Some(local_name), Some(source_name), Ok(worlds)) = (
+        local.dimension_id(),
+        foreign.name(),
+        moddedmc_api::content::loaded_worlds::require(),
+    ) else {
+        return SecuredMonitorAccess::Missing;
+    };
+    if local_name == source_name {
+        return SecuredMonitorAccess::Missing;
+    }
+    let candidate = worlds.with_world(&source_name, |source| {
+        let raw = crate::raw_graph(api, source, anchor);
+        // Even an invalid/unloaded root may still have its actual direct
+        // sender and protected receiver visibly present at a bound Controller.
+        let senders = raw.as_ref().map_or_else(
+            |_| {
+                if !crate::current_block(api, source, anchor, Role::Controller) {
+                    return Vec::new();
+                }
+                (0..6)
+                    .filter_map(|face| crate::network::neighbor(anchor, face))
+                    .filter(|&at| crate::current_block(api, source, at, Role::NetworkTransmitter))
+                    .collect()
+            },
+            |net| {
+                net.nodes.iter()
+                    .filter_map(|(&at, node)| (node.role == Role::NetworkTransmitter).then_some(at))
+                    .collect()
+            },
+        );
+        let mut recognized = None;
+        for sender in senders {
+            let Some(target) = settings::load::<Transmitter>(source, sender)
+                .and_then(|transmitter| transmitter.target())
+                .filter(|target| target.dimension == local_name)
+            else {
+                continue;
+            };
+            if has_receiver_policy(api, local, target.position)
+                && recognized.replace((sender, target)).is_some()
+            {
+                return Err(());
+            }
+        }
+        let Some((sender, target)) = recognized else {
+            return Ok(None);
+        };
+        if !secured_monitor_available()
+            || live_target(api, source, sender).as_ref() != Some(&target)
+            || !only_sender(
+                api,
+                &Location {
+                    dimension: source_name.clone(),
+                    position: sender,
+                },
+                &target,
+            )
+        {
+            return Err(());
+        }
+        let raw = raw.map_err(|_| ())?;
+        let provider = secured_wireless::monitor_source_root(api, source, &raw, sender)
+            .ok_or(())?;
+        let active = crate::graph(api, source, anchor).map_err(|_| ())?;
+        if secured_wireless::monitor_source_root(api, source, &active, sender) != Some(provider) {
+            return Err(());
+        }
+        let leaf = secured_wireless::leaf(api, local, target.position).ok_or(())?;
+        if !crate::wireless::load(local, leaf.antenna)
+            .is_some_and(|antenna| antenna.allows_player(local, leaf.antenna, player))
+        {
+            return Err(());
+        }
+        Ok(Some((leaf.antenna, raw.controller)))
+    });
+    match candidate {
+        Some(Ok(Some((site, controller)))) => with_receiver_device_leaf(
+            api,
+            local,
+            (site, Role::Wireless, LeafStorage::SecuredMonitor),
+            None,
+            |source, root, link| {
+                (foreign.matches(source.dimension_id()?) && root.controller == controller)
+                    .then_some(SecuredMonitorAccess::Available(site, link))
+            },
+        )
+        .unwrap_or(SecuredMonitorAccess::Refused),
+        Some(Err(())) => SecuredMonitorAccess::Refused,
+        _ => SecuredMonitorAccess::Missing,
+    }
+}
+
 pub(crate) fn forwarded_security(
     api: Runtime,
     world: World<'_>,
@@ -1083,7 +1265,9 @@ pub fn remote_usage(api: Runtime, world: World<'_>, site: Pos, target: &Location
                         return None;
                     }
                     let root = crate::raw_graph(api, world, site).ok()?;
-                    secured_wireless::source_root(api, world, &root, site)
+                    (secured_wireless::source_root(api, world, &root, site)
+                        || (secured_monitor_available()
+                            && secured_wireless::monitor_source_root(api, world, &root, site).is_some()))
                         .then(|| {
                             secured_wireless::leaf(api, other, target.position)
                                 .map(|leaf| leaf.nodes)
