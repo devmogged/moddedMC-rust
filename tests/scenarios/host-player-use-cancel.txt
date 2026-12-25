@@ -1,0 +1,43 @@
+# Only install the standalone test fixture; never package it in a player-facing release.
+# Build: scripts/pack-mod.ps1 -Crate host-player-use-cancel-fixture -ManifestPath tests/fixtures/host-player-use-cancel/Cargo.toml -OutDir target/mods
+mods target/mods/host-player-use-cancel-fixture.mmc
+start
+expect moddedmc: loaded host-player-use-cancel-fixture
+botstart eater
+await 20 \[bot\] joined as eater
+cmd gamemode survival eater
+# Golden apples can be used without first reducing hunger. Long timers leave time
+# for deliberate wrong-hand/stale commands, not a race against chat scheduling.
+cmd item replace entity eater hotbar.0 with minecraft:golden_apple[minecraft:consumable={consume_seconds:6.0f},minecraft:use_cooldown={seconds:1.0f,cooldown_group:"probe:gold"}] 2
+cmd item replace entity eater weapon.offhand with minecraft:golden_apple[minecraft:consumable={consume_seconds:6.0f},minecraft:use_cooldown={seconds:1.0f,cooldown_group:"probe:other"}] 2
+bot hotbar 0
+bot cmd probe_use_idle
+await 10 player use cancel probe 0: true
+bot use-item main
+bot cmd probe_use_wrong_hand
+await 10 player use cancel probe 1: true
+bot cmd probe_use_stale
+await 10 player use cancel probe 2: true
+bot cmd probe_use_cancel20
+await 10 player use cancel probe 3: true
+# Both canonical stacks share type and count but have distinct cooldown groups.
+# Try the other immediately. Its own group must still accept use.
+bot use-item off
+bot cmd probe_use_cancel0
+await 10 player use cancel probe 4: true
+# Outlast both original consume timers. Neither hand paid food, even on finish.
+wait 7
+await-cmd 8 following entity data: 2$ && data get entity eater Inventory[{Slot:0b}].count
+await-cmd 8 following entity data: 2$ && data get entity eater Inventory[{Slot:-106b}].count
+# Same held stack after its group expires: ordinary undisturbed consumption works.
+bot use-item main
+await-cmd 12 following entity data: 1$ && data get entity eater Inventory[{Slot:0b}].count
+# A drink is consumable but is not food. The fixture explicitly preserves its use.
+cmd item replace entity eater hotbar.0 with minecraft:potion[minecraft:consumable={consume_seconds:4.0f}]
+bot use-item main
+bot cmd probe_use_nonfood
+await 10 player use cancel probe 5: true
+await-cmd 12 Found 1 matching item && clear eater minecraft:glass_bottle 0
+reject-log (?i)panicked|failed to register|\[bot\] error:
+bot quit
+stop

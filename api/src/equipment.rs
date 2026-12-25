@@ -10,6 +10,36 @@ use crate::{
 pub struct Equipment(InterfacePrefix<abi::EquipmentV1>);
 
 #[derive(Clone, Copy)]
+pub struct PlayerUseCancel(&'static abi::PlayerUseCancelV1);
+
+pub fn require_player_use_cancel() -> Result<PlayerUseCancel, InterfaceUnavailable> {
+    // SAFETY: this is the published table for player_use_cancel v1.
+    unsafe { crate::require_interface(abi::PLAYER_USE_CANCEL, 1) }.map(PlayerUseCancel)
+}
+
+impl PlayerUseCancel {
+    /// Stop the active use only if both physical hand and canonical held stack still match.
+    /// Positive ticks replace that stack's native group cooldown; zero leaves cooldown alone.
+    pub fn cancel_matching(
+        self,
+        player: Entity<'_>,
+        main_hand: bool,
+        expected: &[u8],
+        cooldown_ticks: u16,
+    ) -> bool {
+        // SAFETY: the player and canonical snapshot remain live for this synchronous call.
+        unsafe {
+            (self.0.cancel_matching)(
+                player.raw(),
+                main_hand,
+                abi::Str::new(expected),
+                cooldown_ticks,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct HandWear(&'static abi::PlayerHandWearV1);
 
 pub fn require_hand_wear() -> Result<HandWear, InterfaceUnavailable> {
