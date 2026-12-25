@@ -388,19 +388,29 @@ def pool_processors(value):
         raise ValueError("invalid pool processor reference")
 
 
-def elements(row):
+def elements(row, *, nested=False):
     kind = key(obj(row).get("element_type"))
     if kind == "minecraft:empty_pool_element":
         return
     if row.get("projection") not in ("rigid", "terrain_matching"):
         raise ValueError("unsupported projection")
     if kind == "minecraft:list_pool_element":
-        for child in entries(row.get("elements")):
-            yield from elements(child)
+        children = entries(row.get("elements"))
+        if not children:
+            # An empty list has no resolvable template in native placement.
+            # Preserve the explicit empty-pool-element form instead.
+            raise ValueError("review empty Jigsaw list element")
+        for child in children:
+            yield from elements(child, nested=True)
     elif kind in {"minecraft:single_pool_element", "minecraft:legacy_single_pool_element"}:
         yield TEMPLATE, row.get("location")
         yield from pool_processors(row.get("processors"))
     elif kind == "minecraft:feature_pool_element":
+        # Native template traversal walks list children but intentionally
+        # skips Feature leaves. The separate feature placement callback
+        # recognizes only a direct PoolElementKind::Feature.
+        if nested:
+            raise ValueError("review unsupported feature nested in Jigsaw list")
         if not key(row.get("feature")).startswith("minecraft:"):
             raise ValueError(f"custom pool feature {row['feature']}")
         yield FEATURE, row["feature"]
