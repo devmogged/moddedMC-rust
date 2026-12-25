@@ -15,6 +15,26 @@ pub use abi::{SmoothSwimming, target_reason};
 pub use abi::{goal_control, goal_phase, native_goal_kind, native_target_predicate};
 
 #[derive(Clone, Copy)]
+pub struct PackAnimal(&'static abi::PackAnimalV1);
+
+pub fn require_pack_animal_state() -> Result<PackAnimal, InterfaceUnavailable> {
+    // SAFETY: this is the complete separately named v1 table.
+    unsafe { crate::require_interface(abi::PACK_ANIMAL, 1) }.map(PackAnimal)
+}
+
+impl PackAnimal {
+    /// State at the time of this call; None for entities that cannot carry a chest.
+    pub fn has_chest(self, animal: Entity<'_>) -> Option<bool> {
+        // SAFETY: the entity is borrowed only for this synchronous read.
+        match unsafe { (self.0.chest_state)(animal.raw()) } {
+            1 => Some(true),
+            0 => Some(false),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct GroundSteering(&'static abi::MobSteeringV3);
 
 pub fn require_ground_steering() -> Result<GroundSteering, InterfaceUnavailable> {

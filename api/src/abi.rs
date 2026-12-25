@@ -9404,6 +9404,22 @@ pub const PLAYER_INPUT_SPRINT: i32 = 64;
 
 pub const MOB_AI: &str = "moddedmc:mob_ai";
 
+/// Read-only live state of a native chest-capable equine. Independent of the mob AI table.
+pub const PACK_ANIMAL: &str = "moddedmc:pack_animal";
+
+#[repr(C)]
+pub struct PackAnimalV1 {
+    pub size: usize,
+    /// 1 = chest fitted, 0 = not fitted, -1 = not a chest-capable equine.
+    pub chest_state: unsafe extern "C" fn(EntityRef) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(PackAnimalV1, size) == 0);
+    assert!(std::mem::offset_of!(PackAnimalV1, chest_state) == size_of::<usize>());
+    assert!(size_of::<PackAnimalV1>() == 2 * size_of::<usize>());
+};
+
 /// What a goal callback is asked: vanilla `Goal.canUse`, `canContinueToUse`, `start`, `stop`
 /// and `tick`. Only the answer to `CAN_START` and `CONTINUE` is read.
 pub mod goal_phase {

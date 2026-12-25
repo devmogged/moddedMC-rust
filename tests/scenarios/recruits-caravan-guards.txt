@@ -1,0 +1,93 @@
+# -Seed 1799152104185914547
+# Recruits 1.15.2: using a marked chest alerts named, unowned caravan guards.
+# All three controls interact with real equines. Vanilla mounting must still work.
+mods target\mods\recruits.mmc
+start
+await 30 moddedmc: loaded recruits
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:spawn_patrols false
+cmd forceload add 1008 1008 1104 1104
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 5 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode spectator alice
+cmd tp alice 1025.5 201 1025.5
+await-cmd 60 ^Test passed && execute if loaded 1017 201 1017 if loaded 1093 201 1093
+cmd fill 1017 201 1017 1038 208 1038 minecraft:air
+cmd fill 1017 200 1017 1038 200 1038 minecraft:stone
+await-cmd 25 ^Test passed && execute if block 1025 200 1025 minecraft:stone
+# Hire an actual Survival recruit before creating the patrol. A matching name
+# must not make an owned guard target the player who opens a caravan chest.
+cmd setblock 1025 201 1028 recruits:recruit_block
+cmd summon minecraft:villager 1026.5 201 1026.5 {NoAI:1b,Age:0}
+cmd gamemode survival alice
+cmd tp alice 1026.5 201 1025.5
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot use 1025 201 1028
+await 25 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+await-cmd 25 ^Test passed && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add owned_guard
+cmd data merge entity @e[tag=owned_guard,limit=1] {CustomName:{text:"Caravan Guard"}}
+await-cmd 15 ^Test passed && execute if entity @e[tag=owned_guard,name="Caravan Guard"]
+cmd gamemode spectator alice
+cmd tp alice 1025.5 201 1025.5
+cmd tick freeze
+await 10 The game is frozen
+bot cmd recruits spawn recruitPatrol caravan
+await 25 Patrol spawned
+await-cmd 30 ^Test passed\. Count: 4$ && execute if entity @e[type=minecraft:mule,nbt={ChestedHorse:1b,data:{"recruits:caravan_pack":{}}}]
+cmd tag @e[type=minecraft:mule,nbt={data:{"recruits:caravan_pack":{}}},limit=1] add protected_pack
+cmd tag @e[name="Caravan Leader",limit=1] add observer
+cmd tag @e[name="Caravan Guard",tag=!owned_guard,limit=1] add diagonal_guard
+cmd tag @e[name="Caravan Guard",tag=!owned_guard,tag=!diagonal_guard,limit=1] add distant_guard
+cmd tag @e[name="Caravan Guard",tag=!owned_guard,tag=!diagonal_guard,tag=!distant_guard,limit=1] add renamed_guard
+cmd tp @e[tag=protected_pack,limit=1] 1034.5 201 1024.5
+cmd tp @e[tag=observer,limit=1] 1027.5 201 1025.5
+# Within the player's 64-block box, outside the 64-block sphere.
+cmd tp @e[tag=diagonal_guard,limit=1] 1090.5 201 1083.5
+cmd tp @e[tag=distant_guard,limit=1] 1102.5 201 1024.5
+cmd data merge entity @e[tag=renamed_guard,limit=1] {CustomName:{text:"Caravan Scout"}}
+await-cmd 25 ^Test passed && execute if entity @e[tag=renamed_guard,name="Caravan Scout"] if entity @e[tag=observer] if entity @e[tag=distant_guard] if entity @e[tag=diagonal_guard]
+cmd summon minecraft:mule 1034.5 201 1029.5 {Tame:1b,ChestedHorse:1b,PersistenceRequired:1b,Tags:["plain_pack"]}
+cmd summon minecraft:mule 1034.5 201 1034.5 {Tame:1b,PersistenceRequired:1b,Tags:["empty_pack"],data:{"recruits:caravan_pack":{}}}
+cmd gamemode survival alice
+cmd tp alice 1032.5 201 1029.5
+await-cmd 25 ^Test passed && execute if entity @e[tag=plain_pack,nbt={ChestedHorse:1b}] unless entity @e[tag=plain_pack,nbt={data:{"recruits:caravan_pack":{}}}]
+bot expect entity-within 15 minecraft:mule near 1034.5 201 1029.5 within 0.5 count 1
+await 20 \[bot\] did: expect entity-within
+bot use-entity mule 1034.5 201 1029.5 main
+await-cmd 15 ^Test passed && execute as alice on vehicle if entity @s[tag=plain_pack]
+cmd execute as @e[tag=observer,limit=1] on target run tag @s add wrongly_targeted
+cmd execute if entity @a[name=alice] unless entity @a[tag=wrongly_targeted]
+await 15 ^Test passed
+cmd ride alice dismount
+cmd tp alice 1032.5 201 1034.5
+await-cmd 20 ^Test passed && execute if entity @e[tag=empty_pack,nbt={data:{"recruits:caravan_pack":{}}}] unless entity @e[tag=empty_pack,nbt={ChestedHorse:1b}]
+bot expect entity-within 15 minecraft:mule near 1034.5 201 1034.5 within 0.5 count 1
+await 20 \[bot\] did: expect entity-within
+bot use-entity mule 1034.5 201 1034.5 main
+await-cmd 15 ^Test passed && execute as alice on vehicle if entity @s[tag=empty_pack]
+cmd execute as @e[tag=observer,limit=1] on target run tag @s add wrongly_targeted
+cmd execute if entity @a[name=alice] unless entity @a[tag=wrongly_targeted]
+await 15 ^Test passed
+cmd ride alice dismount
+cmd tp alice 1032.5 201 1024.5
+bot expect entity-within 15 minecraft:mule near 1034.5 201 1024.5 within 0.5 count 1
+await 20 \[bot\] did: expect entity-within
+bot use-entity mule 1034.5 201 1024.5 main
+await-cmd 15 ^Test passed && execute as alice on vehicle if entity @s[tag=protected_pack]
+await-cmd 20 ^Test passed && execute as @e[tag=observer,limit=1] on target if entity @s[name=alice]
+await-cmd 20 ^Test passed && execute as @e[tag=diagonal_guard,limit=1] on target if entity @s[name=alice]
+cmd execute as @e[tag=distant_guard,limit=1] on target run tag @s add wrongly_targeted
+cmd execute as @e[tag=renamed_guard,limit=1] on target run tag @s add wrongly_targeted
+cmd execute as @e[tag=owned_guard,limit=1] on target run tag @s add wrongly_targeted
+cmd execute if entity @a[name=alice] unless entity @a[tag=wrongly_targeted]
+await 15 ^Test passed
+reject-log (?i)panicked at|duplicate.*uuid
+bot quit
+stop

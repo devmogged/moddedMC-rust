@@ -1,9 +1,14 @@
 {
   "com/talhanation/recruits/RecruitEvents.onPlayerInteractWithCaravan(Lnet/neoforged/neoforge/event/entity/player/PlayerInteractEvent$EntityInteract;)V": {
-    "review": "Review only; Recruits 1.15.2 NeoForge source d9df864d927ea1795fa8cb02dcf04aef4188ceb5. Server-side use of a chested horse checks that a Caravan marker is present and that the chest exists, then targets the actor with unowned Caravan Leader/Caravan Guard recruits inside the player's box expanded by 64 blocks. It does not cancel normal interaction. The SDK on_pre_use_living is a candidate, not an implemented binding: the native caravan setup exists, but the current Recruits callback handles villager embargo only. Contrast a normal chested horse without the marker, a marked horse without a chest, an owned or differently named recruit, and a recruit outside the search; keep normal horse use available. No matching native scenario or client proof is linked.",
+    "review": "Recruits 1.15.2 NeoForge d9df864d927ea1795fa8cb02dcf04aef4188ceb5: interacting with a marked, currently chested pack animal sets unowned, exactly named guards' targets within the player's 64-block expanded box without consuming the interaction. Guards use the optional live pack-animal capability; older hosts cannot react. The restart scenario checks pack markers on generated llamas and mules. The interaction scenario separates the current chest, marker, names, distance and ordinary mount controls. These scenarios are not a graphical or whole-mod parity claim.",
     "mechanic": [
       "Recruits",
       "Recruit AI"
+    ],
+    "rust": "src/patrols.rs",
+    "scenarios": [
+      "recruits-caravan-guards",
+      "recruits-caravan-restart"
     ]
   }
 }

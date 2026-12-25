@@ -198,6 +198,7 @@ impl Mod for Recruits {
         let ai = mob_ai::require()?;
         ai.require_request_jump()?;
         ai.require_pack_animal()?;
+        patrols::init_pack_protection();
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::MountedMobControl)?;
@@ -347,7 +348,7 @@ impl Mod for Recruits {
         interaction.on_use_block(reg, units::used_worksite)?;
         claim_protection::register(interaction, reg)?;
         ai.on_hurt(reg, "minecraft:player", shield::hurt)?;
-        interaction.on_pre_use_living(reg, factions::villager_embargo)?;
+        interaction.on_pre_use_living(reg, patrols::before_living_use)?;
         content.on_tick(reg, |world, time, events| {
             siege::tick_supplies(world);
             captain::tick_fire(world);
