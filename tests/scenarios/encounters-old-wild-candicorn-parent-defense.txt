@@ -1,0 +1,118 @@
+# Alex's Caves 2.0.2 wild Candicorn parental retaliation after an actual hurt baby.
+# Physical marked dispenser eggs and actual Survival weapon payment; no damage or target commands.
+# The wild adult has not been struck or tamed. -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1119 1039
+await-cmd 45 candy-family-actual-arenas-loaded$ && execute if loaded 1025 149 1026 if loaded 1043 157 1039 if loaded 1031 150 1032 if loaded 1034 150 1033 if loaded 1101 149 1026 if loaded 1110 157 1039 if loaded 1104 150 1032 run say candy-family-actual-arenas-loaded
+cmd fill 1025 149 1026 1043 157 1039 minecraft:stone
+cmd fill 1026 150 1027 1042 156 1038 minecraft:air
+cmd fill 1101 149 1026 1110 157 1039 minecraft:stone
+cmd fill 1102 150 1027 1109 156 1038 minecraft:air
+await-cmd 10 candy-family-real-solid-arenas$ && execute if block 1031 149 1032 minecraft:stone if block 1034 149 1033 minecraft:stone if block 1031 151 1032 minecraft:air if block 1034 152 1033 minecraft:air if block 1104 149 1032 minecraft:stone if block 1104 152 1032 minecraft:air run say candy-family-real-solid-arenas
+cmd setblock 1031 150 1031 minecraft:dispenser[facing=south]
+cmd item replace block 1031 150 1031 container.0 with alexscaves:spawn_egg_candicorn[minecraft:custom_data={CandyFamilyEgg:821}]
+await-cmd 15 candy-family-baby-real-egg-before$ && execute if block 1031 150 1031 minecraft:dispenser[facing=south] if data block 1031 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{CandyFamilyEgg:821}}}] run say candy-family-baby-real-egg-before
+cmd setblock 1031 151 1031 minecraft:redstone_block
+await-cmd 15 candy-family-baby-real-egg-paid$ && execute if entity @e[type=alexscaves:candicorn,x=1031,y=150,z=1032,distance=..2,limit=1] unless data block 1031 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_candicorn"}] run say candy-family-baby-real-egg-paid
+cmd tag @e[type=alexscaves:candicorn,x=1031,y=150,z=1032,distance=..2,limit=1] add candy_family_baby
+cmd setblock 1031 151 1031 minecraft:air
+cmd setblock 1031 150 1031 minecraft:air
+cmd data merge entity @e[type=alexscaves:candicorn,tag=candy_family_baby,limit=1] {NoAI:1b,PersistenceRequired:1b,Tame:0b,Age:-24000,Pos:[1031.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+cmd data merge entity @e[tag=candy_family_baby,limit=1] {Health:30f}
+await-cmd 10 candy-family-baby-actual-wild-before$ && execute if entity @e[type=alexscaves:candicorn,tag=candy_family_baby,nbt={Health:30f,NoAI:1b},limit=1] unless entity @e[tag=candy_family_baby,nbt={Tame:1b}] unless data entity @e[tag=candy_family_baby,limit=1] Owner unless data entity @e[tag=candy_family_baby,limit=1] last_hurt_by_mob run say candy-family-baby-actual-wild-before
+await-cmd 8 following entity data: -2[0-4][0-9]{3}$ && data get entity @e[tag=candy_family_baby,limit=1] Age
+cmd setblock 1034 150 1032 minecraft:dispenser[facing=south]
+cmd item replace block 1034 150 1032 container.0 with alexscaves:spawn_egg_candicorn[minecraft:custom_data={CandyFamilyEgg:822}]
+await-cmd 15 candy-family-parent-real-egg-before$ && execute if block 1034 150 1032 minecraft:dispenser[facing=south] if data block 1034 150 1032 Items[{Slot:0b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{CandyFamilyEgg:822}}}] run say candy-family-parent-real-egg-before
+cmd setblock 1034 151 1032 minecraft:redstone_block
+await-cmd 15 candy-family-parent-real-egg-paid$ && execute if entity @e[type=alexscaves:candicorn,x=1034,y=150,z=1033,distance=..2,limit=1] unless data block 1034 150 1032 Items[{Slot:0b,id:"alexscaves:spawn_egg_candicorn"}] run say candy-family-parent-real-egg-paid
+cmd tag @e[type=alexscaves:candicorn,x=1034,y=150,z=1033,distance=..2,limit=1] add candy_family_parent
+cmd setblock 1034 151 1032 minecraft:air
+cmd setblock 1034 150 1032 minecraft:air
+cmd data merge entity @e[type=alexscaves:candicorn,tag=candy_family_parent,limit=1] {NoAI:1b,PersistenceRequired:1b,Tame:0b,Age:0,Pos:[1034.5d,150d,1033.5d],Motion:[0d,0d,0d]}
+cmd data merge entity @e[tag=candy_family_parent,limit=1] {Health:30f}
+await-cmd 10 candy-family-parent-actual-wild-before$ && execute if entity @e[type=alexscaves:candicorn,tag=candy_family_parent,nbt={Health:30f,NoAI:1b},limit=1] unless entity @e[tag=candy_family_parent,nbt={Tame:1b}] unless data entity @e[tag=candy_family_parent,limit=1] Owner unless data entity @e[tag=candy_family_parent,limit=1] last_hurt_by_mob run say candy-family-parent-actual-wild-before
+await-cmd 8 following entity data: 0$ && data get entity @e[tag=candy_family_parent,limit=1] Age
+cmd setblock 1104 150 1031 minecraft:dispenser[facing=south]
+cmd item replace block 1104 150 1031 container.0 with alexscaves:spawn_egg_candicorn[minecraft:custom_data={CandyFamilyEgg:823}]
+await-cmd 15 candy-family-far-real-egg-before$ && execute if block 1104 150 1031 minecraft:dispenser[facing=south] if data block 1104 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{CandyFamilyEgg:823}}}] run say candy-family-far-real-egg-before
+cmd setblock 1104 151 1031 minecraft:redstone_block
+await-cmd 15 candy-family-far-real-egg-paid$ && execute if entity @e[type=alexscaves:candicorn,x=1104,y=150,z=1032,distance=..2,limit=1] unless data block 1104 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_candicorn"}] run say candy-family-far-real-egg-paid
+cmd tag @e[type=alexscaves:candicorn,x=1104,y=150,z=1032,distance=..2,limit=1] add candy_family_far
+cmd setblock 1104 151 1031 minecraft:air
+cmd setblock 1104 150 1031 minecraft:air
+cmd data merge entity @e[type=alexscaves:candicorn,tag=candy_family_far,limit=1] {NoAI:1b,PersistenceRequired:1b,Tame:0b,Age:0,Pos:[1104.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+cmd data merge entity @e[tag=candy_family_far,limit=1] {Health:30f}
+await-cmd 10 candy-family-far-actual-wild-before$ && execute if entity @e[type=alexscaves:candicorn,tag=candy_family_far,nbt={Health:30f,NoAI:1b},limit=1] unless entity @e[tag=candy_family_far,nbt={Tame:1b}] unless data entity @e[tag=candy_family_far,limit=1] Owner unless data entity @e[tag=candy_family_far,limit=1] last_hurt_by_mob run say candy-family-far-actual-wild-before
+await-cmd 8 following entity data: 0$ && data get entity @e[tag=candy_family_far,limit=1] Age
+cmd setblock 1039 150 1035 minecraft:dispenser[facing=south]
+cmd item replace block 1039 150 1035 container.0 with minecraft:horse_spawn_egg[minecraft:custom_data={CandyFamilyEgg:825}]
+await-cmd 15 candy-family-horse-real-egg-before$ && execute if block 1039 150 1035 minecraft:dispenser[facing=south] if data block 1039 150 1035 Items[{Slot:0b,id:"minecraft:horse_spawn_egg",count:1,components:{"minecraft:custom_data":{CandyFamilyEgg:825}}}] run say candy-family-horse-real-egg-before
+cmd setblock 1039 151 1035 minecraft:redstone_block
+await-cmd 15 candy-family-horse-real-egg-paid$ && execute if entity @e[type=minecraft:horse,x=1039,y=150,z=1036,distance=..2,limit=1] unless data entity @e[type=minecraft:horse,x=1039,y=150,z=1036,distance=..2,limit=1] data.moddedmc.mob unless data block 1039 150 1035 Items[{Slot:0b,id:"minecraft:horse_spawn_egg"}] run say candy-family-horse-real-egg-paid
+cmd tag @e[type=minecraft:horse,x=1039,y=150,z=1036,distance=..2,limit=1] add candy_family_horse
+cmd setblock 1039 151 1035 minecraft:air
+cmd setblock 1039 150 1035 minecraft:air
+cmd data merge entity @e[type=minecraft:horse,tag=candy_family_horse,limit=1] {NoAI:1b,PersistenceRequired:1b,Tame:0b,Age:0,Pos:[1039.5d,150d,1036.5d],Motion:[0d,0d,0d]}
+cmd attribute @e[tag=candy_family_horse,limit=1] minecraft:max_health base set 30
+cmd data merge entity @e[tag=candy_family_horse,limit=1] {Health:30f}
+await-cmd 10 candy-family-horse-actual-wild-before$ && execute if entity @e[type=minecraft:horse,tag=candy_family_horse,nbt={Health:30f,NoAI:1b},limit=1] unless entity @e[tag=candy_family_horse,nbt={Tame:1b}] unless data entity @e[tag=candy_family_horse,limit=1] Owner unless data entity @e[tag=candy_family_horse,limit=1] data.moddedmc.mob unless data entity @e[tag=candy_family_horse,limit=1] last_hurt_by_mob run say candy-family-horse-actual-wild-before
+await-cmd 8 following entity data: 0$ && data get entity @e[tag=candy_family_horse,limit=1] Age
+# No biological parent relationship is injected: the release alerts idle
+# logical peers when a nearby same-kind baby is attacked. Far adult over
+# 64 blocks away and ordinary Horse are separate loaded controls.
+await-cmd 8 [Bb]ase value of attribute .* is 64(?:\.0)?$ && attribute @e[tag=candy_family_baby,limit=1] minecraft:follow_range base get
+botstart herdkeeper
+await 30 \[bot\] joined as herdkeeper
+bot physics manual
+cmd gamemode survival herdkeeper
+cmd tp herdkeeper 1031.5 150 1030.5 0 0
+await 20 \[bot\] teleported to .*1031\.5.*150\.0.*1030\.5
+bot-await 20 expect entity-within 15 minecraft:horse near 1031.5 150 1032.5 within 1 count 1
+bot-await 20 expect entity-within 15 minecraft:horse near 1034.5 150 1033.5 within 1 count 1
+bot-await 20 expect entity-within 15 minecraft:horse near 1039.5 150 1036.5 within 1 count 1
+cmd attribute herdkeeper minecraft:max_health base set 100
+cmd attribute herdkeeper minecraft:knockback_resistance base set 1
+cmd effect give herdkeeper minecraft:instant_health 1 8 true
+cmd item replace entity herdkeeper hotbar.0 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={CandyParentBlade:824}]
+bot hotbar 0
+await 8 \[bot\] did: hotbar 0$
+await-cmd 10 candy-family-actual-payer-and-wild-targets$ && execute if entity @a[name=herdkeeper,gamemode=survival,nbt={Health:100f}] if data entity herdkeeper Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{CandyParentBlade:824}}}] if entity @e[type=alexscaves:candicorn,tag=candy_family_baby,nbt={Health:30f,NoAI:1b},limit=1] if entity @e[type=alexscaves:candicorn,tag=candy_family_parent,nbt={Health:30f,Age:0,NoAI:1b},limit=1] if entity @e[type=alexscaves:candicorn,tag=candy_family_far,x=1103,y=149,z=1031,dx=3,dy=3,dz=3,nbt={Health:30f,Age:0,NoAI:1b},limit=1] if entity @e[type=minecraft:horse,tag=candy_family_horse,nbt={Health:30f,Age:0,NoAI:1b},limit=1] unless data entity @e[tag=candy_family_horse,limit=1] data.moddedmc.mob unless data entity @e[tag=candy_family_parent,limit=1] last_hurt_by_mob run say candy-family-actual-payer-and-wild-targets
+cmd tick freeze
+await 8 The game is frozen
+cmd data merge entity @e[tag=candy_family_baby,limit=1] {NoAI:0b,Age:-24000}
+cmd data merge entity @e[tag=candy_family_parent,limit=1] {NoAI:0b}
+cmd data merge entity @e[tag=candy_family_far,limit=1] {NoAI:0b}
+cmd data merge entity @e[tag=candy_family_horse,limit=1] {NoAI:0b}
+await-cmd 8 candy-family-actual-wild-ai-ready$ && execute if entity @e[type=alexscaves:candicorn,tag=candy_family_baby,nbt={Health:30f,Age:-24000},limit=1] if entity @e[type=alexscaves:candicorn,tag=candy_family_parent,nbt={Health:30f,Age:0},limit=1] if entity @e[type=alexscaves:candicorn,tag=candy_family_far,nbt={Health:30f,Age:0},limit=1] unless entity @e[tag=candy_family_baby,nbt={NoAI:1b}] unless entity @e[tag=candy_family_parent,nbt={NoAI:1b}] unless entity @e[tag=candy_family_far,nbt={NoAI:1b}] unless entity @e[tag=candy_family_horse,nbt={NoAI:1b}] run say candy-family-actual-wild-ai-ready
+# The one real melee action selects the actual tracked baby carrier. It is
+# not an attack on the adult, the far Candicorn, or the ordinary horse.
+bot attack minecraft:horse 1031.5 150 1032.5
+await 8 \[bot\] did: attack (minecraft:)?horse
+await-cmd 10 candy-family-actual-baby-hit-paid$ && execute if entity @a[name=herdkeeper,gamemode=survival,nbt={Health:100f}] if data entity herdkeeper Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{CandyParentBlade:824}}}] if entity @e[type=alexscaves:candicorn,tag=candy_family_baby,limit=1] unless entity @e[tag=candy_family_baby,nbt={Health:30f}] if entity @e[type=alexscaves:candicorn,tag=candy_family_parent,nbt={Health:30f},limit=1] unless data entity @e[tag=candy_family_parent,limit=1] last_hurt_by_mob as @e[tag=candy_family_baby,limit=1] on attacker if entity @s[type=minecraft:player,name=herdkeeper] run say candy-family-actual-baby-hit-paid
+await-cmd 8 following entity data: (?:[12][0-9]|[1-9])(?:\.\d+)?f$ && data get entity @e[tag=candy_family_baby,limit=1] Health
+cmd tick unfreeze
+# This is the old discriminator: actual hurt and actual native attacker,
+# not an animation, broad target count, or a fabricated player wound.
+await-cmd 15 candy-family-actual-untamed-parent-strike$ && execute if entity @a[name=herdkeeper,gamemode=survival] unless entity @a[name=herdkeeper,nbt={Health:100f}] if entity @e[type=alexscaves:candicorn,tag=candy_family_parent,nbt={Health:30f,Age:0},limit=1] unless entity @e[tag=candy_family_parent,nbt={Tame:1b}] unless data entity @e[tag=candy_family_parent,limit=1] Owner unless data entity @e[tag=candy_family_parent,limit=1] last_hurt_by_mob as @a[name=herdkeeper,limit=1] on attacker if entity @s[type=alexscaves:candicorn,tag=candy_family_parent] run say candy-family-actual-untamed-parent-strike
+await-cmd 10 candy-family-unstruck-loaded-controls$ && execute if entity @e[type=alexscaves:candicorn,tag=candy_family_far,x=1101,y=149,z=1026,dx=9,dy=8,dz=13,nbt={Health:30f,Age:0},limit=1] unless data entity @e[tag=candy_family_far,limit=1] last_hurt_by_mob if entity @e[type=minecraft:horse,tag=candy_family_horse,nbt={Health:30f,Age:0},limit=1] unless data entity @e[tag=candy_family_horse,limit=1] data.moddedmc.mob unless data entity @e[tag=candy_family_horse,limit=1] last_hurt_by_mob if data entity herdkeeper Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{CandyParentBlade:824}}}] run say candy-family-unstruck-loaded-controls
+cmd tick freeze
+await 8 The game is frozen
+bot quit
+stop
+start
+cmd forceload add 1024 1024 1119 1039
+await-cmd 40 candy-family-cold-all-paid-actors$ && execute if loaded 1031 150 1032 if loaded 1104 150 1032 if entity @e[type=alexscaves:candicorn,tag=candy_family_baby,limit=1] unless entity @e[tag=candy_family_baby,nbt={Health:30f}] if entity @e[type=alexscaves:candicorn,tag=candy_family_parent,nbt={Health:30f,Age:0},limit=1] unless entity @e[tag=candy_family_parent,nbt={Tame:1b}] unless data entity @e[tag=candy_family_parent,limit=1] Owner if entity @e[type=alexscaves:candicorn,tag=candy_family_far,nbt={Health:30f,Age:0},limit=1] if entity @e[type=minecraft:horse,tag=candy_family_horse,nbt={Health:30f,Age:0},limit=1] unless data entity @e[tag=candy_family_horse,limit=1] data.moddedmc.mob run say candy-family-cold-all-paid-actors
+await-cmd 8 following entity data: -2[0-4][0-9]{3}$ && data get entity @e[tag=candy_family_baby,limit=1] Age
+botstart herdkeeper
+await 30 \[bot\] joined as herdkeeper
+bot physics manual
+await-cmd 10 candy-family-cold-exact-paid-weapon$ && execute if data entity herdkeeper Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{CandyParentBlade:824}}}] unless data entity herdkeeper Inventory[{id:"alexscaves:spawn_egg_candicorn"}] run say candy-family-cold-exact-paid-weapon
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop
