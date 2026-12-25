@@ -16,8 +16,12 @@ cmd fill -3 150 4 18 158 31 minecraft:air
 cmd gamerule minecraft:random_tick_speed 0
 cmd setblock 5 150 11 create:creative_motor[facing=up]
 tick 10
+cmd kinetics 5 150 11
+expect ^create:creative_motor\[facing=up\] at 5 150 11 Speed=16(?:\.0)?\s
 cmd kinetics 5 150 11 0
 tick 3
+cmd kinetics 5 150 11
+expect ^create:creative_motor\[facing=up\] at 5 150 11 Speed=0(?:\.0)?\s
 cmd setblock 5 151 11 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
 cmd fill 0 151 11 4 151 11 create:piston_extension_pole[facing=east,waterlogged=false]
 cmd setblock 6 151 11 minecraft:slime_block
@@ -32,8 +36,12 @@ cmd setblock 8 151 12 minecraft:sugar_cane[age=15]
 cmd setblock 9 151 12 minecraft:sugar_cane[age=0]
 cmd setblock 5 150 22 create:creative_motor[facing=up]
 tick 10
+cmd kinetics 5 150 22
+expect ^create:creative_motor\[facing=up\] at 5 150 22 Speed=16(?:\.0)?\s
 cmd kinetics 5 150 22 0
 tick 3
+cmd kinetics 5 150 22
+expect ^create:creative_motor\[facing=up\] at 5 150 22 Speed=0(?:\.0)?\s
 cmd setblock 5 151 22 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
 cmd fill 0 151 22 4 151 22 create:piston_extension_pole[facing=east,waterlogged=false]
 cmd setblock 6 151 22 minecraft:slime_block
@@ -53,12 +61,16 @@ client join {"timeout_ms":120000}
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 freeze
-cmd execute if block 7 151 12 create:mechanical_harvester[facing=east] if data block 6 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:11}}}] if block 8 151 12 minecraft:sugar_cane[age=15] if block 9 151 12 minecraft:sugar_cane[age=0] if block 8 150 12 minecraft:sand if block 9 150 12 minecraft:sand if block 10 151 12 minecraft:air if block 11 151 12 minecraft:slime_block if block 11 151 11 minecraft:slime_block run say HarvestDrySourceReady
+cmd execute if block 7 151 12 create:mechanical_harvester[facing=east] if data block 6 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:11}}}] if block 8 151 12 minecraft:sugar_cane[age=15] if block 9 151 12 minecraft:sugar_cane[age=0] if block 8 150 12 minecraft:sand if block 9 150 12 minecraft:sand if block 8 149 12 minecraft:smooth_stone if block 9 149 12 minecraft:smooth_stone if block 6 151 12 minecraft:slime_block if block 6 151 11 minecraft:slime_block if block 10 151 12 minecraft:air if block 11 151 12 minecraft:air if block 11 151 11 minecraft:air run say HarvestDrySourceReady
 expect HarvestDrySourceReady$
-cmd execute if block 7 151 23 create:mechanical_harvester[facing=east] if data block 6 151 21 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:22}}}] if block 9 151 23 minecraft:kelp[age=25] if block 10 151 23 minecraft:kelp[age=0] if block 9 150 23 minecraft:sand if block 10 150 23 minecraft:sand if block 11 151 23 minecraft:slime_block if block 11 151 22 minecraft:slime_block run say HarvestWetSourceReady
+cmd execute if block 7 151 23 create:mechanical_harvester[facing=east] if data block 6 151 21 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:22}}}] if block 9 151 23 minecraft:kelp[age=25] if block 10 151 23 minecraft:kelp[age=0] if block 9 150 23 minecraft:sand if block 10 150 23 minecraft:sand if block 9 149 23 minecraft:smooth_stone if block 10 149 23 minecraft:smooth_stone if block 6 151 23 minecraft:slime_block if block 6 151 22 minecraft:slime_block if block 11 151 23 minecraft:water[level=0] unless block 11 151 22 minecraft:slime_block run say HarvestWetSourceReady
 expect HarvestWetSourceReady$
 cmd kinetics 5 150 11 -128
+cmd kinetics 5 150 11
+expect ^create:creative_motor\[facing=up\] at 5 150 11 Speed=-128(?:\.0)?\s
 cmd kinetics 5 150 22 -128
+cmd kinetics 5 150 22
+expect ^create:creative_motor\[facing=up\] at 5 150 22 Speed=-128(?:\.0)?\s
 client-step 110 wait_ticks {"ticks":110}
 cmd execute if block 12 151 12 create:mechanical_harvester[facing=east] if data block 11 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:11}}}] if block 8 151 12 minecraft:air if block 9 151 12 minecraft:air if block 10 151 12 minecraft:air if block 11 151 12 minecraft:slime_block if block 11 151 11 minecraft:slime_block run say HarvestDryPaidTerrain
 expect HarvestDryPaidTerrain$
@@ -152,5 +164,7 @@ cmd clear TestClient minecraft:kelp 0
 expect Found 1 matching item
 cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sugar_cane"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:kelp"}}] run say HarvestStockNoLooseFinal
 expect HarvestStockNoLooseFinal$
+cmd execute if block 12 151 12 create:mechanical_harvester[facing=east] if block 12 151 23 create:mechanical_harvester[facing=east] if data block 11 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:11}}}] if data block 11 151 21 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:22}}}] unless data block 11 151 10 Items[{id:"minecraft:sugar_cane"}] unless data block 11 151 21 Items[{id:"minecraft:kelp"}] run say HarvestStockFinalColdCarrierCustody
+expect HarvestStockFinalColdCarrierCustody$
 client assert_no_render_errors
 stop
