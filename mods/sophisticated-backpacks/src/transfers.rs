@@ -1323,6 +1323,56 @@ fn placed_primary_tier(store: &Store, root: u64) -> Option<u8> {
     .then_some(tier)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WatchedRefill {
+    Current,
+    Stale,
+}
+
+// A public, finite, ordinary placed cargo menu may observe a payment to a
+// different player. Keep all other active roots excluded (including linked,
+// nested, processing and the recipient's own view).
+fn watched_placed_refill(
+    store: &Store,
+    root: u64,
+    tier: u8,
+    session: placed_transfer::Session,
+    recipient: Owner,
+    view: &ActiveView,
+) -> Option<WatchedRefill> {
+    let ctx = view.context;
+    let bag = store.bags.get(&root)?;
+    if ctx.bag != root
+        || ctx.root() != (root, tier)
+        || ctx.placed != Some(session)
+        || ctx.page >= UPGRADES
+        || ctx.infinity != 0
+        || ctx.parent.is_some()
+        || ctx.link.is_some()
+        || ctx.guest_holder.is_some()
+        || ctx.owner.entity == recipient.entity
+        || ctx.owner.uuid == recipient.uuid
+        || bag.infinity() != 0
+        || bag.has_inception()
+        || bag.has_children()
+        || !store.valid_context(ctx)
+    {
+        return None;
+    }
+    let current = bag.page(ctx.storage_page())?;
+    let shown = view.bag.as_ref()?.page(ctx.storage_page())?;
+    if current.len() != ctx.slots || shown.len() != current.len() {
+        return None;
+    }
+    Some(
+        if current.iter().zip(shown).all(|(a, b)| same_stack(a, b)) {
+            WatchedRefill::Current
+        } else {
+            WatchedRefill::Stale
+        },
+    )
+}
+
 fn placed_refill_candidates(
     store: &Store,
     root: u64,
@@ -1364,11 +1414,12 @@ fn refill(
     placed: Option<u64>,
     before: &[u8],
     mut store: Store,
+    refreshes: &mut BTreeMap<u64, Store>,
 ) -> Option<bool> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
     let snapshot = host.transfers.snapshot(player)?;
-    let (ids, cell) = if let Some(id) = placed {
+    let (ids, cell, watched) = if let Some(id) = placed {
         let placement = store.placed.get(&id)?;
         let (_, tier) = single_bag(&placement.stack)?;
         if !placed_refill_in_range(&player.body()?, placement.position) {
@@ -1376,12 +1427,35 @@ fn refill(
         }
         let cell =
             placed_transfer::live_carrier_snapshot(world, &store, id, tier, placement.position)?;
-        let active: Vec<_> = ACTIVE.try_lock().ok()?.keys().copied().collect();
+        let session = placed_transfer::Session {
+            position: placement.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+        };
+        let views = ACTIVE.try_lock().ok()?;
+        let state = views.get(&id).and_then(|view| {
+            Owner::capture(player).and_then(|recipient| {
+                watched_placed_refill(&store, id, tier, session, recipient, view)
+            })
+        });
+        let watched = state == Some(WatchedRefill::Current);
+        let active: Vec<_> = views
+            .keys()
+            .copied()
+            .filter(|&root| !watched || root != id)
+            .collect();
+        drop(views);
+        if state == Some(WatchedRefill::Stale) {
+            // A prior refresh may have lost a native menu or archive race.
+            // Retry its current saved cargo image without paying again.
+            refreshes.insert(id, store);
+            return Some(false);
+        }
         let ids = placed_refill_candidates(&store, id, &snapshot, &active, |id| {
             no_foreign_carrier(world, None, id)
         })?;
         let [x, y, z] = placement.position;
-        (ids, Some((Pos { x, y, z }, cell)))
+        (ids, Some((Pos { x, y, z }, cell)), watched.then_some(id))
     } else {
         (
             candidates(
@@ -1391,6 +1465,7 @@ fn refill(
                 &snapshot,
                 CandidateMode::ActivePrimary,
             )?,
+            None,
             None,
         )
     };
@@ -1436,7 +1511,7 @@ fn refill(
     if !changed {
         return Some(false);
     }
-    commit_using(
+    let committed = commit_using(
         world,
         player,
         host,
@@ -1457,7 +1532,13 @@ fn refill(
                 replacement: Some(&cell.nbt),
             })
         }),
-    )
+    )?;
+    if committed && let Some(source) = watched {
+        // Move the already committed image; do not acquire a native menu
+        // lock or queue a viewer refresh under STORE_LOCK.
+        refreshes.insert(source, store);
+    }
+    Some(committed)
 }
 
 pub(super) fn tick(world: World<'_>, host: &Host) {
@@ -1468,6 +1549,8 @@ pub(super) fn tick(world: World<'_>, host: &Host) {
     let (Some(&key), Some(dimension)) = (KEY.get(), world.dimension_id()) else {
         return;
     };
+    // At most one latest observed afterimage per watched root for this tick.
+    let mut refreshes = BTreeMap::new();
     for player in host.entities.players(world) {
         host.entities.with_entity(world, player, |entity| {
             let _lock = STORE_LOCK.try_lock().ok()?;
@@ -1490,14 +1573,21 @@ pub(super) fn tick(world: World<'_>, host: &Host) {
                     }
                 }
             }
-            refill(world, entity, None, &before, store);
+            refill(world, entity, None, &before, store, &mut refreshes);
             for id in nearby {
-                let before = host.transfers.read(world, key)??;
-                let store = Store::decode(&before)?;
-                refill(world, entity, Some(id), &before, store);
+                let Some(Some(before)) = host.transfers.read(world, key) else {
+                    break;
+                };
+                let Some(store) = Store::decode(&before) else {
+                    break;
+                };
+                refill(world, entity, Some(id), &before, store, &mut refreshes);
             }
             Some(())
         });
+    }
+    for (source, after) in refreshes {
+        queue_cargo_refresh(world, &after, source);
     }
 }
 
