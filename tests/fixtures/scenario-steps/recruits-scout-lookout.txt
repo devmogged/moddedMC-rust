@@ -1,0 +1,41 @@
+cmd forceload add 1020 1020 1054 1035
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=merchant]
+await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[tag=hired_scout]
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 recruits:scout: 32 minecraft:emerald \(0/1 available\)
+bot cmd recruits group blue status
+await 15 Your 1 loaded recruits.*scout: 1
+# The mission must still be running, not merely accept a stop command.
+# Place Bob in sight across a gap, out of contact range.
+cmd tp alice 1031.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1031.5 101 1025.5 if entity @a[name=alice,distance=..1]
+bot cmd recruits group blue hold-here
+await 15 Order hold-here: updated 1/1
+await-cmd 40 ^Test passed\. Count: 1$ && execute positioned 1031.5 101 1025.5 if entity @e[tag=hired_scout,distance=..1.5]
+# The Scout and merchant can be loaded before both eastern chunks on restart.
+await-cmd 60 ^Test passed$ && execute if loaded 1040 96 1020 if loaded 1043 100 1035
+cmd fill 1040 96 1020 1043 100 1035 minecraft:air
+await 15 ^Successfully filled
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+# Hold both endpoints still while setting up a direction boundary. The
+# continuous offset (19.48, 7.51) would round to 21 east; block offset
+# (19, 8) is just over 22.5 degrees and truncates to 20 southeast.
+cmd tick freeze
+await 15 The game is frozen
+# Move Alice off the hold point. A one-block lookout rail keeps the
+# Scout in its post through the sprint without obscuring eye-level sight.
+cmd tp alice 1027.5 101 1021.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1027.5 101 1021.5 if entity @a[name=alice,distance=..0.1]
+cmd fill 1030 101 1024 1032 101 1026 minecraft:stone
+cmd setblock 1031 101 1025 minecraft:air
+cmd fill 1030 103 1024 1032 103 1026 minecraft:stone
+cmd tp @e[tag=hired_scout,limit=1] 1031.5 101 1025.5
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1031.5 101 1025.5 if entity @e[tag=hired_scout,distance=..0.05]

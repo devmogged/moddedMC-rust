@@ -1,0 +1,99 @@
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1054 1035
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024 if loaded 1040 101 1020 if loaded 1040 101 1024
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd fill 1020 101 1020 1054 108 1035 minecraft:air
+cmd fill 1020 100 1020 1054 100 1035 minecraft:stone
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+cmd item replace entity alice hotbar.0 with recruits:villager_noble_spawn_egg
+wait 1
+bot hotbar 0
+bot use 1025 100 1025
+await-cmd 10 Test passed && execute positioned 1025.5 101 1025.5 if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},distance=..5]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},limit=1] add merchant
+await 15 Added tag 'merchant'
+bot cmd recruits admin nobleVillagerManager addNobleTrade scout 1 @e[tag=merchant,limit=1]
+await 20 Noble trades updated
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 recruits:scout: 32 minecraft:emerald \(1/1 available\)
+cmd summon minecraft:villager 1030.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+cmd summon minecraft:villager 1031.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
+cmd item replace entity alice hotbar.0 with minecraft:emerald 2
+cmd item replace entity alice hotbar.1 with minecraft:emerald 30
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot cmd recruits noble @e[tag=merchant,limit=1] select scout blue
+await 15 Offer selected
+cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Need at least three loaded adult unmounted villagers
+cmd clear alice minecraft:emerald 0
+await 10 Found 32 matching item
+cmd summon minecraft:villager 1032.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+cmd summon minecraft:villager 1033.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 4$ && execute if entity @e[tag=candidate]
+# Keep the wandering merchant behind a one-block sales counter. Both bots
+# must see the same actual spawn location when joining at different times.
+cmd tick freeze
+await 15 The game is frozen
+cmd tp alice 1023.5 101 1025.5
+cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
+cmd fill 1024 101 1024 1026 101 1024 minecraft:stone
+cmd fill 1024 101 1026 1026 101 1026 minecraft:stone
+cmd setblock 1024 101 1025 minecraft:stone
+cmd setblock 1026 101 1025 minecraft:stone
+cmd fill 1024 103 1024 1026 103 1026 minecraft:stone
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.6]
+cmd tick unfreeze
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op bob
+cmd gamemode survival bob
+cmd tp bob 1027.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1027.5 101 1025.5 if entity @a[name=bob,distance=..1]
+cmd item replace entity bob hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on bob
+botselect bob
+bot hotbar 0
+bot cmd recruits noble @e[tag=merchant,limit=1] select scout
+await 15 Offer selected
+botselect alice
+cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
+bot use-entity villager 1025.5 101 1025.5 main
+await 20 Noble hired recruits:scout for 32 minecraft:emerald
+botselect bob
+bot use-entity villager 1025.5 101 1025.5 main
+await 20 Offer sold out
+cmd clear bob minecraft:emerald 0
+await 10 Found 32 matching item
+cmd clear alice minecraft:emerald 0
+await 10 No items were found on player alice
+await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}}]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] add hired_scout
+await 15 Added tag 'hired_scout'
+bot cmd recruits scout @e[tag=hired_scout,limit=1] start
+await 15 Select your own nearby companion
+bot quit
+botselect alice
+bot cmd recruits group blue status
+await 15 Your 1 loaded recruits.*scout: 1
+bot cmd recruits scout @e[tag=hired_scout,limit=1] start
+await 15 Companion mission updated
+cmd save-all flush
+await 60 Saved the game
+bot quit

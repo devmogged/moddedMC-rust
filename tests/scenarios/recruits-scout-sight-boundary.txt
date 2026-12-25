@@ -1,0 +1,64 @@
+# -Seed 1799152104185914547
+# Exercise the native Scout’s outer search area with real player targets and an actual sightline.
+# A 127-block observer control must report, while 129, 199 and 201-block players must not.
+mods target\mods\recruits.mmc
+start
+steps recruits-scout-hire
+stop
+start
+steps recruits-scout-lookout
+# Expose an unobstructed, level sightline along the exact X axis.
+cmd forceload add 1032 1024 1236 1026
+await-cmd 70 ^Test passed$ && execute if loaded 1040 102 1025 if loaded 1120 102 1025 if loaded 1160 102 1025 if loaded 1232 102 1025
+cmd fill 1033 101 1024 1235 105 1026 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd fill 1033 100 1024 1235 100 1026 minecraft:stone
+await-cmd 30 ^Test passed$ && execute if block 1158 100 1025 minecraft:stone if block 1160 100 1025 minecraft:stone if block 1230 100 1025 minecraft:stone if block 1232 100 1025 minecraft:stone
+cmd tp bob 1158.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1158.5 101 1025.5 if entity @a[name=bob,distance=..0.05]
+botstart cliff
+await 30 \[bot\] joined as cliff
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival cliff
+cmd tp cliff 1160.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1160.5 101 1025.5 if entity @a[name=cliff,distance=..0.05]
+botstart inner
+await 30 \[bot\] joined as inner
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival inner
+cmd tp inner 1230.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1230.5 101 1025.5 if entity @a[name=inner,distance=..0.05]
+botstart outer
+await 30 \[bot\] joined as outer
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival outer
+cmd tp outer 1232.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1232.5 101 1025.5 if entity @a[name=outer,distance=..0.05]
+botselect alice
+bot cmd recruits group blue aggressive
+await 15 Order aggressive: updated 1/1
+cmd tick unfreeze
+cmd tick sprint 1240t
+await 120 Scout: bob, 0 recruits, 127 blocks east$
+await-cmd 120 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1031.5 101 1025.5 if entity @e[tag=hired_scout,distance=..0.45]
+# Swap the two near players on the same unoccluded ray during a frozen tick.
+cmd tick freeze
+await 15 The game is frozen
+cmd tp bob 1160.5 101 1025.5
+cmd tp cliff 1158.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1158.5 101 1025.5 if entity @a[name=cliff,distance=..0.05]
+cmd tick unfreeze
+cmd tick sprint 1240t
+await 120 Scout: cliff, 0 recruits, 127 blocks east$
+await-cmd 120 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+reject-log Scout: (bob|cliff), [0-9]+ recruits, 129 blocks east
+reject-log Scout: (inner|outer),
+bot cmd recruits scout @e[tag=hired_scout,limit=1] stop
+await 15 Companion mission updated
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+stop
