@@ -98,6 +98,8 @@ use crate::{
 };
 
 pub mod hopper_snapshots;
+#[cfg(test)]
+mod seeded_biome_tests;
 
 const MAX_STATES_PER_BLOCK: usize = 16_384;
 const FIXED_DISPLAY_CONTEXT: u8 = 8;
@@ -1611,6 +1613,30 @@ unsafe extern "C" fn in_biome(raw: WorldRef, pos: Pos, biomes: Str) -> i32 {
         return -1;
     }
     i32::from(crate::mobs::in_biomes(biomes, world.get_biome(&pos)))
+}
+
+pub static SEEDED_BLOCK_BIOME: abi::SeededBlockBiomeV1 = abi::SeededBlockBiomeV1 {
+    size: size_of::<abi::SeededBlockBiomeV1>(),
+    contains: in_seeded_biome,
+};
+
+unsafe extern "C" fn in_seeded_biome(raw: WorldRef, pos: Pos, biomes: Str) -> i32 {
+    // SAFETY: the world is borrowed only for this callback.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    if biomes.len != 0 && biomes.ptr.is_null() {
+        return -1;
+    }
+    // SAFETY: the caller lends the selector bytes for the duration of this callback.
+    let Ok(selector) = std::str::from_utf8(unsafe { biomes.bytes() }) else {
+        return -1;
+    };
+    world
+        .get_biome_if_loaded(&block_pos(pos))
+        .map_or(-1, |biome| {
+            i32::from(crate::mobs::in_biomes(selector, biome))
+        })
 }
 
 unsafe extern "C" fn surface_height(raw: WorldRef, x: i32, z: i32, heightmap: u8) -> i32 {

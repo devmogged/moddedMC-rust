@@ -358,6 +358,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
 | [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire`, `flush` |
 | [moddedmc:secondary_block_use](#secondary-block-use-moddedmcsecondary_block_use-v1) | v1 | `use_at` |
+| [moddedmc:seeded_block_biome](#seeded-block-biome-moddedmcseeded_block_biome-v1) | v1 | `contains` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:slime_splits](#slime-splits-moddedmcslime_splits-v1v2) | v1, v2 | `magma_on`, `registered_child` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
@@ -404,6 +405,10 @@ Calls are the functions in the newest version's table.
 | [moddedmc:worn_cargo_menu](#acknowledged-worn-player-cargo-moddedmcworn_cargo_menu-v1) | v1 | `register`, `request` |
 | [moddedmc:worn_fluid_motion](#worn-fluid-motion-moddedmcworn_fluid_motion-v1) | v1 | `adjust` |
 <!-- interface-index:end -->
+
+### Seeded block biome (`moddedmc:seeded_block_biome` v1)
+
+`contains(world, position, selector)` tests the block biome Minecraft selects from nearby quart cells using the world seed. It returns `1` for a match, `0` for a mismatch, and `-1` if the queried chunk or selected cell is unavailable. It does not load or generate chunks. The SDK method `World::in_seeded_biome_or_raw` uses the older raw-quart query only if the host has no usable v1 table. A present table reporting an unavailable cell never falls back to a different biome. This is a separate interface; the `block_world` layout and its raw `in_biome` call are unchanged.
 
 The Rust SDK checks the host's size before reading `get_interface` and checks the returned table's size before using its functions. Require interfaces in `Mod::start` to refuse startup with a log line naming the missing interface.
 
