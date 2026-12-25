@@ -1,0 +1,193 @@
+# Alex's Caves 2.0.2: actual paid adult and naturally hatched juvenile
+# on the same immutable Native-qualified body/canopy package.
+# Stock positive adult and juvenile bites, actual high-only negative with the
+# SAME released tagged foliage break cue, both paid bodies and one cold reload.
+# No Age write, no artificial target, no post-maturity stock assertion.
+seed 12345
+area 3136 200 3056 3279 215 3103
+properties gamemode=spectator
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 3136 3056 3183 3103
+cmd forceload add 3232 3056 3279 3103
+tick 40
+cmd execute if loaded 3141 200 3067 if loaded 3170 215 3099 if loaded 3155 201 3079 if loaded 3237 200 3067 if loaded 3266 215 3099 if loaded 3251 201 3079 if loaded 3136 201 3056 if loaded 3136 201 3072 if loaded 3136 201 3088 if loaded 3152 201 3056 if loaded 3152 201 3072 if loaded 3152 201 3088 if loaded 3168 201 3056 if loaded 3168 201 3072 if loaded 3168 201 3088 if loaded 3232 201 3056 if loaded 3232 201 3072 if loaded 3232 201 3088 if loaded 3248 201 3056 if loaded 3248 201 3072 if loaded 3248 201 3088 if loaded 3264 201 3056 if loaded 3264 201 3072 if loaded 3264 201 3088 run say canopy-family-actual-both-arenas-loaded
+expect canopy-family-actual-both-arenas-loaded$
+cmd fill 3141 200 3067 3170 200 3099 minecraft:stone
+cmd fill 3141 201 3067 3170 215 3099 minecraft:air
+cmd fill 3237 200 3067 3266 200 3099 minecraft:stone
+cmd fill 3237 201 3067 3266 215 3099 minecraft:air
+cmd fill 3155 201 3070 3155 202 3070 minecraft:stone
+cmd setblock 3155 203 3070 minecraft:oak_leaves[persistent=true]
+cmd setblock 3155 206 3094 minecraft:flowering_azalea_leaves[persistent=true]
+cmd setblock 3251 200 3079 alexscaves:fern_thatch
+cmd execute if block 3155 200 3079 minecraft:stone if block 3155 201 3079 minecraft:air if block 3155 202 3070 minecraft:stone if block 3155 203 3070 minecraft:oak_leaves[persistent=true] if block 3155 205 3094 minecraft:air if block 3155 206 3094 minecraft:flowering_azalea_leaves[persistent=true] if block 3251 200 3079 alexscaves:fern_thatch if block 3251 201 3079 minecraft:air run say canopy-family-actual-floor-and-adult-food
+expect canopy-family-actual-floor-and-adult-food$
+# Actual separately funded adult, matching the existing adult high-canopy arena.
+cmd setblock 3155 201 3078 minecraft:dispenser[facing=south]
+cmd item replace block 3155 201 3078 container.0 with alexscaves:spawn_egg_atlatitan[minecraft:custom_data={CanopyAdultEgg:861}]
+cmd execute if block 3155 201 3078 minecraft:dispenser[facing=south] if data block 3155 201 3078 Items[{Slot:0b,id:"alexscaves:spawn_egg_atlatitan",count:1,components:{"minecraft:custom_data":{CanopyAdultEgg:861}}}] run say canopy-family-adult-marked-egg-before
+expect canopy-family-adult-marked-egg-before$
+cmd setblock 3155 202 3078 minecraft:redstone_block
+tick 10
+cmd execute if entity @e[type=alexscaves:atlatitan,x=3155,y=201,z=3079,distance=..3,limit=1] unless data block 3155 201 3078 Items[{Slot:0b,id:"alexscaves:spawn_egg_atlatitan"}] run say canopy-family-adult-marked-egg-paid
+expect canopy-family-adult-marked-egg-paid$
+cmd execute if entity @e[type=alexscaves:atlatitan,x=3141,y=200,z=3067,dx=29,dy=15,dz=32]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:atlatitan,x=3155,y=201,z=3079,distance=..3,limit=1] add canopy_paid_adult
+cmd setblock 3155 202 3078 minecraft:air
+cmd setblock 3155 201 3078 minecraft:air
+cmd data merge entity @e[tag=canopy_paid_adult,limit=1] {NoAI:1b,PersistenceRequired:1b,Pos:[3155.5d,201d,3079.5d],Motion:[0d,0d,0d]}
+cmd execute if entity @e[type=alexscaves:atlatitan,tag=canopy_paid_adult,nbt={Age:0,NoAI:1b},limit=1] if block 3155 203 3070 minecraft:oak_leaves[persistent=true] if block 3155 206 3094 minecraft:flowering_azalea_leaves[persistent=true] run say canopy-family-adult-actual-before
+expect canopy-family-adult-actual-before$
+cmd data get entity @e[tag=canopy_paid_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode spectator TestClient
+cmd tp TestClient 3155.5 208 3096.5
+client wait_position {"pos":[3155.5,208,3096.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[3155.5,205,3079.5]}
+client entity_bounds {"entity":{"pos":[3155,201,3079],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:atlatitan","carrier_type":"minecraft:ravager","pickable":true},"ranges":{"width":[4.995,5.005],"depth":[4.995,5.005],"height":[7.995,8.005],"eye_height":[6.795,6.805]}}
+# Start a real live window only after the exact paid adult body is observed.
+cmd data merge entity @e[tag=canopy_paid_adult,limit=1] {NoAI:0b}
+cmd execute if entity @e[type=alexscaves:atlatitan,tag=canopy_paid_adult,nbt={Age:0},limit=1] unless entity @e[tag=canopy_paid_adult,nbt={NoAI:1b}] run say canopy-family-adult-real-ai-ready
+expect canopy-family-adult-real-ai-ready$
+live 60000
+client assert_sound {"id":"minecraft:block.azalea_leaves.break","timeout_ms":50000}
+freeze
+cmd execute positioned 3155.5 201 3082.5 if entity @e[type=alexscaves:atlatitan,tag=canopy_paid_adult,distance=..3.75,y_rotation=-20..20] if block 3155 203 3070 minecraft:oak_leaves[persistent=true] if block 3155 206 3094 minecraft:flowering_azalea_leaves[persistent=true] unless entity @e[type=minecraft:item,x=3141,y=200,z=3067,dx=29,dy=15,dz=32] run say canopy-family-adult-high-actual-bite-retained
+expect canopy-family-adult-high-actual-bite-retained$
+cmd data get entity @e[tag=canopy_paid_adult,limit=1] Pos
+expect following entity data: \[[^\]]+\]$
+# Preserve the actual adult paid identity. After its real warm stance and bite,
+# park this same disabled actor in the known client readout cell for cold dimensions.
+cmd data merge entity @e[tag=canopy_paid_adult,limit=1] {NoAI:1b,Pos:[3155.5d,201d,3079.5d],Motion:[0d,0d,0d]}
+cmd data get entity @e[tag=canopy_paid_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+# The original egg is placed by the stock client's real Survival hands.
+cmd tp TestClient 3251.5 201 3076.5
+client wait_position {"pos":[3251.5,201,3076.5],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with alexscaves:atlatitan_egg[minecraft:custom_data={CanopyHatchPaid:862}]
+client wait_ticks {"ticks":3}
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:atlatitan_egg",count:1,components:{"minecraft:custom_data":{CanopyHatchPaid:862}}}] if block 3251 200 3079 alexscaves:fern_thatch if block 3251 201 3079 minecraft:air unless entity @e[type=alexscaves:atlatitan,x=3251,y=201,z=3079,distance=..16] run say canopy-family-actual-hatch-payer-before
+expect canopy-family-actual-hatch-payer-before$
+client look_at {"pos":[3251.5,200.99,3079.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[3251,200,3079],"face":"up"}}
+client-step 5 use {"ticks":1}
+cmd execute if block 3251 201 3079 alexscaves:atlatitan_egg[hatch=0] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:atlatitan_egg"}] unless entity @e[type=alexscaves:atlatitan,x=3251,y=201,z=3079,distance=..16] run say canopy-family-actual-hatch-payer-paid
+expect canopy-family-actual-hatch-payer-paid$
+# Let the paid egg crack and hatch from the actual same fern-thatch habitat.
+cmd gamerule minecraft:random_tick_speed 4096
+live 60000
+client assert_sound {"id":"minecraft:entity.turtle.egg_crack","since_tick":0,"timeout_ms":50000}
+client assert_sound {"id":"minecraft:entity.turtle.egg_hatch","since_tick":0,"timeout_ms":50000}
+freeze
+cmd execute if block 3251 201 3079 minecraft:air if block 3251 200 3079 alexscaves:fern_thatch if entity @e[type=alexscaves:atlatitan,x=3251,y=201,z=3079,distance=..4,limit=1] unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] run say canopy-family-actual-paid-natural-hatch
+expect canopy-family-actual-paid-natural-hatch$
+cmd execute if entity @e[type=alexscaves:atlatitan,x=3237,y=200,z=3067,dx=29,dy=15,dz=32]
+expect ^Test passed\. Count: 1$
+cmd gamerule minecraft:random_tick_speed 0
+cmd tag @e[type=alexscaves:atlatitan,x=3251,y=201,z=3079,distance=..4,limit=1] add canopy_paid_hatchling
+cmd data merge entity @e[tag=canopy_paid_hatchling,limit=1] {NoAI:1b,PersistenceRequired:1b,Pos:[3251.5d,201d,3079.5d],Motion:[0d,0d,0d]}
+cmd data get entity @e[tag=canopy_paid_hatchling,limit=1] Age
+expect following entity data: -2[0-4][0-9]{3}$
+cmd data get entity @e[tag=canopy_paid_hatchling,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd fill 3251 201 3089 3251 202 3089 minecraft:stone
+cmd setblock 3251 203 3089 minecraft:azalea_leaves[persistent=true]
+# Use flowering Azalea for the forbidden high canopy here. Both are the real
+# released leaf tag and share the actual break event. This lets the stock
+# test compare the complete positive sound history before and after the negative
+# high-only window, rather than infer no bite from the restored leaf alone.
+cmd setblock 3251 206 3071 minecraft:flowering_azalea_leaves[persistent=true]
+cmd execute if block 3251 203 3089 minecraft:azalea_leaves[persistent=true] if block 3251 202 3089 minecraft:stone if block 3251 206 3071 minecraft:flowering_azalea_leaves[persistent=true] if block 3251 205 3071 minecraft:air if block 3251 204 3071 minecraft:air if block 3251 203 3071 minecraft:air if block 3251 202 3071 minecraft:air if block 3251 201 3071 minecraft:air if block 3251 200 3071 minecraft:stone if entity @e[type=alexscaves:atlatitan,tag=canopy_paid_hatchling,nbt={NoAI:1b},limit=1] run say canopy-family-real-low-high-and-paid-juvenile
+expect canopy-family-real-low-high-and-paid-juvenile$
+cmd gamemode spectator TestClient
+cmd tp TestClient 3251.5 203 3076.5
+client wait_position {"pos":[3251.5,203,3076.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[3251.5,201.6,3079.5]}
+client entity_bounds {"entity":{"pos":[3251,201,3079],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:atlatitan","carrier_type":"minecraft:ravager","pickable":true},"ranges":{"width":[0.745,0.755],"depth":[0.745,0.755],"height":[1.195,1.205],"eye_height":[1.015,1.025]}}
+cmd data merge entity @e[tag=canopy_paid_hatchling,limit=1] {NoAI:0b}
+cmd execute if entity @e[type=alexscaves:atlatitan,tag=canopy_paid_hatchling,limit=1] unless entity @e[tag=canopy_paid_hatchling,nbt={NoAI:1b}] run say canopy-family-baby-real-ai-ready
+expect canopy-family-baby-real-ai-ready$
+live 60000
+client assert_sound {"id":"minecraft:block.azalea_leaves.break","timeout_ms":50000}
+freeze
+cmd execute positioned 3251.5 201 3088.5 if entity @e[type=alexscaves:atlatitan,tag=canopy_paid_hatchling,distance=..2.3,y_rotation=-20..20] if block 3251 203 3089 minecraft:azalea_leaves[persistent=true] if block 3251 206 3071 minecraft:flowering_azalea_leaves[persistent=true] if block 3251 202 3089 minecraft:stone unless entity @e[type=minecraft:item,x=3237,y=200,z=3067,dx=29,dy=15,dz=32] run say canopy-family-released-baby-low-actual-bite
+expect canopy-family-released-baby-low-actual-bite$
+cmd data get entity @e[tag=canopy_paid_hatchling,limit=1] Pos
+expect following entity data: \[[^\]]+\]$
+cmd data get entity @e[tag=canopy_paid_hatchling,limit=1] Age
+expect following entity data: -2[0-4][0-9]{3}$
+cmd setblock 3251 203 3089 minecraft:air
+cmd execute if block 3251 203 3089 minecraft:air if block 3251 206 3071 minecraft:flowering_azalea_leaves[persistent=true] if entity @e[type=alexscaves:atlatitan,tag=canopy_paid_hatchling,limit=1] unless entity @e[tag=canopy_paid_hatchling,nbt={NoAI:1b}] run say canopy-family-actual-high-only-ready
+expect canopy-family-actual-high-only-ready$
+# Drain the frozen client's receipt after the fixture removes the low leaf.
+# Record actual accumulated positive playback count and last tick, then the
+# second query after 650 real server ticks must be exactly unchanged.
+client wait_ticks {"ticks":3}
+client assert_sound {"id":"minecraft:block.azalea_leaves.break","since_tick":0}
+tick 650
+client wait_ticks {"ticks":3}
+client assert_sound {"id":"minecraft:block.azalea_leaves.break","since_tick":0}
+cmd execute if block 3251 203 3089 minecraft:air if block 3251 206 3071 minecraft:flowering_azalea_leaves[persistent=true] if entity @e[type=alexscaves:atlatitan,tag=canopy_paid_hatchling,limit=1] unless entity @e[type=minecraft:item,x=3237,y=200,z=3067,dx=29,dy=15,dz=32] run say canopy-family-real-high-only-untouched
+expect canopy-family-real-high-only-untouched$
+cmd data get entity @e[tag=canopy_paid_hatchling,limit=1] Pos
+expect following entity data: \[[^\]]+\]$
+# As with the same adult, settle the paid juvenile into the cell used only
+# for physical stock dimension readout across cold. Never write its Age.
+cmd data merge entity @e[tag=canopy_paid_hatchling,limit=1] {NoAI:1b,Pos:[3251.5d,201d,3079.5d],Motion:[0d,0d,0d]}
+cmd setblock 3251 203 3089 minecraft:azalea_leaves[persistent=true]
+cmd data get entity @e[tag=canopy_paid_hatchling,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 3136 3056 3183 3103
+cmd forceload add 3232 3056 3279 3103
+tick 40
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 3155 201 3082 if loaded 3251 201 3076 if entity @e[type=alexscaves:atlatitan,tag=canopy_paid_adult,nbt={Age:0,NoAI:1b},limit=1] if entity @e[type=alexscaves:atlatitan,tag=canopy_paid_hatchling,nbt={NoAI:1b},limit=1] if block 3251 201 3079 minecraft:air if block 3155 206 3094 minecraft:flowering_azalea_leaves[persistent=true] if block 3155 203 3070 minecraft:oak_leaves[persistent=true] if block 3251 203 3089 minecraft:azalea_leaves[persistent=true] if block 3251 206 3071 minecraft:flowering_azalea_leaves[persistent=true] unless entity @e[type=minecraft:item,x=3141,y=200,z=3067,dx=29,dy=15,dz=32] unless entity @e[type=minecraft:item,x=3237,y=200,z=3067,dx=29,dy=15,dz=32] run say canopy-family-cold-real-paid-actors-and-food
+expect canopy-family-cold-real-paid-actors-and-food$
+cmd execute if entity @e[type=alexscaves:atlatitan,x=3141,y=200,z=3067,dx=29,dy=15,dz=32]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:atlatitan,x=3237,y=200,z=3067,dx=29,dy=15,dz=32]
+expect ^Test passed\. Count: 1$
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_atlatitan"}] run say canopy-family-cold-real-hatch-payer-spent
+expect canopy-family-cold-real-hatch-payer-spent$
+cmd data get entity @e[tag=canopy_paid_hatchling,limit=1] Age
+expect following entity data: -2[0-4][0-9]{3}$
+cmd data get entity @e[tag=canopy_paid_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=canopy_paid_hatchling,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd gamemode spectator TestClient
+cmd tp TestClient 3155.5 208 3096.5
+client wait_position {"pos":[3155.5,208,3096.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[3155.5,205,3079.5]}
+client entity_bounds {"entity":{"pos":[3155,201,3079],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:atlatitan","carrier_type":"minecraft:ravager","pickable":true},"ranges":{"width":[4.995,5.005],"depth":[4.995,5.005],"height":[7.995,8.005],"eye_height":[6.795,6.805]}}
+cmd tp TestClient 3251.5 203 3076.5
+client wait_position {"pos":[3251.5,203,3076.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[3251.5,201.6,3079.5]}
+client entity_bounds {"entity":{"pos":[3251,201,3079],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:atlatitan","carrier_type":"minecraft:ravager","pickable":true},"ranges":{"width":[0.745,0.755],"depth":[0.745,0.755],"height":[1.195,1.205],"eye_height":[1.015,1.025]}}
+# The Native candidate separately qualified genuine full biological maturation.
+# Deliberately do not fake Age or duplicate a 24,000-tick stock maturity run.
+client assert_no_render_errors
+stop
