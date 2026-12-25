@@ -479,7 +479,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
             goal_phase::STOP => {
                 s.charging = false;
                 s.save(e);
-                ai.stop(e);
                 false
             }
             _ => false,
@@ -579,14 +578,19 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     m.on_spawned(reg, KIND, spawned)?;
     m.on_death(reg, KIND, death)?;
     let ai = mob_ai::require().map_err(missing)?;
-    for (key, priority) in [(ATTACK, 2), (SWIM, 3)] {
+    // The original AttackGoal calls navigation itself but never sets MOVE.
+    // A controlling passenger may disable MOVE goals without disabling this one.
+    for (key, priority, controls) in [
+        (ATTACK, 2, goal_control::REDUCED_TICK),
+        (SWIM, 3, goal_control::MOVE),
+    ] {
         ai.add_goal(
             reg,
             &Goal {
                 kind: KIND,
                 key,
                 priority,
-                controls: goal_control::MOVE,
+                controls,
             },
         )?;
     }
