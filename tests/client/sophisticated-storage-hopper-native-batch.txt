@@ -1,0 +1,233 @@
+# Actual stock one-cooldown installed Hopper batch, real physical source and target player paid marks.
+properties save-player-data=true
+seed 20261219
+area -4 148 -4 11 156 7
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-hopper-batch.json sophisticated-storage/hopper.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd forceload add -4 -4 11 7
+cmd execute if loaded -4 150 -4 if loaded -4 150 7 if loaded 11 150 -4 if loaded 11 150 7 run say BATCH_STOCK_ARENA_LOADED
+expect \bBATCH_STOCK_ARENA_LOADED$
+cmd fill -4 149 -4 11 149 7 minecraft:smooth_stone
+cmd fill -4 150 -4 11 156 7 minecraft:air
+cmd execute if block 0 149 0 minecraft:smooth_stone if block 6 149 0 minecraft:smooth_stone if block 0 150 0 minecraft:air if block 6 150 0 minecraft:air run say BATCH_STOCK_ARENA_SUPPORTS
+expect \bBATCH_STOCK_ARENA_SUPPORTS$
+cmd setworldspawn 2 150 -2
+tick 10
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+
+# Paid single receiver and same marked source resource.
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:barrel
+client camera {"pos":[0.5,150,-1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+cmd execute if block 0 150 0 sophisticatedstorage:barrel[facing=north] unless data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:barrel"}] run say BATCH_STOCK_PHYSICAL_01
+expect \bBATCH_STOCK_PHYSICAL_01$
+cmd setblock 1 150 0 minecraft:barrel[facing=north]{Items:[{Slot:2b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1191}}},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+client camera {"pos":[1.5,150,-1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,150.53,0.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={HopperBatch:1101}] 62
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={HopperBatch:1101}] 61
+tick 8
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":62}
+client assert_result {"pointer":"/slots/55/count","equals":61}
+client-step 12 slot_click {"slot":54,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":55,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":62}
+client assert_result {"pointer":"/slots/1/count","equals":61}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+cmd execute if data block 1 150 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:62,components:{"minecraft:custom_data":{HopperBatch:1101}}}] if data block 1 150 0 Items[{Slot:1b,id:"minecraft:iron_ingot",count:61,components:{"minecraft:custom_data":{HopperBatch:1101}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] run say BATCH_STOCK_PHYSICAL_02
+expect \bBATCH_STOCK_PHYSICAL_02$
+client close_screen
+client camera {"pos":[0.5,150,-1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,150.53,0.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={HopperBatch:1101}] 8
+tick 8
+client-step 12 slot_click {"slot":63,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+client assert_result {"pointer":"/slots/63/count","equals":0}
+cmd execute if data block 0 150 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:8,components:{"minecraft:custom_data":{HopperBatch:1101}}}] unless data entity TestClient Inventory[{Slot:0b}] run say BATCH_STOCK_PHYSICAL_03
+expect \bBATCH_STOCK_PHYSICAL_03$
+client close_screen
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={HopperBatch:1100,"sophisticatedstorage:filter_settings":{pull_directions:[],push_directions:[5b]}}]
+client hotbar_select {"slot":7}
+tick 8
+client-step 24 use {"ticks":1}
+tick 6
+cmd execute if data block 0 150 0 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperBatch:1100}}}] unless data entity TestClient Inventory[{Slot:7b}] if data block 1 150 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1101}}}] if data block 1 150 0 Items[{Slot:1b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1101}}}] if data block 0 150 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{HopperBatch:1101}}}] if data block 1 150 0 Items[{Slot:2b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1191}}}] run say BATCH_STOCK_PHYSICAL_04
+expect \bBATCH_STOCK_PHYSICAL_04$
+client camera {"pos":[1.5,150,-1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,150.53,0.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/1/count","equals":64}
+client screenshot {"name":"hopper-batch-single-receiver"}
+client close_screen
+
+# Paid pair receiver and same marked source resource.
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:barrel
+client camera {"pos":[6.5,150,-1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[6.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,0]}
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+cmd execute if block 6 150 0 sophisticatedstorage:barrel[facing=north] unless data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:barrel"}] run say BATCH_STOCK_PHYSICAL_05
+expect \bBATCH_STOCK_PHYSICAL_05$
+cmd setblock 5 150 1 minecraft:chest[facing=north,type=left]{Items:[{Slot:1b,id:"minecraft:gold_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1193}}},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock 6 150 1 minecraft:chest[facing=north,type=right]{Items:[{Slot:1b,id:"minecraft:gold_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1203}}},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+client camera {"pos":[6.5,150,3.5],"yaw":180,"pitch":24}
+client look_at {"pos":[6.5,150.53,1.92]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,1]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={HopperBatch:1103}] 61
+cmd item replace entity TestClient hotbar.1 with minecraft:gold_ingot[minecraft:custom_data={HopperBatch:1103}] 57
+tick 8
+client read_screen
+client assert_result {"pointer":"/slots/81/count","equals":61}
+client assert_result {"pointer":"/slots/82/count","equals":57}
+client-step 12 slot_click {"slot":81,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":82,"button":0}
+client-step 12 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":61}
+client assert_result {"pointer":"/slots/27/count","equals":57}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+cmd execute if data block 6 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:61,components:{"minecraft:custom_data":{HopperBatch:1103}}}] if data block 5 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:57,components:{"minecraft:custom_data":{HopperBatch:1103}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] run say BATCH_STOCK_PHYSICAL_06
+expect \bBATCH_STOCK_PHYSICAL_06$
+client close_screen
+client camera {"pos":[6.5,150,-1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[6.5,150.53,0.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,0]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={HopperBatch:1103}] 9
+tick 8
+client-step 12 slot_click {"slot":63,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":9}
+client assert_result {"pointer":"/slots/63/count","equals":0}
+cmd execute if data block 6 150 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:9,components:{"minecraft:custom_data":{HopperBatch:1103}}}] unless data entity TestClient Inventory[{Slot:0b}] run say BATCH_STOCK_PHYSICAL_07
+expect \bBATCH_STOCK_PHYSICAL_07$
+client close_screen
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={HopperBatch:1102,"sophisticatedstorage:filter_settings":{pull_directions:[],push_directions:[3b]}}]
+client hotbar_select {"slot":7}
+tick 8
+client-step 24 use {"ticks":1}
+tick 6
+cmd execute if data block 6 150 0 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperBatch:1102}}}] unless data entity TestClient Inventory[{Slot:7b}] if data block 6 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1103}}}] if data block 5 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:62,components:{"minecraft:custom_data":{HopperBatch:1103}}}] if data block 6 150 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperBatch:1103}}}] if data block 5 150 1 Items[{Slot:1b,id:"minecraft:gold_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1193}}}] run say BATCH_STOCK_PHYSICAL_08
+expect \bBATCH_STOCK_PHYSICAL_08$
+# More receiver room exists than the configured aggregate limit. Retire that
+# same physical installed wrapper within its next 100 tick deadline.
+client camera {"pos":[6.5,150,-1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[6.5,150.53,0.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,0]}
+client hotbar_select {"slot":8}
+client-step 16 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/27/properties/model","equals":"sophisticatedstorage:advanced_hopper_upgrade"}
+client-step 12 slot_click {"slot":27,"button":0}
+client-step 12 slot_click {"slot":70,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/70/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/70/properties/model","equals":"sophisticatedstorage:advanced_hopper_upgrade"}
+cmd execute unless data block 6 150 0 UpgradeItems[0] if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperBatch:1102}}}] if data block 6 150 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperBatch:1103}}}] run say BATCH_STOCK_PHYSICAL_09
+expect \bBATCH_STOCK_PHYSICAL_09$
+client close_screen
+client camera {"pos":[6.5,150,3.5],"yaw":180,"pitch":24}
+client look_at {"pos":[6.5,150.53,1.92]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,1]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/27/count","equals":62}
+client screenshot {"name":"hopper-batch-pair-receiver"}
+client close_screen
+client disconnect
+restart
+cmd forceload add -4 -4 11 7
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack
+client camera {"pos":[1.5,150,-1.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd execute if loaded -4 150 -4 if loaded -4 150 7 if loaded 11 150 -4 if loaded 11 150 7 run say BATCH_STOCK_COLD_ARENA
+expect \bBATCH_STOCK_COLD_ARENA$
+tick 40
+cmd execute if data block 0 150 0 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperBatch:1100}}}] if data block 1 150 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1101}}}] if data block 1 150 0 Items[{Slot:1b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1101}}}] if data block 0 150 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{HopperBatch:1101}}}] if data block 1 150 0 Items[{Slot:2b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1191}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{HopperBatch:1101}}}}] run say BATCH_STOCK_PHYSICAL_10
+expect \bBATCH_STOCK_PHYSICAL_10$
+client look_at {"pos":[1.5,150.53,0.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/1/count","equals":64}
+client close_screen
+client camera {"pos":[0.5,150,-1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,150.53,0.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/27/properties/model","equals":"sophisticatedstorage:advanced_hopper_upgrade"}
+client close_screen
+cmd execute unless data block 6 150 0 UpgradeItems[0] if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperBatch:1102}}}] if data block 6 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1103}}}] if data block 5 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:62,components:{"minecraft:custom_data":{HopperBatch:1103}}}] if data block 6 150 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperBatch:1103}}}] if data block 5 150 1 Items[{Slot:1b,id:"minecraft:gold_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1193}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{HopperBatch:1103}}}}] run say BATCH_STOCK_PHYSICAL_11
+expect \bBATCH_STOCK_PHYSICAL_11$
+client camera {"pos":[6.5,150,3.5],"yaw":180,"pitch":24}
+client look_at {"pos":[6.5,150.53,1.92]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,1]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/27/count","equals":62}
+client close_screen
+client camera {"pos":[6.5,150,-1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[6.5,150.53,0.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,0]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/70/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/70/properties/model","equals":"sophisticatedstorage:advanced_hopper_upgrade"}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{HopperBatch:1101}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{HopperBatch:1103}}}] run say BATCH_STOCK_PHYSICAL_12
+expect \bBATCH_STOCK_PHYSICAL_12$
+client assert_no_render_errors
+client disconnect
+stop
