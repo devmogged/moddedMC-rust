@@ -1,0 +1,11 @@
+# Lobster: source rig and six coat selectors
+
+The native Lobster already sends a named variant; its cod carrier alone does not render the Lobster. When supplied the matching original assets **and** source checkout, the stager now generates a Companion model for the Lobster and connects its six server-side coat names to six individual textures. Nothing is downloaded by the stager. The red default, blue, yellow, red/blue, black and white textures come from the supplied pack, not placeholders.
+
+The identities in the stager refer to upstream [ModelLobster](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/client/model/ModelLobster.java) and [RenderLobster](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/client/render/RenderLobster.java) plus the six texture Git objects at that revision. The renderer specifies a 0.25-block shadow. A changed model, renderer, or texture, or one missing texture, aborts staging without overwriting a previous pack.
+
+## What has actually been checked
+
+- Selected-asset and all-asset tests each check all six names, prevent duplicate textures, and reject changed or missing inputs. They use synthetic inputs with separate test identities.
+- The two identified Java sources privately produced the 64 × 64 rig, 12 parts and 11 boxes. For a separate delivery test, six invented solid-colour textures replaced **only** the texture inputs under a test-only identity manifest. The normal packer produced a 2,903,387-byte standalone mod. A stock host served it to a bot, which fetched pack SHA-1 `8a2a6ed4a37ea11d1f169dc83e30290283b12899`. The model and all six invented textures survived byte-for-byte. No original textures or derived rig are bundled in this commit.
+- **Not run:** `tests/client/alexs-mobs-lobster-coats.txt` against the supplied original textures in a real graphical client. It covers every colour, an ordinary cod that must keep its normal renderer, and the rare white coat after a restart. Until that passes this is not original visual parity. Continuous movement and attack animation are separate; this static rig does not implement them.

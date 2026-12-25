@@ -5,6 +5,7 @@ unless the original asset license permits that distribution.
 """
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -53,6 +54,22 @@ SOURCE_RIGS = {
     "rattlesnake": ("Rattlesnake", ("rattlesnake",)),
 }
 SOURCE_MODELS = Path("src/main/java/com/github/alexthe666/alexsmobs/client/model")
+# Git blob IDs in Alex's Mobs 1.22.9 (4733c6f9). The release only selects a texture
+# here. The numbers and labels are the same ones sent by the native Lobster.
+REVIEWED_VARIANT_RIGS = {
+    "lobster": {
+        "class": "Lobster", "model": "a3f2f7d64d3b2bfcff9ed65a02a73011a7894425",
+        "renderer": "4354cc5d14ba2bc4d2d618c1092d4a33a595cb50", "shadow": 0.25,
+        "textures": (
+            ("red", "lobster_red", "ae2bb788902d3abcc018615cff5859c39337982f"),
+            ("blue", "lobster_blue", "6374c572cc17ebfb3810d8ff50bd03f57c76f3ce"),
+            ("yellow", "lobster_yellow", "41d333687984c55f6bc024475ee0d97c50d75f2f"),
+            ("redblue", "lobster_redblue", "65fadb21e416bb465ab409fa5d00c4067867ccc6"),
+            ("black", "lobster_black", "4c946dfec77c1fbc608195d46d0fb745f7bf06be"),
+            ("white", "lobster_white", "a5564e6f9aad61e0af8564469e324193fa3fe1dc"),
+        ),
+    },
+}
 RESOURCE_PATH = re.compile(r"[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*")
 
 
@@ -65,6 +82,51 @@ def read_asset(source: ZipFile, path: str) -> bytes:
     if len(data) > MAX_ASSET:
         raise ValueError(f"Oversized asset: {path}")
     return data
+
+
+def git_blob_id(data):
+    """Compare supplied files to the release Git objects without executing the model."""
+    return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data,
+                        usedforsecurity=False).hexdigest()
+
+
+def checked_java(path, digest):
+    if not path.is_file() or path.stat().st_size > 1 << 20:
+        raise ValueError(f"missing or oversized reviewed source: {path.name}")
+    data = path.read_bytes().replace(b"\r\n", b"\n")
+    if git_blob_id(data) != digest:
+        raise ValueError(f"wrong release source: {path.name}")
+    return data.decode("utf-8")
+
+
+def stage_variant_rigs(source, output, names, source_root, all_assets):
+    for kind, rig in REVIEWED_VARIANT_RIGS.items():
+        cls = rig["class"]
+        model = source_root / SOURCE_MODELS / f"Model{cls}.java"
+        renderer = source_root / SOURCE_MODELS.parent / "render" / f"Render{cls}.java"
+        textures = [PREFIX + f"textures/entity/{stem}.png" for _, stem, _ in rig["textures"]]
+        # Old narrow staging fixtures without this species need not supply its sources.
+        if not model.exists() and not renderer.exists() and not any(path in names for path in textures):
+            continue
+        text = checked_java(model, rig["model"])
+        checked_java(renderer, rig["renderer"])
+        data = model_data(text, cls, tuple(stem for _, stem, _ in rig["textures"]))
+        data["shadow_radius"] = rig["shadow"]
+        data["variant_textures"] = {
+            label: path for (label, _, _), path in zip(rig["textures"], data["textures"], strict=True)
+        }
+        for path, (_, _, digest) in zip(textures, rig["textures"], strict=True):
+            texture = read_asset(source, path)
+            if git_blob_id(texture) != digest:
+                raise ValueError(f"wrong release texture: {path}")
+            if all_assets:
+                output.getinfo(path)
+            else:
+                output.writestr(path, texture, compress_type=ZIP_STORED)
+        target = PREFIX + f"moddedmc/mob_models/{kind}.json"
+        if target in output.namelist():
+            raise ValueError(f"duplicate source rig: {target}")
+        output.writestr(target, json.dumps(data, separators=(",", ":")))
 
 
 def sound_path(identifier: str) -> str:
@@ -328,6 +390,7 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
                                 output.getinfo(path)
                             else:
                                 output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
+                    stage_variant_rigs(source, output, set(names), source_root, all_assets)
                 # Keep only the subtitle translations referenced by these events.
                 for path in ([] if all_assets else sorted(names)):
                     if not re.fullmatch(PREFIX + r"lang/[a-z0-9_]+\.json", path):
