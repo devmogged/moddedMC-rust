@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fast_scenario
+import port_trial
 
 
 class TestFastScenario(unittest.TestCase):
@@ -51,6 +52,23 @@ class TestFastScenario(unittest.TestCase):
             scen.write_text("start\nawait-cmd 3 PONG_OK && ping\nreject BAD\nstop\n", encoding="utf-8")
             res = fast_scenario.run_scenario(scen, server_exe=mock_srv, bot_exe=mock_srv, quiet=True)
             self.assertTrue(res.passed, f"Unexpected failures: {res.failures}")
+
+
+    def test_port_trial_fast_translation(self):
+        cmd = port_trial._translate_fast_cmd(
+            "pack-mod.ps1", ["-Crate", "refinedstorage", "-OutDir", "/tmp/out", "-NoBuild"], {}
+        )
+        self.assertIsNotNone(cmd)
+        self.assertIn("--crate", cmd)
+        self.assertIn("--no-build", cmd)
+        self.assertIsNone(port_trial._translate_fast_cmd("pack-mod.ps1", ["-Crate", "x"], {"MMC_PORT_USE_PWSH": "1"}))
+        scmd = port_trial._translate_fast_cmd(
+            "scenario.ps1", ["-Scenario", "a.txt", "-Port", "25565", "-RunDir", "run/x", "-NoCache", "-FailFast"], {}
+        )
+        self.assertIsNotNone(scmd)
+        self.assertIn("--port", scmd)
+        self.assertIn("--run-dir", scmd)
+        self.assertEqual(scmd[-1], "a.txt")
 
 
 if __name__ == "__main__":
