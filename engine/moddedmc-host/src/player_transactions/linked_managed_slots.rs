@@ -28,9 +28,25 @@ pub static TABLE: abi::LinkedManagedSlotEditV1 = abi::LinkedManagedSlotEditV1 {
     compare,
 };
 
-struct Cohort {
-    local: [ContentEntitySettlement; 2],
+pub static TABLE_V2: abi::LinkedManagedSlotEditV2 = abi::LinkedManagedSlotEditV2 {
+    size: size_of::<abi::LinkedManagedSlotEditV2>(),
+    allow: paid_control::allow,
+    compare: compare_v2,
+};
+
+struct Cohort<const N: usize> {
+    local: [ContentEntitySettlement; N],
     remote: [ContentEntitySettlement; 3],
+}
+
+struct Payment<'a> {
+    kind: u64,
+    inventory: u64,
+    control: u8,
+    reserved: [u8; 7],
+    device: &'a abi::PlayerSlotEdit,
+    local: *const abi::ContentEntityEdit,
+    remote: *const abi::ContentEntityEdit,
 }
 
 fn decode<const N: usize>(
@@ -61,13 +77,72 @@ unsafe extern "C" fn compare(
     remote: WorldRef,
     payment: *const abi::LinkedManagedSlotEdit,
 ) -> bool {
-    // SAFETY: the ABI lends the player, two worlds and the descriptor for the call.
-    let (Some(player), Some(local), Some(remote), Some(payment)) = (unsafe {
+    // SAFETY: V1 lends a descriptor with exactly two local and three remote cells.
+    let Some(payment) = (unsafe { payment.as_ref() }) else {
+        return false;
+    };
+    // SAFETY: these are the V1 descriptor's exact borrowed arrays and handles.
+    unsafe {
+        compare_bounded::<2>(
+            actor,
+            local,
+            remote,
+            &Payment {
+                kind: payment.kind,
+                inventory: payment.inventory,
+                control: payment.control,
+                reserved: payment.reserved,
+                device: &payment.device,
+                local: payment.local,
+                remote: payment.remote,
+            },
+        )
+    }
+}
+
+unsafe extern "C" fn compare_v2(
+    actor: PlayerRef,
+    local: WorldRef,
+    remote: WorldRef,
+    payment: *const abi::LinkedManagedSlotEditV2Request,
+) -> bool {
+    // SAFETY: V2 lends a descriptor with exactly three local and three remote cells.
+    let Some(payment) = (unsafe { payment.as_ref() }) else {
+        return false;
+    };
+    // SAFETY: these are the V2 descriptor's exact borrowed arrays and handles.
+    unsafe {
+        compare_bounded::<3>(
+            actor,
+            local,
+            remote,
+            &Payment {
+                kind: payment.kind,
+                inventory: payment.inventory,
+                control: payment.control,
+                reserved: payment.reserved,
+                device: &payment.device,
+                local: payment.local,
+                remote: payment.remote,
+            },
+        )
+    }
+}
+
+/// Both published versions share the actual paid control and journal path.
+/// The private const arity is selected only by the corresponding ABI entry.
+unsafe fn compare_bounded<const N: usize>(
+    actor: PlayerRef,
+    local: WorldRef,
+    remote: WorldRef,
+    payment: &Payment<'_>,
+) -> bool {
+    // SAFETY: the caller lends the actual player and both loaded worlds for this call.
+    let (Some(player), Some(local), Some(remote)) = (unsafe {
         (
             actor.0.cast::<Player>().as_ref(),
             content::world(local),
             content::world(remote),
-            payment.as_ref(),
         )
     }) else {
         return false;
@@ -90,16 +165,16 @@ unsafe extern "C" fn compare(
     else {
         return false;
     };
-    // SAFETY: the descriptor lends exactly two local and three remote cells.
+    // SAFETY: each published descriptor lends its exact local arity and three remote cells.
     let (Some(local_cells), Some(remote_cells)) = (unsafe {
         (
-            decode(slice::from_raw_parts(payment.local, 2), owner, None),
+            decode::<N>(slice::from_raw_parts(payment.local, N), owner, None),
             decode(slice::from_raw_parts(payment.remote, 3), owner, Some(2)),
         )
     }) else {
         return false;
     };
-    let Some(edits) = parse_edits(slice::from_ref(&payment.device), false) else {
+    let Some(edits) = parse_edits(slice::from_ref(payment.device), false) else {
         return false;
     };
     let edit = &edits[0];
@@ -135,12 +210,12 @@ fn actor_current(player: &Player, world: &World) -> bool {
         && player.living_entity.is_alive()
 }
 
-fn settle(
+fn settle<const N: usize>(
     player: &Player,
     local: &World,
     remote: &World,
     view: &ScreenView,
-    cohort: &Cohort,
+    cohort: &Cohort<N>,
     edits: Vec<Edit>,
 ) -> Option<Vec<Edit>> {
     let (server, destination, true) = withdrawal_worlds::<true>(remote, player)? else {

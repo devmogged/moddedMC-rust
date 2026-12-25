@@ -11,8 +11,10 @@ from pathlib import Path
 
 import port_forge_blocks as forge
 import port_wrappers
-from port_classfile import (builder_call, class_members, dense_array_rows, initializers, method_parameters,
-                            owner_method_items, parameter_slots)
+from port_classfile import (builder_call, class_members, control_edges as _saved_control,
+                            control_predecessors, control_reachable as _saved_reachable, dense_array_rows,
+                            initializers, linear_predecessors, method_parameters, owner_method_items,
+                            owned_control_scope as _saved_scope, parameter_slots)
 from port_items import NEO, PROPS, REGISTERS, Registrations, declarations, method_groups, properties, registries
 from port_jar import AMBIGUOUS, MAX_MEMBER, Release, decode, identifier, reason, resource_keys, tag_member
 
@@ -1221,62 +1223,6 @@ _RUST_WORDS = set(("as break const continue crate else enum extern false fn for 
 _SAVED_KEYS = {"access", "missing", "name", "setter", "expose_key"}
 
 
-def _saved_control(body):
-    edges = []
-    for pc, op in enumerate(body):
-        kind = op[0]
-        if kind.startswith(("IF", "GOTO")):
-            if len(op) != 2 or not op[1].isdigit() or not 0 <= int(op[1]) < len(body):
-                raise ValueError("invalid saved-field branch")
-            targets = (int(op[1]), pc + 1) if kind.startswith("IF") else (int(op[1]),)
-        elif kind in {"RETURN", "ATHROW"}:
-            targets = ()
-        elif kind.endswith("SWITCH") or kind.startswith(("JSR", "RET")):
-            raise ValueError("unsupported saved-field control flow")
-        else:
-            targets = (pc + 1,)
-        if any(target >= len(body) for target in targets):
-            raise ValueError("saved-field control flow falls out of method")
-        edges.append(targets)
-    return edges
-
-
-def _saved_reachable(edges, start, stop=None):
-    seen, todo = set(), [start]
-    while todo:
-        pc = todo.pop()
-        if pc not in seen and pc != stop:
-            seen.add(pc)
-            todo.extend(edges[pc])
-    return seen
-
-
-def _saved_scope(body, edges, pc, owner, guard):
-    if pc not in _saved_reachable(edges, 0):
-        return False
-    if guard is None:
-        # Every successful completion goes through this same operation.
-        return not any(body[i] == ("RETURN",) for i in _saved_reachable(edges, 0, pc))
-    predicate = [("LOAD", "0"), ("INVOKEVIRTUAL", owner, guard, "()Z")]
-    for index in range(2, len(body)):
-        kind = body[index][0]
-        if kind not in {"IFEQ", "IFNE"} or body[index - 2:index] != predicate:
-            continue
-        targets = edges[index]
-        yes, no = targets if kind == "IFNE" else targets[::-1]
-        negative = _saved_reachable(edges, no)
-        without = _saved_reachable(edges, yes, pc)
-        if (pc in _saved_reachable(edges, yes) and pc not in negative
-                and index not in _saved_reachable(edges, 0, index - 1)
-                and index - 1 not in _saved_reachable(edges, 0, index - 2)
-                and pc not in _saved_reachable(edges, 0, index)
-                and not negative & without
-                and not any(body[i] == ("RETURN",) for i in without)
-                and not any(n <= i for i in without for n in edges[i])):
-            return True
-    return False
-
-
 def _saved_method(code):
     if code[:1] != [("INSTANCE",)] or not 1 < len(code) <= 4096:
         raise ValueError("missing bounded instance saved-field method")
@@ -1284,11 +1230,7 @@ def _saved_method(code):
     if any(op[:2] in {("STORE", "0"), ("STORE", "1"), ("INC", "0"), ("INC", "1")} for op in body):
         raise ValueError("saved-field receiver or CompoundTag is reassigned")
     edges = _saved_control(body)
-    predecessors = defaultdict(set)
-    for pc, targets in enumerate(edges):
-        for target in targets:
-            predecessors[target].add(pc)
-    return body, edges, predecessors
+    return body, edges, control_predecessors(edges)
 
 
 def _saved_pairs(code, owner, fields, guard, *, write):
@@ -1314,7 +1256,7 @@ def _saved_pairs(code, owner, fields, guard, *, write):
                 or call[2] not in (setters if write else getters) or call[3] != descriptor
                 or sum(op == literal for op in body) != 1
                 or (not write and sum(op == cell for op in body) != 1)
-                or any(predecessors[i] != {i - 1} for i in range(pc + 1, pc + 5))
+                or not linear_predecessors(predecessors, pc, pc + 5)
                 or not _saved_scope(body, edges, pc, owner, guard)):
             raise ValueError(f"unproved saved-field operand or scope: {field}")
         if field in pairs:
@@ -1516,7 +1458,7 @@ def saved_fields(methods, policy):
                 or wrapper[-2][0] not in {"INVOKEVIRTUAL", "INVOKESPECIAL"} or wrapper[-2][1:] != target
                 or wrapper[-1] != ("RETURN",)
                 or sum(op[1:] == target for op in wrapper) != 1
-                or any(predecessors[i] != {i - 1} for i in range(pc + 1, pc + 4))
+                or not linear_predecessors(predecessors, pc, pc + 4)
                 or not _saved_scope(wrapper, edges, pc, owner, None)
                 or any(op[:2] == ("PUTFIELD", owner) and op[2] in fields for op in wrapper)):
             raise ValueError("unproved private saved-field load delegate")
@@ -1857,17 +1799,13 @@ def _default_cfg(code, mode):
     reachable = _saved_reachable(edges, 0)
     if any(target <= pc for pc in reachable for target in edges[pc]):
         raise ValueError("loop in block-default method")
-    predecessors = defaultdict(set)
-    for pc, targets in enumerate(edges):
-        for target in targets:
-            predecessors[target].add(pc)
-    return body, edges, predecessors
+    return body, edges, control_predecessors(edges)
 
 
 def _default_unconditional(body, edges, predecessors, start, stop):
     return (_saved_scope(body, edges, start, "", None)
             and any(body[i] == ("RETURN",) for i in _saved_reachable(edges, stop))
-            and all(predecessors[i] == {i - 1} for i in range(start + 1, stop + 1)))
+            and linear_predecessors(predecessors, start, stop + 1))
 
 
 class ReleasedBlockDefaults:

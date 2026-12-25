@@ -1352,6 +1352,112 @@ pub fn slot_cooking_kind(raw: &[u8]) -> Option<crafting::CookingKind> {
     basic_cooking_kind(raw).or_else(|| auto_cooking_kind(raw))
 }
 
+/// A live upgrade page may preserve its controls when processing only changes
+/// the installed cooker's saved runtime state. Compare the complete remaining
+/// stack image, including the original wrapper identity and authored data.
+pub(super) fn same_cooking_upgrade_projection(before: &Stack, after: &Stack) -> bool {
+    if same_stack(before, after) {
+        return true;
+    }
+    let (Some(before), Some(after)) = (before.as_deref(), after.as_deref()) else {
+        return false;
+    };
+    let Some(kind) = slot_cooking_kind(before) else {
+        return false;
+    };
+    if slot_cooking_kind(after) != Some(kind)
+        || Smelting::decode(before).is_none()
+        || Smelting::decode(after).is_none()
+    {
+        return false;
+    }
+    let stable = |raw: &[u8]| {
+        let mut fields = stack_fields(raw)?;
+        let Value::Compound(components) = fields
+            .entry("components".into())
+            .or_insert_with(|| Value::Compound(HashMap::new()))
+        else {
+            return None;
+        };
+        let Value::Compound(custom) = components
+            .entry("minecraft:custom_data".into())
+            .or_insert_with(|| Value::Compound(HashMap::new()))
+        else {
+            return None;
+        };
+        custom.insert(SMELTING_DATA.into(), Value::Byte(0));
+        Some(fields)
+    };
+    stable(before)
+        .zip(stable(after))
+        .is_some_and(|(before, after)| before == after)
+}
+
+#[cfg(test)]
+mod cooking_upgrade_projection_tests {
+    use super::*;
+
+    fn marked(id: &str, mark: i32) -> Stack {
+        Some(
+            fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": id,
+                "count": 1i32,
+                "components": {"minecraft:custom_data": {"CampCookIdentity": mark}}
+            }))
+            .unwrap(),
+        )
+    }
+
+    #[test]
+    fn cooking_upgrade_projection_only_changes_runtime_field() {
+        for id in [
+            "sophisticatedbackpacks:smelting_upgrade",
+            "sophisticatedbackpacks:smoking_upgrade",
+            "sophisticatedbackpacks:blasting_upgrade",
+            "sophisticatedbackpacks:auto_smelting_upgrade",
+            "sophisticatedbackpacks:auto_smoking_upgrade",
+            "sophisticatedbackpacks:auto_blasting_upgrade",
+        ] {
+            let before = marked(id, 17);
+            let raw = before.as_deref().unwrap();
+            let mut state = Smelting::decode(raw).unwrap();
+            state.progress = 1;
+            if let Some(auto) = &mut state.automatic {
+                auto.cooldown[0] = 60;
+            }
+            let after = state.encode(raw);
+            assert!(same_cooking_upgrade_projection(&before, &after));
+            assert!(same_cooking_upgrade_projection(&after, &after));
+            assert!(!same_stack(&before, &after));
+            assert!(!same_cooking_upgrade_projection(&before, &None));
+            assert!(!same_cooking_upgrade_projection(
+                &before,
+                &state.encode(marked(id, 18).as_deref().unwrap())
+            ));
+            assert!(!same_cooking_upgrade_projection(
+                &before,
+                &tank::set_field(raw, SMELTING_DATA, Value::Int(9))
+            ));
+            assert!(!same_cooking_upgrade_projection(
+                &before,
+                &with_amount(after.as_deref().unwrap(), 2)
+            ));
+        }
+        assert!(!same_cooking_upgrade_projection(
+            &marked("sophisticatedbackpacks:smelting_upgrade", 17),
+            &marked("sophisticatedbackpacks:auto_smelting_upgrade", 17),
+        ));
+        assert!(!same_cooking_upgrade_projection(
+            &marked("sophisticatedbackpacks:smelting_upgrade", 17),
+            &marked("sophisticatedbackpacks:smoking_upgrade", 17),
+        ));
+        assert!(!same_cooking_upgrade_projection(
+            &marked("sophisticatedbackpacks:feeding_upgrade", 17),
+            &marked("sophisticatedbackpacks:feeding_upgrade", 18),
+        ));
+    }
+}
+
 #[derive(Clone, Copy, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct CookingConfig {
