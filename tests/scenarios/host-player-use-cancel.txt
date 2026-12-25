@@ -8,8 +8,8 @@ await 20 \[bot\] joined as eater
 cmd gamemode survival eater
 # Golden apples can be used without first reducing hunger. Long timers leave time
 # for deliberate wrong-hand/stale commands, not a race against chat scheduling.
-cmd item replace entity eater hotbar.0 with minecraft:golden_apple[minecraft:consumable={consume_seconds:6.0f},minecraft:use_cooldown={seconds:1.0f,cooldown_group:"probe:gold"}] 2
-cmd item replace entity eater weapon.offhand with minecraft:golden_apple[minecraft:consumable={consume_seconds:6.0f},minecraft:use_cooldown={seconds:1.0f,cooldown_group:"probe:other"}] 2
+cmd item replace entity eater hotbar.0 with minecraft:golden_apple[minecraft:consumable={consume_seconds:6.0f,animation:"eat",sound:"minecraft:entity.generic.eat",has_consume_particles:0b,on_consume_effects:[]},minecraft:use_cooldown={seconds:1.0f,cooldown_group:"probe:gold"}] 2
+cmd item replace entity eater weapon.offhand with minecraft:golden_apple[minecraft:consumable={consume_seconds:6.0f,animation:"eat",sound:"minecraft:entity.generic.eat",has_consume_particles:0b,on_consume_effects:[]},minecraft:use_cooldown={seconds:1.0f,cooldown_group:"probe:other"}] 2
 bot hotbar 0
 bot cmd probe_use_idle
 await 10 player use cancel probe 0: true
@@ -33,7 +33,7 @@ await-cmd 8 following entity data: 2$ && data get entity eater Inventory[{Slot:-
 bot use-item main
 await-cmd 12 following entity data: 1$ && data get entity eater Inventory[{Slot:0b}].count
 # A drink is consumable but is not food. The fixture explicitly preserves its use.
-cmd item replace entity eater hotbar.0 with minecraft:potion[minecraft:consumable={consume_seconds:4.0f}]
+cmd item replace entity eater hotbar.0 with minecraft:potion[minecraft:consumable={consume_seconds:4.0f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[]}]
 bot use-item main
 bot cmd probe_use_nonfood
 await 10 player use cancel probe 5: true
