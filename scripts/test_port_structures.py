@@ -137,6 +137,66 @@ class TestStructures(unittest.TestCase):
         self.assertEqual(town["changed"], [])
         self.assertEqual(town["engine_changed"], [])
 
+    def test_structure_exclusions_follow_literal_lists_and_keep_engine_leaves_hashed(self):
+        rows = data()
+        town = "demo/worldgen/structure_set/town.json"
+        root = rows["worldgen/structure_set/town.json"]
+        for name in ("other", "third"):
+            rows[f"worldgen/structure_set/{name}.json"] = dict(
+                root, placement=dict(root["placement"]))
+        root["placement"]["exclusion_zone"] = dict(
+            other_set=["demo:other", "demo:third", "minecraft:villages"], chunk_count=4)
+        engine = self.root / "minecraft/worldgen/structure_set/villages.json"
+        engine.parent.mkdir(parents=True)
+        engine.write_bytes(b"{}")
+        release = self.jar("excluded.jar", rows)
+        report, files = structures.inspect(release, patterns=(town,))
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        for name in ("other", "third"):
+            self.assertIn(f"demo/worldgen/structure_set/{name}.json", row["resources"])
+        self.assertIn("minecraft/worldgen/structure_set/villages.json", row["engine"])
+        self.assertIn("minecraft/worldgen/structure_set/villages.json", report["engine_resources"])
+        output = self.root / "excluded.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(json.loads(archive.read("data/" + town))["placement"]["exclusion_zone"],
+                             root["placement"]["exclusion_zone"])
+
+    def test_local_structure_exclusion_cycles_block_dependent_sets_and_staging(self):
+        rows = data()
+        town = "demo/worldgen/structure_set/town.json"
+        root = rows["worldgen/structure_set/town.json"]
+        for name in ("other", "upstream"):
+            rows[f"worldgen/structure_set/{name}.json"] = dict(
+                root, placement=dict(root["placement"]))
+        root["placement"]["exclusion_zone"] = dict(other_set=["demo:other"], chunk_count=4)
+        rows["worldgen/structure_set/other.json"]["placement"]["exclusion_zone"] = dict(
+            other_set="demo:town", chunk_count=4)
+        rows["worldgen/structure_set/upstream.json"]["placement"]["exclusion_zone"] = dict(
+            other_set="demo:town", chunk_count=4)
+        release = self.jar("cycle.jar", rows)
+        report, files = structures.inspect(release, patterns=("demo/worldgen/structure_set/upstream.json",))
+        row, = report["sets"]
+        self.assertEqual(set(row["review"]), {town, "demo/worldgen/structure_set/other.json",
+                                               "demo/worldgen/structure_set/upstream.json"})
+        self.assertTrue(all("cyclic local structure-set" in problem for problem in row["review"].values()))
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "blocked-cycle.zip", release, report, files)
+        self.assertEqual(structures.cyclic_exclusions({town: {town: structures.SET}}), {town})
+
+    def test_structure_exclusion_tags_remain_unresolved(self):
+        rows = data()
+        town = "demo/worldgen/structure_set/town.json"
+        rows["worldgen/structure_set/town.json"]["placement"]["exclusion_zone"] = dict(
+            other_set=["#demo:unknown"], chunk_count=4)
+        release = self.jar("tag-exclusion.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertIn("review structure-set exclusion tag", row["review"][town])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "blocked-tag.zip", release, report, files)
+
     def test_structure_set_accepts_large_explicit_weights_at_rng_limit(self):
         rows = data()
         rows["worldgen/structure/second.json"] = dict(rows["worldgen/structure/town.json"])

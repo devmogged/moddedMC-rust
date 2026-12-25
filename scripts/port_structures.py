@@ -226,7 +226,13 @@ def children(kind, value, *, known_optional):
         if key(placement.get("type")) != "minecraft:random_spread":
             raise ValueError("custom structure placement")
         if "exclusion_zone" in placement:
-            yield SET, obj(placement["exclusion_zone"]).get("other_set")
+            other = obj(placement["exclusion_zone"]).get("other_set")
+            # The runtime HolderSet accepts one ID or a list of literal IDs.
+            # It does not resolve structure-set exclusion tags yet.
+            for name in other if isinstance(other, list) else [other]:
+                if isinstance(name, str) and name.startswith("#"):
+                    raise ValueError("review structure-set exclusion tag " + name)
+                yield SET, name
     elif kind == STRUCTURE:
         generator = key(value.get("type"))
         if generator != "minecraft:jigsaw":
@@ -264,6 +270,30 @@ def children(kind, value, *, known_optional):
         if not isinstance(value.get("pools", []), list):
             raise ValueError("invalid loot pools")
         yield from nested_loot(value)
+
+
+def cyclic_exclusions(edges):
+    """Find local sets whose exclusion dependencies cannot terminate.
+
+    Follow only local SET -> SET edges: Jigsaw pool/template cycles are valid,
+    and engine resources remain hashed leaves. Remove terminal nodes from this
+    dependency graph until only a cycle or a path to one remains.
+    """
+    sets = {path for path in edges if path.split("/", 1)[1].startswith(SET + "/")}
+    outgoing = {path: {child for child, kind in edges[path].items() if kind == SET and child in sets}
+                for path in sets}
+    parents = defaultdict(set)
+    for path, dependencies in outgoing.items():
+        for child in dependencies:
+            parents[child].add(path)
+    ready = [path for path, dependencies in outgoing.items() if not dependencies]
+    while ready:
+        resolved = ready.pop()
+        for parent in parents[resolved]:
+            outgoing[parent].remove(resolved)
+            if not outgoing[parent]:
+                ready.append(parent)
+    return {path for path, dependencies in outgoing.items() if dependencies}
 
 
 def inspect(release, *, port=None, patterns=(), package=None):
@@ -344,6 +374,12 @@ def inspect(release, *, port=None, patterns=(), package=None):
                 issues[path] = "missing from package"
             elif package.hashes[kind, name] != digest or path in package.issues:
                 issues[path] = "package differs"
+
+    # The engine rejects recursive exclusion checks. Do not stage a locally
+    # cyclic structure-set closure merely because generic graph traversal can
+    # visit it without looping (pool/template cycles are intentionally legal).
+    for path in cyclic_exclusions(edges):
+        issues.setdefault(path, "cyclic local structure-set exclusion dependency")
 
     graph = []
     for root in roots:
