@@ -18,9 +18,10 @@ from port_jar import CONDITIONS, Release, canonical, decode, local_data, safe_pa
 
 MAX_TEMPLATE = 8 << 20  # pack-mod.ps1 and the host's per-resource limit
 MAX_BATCH = 32 << 20
+MAX_NATIVE_I32 = (1 << 31) - 1
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
-MAX_SET_WEIGHT = (1 << 31) - 1
+MAX_SET_WEIGHT = MAX_NATIVE_I32
 VANILLA = ASSETS / "datapack/data"
 PROCESSORS = {"rule", "block_rot", "block_age", "block_ignore", "gravity", "protected_blocks", "blackstone_replace",
               "jigsaw_replacement", "lava_submerged_block", "capped", "nop"}
@@ -225,6 +226,15 @@ def children(kind, value, *, known_optional):
             yield STRUCTURE, name
         if key(placement.get("type")) != "minecraft:random_spread":
             raise ValueError("custom structure placement")
+        # The native region calculation divides by spacing and passes
+        # spacing - separation to a signed bounded RNG. Both JSON fields
+        # must be i32 integers, with a positive divisor and a positive bound.
+        spacing = placement.get("spacing")
+        separation = placement.get("separation")
+        if type(spacing) is not int or not 1 <= spacing <= MAX_NATIVE_I32:
+            raise ValueError("invalid random-spread spacing")
+        if type(separation) is not int or not 0 <= separation < spacing:
+            raise ValueError("invalid random-spread separation")
         if "exclusion_zone" in placement:
             other = obj(placement["exclusion_zone"]).get("other_set")
             # The runtime HolderSet accepts one ID or a list of literal IDs.
