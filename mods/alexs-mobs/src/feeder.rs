@@ -3,7 +3,8 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{
-        self, Block, BlockMaterial, ContentEvent, Placement, ShapeBox, State, World, WorldExtension,
+        self, Block, BlockMaterial, ContentEvent, Placement, ShapeBox, State, World,
+        WorldExtension, placement,
     },
     entities::Entity,
     interaction::{self, BlockUseResult, UseBlock},
@@ -12,7 +13,7 @@ use moddedmc_api::{
 };
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex},
+    sync::{LazyLock, Mutex, OnceLock},
 };
 
 const ID: &str = "alexsmobs:hummingbird_feeder";
@@ -29,9 +30,11 @@ static FULL: LazyLock<Mutex<Feeders>> = LazyLock::new(|| Mutex::new(HashMap::new
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let content = content::require()?;
     content.require_block_material()?;
+    placement::require()?;
+    content.require_neighbor_shape()?;
     for extension in [
         WorldExtension::CompareState,
-        WorldExtension::FaceSturdy,
+        WorldExtension::SupportFaces,
         WorldExtension::Raycast,
         WorldExtension::Bonemeal,
     ] {
@@ -136,8 +139,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             item_model: "minecraft:item/lantern",
             states: &states,
         },
-        Some(place),
+        None,
     )?;
+    placement::require()
+        .map_err(missing)?
+        .set(reg, ID, player_place, |_| false, true)?;
+    content.on_neighbor_shape(reg, update_shape)?;
     content.set_block_material(
         reg,
         ID,
@@ -170,10 +177,74 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     Ok(())
 }
 
+// Resolve names only once, after content registration. A neighbor update for a
+// different Alex block is then a single integer lookup, not sixteen heap strings.
+fn feeder_state(content: content::Content, id: u32) -> Option<Feeder> {
+    static STATES: OnceLock<HashMap<u32, Feeder>> = OnceLock::new();
+    if STATES.get().is_none() {
+        let states = Feeder::all()
+            .map(|s| Some((s.id(content)?, s)))
+            .collect::<Option<HashMap<_, _>>>()?;
+        let _ = STATES.set(states);
+    }
+    STATES.get()?.get(&id).copied()
+}
+
 fn full_state(content: content::Content, id: u32) -> Option<Feeder> {
-    Feeder::all()
-        .filter(|s| s.contents == 3)
-        .find(|s| s.id(content) == Some(id))
+    feeder_state(content, id).filter(|s| s.contents == 3)
+}
+
+fn support(world: World<'_>, pos: Pos, hanging: bool) -> Option<bool> {
+    let direction = u8::from(hanging); // down to a floor, up to a ceiling
+    world.can_support_center(
+        pos.offset(0, if hanging { 1 } else { -1 }, 0),
+        direction ^ 1,
+    )
+}
+
+fn choose(world: World<'_>, pos: Pos, prefer_hanging: bool, waterlogged: bool) -> Option<u32> {
+    let content = content::require().ok()?;
+    for hanging in [prefer_hanging, !prefer_hanging] {
+        if support(world, pos, hanging)? {
+            return Feeder {
+                contents: 0,
+                hanging,
+                waterlogged,
+            }
+            .id(content);
+        }
+    }
+    None
+}
+
+fn prefer_hanging(replacing_clicked: bool, face: u8, pitch: f32) -> bool {
+    // BlockPlaceContext moves the clicked face's opposite to the front for
+    // adjacent placement; all horizontal directions are skipped by the feeder.
+    match (replacing_clicked, face) {
+        (false, 0) => true,
+        (false, 1) => false,
+        _ => pitch < 0.,
+    }
+}
+
+fn player_place(ctx: placement::Context<'_>) -> Option<u32> {
+    let h = ctx.hit;
+    choose(
+        ctx.world,
+        h.position,
+        prefer_hanging(h.clicked_position == h.position, h.clicked_face, h.pitch),
+        h.water_source,
+    )
+}
+
+fn update_shape(q: content::NeighborShape<'_>) -> Option<u32> {
+    let content = content::require().ok()?;
+    let state = feeder_state(content, q.state)?;
+    if q.direction == u8::from(state.hanging) && !support(q.world, q.position, state.hanging)? {
+        // Let the engine break and drop it once. Never spawn a second drop.
+        return content.state("minecraft:air");
+    }
+    None
 }
 
 fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
@@ -644,27 +715,6 @@ pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     if content.state(super::pack3_peel::ID) == Some(placement.state) {
         return super::pack3_peel::place(placement);
     }
-    let waterlogged = placement.world.fluid_id(placement.position)?.as_str() == "minecraft:water";
-    let prefer_hanging = placement.pitch < 0.;
-    // shortcut: full-face support approximates vanilla center support; the
-    // placement ABI cannot reject an unsupported placement.
-    for hanging in [prefer_hanging, !prefer_hanging] {
-        let support = Pos {
-            y: placement.position.y + if hanging { 1 } else { -1 },
-            ..placement.position
-        };
-        if placement
-            .world
-            .face_sturdy(support, if hanging { 0 } else { 1 })
-        {
-            return Feeder {
-                contents: 0,
-                hanging,
-                waterlogged,
-            }
-            .id(content);
-        }
-    }
     None
 }
 
@@ -712,7 +762,7 @@ fn use_feeder(click: &mut UseBlock<'_>) -> BlockUseResult {
     {
         return super::pack6f_blocks::use_capsid(click);
     }
-    let Some(state) = Feeder::all().find(|state| state.id(content) == Some(click.state)) else {
+    let Some(state) = feeder_state(content, click.state) else {
         return BlockUseResult::Pass;
     };
     let Some(stack) = click
@@ -750,4 +800,18 @@ fn use_feeder(click: &mut UseBlock<'_>) -> BlockUseResult {
         click.stack.shrink(1);
     }
     BlockUseResult::Success
+}
+
+#[cfg(test)]
+mod support_tests {
+    #[test]
+    fn actual_clicked_vertical_face_precedes_look_only_when_placing_adjacent() {
+        use super::prefer_hanging;
+        assert!(prefer_hanging(false, 0, 70.));
+        assert!(!prefer_hanging(false, 1, -70.));
+        assert!(!prefer_hanging(true, 0, 70.));
+        assert!(prefer_hanging(true, 1, -70.));
+        assert!(prefer_hanging(false, 4, -35.));
+        assert!(!prefer_hanging(false, 5, 35.));
+    }
 }
