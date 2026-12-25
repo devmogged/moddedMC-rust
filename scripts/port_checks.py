@@ -1,9 +1,13 @@
 """Select reviewed gameplay checks and run them against explicit native packages."""
 
+import concurrent.futures
 import graphlib
 import hashlib
 import json
+import os
+import queue
 import re
+import threading
 import shutil
 import tempfile
 import time
@@ -847,11 +851,45 @@ def verify(entries, args):
             print(f"{release['package']}: {len(untested)} {why}. First missing: {untested[0]}")
     pending = sum(not (action or {}).get("scenarios") for release in report["releases"]
                   for action in release.get("actions", {}).values())
-    for row in report["cases"]:
-        if row["status"] != "blocked":
-            run(root, row, args, report)
-            save()
-        show_case(row)
+    jobs_raw = getattr(args, "jobs", None)
+    if jobs_raw is None:
+        jobs_raw = os.environ.get("MMC_PORT_JOBS", "").strip() or "1"
+    jobs = int(jobs_raw)
+    if jobs < 1:
+        raise ValueError("jobs must be positive")
+    runnable = [row for row in report["cases"] if row["status"] != "blocked"]
+    if jobs == 1 or len(runnable) <= 1:
+        for row in report["cases"]:
+            if row["status"] != "blocked":
+                run(root, row, args, report)
+                save()
+            show_case(row)
+    else:
+        workers = min(jobs, len(runnable))
+        if args.port_number + (workers - 1) * 4 + 1 > 65535:
+            raise ValueError("port range exhausted for parallel --jobs")
+        for row in report["cases"]:
+            if row["status"] == "blocked":
+                show_case(row)
+        ports = queue.Queue()
+        for slot in range(workers):
+            ports.put(args.port_number + slot * 4)
+        io_lock = threading.Lock()
+
+        def run_one(row):
+            port = ports.get()
+            try:
+                case_args = copy(args)
+                case_args.port_number = port
+                run(root, row, case_args, report)
+            finally:
+                ports.put(port)
+            with io_lock:
+                save()
+                show_case(row)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            list(pool.map(run_one, runnable))
     if pending:
         print(f"{pending} selected handlers have no linked server check. Review results.json.")
     if not report["cases"]:

@@ -263,9 +263,13 @@ def parse_args(argv):
     parser.add_argument("--client-jar", type=Path, help="check stock resources for --verify-art against a local client")
     parser.add_argument("--art-baseline", type=Path, help="retain verified displays from a prior art trial's results.json")
     parser.add_argument("--port-number", type=int, default=25565, help="trial server port")
+    parser.add_argument("-j", "--jobs", type=int, default=None,
+                        help="parallel worker count for --verify-actions and --verify-client (default: MMC_PORT_JOBS or 1)")
     args = parser.parse_args(argv)
     if args.limit < 1:
         parser.error("--limit must be positive")
+    if args.jobs is not None and args.jobs < 1:
+        parser.error("--jobs must be positive")
     if (args.blocks or args.eat) and not args.trial:
         parser.error("--blocks and --eat require --trial")
     verifying = (args.verify_actions or args.verify_client or args.verify_art or args.verify_items or args.verify_mobs or args.verify_materials
