@@ -1,0 +1,164 @@
+# Real Survival Java Basic/Advanced Hopper upgrade transfer, absolute sides, marked item custody and cold.
+properties save-player-data=true
+seed 2091
+area -6 145 -6 16 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 148 -5 15 148 6 minecraft:smooth_stone
+cmd fill -5 149 -5 15 156 6 minecraft:air
+cmd setblock 0 148 0 minecraft:chest
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 0 150 0 minecraft:chest
+cmd setblock 8 148 0 minecraft:chest
+cmd setblock 8 149 0 sophisticatedstorage:barrel[facing=up]
+cmd setblock 8 150 0 minecraft:chest
+cmd setblock 8 149 -1 minecraft:chest
+cmd setblock 8 149 1 minecraft:chest
+cmd setblock 4 148 0 minecraft:chest
+cmd setblock 4 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 4 150 0 minecraft:chest
+cmd setblock 12 148 0 minecraft:chest
+cmd setblock 12 149 0 sophisticatedstorage:barrel[facing=up]
+cmd setblock 12 150 0 minecraft:chest
+cmd setblock 12 149 -1 minecraft:chest
+cmd setblock 12 149 1 minecraft:chest
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 0 149 0 sophisticatedstorage:barrel[facing=north] if block 4 149 0 sophisticatedstorage:barrel[facing=north] if block 8 149 0 sophisticatedstorage:barrel[facing=up] if block 12 149 0 sophisticatedstorage:barrel[facing=up] run say HOPPER_DIR_STOCK_SETUP
+expect HOPPER_DIR_STOCK_SETUP
+cmd gamemode survival TestClient
+
+# BASIC: same actual paid item, not another upgrade or server NBT clone.
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,149.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:hopper_upgrade[minecraft:custom_data={HopperDirection:101}]
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:101}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:hopper_upgrade"}] run say HOPPER_DIR_STOCK_01
+expect HOPPER_DIR_STOCK_01
+cmd item replace block 0 150 0 container.0 with minecraft:iron_ingot[minecraft:custom_data={HopperDirection:111}] 3
+tick 80
+cmd execute if data block 0 148 0 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{HopperDirection:111}}}] unless data block 0 150 0 Items[0] unless data block 0 149 0 Items[0] if data block 0 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:101,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] run say HOPPER_DIR_STOCK_02
+expect HOPPER_DIR_STOCK_02
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/63/count","equals":0}
+client-step 12 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 12 slot_click {"slot":63,"button":0}
+cmd execute unless data block 0 149 0 UpgradeItems[0] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:101,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] run say HOPPER_DIR_STOCK_03
+expect HOPPER_DIR_STOCK_03
+client-step 8 close_screen
+client camera {"pos":[10.5,149,0.5],"yaw":90,"pitch":24}
+client look_at {"pos":[8.99,149.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,149,0]}
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:101,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] run say HOPPER_DIR_STOCK_BASIC_REINSTALL_PAYER
+expect HOPPER_DIR_STOCK_BASIC_REINSTALL_PAYER
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/27/count","equals":0}
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/63/count","equals":1}
+client-step 12 slot_click {"slot":63,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":27,"button":0}
+cmd execute if block 8 149 0 sophisticatedstorage:barrel[facing=up] if data block 8 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:101,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] unless data block 0 149 0 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:hopper_upgrade"}] run say HOPPER_DIR_STOCK_04
+expect HOPPER_DIR_STOCK_04
+client-step 8 close_screen
+cmd item replace block 8 150 0 container.0 with minecraft:diamond[minecraft:custom_data={HopperDirection:121}] 4
+cmd item replace block 8 149 1 container.0 with minecraft:gold_ingot[minecraft:custom_data={HopperDirection:131}] 5
+tick 80
+cmd execute if data block 8 148 0 Items[{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{HopperDirection:121}}}] unless data block 8 150 0 Items[0] unless data block 8 149 -1 Items[0] if data block 8 149 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{HopperDirection:131}}}] unless data block 8 149 0 Items[0] if data block 8 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:101,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] unless data block 0 149 0 UpgradeItems[0] unless data block 0 149 0 Items[0] if data block 0 148 0 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{HopperDirection:111}}}] run say HOPPER_DIR_STOCK_05
+expect HOPPER_DIR_STOCK_05
+
+# ADVANCED: same actual paid item, not another upgrade or server NBT clone.
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,149.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,0]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={HopperDirection:102}]
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 4 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_hopper_upgrade"}] run say HOPPER_DIR_STOCK_06
+expect HOPPER_DIR_STOCK_06
+cmd item replace block 4 150 0 container.0 with minecraft:copper_ingot[minecraft:custom_data={HopperDirection:112}] 4
+tick 80
+cmd execute if data block 4 148 0 Items[{id:"minecraft:copper_ingot",count:4,components:{"minecraft:custom_data":{HopperDirection:112}}}] unless data block 4 150 0 Items[0] unless data block 4 149 0 Items[0] if data block 4 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] run say HOPPER_DIR_STOCK_07
+expect HOPPER_DIR_STOCK_07
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/63/count","equals":0}
+client-step 12 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 12 slot_click {"slot":63,"button":0}
+cmd execute unless data block 4 149 0 UpgradeItems[0] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] run say HOPPER_DIR_STOCK_08
+expect HOPPER_DIR_STOCK_08
+client-step 8 close_screen
+client camera {"pos":[14.5,149,0.5],"yaw":90,"pitch":24}
+client look_at {"pos":[12.99,149.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,149,0]}
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] run say HOPPER_DIR_STOCK_ADVANCED_REINSTALL_PAYER
+expect HOPPER_DIR_STOCK_ADVANCED_REINSTALL_PAYER
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/27/count","equals":0}
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/63/count","equals":1}
+client-step 12 slot_click {"slot":63,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":27,"button":0}
+cmd execute if block 12 149 0 sophisticatedstorage:barrel[facing=up] if data block 12 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] unless data block 4 149 0 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_hopper_upgrade"}] run say HOPPER_DIR_STOCK_09
+expect HOPPER_DIR_STOCK_09
+client-step 8 close_screen
+cmd item replace block 12 150 0 container.0 with minecraft:emerald[minecraft:custom_data={HopperDirection:122}] 5
+cmd item replace block 12 149 1 container.0 with minecraft:gold_ingot[minecraft:custom_data={HopperDirection:132}] 4
+tick 80
+cmd execute if data block 12 148 0 Items[{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{HopperDirection:122}}}] unless data block 12 150 0 Items[0] unless data block 12 149 -1 Items[0] if data block 12 149 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{HopperDirection:132}}}] unless data block 12 149 0 Items[0] if data block 12 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] unless data block 4 149 0 UpgradeItems[0] unless data block 4 149 0 Items[0] if data block 4 148 0 Items[{id:"minecraft:copper_ingot",count:4,components:{"minecraft:custom_data":{HopperDirection:112}}}] run say HOPPER_DIR_STOCK_10
+expect HOPPER_DIR_STOCK_10
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Hopper Upgrade"}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:gray_dye"}
+client screenshot {"name":"relocated-hopper-absolute-directions"}
+client-step 8 close_screen
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd item replace block 8 150 0 container.1 with minecraft:diamond[minecraft:custom_data={HopperDirection:121}] 2
+cmd item replace block 8 149 1 container.1 with minecraft:gold_ingot[minecraft:custom_data={HopperDirection:131}] 3
+cmd item replace block 12 150 0 container.1 with minecraft:emerald[minecraft:custom_data={HopperDirection:122}] 3
+cmd item replace block 12 149 1 container.1 with minecraft:gold_ingot[minecraft:custom_data={HopperDirection:132}] 2
+tick 80
+cmd execute if data block 8 148 0 Items[{id:"minecraft:diamond",count:6,components:{"minecraft:custom_data":{HopperDirection:121}}}] unless data block 8 150 0 Items[0] unless data block 8 149 -1 Items[0] if data block 8 149 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{HopperDirection:131}}}] if data block 8 149 1 Items[{Slot:1b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{HopperDirection:131}}}] unless data block 8 149 0 Items[0] if data block 8 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:101,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] unless data block 0 149 0 UpgradeItems[0] unless data block 0 149 0 Items[0] if data block 0 148 0 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{HopperDirection:111}}}] run say HOPPER_DIR_STOCK_11
+expect HOPPER_DIR_STOCK_11
+cmd execute if data block 12 148 0 Items[{id:"minecraft:emerald",count:8,components:{"minecraft:custom_data":{HopperDirection:122}}}] unless data block 12 150 0 Items[0] unless data block 12 149 -1 Items[0] if data block 12 149 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{HopperDirection:132}}}] if data block 12 149 1 Items[{Slot:1b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{HopperDirection:132}}}] unless data block 12 149 0 Items[0] if data block 12 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] unless data block 4 149 0 UpgradeItems[0] unless data block 4 149 0 Items[0] if data block 4 148 0 Items[{id:"minecraft:copper_ingot",count:4,components:{"minecraft:custom_data":{HopperDirection:112}}}] run say HOPPER_DIR_STOCK_12
+expect HOPPER_DIR_STOCK_12
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedstorage:hopper_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_hopper_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:hopper_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_hopper_upgrade"}}] run say HOPPER_DIR_STOCK_13
+expect HOPPER_DIR_STOCK_13
+client assert_no_render_errors
+client disconnect
+stop
