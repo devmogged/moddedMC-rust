@@ -174,7 +174,24 @@ def grow(blocks, start, rng):
         branch(*start, 0)
 
 
-def simulate(heights, order):
+def grow_selected(blocks, candidates, labels, traces, *, audit_tail=False):
+    """Grow only the known roots and optionally inspect the next rarity hit.
+
+    A rarity hit is a candidate, not proof that growth succeeds. Do not call
+    grow on an extra candidate: its neighboring ground may be unobserved.
+    """
+    for label, (i, pos, rng) in zip(labels, candidates):
+        traces[label] = (i, pos, rng.draws - 1)
+        grow(blocks, pos, rng)
+    if audit_tail:
+        candidate = next(candidates, None)
+        if candidate is not None:
+            i, pos, rng = candidate
+            return i, pos, rng.draws - 1
+    return None
+
+
+def simulate(heights, order, *, extra_candidates=None):
     # Heights are taken only from saved ground, never observed plant locations.
     # Lower blocks cannot affect growth (the deep-layer predicate was verified).
     blocks = {(x, y, z): ("minecraft:end_stone", ())
@@ -189,9 +206,12 @@ def simulate(heights, order):
         index = VARIATION if chunk == SOUTH else QUADRATIC
         before = set(blocks)
         labels = ("south",) if chunk == SOUTH else ("north", "stump")
-        for label, (i, pos, rng) in zip(labels, placements(chunk, index, heights, blocks)):
-            traces[label] = (i, pos, rng.draws - 1)
-            grow(blocks, pos, rng)
+        extra = grow_selected(
+            blocks, placements(chunk, index, heights, blocks), labels, traces,
+            audit_tail=extra_candidates is not None,
+        )
+        if extra_candidates is not None:
+            extra_candidates[chunk] = extra
         result.update((p, blocks[p]) for p in blocks.keys() - before)
     return traces, result
 
@@ -231,8 +251,9 @@ def snapshot(run, *, java):
 
 
 def explain(heights, native, reference):
-    trace, north = simulate(heights, (NORTH, SOUTH))
-    reverse_trace, south = simulate(heights, (SOUTH, NORTH))
+    north_extra, south_extra = {}, {}
+    trace, north = simulate(heights, (NORTH, SOUTH), extra_candidates=north_extra)
+    reverse_trace, south = simulate(heights, (SOUTH, NORTH), extra_candidates=south_extra)
     if trace != reverse_trace or set(trace) != {"north", "stump", "south", "occupied"}:
         raise ValueError("inconclusive: the roots or draws changed")
     domain = north.keys() | south.keys()
@@ -256,10 +277,21 @@ def explain(heights, native, reference):
         # neighboring chunk to the two trees just because their own sites match.
         counts = Counter((x // 16, z // 16) for x, _, z in outside)
         by_chunk = ", ".join(f"{chunk}: {count}" for chunk, count in sorted(counts.items()))
+        def tail_summary(extra):
+            names = ("north quadratic", "south variation")
+            return ", ".join(
+                f"{name}: {extra.get(chunk) or 'no further hit'}"
+                for name, chunk in zip(names, (NORTH, SOUTH))
+            )
+
         raise ValueError(
             f"inconclusive: native {orders[0]}, Java {orders[1]} on {len(domain)} modeled "
             f"positions only; {len(outside)} additional chorus differences outside the model "
-            f"(first {min(outside)}; counts by chunk: {by_chunk})"
+            f"(first {min(outside)}; counts by chunk: {by_chunk}). "
+            "First extra rarity-hit candidates after modeled roots "
+            "(attempt, position, draw; not grown): "
+            f"north-first [{tail_summary(north_extra)}]; "
+            f"south-first [{tail_summary(south_extra)}]."
         )
     return trace, orders, len(domain), delta
 

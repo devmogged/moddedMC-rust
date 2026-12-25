@@ -1,6 +1,8 @@
 """Synthetic controls for the narrow chorus-order diagnostic; no server or ZIP."""
 from itertools import product
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 import nullscape_chorus as seam
 
@@ -46,6 +48,38 @@ class ChorusSeam(unittest.TestCase):
         self.assertIn("3 additional chorus differences", message)
         self.assertIn("first (1982, 76, -288)", message)
         self.assertIn("counts by chunk: (123, -18): 2, (124, -19): 1", message)
+        self.assertIn("First extra rarity-hit candidates", message)
+        self.assertIn("(attempt, position, draw; not grown)", message)
+        self.assertIn("north-first [north quadratic:", message)
+        self.assertIn("south-first [north quadratic:", message)
+
+    def test_tail_audit_does_not_grow_candidates_or_change_modeled_roots(self):
+        roots = [(1, (1, 45, 0), SimpleNamespace(draws=10)),
+                 (2, (2, 45, 0), SimpleNamespace(draws=20)),
+                 (3, (3, 45, 0), SimpleNamespace(draws=30)),
+                 (4, (4, 45, 0), SimpleNamespace(draws=40))]
+        for audit in (False, True):
+            stream = iter(roots)
+            traces = {}
+            with mock.patch.object(seam, "grow") as grow:
+                extra = seam.grow_selected({}, stream, ("a", "b"), traces, audit_tail=audit)
+            self.assertEqual(traces, {"a": (1, (1, 45, 0), 9), "b": (2, (2, 45, 0), 19)})
+            self.assertEqual([call.args[1] for call in grow.call_args_list], [r[1] for r in roots[:2]])
+            self.assertEqual(extra, (3, (3, 45, 0), 29) if audit else None)
+            self.assertEqual(next(stream), roots[3 if audit else 2])
+
+        with mock.patch.object(seam, "grow"):
+            self.assertIsNone(seam.grow_selected({}, iter(roots[:2]), ("a", "b"), {}, audit_tail=True))
+
+    def test_tail_inspection_preserves_the_real_synthetic_model(self):
+        for order, expected in (((seam.NORTH, seam.SOUTH), self.north),
+                                ((seam.SOUTH, seam.NORTH), self.south)):
+            extra = {}
+            trace, model = seam.simulate(self.flat, order, extra_candidates=extra)
+            model[trace["occupied"][1]] = (seam.PLANT, ())
+            self.assertEqual(trace, self.trace)
+            self.assertEqual(model, expected)
+            self.assertEqual(set(extra), {seam.NORTH, seam.SOUTH})
 
     def test_connections_are_not_symmetrized_after_growth(self):
         for model in (self.north, self.south):
