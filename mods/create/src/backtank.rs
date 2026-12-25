@@ -416,7 +416,10 @@ fn pressure(stack: &Compound) -> Option<(i32, i32)> {
     let capacity = compound(parts.get("minecraft:enchantments"))
         .map_or(0, |levels| integer(levels.get("create:capacity")));
     let maximum = capacity_air(capacity);
-    let air = read_backtank_air(custom).flatten().unwrap_or(0).min(maximum);
+    let air = read_backtank_air(custom)
+        .flatten()
+        .unwrap_or(0)
+        .min(maximum);
     (air > 0).then_some((air, maximum))
 }
 
