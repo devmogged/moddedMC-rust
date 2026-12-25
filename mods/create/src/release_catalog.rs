@@ -97,6 +97,7 @@ pub(crate) fn register(
                     crate::weighted_ejector::ID
                         | crate::cart_assembler_rail::ID
                         | crate::schematic::cannon::ID
+                        | crate::schematic::table::ID
                 ) {
                     block.id
                 } else {

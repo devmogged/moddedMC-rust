@@ -17,6 +17,16 @@
         "factory-rules.json": "34919224d6dde3a8faefcbaf1b903ef4156a32644a59f46467c8b721a10ecd34"
       },
       "sha256": "8a562bee69bb1cba2e9502c5ba65d522f8c0f6040c32fce37476fcac7eb6339c"
+    },
+    "parts": {
+      "path": "src/release_display_parts.rs",
+      "resources": {
+        "resources/assets/railways/moddedmc/display_parts.json": "7ffdff7ee734da2c6d49e9e9e556fe6bdb5f8107b2063333feb2102a23b0f080"
+      },
+      "rules": {
+        "parts-rules.json": "d935506ea3536dddbe6e13944410b028294609ecf79c49335778408d77f06af0"
+      },
+      "sha256": "4634e8366df50aad95b77fac5ea859be33c18dd8fc0ba015408741c845ed7e19"
     }
   },
   "package": "railways",

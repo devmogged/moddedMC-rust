@@ -1,5 +1,6 @@
 //! Refined Storage's item FE provider. Wireless batteries live in custom data;
 //! Portable Grids and ordinary Controllers carry the typed block-entity payload.
+use crate::release_scalar_components::{read_energy, write_energy};
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
@@ -20,7 +21,6 @@ use std::{
 };
 
 type Compound = HashMap<String, Value>;
-const ENERGY_KEY: &str = "refinedstorage:energy";
 const SESSION_KEY: &str = "refinedstorage:wireless_session";
 const SERVICE: &str = "refinedstorage:item_energy";
 const GRID: &str = "refinedstorage:wireless_grid";
@@ -191,10 +191,9 @@ fn decode_wireless(root: Compound, config: Config) -> Option<(Compound, i64, i64
     let capacity = config.capacity(id)?;
     let components = compound(root.get("components"))?;
     let custom = compound(components.and_then(|c| c.get("minecraft:custom_data")))?;
-    let stored = match custom.and_then(|c| c.get(ENERGY_KEY)) {
+    let stored = match custom {
         None => 0,
-        Some(Value::Long(value)) => (*value).clamp(0, capacity),
-        _ => return None,
+        Some(data) => read_energy(data)?.unwrap_or(0).clamp(0, capacity),
     };
     Some((root, stored, capacity))
 }
@@ -216,7 +215,7 @@ fn custom_mut(root: &mut Compound) -> Option<&mut Compound> {
 }
 
 fn set_stored(root: &mut Compound, stored: i64) -> Option<()> {
-    custom_mut(root)?.insert(ENERGY_KEY.into(), Value::Long(stored));
+    write_energy(custom_mut(root)?, stored);
     Some(())
 }
 
@@ -292,6 +291,15 @@ pub struct Charge {
     pub slot: u32,
     pub before: Vec<u8>,
     pub after: Vec<u8>,
+}
+
+impl Charge {
+    pub(super) fn spent_energy(&self) -> bool {
+        let config = config();
+        decode(&self.before, config)
+            .zip(decode(&self.after, config))
+            .is_some_and(|((_, before, _), (_, after, _))| before > after)
+    }
 }
 
 fn creative(id: &str) -> bool {

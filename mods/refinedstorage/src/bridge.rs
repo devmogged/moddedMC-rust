@@ -23,6 +23,9 @@ use std::{
     },
 };
 
+pub(crate) mod relayed;
+mod secured_wireless;
+
 pub const CARD: &str = "refinedstorage:network_card";
 pub const RECEIVER: &str = "refinedstorage:network_receiver";
 pub const TRANSMITTER: &str = "refinedstorage:network_transmitter";
@@ -141,11 +144,13 @@ fn access_branch(
     receiver_leaf(api, world, receiver, LeafStorage::None)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LeafStorage {
     None,
     Digital,
     ItemGrid,
+    SecuredWireless,
+    SecuredMonitor,
 }
 
 impl LeafStorage {
@@ -166,6 +171,12 @@ fn receiver_leaf(
     receiver: Pos,
     storage: LeafStorage,
 ) -> Option<HashMap<Pos, crate::network::Node>> {
+    if matches!(
+        storage,
+        LeafStorage::SecuredWireless | LeafStorage::SecuredMonitor
+    ) {
+        return secured_wireless::leaf(api, world, receiver).map(|leaf| leaf.nodes);
+    }
     let (nodes, controller) =
         crate::network::component(|at| crate::loaded_node(api, world, at), receiver, &[]).ok()?;
     (controller.is_none()
@@ -190,6 +201,28 @@ fn receiver_leaf(
                 || (matches!(storage, LeafStorage::ItemGrid) && node.role == Role::External)
         }))
     .then_some(nodes)
+}
+
+fn find_sender(api: Runtime, target: &Location) -> Option<(WorldKey, Pos)> {
+    let worlds = moddedmc_api::content::loaded_worlds::require().ok()?;
+    let sources = SITES.lock().ok()?.clone();
+    let mut found = None;
+    for (index, (name, sites)) in sources.iter().enumerate() {
+        if sites.is_empty() {
+            continue;
+        }
+        worlds.with_world(name, |world| {
+            for &sender in sites {
+                if live_target(api, world, sender).as_ref() == Some(target)
+                    && found.replace((WorldKey(index), sender)).is_some()
+                {
+                    return None;
+                }
+            }
+            Some(())
+        })??;
+    }
+    found
 }
 
 fn only_sender(api: Runtime, source: &Location, target: &Location) -> bool {
@@ -229,6 +262,9 @@ pub(crate) struct WiredGrid {
     controller: Pos,
     controller_incarnation: u64,
     device_role: Role,
+    leaf_storage: LeafStorage,
+    security: Option<secured_wireless::Contact>,
+    monitor_provider: Option<(Pos, u64)>,
 }
 
 impl WiredGrid {
@@ -244,8 +280,79 @@ impl WiredGrid {
         self.receiver
     }
 
-    fn receiver_storage(self) -> LeafStorage {
-        LeafStorage::for_device(self.device_role)
+    pub(crate) fn secured(self) -> bool {
+        self.security.is_some()
+    }
+
+    pub(crate) fn secured_monitor(self) -> bool {
+        self.leaf_storage == LeafStorage::SecuredMonitor
+    }
+
+    pub(crate) fn monitor_provider(self) -> Option<(Pos, u64)> {
+        self.monitor_provider
+    }
+
+    /// No secured payment may acquire a replacement with the old route's
+    /// coordinates between its discovery and the subsequent exact compare.
+    pub(crate) fn monitor_guards_match(
+        self,
+        api: Runtime,
+        receiver: &(Pos, EntitySnapshot),
+        source: &[(Pos, EntitySnapshot); 2],
+    ) -> bool {
+        let matches = |witness: &(Pos, EntitySnapshot), position, incarnation, role| {
+            witness.0 == position
+                && witness.1.incarnation == incarnation
+                && blocks::node(api.content, witness.1.state).is_some_and(|node| node.role == role)
+        };
+        self.secured_monitor()
+            && matches(
+                receiver,
+                self.receiver,
+                self.receiver_incarnation,
+                Role::NetworkReceiver,
+            )
+            && matches(
+                &source[0],
+                self.sender,
+                self.sender_incarnation,
+                Role::NetworkTransmitter,
+            )
+            && matches(
+                &source[1],
+                self.controller,
+                self.controller_incarnation,
+                Role::Controller,
+            )
+    }
+
+    pub(crate) fn security_witness(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        player: &moddedmc_api::Player<'_>,
+        permissions: &[crate::security_manager::Permission],
+    ) -> Option<(Pos, EntitySnapshot)> {
+        let uuid = crate::security_manager::player_uuid(player)?;
+        self.security_witness_uuid(api, local, &uuid, permissions)
+    }
+
+    pub(crate) fn security_witness_uuid(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        uuid: &str,
+        permissions: &[crate::security_manager::Permission],
+    ) -> Option<(Pos, EntitySnapshot)> {
+        let contact = self.security?;
+        let before = contact.snapshot(local)?;
+        let policy = secured_wireless::decode_policy(api, &before)?;
+        permissions
+            .iter()
+            .all(|&permission| {
+                crate::security_manager::allows_connected_policy(&policy, uuid, permission)
+            })
+            .then_some((contact.position, before))
     }
 
     pub(crate) fn observe_receiver<R>(self, visit: impl FnOnce(World<'_>) -> R) -> Option<R> {
@@ -264,7 +371,7 @@ impl WiredGrid {
         {
             return None;
         }
-        receiver_leaf(api, local, self.receiver, self.receiver_storage())
+        receiver_leaf(api, local, self.receiver, self.leaf_storage)
     }
 
     /// The first paid wireless fluid path selects far owned banks only.
@@ -282,6 +389,7 @@ impl WiredGrid {
         self,
         api: Runtime,
         local: World<'_>,
+        insert: bool,
     ) -> Option<Vec<(crate::transfer::Endpoint, crate::transfer::External)>> {
         if !matches!(
             self.device_role,
@@ -290,7 +398,7 @@ impl WiredGrid {
             return None;
         }
         let nodes = self.receiver_nodes(api, local)?;
-        Some(leaf_external(local, &nodes))
+        Some(leaf_external(local, &nodes, insert))
     }
 
     fn outbound(self) -> Outbound {
@@ -302,7 +410,7 @@ impl WiredGrid {
             receiver: self.receiver,
             sender_incarnation: self.sender_incarnation,
             receiver_incarnation: self.receiver_incarnation,
-            storage: self.receiver_storage(),
+            storage: self.leaf_storage,
         }
     }
 
@@ -396,6 +504,49 @@ pub(crate) fn with_receiver_device<R>(
     expected: Option<WiredGrid>,
     visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
 ) -> Option<R> {
+    let leaf = if let Some(link) = expected.filter(|link| link.secured()) {
+        if role != Role::Wireless || !secured_wireless_available() {
+            return None;
+        }
+        if link.secured_monitor() && !secured_monitor_available() {
+            return None;
+        }
+        link.leaf_storage
+    } else {
+        LeafStorage::for_device(role)
+    };
+    with_receiver_device_leaf(api, local, (device, role, leaf), expected, visit)
+}
+
+/// Only the negotiated native source payer can include receiver-side banks.
+/// In particular, a Destructor's separate item/pickup path must keep its
+/// legacy topology rather than silently ignore those banks.
+pub(crate) fn with_receiver_fluid_machine<R>(
+    api: Runtime,
+    local: World<'_>,
+    device: Pos,
+    role: Role,
+    owned_banks: bool,
+    visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
+) -> Option<R> {
+    if !matches!(role, Role::Constructor | Role::Destructor) {
+        return None;
+    }
+    let storage = if owned_banks {
+        LeafStorage::Digital
+    } else {
+        LeafStorage::None
+    };
+    with_receiver_device_leaf(api, local, (device, role, storage), None, visit)
+}
+
+fn with_receiver_device_leaf<R>(
+    api: Runtime,
+    local: World<'_>,
+    (device, role, storage): (Pos, Role, LeafStorage),
+    expected: Option<WiredGrid>,
+    visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
+) -> Option<R> {
     if !matches!(
         role,
         Role::Grid
@@ -427,35 +578,35 @@ pub(crate) fn with_receiver_device<R>(
         .iter()
         .filter_map(|(&at, node)| (node.role == Role::NetworkReceiver).then_some(at));
     let receiver = receivers.next()?;
-    let storage = LeafStorage::for_device(role);
-    if receivers.next().is_some() || receiver_leaf(api, local, receiver, storage).is_none() {
+    if receivers.next().is_some() {
         return None;
     }
+    let security = if matches!(
+        storage,
+        LeafStorage::SecuredWireless | LeafStorage::SecuredMonitor
+    ) {
+        if role != Role::Wireless
+            || !secured_wireless_available()
+            || (storage == LeafStorage::SecuredMonitor && !secured_monitor_available())
+        {
+            return None;
+        }
+        let leaf = secured_wireless::leaf(api, local, receiver)?;
+        if leaf.antenna != device {
+            return None;
+        }
+        Some(leaf.security)
+    } else {
+        receiver_leaf(api, local, receiver, storage)?;
+        None
+    };
     let target = Location {
         dimension: dimension.into(),
         position: receiver,
     };
     let receiver_incarnation = local.entity_snapshot(receiver)?.incarnation;
     let worlds = moddedmc_api::content::loaded_worlds::require().ok()?;
-    let sources = SITES.lock().ok()?.clone();
-    let mut match_at = None;
-    for (index, (name, sites)) in sources.iter().enumerate() {
-        if sites.is_empty() {
-            continue;
-        }
-        worlds.with_world(name, |world| {
-            for &sender in sites {
-                if live_target(api, world, sender).as_ref() != Some(&target) {
-                    continue;
-                }
-                if match_at.replace((WorldKey(index), sender)).is_some() {
-                    return None;
-                }
-            }
-            Some(())
-        })??;
-    }
-    let (source, sender) = match_at?;
+    let (source, sender) = find_sender(api, &target)?;
     let source_name = source.name()?;
     if source_name == dimension {
         return None;
@@ -465,6 +616,19 @@ pub(crate) fn with_receiver_device<R>(
             return None;
         }
         let net = crate::graph(api, world, sender).ok()?;
+        let monitor_provider = if storage == LeafStorage::SecuredMonitor {
+            let provider = secured_wireless::monitor_source_root(api, world, &net, sender)?;
+            let raw = crate::raw_graph(api, world, net.controller).ok()?;
+            if secured_wireless::monitor_source_root(api, world, &raw, sender) != Some(provider) {
+                return None;
+            }
+            Some((provider, world.entity_snapshot(provider)?.incarnation))
+        } else {
+            if security.is_some() && !secured_wireless::source_root(api, world, &net, sender) {
+                return None;
+            }
+            None
+        };
         let link = WiredGrid {
             source,
             sender,
@@ -475,6 +639,9 @@ pub(crate) fn with_receiver_device<R>(
             controller: net.controller,
             controller_incarnation: world.entity_snapshot(net.controller)?.incarnation,
             device_role: role,
+            leaf_storage: storage,
+            security,
+            monitor_provider,
         };
         if expected.is_some_and(|bound| bound != link) {
             return None;
@@ -601,13 +768,14 @@ impl Outbound {
         api: Runtime,
         local: World<'_>,
         target: crate::transfer::Endpoint,
+        insert: bool,
         visit: impl FnOnce(World<'_>, &crate::transfer::External) -> Option<R>,
     ) -> Option<R> {
         if !matches!(self.storage, LeafStorage::ItemGrid) {
             return None;
         }
         self.with_leaf(api, local, |world, nodes| {
-            let policy = leaf_external(world, &nodes)
+            let policy = leaf_external(world, &nodes, insert)
                 .into_iter()
                 .find(|(endpoint, _)| *endpoint == target)?
                 .1;
@@ -660,20 +828,22 @@ pub(crate) fn outbound_targets(
     local: World<'_>,
     net: &crate::network::Network,
 ) -> Option<Vec<OutboundTarget>> {
-    Some(outbound_stock(api, local, net, LeafStorage::Digital)?.digital)
+    Some(outbound_stock(api, local, net, LeafStorage::Digital, false)?.digital)
 }
 
 pub(crate) fn outbound_grid_stock(
     api: Runtime,
     local: World<'_>,
     net: &crate::network::Network,
+    insert: bool,
 ) -> Option<OutboundStock> {
-    outbound_stock(api, local, net, LeafStorage::ItemGrid)
+    outbound_stock(api, local, net, LeafStorage::ItemGrid, insert)
 }
 
 fn leaf_external(
     world: World<'_>,
     nodes: &HashMap<Pos, crate::network::Node>,
+    insert: bool,
 ) -> Vec<(crate::transfer::Endpoint, crate::transfer::External)> {
     crate::transfer::external_connections_at(
         world,
@@ -681,6 +851,7 @@ fn leaf_external(
             .iter()
             .filter(|(_, node)| node.role == Role::External)
             .map(|(&pos, node)| (pos, node.face)),
+        insert,
     )
 }
 
@@ -689,6 +860,7 @@ fn outbound_stock(
     local: World<'_>,
     net: &crate::network::Network,
     scope: LeafStorage,
+    insert: bool,
 ) -> Option<OutboundStock> {
     let dimension = local.dimension_id()?;
     let mut senders: Vec<_> = net
@@ -725,37 +897,36 @@ fn outbound_stock(
         let Some(sender_entity) = local.entity_snapshot(sender) else {
             continue;
         };
-        let read =
-            worlds.with_world(&destination.dimension, |remote| {
-                let Some(nodes) = receiver_leaf(api, remote, destination.position, scope) else {
-                    return Some(());
-                };
-                let link = Outbound {
-                    sender,
-                    controller: net.controller,
-                    controller_incarnation,
-                    world,
-                    receiver: destination.position,
-                    sender_incarnation: sender_entity.incarnation,
-                    receiver_incarnation: remote.entity_snapshot(destination.position)?.incarnation,
-                    storage: scope,
-                };
-                if matches!(scope, LeafStorage::ItemGrid) {
-                    stock
-                        .external
-                        .extend(leaf_external(remote, &nodes).into_iter().map(
-                            |(endpoint, policy)| OutboundExternal {
-                                link,
-                                endpoint,
-                                policy,
-                            },
-                        ));
-                }
+        let read = worlds.with_world(&destination.dimension, |remote| {
+            let Some(nodes) = receiver_leaf(api, remote, destination.position, scope) else {
+                return Some(());
+            };
+            let link = Outbound {
+                sender,
+                controller: net.controller,
+                controller_incarnation,
+                world,
+                receiver: destination.position,
+                sender_incarnation: sender_entity.incarnation,
+                receiver_incarnation: remote.entity_snapshot(destination.position)?.incarnation,
+                storage: scope,
+            };
+            if matches!(scope, LeafStorage::ItemGrid) {
                 stock
-                    .digital
-                    .extend(collect_leaf_targets(api, remote, nodes, link)?);
-                (stock.digital.len() + stock.external.len() <= crate::network::LIMIT).then_some(())
-            });
+                    .external
+                    .extend(leaf_external(remote, &nodes, insert).into_iter().map(
+                        |(endpoint, policy)| OutboundExternal {
+                            link,
+                            endpoint,
+                            policy,
+                        },
+                    ));
+            }
+            stock
+                .digital
+                .extend(collect_leaf_targets(api, remote, nodes, link)?);
+            (stock.digital.len() + stock.external.len() <= crate::network::LIMIT).then_some(())
+        });
         if matches!(read, Some(None)) {
             return None;
         }
@@ -764,7 +935,7 @@ fn outbound_stock(
     // appears only once, through the highest-priority live External Storage.
     stock
         .external
-        .sort_by_key(|target| std::cmp::Reverse(target.policy.priority));
+        .sort_by_key(|target| std::cmp::Reverse(target.policy.priority(insert)));
     let mut seen = HashSet::new();
     stock
         .external
@@ -873,34 +1044,222 @@ pub(crate) fn receiver_wireless(
             else {
                 continue;
             };
-            let Some(nodes) = receiver_leaf(api, local, target.position, LeafStorage::ItemGrid)
-            else {
+            let (nodes, leaf) = if let Some(nodes) =
+                receiver_leaf(api, local, target.position, LeafStorage::ItemGrid)
+            {
+                (nodes, LeafStorage::ItemGrid)
+            } else if secured_wireless_available()
+                && secured_wireless::source_root(api, source, &root, sender)
+                && let Some(leaf) = secured_wireless::leaf(api, local, target.position)
+            {
+                (leaf.nodes, LeafStorage::SecuredWireless)
+            } else {
                 continue;
             };
             candidates.extend(nodes.into_iter().filter_map(|(at, node)| {
                 (node.role == Role::Wireless
-                    && crate::wireless::load(local, at).is_some_and(|antenna| {
-                        crate::wireless::in_range(player, at, antenna.range())
-                    }))
-                .then_some(at)
+                    && crate::wireless::load(local, at)
+                        .is_some_and(|antenna| antenna.allows_player(local, at, player)))
+                .then_some((at, leaf))
             }));
         }
         Some((root.controller, candidates))
     })??;
-    candidates.sort_by_key(|p| (p.x, p.y, p.z));
+    candidates.sort_by_key(|(p, _)| (p.x, p.y, p.z));
     candidates.dedup();
-    candidates.into_iter().find_map(|site| {
-        with_receiver_device(
+    candidates.into_iter().find_map(|(site, leaf)| {
+        with_receiver_device_leaf(
             api,
             local,
-            site,
-            Role::Wireless,
+            (site, Role::Wireless, leaf),
             None,
             |source, root, link| {
                 (foreign.matches(source.dimension_id()?) && root.controller == controller)
                     .then_some((site, link))
             },
         )
+    })
+}
+
+pub(crate) fn secured_wireless_available() -> bool {
+    moddedmc_api::containers::require_linked_catalogue_cohort().is_ok()
+}
+
+pub(crate) fn secured_monitor_available() -> bool {
+    secured_wireless_available()
+        && moddedmc_api::player_transactions::require_linked_managed_slot_edit_v2().is_ok()
+}
+
+pub(crate) enum SecuredMonitorAccess {
+    Missing,
+    Refused,
+    Available(Pos, WiredGrid),
+}
+
+/// Recognize an actual protected branch even before reading its policy or
+/// considering its energy budget. A recognized but unavailable protected
+/// route must not become a charged ordinary inactive opening.
+fn has_receiver_policy(api: Runtime, local: World<'_>, receiver: Pos) -> bool {
+    crate::current_block(api, local, receiver, Role::NetworkReceiver)
+        && ((0..6)
+            .filter_map(|face| crate::network::neighbor(receiver, face))
+            .any(|at| crate::current_block(api, local, at, Role::SecurityManager))
+            || crate::network::component(|at| crate::loaded_node(api, local, at), receiver, &[])
+                .is_ok_and(|(nodes, _)| {
+                    nodes
+                        .values()
+                        .any(|node| node.role == Role::SecurityManager)
+                }))
+}
+
+/// Narrow separate route for the charged ordinary Monitor; the existing
+/// protected Grid discovery and ordinary receiver routes are untouched.
+pub(crate) fn secured_monitor_wireless(
+    api: Runtime,
+    local: World<'_>,
+    foreign: WorldKey,
+    anchor: Pos,
+    player: [f64; 3],
+) -> SecuredMonitorAccess {
+    let (Some(local_name), Some(source_name), Ok(worlds)) = (
+        local.dimension_id(),
+        foreign.name(),
+        moddedmc_api::content::loaded_worlds::require(),
+    ) else {
+        return SecuredMonitorAccess::Missing;
+    };
+    if local_name == source_name {
+        return SecuredMonitorAccess::Missing;
+    }
+    let candidate = worlds.with_world(&source_name, |source| {
+        let raw = crate::raw_graph(api, source, anchor);
+        // Even an invalid/unloaded root may still have its actual direct
+        // sender and protected receiver visibly present at a bound Controller.
+        let senders = raw.as_ref().map_or_else(
+            |_| {
+                if !crate::current_block(api, source, anchor, Role::Controller) {
+                    return Vec::new();
+                }
+                (0..6)
+                    .filter_map(|face| crate::network::neighbor(anchor, face))
+                    .filter(|&at| crate::current_block(api, source, at, Role::NetworkTransmitter))
+                    .collect()
+            },
+            |net| {
+                net.nodes
+                    .iter()
+                    .filter_map(|(&at, node)| (node.role == Role::NetworkTransmitter).then_some(at))
+                    .collect()
+            },
+        );
+        let mut recognized = None;
+        for sender in senders {
+            let Some(target) = settings::load::<Transmitter>(source, sender)
+                .and_then(|transmitter| transmitter.target())
+                .filter(|target| target.dimension == local_name)
+            else {
+                continue;
+            };
+            if has_receiver_policy(api, local, target.position)
+                && recognized.replace((sender, target)).is_some()
+            {
+                return Err(());
+            }
+        }
+        let Some((sender, target)) = recognized else {
+            return Ok(None);
+        };
+        if !secured_monitor_available()
+            || live_target(api, source, sender).as_ref() != Some(&target)
+            || !only_sender(
+                api,
+                &Location {
+                    dimension: source_name.clone(),
+                    position: sender,
+                },
+                &target,
+            )
+        {
+            return Err(());
+        }
+        let raw = raw.map_err(|_| ())?;
+        let provider = secured_wireless::monitor_source_root(api, source, &raw, sender).ok_or(())?;
+        let active = crate::graph(api, source, anchor).map_err(|_| ())?;
+        if secured_wireless::monitor_source_root(api, source, &active, sender) != Some(provider) {
+            return Err(());
+        }
+        let leaf = secured_wireless::leaf(api, local, target.position).ok_or(())?;
+        if !crate::wireless::load(local, leaf.antenna)
+            .is_some_and(|antenna| antenna.allows_player(local, leaf.antenna, player))
+        {
+            return Err(());
+        }
+        Ok(Some((leaf.antenna, raw.controller)))
+    });
+    match candidate {
+        Some(Ok(Some((site, controller)))) => with_receiver_device_leaf(
+            api,
+            local,
+            (site, Role::Wireless, LeafStorage::SecuredMonitor),
+            None,
+            |source, root, link| {
+                (foreign.matches(source.dimension_id()?) && root.controller == controller)
+                    .then_some(SecuredMonitorAccess::Available(site, link))
+            },
+        )
+        .unwrap_or(SecuredMonitorAccess::Refused),
+        Some(Err(())) => SecuredMonitorAccess::Refused,
+        _ => SecuredMonitorAccess::Missing,
+    }
+}
+
+pub(crate) fn forwarded_security(
+    api: Runtime,
+    world: World<'_>,
+    root: &crate::network::Network,
+) -> Option<Vec<crate::security_manager::Manager>> {
+    secured_wireless::forwarded_policies(api, world, root)
+}
+
+pub(crate) enum ReceiverSecurity {
+    Unmanaged,
+    Refused,
+    Connected(Box<crate::security_manager::Manager>),
+}
+
+pub(crate) fn receiver_security(api: Runtime, world: World<'_>, site: Pos) -> ReceiverSecurity {
+    let Ok((nodes, _)) =
+        crate::network::component(|at| crate::loaded_node(api, world, at), site, &[])
+    else {
+        return ReceiverSecurity::Refused;
+    };
+    let mut receivers = nodes
+        .iter()
+        .filter_map(|(&at, node)| (node.role == Role::NetworkReceiver).then_some(at));
+    let Some(receiver) = receivers.next() else {
+        return ReceiverSecurity::Unmanaged;
+    };
+    if !nodes
+        .values()
+        .any(|node| node.role == Role::SecurityManager)
+    {
+        return ReceiverSecurity::Unmanaged;
+    }
+    if receivers.next().is_some() {
+        return ReceiverSecurity::Refused;
+    }
+    let Some(leaf) = secured_wireless::leaf(api, world, receiver) else {
+        return ReceiverSecurity::Refused;
+    };
+    with_receiver_device_leaf(
+        api,
+        world,
+        (leaf.antenna, Role::Wireless, LeafStorage::SecuredWireless),
+        None,
+        |_, _, bound| bound.security?.policy(api, world),
+    )
+    .map_or(ReceiverSecurity::Refused, |manager| {
+        ReceiverSecurity::Connected(Box::new(manager))
     })
 }
 
@@ -920,10 +1279,25 @@ pub fn remote_usage(api: Runtime, world: World<'_>, site: Pos, target: &Location
     {
         return None;
     }
-    moddedmc_api::content::loaded_worlds::require()
+    let direct = moddedmc_api::content::loaded_worlds::require()
         .ok()?
         .with_world(&target.dimension, |other| {
-            let nodes = receiver_leaf(api, other, target.position, LeafStorage::ItemGrid)?;
+            let nodes = receiver_leaf(api, other, target.position, LeafStorage::ItemGrid).or_else(
+                || {
+                    if !secured_wireless_available() {
+                        return None;
+                    }
+                    let root = crate::raw_graph(api, world, site).ok()?;
+                    (secured_wireless::source_root(api, world, &root, site)
+                        || (secured_monitor_available()
+                            && secured_wireless::monitor_source_root(api, world, &root, site)
+                                .is_some()))
+                    .then(|| {
+                        secured_wireless::leaf(api, other, target.position).map(|leaf| leaf.nodes)
+                    })
+                    .flatten()
+                },
+            )?;
             // Physical storage and the other Receiver devices draw from the
             // powered Controller too; a disabled provider does not erase
             // the rest of the branch's demand.
@@ -935,7 +1309,8 @@ pub fn remote_usage(api: Runtime, world: World<'_>, site: Pos, target: &Location
                     })
                     .fold(0i64, i64::saturating_add),
             )
-        })?
+        })?;
+    direct.or_else(|| relayed::forward_usage(api, world, site, target))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1083,8 +1458,14 @@ fn status(api: Runtime, world: World<'_>, site: Pos, config: &Transmitter) -> St
     if !config.redstone.active(world.has_neighbor_signal(site)) {
         return Status::Inactive;
     }
-    let Ok(network) = crate::graph(api, world, site) else {
-        return Status::Inactive;
+    let network = match crate::graph(api, world, site) {
+        Ok(network) => network,
+        Err(crate::network::Error::MissingController)
+            if relayed::transmitter_active(api, world, site) =>
+        {
+            return Status::Active;
+        }
+        Err(_) => return Status::Inactive,
     };
     if config.target().is_some_and(|location| {
         if world.dimension_id() == Some(location.dimension.as_str()) {

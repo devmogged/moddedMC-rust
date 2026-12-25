@@ -1,0 +1,79 @@
+# Feed and capture the real Sea Pig in Survival, then release the exact animal
+# and its still-paid meal after the player and server have restarted.
+seed 12345
+area 1024 198 1024 1039 210 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+cmd fill 1024 199 1024 1031 199 1031 minecraft:stone
+cmd fill 1024 200 1024 1031 204 1031 minecraft:air
+cmd setblock 1025 200 1027 minecraft:water
+cmd setblock 1025 200 1028 minecraft:dispenser[facing=north]
+cmd item replace block 1025 200 1028 container.0 with alexscaves:spawn_egg_sea_pig
+cmd setblock 1025 201 1028 minecraft:redstone_block
+tick 6
+cmd execute if entity @e[type=alexscaves:sea_pig]
+expect ^Test passed\. Count: 1$
+cmd data merge entity @e[type=alexscaves:sea_pig,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,CustomName:{text:"Packed Meal Sea Pig",color:"aqua"}}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1025.5 200 1025.5
+client wait_chunks
+cmd gamemode survival TestClient
+client entity_bounds {"entity":{"pos":[1025,200,1027],"type":"minecraft:cod"},"expected":{"pickable":true}}
+cmd item replace entity TestClient hotbar.0 with alexscaves:muck[minecraft:custom_data={MealWitness:"from-first-diver"}] 2
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[1025.5,200.24,1027.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 6 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect data: 1$
+cmd data get entity @e[type=alexscaves:sea_pig,limit=1] equipment.mainhand.components."minecraft:custom_data".MealWitness
+expect data: "from-first-diver"$
+client assert_sound {"id":"alexscaves:sea_pig_eat","since_tick":0}
+client hotbar_select {"slot":1}
+client look_at {"pos":[1025.5,200.24,1027.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 6 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:1b}].id
+expect data: "alexscaves:sea_pig_bucket"$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state"."moddedmc:retained_main_hand".components."minecraft:custom_data".MealWitness
+expect data: "from-first-diver"$
+cmd execute unless entity @e[type=alexscaves:sea_pig] unless entity @e[type=minecraft:item,x=1025,y=200,z=1027,distance=..4]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd data get entity TestClient Inventory[{Slot:1b}].id
+expect data: "alexscaves:sea_pig_bucket"$
+cmd setblock 1025 200 1027 minecraft:air
+cmd tp TestClient 1025.5 200 1025.5
+client wait_position {"pos":[1025.5,200,1025.5],"tolerance":0.2}
+client hotbar_select {"slot":1}
+client look_at {"pos":[1025.5,199.99,1027.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1025,199,1027],"face":"up"}}
+client-step 6 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:1b}].id
+expect data: "minecraft:bucket"$
+cmd data get entity @e[type=alexscaves:sea_pig,limit=1] CustomName
+expect data: .*Packed Meal Sea Pig
+cmd data get entity @e[type=alexscaves:sea_pig,limit=1] equipment.mainhand.components."minecraft:custom_data".MealWitness
+expect data: "from-first-diver"$
+cmd execute if entity @e[type=alexscaves:sea_pig,nbt={FromBucket:1b}]
+expect ^Test passed\. Count: 1$
+tick 22
+cmd data get entity @e[type=minecraft:item,x=1025,y=200,z=1027,distance=..3,limit=1] Item.id
+expect data: "alexscaves:(muck|pearl|marine_snow)"$
+cmd execute if entity @e[type=minecraft:item,x=1025,y=200,z=1027,distance=..3]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect data: 1$
+client assert_no_render_errors {}
+stop

@@ -1089,15 +1089,17 @@ pub fn target_changed(
 thread_local! {
     static DAMAGE_SOURCE: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
     static INCOMING_DAMAGE: Cell<Option<f32>> = const { Cell::new(None) };
+    static HIT_REGION: Cell<Option<(i32, usize)>> = const { Cell::new(None) };
 }
 
 /// Scope the damage source to a synchronous hurt callback, restoring any enclosing hit.
 pub fn with_damage_source<T>(event: &EntityDamageEvent, callback: impl FnOnce() -> T) -> T {
-    struct Restore(Option<(i32, i32)>, Option<f32>);
+    struct Restore(Option<(i32, i32)>, Option<f32>, Option<(i32, usize)>);
     impl Drop for Restore {
         fn drop(&mut self) {
             DAMAGE_SOURCE.set(self.0);
             INCOMING_DAMAGE.set(self.1);
+            HIT_REGION.set(self.2);
         }
     }
     let _restore = Restore(
@@ -1106,8 +1108,21 @@ pub fn with_damage_source<T>(event: &EntityDamageEvent, callback: impl FnOnce() 
             event.direct_entity_id.unwrap_or(-1),
         ))),
         INCOMING_DAMAGE.replace(None),
+        HIT_REGION.replace(event.hit_region.map(|region| (event.entity_id, region))),
     );
     callback()
+}
+
+pub unsafe extern "C" fn incoming_hit_region(raw: EntityRef) -> i32 {
+    // SAFETY: the hit callback lends its current entity reference.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return -1;
+    };
+    HIT_REGION
+        .get()
+        .filter(|(id, _)| *id == base.get_entity().entity_id)
+        .and_then(|(_, region)| i32::try_from(region).ok())
+        .unwrap_or(-1)
 }
 
 pub unsafe extern "C" fn set_incoming_damage(amount: f32) -> bool {
@@ -2017,6 +2032,14 @@ pub fn journal_pending_deaths() {
     }
 }
 
+thread_local! {
+    static DEATH_TICK_ACTOR: Cell<Option<i32>> = const { Cell::new(None) };
+}
+
+pub fn in_death_tick(actor: i32) -> bool {
+    DEATH_TICK_ACTOR.get() == Some(actor)
+}
+
 pub fn death_tick(base: &dyn EntityBase, tick: u8) {
     if base.get_entity().entity_type == &EntityType::ENDER_DRAGON {
         crate::dragon_fight_drops::death_tick(base.get_entity(), tick);
@@ -2034,6 +2057,13 @@ pub fn death_tick(base: &dyn EntityBase, tick: u8) {
     }
     let world = base.get_entity().world.load_full();
     if let Some(callback) = callback {
+        struct Restore(Option<i32>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                DEATH_TICK_ACTOR.set(self.0);
+            }
+        }
+        let _restore = Restore(DEATH_TICK_ACTOR.replace(Some(base.get_entity().entity_id)));
         // SAFETY: world and entity remain alive for the synchronous callback.
         unsafe {
             callback(
@@ -2173,10 +2203,44 @@ fn award_paid_registered_use(
         });
 }
 
+// A copied hand describes a first tame only after the same exact food
+// image was published to its original slot, not merely proposed by a callback.
+fn tame_payment_after(
+    before: &pumpkin_data::item_stack::ItemStack,
+    proposed: &pumpkin_data::item_stack::ItemStack,
+    creative: bool,
+    result: i32,
+) -> Option<pumpkin_data::item_stack::ItemStack> {
+    if before.is_empty() || !matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME) {
+        return None;
+    }
+    let mut paid = before.clone();
+    if !creative {
+        paid.decrement(1);
+    }
+    paid.are_equal(proposed).then_some(paid)
+}
+
+fn award_first_paid_tame(event: &PlayerInteractEntityEvent) {
+    use pumpkin_core::entity::player::advancement::trigger::AdvancementTrigger;
+    let Some(kind) = mobs::registered_kind(event.target.as_ref()) else {
+        return;
+    };
+    if event.target.get_mob().is_some_and(|mob| {
+        mob.is_tamed() && mob.get_owner_uuid() == Some(event.player.gameprofile.id)
+    }) {
+        event
+            .player
+            .trigger_advancement(AdvancementTrigger::TameAnimal {
+                entity_type: kind.to_owned(),
+            });
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 fn dispatch_entity_use(
     event: &mut PlayerInteractEntityEvent,
-    pre_callbacks: impl IntoIterator<Item = abi::UseMobFn>,
+    pre_callbacks: impl IntoIterator<Item = (usize, abi::UseMobFn)>,
     item_callback: impl FnOnce(u16) -> Option<abi::UseMobFn>,
 ) {
     use pumpkin_protocol::java::server::play::ActionType;
@@ -2213,10 +2277,12 @@ fn dispatch_entity_use(
     };
     let mut callbacks = pre_callbacks
         .into_iter()
+        .map(|(owner, callback)| (Some(owner), callback))
         .chain(
             (!before.is_empty())
                 .then(|| item_callback(before.item.id))
-                .flatten(),
+                .flatten()
+                .map(|callback| (None, callback)),
         )
         .peekable();
     if event.target.get_living_entity().is_some() && callbacks.peek().is_some() {
@@ -2239,19 +2305,21 @@ fn dispatch_entity_use(
             event.set_cancelled(true);
             return;
         }
-        for callback in callbacks {
+        for (owner, callback) in callbacks {
             let (result, committed) = crate::native_entity::with_clicked_hit(
                 event.target.as_ref(),
                 event.target_position,
                 || {
-                    crate::interaction::use_mob(
-                        callback,
-                        &world,
-                        &player,
-                        (&mut stack, hand, slot),
-                        event.target.as_ref(),
-                        &context,
-                    )
+                    crate::interaction::with_pre_living_owner(owner, || {
+                        crate::interaction::use_mob(
+                            callback,
+                            &world,
+                            &player,
+                            (&mut stack, hand, slot),
+                            event.target.as_ref(),
+                            &context,
+                        )
+                    })
                 },
             );
             if committed || result != abi::USE_PASS {
@@ -2283,25 +2351,52 @@ fn dispatch_entity_use(
     let Some(callback) = target_callback else {
         return;
     };
+    // Serialize actor-owner item callbacks too. A first ownership transition
+    // is attributable to this used hand, not a second player's later click.
+    let _target_claim = if event.target.get_mob().is_some() {
+        let Some(claim) = LivingUseGuard::claim(event.target.get_entity().entity_id) else {
+            event.set_cancelled(true);
+            return;
+        };
+        Some(claim)
+    } else {
+        None
+    };
+    let was_unowned = event
+        .target
+        .get_mob()
+        .is_some_and(|mob| mob.get_owner_uuid().is_none());
     let (result, committed) = crate::native_entity::with_clicked_hit(
         event.target.as_ref(),
         event.target_position,
         || {
-            crate::interaction::use_mob(
-                callback,
-                &world,
-                &player,
-                (&mut stack, hand, slot),
-                event.target.as_ref(),
-                &context,
-            )
+            crate::interaction::with_pre_living_owner(None, || {
+                crate::interaction::use_mob(
+                    callback,
+                    &world,
+                    &player,
+                    (&mut stack, hand, slot),
+                    event.target.as_ref(),
+                    &context,
+                )
+            })
         },
     );
+    let expected_tame_payment = if was_unowned {
+        tame_payment_after(&before, &stack, context.creative, result)
+    } else {
+        None
+    };
     if !committed && !stack.are_equal(&before) {
         inventory.set_stack_in_hand(hand, stack);
     }
     if committed || result != abi::USE_PASS {
         award_paid_registered_use(event, &before, result, committed);
+        if let (Some(slot), Some(expected)) = (slot, expected_tame_payment)
+            && inventory.get_slot(slot).are_equal(&expected)
+        {
+            award_first_paid_tame(event);
+        }
         event.set_cancelled(true);
     }
 }

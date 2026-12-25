@@ -613,6 +613,7 @@ mod resource_tests {
             state: TaskState::Running,
             cancelled: false,
             measured_chain: false,
+            guarded_items: true,
             patterns: vec![TaskPattern {
                 mapping: Some(id),
                 layout,
@@ -625,9 +626,22 @@ mod resource_tests {
             }],
         };
         let mut saved = encode_task(&task).ok_or("saved task")?;
-        assert_eq!(
-            decode_task(&saved).ok_or("mapped")?.patterns[0].mapping,
-            Some(id)
+        let mapped = decode_task(&saved).ok_or("mapped")?;
+        assert_eq!(mapped.patterns[0].mapping, Some(id));
+        assert!(mapped.guarded_items);
+        let Value::Compound(fields) = &mut saved else {
+            return Err("saved fields");
+        };
+        fields.insert("guardedItems".into(), Value::String("invalid".into()));
+        assert!(decode_task(&saved).is_none());
+        let Value::Compound(fields) = &mut saved else {
+            return Err("saved fields");
+        };
+        fields.remove("guardedItems");
+        assert!(
+            !decode_task(&saved)
+                .ok_or("legacy guarded flag")?
+                .guarded_items
         );
         let change = |value: &mut Value, replacement: Option<Value>| -> Option<()> {
             let Value::Compound(root) = value else {
@@ -1369,6 +1383,9 @@ fn encode_task(task: &Task<Resource>) -> Option<Value> {
     if task.measured_chain {
         fields.insert("measuredChain".into(), Value::Byte(1));
     }
+    if task.guarded_items {
+        fields.insert("guardedItems".into(), Value::Byte(1));
+    }
     Some(Value::Compound(fields))
 }
 
@@ -1472,6 +1489,7 @@ fn decode_task(value: &Value) -> Option<Task<Resource>> {
         state: task_state(*state)?,
         cancelled: get_flag(fields, "cancelled")?,
         measured_chain: fields.get("measuredChain").is_some() && get_flag(fields, "measuredChain")?,
+        guarded_items: fields.get("guardedItems").is_some() && get_flag(fields, "guardedItems")?,
         id: get_long(fields, "id").unwrap_or_else(new_task_id),
         started: get_long(fields, "started").unwrap_or_else(now_millis),
         completed_weight: get_long(fields, "completedWeight").unwrap_or(0),

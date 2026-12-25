@@ -1335,6 +1335,48 @@ const _: () = {
     );
 };
 
+/// A verified archive gesture observed after its native source guards are gone.
+#[repr(C)]
+pub struct InventoryArchiveFeedback {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub key: u64,
+    pub actor_id: Str,
+    pub physical_slot: u32,
+    pub cursor_before: Str,
+    pub slot_before: Str,
+    pub registered_on_cursor: bool,
+    pub paid: bool,
+    pub archive_present: bool,
+    /// The exact image lent to the original proposal; never a new write authority.
+    pub archive_before: Str,
+}
+
+pub type InventoryArchiveFeedbackFn = unsafe extern "C" fn(*const InventoryArchiveFeedback);
+
+/// A reason-bearing refusal, distinct from invalid result/stale/panic no-ops.
+pub const INVENTORY_ARCHIVE_REFUSAL: u8 = 3;
+
+/// Opt-in presentation of actual archive gestures and separately granted peer domains.
+#[repr(C)]
+pub struct StackInteractionsV9 {
+    pub v8: StackInteractionsV8,
+    pub allow_additional_archive_binding: unsafe extern "C" fn(Reg, Str, Str, u32, u32) -> i32,
+    pub on_archive_feedback: unsafe extern "C" fn(Reg, u64, Str, InventoryArchiveFeedbackFn) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(StackInteractionsV9, v8) == 0);
+    assert!(
+        std::mem::offset_of!(StackInteractionsV9, allow_additional_archive_binding)
+            == size_of::<StackInteractionsV8>()
+    );
+    assert!(
+        std::mem::offset_of!(StackInteractionsV9, on_archive_feedback)
+            == size_of::<StackInteractionsV8>() + size_of::<usize>()
+    );
+};
+
 #[test]
 fn stack_interactions_v1_layout() {
     assert_eq!(std::mem::offset_of!(StackInteractionsV1, size), 0);
@@ -1885,6 +1927,21 @@ pub struct RemoteViewInput {
     pub yaw: f32,
     pub pitch: f32,
     pub aimed_entity: i32,
+}
+
+pub const BORROWED_CAMERA: &str = "moddedmc:borrowed_camera";
+
+/// An exclusive Java camera lease separate from a player's moving spectator camera.
+/// No companion handshake or client-authored camera target is required.
+#[repr(C)]
+pub struct BorrowedCameraV1 {
+    pub size: usize,
+    /// Attach an idle Java view to a live same-world subject, leaving the player body in Survival.
+    pub begin: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Renew the exact lease and read held stock WASD/jump input; -1 means the lease ended.
+    pub movement_keys: unsafe extern "C" fn(EntityRef, EntityRef) -> i32,
+    /// Return the view to the original player only for this exact lease.
+    pub end: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
 pub const ACTOR_CONTROLS: &str = "moddedmc:actor_controls";
@@ -3006,6 +3063,14 @@ pub struct FluidWorldV1Placement {
     ) -> bool,
 }
 
+/// Append-only registration for exact source-bearing solid block states.
+#[repr(C)]
+pub struct FluidWorldV1RetainedSources {
+    pub base: FluidWorldV1Placement,
+    /// Declare an owner's dry/wet state pair and its canonical still fluid.
+    pub register_retained_source: unsafe extern "C" fn(Reg, Str, Str, Str) -> i32,
+}
+
 pub const ENTITIES: &str = "moddedmc:entities";
 
 pub type FluidResidentAfterUpdate = unsafe extern "C" fn(WorldRef, Pos);
@@ -3457,6 +3522,10 @@ pub struct EntitiesV1 {
     pub set_player_look: unsafe extern "C" fn(EntityRef, f32, f32) -> bool,
     /// Ask native equipped-glider admission without installing a mod flight lease.
     pub try_start_player_glide: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Native validated hit-region index for this exact hurt callback target, or -1.
+    pub incoming_hit_region: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Attack from a loaded entity after disabling only a genuinely blocking player item.
+    pub hurt_by_disabling_shield: unsafe extern "C" fn(EntityRef, i32, Str, f32, u32) -> bool,
 }
 
 #[repr(C)]
@@ -3521,6 +3590,8 @@ pub const CARRIER_MARKER: u8 = 0;
 /// An empty `minecraft:item_display`: saved and invisible, with its passenger seat at its own
 /// position, so clients draw a rider sitting there.
 pub const CARRIER_SEAT: u8 = 1;
+/// The same seat with native sitting-pose transitions for domesticated riders.
+pub const CARRIER_TAMEABLE_SEAT: u8 = 2;
 
 pub const NATIVE_MINECARTS: &str = "moddedmc:native_minecarts";
 
@@ -3578,6 +3649,23 @@ pub struct NativeMinecartsV1 {
     pub enable_portable_dispenser: unsafe extern "C" fn(Reg, NativePortablePlacedFn) -> i32,
     /// Apply the owner's nested storage rule and report a real committed Wrench pickup.
     pub configure_portable_survival: unsafe extern "C" fn(Reg, bool, NativePortablePickupFn) -> i32,
+    /// Observe destruction of an unmarked native cart for the existing click archive owner.
+    pub register_coupling_removal: unsafe extern "C" fn(Reg, u64, NativeCartPreDestroyFn) -> i32,
+    /// Settle the supported loaded subset of at most two linked peers.
+    /// Zero refuses; otherwise the committed peer mask plus one.
+    pub settle_coupling_removal:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const NativeCartCouplingRemoval) -> u8,
+}
+
+/// Exact existing link archive and at most two reciprocal peer UUIDs.
+/// Replacement index 0 retires peer 0, 1 retires peer 1, and 2 retires both.
+#[repr(C)]
+pub struct NativeCartCouplingRemoval {
+    pub archive: u64,
+    pub expected: Str,
+    pub peers: *const [u8; 16],
+    pub count: usize,
+    pub replacements: [Str; 3],
 }
 
 /// Borrowed world of a successfully dispensed portable cart, not a loose fallback item.
@@ -3651,6 +3739,10 @@ pub type NativeCartPreDestroyFn = unsafe extern "C" fn(WorldRef, EntityRef) -> b
 
 /// Native mounted structure budget, independent of the small generic CAS.
 pub const MAX_NATIVE_CART_STRUCTURE_CELLS: usize = 2048;
+/// Maximum plain loaded terrain cells in one atomic native actor takeoff.
+pub const MAX_NATIVE_TERRAIN_CAPTURE_CELLS: usize = 300;
+/// Separate capped physical outputs for one settled captured terrain cohort.
+pub const MAX_NATIVE_TERRAIN_LANDING_DROPS: usize = 1024;
 /// Furthest cell from the rail anchor on each axis. Payload cells are above it.
 pub const NATIVE_CART_STRUCTURE_REACH: u32 = 16;
 
@@ -4103,6 +4195,23 @@ pub struct HeldMapWaypointV1 {
     pub size: usize,
     /// Active player, hand, position to draw the marker, owner-local sprite key, and plain caption.
     pub toggle: unsafe extern "C" fn(EntityRef, StackRef, Pos, Str, Str) -> bool,
+}
+
+pub mod map_waypoint_source {
+    pub const UNAVAILABLE: u8 = 0;
+    pub const MISSING: u8 = 1;
+    pub const PRESENT: u8 = 2;
+}
+
+/// Inspect the loaded source of an existing map marker. PRESENT writes an
+/// anchor and its plain caption; MISSING removes it; UNAVAILABLE keeps it.
+pub type MapWaypointSourceFn = unsafe extern "C" fn(WorldRef, Pos, *mut Pos, Sink) -> u8;
+
+#[repr(C)]
+/// Append owner-source refresh to native v1 when a map samples its saved target.
+pub struct HeldMapWaypointV1SourceRefresh {
+    pub base: HeldMapWaypointV1,
+    pub register_source: unsafe extern "C" fn(Reg, Str, MapWaypointSourceFn) -> i32,
 }
 
 pub const BLOCK_REPLACEMENT_SELECTION: &str = "moddedmc:block_replacement_selection";
@@ -5076,6 +5185,28 @@ pub struct CarriedItemTicksV1 {
 
 /// Borrowed world, player entity, canonical item ID, inventory slot and stack count.
 pub type CarriedItemTickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, u32, u32);
+
+/// Explicit one-level, physically worn chest container wearer effects.
+pub const NESTED_WEARER_OBSERVERS: &str = "moddedmc:nested_wearer_observers";
+
+/// The exact nested stack is an immutable saved NBT image, never a virtual
+/// ordinary player slot. Only a registered item owner's observer receives it.
+pub type NestedWearerObserverFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Str, u32);
+
+/// Registers physical worn chest containers and their immutable nested wearer observers.
+#[repr(C)]
+pub struct NestedWearerObserversV1 {
+    pub size: usize,
+    pub register_observer: unsafe extern "C" fn(Reg, Str, NestedWearerObserverFn) -> i32,
+    pub register_container: unsafe extern "C" fn(Reg, Str, u8) -> i32,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(NestedWearerObserversV1, register_observer) == word);
+    assert!(std::mem::offset_of!(NestedWearerObserversV1, register_container) == 2 * word);
+    assert!(size_of::<NestedWearerObserversV1>() == 3 * word);
+};
 
 pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
 
@@ -6272,6 +6403,21 @@ const _: () = {
 };
 
 /// Compare and replace one saved inventory slot for each of two players.
+pub const PLAYER_SLOT_OUTPUTS: &str = "moddedmc:player_slot_outputs";
+
+/// Replace one occupied physical player slot and durably queue native drops.
+#[repr(C)]
+pub struct PlayerSlotOutputsV1 {
+    pub size: usize,
+    pub replace: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+        *const GroundItemDrop,
+        usize,
+    ) -> bool,
+}
+
 pub const PLAYER_PAIR_SLOTS: &str = "moddedmc:player_pair_slots";
 
 /// A durable slot transaction spanning two live players.
@@ -6312,6 +6458,73 @@ pub struct CrossWorldPlayerPairSlotsV1 {
 const _: () = {
     assert!(std::mem::offset_of!(CrossWorldPlayerPairSlotsV1, compare) == size_of::<usize>());
     assert!(size_of::<CrossWorldPlayerPairSlotsV1>() == 2 * size_of::<usize>());
+};
+
+/// One real managed control can pay a same-save owned task edit with a physical device slot.
+pub const LINKED_MANAGED_SLOT_EDIT: &str = "moddedmc:linked_managed_slot_edit";
+
+#[repr(C)]
+/// One actual held-slot fee and one remote managed-menu cell edit.
+pub struct LinkedManagedSlotEdit {
+    pub kind: u64,
+    pub inventory: u64,
+    pub control: u8,
+    pub reserved: [u8; 7],
+    pub device: PlayerSlotEdit,
+    /// Two exact, unchanged local cells.
+    pub local: *const ContentEntityEdit,
+    /// Two exact, unchanged remote cells followed by one changed remote cell.
+    pub remote: *const ContentEntityEdit,
+}
+
+/// Version 1 table for a bounded control/slot/cell payment.
+#[repr(C)]
+pub struct LinkedManagedSlotEditV1 {
+    pub size: usize,
+    /// Opt in ordinary read-only controls of the player's actual open view.
+    pub allow: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    /// Pay the live device and one remote cell under the actual left Pickup.
+    pub compare:
+        unsafe extern "C" fn(PlayerRef, WorldRef, WorldRef, *const LinkedManagedSlotEdit) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(LinkedManagedSlotEditV1, compare) == 2 * size_of::<usize>());
+    assert!(size_of::<LinkedManagedSlotEditV1>() == 3 * size_of::<usize>());
+};
+
+/// Version 2 adds one exact unchanged local guard without changing V1's arity.
+/// The changed remote cell remains the third remote participant.
+#[repr(C)]
+pub struct LinkedManagedSlotEditV2Request {
+    pub kind: u64,
+    pub inventory: u64,
+    pub control: u8,
+    pub reserved: [u8; 7],
+    pub device: PlayerSlotEdit,
+    /// Exactly three distinct, unchanged local cells.
+    pub local: *const ContentEntityEdit,
+    /// Two unchanged cells followed by one changed cell, all distinct.
+    pub remote: *const ContentEntityEdit,
+}
+
+/// Optional V2 linked managed-slot settlement table; V1 remains unchanged.
+#[repr(C)]
+pub struct LinkedManagedSlotEditV2 {
+    pub size: usize,
+    pub allow: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    pub compare: unsafe extern "C" fn(
+        PlayerRef,
+        WorldRef,
+        WorldRef,
+        *const LinkedManagedSlotEditV2Request,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(LinkedManagedSlotEditV2, compare) == 2 * size_of::<usize>());
+    assert!(size_of::<LinkedManagedSlotEditV2>() == 3 * size_of::<usize>());
+    assert!(size_of::<LinkedManagedSlotEditV2Request>() == size_of::<LinkedManagedSlotEdit>());
 };
 
 /// Before native item pickup or a survival block pick with no matching slot.
@@ -7506,6 +7719,189 @@ const _: () = {
     );
 };
 
+/// One genuine charged item gesture with bounded owned banks and route witnesses.
+#[repr(C)]
+pub struct LinkedCatalogueDeviceSplitEdit {
+    pub local_cells: *const ContentEntityEdit,
+    pub local_count: usize,
+    pub remote_cells: *const ContentEntityEdit,
+    pub remote_count: usize,
+    pub moved: Str,
+    pub end: i32,
+    pub expected_slot: Str,
+    pub device: PlayerSlotEdit,
+}
+
+/// Version 18 adds charged item gestures that use an owned Receiver-side bank.
+#[repr(C)]
+pub struct NativeInventoryTransferV18 {
+    pub base: NativeInventoryTransferV17,
+    pub transfer_linked_catalogue_device_split: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LinkedCatalogueDeviceSplitEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV18, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV18,
+            transfer_linked_catalogue_device_split
+        ) == size_of::<NativeInventoryTransferV17>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV18>()
+            == size_of::<NativeInventoryTransferV17>() + size_of::<usize>()
+    );
+};
+
+/// One paid ordinary carried bucket gesture with two owned digital cohorts.
+#[repr(C)]
+pub struct LinkedCatalogueBucketDeviceSplitEdit {
+    pub bucket: LinkedCatalogueBucketCohortEdit,
+    pub device: PlayerSlotEdit,
+}
+
+/// Version 19 charges the real opening device for a two-owned-world bucket gesture.
+#[repr(C)]
+pub struct NativeInventoryTransferV19 {
+    pub base: NativeInventoryTransferV18,
+    pub transfer_linked_catalogue_bucket_device_split: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LinkedCatalogueBucketDeviceSplitEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV19, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV19,
+            transfer_linked_catalogue_bucket_device_split
+        ) == size_of::<NativeInventoryTransferV18>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV19>()
+            == size_of::<NativeInventoryTransferV18>() + size_of::<usize>()
+    );
+};
+
+/// One native item catalogue gesture after a direct two-leg same-save relay.
+#[repr(C)]
+pub struct RelayedCatalogueEdit {
+    pub local: [ContentEntityEdit; 5],
+    pub transit: [ContentEntityEdit; 2],
+    pub moved: Str,
+    pub end: i32,
+    pub expected_slot: Str,
+}
+
+/// The ordinary opening device and payer share a world; the other world is read-only.
+#[repr(C)]
+pub struct NativeInventoryTransferV20 {
+    pub base: NativeInventoryTransferV19,
+    pub transfer_relayed_catalogue: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const RelayedCatalogueEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV20, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV20, transfer_relayed_catalogue)
+            == size_of::<NativeInventoryTransferV19>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV20>()
+            == size_of::<NativeInventoryTransferV19>() + size_of::<usize>()
+    );
+};
+
+/// One monitored bucket funded by a registered item site plus a physical fluid site and owned cells.
+#[repr(C)]
+pub struct PlayerRegisteredBucketProviderEdit {
+    pub provider: FluidProviderEdit,
+    pub payer: ItemCapacityWitness,
+    pub slot: u32,
+    pub guards: [ContentEntityEdit; 4],
+    pub cells: *const ContentEntityEdit,
+    pub cell_count: usize,
+    pub owned_amount: u32,
+}
+
+/// Version 21 pays a same-world front use from two distinct opted-in provider cells.
+#[repr(C)]
+pub struct NativeInventoryTransferV21 {
+    pub base: NativeInventoryTransferV20,
+    pub fill_player_registered_bucket_provider: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerRegisteredBucketProviderEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV21, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV21,
+            fill_player_registered_bucket_provider
+        ) == size_of::<NativeInventoryTransferV20>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV21>()
+            == size_of::<NativeInventoryTransferV20>() + size_of::<usize>()
+    );
+};
+
+/// An ordinary network-owned or physical plain bucket plus a measured fluid provider.
+#[repr(C)]
+pub struct PlayerNetworkBucketProviderEdit {
+    pub provider: FluidProviderEdit,
+    pub native: *const LinkedItemSlot,
+    pub guards: *const ContentEntityEdit,
+    pub guard_count: usize,
+    pub cells: *const ContentEntityEdit,
+    pub cell_count: usize,
+    pub owned_amount: u32,
+}
+
+/// Version 22 settles a native or owned payer using the same front-interaction journal.
+#[repr(C)]
+pub struct NativeInventoryTransferV22 {
+    pub base: NativeInventoryTransferV21,
+    pub fill_player_network_bucket_provider:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const PlayerNetworkBucketProviderEdit) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV22, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV22,
+            fill_player_network_bucket_provider
+        ) == size_of::<NativeInventoryTransferV21>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV22>()
+            == size_of::<NativeInventoryTransferV21>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
@@ -7563,6 +7959,36 @@ pub struct NativeContainerDebit {
     pub count: u8,
     pub expected: Str,
 }
+
+/// Optional stationary machine placement from one exact native sided source.
+pub const MACHINE_NATIVE_ITEM_PLACEMENT: &str = "moddedmc:machine_native_item_placement";
+
+/// Exact optional machine-owned native slot and selected placement transaction.
+#[repr(C)]
+pub struct MachineNativeItemPlacementV1 {
+    pub size: usize,
+    /// A genuine owning machine tick pays one native block item from its loaded
+    /// attached provider. Pin exactly three unchanged owned route cells while
+    /// committing the native-selected placement and exact source debit together.
+    pub place: unsafe extern "C" fn(
+        world: WorldRef,
+        debit: *const NativeContainerDebit,
+        guards: *const ContentEntityEdit,
+        guard_count: usize,
+        position: Pos,
+        face: u8,
+        hit: Vec3,
+        yaw: f32,
+        pitch: f32,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(MachineNativeItemPlacementV1, size) == 0);
+    assert!(std::mem::offset_of!(MachineNativeItemPlacementV1, place) == word);
+    assert!(std::mem::size_of::<MachineNativeItemPlacementV1>() == 2 * word);
+};
 
 /// Withdraw a native container stack into an open player's menu or inventory.
 #[repr(C)]
@@ -8096,7 +8522,25 @@ pub struct MixedFluidTransferV6 {
     ) -> u8,
 }
 
+/// Optional same-world live provider insertion that counts only retained stock.
+#[repr(C)]
+pub struct MixedFluidTransferV7 {
+    pub base: MixedFluidTransferV6,
+    pub quote_retained: unsafe extern "C" fn(WorldRef, *const FluidProviderEdit) -> LiveFluidQuote,
+    pub compare_retained: unsafe extern "C" fn(
+        WorldRef,
+        *const FluidProviderEdit,
+        *const ContentEntityEdit,
+        usize,
+    ) -> u8,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MixedFluidTransferV7, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedFluidTransferV7, quote_retained)
+            == size_of::<MixedFluidTransferV6>()
+    );
     assert!(std::mem::offset_of!(MixedFluidTransferV6, base) == 0);
     assert!(
         std::mem::offset_of!(MixedFluidTransferV6, quote_live) == size_of::<MixedFluidTransferV5>()
@@ -8203,7 +8647,23 @@ pub struct LinkedFluidTransferV5 {
     ) -> bool,
 }
 
+/// Version 6 couples one native source placement or drain to owned banks on both sides.
+#[repr(C)]
+pub struct LinkedFluidTransferV6 {
+    pub base: LinkedFluidTransferV5,
+    pub compare_machine_source_cohort: LinkedNativeFluidFn,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(LinkedFluidTransferV6, base) == 0);
+    assert!(
+        std::mem::offset_of!(LinkedFluidTransferV6, compare_machine_source_cohort)
+            == size_of::<LinkedFluidTransferV5>()
+    );
+    assert!(
+        size_of::<LinkedFluidTransferV6>()
+            == size_of::<LinkedFluidTransferV5>() + size_of::<usize>()
+    );
     assert!(std::mem::offset_of!(LinkedFluidTransferV5, base) == 0);
     assert!(
         std::mem::offset_of!(LinkedFluidTransferV5, compare_local_provider)
@@ -8439,7 +8899,58 @@ pub struct MultiEntityCasV11 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const MenuHotbarArchiveDebit) -> bool,
 }
 
+/// One ordinary primary-button cursor debit at an opted-in managed control.
+#[repr(C)]
+pub struct MenuCursorArchiveDebit {
+    pub kind: u64,
+    pub inventory: u64,
+    pub ticket: u64,
+    pub cursor: StackCompare,
+    pub selected: u8,
+    pub selected_stack: Str,
+    pub guards: *const OutputCellGuard,
+    pub guard_count: usize,
+    pub archive: GuardedArchiveWitness,
+}
+
+/// Append the native cursor route while preserving the SWAP and legacy prefixes.
+#[repr(C)]
+pub struct MultiEntityCasV12 {
+    pub base: MultiEntityCasV11,
+    pub allow_menu_cursor_debit: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    pub action_cursor_debit_ticket: unsafe extern "C" fn(*const InventoryMenuAction) -> u64,
+    pub compare_menu_cursor_debit:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MenuCursorArchiveDebit) -> bool,
+}
+
+/// Append the opted-in physical offhand gesture and its unchanged-bank debit.
+#[repr(C)]
+pub struct MultiEntityCasV13 {
+    pub base: MultiEntityCasV12,
+    pub allow_menu_offhand: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    pub action_menu_offhand:
+        unsafe extern "C" fn(*const InventoryMenuAction) -> InventoryMenuHotbarPress,
+    pub compare_menu_offhand_debit:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MenuHotbarArchiveDebit) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MultiEntityCasV13, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV13, allow_menu_offhand)
+            == size_of::<MultiEntityCasV12>()
+    );
+    assert!(
+        size_of::<MultiEntityCasV13>() == size_of::<MultiEntityCasV12>() + 3 * size_of::<usize>()
+    );
+    assert!(std::mem::offset_of!(MultiEntityCasV12, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV12, allow_menu_cursor_debit)
+            == size_of::<MultiEntityCasV11>()
+    );
+    assert!(
+        size_of::<MultiEntityCasV12>() == size_of::<MultiEntityCasV11>() + 3 * size_of::<usize>()
+    );
     assert!(std::mem::offset_of!(MultiEntityCasV11, base) == 0);
     assert!(
         std::mem::offset_of!(MultiEntityCasV11, action_hotbar_debit_ticket)
@@ -9123,10 +9634,20 @@ pub struct BlockStatePropertiesV1 {
     pub read: unsafe extern "C" fn(u32, *mut BlockStateProperties) -> bool,
 }
 
+/// Adds an immutable redstone conduction query without changing the V1 result.
+#[repr(C)]
+pub struct BlockStatePropertiesV2 {
+    pub base: BlockStatePropertiesV1,
+    /// Native redstone conduction of a prospective registry state: 0/1, or -1 if unknown.
+    pub redstone_conductor: unsafe extern "C" fn(u32) -> i32,
+}
+
 const _: () = {
     let word = std::mem::size_of::<usize>();
     assert!(std::mem::offset_of!(BlockStatePropertiesV1, read) == word);
     assert!(std::mem::size_of::<BlockStatePropertiesV1>() == 2 * word);
+    assert!(std::mem::offset_of!(BlockStatePropertiesV2, redstone_conductor) == 2 * word);
+    assert!(std::mem::size_of::<BlockStatePropertiesV2>() == 3 * word);
     assert!(std::mem::offset_of!(BlockStateProperties, instrument) == 0);
     assert!(std::mem::offset_of!(BlockStateProperties, map_color) == 2 * word);
     assert!(std::mem::offset_of!(BlockStateProperties, sturdy_faces) == 2 * word + 1);
@@ -10419,6 +10940,13 @@ pub struct MobsV1 {
     pub controlling_passenger: unsafe extern "C" fn(EntityRef) -> i32,
     /// Check a stateless falling block type and optionally an exact loaded, empty source cell.
     pub can_spawn_falling_block: unsafe extern "C" fn(WorldRef, u32, *const Pos) -> bool,
+    /// Emit ordered positive entries from one actually loaded biome category.
+    /// A successful empty list is different from an unloaded position/category.
+    pub biome_spawn_entries:
+        unsafe extern "C" fn(WorldRef, Pos, Str, *mut c_void, BiomeSpawnEntrySink) -> bool,
+    /// Validate the same owned candidate's native placement and spawner check
+    /// at a loaded destination without doing a natural spawn or publishing it.
+    pub biome_spawner_position: unsafe extern "C" fn(WorldRef, Pos, Pos, Str, Str) -> bool,
 }
 
 pub mod villager_poi_kind {
@@ -10497,6 +11025,18 @@ pub mod spawn_location {
     pub const ON_GROUND_DEFAULT_MOB: u8 = 4;
 }
 
+/// A row from the active biome's native registered spawn list.
+#[repr(C)]
+pub struct BiomeSpawnEntry {
+    pub kind: Str,
+    pub weight: i32,
+    pub minimum: i32,
+    pub maximum: i32,
+    pub dimensions: [f32; 2],
+}
+
+pub type BiomeSpawnEntrySink = unsafe extern "C" fn(*mut c_void, *const BiomeSpawnEntry);
+
 /// One entry of the biome spawn pools.
 #[repr(C)]
 pub struct SpawnDefinition {
@@ -10515,6 +11055,40 @@ pub struct SpawnDefinition {
     pub location: u8,
     /// Also apply the carrier's vanilla spawn rules before `check`.
     pub carrier_rules: bool,
+}
+
+pub const NAMED_NATURAL_SPAWNS: &str = "moddedmc:named_natural_spawns";
+
+/// Startup policy for the namespaced category in SpawnDefinition.category.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct NamedSpawnCategoryPolicy {
+    pub cap: i32,
+    pub despawn_distance: i32,
+    pub friendly: bool,
+    pub persistent: bool,
+}
+
+/// Stopping rules from the logical mob class, not the biome's random group-size range.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct NamedSpawnPackLimits {
+    pub max_cluster_size: i32,
+    pub use_carrier_group_stop: bool,
+}
+
+/// Startup registration of a separate, mod-owned natural population.
+#[repr(C)]
+pub struct NamedNaturalSpawnsV1 {
+    pub size: usize,
+    /// Add a biome pool entry and its own native local/global spawn category.
+    pub add: unsafe extern "C" fn(
+        Reg,
+        *const SpawnDefinition,
+        NamedSpawnCategoryPolicy,
+        NamedSpawnPackLimits,
+        SpawnCheckFn,
+    ) -> i32,
 }
 
 /// A position the spawner is trying for a mod mob.
@@ -10760,6 +11334,8 @@ pub struct MobLootV1 {
         Str,
         f32,
     ) -> bool,
+    /// Emit one randomly selected native deferred drop during this exact mob's death tick.
+    pub release_deferred_item: unsafe extern "C" fn(EntityRef, Vec3, Vec3) -> bool,
 }
 
 /// Arguments are world, killer and victim. True selects the empty native loot table.
@@ -10778,7 +11354,11 @@ pub mod death_drop_flags {
     pub const GLOWING: u8 = super::item_entity_flags::GLOWING;
     pub const UNLIMITED_LIFETIME: u8 = 4;
     pub const EXTENDED_LIFETIME: u8 = super::item_entity_flags::EXTENDED_LIFETIME;
-    pub const ALL: u8 = NO_GRAVITY | GLOWING | UNLIMITED_LIFETIME | EXTENDED_LIFETIME;
+    /// Keep the attributed native XP reward at death while holding item stacks.
+    /// Require the pulsed loot suffix before setting this bit on an older ABI.
+    pub const IMMEDIATE_EXPERIENCE: u8 = 16;
+    pub const ALL: u8 =
+        NO_GRAVITY | GLOWING | UNLIMITED_LIFETIME | EXTENDED_LIFETIME | IMMEDIATE_EXPERIENCE;
 }
 
 pub const STRUCTURE_MOBS: &str = "moddedmc:structure_mobs";
@@ -10881,11 +11461,14 @@ pub struct FishBucketsV1 {
     /// Preserve one mod-owned entity data compound on capture and release.
     pub preserve_data:
         unsafe extern "C" fn(Reg, Str, Str, unsafe extern "C" fn(EntityRef, Str)) -> i32,
+    /// Retain the registered fish's physical main-hand stack if it matches this item tag.
+    pub retain_main_hand: unsafe extern "C" fn(reg: Reg, item: Str, item_tag: Str) -> i32,
 }
 
 const _: () = {
     assert!(std::mem::offset_of!(FishBucketsV1, preserve_data) == 3 * size_of::<usize>());
-    assert!(size_of::<FishBucketsV1>() == 4 * size_of::<usize>());
+    assert!(std::mem::offset_of!(FishBucketsV1, retain_main_hand) == 4 * size_of::<usize>());
+    assert!(size_of::<FishBucketsV1>() == 5 * size_of::<usize>());
 };
 
 /// Registration of bucketable fish living in a mod's own fluid.
@@ -10924,6 +11507,29 @@ pub const ARROW_RECOVERY: &str = "moddedmc:arrow_recovery";
 
 /// Durable held-stack and registered mob state exchange with optional item return.
 pub const MOB_HAND_TRANSACTION: &str = "moddedmc:mob_hand_transaction";
+
+/// Exact owner-scoped chest exchange in an authenticated empty main-hand
+/// native ArmorStand interaction. No caller-proposed replacement item.
+pub const ARMOR_STAND_CHEST_SWAP: &str = "moddedmc:armor_stand_chest_swap";
+
+/// Authenticated owner-scoped physical chest exchange with a native armor stand.
+#[repr(C)]
+pub struct ArmorStandChestSwapV1 {
+    pub size: usize,
+    pub swap: unsafe extern "C" fn(
+        player: EntityRef,
+        hand: StackRef,
+        stand: EntityRef,
+        expected_player: Str,
+        expected_stand: Str,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(ArmorStandChestSwapV1, swap) == word);
+    assert!(size_of::<ArmorStandChestSwapV1>() == 2 * word);
+};
 
 pub const MOB_CONTAINERS: &str = "moddedmc:mob_containers";
 
@@ -12422,6 +13028,42 @@ const _: () = assert!(
         == size_of::<NativeEntitiesV1EmptyHandPrediction>()
 );
 
+/// The caller's exact loaded state preimage; native capture only removes plain cells.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct NativeTerrainCell {
+    pub position: Pos,
+    pub state: u32,
+}
+
+/// Capture an exact block cohort into one independently persisted moving actor.
+#[repr(C)]
+pub struct NativeEntitiesV1TerrainCapture {
+    pub base: NativeEntitiesV1PassengerFall,
+    pub capture_terrain: unsafe extern "C" fn(
+        EntityRef,
+        *const NativeEntitySpawn,
+        *const NativeTerrainCell,
+        usize,
+        bool,
+    ) -> bool,
+    /// Retire the exact captured terrain actor and publish native block loot
+    /// from its captured states at their resolved landing coordinates.
+    pub settle_terrain_loot: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const [u8; 16],
+        Str,
+        *const NativeTerrainCell,
+        usize,
+    ) -> bool,
+}
+
+const _: () = assert!(
+    std::mem::offset_of!(NativeEntitiesV1TerrainCapture, capture_terrain)
+        == size_of::<NativeEntitiesV1PassengerFall>()
+);
+
 #[repr(C)]
 pub struct NativeEntitiesV1PlayerSpawn {
     pub base: NativeEntitiesV1DamageRegion,
@@ -12477,6 +13119,30 @@ pub struct InventoryMenuExperienceV1 {
     pub commit: unsafe extern "C" fn(*mut c_void, u64, Str, u32) -> bool,
 }
 
+/// Bounded physical backing edits for a managed cooking result.
+#[repr(C)]
+pub struct ManagedContentExperience {
+    pub cells: *const ContentEntityEdit,
+    pub cell_count: usize,
+    pub archive: *const OutputArchiveEdit,
+    pub amount: u32,
+}
+
+/// Append a managed cell-backed result to the archive-only XP operation.
+#[repr(C)]
+pub struct InventoryMenuExperienceV2 {
+    pub base: InventoryMenuExperienceV1,
+    pub commit_content: unsafe extern "C" fn(*mut c_void, *const ManagedContentExperience) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(InventoryMenuExperienceV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(InventoryMenuExperienceV2, commit_content)
+            == size_of::<InventoryMenuExperienceV1>()
+    );
+};
+
 pub const INVENTORY_MENU: &str = "moddedmc:inventory_menu";
 pub const MENU_TAKE: u8 = 1;
 pub const MENU_INSERT: u8 = 2;
@@ -12485,6 +13151,8 @@ pub const MENU_INFINITE: u8 = 4;
 /// Like MENU_INFINITE, but only a gamemaster may seed an empty slot.
 pub const MENU_INFINITE_ADMIN: u8 = 8;
 pub const MENU_ANY_SLOT: u8 = u8::MAX;
+/// Native player inventory and SWAP selector for the actual offhand.
+pub const MENU_SWAP_OFFHAND: u8 = 40;
 
 #[repr(C)]
 pub struct InventoryMenuOpen {
@@ -12618,6 +13286,25 @@ pub struct InventoryMenuManagedChange {
         unsafe extern "C" fn(*mut c_void, *mut c_void, InventoryMenuPersist) -> bool,
 }
 
+/// Real negotiated native player inventory with one additional physical worn
+/// item's 27 cargo slots. The owner must bind an actual registered action.
+pub const WORN_CARGO_MENU: &str = "moddedmc:worn_cargo_menu";
+
+/// Owner-scoped negotiation of the real extended native player inventory.
+#[repr(C)]
+pub struct WornCargoMenuV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, Str, Str) -> i32,
+    pub request: unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool,
+}
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(WornCargoMenuV1, size) == 0);
+    assert!(std::mem::offset_of!(WornCargoMenuV1, register) == word);
+    assert!(std::mem::offset_of!(WornCargoMenuV1, request) == 2 * word);
+    assert!(size_of::<WornCargoMenuV1>() == 3 * word);
+};
+
 pub const MANAGED_MOB_TRANSACTIONS: &str = "moddedmc:managed_mob_transactions";
 
 #[repr(C)]
@@ -12632,6 +13319,17 @@ pub struct ManagedMobStateEdit {
 pub struct ManagedMobTransactionsV1 {
     pub size: usize,
     pub commit: unsafe extern "C" fn(*mut c_void, EntityRef, *const ManagedMobStateEdit) -> bool,
+}
+
+/// A registered living owner's physical off hand and its nearby native participants.
+#[repr(C)]
+pub struct ManagedMobTransactionsV2 {
+    pub base: ManagedMobTransactionsV1,
+    /// Claim one exact loose item into an empty native off hand.
+    pub pick_up_one: unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool,
+    /// Replace the exact physical off hand and a nearby registered block entity together.
+    pub settle_cell:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, Str, *const ContentEntityEdit) -> bool,
 }
 
 pub type InventoryMenuManagedCallback = unsafe extern "C" fn(*const InventoryMenuManagedChange);
@@ -13013,6 +13711,19 @@ const _: () = {
 };
 
 pub const INVENTORY_MENU_RETURN_SLOT: &str = "moddedmc:inventory_menu_return_slot";
+
+pub const MANAGED_COOKING_AWARDS: &str = "moddedmc:managed_cooking_awards";
+/// Optional post-commit advancement recording for an actual managed cooking take.
+#[repr(C)]
+pub struct ManagedCookingAwardsV1 {
+    pub record: unsafe extern "C" fn(
+        *const InventoryMenuManagedChange,
+        *const u8,
+        usize,
+        *const Str,
+        usize,
+    ) -> bool,
+}
 
 /// Identify a close-time return inside a live managed change callback.
 #[repr(C)]
@@ -13963,6 +14674,8 @@ pub struct ContainerLootV1 {
     pub roll_with_luck: unsafe extern "C" fn(WorldRef, Str, f32, i64, Sink) -> bool,
     /// Supply additive pools for entity loot rolls, including the direct damage weapon.
     pub register_entity_pools: unsafe extern "C" fn(Reg, LootEntityPoolsFn) -> i32,
+    /// Propose the original distributed inventory with a position, but no player or luck.
+    pub generate_ambient: unsafe extern "C" fn(WorldRef, Str, i64, Pos, usize, Sink) -> bool,
 }
 
 pub const MAX_LOOT_RESULT_STACKS: usize = 256;

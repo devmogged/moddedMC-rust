@@ -65,7 +65,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         target.register_active_filter(registry, id, proactive_target)?;
     }
     target.register_active_filter(registry, crate::watcher::ID, proactive_target)?;
-    target.register(registry, retaliation_target)
+    target.register(registry, native_target_change)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -121,13 +121,25 @@ impl DonorCredit {
     }
 
     fn prepare_delta(world: World<'_>, uuid: [u8; 16], amount: i32) -> Option<Self> {
+        Self::prepare_if(world, uuid, |_| Some(amount))
+    }
+
+    fn prepare_if(
+        world: World<'_>,
+        uuid: [u8; 16],
+        amount: impl FnOnce(i32) -> Option<i32>,
+    ) -> Option<Self> {
         let key = *KEY.get()?;
         let before = saved_data::require().ok()?.read(&world, key);
         let mut balances: Balances = match &before {
             None => Balances::new(),
             Some(data) => serde_json::from_slice(data).ok()?,
         };
-        let change = adjust(&mut balances, uuid, amount);
+        let prior = balances
+            .get(&format!("{:032x}", u128::from_be_bytes(uuid)))
+            .copied()
+            .unwrap_or_default();
+        let change = adjust(&mut balances, uuid, amount(prior)?);
         let after = serde_json::to_vec(&balances).ok()?;
         Some(Self {
             key,
@@ -260,12 +272,23 @@ pub(crate) fn friendly_to(
 /// The nearest-target selector's filter does not run when a revenge goal
 /// attempts its native target change. Route both direct and family revenge
 /// reasons through the existing target-change veto, without filtering peers.
-fn retaliation_target(
+fn native_target_change(
     world: World<'_>,
     mob: entities::Entity<'_>,
     candidate: entities::Entity<'_>,
     reason: u32,
 ) -> bool {
+    // The released proactive attack goal belongs to Oven-born actors. A Town
+    // resident still retaliates, but its Husk carrier must not hunt peaceful visitors.
+    if matches!(
+        reason,
+        target_reason::CLOSEST_PLAYER
+            | target_reason::CLOSEST_ENTITY
+            | target_reason::RANDOM_TARGET
+    ) && crate::mob_catalog::logical_entity_id(mob) == crate::confection_oven::MAN
+    {
+        return crate::confection_oven::oven_born(mob);
+    }
     if !matches!(
         reason,
         target_reason::RETALIATION | target_reason::ALLY_RETALIATION
@@ -377,6 +400,30 @@ pub(crate) fn apply_delta(world: World<'_>, at: [f64; 3], uuid: [u8; 16], amount
     if output.spawn(world, at, &[], change.archive(), None) {
         change.notify(world);
     }
+}
+
+/// 2.0.2 adjusts only a negative balance on a sourced Guardian death. The
+/// released WorldData write does not show the Deep One trade/attack message.
+pub(crate) fn recover_from_guardian(
+    world: World<'_>,
+    guardian: entities::Entity<'_>,
+    uuid: [u8; 16],
+) {
+    let (Ok(data), Some(credit)) = (
+        saved_data::require_checked(),
+        DonorCredit::prepare_if(world, uuid, |prior| {
+            if prior < 0 {
+                guardian.combat_random_int(3).map(|roll| roll + 1)
+            } else {
+                None
+            }
+        }),
+    ) else {
+        return;
+    };
+    // A sourced death already ran; there is no item payout or source block
+    // to checkpoint. Write only the exact current saved reputation image.
+    let _ = data.write(world, credit.archive());
 }
 
 #[cfg(test)]

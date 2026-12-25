@@ -357,6 +357,7 @@ impl MechanicalBearing {
             return false;
         }
         if let Some(contraption) = &mut saved.contraption {
+            contraption.blocks.detach_seats(world, origin);
             contraption.blocks.detach_glue(world);
         }
         if let Some(minute) = saved
@@ -364,6 +365,9 @@ impl MechanicalBearing {
             .as_mut()
             .and_then(|clock| clock.minute_hand.as_mut())
         {
+            if let Some(anchor) = minute.anchor() {
+                minute.blocks.detach_seats(world, anchor);
+            }
             minute.blocks.detach_glue(world);
         }
         crate::contraption::detach_moved_inventories(world, &remove, kinetics);

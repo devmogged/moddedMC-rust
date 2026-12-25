@@ -14,7 +14,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub(crate) const ID: &str = "alexscaves:nuclear_explosion";
-const NUKE: &str = "alexscaves:nuke";
+const NUKE: &str = crate::release_damage_keys::NUKE;
 const RAYCAT: &str = "alexscaves:raycat";
 const TREMORZILLA: &str = "alexscaves:tremorzilla";
 const IMMUNITY_TAG: &str = "alexscaves:resists_radiation";
@@ -194,6 +194,10 @@ pub(super) fn launch(world: World<'_>, mob: Entity<'_>, charged: bool) -> bool {
 
 pub(crate) fn launch_bomb(world: World<'_>, position: [f64; 3]) -> bool {
     launch_at(world, position, DEFAULT_BOMB_SIZE)
+}
+
+pub(crate) fn launch_furnace(world: World<'_>, position: [f64; 3]) -> bool {
+    launch_at(world, position, 0.75)
 }
 
 fn launch_at(world: World<'_>, position: [f64; 3], size: f32) -> bool {

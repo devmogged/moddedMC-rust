@@ -160,7 +160,9 @@ fn show(player: &Player<'_>, entity: Entity<'_>, world: World<'_>, pos: Pos, mac
         "skip",
     );
 
-    let status: &str = if machine.data.finished {
+    let status: &str = if machine.data.expired {
+        "Schematic expired"
+    } else if machine.data.finished {
         "Finished"
     } else if machine.data.running && feed.fuel == 0 {
         "Waiting for Gunpowder"
@@ -245,7 +247,13 @@ fn apply(
         }
         "play" => {
             let plan = Plan::read(machine.data.schematic.as_ref()?)?;
-            if !plan.near(pos) || machine.data.running {
+            if machine.data.running {
+                return None;
+            }
+            if plan.world_empty() {
+                return expire_empty(world, pos, &mut machine);
+            }
+            if !plan.near(pos) {
                 return None;
             }
             machine.data.running = true;
@@ -296,6 +304,32 @@ fn apply(
     }
 }
 
+fn stage_empty_expiry(world: World<'_>, pos: Pos, machine: &mut Machine) -> Option<()> {
+    let feed = SavedFeed::read(world, pos)?.feed();
+    if feed.in_progress()
+        || !feed.pending.is_empty()
+        || !feed.flights.is_empty()
+        || machine.data.empty_schematics >= 64
+    {
+        return None;
+    }
+    // The release initializes even before Play and expires a truly empty
+    // input before any target, fuel, book, or flight decision. The caller
+    // publishes this with the exact paid inventory/Block Entity compare.
+    machine.data.schematic = None;
+    machine.data.running = false;
+    machine.data.finished = false;
+    machine.data.expired = true;
+    machine.data.empty_schematics += 1;
+    machine.data.checklist_due = 0;
+    Some(())
+}
+
+fn expire_empty(world: World<'_>, pos: Pos, machine: &mut Machine) -> Option<()> {
+    stage_empty_expiry(world, pos, machine)?;
+    machine.write(world, pos)?.then_some(())
+}
+
 fn insert(
     world: World<'_>,
     player: Entity<'_>,
@@ -341,11 +375,17 @@ fn insert(
         machine.data.checklist_in = Some(with_count(&held, current + moved));
         n - moved
     } else {
-        if machine.data.schematic.is_some() || Plan::read(&held).is_none() || n != 1 {
+        if machine.data.schematic.is_some() || n != 1 {
             return None;
         }
-        machine.data.schematic = Some(held.clone());
-        machine.data.finished = false;
+        let plan = Plan::read(&held)?;
+        if plan.world_empty() {
+            stage_empty_expiry(world, pos, machine)?;
+        } else {
+            machine.data.schematic = Some(held.clone());
+            machine.data.finished = false;
+            machine.data.expired = false;
+        }
         0
     };
     let replacement = if leaving == 0 {
@@ -366,6 +406,58 @@ fn insert(
     )
 }
 
+/// One paid output gesture withdraws a legal native prefix and retains the
+/// exact aggregate remainder in the same block/slot compare.
+fn take_checklist(
+    world: World<'_>,
+    player: Entity<'_>,
+    pos: Pos,
+    machine: &mut Machine,
+) -> Option<()> {
+    let output = checklist::canonical_output(machine.data.checklist_out.as_ref()?);
+    let available = checklist::output_count(&output)?;
+    let maximum = checklist::stack_capacity(&output);
+    let unit = with_count(&output, 1);
+    let mut vacant = None;
+    let mut chosen = None;
+    for slot in 0..36 {
+        let Some(raw) = player
+            .player_inventory_stack(slot)
+            .filter(|b| !b.is_empty())
+        else {
+            vacant = vacant.or(Some(slot));
+            continue;
+        };
+        let Ok(held) = fastnbt::from_bytes::<Value>(&raw) else {
+            continue;
+        };
+        let n = count(&held);
+        if (1..maximum).contains(&n) && with_count(&held, 1) == unit {
+            chosen = Some((slot, raw, n));
+            break;
+        }
+    }
+    let (slot, expected, current) = chosen.or_else(|| vacant.map(|slot| (slot, Vec::new(), 0)))?;
+    let paid = available.min(maximum - current);
+    if paid <= 0 {
+        return None;
+    }
+    let remaining = available - paid;
+    let replacement = fastnbt::to_bytes(&with_count(&output, current + paid)).ok()?;
+    machine.data.checklist_out = (remaining > 0).then(|| with_count(&output, remaining));
+    transfer(
+        world,
+        player,
+        pos,
+        machine,
+        SlotEdit {
+            slot,
+            expected: &expected,
+            replacement: &replacement,
+        },
+    )
+}
+
 fn take(
     world: World<'_>,
     player: Entity<'_>,
@@ -373,6 +465,9 @@ fn take(
     machine: &mut Machine,
     op: &str,
 ) -> Option<()> {
+    if op == "take-checklist" {
+        return take_checklist(world, player, pos, machine);
+    }
     let stack = match op {
         "take" => {
             let feed = SavedFeed::read(world, pos)?.feed();
@@ -383,13 +478,13 @@ fn take(
         }
         "take-fuel" => machine.data.powder.take()?,
         "take-paper" => machine.data.checklist_in.take()?,
-        "take-checklist" => machine.data.checklist_out.take()?,
         "output" => {
             let n = machine.data.empty_schematics;
             if n == 0 {
                 return None;
             }
             machine.data.empty_schematics = 0;
+            machine.data.expired = false;
             fastnbt::from_bytes::<Value>(&storage::blank(n)?).ok()?
         }
         _ => return None,

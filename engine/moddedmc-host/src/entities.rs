@@ -502,7 +502,39 @@ pub unsafe extern "C" fn hurt_by(
     damage_type: Str,
     amount: f32,
 ) -> bool {
-    if !amount.is_finite() || amount < 0.0 || damage_type.len == 0 || damage_type.len > 256 {
+    // SAFETY: the handles and key are lent by the same SDK action.
+    unsafe { hurt_by_inner(raw, attacker, damage_type, amount, 0) }
+}
+
+pub unsafe extern "C" fn hurt_by_disabling_shield(
+    raw: abi::EntityRef,
+    attacker: i32,
+    damage_type: Str,
+    amount: f32,
+    ticks: u32,
+) -> bool {
+    let Ok(ticks) = i32::try_from(ticks) else {
+        return false;
+    };
+    if !(1..=1200).contains(&ticks) || amount <= 0.0 {
+        return false;
+    }
+    // SAFETY: the handles and key are lent by the same SDK action.
+    unsafe { hurt_by_inner(raw, attacker, damage_type, amount, ticks) }
+}
+
+unsafe fn hurt_by_inner(
+    raw: abi::EntityRef,
+    attacker: i32,
+    damage_type: Str,
+    amount: f32,
+    shield_cooldown: i32,
+) -> bool {
+    if !amount.is_finite()
+        || amount < 0.0
+        || damage_type.ptr.is_null()
+        || !(1..=256).contains(&damage_type.len)
+    {
         return false;
     }
     // SAFETY: the entity and damage type are borrowed for this call.
@@ -525,14 +557,16 @@ pub unsafe extern "C" fn hurt_by(
             pumpkin_data::damage::DamageType::from_name(name)
         })
         .is_some_and(|damage| {
-            target.damage_with_context(
-                target,
-                amount,
-                damage,
-                None,
-                Some(attacker.as_ref()),
-                Some(attacker.as_ref()),
-            )
+            let attacker = Some(attacker.as_ref());
+            if shield_cooldown > 0
+                && let Some(player) = target.get_player()
+                && player
+                    .living_entity
+                    .would_block_damage(target, &damage, amount, None, attacker)
+            {
+                crate::equipment::disable_blocking_player(player, shield_cooldown);
+            }
+            target.damage_with_context(target, amount, damage, None, attacker, attacker)
         })
 }
 
@@ -3174,9 +3208,9 @@ pub unsafe extern "C" fn spawn_carrier(
     else {
         return -1;
     };
-    let kind = match kind {
+    let entity_type = match kind {
         abi::CARRIER_MARKER => &EntityType::MARKER,
-        abi::CARRIER_SEAT => &EntityType::ITEM_DISPLAY,
+        abi::CARRIER_SEAT | abi::CARRIER_TAMEABLE_SEAT => &EntityType::ITEM_DISPLAY,
         _ => return -1,
     };
     if world
@@ -3185,7 +3219,15 @@ pub unsafe extern "C" fn spawn_carrier(
     {
         return -1;
     }
-    let carrier = from_type(kind, position, &world, Uuid::new_v4());
+    let carrier = from_type(entity_type, position, &world, Uuid::new_v4());
+    if kind == abi::CARRIER_TAMEABLE_SEAT {
+        use pumpkin_core::entity::decoration::display::ItemDisplayEntity;
+
+        let Some(seat) = carrier.cast_any().downcast_ref::<ItemDisplayEntity>() else {
+            return -1;
+        };
+        seat.enable_tameable_seat();
+    }
     // SAFETY: the caller borrows the key and NBT for this call.
     if key.len != 0 && !unsafe { store_data(carrier.get_entity(), key, nbt) } {
         return -1;
@@ -3290,6 +3332,7 @@ pub fn discard_drop_transfer(
 struct DiscardPlan {
     replacement: Option<Vec<u8>>,
     stacks: Vec<Vec<u8>>,
+    terrain_drops: Option<Vec<crate::menu_checkpoint::DropPlan>>,
     invalid: bool,
 }
 
@@ -3423,16 +3466,24 @@ fn journal_discard(
         dimension,
     };
     let path = saved_data::world_save_path(world);
-    let outcome = if result.stacks.is_empty() {
+    let outcome = if result.stacks.is_empty() && result.terrain_drops.is_none() {
         commit_journal_discard(&path, archive?, id, before, &mut { source })
     } else {
-        let stacks: Vec<_> = result.stacks.iter().map(|stack| Str::new(stack)).collect();
-        let plans = crate::block_output::ground_drop_plans_with(
-            world,
-            actor.pos.load(),
-            &stacks,
-            crate::stacks::read_exact_stack,
-        )?;
+        let plans = if let Some(terrain) = result.terrain_drops {
+            terrain
+        } else {
+            let stacks = result
+                .stacks
+                .iter()
+                .map(|stack| Str::new(stack))
+                .collect::<Vec<_>>();
+            crate::block_output::ground_drop_plans_with(
+                world,
+                actor.pos.load(),
+                &stacks,
+                crate::stacks::read_exact_stack,
+            )?
+        };
         let ids = plans
             .iter()
             .map(menu_checkpoint::DropPlan::id)
@@ -3604,6 +3655,80 @@ pub fn journal_actor_item_drops(
             && crate::native_entity::checkpoint_matches(&record, expected))
         .then_some(DiscardPlan {
             stacks,
+            ..DiscardPlan::default()
+        })
+    })
+    .is_some()
+}
+
+/// The source and its positional payout use the same native retirement
+/// transaction; no second tree-specific persistence or direct item spawn.
+pub fn journal_terrain_loot(
+    world: &pumpkin_core::world::World,
+    actor: &Entity,
+    expected: &[u8],
+    cells: &[(
+        pumpkin_util::math::position::BlockPos,
+        pumpkin_data::BlockStateId,
+    )],
+) -> bool {
+    use pumpkin_core::world::loot::{LootContextParameters, generate_loot_from_handle};
+    use pumpkin_data::{Block, BlockState, item_stack::ItemStack};
+
+    journal_discard(world, actor, None, |record| {
+        if !crate::native_entity::is_terrain_capture(&record)
+            || !crate::native_entity::checkpoint_matches(&record, expected)
+            || record
+                .get_list("Passengers")
+                .is_some_and(|passengers| !passengers.is_empty())
+        {
+            return None;
+        }
+        let mut drops = Vec::new();
+        if world.level_info.load().game_rules.block_drops {
+            for &(position, state) in cells {
+                let params = LootContextParameters {
+                    world: Some(world),
+                    block_state: Some(BlockState::from_id(state)),
+                    position: Some(position.to_centered_f64()),
+                    tool: Some(ItemStack::EMPTY.clone()),
+                    ..Default::default()
+                };
+                let block = Block::from_state_id(state);
+                let loot = block
+                    .loot_table
+                    .and_then(|key| world.get_loot_table(key))
+                    .map_or_else(
+                        || {
+                            pumpkin_data::content::item(block.item_id)
+                                .filter(|entry| {
+                                    entry.block.is_some_and(|owner| owner.id == block.id)
+                                })
+                                .map_or_else(Vec::new, |entry| vec![ItemStack::new(1, entry.item)])
+                        },
+                        |table| {
+                            generate_loot_from_handle(
+                                &table,
+                                pumpkin_util::random::get_seed() as i64,
+                                &params,
+                            )
+                        },
+                    );
+                for stack in loot {
+                    if drops.len() == abi::MAX_NATIVE_TERRAIN_LANDING_DROPS {
+                        return None;
+                    }
+                    let center = position.to_centered_f64();
+                    drops.push(crate::stacks::ordinary_item_publication(
+                        world,
+                        abi::Vec3([center.x, center.y, center.z]),
+                        stack,
+                    )?);
+                }
+            }
+        }
+        Some(DiscardPlan {
+            terrain_drops: Some(drops),
             ..DiscardPlan::default()
         })
     })

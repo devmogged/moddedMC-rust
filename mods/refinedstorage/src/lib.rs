@@ -47,6 +47,7 @@ mod release_machine_owners;
 mod release_models;
 mod release_placement;
 mod release_saved_fields;
+mod release_scalar_components;
 mod request;
 mod security_card;
 mod security_manager;
@@ -305,6 +306,17 @@ struct Session {
 }
 
 impl Session {
+    /// Do not let a stale charged Monitor inherit a different antenna route
+    /// or a new same-coordinate card after a Receiver is cut or replaced.
+    fn monitor_route_matches(&self, api: Runtime, world: World<'_>, player: &Player<'_>) -> bool {
+        self.wired_grid
+            .filter(|_| self.opened.monitor())
+            .is_none_or(|bound| {
+                current_wireless_site(api, world, player, self.opened)
+                    .is_some_and(|access| access.site == self.site && access.wired == Some(bound))
+            })
+    }
+
     fn can_interact(&self, api: Runtime, world: World<'_>, player: &Player<'_>) -> bool {
         self.owner == player.name()
             && self.owner_uuid == security_manager::player_uuid(player)
@@ -312,6 +324,15 @@ impl Session {
             && moddedmc_api::tick_count().saturating_sub(self.created) <= SESSION_TTL
             && if self.opened.wireless() {
                 wireless_access(api, world, player, self.site, self.opened)
+                    && self
+                        .wired_grid
+                        .filter(|wired| wired.secured())
+                        .is_none_or(|bound| {
+                            current_wireless_site(api, world, player, self.opened).is_some_and(
+                                |access| access.site == self.site && access.wired == Some(bound),
+                            )
+                        })
+                    && self.monitor_route_matches(api, world, player)
                     && self.opened.valid(player, &self.dimension, self.site)
             } else {
                 within_reach(player, &self.dimension, self.site)
@@ -532,6 +553,7 @@ impl Mod for RefinedStorage {
         interface::automation::register(reg)?;
         early.content.on_content_block_loot(reg, disk::loot)?;
         disk::oversized_block::register(reg)?;
+        constructor::drop_output::register(reg)?;
         energy::register_controller_items(early.content, early.interaction, reg)?;
         energy::register()?;
         wireless_energy::publish(reg)?;
@@ -1259,7 +1281,7 @@ fn wireless_site(
     if let Some(net) = network
         && net.transmitters.into_iter().any(|at| {
             wireless::load(world, at)
-                .is_some_and(|transmitter| wireless::in_range(player, at, transmitter.range()))
+                .is_some_and(|transmitter| transmitter.allows_player(world, at, player))
         })
     {
         return Some(WirelessSite {
@@ -1274,6 +1296,45 @@ fn wireless_site(
     })
 }
 
+/// Keep a recognized but unavailable protected Monitor distinct from an
+/// ordinary missing transmitter: only the latter may open an inactive menu.
+fn resolve_wireless_site(
+    api: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    anchor: Pos,
+    foreign: Option<bridge::WorldKey>,
+    opened: Opened,
+) -> Result<Option<WirelessSite>, ()> {
+    if matches!(opened, Opened::WirelessMonitor(_))
+        && world.dimension_id() == Some(player.dimension())
+        && let Some(foreign) = foreign
+    {
+        let position = player.position();
+        match bridge::secured_monitor_wireless(
+            api,
+            world,
+            foreign,
+            anchor,
+            [position.x, position.y, position.z],
+        ) {
+            bridge::SecuredMonitorAccess::Available(site, link) => {
+                let access = WirelessSite {
+                    site,
+                    wired: Some(link),
+                };
+                return receiver_wireless_item(api, world, access, opened)
+                    .then_some(Some(access))
+                    .ok_or(());
+            }
+            bridge::SecuredMonitorAccess::Refused => return Err(()),
+            bridge::SecuredMonitorAccess::Missing => {}
+        }
+    }
+    Ok(wireless_site(api, world, player, anchor, foreign)
+        .filter(|access| receiver_wireless_item(api, world, *access, opened)))
+}
+
 fn current_wireless_site(
     api: Runtime,
     world: World<'_>,
@@ -1281,9 +1342,26 @@ fn current_wireless_site(
     opened: Opened,
 ) -> Option<WirelessSite> {
     let (remote, _) = opened.remote()?;
-    let access = wireless_site(api, world, player, remote.anchor?, remote.foreign)?;
-    // The paired antenna route currently belongs only to Wireless Grids.
-    (access.wired.is_none() || !opened.monitor()).then_some(access)
+    resolve_wireless_site(api, world, player, remote.anchor?, remote.foreign, opened)
+        .ok()
+        .flatten()
+}
+
+fn receiver_wireless_item(
+    api: Runtime,
+    world: World<'_>,
+    access: WirelessSite,
+    opened: Opened,
+) -> bool {
+    access.wired.is_none_or(|wired| match opened {
+        Opened::WirelessMonitor(_) => {
+            monitor::receiver_cancel_supported(wired)
+                && monitor::with_receiver(api, world, access.site, wired, |_, _, _| Some(()))
+                    .is_some()
+        }
+        Opened::CreativeWirelessMonitor(_) => false,
+        _ => !wired.secured() || matches!(opened, Opened::WirelessGrid(_)),
+    })
 }
 
 /// Visit the network in its authoritative world without changing the world
@@ -1314,6 +1392,35 @@ fn with_grid_network<R>(
     }
 }
 
+fn with_item_grid_network<R>(
+    api: Runtime,
+    local: World<'_>,
+    site: Pos,
+    wired: Option<bridge::WiredGrid>,
+    relayed: Option<bridge::relayed::Route>,
+    visit: impl FnOnce(World<'_>, &Network) -> Option<R>,
+) -> Option<R> {
+    if let Some(route) = relayed {
+        let (net, _) = bridge::relayed::resolve(api, local, site, Some(route))?;
+        visit(local, &net)
+    } else {
+        with_grid_network(api, local, site, wired, visit)
+    }
+}
+
+fn secured_monitor_permissions(
+    api: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    wired: Option<bridge::WiredGrid>,
+) -> Option<bool> {
+    let link = wired.filter(|link| link.secured_monitor())?;
+    Some(
+        link.security_witness(api, world, player, &monitor::SECURED_PERMISSIONS)
+            .is_some(),
+    )
+}
+
 fn wireless_access(
     api: Runtime,
     world: World<'_>,
@@ -1321,8 +1428,18 @@ fn wireless_access(
     root: Pos,
     opened: Opened,
 ) -> bool {
-    current_wireless_site(api, world, player, opened).is_some_and(|access| access.site == root)
-        && security_manager::allowed(api, world, root, player, security_manager::Permission::Open)
+    current_wireless_site(api, world, player, opened).is_some_and(|access| {
+        access.site == root
+            && secured_monitor_permissions(api, world, player, access.wired).unwrap_or_else(|| {
+                security_manager::allowed(
+                    api,
+                    world,
+                    root,
+                    player,
+                    security_manager::Permission::Open,
+                )
+            })
+    })
 }
 /// Match each physical container at most once, even if two external storage
 /// interfaces face the same barrel.
@@ -1389,7 +1506,7 @@ fn stored(
     visit_external_stock(
         api,
         world,
-        &transfer::external_connections(world, net),
+        &transfer::external_connections(world, net, false),
         visit,
     )
 }
@@ -1400,16 +1517,12 @@ fn visit_external_stock(
     external: &[(transfer::Endpoint, transfer::External)],
     mut visit: impl FnMut(&Stack, u64) -> bool,
 ) -> Option<()> {
-    for &(external, ref policy) in external {
-        if !policy.can_extract {
-            continue;
-        }
+    for &(external, _) in external {
         let Some(slots) = item_exchange::ExternalSlots::open_readonly(api, world, external) else {
             continue;
         };
         for slot in 0..slots.size {
             if let Some(item) = slots.sample(slot)?
-                && policy.allows(&item)
                 && !visit(&item, u64::from(item.count))
             {
                 return Some(());
@@ -1593,23 +1706,51 @@ fn show_view_scoped(
     if expected_wired.is_some_and(|expected| wired_grid != Some(expected)) {
         return false;
     }
-    if !security_manager::can_open(api, world, site, definition.role, player)
-        || (wired_grid.is_some()
-            && !with_grid_network(api, world, site, wired_grid, |source, net| {
-                Some(security_manager::allowed(
-                    api,
-                    source,
-                    net.controller,
-                    player,
-                    security_manager::Permission::Open,
-                ))
-            })
+    let relayed_grid = (wired_grid.is_none()
+        && role == Role::Grid
+        && opened == Opened::AtBlock
+        && matches!(
+            raw_graph(api, world, site),
+            Err(network::Error::MissingController)
+        ))
+    .then(|| bridge::relayed::resolve(api, world, site, None).map(|(_, route)| route))
+    .flatten();
+    let protected_monitor = wired_grid.is_some_and(bridge::WiredGrid::secured_monitor);
+    if !secured_monitor_permissions(api, world, player, wired_grid)
+        .unwrap_or_else(|| security_manager::can_open(api, world, site, definition.role, player))
+        || ((wired_grid.is_some() || relayed_grid.is_some())
+            && !with_item_grid_network(
+                api,
+                world,
+                site,
+                wired_grid,
+                relayed_grid,
+                |source, net| {
+                    Some(
+                        security_manager::allowed(
+                            api,
+                            source,
+                            net.controller,
+                            player,
+                            security_manager::Permission::Open,
+                        ) && (!protected_monitor
+                            || security_manager::allowed(
+                                api,
+                                source,
+                                net.controller,
+                                player,
+                                security_manager::Permission::Autocrafting,
+                            )),
+                    )
+                },
+            )
             .unwrap_or(false))
     {
         player.action_bar("No permission to open this network device");
         return false;
     }
-    if (role == Role::Monitor || request.is_some())
+    if !protected_monitor
+        && (role == Role::Monitor || request.is_some())
         && !security_manager::allowed(
             api,
             world,
@@ -1661,15 +1802,15 @@ fn show_view_scoped(
             interface_access = Some(access);
             "Pattern Grid - pattern inventory".into()
         }
-        Role::Autocrafter if priority_edit.is_some() => {
-            let Some(edit) =
-                priority_edit.filter(|p| opened == Opened::AtBlock && p.current(&snapshot.nbt))
-            else {
+        Role::Autocrafter | Role::External if priority_edit.is_some() => {
+            let Some(edit) = priority_edit.filter(|p| {
+                opened == Opened::AtBlock && p.for_role(role) && p.current(&snapshot.nbt)
+            }) else {
                 return false;
             };
             edit.render(&mut slots, &mut controls);
             processing_input = Some(edit.draft.to_string());
-            format!("Autocrafter priority: {}", edit.draft)
+            format!("{}: {}", edit.title(), edit.draft)
         }
         _ if processing_amount.is_some() => {
             let Some((label, initial)) = processing_amount.and_then(|slot| {
@@ -1966,7 +2107,17 @@ fn show_view_scoped(
                     tag: REMOVE_UPGRADE + index as u64,
                 });
             }
-            format!("Wireless Transmitter - {} blocks", transmitter.range())
+            slots[49] = Stack::of(transmitter.redstone.icon())
+                .and_then(|icon| decorated(&icon, Some(transmitter.redstone.name()), &[], false));
+            controls.push(Control {
+                slot: 49,
+                tag: PORT_POWER,
+            });
+            if transmitter.enabled(world, site) {
+                format!("Wireless Transmitter - {} blocks", transmitter.range())
+            } else {
+                "Wireless Transmitter - Inactive".to_owned()
+            }
         }
         Role::StorageMonitor => {
             let Some(config) = storage_monitor::load(world, site) else {
@@ -2310,6 +2461,7 @@ fn show_view_scoped(
                 decorated(&icon, Some(label), &[], false)
             });
             slots[53] = indicator("minecraft:barrier");
+            provider_priority::external_buttons(&policy, &mut slots, &mut controls);
             controls.extend([
                 Control {
                     slot: 45,
@@ -2348,9 +2500,17 @@ fn show_view_scoped(
                     tag: EXTERNAL_CLEAR,
                 },
             ]);
+            let priorities = if policy.insert_priority == policy.extract_priority {
+                format!("P{}", policy.insert_priority)
+            } else {
+                format!(
+                    "In P{} / Out P{}",
+                    policy.insert_priority, policy.extract_priority
+                )
+            };
             format!(
-                "External Storage P{} / {} / {} / {}",
-                policy.priority,
+                "External Storage {} / {} / {} / {}",
+                priorities,
                 if policy.can_insert { "In" } else { "No In" },
                 if policy.can_extract { "Out" } else { "No Out" },
                 policy.redstone.name(),
@@ -2501,20 +2661,23 @@ fn show_view_scoped(
         }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
             let preferences = grid_preferences::get(world, player);
-            let scope = if wireless_wired.is_some() {
-                grid_search::StockScope::PaidWireless
+            let scope = if let Some(link) = wireless_wired {
+                grid_search::StockScope::PaidWireless(link)
             } else if let Some(link) = wired_grid {
                 grid_search::StockScope::Receiver(link)
+            } else if let Some(route) = relayed_grid {
+                grid_search::StockScope::Relayed(route)
             } else if role == Role::Grid && opened == Opened::AtBlock {
                 grid_search::StockScope::Source
             } else {
                 grid_search::StockScope::Local
             };
-            if matches!(role, Role::Grid | Role::CraftingGrid)
-                || (role == Role::Controller
-                    && opened.wireless()
-                    && (wireless_wired.is_none()
-                        || fluid_storage::charged_receiver_available(opened, wireless_wired)))
+            if relayed_grid.is_none()
+                && (matches!(role, Role::Grid | Role::CraftingGrid)
+                    || (role == Role::Controller
+                        && opened.wireless()
+                        && (wireless_wired.is_none()
+                            || fluid_storage::charged_receiver_available(opened, wireless_wired))))
             {
                 // The crafting matrix uses slots 36..44 and its stack-craft
                 // control owns 48. Reserve the last catalogue cell instead.
@@ -2526,11 +2689,14 @@ fn show_view_scoped(
                     tag: fluid_storage::OPEN,
                 });
             }
-            let Some((requests, serial)) =
-                with_grid_network(api, world, site, wired_grid, |source, net| {
-                    grid_search::resources(api, source, net, preferences, query, scope)
-                })
-            else {
+            let Some((requests, serial)) = with_item_grid_network(
+                api,
+                world,
+                site,
+                wired_grid,
+                relayed_grid,
+                |source, net| grid_search::resources(api, source, net, preferences, query, scope),
+            ) else {
                 return false;
             };
             grid_preferences::buttons(preferences, &mut slots, &mut controls, [50, 51, 52]);
@@ -2877,7 +3043,7 @@ fn show_view_scoped(
             let (title, listed, selected) = monitor::build(
                 api,
                 world,
-                site,
+                (site, wired_grid),
                 active.then_some(player.name()),
                 &mut page,
                 &mut slots,
@@ -2898,6 +3064,7 @@ fn show_view_scoped(
     let samples = grid.as_ref().map(grid_search::Grid::samples);
     let searchable = samples.is_some();
     let is_monitor = role == Role::Monitor;
+    let receiver_monitor = is_monitor && wired_grid.is_some();
     let is_manager = role == Role::AutocrafterManager;
     let manager_access = is_manager.then(|| manager::access(shown_manager.as_ref()));
     let edit_amount = request
@@ -3046,6 +3213,10 @@ fn show_view_scoped(
         )
     };
     if !opened
+        || (receiver_monitor
+            && !wired_grid.is_some_and(|link| {
+                monitor::allow_receiver_cancel(player, api.matrix_kind, id, link)
+            }))
         || samples.is_some_and(|mask| {
             !api.catalogue
                 .allow(player, api.matrix_kind, id, mask, 0, true)
@@ -3315,6 +3486,10 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                             |_, _, _| Some(()),
                         )
                         .is_some() => {}
+                Err(network::Error::MissingController)
+                    if role == Role::Grid
+                        && bridge::relayed::resolve(api, ctx.world, ctx.position, None)
+                            .is_some() => {}
                 Err(_) => {
                     ctx.action_bar("Grid unavailable: exactly one controller is required and the device must have power");
                     return BlockUseResult::Success;
@@ -3918,17 +4093,32 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
             None
         }
         Some((_, anchor)) => {
-            let access = wireless_site(api, ctx.world, &player, anchor, foreign)
-                .filter(|access| access.wired.is_none() || !opened.monitor());
+            let access =
+                match resolve_wireless_site(api, ctx.world, &player, anchor, foreign, opened) {
+                    Ok(access) => access,
+                    Err(()) => {
+                        player.action_bar("No permission to open this network device");
+                        return ItemUseResult::Handled;
+                    }
+                };
             if let Some(access) = access {
                 if with_grid_network(api, ctx.world, access.site, access.wired, |source, net| {
-                    Some(security_manager::can_open(
-                        api,
-                        source,
-                        net.controller,
-                        Role::Controller,
-                        &player,
-                    ))
+                    Some(
+                        security_manager::can_open(
+                            api,
+                            source,
+                            net.controller,
+                            Role::Controller,
+                            &player,
+                        ) && (!access.wired.is_some_and(bridge::WiredGrid::secured_monitor)
+                            || security_manager::allowed(
+                                api,
+                                source,
+                                net.controller,
+                                &player,
+                                security_manager::Permission::Autocrafting,
+                            )),
+                    )
                 }) != Some(true)
                 {
                     player.action_bar("No permission to open this network device");
@@ -3942,6 +4132,36 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
                 None
             }
         }
+    };
+    // Serialize a protected opening with this owner's live Card edits and
+    // recheck the same link and OPEN permission before spending the real battery.
+    let _protected_open = match root.and_then(|access| {
+        access
+            .wired
+            .filter(|wired| wired.secured())
+            .map(|link| (access.site, link))
+    }) {
+        Some((site, link)) => {
+            let Ok(guard) = OPERATIONS.lock() else {
+                return ItemUseResult::Handled;
+            };
+            let permissions: &[security_manager::Permission] = if link.secured_monitor() {
+                &monitor::SECURED_PERMISSIONS
+            } else {
+                &[security_manager::Permission::Open]
+            };
+            if !current_wireless_site(api, ctx.world, &player, opened)
+                .is_some_and(|access| access.site == site && access.wired == Some(link))
+                || link
+                    .security_witness(api, ctx.world, &player, permissions)
+                    .is_none()
+            {
+                player.action_bar("No permission to open this network device");
+                return ItemUseResult::Handled;
+            }
+            Some(guard)
+        }
+        None => None,
     };
     let Some(before) = ctx.stack.read() else {
         return ItemUseResult::Handled;
@@ -4307,12 +4527,19 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
     let Ok(_guard) = OPERATIONS.lock() else {
         return;
     };
-    if !security_manager::can_open(api, ctx.world, session.site, session.block, &ctx.player) {
+    let protected_monitor = session
+        .wired_grid
+        .is_some_and(bridge::WiredGrid::secured_monitor);
+    if !secured_monitor_permissions(api, ctx.world, &ctx.player, session.wired_grid).map_or_else(
+        || security_manager::can_open(api, ctx.world, session.site, session.block, &ctx.player),
+        |allowed| allowed && session.monitor_route_matches(api, ctx.world, &ctx.player),
+    ) {
         ctx.player
             .action_bar("No permission to open this network device");
         return;
     }
-    if (session.role == Role::Monitor || session.request.is_some())
+    if !protected_monitor
+        && (session.role == Role::Monitor || session.request.is_some())
         && !security_manager::allowed(
             api,
             ctx.world,
@@ -4338,21 +4565,34 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
     if matches!(
         session.role,
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Monitor
-    ) && with_grid_network(
+    ) && with_item_grid_network(
         api,
         ctx.world,
         session.site,
         session.wired_grid,
+        session.grid.as_ref().and_then(grid_search::Grid::relay),
         |source, net| {
             Some(
-                session.wired_grid.is_none()
+                (session.wired_grid.is_none()
+                    && session
+                        .grid
+                        .as_ref()
+                        .and_then(grid_search::Grid::relay)
+                        .is_none())
                     || security_manager::allowed(
                         api,
                         source,
                         net.controller,
                         &ctx.player,
                         security_manager::Permission::Open,
-                    ),
+                    ) && (!protected_monitor
+                        || security_manager::allowed(
+                            api,
+                            source,
+                            net.controller,
+                            &ctx.player,
+                            security_manager::Permission::Autocrafting,
+                        )),
             )
         },
     ) != Some(true)
@@ -4656,8 +4896,15 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                     );
                     session.page
                 }
+                monitor::CANCEL | monitor::CANCEL_ALL if session.wired_grid.is_some() => {
+                    if !monitor::pay_receiver_cancel(api, &ctx, &session) {
+                        return;
+                    }
+                    session.page
+                }
                 monitor::CANCEL => {
-                    let active = monitor::listed(api, ctx.world, session.site);
+                    let active =
+                        monitor::listed(api, ctx.world, (session.site, session.wired_grid));
                     if let Some(current) = session
                         .monitor_selected
                         .filter(|current| active.contains(current))
@@ -4673,6 +4920,7 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                                 api,
                                 &ctx.player,
                                 ctx.world,
+                                (session.site, &snapshot),
                                 &[current],
                                 charge.as_ref(),
                             );
@@ -4681,7 +4929,7 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                     session.page
                 }
                 monitor::CANCEL_ALL => {
-                    let all = monitor::listed(api, ctx.world, session.site);
+                    let all = monitor::listed(api, ctx.world, (session.site, session.wired_grid));
                     let charge = session.opened.charge(
                         &ctx.player,
                         &session.dimension,
@@ -4689,7 +4937,14 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                         wireless_energy::Cost::CancelAll,
                     );
                     if !session.opened.wireless() || charge.is_some() {
-                        monitor::cancel(api, &ctx.player, ctx.world, &all, charge.as_ref());
+                        monitor::cancel(
+                            api,
+                            &ctx.player,
+                            ctx.world,
+                            (session.site, &snapshot),
+                            &all,
+                            charge.as_ref(),
+                        );
                     }
                     session.page
                 }
@@ -4705,14 +4960,24 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                     let Some(target) = session.tasks.get(index) else {
                         return;
                     };
-                    if !monitor::listed(api, ctx.world, session.site).contains(target) {
+                    if !monitor::listed(api, ctx.world, (session.site, session.wired_grid))
+                        .contains(target)
+                    {
                         return;
                     }
                     monitor::select(ctx.player.name(), target.1);
                     session.page
                 }
             };
-            let _ = show(&ctx.player, ctx.world, session.site, page, session.opened);
+            let _ = show_view_scoped(
+                &ctx.player,
+                ctx.world,
+                session.site,
+                page,
+                session.opened,
+                ViewMode::Overview,
+                session.wired_grid,
+            );
         }
         Role::Drive | Role::Storage => {
             if storage_action(api, &ctx, session.site) {
@@ -5423,7 +5688,14 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
             }
         }
         Role::Wireless => {
-            if (REMOVE_UPGRADE..REMOVE_UPGRADE + 4).contains(&ctx.tag) {
+            if ctx.tag == PORT_POWER
+                && wireless::update(ctx.world, session.site, |transmitter| {
+                    transmitter.redstone = transmitter.redstone.next();
+                    true
+                })
+            {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+            } else if (REMOVE_UPGRADE..REMOVE_UPGRADE + 4).contains(&ctx.tag) {
                 let index = (ctx.tag - REMOVE_UPGRADE) as usize;
                 let prepared = settings::prepare::<wireless::Transmitter, _>(
                     ctx.world,
@@ -5449,6 +5721,10 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
             }
         }
         Role::External => {
+            if let Some(edit) = provider_priority::Edit::read_external(&snapshot.nbt, ctx.tag) {
+                edit.show(&ctx.player, ctx.world, session.site);
+                return;
+            }
             let changed = match ctx.tag {
                 EXTERNAL_ALLOW => transfer::update_external(ctx.world, session.site, |policy| {
                     policy.allowlist = !policy.allowlist;
@@ -5464,15 +5740,14 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                 }),
                 EXTERNAL_PRIORITY_UP | EXTERNAL_PRIORITY_DOWN => {
                     transfer::update_external(ctx.world, session.site, |policy| {
-                        let priority = if ctx.tag == EXTERNAL_PRIORITY_UP {
-                            policy.priority.saturating_add(1).min(1000)
+                        let step = if ctx.tag == EXTERNAL_PRIORITY_UP {
+                            1
                         } else {
-                            policy.priority.saturating_sub(1).max(-1000)
+                            -1
                         };
-                        if priority == policy.priority {
-                            return false;
-                        }
-                        policy.priority = priority;
+                        let priority = policy.insert_priority.wrapping_add(step);
+                        policy.insert_priority = priority;
+                        policy.extract_priority = priority;
                         true
                     })
                 }
@@ -5550,12 +5825,10 @@ impl Digital<'_> {
                 list.add(&autocrafting::Resource::Item(record.sample), record.count);
             }
             for record in target.fluid_records(self.world)? {
-                if target.policy.allows_fluid(&record.resource) {
-                    list.add(
-                        &autocrafting::Resource::Fluid(record.resource),
-                        record.amount,
-                    );
-                }
+                list.add(
+                    &autocrafting::Resource::Fluid(record.resource),
+                    record.amount,
+                );
             }
         }
         fluid_processing::physical_contents(self.api, self.world, self.net, &mut list);
@@ -5673,8 +5946,9 @@ impl task::Sinks<autocrafting::Resource> for Patterns<'_> {
             .filter(|candidate| *candidate == layout)
             .count()
     }
-    /// The source inserts a whole iteration in one transaction; the host has no
-    /// multi-stack transaction, so each stack is simulated on its own.
+    /// Legacy sink compatibility for machines without an exact staged plan.
+    /// The released whole-vector transaction is used whenever the order and
+    /// physical receivers can use our guarded item/measured executor.
     fn insert(
         &mut self,
         layout: &task::Layout<autocrafting::Resource>,
@@ -5688,7 +5962,7 @@ impl task::Sinks<autocrafting::Resource> for Patterns<'_> {
         else {
             return task::SinkResult::Skipped;
         };
-        if fluid_processing::guard_ordinary(self.api, self.world, site, resources.len()) {
+        if fluid_processing::guard_ordinary(self.api, self.world, site, resources) {
             return task::SinkResult::Skipped;
         }
         let Some(container) = sink_container(self.api, self.world, site) else {
@@ -6288,14 +6562,14 @@ fn network_insert_debit(
         ) {
             break 'transfer;
         }
-        let external = transfer::external_connections(world, net);
+        let external = transfer::external_connections(world, net, true);
         for provider in transfer::providers(&external, &targets, true) {
             if held.remaining() == 0 {
                 break;
             }
             match provider {
                 transfer::Provider::Physical(endpoint, policy) => {
-                    if policy.can_insert && policy.allows(item) {
+                    if policy.permits_item(item, true) {
                         let before = held.remaining();
                         let can_continue = held.deposit_native(api, endpoint);
                         stored += before - held.remaining();
@@ -6419,15 +6693,13 @@ impl Waiting {
     fn typed_child_items(&self) -> std::collections::HashMap<&str, Vec<&autocrafting::Resource>> {
         let mut wanted = std::collections::HashMap::<_, Vec<_>>::new();
         for state in &self.states {
-            for task in state
-                .tasks
-                .iter()
-                .filter(|task| fluid_processing::uses_fluid(task))
-            {
+            for task in state.tasks.iter().filter(|task| {
+                !task.cancelled && (task.guarded_items || fluid_processing::uses_fluid(task))
+            }) {
                 for pattern in task.patterns.iter().filter(|pattern| !pattern.root) {
                     if let task::Progress::External(work) = &pattern.progress {
-                        for (key, n) in work.expected_outputs.entries() {
-                            if *n > 0
+                        for (key, _) in work.expected_outputs.entries() {
+                            if pattern.claimable_output(key) > 0
                                 && let autocrafting::Resource::Item(item) = key
                             {
                                 wanted.entry(item.id.as_str()).or_default().push(key);
@@ -6438,6 +6710,20 @@ impl Waiting {
             }
         }
         wanted
+    }
+
+    fn guarded_output(&self, key: &autocrafting::Resource, root: bool) -> bool {
+        self.states
+            .iter()
+            .flat_map(|state| &state.tasks)
+            .any(|task| {
+                (task.guarded_items || fluid_processing::uses_fluid(task))
+                    && (root || !task.cancelled)
+                    && task
+                        .patterns
+                        .iter()
+                        .any(|pattern| pattern.root == root && pattern.claimable_output(key) > 0)
+            })
     }
 
     fn notify(
@@ -6588,9 +6874,10 @@ fn run_autocrafter(
     }
     let mut storage = Digital { api, world, net };
     let mut tasks = state.tasks;
-    let native = fluid_processing::guarded_orders(api, world, net, &tasks);
+    let admitted_orders = fluid_processing::guarded_orders(api, world, net, &tasks);
     let guarded = |task: &task::Task<autocrafting::Resource>| {
-        native.contains(&task.id) || fluid_processing::guarded(task, !net.external.is_empty())
+        admitted_orders.contains(&task.id)
+            || fluid_processing::guarded(task, !net.external.is_empty())
     };
     let has_guarded = tasks.iter().any(guarded);
     // Sinks are needed to send an iteration or to report a received one.
@@ -6638,7 +6925,7 @@ fn run_autocrafter(
         return;
     }
     if has_guarded {
-        fluid_processing::tick(api, world, site, net, &native, &mut steps);
+        fluid_processing::tick(api, world, site, net, &admitted_orders, &mut steps);
     }
 }
 
@@ -6659,7 +6946,7 @@ fn receiver_detector_amount(
         |source, root, link| {
             // External fluid providers have no universally available pure
             // remote view. Do not treat one attached to the Receiver as empty.
-            if config.fluid.is_some() && !link.receiver_external(api, local)?.is_empty() {
+            if config.fluid.is_some() && !link.receiver_external(api, local, false)?.is_empty() {
                 return None;
             }
             config.rooted_amount(api, source, root)
@@ -6754,6 +7041,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         return;
     };
     disk::oversized_block::tick(api, world, now);
+    constructor::drop_output::tick(world, now);
     storage_monitor::tick_attacks(api, world, now);
     fluid_processing::observe_requested(api, world, events);
     pattern_station::tick(api, world);
@@ -7111,6 +7399,8 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     {
                         bridge::with_wired_grid(api, world, site, None, |_, _, _| Some(()))
                             .is_some()
+                            || (definition.role == Role::Grid
+                                && bridge::relayed::resolve(api, world, site, None).is_some())
                     }
                     Err(_) => false,
                 };
@@ -7219,7 +7509,8 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         let Some(attached) = transfer::endpoint(site, face) else {
             continue;
         };
-        let external = transfer::external_connections(world, net);
+        let external =
+            transfer::external_connections(world, net, definition.role == Role::Importer);
         let Some(digital) =
             storage_policy::targets(api, world, net, definition.role == Role::Importer)
         else {
@@ -7235,9 +7526,28 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             world,
         };
         if definition.role == Role::Importer {
+            // Fluid-only allowlists and extraction-only contacts cannot receive
+            // an item. They remain available to the separate fluid route.
+            let external: Vec<_> = external
+                .into_iter()
+                .filter(|(_, policy)| {
+                    policy.can_insert
+                        && (!policy.allowlist || policy.filters.iter().any(Option::is_some))
+                })
+                .collect();
             let waiting = waiting_tasks(world, net);
             let claimed = waiting.as_ref().and_then(|tasks| {
                 mixed_import::typed_child_output(api, &mut io, attached, &policy, net, tasks)
+                    .or_else(|| {
+                        if !external.is_empty() || !linked.is_empty() {
+                            return None;
+                        }
+                        let targets =
+                            transfer::machine_providers(&external, &digital, linked, true);
+                        mixed_import::guarded_root_output(
+                            api, &mut io, attached, &policy, net, &targets, tasks,
+                        )
+                    })
             });
             let moved = match (claimed, waiting) {
                 (Some(settled), _) => settled,

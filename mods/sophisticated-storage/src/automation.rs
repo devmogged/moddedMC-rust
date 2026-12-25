@@ -514,10 +514,16 @@ fn controller_containers(
     pos: Pos,
     state: u32,
 ) -> impl Iterator<Item = Container> {
-    let positions = storage_io::root(world, pos, state)
-        .map_or_else(Vec::new, |(controller_pos, root)| {
-            controller::network(world, controller_pos, &root.nbt)
-        });
+    controller_members(world, storage_io::root(world, pos, state))
+}
+
+fn controller_members(
+    world: World<'_>,
+    root: Option<(Pos, EntitySnapshot)>,
+) -> impl Iterator<Item = Container> {
+    let positions = root.map_or_else(Vec::new, |(controller_pos, root)| {
+        controller::network(world, controller_pos, &root.nbt)
+    });
     let mut shared_banks = std::collections::BTreeSet::new();
     positions
         .into_iter()
@@ -609,15 +615,18 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
         if info.count != 1 {
             return None;
         }
+        let root = storage_io::root(offer.world, offer.position, offer.state)?;
+        let origin = root.0;
         let mut best: Option<(controller::Route, Container, Inventory, Insertion)> = None;
-        for container in controller_containers(offer.world, offer.position, offer.state) {
+        for container in controller_members(offer.world, Some(root)) {
             if !shulkers::accepts(container.storage, offer.stack) {
                 continue;
             }
             let Some(mut inventory) = container.inventory() else {
                 continue;
             };
-            if !filters::allows(&inventory, offer.stack, Transfer::Input) {
+            let admission = filters::admission(&inventory, offer.stack, Transfer::Input);
+            if admission == filters::Admission::Refused {
                 continue;
             }
             let base_limit =
@@ -635,10 +644,16 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             {
                 priority = controller::Route::ExactStock;
             }
-            if best
-                .as_ref()
-                .is_some_and(|(chosen, ..)| priority >= *chosen)
-            {
+            if priority == controller::Route::Any && admission == filters::Admission::Filtered {
+                if !controller::has_empty_slot(&inventory) {
+                    continue;
+                }
+                priority = controller::Route::InputFilter;
+            }
+            if best.as_ref().is_some_and(|(chosen, current, ..)| {
+                priority.sort_key(origin, container.position)
+                    >= chosen.sort_key(origin, current.position)
+            }) {
                 continue;
             }
             let limit = stack_limit(base_limit, offer.stack, info.max_count);
@@ -685,6 +700,7 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             if compressed
                 && matches!(insertion, Insertion::Voided)
                 && container.shared_bank_id().is_some()
+                && controller_void_guard(&offer, &container, hopper).is_none()
             {
                 continue;
             }
@@ -697,17 +713,67 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             }
         }
         let (_, container, inventory, insertion) = best?;
-        persist_insert(
-            offer.world,
-            &container,
-            inventory,
-            insertion,
-            offer.stack,
-            hopper,
-        )?
-        .then_some(())
+        persist_controller_insert(&offer, &container, inventory, insertion, hopper)?.then_some(())
     };
     u32::from(insert().is_some())
+}
+
+fn controller_void_guard(
+    offer: &Offer<'_>,
+    container: &Container,
+    hopper: Option<&HopperTransfer<'_>>,
+) -> Option<EntitySnapshot> {
+    let native = hopper.map_or(offer.simulate, |request| {
+        request.position == offer.position
+            && request.state == offer.state
+            && request.output_slot.is_none()
+    });
+    // Only the actual touched Controller and its immediately attached
+    // single member are witnessed. Ports and indirect routes retain refusal.
+    if !native
+        || !controller::is_controller(offer.state)
+        || container.other.is_some()
+        || !(0..6).any(|face| controller::relative(offer.position, face) == container.position)
+        || controller::automatic::owner(offer.world, &container.snapshot.nbt)
+            != Some(offer.position)
+    {
+        return None;
+    }
+    containers::require_guarded_archive_debit().ok()?;
+    let snapshot = offer.world.entity_snapshot(offer.position)?;
+    (snapshot.state == offer.state).then_some(snapshot)
+}
+
+fn persist_controller_insert(
+    offer: &Offer<'_>,
+    container: &Container,
+    inventory: Inventory,
+    insertion: Insertion,
+    hopper: Option<&HopperTransfer<'_>>,
+) -> Option<bool> {
+    if matches!(insertion, Insertion::Voided)
+        && compression::has_mode(inventory.entity_data())
+        && let Some(bank) = container.shared_bank()
+    {
+        let request = hopper?;
+        let witness = controller_void_guard(offer, container, Some(request))?;
+        return persist_inventory(offer.world, container, inventory, insertion.slot(), |_| {
+            bank.commit_routed_native_debit(
+                offer.world,
+                container,
+                (offer.position, &witness),
+                request.into(),
+            )
+        });
+    }
+    persist_insert(
+        offer.world,
+        container,
+        inventory,
+        insertion,
+        offer.stack,
+        hopper,
+    )
 }
 
 fn direct_member(container: &Container, request: &HopperTransfer<'_>) -> bool {

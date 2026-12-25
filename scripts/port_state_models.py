@@ -9,12 +9,13 @@ import math
 import re
 import zipfile
 from collections import defaultdict
+from contextlib import ExitStack
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_art
 import port_item_ranges
-from port_jar import Release, changed_files, decode, safe_path, write_files
+from port_jar import Release, changed_files, decode, safe_path, sibling_release_path, write_files
 from port_model_report import valid_id
 
 OUTPUT = "src/release_models.rs"
@@ -289,7 +290,7 @@ def local_states(jar, source, expected=None):
                 if fallbacks[ns].setdefault(name, fallback) != fallback:
                     raise ValueError(f"{block}: conflicting model fallback {name}")
 
-    release = Release(jar, normalize=False)
+    release = Release.members(jar)
     if expected and expected != release.sha256:
         raise ValueError("release changed before multipart analysis")
     outputs, blocks = {}, {}
@@ -666,62 +667,277 @@ def literal_partial(methods, owner, field):
     return model
 
 
+_LERP = "net/createmod/catnip/animation/LerpedFloat"
+_CHASER = _LERP + "$Chaser"
+_TRANSLATE = ("INVOKEINTERFACE", "net/createmod/catnip/render/SuperByteBuffer", "translate",
+              "(FFF)Ldev/engine_room/flywheel/lib/transform/Translate;")
+
+
+def _motion_number(op, kind, low, high):
+    if len(op) != 2 or op[0] != kind:
+        raise ValueError("expected a literal animation operand")
+    value = int(op[1]) if kind == "INT" else float(op[1])
+    if not math.isfinite(value) or not low <= value <= high:
+        raise ValueError("animation operand outside reviewed bounds")
+    return value
+
+
+def collar_motion(methods, controller, renderer, movement):
+    """Decode a whole stationary formula and paired, bounded actor chases."""
+    error = ValueError("unverified portable collar motion")
+    lerp = f"L{_LERP};"
+    distance = ("GETFIELD", controller, "distance", "F")
+    connected = methods.get((controller, "isConnected", "()Z"), [])
+    get_timer = ("GETFIELD", controller, "transferTimer", "I")
+    if (len(connected) != 19 or connected[:7] != [
+            ("INSTANCE",), ("LOAD", "0"),
+            ("INVOKEVIRTUAL", controller, "getTransferTimeout", "()Ljava/lang/Integer;"),
+            ("INVOKEVIRTUAL", "java/lang/Integer", "intValue", "()I"), ("STORE", "1"),
+            ("LOAD", "0"), get_timer]
+            or connected[8:12] != [("IF_ICMPLT", "16"), ("LOAD", "0"), get_timer, ("LOAD", "1")]
+            or connected[13:] != [("IADD",), ("IF_ICMPGT", "16"), ("INT", "1"),
+                                  ("GOTO", "17"), ("INT", "0"), ("IRETURN",)]
+            or connected[7] != connected[12]):
+        raise error
+    ramp = _motion_number(connected[7], "INT", 1, 32)
+    ext = methods.get((controller, "getExtensionDistance", "(F)F"), [])
+    if (len(ext) != 16 or ext[:6] != [
+            ("INSTANCE",), ("LOAD", "0"), ("GETFIELD", controller, "connectionAnimation", lerp),
+            ("LOAD", "1"), ("INVOKEVIRTUAL", _LERP, "getValue", "(F)F"), ("F2D",)]
+            or ext[7:12] != [("INVOKESTATIC", "java/lang/Math", "pow", "(DD)D"), ("LOAD", "0"),
+                              distance, ("F2D",), ("DMUL",)]
+            or ext[13:] != [("DDIV",), ("D2F",), ("FRETURN",)]):
+        raise error
+    exponent = _motion_number(ext[6], "DOUBLE", 0.25, 4.0)
+    divisor = _motion_number(ext[12], "DOUBLE", 0.25, 8.0)
+
+    chase = ("INVOKEVIRTUAL", _LERP, "chase", f"(DDL{_CHASER};){lerp}")
+    linear = ("GETSTATIC", _CHASER, "LINEAR", f"L{_CHASER};")
+    calls = [(name, body[i - 6:i + 2]) for (owner, name, _), body in methods.items()
+             if owner == movement for i, op in enumerate(body) if op == chase and i >= 6]
+    if len(calls) != 2 or {name for name, _ in calls} != {"findInterface", "reset"}:
+        raise error
+    chase_find, chase_reset = (dict(calls)[key] for key in ("findInterface", "reset"))
+    if (len(chase_find) != 8 or len(chase_reset) != 8
+            or chase_find[:4] != [("INVOKEVIRTUAL", controller, "getConnectionDistance", "()F"),
+                                   ("FLOAT", str(divisor)), ("FDIV",), ("F2D",)]
+            or chase_find[4:] != chase_reset[4:] or chase_find[5:] != [linear, chase, ("POP",)]
+            or chase_reset[3] != ("DOUBLE", "0.0") or chase_reset[2][:3] != (
+                "INVOKESTATIC", movement, "getAnimation")):
+        raise error
+    step = _motion_number(chase_find[4], "DOUBLE", 0.015625, 2.0)
+
+    render = [body for (owner, name, desc), body in methods.items()
+              if owner == renderer and name == "render" and desc.startswith(
+                  "(Lnet/minecraft/world/level/block/state/BlockState;ZF")]
+    if len(render) != 1:
+        raise error
+    calls = [render[0][i - 8:i + 2] for i, op in enumerate(render[0]) if op == _TRANSLATE and i >= 8]
+    if (len(calls) != 2 or calls[0][:3] != [("LOAD", "5"), ("FLOAT", "0.0"), ("LOAD", "2")]
+            or calls[0][4:5] != [("FMUL",)] or calls[0][6:] != [
+                ("FADD",), ("FLOAT", "0.0"), _TRANSLATE, ("POP",)]
+            or calls[1][-6:] != [("LOAD", "6"), ("FLOAT", "0.0"), ("LOAD", "2"),
+                                  ("FLOAT", "0.0"), _TRANSLATE, ("POP",)]):
+        raise error
+    scale = _motion_number(calls[0][3], "FLOAT", 0.0, 2.0)
+    offset = _motion_number(calls[0][5], "FLOAT", 0.0, 2.0)
+    return dict(ramp=ramp, exponent=exponent, divisor=divisor, step=step, scale=scale, offset=offset)
+
+
+
+def client_attachment_key(key):
+    # A client-only alias is a resource path, not a generated Rust identifier.
+    # Preserve the existing native descriptor path exactly, never allow dot
+    # segments or arbitrary unbounded names.
+    return (isinstance(key, str) and len(key) <= 160
+            and bool(re.fullmatch(r"[a-z][a-z0-9_]{0,63}(?:/[a-z][a-z0-9_]{0,63}){0,3}", key)))
+
+
+def dependency_partial_policy(raw, namespace):
+    from port_classfile import method_descriptor
+    if (not isinstance(raw, dict)
+            or raw.keys() != {"file", "sha256", "namespace", "owner", "consumer", "methods"}
+            or not isinstance(raw["namespace"], str) or raw["namespace"] == namespace
+            or not valid_id(raw["namespace"] + ":x")
+            or any(not isinstance(raw[k], str) or not re.fullmatch(r"[\w$]+(?:/[\w$]+)+", raw[k], re.ASCII)
+                   for k in ("owner", "consumer"))
+            or not isinstance(raw["methods"], list) or not 1 <= len(raw["methods"]) <= 8
+            or any(not isinstance(row, list) or len(row) != 2
+                   or any(not isinstance(v, str) for v in row)
+                   or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", row[0]) for row in raw["methods"])):
+        raise ValueError("expected one reviewed client renderer and separately pinned partial dependency")
+    keys = [tuple(row) for row in raw["methods"]]
+    if len(set(keys)) != len(keys):
+        raise ValueError("duplicate selected client renderer method")
+    if any(method_descriptor(descriptor) is None for _, descriptor in keys):
+        raise ValueError("invalid selected client renderer method descriptor")
+    return raw
+
+
+def selected_literal_partial(index, owner, field):
+    """Read only the exact selected partial initializer and its pure helpers."""
+    methods = index.tables["--tables"]
+    index.add([owner])
+    init = methods.get((owner, "<clinit>", "()V"), ())
+    selected = {owner}
+    stores = [i for i, op in enumerate(init) if op == ("PUTSTATIC", owner, field, _PARTIAL)]
+    if len(stores) == 1 and stores[0] > 1:
+        source = init[stores[0] - 1]
+        if source[0] == "INVOKESTATIC":
+            index.add([source[1]])
+            selected.add(source[1])
+            fn = methods.get(source[1:], ())
+            if len(fn) == 6 and fn[-3][0] == "INVOKESTATIC":
+                index.add([fn[-3][1]])
+                selected.add(fn[-3][1])
+    return literal_partial(methods, owner, field), selected
+
+
+def partial_dependency_source(jar, raw, namespace, primary_index, stack, sources):
+    """One explicit hashed sibling plus the actual primary renderer field references."""
+    from port_factory_receivers import ClassIndex
+    from port_probe import java_ids
+    rule = dependency_partial_policy(raw, namespace)
+    path = sibling_release_path(jar, rule["file"], rule["sha256"])
+    if path not in sources:
+        if len(sources) >= 4:
+            raise ValueError("too many distinct display partial dependencies")
+        release = Release.members(path)
+        if release.sha256 != rule["sha256"] or java_ids(path) != {rule["namespace"]}:
+            raise ValueError("display partial dependency release or namespace changed")
+        archive = stack.enter_context(zipfile.ZipFile(path))
+        index = ClassIndex(archive, release.hashes, {"--tables": "<type>"})
+        sources[path] = release, archive, index, rule["namespace"]
+    release, archive, index, source_namespace = sources[path]
+    if release.sha256 != rule["sha256"] or source_namespace != rule["namespace"]:
+        raise ValueError("conflicting display partial dependency pin")
+    primary_index.require([rule["consumer"]])
+    methods = primary_index.tables["--tables"]
+    bodies = [methods.get((rule["consumer"], *row), []) for row in rule["methods"]]
+    if any(not body or body[0] not in {("STATIC",), ("INSTANCE",)} for body in bodies):
+        raise ValueError("missing exact primary partial consumer method")
+    refs = {op[2] for body in bodies for op in body
+            if len(op) == 4 and op[:2] == ("GETSTATIC", rule["owner"]) and op[3] == _PARTIAL}
+    return release, archive, index, rule["owner"], source_namespace, refs
+
+
 def select_partials(jar, policy, *, expected=None):
     from port_factory_receivers import ClassIndex
-    if (not isinstance(policy, dict) or policy.keys() != {"namespace", "owner", "groups"}
+    if (not isinstance(policy, dict) or not {"namespace", "owner", "groups"} <= policy.keys() <= {"namespace", "owner", "groups", "collar", "archive"}
             or not isinstance(policy["namespace"], str) or not valid_id(policy["namespace"] + ":x")
             or not isinstance(policy["owner"], str) or not re.fullmatch(r"[\w$/]+", policy["owner"], re.ASCII)
             or not isinstance(policy["groups"], dict) or not 1 <= len(policy["groups"]) <= 32):
         raise ValueError("expected reviewed display partial groups")
-    release = Release(jar, normalize=False)
+    release = Release.members(jar)
     if expected is not None and release.sha256 != expected:
         raise ValueError("release changed during display partial selection")
+    if pin := policy.get("archive"):
+        if (not isinstance(pin, dict) or pin !=
+                {"file": Path(jar).name, "sha256": release.sha256}):
+            raise ValueError("display partial archive differs from the reviewed source")
     ns, owner, groups = (policy[k] for k in ("namespace", "owner", "groups"))
-    chosen = {}
-    with zipfile.ZipFile(jar) as archive:
+    chosen, dependencies = {}, {}
+    with ExitStack() as stack:
+        archive = stack.enter_context(zipfile.ZipFile(jar))
         index = ClassIndex(archive, release.hashes, {"--tables": "<type>"})
         index.add([owner])
         methods = index.tables["--tables"]
-        init = methods.get((owner, "<clinit>", "()V"), ())
+        motion, motion_groups = None, set()
+        if "collar" in policy:
+            source = policy["collar"]
+            owners = {"controller", "renderer", "movement"}
+            if (not isinstance(source, dict) or not owners <= source.keys() <= owners | {"groups"}
+                    or any(not isinstance(source[key], str) or not re.fullmatch(r"[\w$/]+", source[key], re.ASCII)
+                           for key in owners)):
+                raise ValueError("expected a reviewed portable collar controller, renderer and movement")
+            # Earlier receipts intentionally attached the one collar to all
+            # declared groups. A mixed model owner must explicitly identify
+            # the groups that use that source, not infer it from role names.
+            if "groups" in source:
+                declared = source["groups"]
+                if (not isinstance(declared, list) or not 1 <= len(declared) <= len(groups)
+                        or any(not isinstance(name, str) or name not in groups for name in declared)
+                        or len(set(declared)) != len(declared)):
+                    raise ValueError("expected distinct reviewed portable collar groups")
+                motion_groups = set(declared)
+            else:
+                motion_groups = set(groups)
+            classes = {key: source[key] for key in owners}
+            index.add(sorted(classes.values()))
+            motion = collar_motion(methods, **classes)
+        primary_classes = None
         for name, spec in sorted(groups.items()):
             if (not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,79}", name)
                     or name in {"super", "self", "type", "mod", "use", "fn"}
-                    or not isinstance(spec, dict) or spec.keys() != {"mode", "fields"}
-                    or spec["mode"] not in ("renderer", "provider", "attachments") or not isinstance(spec["fields"], dict)
+                    or not isinstance(spec, dict) or not {"mode", "fields"} <= spec.keys() <= {"mode", "fields", "dependency", "aliases"}
+                    or spec["mode"] not in ("renderer", "provider", "attachments", "client_attachments")
+                    or ("dependency" in spec and spec["mode"] not in {"attachments", "client_attachments"})
+                    or ("aliases" in spec and spec["mode"] != "attachments")
+                    or not isinstance(spec["fields"], dict)
                     or not 1 <= len(spec["fields"]) <= 32):
                 raise ValueError("expected a bounded display partial group")
+            mapped = spec.get("aliases")
+            if "aliases" in spec and (not isinstance(mapped, dict) or mapped.keys() != spec["fields"].keys()
+                    or any(not client_attachment_key(path) for path in mapped.values())
+                    or len(set(mapped.values())) != len(mapped)):
+                raise ValueError(f"{name}: expected distinct mapped attachment aliases for every selected role")
             if spec["mode"] == "provider" and spec["fields"].keys() != {"middle", "middle_powered", "top"}:
                 raise ValueError(f"{name}: generic portable provider requires its three actual moving parts")
-            if spec["mode"] != "attachments" and ("assets", f"assets/{ns}/blockstates/{name}.json") not in release.hashes:
+            if (spec["mode"] not in {"attachments", "client_attachments"}
+                    and ("assets", f"assets/{ns}/blockstates/{name}.json") not in release.hashes):
                 raise ValueError(f"{ns}:{name}: no blockstate in the pinned release")
             parts = {}
+            source_release, source_archive, source_index, source_owner, source_namespace = (
+                release, archive, index, owner, ns)
+            references = None
+            if "dependency" in spec:
+                source_release, source_archive, source_index, source_owner, source_namespace, references = (
+                    partial_dependency_source(jar, spec["dependency"], ns, index, stack, dependencies))
+                if primary_classes is None:
+                    primary_classes = {
+                        (path.split("/", 3)[-1] if path.startswith("META-INF/versions/") else path)[:-6]
+                        for kind, path in release.hashes if kind == "class" and path.endswith(".class")
+                    }
             for key, field in sorted(spec["fields"].items()):
-                if (not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", key)
-                        or key == "block" or not isinstance(field, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]+", field)):
+                valid_key = (client_attachment_key(key) if spec["mode"] == "client_attachments"
+                             else isinstance(key, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", key))
+                if (not valid_key or key == "block" or not isinstance(field, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]+", field)):
                     raise ValueError(f"{name}: invalid display partial field")
-                stores = [i for i, op in enumerate(init) if op == ("PUTSTATIC", owner, field, _PARTIAL)]
-                if len(stores) == 1 and stores[0] > 1:
-                    source = init[stores[0] - 1]
-                    if source[0] == "INVOKESTATIC":
-                        index.add([source[1]])
-                        fn = methods.get(source[1:], ())
-                        if len(fn) == 6 and fn[-3][0] == "INVOKESTATIC":
-                            index.add([fn[-3][1]])
-                model = literal_partial(methods, owner, field)
-                if not model.startswith(ns + ":"):
+                if references is not None and field not in references:
+                    raise ValueError(f"{name}/{key}: no actual primary renderer reference to dependency partial")
+                model, selected = selected_literal_partial(source_index, source_owner, field)
+                if references is not None and selected & primary_classes:
+                    raise ValueError(f"{name}/{key}: primary release shadows a selected dependency partial owner")
+                if not model.startswith(source_namespace + ":"):
                     raise ValueError(f"{name}/{key}: partial model namespace changed")
-                path = f"assets/{ns}/models/{model.split(':', 1)[1]}.json"
-                digest = release.hashes.get(("assets", path))
-                if not digest or hashlib.sha256(archive.read(path)).hexdigest() != digest:
+                path = f"assets/{source_namespace}/models/{model.split(':', 1)[1]}.json"
+                if references is not None and ("assets", path) in release.hashes:
+                    raise ValueError(f"{path}: primary release shadows a selected dependency model")
+                digest = source_release.hashes.get(("assets", path))
+                if not digest or hashlib.sha256(source_archive.read(path)).hexdigest() != digest:
                     raise ValueError(f"{path}: partial has no exact shipped model")
                 parts[key] = model
             chosen[ns + ":" + name] = dict(mode=spec["mode"], parts=parts)
+            if mapped is not None:
+                chosen[ns + ":" + name]["aliases"] = dict(mapped)
+            if name in motion_groups:
+                if (spec["mode"] in {"attachments", "client_attachments"}
+                        or parts.keys() != {"middle", "middle_powered", "top"}):
+                    raise ValueError("animation requires exactly the three portable collar parts in a non-attachment group")
+                chosen[ns + ":" + name]["motion"] = motion
+        for path, (dependency, _, _, _) in dependencies.items():
+            with open(path, "rb") as source:
+                if hashlib.file_digest(source, "sha256").hexdigest() != dependency.sha256:
+                    raise ValueError("display partial dependency changed during selection")
     return chosen
 
 
 def partial_models_module(chosen):
     lines = ["// Generated by scripts/port_state_models.py from released Flywheel model declarations."]
     for block, binding in sorted(chosen.items()):
+        # These aliases are consumed by the stock-client display catalog, not Rust.
+        if binding["mode"] == "client_attachments":
+            continue
         ns, group = block.split(":", 1)
         lines += ["", f"pub(crate) mod {group} {{"]
         if binding["mode"] != "attachments":
@@ -729,12 +945,18 @@ def partial_models_module(chosen):
         if binding["mode"] != "provider":
             for role in sorted(binding["parts"]):
                 prefix = "" if binding["mode"] == "attachments" else group + "/"
-                alias = f"{ns}:moddedmc/parts/{prefix}{role}"
+                path = binding.get("aliases", {}).get(role, prefix + role)
+                alias = f"{ns}:moddedmc/parts/{path}"
                 append = f'    pub(crate) const {role.upper()}: &str = "{alias}";'
                 if len(append) > 100:
                     lines += [f"    pub(crate) const {role.upper()}: &str =", f'        "{alias}";']
                 else:
                     lines.append(append)
+        if motion := binding.get("motion"):
+            lines.extend(["    pub(crate) const MOTION: moddedmc_api::services::create_mounted_energy::CollarProfile =",
+                          "        moddedmc_api::services::create_mounted_energy::CollarProfile {"])
+            lines.extend(f"            {key}: {value}," for key, value in motion.items())
+            lines.append("        };")
         lines.append("}")
     return ("\n".join(lines) + "\n").encode()
 
@@ -744,7 +966,8 @@ def partial_aliases(chosen):
     for qualified, binding in sorted(chosen.items()):
         group = qualified.split(":", 1)[1]
         for part, model in binding["parts"].items():
-            key = part if binding["mode"] == "attachments" else f"{group}/{part}"
+            default = part if binding["mode"] in {"attachments", "client_attachments"} else f"{group}/{part}"
+            key = binding.get("aliases", {}).get(part, default)
             if key in selected:
                 raise ValueError(f"{key}: one owner per display alias")
             selected[key] = model

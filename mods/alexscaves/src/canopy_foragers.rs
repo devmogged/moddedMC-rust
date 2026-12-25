@@ -1,4 +1,6 @@
 //! Shared logical canopy forage for the 2.0.2 Relicheirus and Atlatitan.
+use std::collections::HashMap;
+
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{
@@ -86,6 +88,16 @@ impl Diet {
         }
     }
 
+    fn search(self) -> (i32, i32, i32) {
+        // AtlatitanNibbleTreesGoal changes MoveToBlock's verticalSearchStart
+        // according to the actual actor's age before each native search.
+        if self.tall {
+            (30, if self.baby { 3 } else { 6 }, 16)
+        } else {
+            (20, 0, 6)
+        }
+    }
+
     fn accepts(self, elapsed: i64) -> bool {
         if self.tall {
             elapsed == 20
@@ -106,6 +118,7 @@ struct Forage {
     arrived: Option<i64>,
     began: i64,
     tried: Option<i64>,
+    reach_after: i64,
 }
 
 impl StatefulGoal for Forage {
@@ -121,11 +134,24 @@ impl StatefulGoal for Forage {
         let (min, range) = if diet.tall { (200, 200) } else { (220, 500) };
         self.next = now + min + i64::from(mob.combat_random_int(range).unwrap_or(0));
         let [x, y, z] = view.position.map(|v| v.floor() as i32);
-        self.target = locate(world, mob, Pos { x, y, z }, diet);
+        self.target = locate(world, Pos { x, y, z }, diet);
         self.arrived = None;
         self.tried = None;
         self.began = now;
         self.target.is_some()
+    }
+
+    fn start(&mut self, world: World<'_>, mob: Entity<'_>) {
+        self.reach_after = self.began + 50;
+        if let (Some(target), Some(diet), Some(view), Ok(ai)) = (
+            self.target,
+            Diet::observed(mob),
+            mob.view(),
+            mob_ai::require(),
+        ) && let Some((stand, _, _)) = stance(world, target, view.position, diet)
+        {
+            ai.walk_to(mob, stand, 1.0);
+        }
     }
 
     fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -157,9 +183,19 @@ impl StatefulGoal for Forage {
         ) else {
             return;
         };
-        let Some((stand, _, _)) = stance(world, target, view.position, diet) else {
+        let Some((stand, locked, yaw)) = stance(world, target, view.position, diet) else {
             return;
         };
+        if now >= self.reach_after {
+            self.reach_after = now + 50 + i64::from(mob.combat_random_int(100).unwrap_or(0));
+            // The released selector does not skip ahead to a later leaf based
+            // on an eager path check. It approaches the chosen site first and
+            // abandons that goal if the periodic native end-node test fails.
+            if ai.navigation_reaches(mob, stand, 3.0_f32.sqrt()) != Some(true) {
+                self.target = None;
+                return;
+            }
+        }
         let dx = stand[0] - view.position[0];
         let dz = stand[2] - view.position[2];
         let approach = if diet.tall {
@@ -173,9 +209,6 @@ impl StatefulGoal for Forage {
             }
             return;
         }
-        let Some((_, locked, yaw)) = stance(world, target, view.position, diet) else {
-            return;
-        };
         let turn = crate::mob_catalog::turn(view.body_yaw, yaw, 20.0);
         mob.change(&EntityChange {
             mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW | SET_MOTION,
@@ -205,49 +238,67 @@ impl StatefulGoal for Forage {
     }
 }
 
-fn locate(world: World<'_>, mob: Entity<'_>, at: Pos, diet: Diet) -> Option<Pos> {
-    let ai = mob_ai::require().ok()?;
-    let view = mob.view()?;
+#[derive(Clone, Copy)]
+enum CanopyCell {
+    Food,
+    AirOrLog,
+    Barrier,
+}
+
+fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
+    let content = *CONTENT.get()?;
     let tag = tags::require().ok()?;
     let min = world.min_y()?;
     let heights = diet.heights();
-    let radius: i32 = if diet.tall { 30 } else { 20 };
-    let max_dy: i32 = if diet.tall { 16 } else { 6 };
-    for dy in 0..=max_dy {
-        for r in 0..=radius {
-            for (dx, dz) in perimeter(r) {
+    let (radius, vertical_start, vertical_limit) = diet.search();
+    // The same loaded palette states recur throughout a real forest. Cache
+    // the tag classification only for this one search, not between AI ticks.
+    let mut classifications = HashMap::new();
+    let mut cell_at = |pos| {
+        let state = world.block_state(pos)?;
+        Some(*classifications.entry(state).or_insert_with(|| {
+            let Some(selector) = content.describe_state(state) else {
+                return CanopyCell::Barrier;
+            };
+            let block = base(&selector);
+            if tag.contains("block", NIBBLES, block) {
+                CanopyCell::Food
+            } else if air(block) || tag.contains("block", LOGS, block) {
+                CanopyCell::AirOrLog
+            } else {
+                CanopyCell::Barrier
+            }
+        }))
+    };
+    for dy in alternating(vertical_start, vertical_limit) {
+        let y = at.y + dy - 1;
+        if y < min {
+            continue;
+        }
+        for ring in 0..radius {
+            for (dx, dz) in perimeter(ring) {
                 let pos = Pos {
                     x: at.x + dx,
-                    y: at.y + dy,
+                    y,
                     z: at.z + dz,
                 };
-                let Some(block) = describe(world, pos) else {
-                    continue;
-                };
-                if !tag.contains("block", NIBBLES, base(&block)) {
+                if !matches!(cell_at(pos), Some(CanopyCell::Food)) {
                     continue;
                 }
                 let mut bottom = pos.y;
-                while bottom > min && pos.y - bottom < 64 {
-                    let Some(next) = describe(world, Pos { y: bottom, ..pos }) else {
-                        break;
-                    };
-                    let next = base(&next);
-                    if !air(next)
-                        && !tag.contains("block", NIBBLES, next)
-                        && !tag.contains("block", LOGS, next)
-                    {
+                while bottom > min && pos.y - bottom < heights.end {
+                    if !matches!(
+                        cell_at(Pos { y: bottom, ..pos }),
+                        Some(CanopyCell::Food | CanopyCell::AirOrLog)
+                    ) {
                         break;
                     }
                     bottom -= 1;
+                    if diet.baby && pos.y - bottom == heights.start {
+                        break; // released young actors have no upper limit
+                    }
                 }
-                if !heights.contains(&(pos.y - bottom)) {
-                    continue;
-                }
-                let Some((stand, _, _)) = stance(world, pos, view.position, diet) else {
-                    continue;
-                };
-                if ai.navigation_reaches(mob, stand, 3.0_f32.sqrt()) == Some(true) {
+                if heights.contains(&(pos.y - bottom)) {
                     return Some(pos);
                 }
             }
@@ -256,16 +307,38 @@ fn locate(world: World<'_>, mob: Entity<'_>, at: Pos, diet: Diet) -> Option<Pos>
     None
 }
 
-fn perimeter(r: i32) -> impl Iterator<Item = (i32, i32)> {
-    // Walk only the ring, not every cell in its already-tested interior.
-    (-r..=r)
-        .flat_map(move |x| {
-            [(x, -r), (x, r)]
-                .into_iter()
-                .take(if r == 0 { 1 } else { 2 })
-        })
-        .chain((1 - r..r).flat_map(move |z| [(-r, z), (r, z)]))
+pub(crate) fn alternating(start: i32, limit: i32) -> impl Iterator<Item = i32> {
+    std::iter::successors(Some(start), move |&n| {
+        let next = if n > 0 { -n } else { 1 - n };
+        (next <= limit).then_some(next)
+    })
 }
+
+pub(crate) fn perimeter(ring: i32) -> impl Iterator<Item = (i32, i32)> {
+    // MoveToBlock visits the middle of each +Z edge before its mirrored -Z
+    // edge; for corner columns it walks Z from zero in the same alternation.
+    alternating(0, ring).flat_map(move |x| {
+        let start = if x.abs() < ring { ring } else { 0 };
+        alternating(start, ring).map(move |z| (x, z))
+    })
+}
+
+pub(crate) fn relicheirus_stance(
+    world: World<'_>,
+    tree: Pos,
+    actor: [f64; 3],
+) -> Option<([f64; 3], [f64; 3], f32)> {
+    stance(
+        world,
+        tree,
+        actor,
+        Diet {
+            tall: false,
+            baby: false,
+        },
+    )
+}
+
 fn stance(
     world: World<'_>,
     tree: Pos,
@@ -409,6 +482,26 @@ mod tests {
             .heights()
             .contains(&2)
         );
+    }
+
+    #[test]
+    fn released_ring_starts_at_positive_z_and_visits_each_cell_once() {
+        assert_eq!(
+            perimeter(1).collect::<Vec<_>>(),
+            [
+                (0, 1),
+                (0, -1),
+                (1, 0),
+                (1, 1),
+                (1, -1),
+                (-1, 0),
+                (-1, 1),
+                (-1, -1)
+            ]
+        );
+        assert_eq!(perimeter(0).collect::<Vec<_>>(), [(0, 0)]);
+        assert_eq!(alternating(3, 4).collect::<Vec<_>>(), [3, -3, 4, -4]);
+        assert_eq!(alternating(0, 2).collect::<Vec<_>>(), [0, 1, -1, 2, -2]);
     }
 
     #[test]

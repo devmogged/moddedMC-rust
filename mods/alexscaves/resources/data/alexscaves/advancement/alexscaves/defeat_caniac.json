@@ -1,0 +1,26 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:sharpened_candy_cane"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.defeat_caniac.title",
+      "fallback": "Caniac No More"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.defeat_caniac.desc",
+      "fallback": "Slay a Caniac, a skeletal monster made of pure peppermint"
+    }
+  },
+  "parent": "alexscaves:alexscaves/eat_candy_cane",
+  "criteria": {
+    "killed": {
+      "trigger": "minecraft:player_killed_entity",
+      "conditions": {
+        "entity": {
+          "type": "alexscaves:caniac"
+        }
+      }
+    }
+  }
+}

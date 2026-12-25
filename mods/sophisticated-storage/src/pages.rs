@@ -293,7 +293,9 @@ struct PendingAction {
     tag: u64,
     menu: u64,
     quick: bool,
+    // V13 may deliver the actual offhand (40) through the same physical slot planner.
     hotbar: Option<(u8, Vec<u8>, Option<inventory_menu::HotbarDebitTicket>)>,
+    cursor_debit: Option<inventory_menu::CursorDebitTicket>,
 }
 
 type WorldRequests = HashMap<usize, HashMap<String, PendingAction>>;
@@ -404,7 +406,8 @@ pub(crate) fn action(action: Action<'_>) {
                 tag: action.tag,
                 menu: action.inventory,
                 quick: action.quick_move,
-                hotbar: action.hotbar().map(|press| {
+                cursor_debit: action.cursor_debit_ticket(),
+                hotbar: action.hotbar().or_else(|| action.offhand()).map(|press| {
                     (
                         press.slot,
                         press.stack.to_vec(),
@@ -463,6 +466,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 menu: current_id,
                 quick,
                 hotbar,
+                cursor_debit,
             }) = pending.remove(player.name())
             else {
                 return;
@@ -550,7 +554,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                         entity,
                         current_id,
                         tag,
-                        crate::compression::Gesture::Cursor,
+                        crate::compression::Gesture::Cursor(cursor_debit),
                     );
                 }
                 return;

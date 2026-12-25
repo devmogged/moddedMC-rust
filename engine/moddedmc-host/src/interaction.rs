@@ -182,6 +182,7 @@ pub struct PreActions {
     pub(crate) archive_clicks: Vec<crate::stack_interactions::archived::Rule>,
     pub(crate) archive_binding_grants: Vec<crate::stack_interactions::archived::PeerGrant>,
     pub(crate) archive_observers: Vec<crate::stack_interactions::archived::CommitObserver>,
+    pub(crate) archive_feedback: Vec<crate::stack_interactions::archived::FeedbackObserver>,
     global_block_permission: Option<abi::GlobalBlockPermissionFn>,
     entity_block_placement: Option<abi::EntityBlockPlacementFn>,
     explosion_blocks: Option<abi::ExplosionBlocksFn>,
@@ -978,6 +979,7 @@ pub fn register_pre_actions(actions: &PreActions) {
         &actions.archive_clicks,
         &actions.archive_binding_grants,
         &actions.archive_observers,
+        &actions.archive_feedback,
     );
     register_recipe_actions(actions);
     register_mined_loot(actions);
@@ -2684,6 +2686,9 @@ impl TransactionHand {
 thread_local! {
     static HAND_USE: Cell<Option<HandUse>> = const { Cell::new(None) };
     static ITEM_HANDS: Cell<Option<ItemHands>> = const { Cell::new(None) };
+    // Only the actual registration owner of an active pre-living callback can
+    // request the narrow physical ArmorStand chest exchange.
+    static PRE_LIVING_OWNER: Cell<Option<usize>> = const { Cell::new(None) };
     // Track every pending hand writeback, including callbacks that do not
     // use the offer-or-drop hand-copy bridge and nested callbacks.
     static BORROWED_HANDS: RefCell<Vec<BorrowedHand>> = const { RefCell::new(Vec::new()) };
@@ -3968,6 +3973,62 @@ fn mob_hand_context(
         Hand::Left => (Hand::Right, usize::from(inventory.get_selected_slot())),
     };
     Some((hand, opposite, slot))
+}
+
+pub fn with_pre_living_owner<T>(owner: Option<usize>, run: impl FnOnce() -> T) -> T {
+    struct Restore(Option<usize>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            PRE_LIVING_OWNER.set(self.0);
+        }
+    }
+    let _restore = Restore(PRE_LIVING_OWNER.replace(owner));
+    run()
+}
+
+pub static ARMOR_STAND_CHEST_SWAP: abi::ArmorStandChestSwapV1 = abi::ArmorStandChestSwapV1 {
+    size: size_of::<abi::ArmorStandChestSwapV1>(),
+    swap: armor_stand_chest_swap,
+};
+
+unsafe extern "C" fn armor_stand_chest_swap(
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    target: abi::EntityRef,
+    expected_player: Str,
+    expected_stand: Str,
+) -> bool {
+    use pumpkin_core::entity::decoration::armor_stand::ArmorStandEntity;
+    // SAFETY: only the actual synchronous dispatch borrows these three handles.
+    let (Some(owner), Some(player), Some(target)) = (
+        PRE_LIVING_OWNER.get(),
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+        unsafe { crate::content::entity(target) },
+    ) else {
+        return false;
+    };
+    let Some(stand) = target.cast_any().downcast_ref::<ArmorStandEntity>() else {
+        return false;
+    };
+    let world = player.world();
+    let Some((hand, _, opposite)) = mob_hand_context(&world, player, target, stack) else {
+        return false;
+    };
+    if hand.hand != Hand::Right
+        || opposite != pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT
+        || !hand.matches(player, hand.slot, ItemStack::EMPTY)
+    {
+        return false;
+    }
+    crate::player_transactions::armor_stand_chest_swap(
+        &world,
+        player,
+        stand,
+        owner,
+        hand,
+        expected_player,
+        expected_stand,
+    )
 }
 
 pub unsafe extern "C" fn opposite_mob_hand(

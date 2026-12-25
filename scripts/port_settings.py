@@ -12,7 +12,8 @@ from pathlib import Path
 import port_config_static
 import port_settings_probe
 import port_settings_provider as provider
-from port_items import Registrations, method_groups, nested_methods
+from port_classfile import dense_array_rows, owner_method_items
+from port_items import Registrations, method_groups, nested_methods_many
 from port_jar import Release, changed_files, decode, safe_path, write_files
 
 OUTPUT = "src/release_settings.rs"
@@ -32,7 +33,7 @@ def catnip_bools(methods, owner, writes):
     code, fields = constructor(methods, owner, "()V")
     if (code[1:3] != [("LOAD", "0"), ("INVOKESPECIAL", CATNIP, "<init>", "()V")]
             or any(name == "<init>" and desc != "()V" or name == "b"
-                   for declaring, name, desc in methods if declaring == owner)):
+                   for (_, name, desc), _ in owner_method_items(methods, owner))):
         return {}
     definition = ("INVOKEVIRTUAL", owner, "b", f"(Z{STRING}[{STRING}){CATNIP_BOOL}")
     values = {}
@@ -61,23 +62,26 @@ def catnip_bools(methods, owner, writes):
     return values
 
 
-def catnip_member(jar):
-    with zipfile.ZipFile(jar) as archive:
-        members = [name for name in archive.namelist()
-                   if re.fullmatch(r"META-INF/jarjar/ponder-[A-Za-z0-9.+_-]+\.jar", name)]
+def catnip_member(jar, outer=None):
+    pattern = r"META-INF/jarjar/ponder-[A-Za-z0-9.+_-]+\.jar"
+    if outer is not None:
+        members = [name for kind, name in outer.hashes if kind == "nested" and re.fullmatch(pattern, name)]
+    else:
+        with zipfile.ZipFile(jar) as archive:
+            members = [name for name in archive.namelist() if re.fullmatch(pattern, name)]
     if len(members) != 1:
         raise ValueError("expected one embedded Catnip provider")
     return members[0]
 
 
-def catnip_int_helper(jar):
+def catnip_int_helper(jar, outer=None):
     """Prove the embedded min-only overload forwards unchanged operands to a real range."""
-    member = catnip_member(jar)
-    methods = nested_methods(jar, member, CATNIP)
+    member = catnip_member(jar, outer)
+    owner = CATNIP + "$ConfigInt"
+    methods = nested_methods_many(jar, member, [CATNIP, owner], outer=outer)
     numeric = f"(III{STRING}[{STRING}){CATNIP_INT}"
     direct, lower = (methods.get((CATNIP, "i", desc), [])
                      for desc in (numeric, f"(II{STRING}[{STRING}){CATNIP_INT}"))
-    owner = CATNIP + "$ConfigInt"
     init = f"(L{CATNIP};{STRING}III[{STRING})V"
     if direct != [
         ("INSTANCE",), ("NEW", owner), ("DUP",), ("LOAD", "0"), ("LOAD", "4"),
@@ -88,8 +92,7 @@ def catnip_int_helper(jar):
         ("LOAD", "3"), ("LOAD", "4"), ("INVOKEVIRTUAL", CATNIP, "i", numeric), ("ARETURN",),
     ]:
         raise ValueError("unproved Catnip integer bounds or operand forwarding")
-    options = nested_methods(jar, member, owner)
-    definition = options.get((owner, "<init>", init), [])
+    definition = methods.get((owner, "<init>", init), [])
     if len(definition) != 12 or len(definition[8]) != 7:
         raise ValueError("unproved Catnip range definition")
     leaf = definition[8][5]
@@ -101,7 +104,7 @@ def catnip_int_helper(jar):
         ("LOAD", "3"), ("LOAD", "4"), ("LOAD", "5"),
         ("LAMBDA", "apply", f"({STRING}III)L{CATNIP}$IValueProvider;", "STATIC", owner, leaf, descriptor),
         ("LOAD", "6"), ("INVOKESPECIAL", CATNIP + "$CValue", "<init>", delegate), ("RETURN",),
-    ] or options.get((owner, leaf, descriptor)) != [
+    ] or methods.get((owner, leaf, descriptor)) != [
         ("STATIC",), ("LOAD", "4"), ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"), ("LOAD", "3"),
         ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}III)Lnet/neoforged/neoforge/common/ModConfigSpec$IntValue;"),
         ("ARETURN",),
@@ -114,16 +117,14 @@ CATNIP_GROUP_CALL = f"(I{STRING}[{STRING})L{CATNIP_GROUP};"
 CATNIP_NESTED_CALL = f"(ILjava/util/function/Supplier;[{STRING})L{CATNIP};"
 
 
-def catnip_group_helper(jar):
+def catnip_group_helper(jar, outer=None):
     """Prove ordered CValue registration and push/pop depth on the embedded provider."""
-    member = catnip_member(jar)
+    member = catnip_member(jar, outer)
     key = CATNIP + "$CValue"
     spec = "net/neoforged/neoforge/common/ModConfigSpec$Builder"
     register = f"(L{spec};)V"
     init = f"(L{CATNIP};{STRING}I[{STRING})V"
-    base = nested_methods(jar, member, CATNIP)
-    groups = nested_methods(jar, member, CATNIP_GROUP)
-    values = nested_methods(jar, member, key)
+    base = groups = values = nested_methods_many(jar, member, [CATNIP, CATNIP_GROUP, key], outer=outer)
     depth = ("GETFIELD", CATNIP, "depth", "I")
     group_depth = ("GETFIELD", CATNIP_GROUP, "groupDepth", "I")
     parent = ("GETFIELD", CATNIP_GROUP, "this$0", f"L{CATNIP};")
@@ -247,7 +248,7 @@ def catnip_root_parents(methods, owner):
             continue
         if verified[1:3] != [("LOAD", "0"), ("INVOKESPECIAL", CATNIP, "<init>", "()V")]:
             continue
-        if any(key[0] == parent and key[1] == "nested" for key in methods):
+        if any(True for _ in owner_method_items(methods, parent, "nested")):
             continue
         for i, op in enumerate(code):
             if op != factory or code[i-3:i] != [("LOAD", "0"), ("LOAD", "0"), ("INT", "0")]:
@@ -272,7 +273,7 @@ def catnip_ints(methods, owner, writes):
     code, fields = constructor(methods, owner, "()V")
     if (code[1:3] != [("LOAD", "0"), ("INVOKESPECIAL", CATNIP, "<init>", "()V")]
             or any(name == "<init>" and desc != "()V" or name == "i"
-                   for declaring, name, desc in methods if declaring == owner)):
+                   for (_, name, desc), _ in owner_method_items(methods, owner))):
         return {}
     values = {}
     for i, op in enumerate(code):
@@ -404,14 +405,14 @@ def literal_string_array(code, start):
             or code[start+1] != ("ARRAY", "java/lang/String")):
         return None
     count = int(code[start][1])
-    end = start + 2 + 4 * count
-    if not 0 <= count <= 64 or end > len(code):
+    if not 0 <= count <= 64:
         return None
-    for n in range(count):
-        dup, index, item, store = code[start+2+4*n:start+6+4*n]
-        if (dup != ("DUP",) or index != ("INT", str(n)) or item[0] not in ("STRING", "TEXT")
-                or store != ("AASTORE",)):
-            return None
+    selected = dense_array_rows(code, start + 2, count, 1, [("AASTORE",)])
+    if selected is None:
+        return None
+    rows, end = selected
+    if any(item[0] not in ("STRING", "TEXT") for (item,) in rows):
+        return None
     return end
 
 
@@ -760,7 +761,7 @@ def nested_profiles(jar, digest, sections):
     bases = {c: t for c, n, t in bodies if n == "<type>"}
     owners = {}
     for owner, group_types in children.items():
-        roots = [d for c, n, d in methods if (c, n) == (owner, "<init>")]
+        roots = [key[2] for key, _ in owner_method_items(methods, owner, "<init>")]
         if len(roots) != 1:
             continue
         try:
@@ -860,7 +861,7 @@ def scan(jar, expected=None, *, source_facades=False):
             review = str(error)
         if integers and catnip_ranges is None:
             try:
-                catnip_int_helper(jar)
+                catnip_int_helper(jar, release)
                 catnip_ranges = True
             except ValueError as error:
                 catnip_ranges = str(error)
@@ -870,7 +871,7 @@ def scan(jar, expected=None, *, source_facades=False):
             try:
                 if catnip_groups is None:
                     try:
-                        catnip_group_helper(jar)
+                        catnip_group_helper(jar, release)
                         catnip_groups = True
                     except ValueError as error:
                         catnip_groups = str(error)

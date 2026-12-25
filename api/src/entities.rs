@@ -222,6 +222,7 @@ pub enum EntitiesExtension {
     MobCollisionControl,
     PlayerFloatingTicks,
     FireImmunity,
+    IncomingHitRegion,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -826,6 +827,10 @@ impl Entities {
             EntitiesExtension::WaterContact => (
                 std::mem::offset_of!(abi::EntitiesV1, water_contact),
                 "moddedmc:entities.water_contact",
+            ),
+            EntitiesExtension::IncomingHitRegion => (
+                std::mem::offset_of!(abi::EntitiesV1, incoming_hit_region),
+                "moddedmc:entities.incoming_hit_region",
             ),
             EntitiesExtension::FluidDepths => (
                 std::mem::offset_of!(abi::EntitiesV1, fluid_depths),
@@ -2205,6 +2210,32 @@ impl<'a> Entity<'a> {
         })
     }
 
+    /// Hurt from a live attacker, first cooling down a player's active item only
+    /// when native blocking would reduce this hit. A cooldown of 1–1200 ticks is valid.
+    /// None means the host lacks the optional suffix.
+    pub fn hurt_by_disabling_shield(
+        self,
+        attacker: i32,
+        damage_type: &str,
+        amount: f32,
+        cooldown_ticks: u32,
+    ) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            hurt_by_disabling_shield
+        ))?;
+        // SAFETY: the table field is present and its entity and key are borrowed.
+        Some(unsafe {
+            ((&raw const (*api).hurt_by_disabling_shield).read())(
+                self.raw,
+                attacker,
+                crate::s(damage_type),
+                amount,
+                cooldown_ticks,
+            )
+        })
+    }
+
     pub fn remove_effect(self, effect: &str) -> Option<bool> {
         let api = self
             .api
@@ -2272,6 +2303,16 @@ impl<'a> Entity<'a> {
             .upto(std::mem::offset_of!(abi::EntitiesV1, set_incoming_damage))?;
         // SAFETY: the appended field is size checked; the host scopes the active hit.
         Some(unsafe { ((&raw const (*api).set_incoming_damage).read())(amount) })
+    }
+
+    /// Zero-based index set by native hit selection for this exact borrowed entity.
+    /// An ordinary unsegmented hit or a call outside the active callback returns None.
+    pub fn incoming_hit_region(self) -> Option<usize> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, incoming_hit_region))?;
+        // SAFETY: the field is size checked and the active hurt entity is borrowed.
+        usize::try_from(unsafe { ((&raw const (*api).incoming_hit_region).read())(self.raw) }).ok()
     }
 
     /// Native block, entity and border clearance for an absolute box.

@@ -345,8 +345,9 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             "sophisticated-storage:fluid_stock_view",
             fluid_handlers::STOCK_VERSION,
             (&raw const STOCK).cast(),
-        )
+        )?;
     }
+    fluid_handlers::register_retained_plan::<TankRetainedPlan>(reg, "sophisticated-storage")
 }
 
 pub(crate) fn ids() -> impl Iterator<Item = &'static str> {
@@ -2301,6 +2302,7 @@ fn plan_transfer_to_columns(
 fn settle_live_tank(
     world: World<'_>,
     offer: fluid_handlers::LivePlanRequest<'_>,
+    retain_only: bool,
     submit: impl FnOnce(
         u32,
         &[multi_entity_cas::Participant<'_>],
@@ -2317,7 +2319,11 @@ fn settle_live_tank(
         simulate,
         ..
     } = offer;
-    if amount == 0 || !valid_fluid(fluid) || packing::is_packed_bytes(&expected.nbt) {
+    if amount == 0
+        || !valid_fluid(fluid)
+        || packing::is_packed_bytes(&expected.nbt)
+        || (retain_only && !insert)
+    {
         return None;
     }
     let components = if components.is_empty() {
@@ -2326,6 +2332,10 @@ fn settle_live_tank(
         fastnbt::from_bytes(components).ok()?
     };
     if crate::linked_storage::is_fluid_endpoint(&expected.nbt) {
+        if retain_only {
+            // An archive-backed Tank is a distinct owner transaction.
+            return None;
+        }
         let (mut view, mut tank) = live_linked_provider(world, position, expected)?;
         let guards = view.provider_guards(world, position, expected)?;
         let moved = tank.exchange_resource(fluid, &components, amount, insert, tank.capacity(1));
@@ -2351,7 +2361,11 @@ fn settle_live_tank(
     if !column.fully_loaded() {
         return None;
     }
-    let (moved, changes) = column.exchange_resource(fluid, &components, amount, insert)?;
+    let (moved, changes) = if retain_only {
+        column.retain_resource(fluid, &components, amount)?
+    } else {
+        column.exchange_resource(fluid, &components, amount, insert)?
+    };
     if moved == 0
         || (!simulate && moved != amount)
         || !changes.iter().any(|(site, saved, _)| {
@@ -2390,8 +2404,25 @@ impl fluid_handlers::LiveExactFluidPlan for TankFluidPlan {
     ) {
         // TankBlockEntity.getExternalFluidHandler uses the live primary
         // regardless of the queried face. The SDK validates that face.
-        let _ = settle_live_tank(world, offer, |moved, cells, archive| {
+        let _ = settle_live_tank(world, offer, false, |moved, cells, archive| {
             decision.submit(moved, cells, archive)
+        });
+    }
+}
+
+struct TankRetainedPlan;
+
+impl fluid_handlers::LiveExactFluidPlan for TankRetainedPlan {
+    fn plan(
+        world: World<'_>,
+        offer: fluid_handlers::LivePlanRequest<'_>,
+        decision: fluid_handlers::LiveFluidDecision<'_>,
+    ) {
+        let _ = settle_live_tank(world, offer, true, |moved, cells, archive| {
+            if archive.is_some() {
+                return false;
+            }
+            decision.submit(moved, cells, None)
         });
     }
 }

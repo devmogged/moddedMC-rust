@@ -52,11 +52,60 @@ impl Receiver {
     }
 }
 
-/// If an item order can use an ordinary batch receiver, every external layout
-/// needs a transactional destination, not every copy of that layout. A duplicate
-/// card may be attached to a registered machine or temporarily have no receiver.
-/// Keep those alternatives in the same executor: a refusal cannot hide a later
-/// eligible native receiver or pay any prefix before trying the next copy.
+/// What the actual machine contact can pay without invoking a mutable
+/// foreign callback. Old v1 providers remain a compatibility alternative
+/// for the already shipped native-mixed route.
+#[derive(Clone, Copy)]
+enum Admission {
+    Native,
+    Planned,
+    Legacy,
+}
+
+fn admission(api: Runtime, world: World<'_>, root: Pos) -> Option<Admission> {
+    let (endpoint, state) = receiver(api, world, root)?;
+    if Receiver::at(api, state).is_some_and(|receiver| receiver.payment().is_some()) {
+        Some(Admission::Native)
+    } else if planned_target(api, world, endpoint, state) {
+        Some(Admission::Planned)
+    } else if registered_target(api, world, endpoint, state) {
+        Some(Admission::Legacy)
+    } else {
+        None
+    }
+}
+
+fn oversized(api: Runtime, resource: &Resource, amount: u64) -> bool {
+    amount > u64::from(crate::STACK_CHUNK)
+        || (amount > 1
+            && resource
+                .item()
+                .and_then(|item| native_stack(item, 1))
+                .and_then(|raw| api.stacks.info(&raw))
+                .is_some_and(|info| amount > u64::from(info.max_count)))
+}
+
+fn pattern_batch(api: Runtime, pattern: &crate::task::TaskPattern<Resource>) -> bool {
+    pattern.layout.ingredients.len() > 1
+        || pattern
+            .ingredients
+            .values()
+            .any(|chosen| chosen.entries().len() > 1)
+        || pattern.layout.ingredients.iter().any(|ingredient| {
+            ingredient
+                .inputs
+                .iter()
+                .any(|resource| oversized(api, resource, ingredient.amount))
+        })
+}
+
+/// Use the existing exact machine journal for a complete item Processing
+/// order when a real multi-stack layout needs it and every external layout
+/// has a transactional receiver. A duplicate
+/// card with a cut or rejected receiver is only an alternative, not a reason
+/// to pay a prefix at the first machine. Older native-mixed jobs keep their
+/// prior v1 compatibility; newly admitted registered-only jobs need real
+/// opted-in snapshots, not just the presence of a live handler.
 pub(crate) fn guarded_orders(
     api: Runtime,
     world: World<'_>,
@@ -67,41 +116,49 @@ pub(crate) fn guarded_orders(
     let mut providers = None;
     for task in tasks.iter().filter(|task| {
         task.state == crate::task::TaskState::Running
+            && !task.guarded_items
             && !super::uses_fluid(task)
             && task
                 .patterns
                 .iter()
-                .any(|p| p.layout.external && p.layout.ingredients.len() > 1)
+                .any(|p| p.layout.external && pattern_batch(api, p))
     }) {
-        if containers::require_mixed_item_batch().is_err() {
-            break;
-        }
         let live = providers.get_or_insert_with(|| crate::patterns(api, world, net, false));
         let mut has_native = false;
-        let staged = task.patterns.iter().filter(|p| p.layout.external).all(|p| {
-            let mut found = false;
+        let mut has_planned = false;
+        let mut all_legacy = true;
+        let mut all_exact = true;
+        for pattern in task.patterns.iter().filter(|p| p.layout.external) {
+            let mut legacy = false;
+            let mut exact = false;
             for (_, provider) in live
                 .layouts
                 .iter()
                 .zip(&live.providers)
-                .filter(|(l, _)| *l == &p.layout)
+                .filter(|(layout, _)| *layout == &pattern.layout)
             {
                 let Some(root) = crate::chaining_root(api, world, *provider) else {
                     continue;
                 };
-                let Some((endpoint, state)) = receiver(api, world, root) else {
-                    continue;
-                };
-                if Receiver::at(api, state).is_some_and(|receiver| receiver.payment().is_some()) {
-                    has_native = true;
-                    found = true;
-                } else if registered_target(api, world, endpoint, state) {
-                    found = true;
+                match admission(api, world, root) {
+                    Some(Admission::Native) => {
+                        has_native = true;
+                        legacy = true;
+                        exact = true;
+                    }
+                    Some(Admission::Planned) => {
+                        has_planned = true;
+                        legacy = true;
+                        exact = true;
+                    }
+                    Some(Admission::Legacy) => legacy = true,
+                    None => {}
                 }
             }
-            found
-        });
-        if staged && has_native {
+            all_legacy &= legacy;
+            all_exact &= exact;
+        }
+        if (has_native && all_legacy) || (has_planned && all_exact) {
             selected.insert(task.id);
         }
     }
@@ -127,17 +184,58 @@ fn registered_target(api: Runtime, world: World<'_>, endpoint: Endpoint, state: 
                     .is_some()))
 }
 
-/// A mixed-topology task may still be handled by the earlier executor. Decline
-/// this native candidate instead of paying a prefix, while trying other sinks.
-pub(crate) fn guard_ordinary(api: Runtime, world: World<'_>, root: Pos, inputs: usize) -> bool {
-    inputs > 1
-        && receiver(api, world, root)
-            .and_then(|(_, state)| Receiver::at(api, state))
-            .is_some_and(|receiver| {
-                // The old per-stack executor can leave a paid prefix in a double chest.
-                // Refuse that physical topology even on an older Host without v2.
-                matches!(receiver, Receiver::Paired) || receiver.payment().is_some()
+/// An opted-in foreign owner has both exact item plans, tied to this
+/// physically loaded sided snapshot. Its live v1 handle is needed only to
+/// compose the existing staged image proposals, never for execution.
+fn planned_target(api: Runtime, world: World<'_>, target: Endpoint, state: u32) -> bool {
+    let Some(before) = world
+        .entity_snapshot(target.pos)
+        .filter(|cell| cell.state == state)
+    else {
+        return false;
+    };
+    if crate::blocks::node(api.content, state)
+        .is_some_and(|node| node.role == crate::Role::Interface)
+    {
+        return true;
+    }
+    let Ok(plans) = containers::require_snapshot_item_plans() else {
+        return false;
+    };
+    containers::require_item_plans().is_ok()
+        && plans
+            .view(containers::ItemSnapshotCell {
+                world,
+                position: target.pos,
+                face: target.face,
+                before: &before,
             })
+            .is_some_and(|view| view.slots != 0)
+        && crate::item_exchange::ExternalSlots::open_readonly(api, world, target).is_some()
+}
+
+/// A mixed-topology task may still be handled by the earlier executor.
+/// Decline a known atomic receiver's unsafe multi-stack vector there, while
+/// allowing another real receiver to be tried. A single oversized quantity
+/// is also a batch if the legacy loop would offer several native stacks.
+pub(crate) fn guard_ordinary(
+    api: Runtime,
+    world: World<'_>,
+    root: Pos,
+    resources: &[(Resource, u64)],
+) -> bool {
+    let batch = resources.len() > 1
+        || resources
+            .iter()
+            .any(|(resource, amount)| oversized(api, resource, *amount));
+    batch
+        && receiver(api, world, root).is_some_and(|(target, state)| {
+            Receiver::at(api, state).is_some_and(|receiver| {
+                // A paired native chest cannot safely receive a legacy prefix
+                // even on a host predating the exact paired plan.
+                matches!(receiver, Receiver::Paired) || receiver.payment().is_some()
+            }) || planned_target(api, world, target, state)
+        })
 }
 
 struct Offer {

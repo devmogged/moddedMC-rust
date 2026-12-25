@@ -30,6 +30,19 @@ const OWNER_KEY: &str = "native_actor";
 const PHYSICS_KEY: &str = "native_actor_physics";
 const DATA_KEY: &str = "native_actor_data";
 const TYPE_KEY: &str = "native_actor_type";
+const TERRAIN_CAPTURED: &str = "terrain_captured";
+
+pub fn mark_terrain_capture(actor: &Entity) {
+    actor.set_custom_data(DATA_NAMESPACE, TERRAIN_CAPTURED, NbtTag::Byte(1));
+}
+
+pub fn is_terrain_capture(record: &NbtCompound) -> bool {
+    record.get_string("id") == Some("minecraft:interaction")
+        && record
+            .get_compound("data")
+            .and_then(|data| data.get_compound(DATA_NAMESPACE))
+            .is_some_and(|data| data.get_bool(TERRAIN_CAPTURED) == Some(true))
+}
 
 pub fn checkpoint_matches(record: &NbtCompound, payload: &[u8]) -> bool {
     let Some(data) = record
@@ -185,10 +198,14 @@ unsafe extern "C" fn bind_actor_identity(raw: abi::EntityRef, id: Str, physics: 
 
 mod persistent_dismount;
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PassengerFall =
-    abi::NativeEntitiesV1PassengerFall {
-        base: NATIVE_ENTITIES_PREFIX,
-        set_passenger_fall_damage,
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1TerrainCapture =
+    abi::NativeEntitiesV1TerrainCapture {
+        base: abi::NativeEntitiesV1PassengerFall {
+            base: NATIVE_ENTITIES_PREFIX,
+            set_passenger_fall_damage,
+        },
+        capture_terrain: crate::player_transactions::capture_terrain,
+        settle_terrain_loot: crate::player_transactions::settle_terrain_loot,
     };
 
 const NATIVE_ENTITIES_PREFIX: abi::NativeEntitiesV1EmptyHandPrediction =
@@ -208,7 +225,7 @@ const NATIVE_ENTITIES_PREFIX: abi::NativeEntitiesV1EmptyHandPrediction =
                                                     visual: abi::NativeEntitiesV1Visual {
                                                         base: abi::NativeEntitiesV1 {
                                                             size: size_of::<
-                                                                abi::NativeEntitiesV1PassengerFall,
+                                                                abi::NativeEntitiesV1TerrainCapture,
                                                             >(
                                                             ),
                                                             register: stage,
@@ -1352,6 +1369,15 @@ unsafe extern "C" fn spawn(settings: *const abi::NativeEntitySpawn) -> bool {
         return false;
     };
     world.spawn_entity(carrier)
+}
+
+pub fn kind_owner(id: u64) -> Option<&'static str> {
+    KINDS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .values()
+        .find(|kind| kind.id == id)
+        .map(|kind| kind.owner)
 }
 
 pub fn prepare_spawn(

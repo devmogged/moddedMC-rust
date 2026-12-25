@@ -1769,6 +1769,47 @@ impl MobContainers {
 }
 
 #[derive(Clone, Copy)]
+pub struct ArmorStandChestSwap(InterfacePrefix<abi::ArmorStandChestSwapV1>);
+
+pub fn require_armor_stand_chest_swap() -> Result<ArmorStandChestSwap, InterfaceUnavailable> {
+    // SAFETY: the fixed v1 interface has a size word and one function.
+    unsafe {
+        InterfacePrefix::require(
+            abi::ARMOR_STAND_CHEST_SWAP,
+            1,
+            size_of::<abi::ArmorStandChestSwapV1>(),
+        )
+    }
+    .map(ArmorStandChestSwap)
+}
+
+impl ArmorStandChestSwap {
+    /// Exchange the exact physical chest stacks without reconstructing either.
+    /// Empty bytes mean the empty slot. The actual clicked native stand, both
+    /// empty live hands, non-crouching player, owner scope and durable record
+    /// must still match. This released opt-in interaction does not remove
+    /// enchantments or use ordinary Binding removal rules.
+    pub fn swap(self, ctx: &UseMob<'_>, expected_player: &[u8], expected_stand: &[u8]) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ArmorStandChestSwapV1, swap))
+        else {
+            return false;
+        };
+        // SAFETY: these handles and exact borrowed NBT images belong to this callback.
+        unsafe {
+            ((&raw const (*api).swap).read())(
+                ctx.raw_player,
+                ctx.stack.raw,
+                ctx.raw_mob,
+                abi::Str::new(expected_player),
+                abi::Str::new(expected_stand),
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MobHandTransaction(InterfacePrefix<abi::MobHandTransactionV1>);
 
 /// Exact native equipment to settle with a clicked mob's saved state.
@@ -2095,6 +2136,71 @@ impl HeldMapWaypoint {
             )
         }
     }
+}
+
+/// Current state of an existing marker's source when its target is sampled.
+pub enum MapWaypointSourceView {
+    Unavailable,
+    Missing,
+    Present { anchor: Pos, caption: String },
+}
+
+/// A read-only lookup of a mod's own loaded block used by a real map repaint.
+pub trait MapWaypointSource {
+    fn resolve(world: World<'_>, source: Pos) -> MapWaypointSourceView;
+}
+
+/// Opt the owner-local sprite into native source refresh. Older hosts can
+/// still toggle markers; they leave existing captions and anchors untouched.
+pub fn register_map_waypoint_source<S: MapWaypointSource>(
+    registry: &mut crate::Registry<'_>,
+    sprite: &str,
+) -> Result<bool, crate::RegistrationError> {
+    unsafe extern "C" fn dispatch<S: MapWaypointSource>(
+        raw: abi::WorldRef,
+        source: Pos,
+        anchor_out: *mut Pos,
+        caption_out: abi::Sink,
+    ) -> u8 {
+        use abi::map_waypoint_source::{MISSING, PRESENT, UNAVAILABLE};
+
+        let Some(world) = World::borrowed(raw) else {
+            return UNAVAILABLE;
+        };
+        let Ok(view) =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| S::resolve(world, source)))
+        else {
+            return UNAVAILABLE;
+        };
+        match view {
+            MapWaypointSourceView::Unavailable => UNAVAILABLE,
+            MapWaypointSourceView::Missing => MISSING,
+            MapWaypointSourceView::Present { anchor, caption } => {
+                if caption.len() > 256 || anchor_out.is_null() {
+                    return UNAVAILABLE;
+                }
+                // SAFETY: the host lends one output position and copies the caption now.
+                unsafe {
+                    *anchor_out = anchor;
+                    (caption_out.put)(caption_out.ctx, 0, abi::Str::from(caption.as_str()));
+                }
+                PRESENT
+            }
+        }
+    }
+
+    // SAFETY: require_interface checks this complete optional suffix size.
+    let Ok(table) = (unsafe {
+        crate::require_interface::<abi::HeldMapWaypointV1SourceRefresh>(abi::HELD_MAP_WAYPOINT, 1)
+    }) else {
+        return Ok(false);
+    };
+
+    // SAFETY: the registry stages this callback for the owner of this module.
+    crate::RegistrationError::from_code(unsafe {
+        (table.register_source)(registry.reg, abi::Str::from(sprite), dispatch::<S>)
+    })
+    .map(|()| true)
 }
 
 #[derive(Clone, Copy)]

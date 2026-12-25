@@ -188,6 +188,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::STACK_INTERACTIONS, 8) => {
             ptr::from_ref(&crate::stack_interactions::archived::SPLIT_BINDING_TABLE).cast()
         }
+        (abi::STACK_INTERACTIONS, 9) => {
+            ptr::from_ref(&crate::stack_interactions::archived::FEEDBACK_TABLE).cast()
+        }
         (abi::HOTBAR_PLACEMENT, 1) => ptr::from_ref(&crate::interaction::HOTBAR_PLACEMENT).cast(),
         (abi::STORED_ITEM_PLACEMENT, 1) => {
             ptr::from_ref(&crate::interaction::stored_placement::TABLE).cast()
@@ -254,6 +257,12 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MULTI_ENTITY_CAS, 6) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V6).cast()
         }
+        (abi::MULTI_ENTITY_CAS, 13) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V13).cast()
+        }
+        (abi::MULTI_ENTITY_CAS, 12) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V12).cast()
+        }
         (abi::MULTI_ENTITY_CAS, 11) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V11).cast()
         }
@@ -299,6 +308,12 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::containers::mixed::LINKED_ITEM_TRANSFER).cast()
         }
 
+        (abi::LINKED_MANAGED_SLOT_EDIT, 1) => {
+            ptr::from_ref(&crate::player_transactions::linked_managed_slots::TABLE).cast()
+        }
+        (abi::LINKED_MANAGED_SLOT_EDIT, 2) => {
+            ptr::from_ref(&crate::player_transactions::linked_managed_slots::TABLE_V2).cast()
+        }
         (abi::LINKED_INVENTORY_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::LINKED_INVENTORY_TRANSFER).cast()
         }
@@ -349,6 +364,24 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::NATIVE_INVENTORY_TRANSFER, 11) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V11).cast()
+        }
+        (abi::MACHINE_NATIVE_ITEM_PLACEMENT, 1) => {
+            ptr::from_ref(&crate::containers::mixed::MACHINE_NATIVE_ITEM_PLACEMENT).cast()
+        }
+        (abi::NATIVE_INVENTORY_TRANSFER, 22) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V22).cast()
+        }
+        (abi::NATIVE_INVENTORY_TRANSFER, 21) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V21).cast()
+        }
+        (abi::NATIVE_INVENTORY_TRANSFER, 20) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V20).cast()
+        }
+        (abi::NATIVE_INVENTORY_TRANSFER, 19) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V19).cast()
+        }
+        (abi::NATIVE_INVENTORY_TRANSFER, 18) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V18).cast()
         }
         (abi::NATIVE_INVENTORY_TRANSFER, 17) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V17).cast()
@@ -426,6 +459,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::LINKED_FLUID_TRANSFER, 4) => {
             ptr::from_ref(&crate::fluid_world::LINKED_FLUID_TRANSFER_V4).cast()
         }
+        (abi::LINKED_FLUID_TRANSFER, 6) => {
+            ptr::from_ref(&crate::fluid_world::LINKED_FLUID_TRANSFER_V6).cast()
+        }
         (abi::LINKED_FLUID_TRANSFER, 5) => {
             ptr::from_ref(&crate::fluid_world::LINKED_FLUID_TRANSFER_V5).cast()
         }
@@ -436,6 +472,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::fluid_world::stock_view::TABLE.base).cast()
         }
         (abi::FLUID_STOCK_VIEW, 2) => ptr::from_ref(&crate::fluid_world::stock_view::TABLE).cast(),
+        (abi::MIXED_FLUID_TRANSFER, 7) => {
+            ptr::from_ref(&crate::fluid_world::live_provider::RETAINED).cast()
+        }
         (abi::MIXED_FLUID_TRANSFER, 6) => {
             ptr::from_ref(&crate::fluid_world::LIVE_PROVIDER_TRANSFER).cast()
         }
@@ -507,6 +546,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MOB_HAND_TRANSACTION, 1) => {
             ptr::from_ref(&crate::interaction::MOB_HAND_TRANSACTION).cast()
         }
+        (abi::ARMOR_STAND_CHEST_SWAP, 1) => {
+            ptr::from_ref(&crate::interaction::ARMOR_STAND_CHEST_SWAP).cast()
+        }
         (abi::ARROW_RECOVERY, 1) => ptr::from_ref(&crate::entities::ARROW_RECOVERY).cast(),
         (abi::MENU_LAYOUT, 1) => ptr::from_ref(&native::MENU_LAYOUT).cast(),
         (abi::MERCHANT_SCREEN, 1) => {
@@ -576,12 +618,17 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ACTOR_LEASHES, 1) => ptr::from_ref(&crate::actor_leashes::LEASHES).cast(),
         (abi::ACTOR_CONTROLS, 1) => ptr::from_ref(&crate::actor_controls::CONTROLS).cast(),
         (abi::REMOTE_VIEW, 1) => ptr::from_ref(&crate::remote_view::REMOTE_VIEW).cast(),
+        (abi::BORROWED_CAMERA, 1) => ptr::from_ref(&crate::remote_view::BORROWED_CAMERA).cast(),
         (abi::ENTITIES, 1) => ptr::from_ref(&crate::content::ENTITIES).cast(),
         (abi::ITEM_STACKS, 1) => ptr::from_ref(&crate::stacks::ITEM_STACKS).cast(),
         (abi::GROUND_ENTITIES, 1) => ptr::from_ref(&crate::stacks::GROUND_ENTITIES).cast(),
         (abi::CARRIED_ITEM_TICKS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::CARRIED_ITEM_TICKS).cast()
+        }
+        (abi::NESTED_WEARER_OBSERVERS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::content::NESTED_WEARER_OBSERVERS).cast()
         }
         (abi::GROUND_CONTAINER_INSERT, 1) => {
             ptr::from_ref(&crate::containers::GROUND_INSERT).cast()
@@ -590,6 +637,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::GROUND_ITEM_CELLS, 1..=3) => ptr::from_ref(&crate::stacks::GROUND_ITEM_CELLS).cast(),
         (abi::GROUND_ARCHIVE_SPAWN, 1) => ptr::from_ref(&crate::stacks::ARCHIVE_SPAWN).cast(),
         (abi::GROUND_ITEM_OUTPUTS, 1) => ptr::from_ref(&crate::stacks::GROUND_ITEM_OUTPUTS).cast(),
+        (abi::PLAYER_SLOT_OUTPUTS, 1) => {
+            ptr::from_ref(&crate::player_transactions::PLAYER_SLOT_OUTPUTS).cast()
+        }
         (abi::PLAYER_PAIR_SLOTS, 1) => {
             ptr::from_ref(&crate::player_transactions::PAIR_SLOTS).cast()
         }
@@ -666,6 +716,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::LIVING_FALLS, 1) => ptr::from_ref(&crate::mob_ai::LIVING_FALLS).cast(),
         (abi::DRAGON_FIGHT_DROPS, 1) => ptr::from_ref(&crate::dragon_fight_drops::TABLE).cast(),
         (abi::MOB_LOOT, 1) => ptr::from_ref(&crate::mobs::MOB_LOOT).cast(),
+        (abi::NAMED_NATURAL_SPAWNS, 1) => ptr::from_ref(&crate::mobs::NAMED_NATURAL_SPAWNS).cast(),
         (abi::MOB_STORAGE, 1) => ptr::from_ref(&crate::mobs::MOB_STORAGE).cast(),
         (abi::MOB_STORAGE, 2) => ptr::from_ref(&crate::mobs::MOB_STORAGE_V2).cast(),
         (abi::STRUCTURE_MOBS, 1) => ptr::from_ref(&crate::mobs::STRUCTURE_MOBS).cast(),
@@ -773,6 +824,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::INVENTORY_MENU_EXPERIENCE, 1) => {
             ptr::from_ref(&crate::saved_data::MENU_EXPERIENCE).cast()
         }
+        (abi::INVENTORY_MENU_EXPERIENCE, 2) => {
+            ptr::from_ref(&crate::saved_data::MENU_CONTENT_EXPERIENCE).cast()
+        }
         (abi::INVENTORY_MENU, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::inventory_menu::INVENTORY_MENU).cast()
@@ -800,6 +854,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::INVENTORY_MENU_RETURN_SLOT, 1) => {
             ptr::from_ref(&crate::inventory_menu::RETURN_SLOT).cast()
         }
+        (abi::MANAGED_COOKING_AWARDS, 1) => {
+            ptr::from_ref(&crate::inventory_menu::cooking_awards::TABLE).cast()
+        }
         (abi::INVENTORY_MENU_RECOVERY, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::inventory_menu::RECOVERY).cast()
@@ -817,7 +874,14 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::native_entity::ACTOR_IDENTITY).cast()
         }
         (abi::NATIVE_MINECARTS, 1) => ptr::from_ref(&crate::native_minecarts::TABLE).cast(),
+        (abi::WORN_CARGO_MENU, 1) => {
+            ptr::from_ref(&crate::inventory_menu::worn_cargo_session::TABLE).cast()
+        }
         (abi::MANAGED_MOB_TRANSACTIONS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_transactions::managed_mob::TABLE.base).cast()
+        }
+        (abi::MANAGED_MOB_TRANSACTIONS, 2) => {
             native::request_pre_world();
             ptr::from_ref(&crate::player_transactions::managed_mob::TABLE).cast()
         }
@@ -954,6 +1018,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLD_LIFECYCLE, 1) => ptr::from_ref(&crate::world_lifecycle::LIFECYCLE).cast(),
         (abi::BLOCK_STATE_PROPERTIES, 1) => {
             ptr::from_ref(&crate::block_state_properties::TABLE).cast()
+        }
+        (abi::BLOCK_STATE_PROPERTIES, 2) => {
+            ptr::from_ref(&crate::block_state_properties::TABLE_V2).cast()
         }
         (abi::LIVING_DEATH, 1) => ptr::from_ref(&crate::living_death::TABLE).cast(),
         (abi::LIVING_DEATH, 2) => ptr::from_ref(&crate::living_death::TABLE_V2).cast(),
@@ -1264,25 +1331,28 @@ unsafe extern "C" fn region_metadata(
     query_region(unsafe { dimension.str() }, x, z, ctx, completed, true)
 }
 
-const fn terrain_byte(
-    slot: Result<Option<pumpkin_world::chunk::format::TerrainInfo>, ()>,
-    metadata: bool,
-) -> u8 {
+const fn status_byte(status: Option<Option<pumpkin_data::chunk::ChunkStatus>>) -> u8 {
+    use pumpkin_data::chunk::ChunkStatus;
+    match status {
+        Some(Some(ChunkStatus::Full)) => abi::REGION_STATUS_FULL,
+        Some(None | Some(ChunkStatus::Empty)) => abi::REGION_STATUS_EMPTY,
+        Some(Some(_)) => abi::REGION_STATUS_PARTIAL,
+        None => abi::REGION_STATUS_UNKNOWN,
+    }
+}
+
+const fn terrain_byte(slot: Option<Option<pumpkin_world::chunk::format::TerrainInfo>>) -> u8 {
     use pumpkin_data::chunk::ChunkStatus;
     use pumpkin_world::chunk::format::TerrainSource;
     let info = match slot {
-        Err(()) => return abi::REGION_STATUS_UNKNOWN,
-        Ok(None) => return abi::REGION_STATUS_EMPTY,
-        Ok(Some(info)) => info,
+        None => return abi::REGION_STATUS_UNKNOWN,
+        Some(None) => return abi::REGION_STATUS_EMPTY,
+        Some(Some(info)) => info,
     };
     let mut byte = match info.status {
         ChunkStatus::Full => abi::REGION_STATUS_FULL,
-        ChunkStatus::Empty if !metadata => abi::REGION_STATUS_EMPTY,
         _ => abi::REGION_STATUS_PARTIAL,
     };
-    if !metadata {
-        return byte;
-    }
     if info.current_version {
         byte |= abi::REGION_CURRENT_VERSION;
     }
@@ -1337,9 +1407,14 @@ fn query_region(
         status: None,
     };
     server.spawn_task(async move {
-        let slots = level.region_chunk_info(Vector2::new(x, z)).await;
-        // An unreadable slot is an error. A readable slot can still be empty.
-        completion.status = Some(slots.map(|slot| terrain_byte(slot.ok_or(()), metadata)));
+        let region = Vector2::new(x, z);
+        // A failed open can retain unloaded writes. Metadata observes those
+        // writes; the legacy read still reports unknown until disk is readable.
+        completion.status = Some(if metadata {
+            level.region_chunk_info(region).await.map(terrain_byte)
+        } else {
+            level.region_chunk_statuses(region).await.map(status_byte)
+        });
         drop(completion);
     });
     drop(gate);
@@ -3068,16 +3143,16 @@ unsafe extern "C" fn failure(source: *const c_void, message: Str) {
 
 #[cfg(test)]
 mod region_tests {
-    use super::{abi, terrain_byte};
+    use super::{abi, status_byte, terrain_byte};
     use pumpkin_data::chunk::ChunkStatus;
     use pumpkin_world::chunk::format::{TerrainInfo, TerrainSource};
 
     #[test]
     fn metadata_does_not_change_legacy_status_bytes() {
-        for details in [false, true] {
-            assert_eq!(terrain_byte(Err(()), details), abi::REGION_STATUS_UNKNOWN);
-            assert_eq!(terrain_byte(Ok(None), details), abi::REGION_STATUS_EMPTY);
-        }
+        assert_eq!(status_byte(None), abi::REGION_STATUS_UNKNOWN);
+        assert_eq!(terrain_byte(None), abi::REGION_STATUS_UNKNOWN);
+        assert_eq!(status_byte(Some(None)), abi::REGION_STATUS_EMPTY);
+        assert_eq!(terrain_byte(Some(None)), abi::REGION_STATUS_EMPTY);
         for (source, flags) in [
             (TerrainSource::Memory, abi::REGION_IN_MEMORY),
             (TerrainSource::Pump, abi::REGION_PUMP),
@@ -3097,30 +3172,33 @@ mod region_tests {
             ),
         ] {
             let record = |status, current_version| {
-                Ok(Some(TerrainInfo {
+                Some(Some(TerrainInfo {
                     status,
                     current_version,
                     source,
                 }))
             };
             let full = record(ChunkStatus::Full, true);
-            assert_eq!(terrain_byte(full, false), abi::REGION_STATUS_FULL);
             assert_eq!(
-                terrain_byte(full, true),
+                status_byte(Some(Some(ChunkStatus::Full))),
+                abi::REGION_STATUS_FULL
+            );
+            assert_eq!(
+                terrain_byte(full),
                 abi::REGION_STATUS_FULL | flags | abi::REGION_CURRENT_VERSION
             );
             let partial = record(ChunkStatus::Spawn, false);
-            assert_eq!(terrain_byte(partial, false), abi::REGION_STATUS_PARTIAL);
             assert_eq!(
-                terrain_byte(partial, true),
-                abi::REGION_STATUS_PARTIAL | flags
+                status_byte(Some(Some(ChunkStatus::Spawn))),
+                abi::REGION_STATUS_PARTIAL
             );
+            assert_eq!(terrain_byte(partial), abi::REGION_STATUS_PARTIAL | flags);
             let empty = record(ChunkStatus::Empty, false);
-            assert_eq!(terrain_byte(empty, false), abi::REGION_STATUS_EMPTY);
             assert_eq!(
-                terrain_byte(empty, true),
-                abi::REGION_STATUS_PARTIAL | flags
+                status_byte(Some(Some(ChunkStatus::Empty))),
+                abi::REGION_STATUS_EMPTY
             );
+            assert_eq!(terrain_byte(empty), abi::REGION_STATUS_PARTIAL | flags);
         }
     }
 }

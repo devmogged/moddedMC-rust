@@ -207,7 +207,168 @@ fn colored_item(item: &[u8], color: &str) -> Option<Vec<u8>> {
         "minecraft:item_model".into(),
         Value::String(format!("sophisticatedstorage:{color}_shulker_box")),
     );
+    // The Java wire ItemModel is the logical registry identity. An explicit
+    // alias survives in native NBT but cannot select the stock render by
+    // itself. Reserve only an unused suffix of visual flags, with a witness
+    // that lets a real cauldron wash retire exactly our own projection.
+    let index = COLORS.iter().position(|&candidate| candidate == color)?;
+    project_legacy_color(components, index);
     fastnbt::to_bytes(&item).ok()
+}
+
+const COLOR_VISUAL: &str = "sophisticatedstorage:legacy_shulker_visual";
+const MODEL_DATA: &str = "minecraft:custom_model_data";
+const CUSTOM_DATA: &str = "minecraft:custom_data";
+// 48: has legacy color, 49..=52: little-endian index into COLORS.
+// This optional presentation suffix cannot overwrite an existing flag.
+const COLOR_FLAG: usize = 48;
+const COLOR_END: usize = COLOR_FLAG + 5;
+
+fn color_flags(index: usize) -> [Value; 5] {
+    std::array::from_fn(|bit| {
+        let enabled = if bit == 0 {
+            true
+        } else {
+            index & (1 << (bit - 1)) != 0
+        };
+        Value::Byte(i8::from(enabled))
+    })
+}
+
+fn project_legacy_color(parts: &mut Compound, color: usize) {
+    if parts.contains_key("!minecraft:custom_model_data")
+        || parts.contains_key("!minecraft:custom_data")
+    {
+        return;
+    }
+    let mut model = match parts.get(MODEL_DATA) {
+        None => Compound::new(),
+        Some(Value::Compound(model)) => model.clone(),
+        _ => return,
+    };
+    let mut custom = match parts.get(CUSTOM_DATA) {
+        None => Compound::new(),
+        Some(Value::Compound(custom)) if !custom.contains_key(COLOR_VISUAL) => custom.clone(),
+        _ => return,
+    };
+    let mut flags = match model.get("flags") {
+        None => Vec::new(),
+        Some(Value::List(flags))
+            if flags.len() <= COLOR_FLAG
+                && flags.iter().all(|flag| matches!(flag, Value::Byte(0 | 1))) =>
+        {
+            flags.clone()
+        }
+        _ => return,
+    };
+    // Save the previous prefix length and whether the whole component was
+    // present, without leaking the source stack or losing authored fields.
+    let Ok(saved) = i32::try_from(
+        color
+            | (flags.len() << 4)
+            | if parts.contains_key(MODEL_DATA) {
+                1024
+            } else {
+                0
+            },
+    ) else {
+        return;
+    };
+    flags.resize(COLOR_FLAG, Value::Byte(0));
+    flags.extend(color_flags(color));
+    model.insert("flags".into(), Value::List(flags));
+    custom.insert(COLOR_VISUAL.into(), Value::Int(saved));
+    parts.insert(MODEL_DATA.into(), Value::Compound(model));
+    parts.insert(CUSTOM_DATA.into(), Value::Compound(custom));
+}
+
+/// Retire the exact owner-created color suffix, not arbitrary client or
+/// player-authored CustomModelData. Keep unrelated flags, strings, floats
+/// and colors. Older raw color aliases without our witness are unchanged.
+pub(crate) fn clear_legacy_visual(parts: &mut Compound) -> Option<()> {
+    let Some(Value::Compound(custom)) = parts.get(CUSTOM_DATA) else {
+        return Some(());
+    };
+    let Some(saved) = custom.get(COLOR_VISUAL) else {
+        return Some(());
+    };
+    let Value::Int(saved) = saved else {
+        return None;
+    };
+    let saved = usize::try_from(*saved).ok()?;
+    if saved >= 2048 {
+        return None;
+    }
+    let original_len = (saved >> 4) & 63;
+    let had_model = saved & 1024 != 0;
+    let color = saved & 15;
+    if original_len > COLOR_FLAG || color >= COLORS.len() {
+        return None;
+    }
+    let Some(Value::Compound(model)) = parts.get_mut(MODEL_DATA) else {
+        return None;
+    };
+    let Some(Value::List(flags)) = model.get_mut("flags") else {
+        return None;
+    };
+    if flags.get(COLOR_FLAG..COLOR_END)? != color_flags(color).as_slice() {
+        return None;
+    }
+    if flags.len() == COLOR_END
+        && flags[original_len..COLOR_FLAG]
+            .iter()
+            .all(|flag| *flag == Value::Byte(0))
+    {
+        flags.truncate(original_len);
+    } else {
+        // Keep later additions or newly authored padding in place.
+        flags[COLOR_FLAG..COLOR_END].fill(Value::Byte(0));
+    }
+    let empty = !had_model
+        && model.iter().all(|(key, field)| {
+            matches!(key.as_str(), "flags" | "floats" | "strings" | "colors")
+                && matches!(field, Value::List(values) if values.is_empty())
+        });
+    if empty {
+        parts.remove(MODEL_DATA);
+    }
+    let Some(Value::Compound(custom)) = parts.get_mut(CUSTOM_DATA) else {
+        return None;
+    };
+    custom.remove(COLOR_VISUAL);
+    Some(())
+}
+
+#[cfg(test)]
+#[test]
+fn legacy_shulker_visual_preserves_existing_model_fields_and_unrelated_flags() {
+    let Value::Compound(mut parts) = fastnbt::nbt!({
+        "minecraft:custom_model_data":{"flags":[1i8,0i8],"strings":["keep"],"colors":[7i32]},
+        "minecraft:custom_data":{"Other":18}
+    }) else {
+        panic!("compound")
+    };
+    let before = parts.clone();
+    project_legacy_color(&mut parts, 14);
+    let Value::Compound(model) = &parts[MODEL_DATA] else {
+        panic!("model")
+    };
+    let Value::List(flags) = &model["flags"] else {
+        panic!("flags")
+    };
+    assert_eq!(&flags[..2], &[Value::Byte(1), Value::Byte(0)]);
+    assert_eq!(&flags[COLOR_FLAG..COLOR_END], &color_flags(14));
+    clear_legacy_visual(&mut parts).unwrap();
+    assert_eq!(parts, before);
+
+    let mut fresh = Compound::new();
+    project_legacy_color(&mut fresh, 14);
+    clear_legacy_visual(&mut fresh).unwrap();
+    assert!(!fresh.contains_key(MODEL_DATA));
+    let Some(Value::Compound(custom)) = fresh.get(CUSTOM_DATA) else {
+        panic!("custom")
+    };
+    assert!(custom.is_empty());
 }
 
 pub(crate) fn restore_color(world: World<'_>, event: &ContentEvent) {
@@ -333,7 +494,9 @@ fn quick_stash(
         return None;
     }
     let mut inventory = Inventory::read_storage(&fastnbt::to_bytes(&data).ok()?, storage)?;
-    let rest = stash_offer(world, storage, &mut inventory, other)?;
+    let StashQuote::Admitted(rest) = stash_offer(world, storage, &mut inventory, other)? else {
+        return None;
+    };
     // The host's attach operation only accepts a bare stack. Reattach
     // precisely the validated body we just edited, leaving all other item
     // components from the original physical Shulker intact.
@@ -373,14 +536,20 @@ fn supported_stash_upgrade(entry: &Value, live_compacting: bool, live_compressio
         && (live_compacting || crate::compacting::label(item).is_none())
 }
 
-/// The released portable and canonical wrappers use their upgrade-processing
-/// inventory, so use the same per-resource capacity for both stack clicks.
+pub(crate) enum StashQuote {
+    NoRoom,
+    Admitted(Vec<u8>),
+}
+
+/// The released portable and canonical wrappers share upgrade-processing
+/// admission. A valid quote that fits nothing is distinct from an unavailable
+/// rule or invalid stack; only the former can return to the vanilla gesture.
 pub(crate) fn stash_offer(
     world: Option<World<'_>>,
     storage: &Storage,
     inventory: &mut Inventory,
     item: &[u8],
-) -> Option<Vec<u8>> {
+) -> Option<StashQuote> {
     if !accepts(storage, item) {
         return None;
     }
@@ -416,25 +585,19 @@ pub(crate) fn stash_offer(
         if !rest.is_empty()
             && crate::inventory::decode_stack(&rest)?.get("count") == Some(&Value::Int(original))
         {
-            return None;
+            return Some(StashQuote::NoRoom);
         }
-        return Some(rest);
+        return Some(StashQuote::Admitted(rest));
     }
-    let (stored, remaining) = crate::voiding::offer(inventory, storage, item, limit)?;
+    let (_, remaining) = crate::voiding::offer_stash(world, inventory, storage, item, limit)?;
     if remaining == original {
-        return None;
-    }
-    if stored.is_some()
-        && let Some(world) = world
-    {
-        // This is an inventory gesture, not a direct deposit into a bag menu.
-        crate::compacting::on_insert(world, storage, inventory, item, false);
+        return Some(StashQuote::NoRoom);
     }
     if remaining == 0 {
-        Some(Vec::new())
+        Some(StashQuote::Admitted(Vec::new()))
     } else {
         offer.insert("count".into(), Value::Int(remaining));
-        fastnbt::to_bytes(&offer).ok()
+        fastnbt::to_bytes(&offer).ok().map(StashQuote::Admitted)
     }
 }
 

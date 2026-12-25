@@ -48,12 +48,13 @@ public final class LogicalBlockShapes {
     private static final int MAX_PACKET = HEADER + SECTION_VOLUME * ENTRY_BYTES;
 
     record Shape(BlockState carrier, VoxelShape outline, VoxelShape collision,
-                 VoxelShape playerCollision, Block miningMaterial) {}
+                 VoxelShape playerCollision, Block miningMaterial, Double playerRestitution) {}
     record Catalog(Map<Integer, Shape> shapes, Map<Integer, BlockState> terrainOverrides,
                    Set<Integer> fixedTripwire, Set<BlockState> miningCarriers) {
         static final Catalog EMPTY = new Catalog(Map.of(), Map.of(), Set.of(), Set.of());
     }
-    record ShapePair(VoxelShape outline, VoxelShape collision, VoxelShape playerCollision) {}
+    record ShapePair(VoxelShape outline, VoxelShape collision, VoxelShape playerCollision,
+                     Double playerRestitution) {}
     record Section(int x, int y, int z) {}
     record Update(Section section, boolean replace, Map<Integer, Integer> states) {}
 
@@ -205,6 +206,15 @@ public final class LogicalBlockShapes {
         return player && shape.playerCollision != null ? shape.playerCollision : shape.collision;
     }
 
+    /** Match the live logical supporting cell before overriding local landing restitution. */
+    public static double playerRestitution(BlockGetter world, BlockPos pos, double carrier) {
+        var id = stateId(world, pos);
+        if (id == null) return carrier;
+        var shape = Companion.logicalShape(id);
+        return shape != null && shape.playerRestitution != null && world.getBlockState(pos) == shape.carrier
+                ? shape.playerRestitution : carrier;
+    }
+
     private static Shape lookupShape(BlockState carrier, BlockGetter world, BlockPos pos) {
         Integer state = stateId(world, pos);
         if (state == null) return null;
@@ -245,6 +255,16 @@ public final class LogicalBlockShapes {
         return states.get(index);
     }
 
+    private static Double restitution(com.google.gson.JsonElement entry) throws IOException {
+        if (entry == null) return null;
+        if (!entry.isJsonPrimitive() || !entry.getAsJsonPrimitive().isNumber())
+            throw new IOException("Invalid logical player restitution");
+        double value = entry.getAsDouble();
+        if (!Double.isFinite(value) || value < 0.0 || value > 1.0)
+            throw new IOException("Logical player restitution outside [0,1]");
+        return value;
+    }
+
     static Set<BlockState> largeCollisionCarriers(Map<Integer, Shape> shapes) {
         var carriers = new HashSet<BlockState>();
         for (var shape : shapes.values()) {
@@ -280,20 +300,12 @@ public final class LogicalBlockShapes {
                 pairs[i] = new ShapePair(boxes(definition.getAsJsonArray("outline")),
                         boxes(definition.getAsJsonArray("collision")),
                         definition.has("player_collision")
-                                ? boxes(definition.getAsJsonArray("player_collision"), 0.0, 1.0) : null);
+                                ? boxes(definition.getAsJsonArray("player_collision"), 0.0, 1.0) : null,
+                        restitution(definition.get("player_restitution")));
             }
             var mining = miningIds(catalog, "chest_mining", entries.size());
-            var woodMining = new HashMap<Integer, Integer>();
-            if (catalog.has("dual_tool_wood_mining")) {
-                var issued = catalog.getAsJsonObject("dual_tool_wood_mining");
-                if (issued.size() > entries.size()) throw new IOException("Too many logical wood mining states");
-                for (var row : issued.entrySet()) {
-                    int id = Integer.parseInt(row.getKey());
-                    int wire = row.getValue().getAsBigDecimal().intValueExact();
-                    if (id <= 0 || wire < 0 || woodMining.putIfAbsent(id, wire) != null)
-                        throw new IOException("Invalid wood mining reservation");
-                }
-            }
+            var woodMining = miningWires(catalog, "dual_tool_wood_mining", entries.size());
+            var dispenserMining = miningWires(catalog, "dispenser_mining", entries.size());
             var result = new HashMap<Integer, Shape>();
             var miningCarriers = new HashSet<BlockState>();
             for (var indexed : entries.entrySet()) {
@@ -311,13 +323,19 @@ public final class LogicalBlockShapes {
                 boolean minesAsChest = mining.remove(id);
                 if (minesAsChest && !chestCarrier(carrier)) throw new IOException("Invalid mining carrier");
                 Integer woodWire = woodMining.remove(id);
-                if (woodWire != null && (minesAsChest || woodWire != carrierId))
+                Integer dispenserWire = dispenserMining.remove(id);
+                if (woodWire != null && (minesAsChest || woodWire != carrierId || dispenserWire != null)
+                        || dispenserWire != null && (minesAsChest || dispenserWire != carrierId
+                        || carrier.is(Blocks.DISPENSER)))
                     throw new IOException("Mismatched logical mining reservation");
-                Block material = minesAsChest ? Blocks.CHEST : woodWire != null ? Blocks.STRIPPED_SPRUCE_WOOD : null;
+                Block material = minesAsChest ? Blocks.CHEST : woodWire != null ? Blocks.STRIPPED_SPRUCE_WOOD
+                        : dispenserWire != null ? Blocks.DISPENSER : null;
                 if (material != null) miningCarriers.add(carrier);
-                result.put(id, new Shape(carrier, shape.outline, shape.collision, shape.playerCollision, material));
+                result.put(id, new Shape(carrier, shape.outline, shape.collision, shape.playerCollision,
+                        material, shape.playerRestitution));
             }
-            if (!mining.isEmpty() || !woodMining.isEmpty()) throw new IOException("Unknown logical mining state");
+            if (!mining.isEmpty() || !woodMining.isEmpty() || !dispenserMining.isEmpty())
+                throw new IOException("Unknown logical mining state");
             var hidden = new HashMap<Integer, BlockState>();
             if (catalog.has("hidden_carriers")) {
                 var entriesToHide = catalog.getAsJsonObject("hidden_carriers");
@@ -355,6 +373,20 @@ public final class LogicalBlockShapes {
             LoggerFactory.getLogger("moddedmc-companion").warn("Could not read logical block shapes", error);
             return Catalog.EMPTY;
         }
+    }
+
+    private static Map<Integer, Integer> miningWires(com.google.gson.JsonObject catalog, String key, int limit) throws IOException {
+        var result = new HashMap<Integer, Integer>();
+        if (!catalog.has(key)) return result;
+        var issued = catalog.getAsJsonObject(key);
+        if (issued.size() > limit) throw new IOException("Too many logical mining wire reservations");
+        for (var row : issued.entrySet()) {
+            int id = Integer.parseInt(row.getKey());
+            int wire = row.getValue().getAsBigDecimal().intValueExact();
+            if (id <= 0 || wire < 0 || result.putIfAbsent(id, wire) != null)
+                throw new IOException("Invalid logical mining wire reservation");
+        }
+        return result;
     }
 
     private static Set<Integer> miningIds(com.google.gson.JsonObject catalog, String key, int limit) throws IOException {

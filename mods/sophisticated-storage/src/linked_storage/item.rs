@@ -2,9 +2,9 @@
 use super::*;
 use moddedmc_api::crafting;
 use moddedmc_api::stack_interactions::{
-    self, ArchiveCommitObserver, ArchiveCommitted, ArchiveDecision, ArchiveInteraction,
-    ArchivePress, ArchiveSplitBindingDecision, SplitArchiveBinding, SplitArchiveDecision,
-    SplitArchiveInteraction, WorldArchiveInteraction,
+    self, ArchiveCommitObserver, ArchiveCommitted, ArchiveDecision, ArchiveFeedback,
+    ArchiveFeedbackObserver, ArchiveInteraction, ArchivePress, ArchiveSplitBindingDecision,
+    SplitArchiveBinding, SplitArchiveDecision, SplitArchiveInteraction, WorldArchiveInteraction,
 };
 
 pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), RegistrationError> {
@@ -45,6 +45,9 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
                 reg, storage.id, ITEM, key,
             )?;
         }
+    }
+    if stack_interactions::archive_feedback_available() {
+        stack_interactions::on_archive_feedback::<CarriedItem>(reg, key, ITEM)?;
     }
     if stack_interactions::archive_commit_available() {
         stack_interactions::on_archive_committed::<CarriedItem>(reg, key)?;
@@ -338,6 +341,62 @@ fn settle_enrollment(
     }
 }
 
+impl ArchiveFeedbackObserver for CarriedItem {
+    fn present(event: ArchiveFeedback<'_>) {
+        use crate::linker_presentation::{InventoryFeedback, inventory};
+        if event.paid {
+            // Carried Storage never accepts an Ender Linker as stashed cargo.
+            inventory(&event, InventoryFeedback::Paid);
+        } else if let Some(reason) = enrollment_refusal(&event.press) {
+            inventory(&event, reason);
+        }
+    }
+}
+
+fn enrollment_refusal(
+    press: &ArchivePress<'_>,
+) -> Option<crate::linker_presentation::InventoryFeedback> {
+    use crate::linker_presentation::{InventoryFeedback, other_owner};
+    let (raw, paid) = if press.registered_on_cursor {
+        (press.cursor, press.slot)
+    } else {
+        (press.slot, press.cursor)
+    };
+    let key = decode_stack(paid)?;
+    let item = decode_stack(raw)?;
+    let id = filters::item_id(&item)?;
+    let storage = STORAGE.iter().find(|storage| storage.id == id)?;
+    compatibility(storage)?;
+    let components = filters::compound(&item, "components");
+    let native = components
+        .and_then(|p| filters::compound(p, "minecraft:custom_data"))
+        .and_then(|custom| filters::compound(custom, PORTABLE));
+    if other_owner(&key, WIRE) {
+        return Some(InventoryFeedback::Incompatible);
+    }
+    let Linker::Bank(group) = linker(&key)? else {
+        return None;
+    };
+    let archive = Archive::<&Storage>::decode(press.archive?)?;
+    if let Some(marker) = native.and_then(Mark::read)
+        && archive
+            .banks
+            .get(&marker.group)?
+            .endpoints
+            .get(&marker.member)?
+            .carried
+    {
+        return Some(InventoryFeedback::AlreadyLinked);
+    }
+    let bank = archive.banks.get(&group)?;
+    if !compatible(bank.profile, storage) {
+        return Some(InventoryFeedback::Incompatible);
+    }
+    native
+        .filter(|shell| !body_is_empty(shell))
+        .map(|_| InventoryFeedback::HasContents)
+}
+
 impl ArchiveCommitObserver for CarriedItem {
     fn committed(event: ArchiveCommitted<'_>) {
         let carried = |raw| {
@@ -401,20 +460,32 @@ fn stash_linked(
     raw: &[u8],
     cargo: &[u8],
 ) -> ArchiveDecision {
-    let Some((storage, shell, count)) = marked_shulker(raw) else {
+    let Some((storage, shell, shell_count)) = marked_shulker(raw) else {
         // Standalone ordinary Shulkers still use the native two-stack path.
         return ArchiveDecision::Pass;
     };
     let settle = || {
-        let mark = stashing_member(storage, &shell, count)?;
+        let mark = stashing_member(storage, &shell, shell_count)?;
         let mut archive = Archive::<&Storage>::decode(press.archive?)?;
         let bank = archive.banks.get_mut(&mark.group)?;
         // A known carried member is not a second copy of an active placed cell.
         if !compatible(bank.profile, storage) || !bank.endpoints.get(&mark.member)?.carried {
             return None;
         }
+        let singleton = decode_stack(cargo).as_ref().and_then(count) == Some(1);
+        if singleton && !crate::shulkers::accepts(bank.profile, cargo) {
+            // The release defers a rejected singleton offer to the vanilla
+            // gesture. Leave both physical items exact and publish no bank edit.
+            return Some(ArchiveDecision::Pass);
+        }
         let mut inventory = bank.inventory()?;
-        let rest = crate::shulkers::stash_offer(world, bank.profile, &mut inventory, cargo)?;
+        let rest = match crate::shulkers::stash_offer(world, bank.profile, &mut inventory, cargo)? {
+            crate::shulkers::StashQuote::NoRoom if singleton => {
+                return Some(ArchiveDecision::Pass);
+            }
+            crate::shulkers::StashQuote::NoRoom => return None,
+            crate::shulkers::StashQuote::Admitted(rest) => rest,
+        };
         bank.data = inventory.encode_bank(bank.profile)?;
         archive.allocate()?;
         let (cursor, slot) = if press.registered_on_cursor {

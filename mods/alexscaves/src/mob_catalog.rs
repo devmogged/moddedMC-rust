@@ -31,7 +31,11 @@ pub(crate) fn before_hurt(world: World<'_>, mob: Entity<'_>, source: &str, amoun
             source != "minecraft:fall"
         }
         crate::forsaken::ID => crate::forsaken::before_hurt(mob, source),
+        crate::underzealot::ID => source != "minecraft:in_wall",
+        crate::corrodent::ID => source != "minecraft:in_wall",
         crate::luxtructosaurus::ID => crate::luxtructosaurus::mitigate(world, mob, source, amount),
+        crate::gum_worm::ID => crate::gum_worm::vulnerable(source),
+        crate::hullbreaker::ID => crate::hullbreaker::before_hurt(mob, source, amount),
         _ => true,
     }
 }
@@ -51,9 +55,12 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::gammaroach::ID) => crate::gammaroach::tick(world, mob),
         Some(crate::nucleeper::ID) => crate::nucleeper::tick(world, mob),
         Some(crate::gumbeeper::ID) => crate::gumbeeper::tick(world, mob),
+        Some(crate::gum_worm::ID) => crate::gum_worm::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
-        Some(crate::relicheirus::PREDATOR) => crate::relicheirus::tick(mob),
-        Some(crate::atlatitan::ID) => crate::atlatitan::tick(mob),
+        Some(crate::gossamer_worm::ID) => crate::gossamer_worm::body_tick(world, mob),
+        Some(crate::hullbreaker::ID) => crate::hullbreaker::tick(world, mob),
+        Some(crate::relicheirus::PREDATOR) => crate::relicheirus::tick(world, mob),
+        Some(crate::atlatitan::ID) => crate::atlatitan::tick(world, mob),
         Some(crate::grottoceratops::ID) => crate::grottoceratops::tick(mob),
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::tremorzilla::ID) => crate::tremorzilla::tick(world, mob),
@@ -88,6 +95,7 @@ pub(crate) fn move_control(
         crate::magnetron::ID => crate::magnetron::move_control(world, mob, wanted),
         crate::aquatic_life::RADGILL => crate::aquatic_goals::acid_move(world, mob, wanted),
         crate::aquatic_life::SWEETISH => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 10.),
+        crate::gossamer_worm::ID => crate::aquatic_goals::vertical_move(mob, wanted, 0.8, 4.),
         crate::deep_one_mage::ID => crate::deep_one_mage::move_control(mob, wanted),
         crate::underzealot::VESPER => crate::vesper::move_control(mob, wanted),
         crate::underzealot::GLOOMOTH => crate::gloomoth_light::steer(mob, wanted),
@@ -198,6 +206,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::notor::register(registry, natural_spawn)?;
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;
+    crate::gum_worm::register(registry)?;
     crate::candy_spawns::register(registry, natural_spawn)?;
     crate::magnetron::register_natural(registry, natural_spawn)?;
     crate::licowitch::register(registry)?;
@@ -209,6 +218,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
     crate::worldgen::licowitch_tower::register_population(registry, natural_spawn)?;
     crate::worldgen::gingerbread_town::register_population(registry, natural_spawn)?;
+    crate::barrels::ginger::register(registry)?;
     // Discard the ravager's default goals; the Tremorsaurus has its own targeting.
     crate::release_goals::register_replacements(registry)
 }
@@ -241,6 +251,9 @@ pub(crate) fn interact(
     ctx: &mut moddedmc_api::interaction::UseMob<'_>,
 ) -> moddedmc_api::interaction::UseResult {
     match ctx.mob.map(logical_entity_id) {
+        Some(crate::relicheirus::PREDATOR) => {
+            crate::relicheirus::meal(ctx).unwrap_or_else(|| crate::pet_commands::feed(ctx))
+        }
         Some(crate::atlatitan::ID) => crate::atlatitan::interact(ctx),
         Some(crate::nucleeper::ID) => crate::nucleeper::ignite(ctx),
         Some(crate::gumbeeper::ID) => crate::gumbeeper::ignite(ctx),
@@ -288,11 +301,12 @@ pub(crate) fn accepted_hurt(
 ) {
     match logical_entity_id(mob) {
         crate::caramel_cube::ID => crate::caramel_cube::accepted_hurt(world, mob),
+        crate::underzealot::ID => crate::underzealot::accepted_hit(world, mob),
         "alexscaves:deep_one" | "alexscaves:deep_one_knight" | "alexscaves:deep_one_mage" => {
             crate::deep_one_reputation::accepted_hit(world, mob, source, raw, health, absorbed)
         }
-        "alexscaves:tripodfish" => {
-            crate::tripodfish_perch::accepted_hit(world, mob, source, raw, health, absorbed)
+        "alexscaves:tripodfish" | crate::gossamer_worm::ID => {
+            crate::tripodfish_perch::accepted_hit(world, mob);
         }
         crate::gammaroach::ID => crate::gammaroach::accepted_hit(world, mob),
         crate::nucleeper::ID => crate::nucleeper::accepted_lightning(mob, source),

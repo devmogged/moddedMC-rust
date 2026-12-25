@@ -113,7 +113,7 @@ fn catalogue_clicks_preserve_the_cursor_and_reject_stale_samples() {
         &accepts,
         Arc::new(|_| 0),
         &[0; 9],
-        Arc::new(|_, _, _, _| false),
+        Arc::new(|_, _, _, _, _| false),
         Arc::new(|_, _| true),
         None,
     )
@@ -223,7 +223,7 @@ fn quick_move_restricts_the_whole_gesture_against_the_current_slots() {
             &accepts,
             Arc::new(|_| 0b110),
             &[1; 9],
-            Arc::new(|_, _, _, _| true),
+            Arc::new(|_, _, _, _, _| true),
             Arc::new(|_, _| true),
             None,
         )
@@ -321,7 +321,7 @@ fn assert_screen_state_click(
         &accepts,
         Arc::new(|_| 1),
         &[0; 9],
-        Arc::new(move |_, transfer, _, _| {
+        Arc::new(move |_, transfer, _, _, _| {
             persist_calls.fetch_add(1, Ordering::Relaxed);
             assert!(transfer.before_container[0].is_empty());
             assert!(transfer.after_container[0].are_equal(&expected_bowl));

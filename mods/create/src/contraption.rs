@@ -2112,11 +2112,18 @@ impl Blocks {
     pub fn settle_seats(&self, world: World<'_>, transform: StructureTransform, previous: Frame) {
         for local in self.seats() {
             let destination = transform.apply([local.x, local.y, local.z]);
-            seat::move_carrier(
+            seat::set_contraption_seat(
                 world,
                 previous.to_world(seat::position(local)),
-                seat::position(destination),
+                Some(seat::position(destination)),
             );
+        }
+    }
+
+    pub fn detach_seats(&self, world: World<'_>, anchor: Pos) {
+        for local in self.seats() {
+            let cell = offset(anchor, [local.x, local.y, local.z]);
+            seat::set_contraption_seat(world, seat::position(cell), None);
         }
     }
 
@@ -2437,6 +2444,10 @@ impl ShapedBlockDisplay {
 }
 
 impl ContraptionDisplays {
+    pub(crate) fn event_source(&self) -> Option<i32> {
+        self.blocks.iter().copied().find(|&id| id > 0)
+    }
+
     pub(crate) fn set_carriage(&mut self, axis: u8, angle: f32, scheduled: bool) {
         self.carriage_flywheel = Some((axis, angle));
         self.has_schedule = scheduled;

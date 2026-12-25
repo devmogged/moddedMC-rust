@@ -832,6 +832,79 @@ impl NativeSlotDebit<'_> {
     }
 }
 
+/// Optional exact native-source placement by a stationary owned machine.
+#[derive(Clone, Copy)]
+pub struct MachineNativeItemPlacement(&'static abi::MachineNativeItemPlacementV1);
+
+/// Negotiate the complete optional stationary machine placement capability.
+pub fn require_machine_native_item_placement()
+-> Result<MachineNativeItemPlacement, InterfaceUnavailable> {
+    // SAFETY: the named v1 interface requires the complete placement table.
+    unsafe { crate::require_interface(abi::MACHINE_NATIVE_ITEM_PLACEMENT, 1) }
+        .map(MachineNativeItemPlacement)
+}
+
+impl MachineNativeItemPlacement {
+    /// Pay exactly one block item from the actual native sided slot and place
+    /// the native-selected block plan in the same loaded world.
+    ///
+    /// The three immutable witnesses are ordered as the live machine, its
+    /// direct powered root, and the root's directly attached provider contact.
+    /// Call only within the genuine owning machine tick. No player, caller
+    /// supplied replacement block state, foreign archive or detached debit.
+    #[allow(clippy::too_many_arguments)]
+    pub fn place(
+        self,
+        world: World<'_>,
+        debit: NativeSlotDebit<'_>,
+        guard: &[crate::multi_entity_cas::Participant<'_>; 3],
+        destination: (Pos, u8),
+        hit: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+    ) -> bool {
+        if debit.count != 1
+            || debit.face >= 6
+            || destination.1 >= 6
+            || debit.position == destination.0
+            || debit.expected.is_empty()
+            || debit.expected.len() > abi::MAX_STACK_BYTES
+            || !yaw.is_finite()
+            || !(-90.0..=90.0).contains(&pitch)
+            || hit.iter().any(|value| !(0.0..=1.0).contains(value))
+            || guard.iter().enumerate().any(|(index, witness)| {
+                witness.replacement != witness.expected.nbt.as_slice()
+                    || witness.position == debit.position
+                    || witness.position == destination.0
+                    || guard[..index]
+                        .iter()
+                        .any(|previous| previous.position == witness.position)
+            })
+        {
+            return false;
+        }
+        let debit = debit.raw();
+        let guards = guard
+            .each_ref()
+            .map(crate::multi_entity_cas::Participant::raw);
+        // SAFETY: world, complete debit, three exact immutable participants and
+        // their stack/NBT borrows stay live through this synchronous call.
+        unsafe {
+            (self.0.place)(
+                world.raw(),
+                &raw const debit,
+                guards.as_ptr(),
+                guards.len(),
+                destination.0,
+                destination.1,
+                abi::Vec3(hit),
+                yaw,
+                pitch,
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct NativeInventoryTransfer(&'static abi::NativeInventoryTransferV1);
 
@@ -1428,6 +1501,219 @@ impl LinkedCatalogueBucketCohort {
     }
 }
 
+/// Charged ordinary item gestures using owned Receiver-side digital stock.
+#[derive(Clone, Copy)]
+pub struct LinkedCatalogueDeviceSplit(&'static abi::NativeInventoryTransferV18);
+
+pub fn require_linked_catalogue_device_split()
+-> Result<LinkedCatalogueDeviceSplit, InterfaceUnavailable> {
+    // SAFETY: v18 supplies the complete appended charged split action.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 18) }
+        .map(LinkedCatalogueDeviceSplit)
+}
+
+pub struct LinkedCatalogueDeviceSplitPayment<'a> {
+    pub local_cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub remote_cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub moved: &'a [u8],
+    pub player: CatalogueEnd<'a>,
+    pub device: crate::player_transactions::SlotEdit<'a>,
+}
+
+impl LinkedCatalogueDeviceSplit {
+    /// Settle one ordinary item gesture with the real opening-device charge.
+    /// Include two unchanged route witnesses per world and at least one changed
+    /// local owned cell. Remote cells may be guard-only. No foreign provider is admitted.
+    pub fn transfer(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        pay: LinkedCatalogueDeviceSplitPayment<'_>,
+    ) -> bool {
+        if pay.local_cells.len() < 3
+            || pay.remote_cells.len() < 2
+            || pay.local_cells.len().saturating_add(pay.remote_cells.len())
+                > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        {
+            return false;
+        }
+        let (Some(local), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(pay.local_cells),
+            crate::multi_entity_cas::encode_participants(pay.remote_cells),
+        ) else {
+            return false;
+        };
+        let (end, expected_slot) = match pay.player {
+            CatalogueEnd::ToCursor => (abi::CATALOGUE_TO_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::ToInventory => (abi::CATALOGUE_TO_INVENTORY, abi::Str::EMPTY),
+            CatalogueEnd::FromCursor => (abi::CATALOGUE_FROM_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::FromSlot(slot, stack) => (i32::from(slot), abi::Str::new(stack)),
+        };
+        let offer = abi::LinkedCatalogueDeviceSplitEdit {
+            local_cells: local.as_ptr(),
+            local_count: local.len(),
+            remote_cells: cells.as_ptr(),
+            remote_count: cells.len(),
+            moved: abi::Str::new(pay.moved),
+            end,
+            expected_slot,
+            device: pay.device.raw(),
+        };
+        // SAFETY: this synchronous call borrows the actual view and exact state images.
+        unsafe {
+            (self.0.transfer_linked_catalogue_device_split)(
+                remote.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                &raw const offer,
+            )
+        }
+    }
+}
+
+/// Charged carried bucket gestures for linked digital stock in both worlds.
+#[derive(Clone, Copy)]
+pub struct LinkedCatalogueBucketDeviceSplit(&'static abi::NativeInventoryTransferV19);
+
+pub fn require_linked_catalogue_bucket_device_split()
+-> Result<LinkedCatalogueBucketDeviceSplit, InterfaceUnavailable> {
+    // SAFETY: v19 supplies the complete appended charged bucket action.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 19) }
+        .map(LinkedCatalogueBucketDeviceSplit)
+}
+
+pub struct LinkedCatalogueBucketDeviceSplitPayment<'a> {
+    pub local_cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub remote_cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub fluid: &'a str,
+    pub player: CatalogueEnd<'a>,
+    pub device: crate::player_transactions::SlotEdit<'a>,
+}
+
+impl LinkedCatalogueBucketDeviceSplit {
+    /// Settle one plain held bucket and the exact physical opening-device charge.
+    /// Include two unchanged route witnesses per world and at least one changed
+    /// owned cell per side. This is not a stored payer or provider transfer.
+    pub fn transfer(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        pay: LinkedCatalogueBucketDeviceSplitPayment<'_>,
+    ) -> bool {
+        if pay.local_cells.len() < 3
+            || pay.remote_cells.len() < 3
+            || pay.local_cells.len().saturating_add(pay.remote_cells.len())
+                > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        {
+            return false;
+        }
+        let (Some(local), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(pay.local_cells),
+            crate::multi_entity_cas::encode_participants(pay.remote_cells),
+        ) else {
+            return false;
+        };
+        let (end, expected_slot) = match pay.player {
+            CatalogueEnd::ToCursor => (abi::CATALOGUE_TO_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::ToInventory => (abi::CATALOGUE_TO_INVENTORY, abi::Str::EMPTY),
+            CatalogueEnd::FromCursor => (abi::CATALOGUE_FROM_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::FromSlot(slot, stack) => (i32::from(slot), abi::Str::new(stack)),
+        };
+        let offer = abi::LinkedCatalogueBucketDeviceSplitEdit {
+            bucket: abi::LinkedCatalogueBucketCohortEdit {
+                local_cells: local.as_ptr(),
+                local_count: local.len(),
+                remote_cells: cells.as_ptr(),
+                remote_count: cells.len(),
+                fluid: abi::Str::from(pay.fluid),
+                end,
+                expected_slot,
+            },
+            device: pay.device.raw(),
+        };
+        // SAFETY: this synchronous call borrows the actual view and exact state images.
+        unsafe {
+            (self.0.transfer_linked_catalogue_bucket_device_split)(
+                remote.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                &raw const offer,
+            )
+        }
+    }
+}
+
+/// Exact plain item payment through one real two-card relay.
+#[derive(Clone, Copy)]
+pub struct RelayedCatalogue(&'static abi::NativeInventoryTransferV20);
+
+/// Negotiate the complete uncharged relay gesture, not an arbitrary route walker.
+pub fn require_relayed_catalogue() -> Result<RelayedCatalogue, InterfaceUnavailable> {
+    // SAFETY: version 20 includes the complete appended call after all previous prefixes.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 20) }.map(RelayedCatalogue)
+}
+
+pub struct RelayedCataloguePayment<'a> {
+    /// Grid, terminal Receiver, root Transmitter, Controller, changed ordinary bank.
+    pub local: &'a [crate::multi_entity_cas::Participant<'a>; 5],
+    /// Transit Receiver and Transmitter; both are immutable physical witnesses.
+    pub transit: &'a [crate::multi_entity_cas::Participant<'a>; 2],
+    pub moved: &'a [u8],
+    pub player: CatalogueEnd<'a>,
+}
+
+impl RelayedCatalogue {
+    /// Settle one actual ordinary cursor or Shift gesture with one exact digital payer.
+    ///
+    /// The payer and the player are in the same loaded world. The opt-in mod
+    /// resolves both installed cards and the one powered root. The host fences
+    /// the exact adjacent route, both worlds in the same save, and the current action before writing.
+    pub fn transfer(
+        self,
+        transit_world: World<'_>,
+        view: CatalogueView<'_>,
+        payment: RelayedCataloguePayment<'_>,
+    ) -> bool {
+        let (Some(local), Some(transit)) = (
+            crate::multi_entity_cas::encode_participants(payment.local),
+            crate::multi_entity_cas::encode_participants(payment.transit),
+        ) else {
+            return false;
+        };
+        let (Ok(local), Ok(transit)) = (local.try_into(), transit.try_into()) else {
+            return false;
+        };
+        let (end, expected_slot) = match payment.player {
+            CatalogueEnd::ToCursor => (abi::CATALOGUE_TO_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::ToInventory => (abi::CATALOGUE_TO_INVENTORY, abi::Str::EMPTY),
+            CatalogueEnd::FromCursor => (abi::CATALOGUE_FROM_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::FromSlot(slot, stack) => (i32::from(slot), abi::Str::new(stack)),
+        };
+        let offer = abi::RelayedCatalogueEdit {
+            local,
+            transit,
+            moved: abi::Str::new(payment.moved),
+            end,
+            expected_slot,
+        };
+        // SAFETY: both worlds, the menu and the marked exact participants stay live until return.
+        unsafe {
+            (self.0.transfer_relayed_catalogue)(
+                transit_world.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                &offer,
+            )
+        }
+    }
+}
+
 /// Exact sided resource and amount consumed or supplied by the linked provider.
 pub struct LinkedFluidProvider<'a> {
     pub target: (Pos, u8, &'a crate::content::EntitySnapshot),
@@ -1492,6 +1778,158 @@ impl PlayerBucketProvider {
         // SAFETY: the world, player, typed fluid and exact route images outlive the synchronous call.
         unsafe {
             (self.0.fill_player_bucket_provider)(world.raw(), player.raw(), &raw const request)
+        }
+    }
+}
+
+/// One front interaction paid from independent registered item and fluid faces.
+#[derive(Clone, Copy)]
+pub struct PlayerRegisteredBucketProvider(&'static abi::NativeInventoryTransferV21);
+
+pub fn require_player_registered_bucket_provider()
+-> Result<PlayerRegisteredBucketProvider, InterfaceUnavailable> {
+    // SAFETY: version 21 includes the entire optional registered payer suffix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 21) }
+        .map(PlayerRegisteredBucketProvider)
+}
+
+pub struct PlayerRegisteredBucketProviderPayment<'a> {
+    pub provider: LinkedFluidProvider<'a>,
+    pub payer: ItemSnapshotCell<'a>,
+    pub slot: u32,
+    /// Monitor, Controller, the physical fluid contact, then the physical item contact.
+    pub guards: &'a [crate::multi_entity_cas::Participant<'a>; 4],
+    pub cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub owned_amount: u32,
+}
+
+impl PlayerRegisteredBucketProvider {
+    /// Re-plan both admitted foreign faces and fill one real result.
+    ///
+    /// No eligible carried bucket may exist. Exactly one plain network bucket
+    /// and one complete measure are spent, with a native overflow drop if needed.
+    pub fn fill(
+        self,
+        world: World<'_>,
+        actor: crate::entities::Entity<'_>,
+        pay: PlayerRegisteredBucketProviderPayment<'_>,
+    ) -> bool {
+        if pay.payer.world.raw() != world.raw()
+            || pay.slot >= abi::MAX_CONTAINER_PAGE_SLOTS
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - 6).contains(&pay.cells.len())
+        {
+            return false;
+        }
+        let (Some(guards), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(pay.guards),
+            crate::multi_entity_cas::encode_participants(pay.cells),
+        ) else {
+            return false;
+        };
+        let Ok(guards) = guards.try_into() else {
+            return false;
+        };
+        let request = abi::PlayerRegisteredBucketProviderEdit {
+            provider: crate::fluid_world::provider_edit(
+                pay.provider.target,
+                pay.provider.fluid,
+                pay.provider.amount,
+                pay.provider.insert,
+            ),
+            payer: pay.payer.capacity_witness(),
+            slot: pay.slot,
+            guards,
+            cells: cells.as_ptr(),
+            cell_count: cells.len(),
+            owned_amount: pay.owned_amount,
+        };
+        // SAFETY: the two exact provider proposals, world and player stay live until return.
+        unsafe {
+            (self.0.fill_player_registered_bucket_provider)(
+                world.raw(),
+                actor.raw(),
+                &raw const request,
+            )
+        }
+    }
+}
+
+/// One front interaction paid by an already selected native or owned network bucket.
+#[derive(Clone, Copy)]
+pub struct PlayerNetworkBucketProvider(&'static abi::NativeInventoryTransferV22);
+
+pub fn require_player_network_bucket_provider()
+-> Result<PlayerNetworkBucketProvider, InterfaceUnavailable> {
+    // SAFETY: version 22 includes the complete optional network payer suffix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 22) }
+        .map(PlayerNetworkBucketProvider)
+}
+
+pub struct PlayerNetworkBucketProviderPayment<'a> {
+    pub provider: LinkedFluidProvider<'a>,
+    /// A current sided `LinkedItemEnd::Native`, or `None` if the owned plan debits the bucket.
+    pub native: Option<LinkedItemEnd<'a>>,
+    /// Monitor, Controller, fluid External and (only for a native payer) item External.
+    pub guards: &'a [crate::multi_entity_cas::Participant<'a>],
+    /// Changed owned fluid cells and, without a native payer, the one plain bucket debit.
+    pub cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub owned_amount: u32,
+}
+
+impl PlayerNetworkBucketProvider {
+    /// Fill one result from a whole source measure, including actual inventory overflow.
+    ///
+    /// The mod chooses the ordered payer; a current carried bucket rejects this path.
+    /// The selected native slot or owned changes and the foreign fluid plan settle together.
+    pub fn fill(
+        self,
+        world: World<'_>,
+        actor: crate::entities::Entity<'_>,
+        pay: PlayerNetworkBucketProviderPayment<'_>,
+    ) -> bool {
+        let native = if let Some(end) = pay.native {
+            let (Some(slot), None) = end.raw() else {
+                return false;
+            };
+            Some(slot)
+        } else {
+            None
+        };
+        let has_native = usize::from(native.is_some());
+        let required = 3 + has_native;
+        if pay.guards.len() != required
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - required - 1 - has_native)
+                .contains(&pay.cells.len())
+        {
+            return false;
+        }
+        let (Some(guards), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(pay.guards),
+            crate::multi_entity_cas::encode_participants(pay.cells),
+        ) else {
+            return false;
+        };
+        let request = abi::PlayerNetworkBucketProviderEdit {
+            provider: crate::fluid_world::provider_edit(
+                pay.provider.target,
+                pay.provider.fluid,
+                pay.provider.amount,
+                pay.provider.insert,
+            ),
+            native: native.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            guards: guards.as_ptr(),
+            guard_count: guards.len(),
+            cells: cells.as_ptr(),
+            cell_count: cells.len(),
+            owned_amount: pay.owned_amount,
+        };
+        // SAFETY: the world, actor, optional exact native slot and borrowed arrays stay live.
+        unsafe {
+            (self.0.fill_player_network_bucket_provider)(
+                world.raw(),
+                actor.raw(),
+                &raw const request,
+            )
         }
     }
 }

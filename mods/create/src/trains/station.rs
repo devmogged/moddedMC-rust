@@ -2,6 +2,7 @@
 use super::{
     bogey::{AssemblyTrack, Placement as BogeyPlacement},
     carriage::Train,
+    curve_target::CurvePoint,
     driving::TrainRuntime,
     railway, runtime, schedule, signal,
     targeting::{
@@ -14,7 +15,7 @@ use moddedmc_api::entities::Entity;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, World},
-    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    interaction::{BlockUseResult, ItemUse, ItemUseResult, UseBlock, UseOnBlock, UseResult},
     player_transactions::require_atomic_give,
     saved_data::{Key, SavedData},
 };
@@ -47,6 +48,8 @@ struct Station {
     position: [i32; 3],
     target: [i32; 3],
     front: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    curve: Option<CurvePoint>,
     name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_disassembled_train_name: Option<String>,
@@ -118,6 +121,9 @@ pub(crate) fn register(
     registry: &mut Registry<'_>,
     saved: SavedData,
 ) -> Result<(), RegistrationError> {
+    moddedmc_api::interaction::register_map_waypoint_source::<StationMapSource>(
+        registry, "station",
+    )?;
     let key = saved.register(registry, "create_stations")?;
     SAVE.set((saved, key))
         .map_err(|_| RegistrationError::DuplicateId)?;
@@ -537,19 +543,32 @@ pub(crate) fn registered(world: World<'_>, position: Pos) -> bool {
 }
 
 fn occupied(stations: &Stations, selection: &Selection) -> bool {
-    // Straight track centers are separated by at least one block.
-    stations.stations.iter().any(|station| {
-        station.dimension == selection.dimension && station.target == selection.target
-    })
+    stations
+        .stations
+        .iter()
+        .any(|station| super::targeting::same_track_window(&station.selection(), selection))
+}
+
+fn available(world: World<'_>, content: Content, selection: &Selection) -> bool {
+    !claimed(world, selection)
+        && !signal::claimed(world, selection)
+        && !super::observer::claimed(world, content, selection)
+        && !super::switches::claimed(world, selection)
+        && !super::couplers::claimed(world, selection)
+}
+
+pub(crate) fn use_item(context: &mut ItemUse<'_>, content: Content) -> ItemUseResult {
+    super::targeting::use_curve_item(context, |world, target| available(world, content, target))
 }
 
 pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
+    if let Some(result) = super::targeting::use_curve_on_block(context, |world, target| {
+        available(world, content, target)
+    }) {
+        return result;
+    }
     match use_target(context, content, |world, selection| {
-        !claimed(world, selection)
-            && !signal::claimed(world, selection)
-            && !super::observer::claimed(world, content, selection)
-            && !super::switches::claimed(world, selection)
-            && !super::couplers::claimed(world, selection)
+        available(world, content, selection)
     }) {
         TargetUse::Handled(result) => result,
         TargetUse::Place(selection, clicked) => {
@@ -598,6 +617,7 @@ fn place(
         position: target,
         target: selection.target,
         front: selection.front,
+        curve: selection.curve,
         name: "Track Station".to_owned(),
         last_disassembled_train_name: None,
         schedule_template: None,
@@ -902,6 +922,9 @@ fn compile_template(
     let mut next = next.ok_or("The train has no route to that station")?;
     next.set_cycle_choice(world, content, train, settings.cycle_choice)
         .ok_or("There is no route from the last destination back to the first")?;
+    if !super::schedule_instructions::Instruction::available(&settings.instructions) {
+        return Err("Invalid or unavailable schedule instruction");
+    }
     next.instructions = settings.instructions;
     if let Some(condition) = settings.condition {
         if !condition.valid() {
@@ -1271,12 +1294,9 @@ fn use_held_at_station(context: &UseBlock<'_>, content: Content) -> BlockUseResu
     if let Some(result) = reclaim_template(context) {
         return result;
     }
-    // The released empty Depot opens the linked station screen. Keep the
-    // native schedule, railway tools and other mods' target uses intact.
-    if context.main_hand
-        && item.starts_with("minecraft:")
-        && name_at(context.world, context.position).is_some()
-    {
+    // Ordinary held items open the linked station even when they are
+    // supplied by a mod. The schedule, wrench and map have their own routes.
+    if name_at(context.world, context.position).is_some() {
         return crate::door_control::open_station(context).unwrap_or(BlockUseResult::Fail);
     }
     BlockUseResult::Pass
@@ -1295,12 +1315,47 @@ fn toggle_station_marker(context: &UseBlock<'_>, content: Content) -> BlockUseRe
     let Some(station) = stations.at(dimension, context.position) else {
         return BlockUseResult::Fail;
     };
-    if directed_edge(&tracks, world, content, &station.selection()).is_none()
-        || !waypoint.toggle(context, pos(station.target), "station", &station.name)
+    let selection = station.selection();
+    if directed_edge(&tracks, world, content, &selection).is_none()
+        || !waypoint.toggle(
+            context,
+            map_anchor(world, &selection),
+            "station",
+            &station.name,
+        )
     {
         return BlockUseResult::Fail;
     }
     BlockUseResult::Success
+}
+
+pub(super) fn map_anchor(world: World<'_>, selection: &Selection) -> Pos {
+    let target = pos(selection.target);
+    selection
+        .curve
+        .and_then(|curve| curve.map_position(world, target))
+        .unwrap_or(target)
+}
+
+struct StationMapSource;
+
+impl moddedmc_api::interaction::MapWaypointSource for StationMapSource {
+    fn resolve(world: World<'_>, source: Pos) -> moddedmc_api::interaction::MapWaypointSourceView {
+        use moddedmc_api::interaction::MapWaypointSourceView::{Missing, Unavailable};
+
+        let (Some(&content), Some(state)) = (crate::CONTENT.get(), world.block_state(source))
+        else {
+            return Unavailable;
+        };
+        if !is_station(content, state) {
+            return Missing;
+        }
+        crate::with_world(world, |kinetics| {
+            kinetics
+                .train_runtime
+                .map_station_source(world, content, source)
+        })
+    }
 }
 
 /// StationBlock.useItemOn returns the Depot's original, not an installed
@@ -1661,7 +1716,7 @@ impl Station {
             dimension: self.dimension.clone(),
             target: self.target,
             front: self.front,
-            curve: None,
+            curve: self.curve,
         }
     }
 }

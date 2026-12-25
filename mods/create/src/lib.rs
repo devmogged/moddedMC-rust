@@ -116,8 +116,10 @@ mod redstone_link;
 mod redstone_memory;
 mod release_armor;
 mod release_block_components;
+mod release_block_landings;
 mod release_catalog;
 mod release_comparators;
+mod release_damage_keys;
 mod release_drink_timing;
 mod release_factories;
 mod release_fluids;
@@ -127,6 +129,7 @@ mod release_machine_owners;
 mod release_machine_recipes;
 mod release_repair;
 mod release_saved_fields;
+mod release_scalar_components;
 mod release_settings;
 mod release_stress;
 mod release_support;
@@ -451,6 +454,8 @@ impl Mod for Create {
         display_link::publish(registry)?;
         worldgen::register(registry)?;
         processing_recipes::read_server_settings();
+        processing_recipes::milling_guide::publish(registry)?;
+        processing_recipes::basin_guide::publish(registry)?;
         signal_displays::publish(registry)?;
         wireless_inputs::publish(registry)?;
         threshold_observables::publish(registry)?;
@@ -3385,10 +3390,13 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
     if let Some(result) = logistics_chain::use_item(context) {
         return result;
     }
-    if context.item == trains::observer::ID
-        && let Some(&content) = CONTENT.get()
-    {
-        return trains::observer::use_item(context, content);
+    if let Some(&content) = CONTENT.get() {
+        match context.item {
+            trains::observer::ID => return trains::observer::use_item(context, content),
+            trains::signal::ID => return trains::signal::use_item(context, content),
+            trains::station::ID => return trains::station::use_item(context, content),
+            _ => {}
+        }
     }
     match context.item {
         potato_cannon::ID => potato_cannon::use_item(context),
@@ -3566,6 +3574,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = schematic::cannon::use_block(context) {
+        return result;
+    }
+    if let Some(result) = schematic::table::use_block(context) {
         return result;
     }
     if let Some(result) = cart_assembler_rail::refuse_unmatched_exchange(context) {
@@ -3919,7 +3930,9 @@ fn entity_inside(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
     }
     match states.kind(state) {
         Some(Kind::Turntable) => turntable_entity_inside(world, pos, entity),
-        Some(Kind::Drill(_)) => drill::entity_inside(world, pos, entity, drill::ID),
+        Some(Kind::Drill(_)) => {
+            drill::entity_inside(world, pos, entity, release_damage_keys::DRILL)
+        }
         Some(Kind::Saw(block)) => saw_processing::entity_inside(world, pos, block, entity),
         Some(Kind::Belt(belt)) => with_world(world, |kinetics| {
             belt_movement::entity_inside(kinetics, pos, state, belt, entity);

@@ -6,6 +6,15 @@ pub(crate) mod portable_fluid_interface {
     pub(crate) const MIDDLE_POWERED: &str =
         "create:moddedmc/parts/portable_fluid_interface/middle_powered";
     pub(crate) const TOP: &str = "create:moddedmc/parts/portable_fluid_interface/top";
+    pub(crate) const MOTION: moddedmc_api::services::create_mounted_energy::CollarProfile =
+        moddedmc_api::services::create_mounted_energy::CollarProfile {
+            ramp: 4,
+            exponent: 2.0,
+            divisor: 2.0,
+            step: 0.25,
+            scale: 0.5,
+            offset: 0.375,
+        };
 }
 
 pub(crate) mod portable_storage_interface {
@@ -14,4 +23,13 @@ pub(crate) mod portable_storage_interface {
     pub(crate) const MIDDLE_POWERED: &str =
         "create:moddedmc/parts/portable_storage_interface/middle_powered";
     pub(crate) const TOP: &str = "create:moddedmc/parts/portable_storage_interface/top";
+    pub(crate) const MOTION: moddedmc_api::services::create_mounted_energy::CollarProfile =
+        moddedmc_api::services::create_mounted_energy::CollarProfile {
+            ramp: 4,
+            exponent: 2.0,
+            divisor: 2.0,
+            step: 0.25,
+            scale: 0.5,
+            offset: 0.375,
+        };
 }

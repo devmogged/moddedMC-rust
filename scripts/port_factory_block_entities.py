@@ -364,7 +364,7 @@ def machine_owners(jar, policy, *, expected):
     if "archive" in policy:
         from port_hooks import reviewed_gameplay_archive
         jar, expected = reviewed_gameplay_archive(jar, policy["archive"])
-    release = Release(jar, normalize=False)
+    release = Release.members(jar)
     if release.sha256 != expected or java_ids(jar) != {namespace}:
         raise ValueError("machine owner release or namespace changed")
     results = {}
@@ -875,6 +875,166 @@ def fabric_item_provider(index, loader, entry, body, holder, target):
         matches.append({"entry": entry, "site": call[1:], "provider": provider[4:]})
     if len(matches) == 1:
         return matches[0]
+
+
+def fabric_outline_materials(index, namespace, common, ids, rule, bindings, outline_properties):
+    """Follow real Fabric Block and Item registry callbacks to the same full-outline holder.
+
+    Keep the existing callback/identifier/holder recognition shared with machine factories.
+    A new arbitrary subclass or an unrelated item with the same textual name is not a donor.
+    """
+    if (not isinstance(rule, dict) or set(rule) != {"load", "blocks", "items", "simple_items"}
+            or any(not isinstance(v, str) or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]{0,127}", v)
+                   for v in rule.values())
+            or not isinstance(bindings, dict) or set(bindings) != set(ids)
+            or any(not isinstance(b, dict) or set(b) != {"field", "getter"}
+                   or any(not isinstance(v, str) or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]{0,127}", v)
+                          for v in b.values()) for b in bindings.values())
+            or not (main := fabric_entry(index, namespace))):
+        raise ValueError("invalid Fabric outline material policy or entrypoint")
+    loader, boot = main
+    invoke = ("INVOKEVIRTUAL", loader, rule["load"], "()V")
+    if (boot.count(invoke) != 1 or boot[boot.index(invoke) - 1] != ("LOAD", "0")
+            or not before_route(boot, boot.index(invoke) - 1, "0", converges=True)
+            or not ancestry(index, loader, common)):
+        raise ValueError("unverified Fabric outline entrypoint")
+    index.require([loader, common])
+    methods = index.tables["--tables"]
+    route = methods.get(invoke[1:], [])
+    calls = {}
+    for name in ("blocks", "items"):
+        hits = [(n, op) for n, op in enumerate(route)
+                if len(op) == 4 and op[:3] == ("INVOKEVIRTUAL", loader, rule[name])]
+        if len(hits) != 1:
+            raise ValueError("unverified Fabric " + name + " registration")
+        calls[name] = hits[0]
+    bn, bc = calls["blocks"]
+    prefix = route[bn - 6:bn]
+    args = re.fullmatch(r"\((L[\w/$]+;)(L[\w/$]+;)\)V", bc[3])
+    if (len(prefix) != 6 or prefix[0] != ("LOAD", "0") or prefix[1][0] != "NEW"
+            or not args or prefix[5][:1] != ("GETSTATIC",) or prefix[5][-1] != args[2]
+            or not before_route(route, bn - 6, "0", converges=True)):
+        raise ValueError("unverified block registry route")
+    callback = prefix[1][1]
+    ctor = ("INVOKESPECIAL", callback, "<init>", f"({REGISTRY})V")
+    registrar = args[1][1:-1]
+    index.require([callback])
+    if (prefix[1:5] != [("NEW", callback), ("DUP",), BLOCK_ROOT, ctor]
+            or not direct_callback(index, registrar, callback)):
+        raise ValueError("block callback did not forward its registry and supplier")
+    block_rows = supplier_rows(index, methods.get((common, *bc[2:]), []), registrar)
+    n, call = calls["items"]
+    prefix = route[n - 7:n]
+    item_root = ("GETSTATIC", "net/minecraft/core/registries/BuiltInRegistries", "ITEM",
+                 "Lnet/minecraft/core/DefaultedRegistry;")
+    desc = f"(L{registrar};)V"
+    if (n <= bn or len(prefix) != 7 or call[3] != desc
+            or prefix[:4] != [("NEW", callback), ("DUP",), item_root, ctor]
+            or prefix[4][:1] != ("STORE",) or prefix[5:] != [("LOAD", "0"), ("LOAD", prefix[4][1])]
+            or not before_route(route, n - 7, "0", converges=True)):
+        raise ValueError("unverified item registry route")
+    items = methods.get((common, *call[2:]), [])
+    simple = [(n, op) for n, op in enumerate(items)
+              if len(op) == 4 and op[0] in {"INVOKEVIRTUAL", "INVOKESPECIAL"}
+              and op[1:] == (common, rule["simple_items"], desc)]
+    if (len(simple) != 1 or items[simple[0][0] - 2:simple[0][0]] != [("LOAD", "0"), ("LOAD", "1")]
+            or not registration_reached(items, simple[0][0] - 2, "1")):
+        raise ValueError("unverified ordinary item registration route")
+    item_body = methods.get((common, rule["simple_items"], desc), [])
+    consume = ("INVOKEINTERFACE", registrar, "register", REG_CALLBACK_DESC)
+    props = "Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;"
+    item_props = "Lnet/minecraft/world/item/Item$Properties;"
+    block_item = "net/minecraft/world/item/BlockItem"
+    component = "Lnet/minecraft/network/chat/Component;"
+    resource = "Lnet/minecraft/resources/ResourceKey;"
+
+    def plain_block(clazz):
+        index.require([clazz])
+        ctor = (clazz, "<init>", f"({IDENT})V")
+        methods_only = {k for k in methods if k[0] == clazz and (not k[1].startswith("<") or k[1] == "<clinit>")}
+        code = methods.get(ctor, [])
+        if (ancestry(index, clazz, BLOCK) != [clazz, BLOCK] or methods_only or len(code) != 6
+                or code[:3] != [("INSTANCE",), ("LOAD", "0"), ("LOAD", "1")]
+                or code[3][:1] != ("INVOKESTATIC",) or code[3][-1] != f"({IDENT}){props}"
+                or code[4:] != [("INVOKESPECIAL", BLOCK, "<init>", f"({props})V"), ("RETURN",)]):
+            return False
+        index.require([code[3][1]])
+        provider = methods.get(code[3][1:], [])
+        return (provider[:1] == [("STATIC",)] and provider[-1:] == [("ARETURN",)]
+                and outline_properties(provider[1:-1], fresh=True, identifier=True))
+
+    def plain_block_item(clazz):
+        index.require([clazz])
+        # The selected concrete item may add display/tooltip behavior, but
+        # must inherit native BlockItem#getBlock and pass the same block to super.
+        if ancestry(index, clazz, block_item) != [clazz, block_item] or any(
+                k[0] == clazz and k[1] == "getBlock" for k in methods):
+            return False
+        desc1 = f"({IDENT}L{BLOCK};)V"
+        desc2 = f"({IDENT}L{BLOCK};{component})V"
+        desc3 = f"(L{BLOCK};{item_props}{component})V"
+        return (methods.get((clazz, "<init>", desc1)) == [
+                    ("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"), ("ACONST_NULL",),
+                    ("INVOKESPECIAL", clazz, "<init>", desc2), ("RETURN",)]
+                and methods.get((clazz, "<init>", desc2)) == [
+                    ("INSTANCE",), ("LOAD", "0"), ("LOAD", "2"), ("NEW", item_props[1:-1]), ("DUP",),
+                    ("INVOKESPECIAL", item_props[1:-1], "<init>", "()V"),
+                    ("INVOKEVIRTUAL", item_props[1:-1], "useBlockDescriptionPrefix", f"(){item_props}"),
+                    ("LOAD", "2"), ("INVOKEVIRTUAL", BLOCK, "getDescriptionId", "()Ljava/lang/String;"),
+                    ("INVOKEVIRTUAL", item_props[1:-1], "overrideDescription", f"(Ljava/lang/String;){item_props}"),
+                    ("GETSTATIC", "net/minecraft/core/registries/Registries", "ITEM", resource), ("LOAD", "1"),
+                    ("INVOKESTATIC", resource[1:-1], "create", f"({resource}{IDENT}){resource}"),
+                    ("INVOKEVIRTUAL", item_props[1:-1], "setId", f"({resource}){item_props}"), ("LOAD", "3"),
+                    ("INVOKESPECIAL", clazz, "<init>", desc3), ("RETURN",)]
+                and methods.get((clazz, "<init>", desc3), []) == [
+                    ("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"),
+                    ("INVOKESPECIAL", block_item, "<init>", f"(L{BLOCK};{item_props})V"),
+                    ("LOAD", "0"), ("LOAD", "1"), ("PUTFIELD", clazz, "block", f"L{BLOCK};"),
+                    ("LOAD", "0"), ("LOAD", "3"), ("PUTFIELD", clazz, "helpText", component), ("RETURN",)])
+
+    for name in ids:
+        rule = bindings[name]
+        selected = [(key, holder, make) for key, holder, make in block_rows if key[1] == rule["field"]]
+        if len(selected) != 1:
+            raise ValueError("ambiguous block material registration: " + name)
+        key, holder, make = selected[0]
+        index.require([key[0], holder[0], make[4]])
+        if field_identifier(index, namespace, key) != name or make[:4] != ("LAMBDA", "get", "()" + SUPPLIER, "STATIC"):
+            raise ValueError("unverified original block material key: " + name)
+        body = methods.get(make[4:], [])
+        if len(body) != 6 or body[1][:1] != ("NEW",):
+            raise ValueError("unverified block material factory: " + name)
+        clazz = body[1][1]
+        if (body != [("STATIC",), ("NEW", clazz), ("DUP",), ("GETSTATIC", *key),
+                     ("INVOKESPECIAL", clazz, "<init>", f"({IDENT})V"), ("ARETURN",)]
+                or not plain_block(clazz)):
+            raise ValueError("unproved block material outline: " + name)
+        getter = ("INVOKEVIRTUAL", holder[0], rule["getter"], f"()L{clazz};")
+        if methods.get(getter[1:], []) != [
+                ("INSTANCE",), ("LOAD", "0"), ("GETFIELD", *holder), NON_NULL,
+                ("CHECKCAST", SUPPLIER[1:-1]), GET_SUPPLIER, ("CHECKCAST", clazz), ("ARETURN",)]:
+            raise ValueError("unverified exact block material holder: " + name)
+
+        sites = [i for i, op in enumerate(item_body) if op == consume and i >= 3
+                 and item_body[i - 2] == ("GETSTATIC", *key)]
+        if len(sites) != 1:
+            raise ValueError("ambiguous item material registration: " + name)
+        n = sites[0]
+        make = item_body[n - 1]
+        if (item_body[n - 3] != ("LOAD", "1") or make[:4] != ("LAMBDA", "get", "()" + SUPPLIER, "STATIC")
+                or item_body[n + 1:n + 2] != [("POP",)]
+                or not registration_reached(item_body, n - 3, "1")):
+            raise ValueError("unverified original item material key: " + name)
+        index.require([make[4]])
+        body = methods.get(make[4:], [])
+        if len(body) != 8 or body[1][:1] != ("NEW",):
+            raise ValueError("unverified item material factory: " + name)
+        item = body[1][1]
+        if (body != [("STATIC",), ("NEW", item), ("DUP",), ("GETSTATIC", *key),
+                     ("GETSTATIC", holder[0], "INSTANCE", f"L{holder[0]};"), getter,
+                     ("INVOKESPECIAL", item, "<init>", f"({IDENT}L{BLOCK};)V"), ("ARETURN",)]
+                or not plain_block_item(item)):
+            raise ValueError("unproved native block item material: " + name)
 
 
 def fabric_callback(index, namespace, common, rule):

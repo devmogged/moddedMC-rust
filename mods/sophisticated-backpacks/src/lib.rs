@@ -35,6 +35,7 @@ mod release_ground_routes;
 mod release_item_conditions;
 mod release_machine_owners;
 mod release_placement;
+mod release_scalar_components;
 mod release_settings;
 mod release_startup_id_lists;
 mod release_tool_properties;
@@ -49,6 +50,8 @@ mod tier_config;
 mod tool_mappings;
 mod tool_swapper;
 mod transfers;
+#[path = "../../../shared/sophisticated-water-wash.rs"]
+mod water_wash;
 mod worn;
 mod xp;
 use fastnbt::Value;
@@ -7151,6 +7154,23 @@ fn tick_cooking(
     else {
         return 0;
     };
+    // An ordinary placed child's installed cooker changes its private timers
+    // even when idle. Keep this exact upgrades view, its controls and cursor
+    // instead of replacing the whole window after every such tick.
+    let fixed_cooking_upgrades = context.page == UPGRADES
+        && context.placed.is_some()
+        && context.parent.is_some()
+        && context.guest_holder.is_none()
+        && context.link.is_none()
+        && linked.is_none()
+        && context.infinity == 0
+        && before_view.upgrades.len() == context.slots
+        && snapshot.upgrades.len() == context.slots
+        && before_view
+            .upgrades
+            .iter()
+            .zip(&snapshot.upgrades)
+            .all(|(before, after)| processing::same_cooking_upgrade_projection(before, after));
     drop(lock);
     // The native managed view lock precedes STORE_LOCK, as it does for click
     // transactions. Compare the exact backing preimage again inside the callback.
@@ -7198,7 +7218,9 @@ fn tick_cooking(
     };
     let storage_page = context.page < UPGRADES || context.page == processing::PAGE;
     let wide_projection = storage_page && (linked.is_some() || !native_view);
-    let native_projection = storage_page || processing::cooking_page_kind(context.page).is_some();
+    let native_projection = storage_page
+        || processing::cooking_page_kind(context.page).is_some()
+        || fixed_cooking_upgrades;
     let committed = if native_projection && let Some(projection) = &projection {
         let Some(&kind) = KIND.get() else { return 0 };
         let ctx = context;
@@ -7216,7 +7238,39 @@ fn tick_cooking(
         if processing::cooking_page_kind(ctx.page).is_some() {
             access[2].insert = false;
         }
-        if wide_projection {
+        if fixed_cooking_upgrades {
+            // Do not apply a live replacement to a retired owner view. The
+            // store lock is already released, before querying the native menu.
+            if !host
+                .entities
+                .with_entity_uuid(world, ctx.owner.uuid, |actual, entity| {
+                    actual.id() == world.id()
+                        && ctx.owner.matches(entity)
+                        && entity.as_player().is_some_and(|viewer| {
+                            host.cursor.get(&viewer, kind, ctx.menu).is_some()
+                        })
+                })
+                .unwrap_or(false)
+            {
+                return 0;
+            }
+            // Match the original conversion page's singleton upgrade limits
+            // and non-admin exclusion; the existing controls stay in place.
+            let mut limits = [0; SLOTS];
+            limits[..ctx.slots].fill(1);
+            if !ctx.admin {
+                for (slot, raw) in before_view.upgrades.iter().enumerate() {
+                    if raw.as_deref().is_some_and(admin_infinity) {
+                        access[slot] = Access {
+                            take: false,
+                            insert: false,
+                        };
+                    }
+                }
+            }
+            host.menus
+                .mutate_wide(world, kind, ctx.menu, &access, projection, &limits, persist)
+        } else if wide_projection {
             host.menus.mutate_wide(
                 world,
                 kind,
@@ -8426,6 +8480,7 @@ impl Mod for Backpacks {
         let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         let _ = KEY.set(host.saved.register(reg, "backpacks")?);
         placed_transfer::register(reg)?;
+        dye::register_wash(reg)?;
         sleeping::register(reg)?;
         battery_external::register(reg)?;
         automation::register(reg)?;
@@ -8486,6 +8541,16 @@ impl Mod for Backpacks {
                 linked::LINKER,
                 "sophisticated-backpacks",
                 linked::KEY_DOMAIN,
+                12,
+            )?;
+        }
+        if moddedmc_api::stack_interactions::archive_feedback_available() {
+            // A Tank owns a separate fluid archive; do not grant its prefix to any other owner.
+            moddedmc_api::stack_interactions::allow_additional_archive_binding(
+                reg,
+                linked::LINKER,
+                "sophisticated-storage",
+                *b"SST1",
                 12,
             )?;
         }
@@ -8568,6 +8633,13 @@ impl Mod for Backpacks {
             stack_interactions::on_archive_committed::<transfers::QuickStash>(reg, key)?;
         }
         let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
+        if stack_interactions::archive_feedback_available() {
+            stack_interactions::on_archive_feedback::<linked::InventoryPresentation>(
+                reg,
+                key,
+                linked::LINKER,
+            )?;
+        }
         if stack_interactions::archive_binding_available() {
             for (id, ..) in TIERS {
                 let id = format!("{NS}{id}");

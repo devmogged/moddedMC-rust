@@ -97,6 +97,12 @@ impl Plan {
         })
     }
 
+    /// A truly empty export has no stored cells. Explicit authored air is
+    /// still a real cell and remains subject to the ordinary placement mode.
+    pub(super) fn world_empty(&self) -> bool {
+        self.template.cells.is_empty()
+    }
+
     pub(super) fn near(&self, cannon: Pos) -> bool {
         within(cannon, self.placement.anchor, MAX_ANCHOR_DISTANCE)
     }
@@ -207,6 +213,26 @@ impl Plan {
         Some((position, self.state_for(content, other)?))
     }
 
+    fn bed_head(
+        &self,
+        content: Content,
+        at: Pos,
+        foot: &PaletteBlock,
+        local_step: [i32; 3],
+    ) -> Option<(Pos, u32)> {
+        // BedBlock.setPlacedBy derives the head from the placed foot, even
+        // when the selected schematic bounds did not include that head.
+        let [dx, dy, dz] = self.placement.transform.forward(local_step);
+        let position = Pos {
+            x: at.x.checked_add(dx)?,
+            y: at.y.checked_add(dy)?,
+            z: at.z.checked_add(dz)?,
+        };
+        let mut head = foot.clone();
+        head.properties.insert("part".into(), "head".into());
+        Some((position, self.state_for(content, &head)?))
+    }
+
     fn shot_at(
         &self,
         content: Content,
@@ -220,7 +246,9 @@ impl Plan {
         } else {
             let block = block?;
             let state = self.state_for(content, block)?;
-            let other = if placement::plain_lower_half(block) {
+            let other = if let Some(step) = block.bed_foot_offset() {
+                Some(self.bed_head(content, at, block, step)?)
+            } else if placement::plain_lower_half(block) {
                 Some(self.other_half(content, index, block)?)
             } else {
                 None
@@ -301,15 +329,14 @@ fn material<'a>(block: &PaletteBlock, actual_item: &'a str) -> Option<(&'a str, 
             | "minecraft:piston_head"
             | "minecraft:moving_piston"
             | "create:belt"
-            | "minecraft:tall_grass"
-            | "minecraft:large_fern"
     ) || property("half") == Some("upper")
         || (property("half") == Some("lower") && !placement::plain_lower_half(block))
-        || property("part").is_some()
+        || (property("part").is_some() && block.bed_foot_offset().is_none())
     {
         return None;
     }
     let count = match id {
+        "minecraft:tall_grass" | "minecraft:large_fern" => 2,
         "minecraft:turtle_egg" => property("eggs")?
             .parse::<u32>()
             .ok()
@@ -346,6 +373,33 @@ mod tests {
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect::<BTreeMap<_, _>>(),
         }
+    }
+
+    #[test]
+    fn a_bed_pays_for_the_foot_and_transforms_its_head_direction() {
+        let foot = block(
+            "minecraft:red_bed",
+            &[("facing", "east"), ("part", "foot"), ("occupied", "false")],
+        );
+        let mut head = foot.clone();
+        head.properties.insert("part".into(), "head".into());
+        assert_eq!(
+            material(&foot, "minecraft:red_bed"),
+            Some(("minecraft:red_bed", 1))
+        );
+        assert_eq!(material(&head, "minecraft:red_bed"), None);
+        let transform = Transform::new(2, 1).unwrap();
+        assert_eq!(
+            transform.forward(foot.bed_foot_offset().unwrap()),
+            [0, 0, -1]
+        );
+        assert_eq!(
+            material(
+                &block("create:bed", &[("facing", "east"), ("part", "foot")]),
+                "create:bed",
+            ),
+            None,
+        );
     }
 
     #[test]

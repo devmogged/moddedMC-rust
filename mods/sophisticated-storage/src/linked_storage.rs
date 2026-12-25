@@ -9,7 +9,8 @@ use moddedmc_api::{
     entities::{self, Entity},
     interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
     item_input::HopperTransfer,
-    mobs, multi_entity_cas,
+    mobs,
+    multi_entity_cas::{self, Participant},
     player_transactions::{self, ArchiveEdit, CellEdit, SlotEdit},
     saved_data::{self, Key, SavedData},
 };
@@ -41,10 +42,16 @@ pub(crate) use fluid::{
     split_secondary_column, tier_tank, use_tank, valid_column_shells as valid_fluid_column_shells,
 };
 
-pub(crate) struct MenuHotbarOffer<'a> {
-    pub ticket: moddedmc_api::inventory_menu::HotbarDebitTicket,
-    pub payer: SlotEdit<'a>,
-    pub selected_stack: &'a [u8],
+pub(crate) enum MenuDebitOffer<'a> {
+    Hotbar {
+        ticket: moddedmc_api::inventory_menu::HotbarDebitTicket,
+        payer: SlotEdit<'a>,
+        selected_stack: &'a [u8],
+    },
+    Cursor {
+        ticket: moddedmc_api::inventory_menu::CursorDebitTicket,
+        selected_stack: &'a [u8],
+    },
 }
 
 enum BankSettlement<'a> {
@@ -1038,6 +1045,31 @@ impl SharedBank {
         container: &Container,
         native: NativeMove<'_>,
     ) -> bool {
+        self.commit_guarded_native_debit(world, native, &container.unchanged_participants())
+    }
+
+    pub(crate) fn commit_routed_native_debit(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        controller: (Pos, &EntitySnapshot),
+        native: NativeMove<'_>,
+    ) -> bool {
+        let mut guards = container.unchanged_participants();
+        guards.push(Participant {
+            position: controller.0,
+            expected: controller.1,
+            replacement: &controller.1.nbt,
+        });
+        self.commit_guarded_native_debit(world, native, &guards)
+    }
+
+    fn commit_guarded_native_debit(
+        &self,
+        world: World<'_>,
+        native: NativeMove<'_>,
+        guards: &[Participant<'_>],
+    ) -> bool {
         let (Some(&key), Ok(debit)) = (KEY.get(), containers::require_guarded_archive_debit())
         else {
             return false;
@@ -1051,7 +1083,7 @@ impl SharedBank {
                 native.state,
                 native.expected,
                 native.moved,
-                &container.unchanged_participants(),
+                guards,
                 containers::ArchiveWitness {
                     key,
                     expected: &self.before,
@@ -1122,7 +1154,7 @@ impl SharedBank {
         container: &Container,
         inventory: Inventory,
         edit: multi_entity_cas::MenuEdit<'_>,
-        debit: Option<MenuHotbarOffer<'_>>,
+        debit: Option<MenuDebitOffer<'_>>,
     ) -> Option<bool> {
         self.commit_using_or(world, container.position, inventory, |settlement| {
             let cells = container.unchanged_participants();
@@ -1138,26 +1170,50 @@ impl SharedBank {
                         },
                     ))
                 }
-                BankSettlement::Unchanged(archive) => {
-                    let (Some(debit), Ok(api)) =
-                        (debit, multi_entity_cas::require_menu_hotbar_debit())
-                    else {
-                        return Some(false);
-                    };
-                    Some(api.compare(
+                BankSettlement::Unchanged(archive) => Some(match debit {
+                    Some(MenuDebitOffer::Hotbar {
+                        ticket,
+                        payer,
+                        selected_stack,
+                    }) => {
+                        let offhand = payer.slot == u32::from(moddedmc_api::abi::MENU_SWAP_OFFHAND);
+                        let request = multi_entity_cas::MenuHotbarDebitRequest {
+                            menu: edit.menu,
+                            ticket,
+                            payer,
+                            selected: edit.selected,
+                            selected_stack,
+                            members: &cells,
+                            archive,
+                        };
+                        if offhand {
+                            multi_entity_cas::require_menu_offhand_debit()
+                                .ok()?
+                                .compare(world, actor, request)
+                        } else {
+                            multi_entity_cas::require_menu_hotbar_debit()
+                                .ok()?
+                                .compare(world, actor, request)
+                        }
+                    }
+                    Some(MenuDebitOffer::Cursor {
+                        ticket,
+                        selected_stack,
+                    }) => multi_entity_cas::require_menu_cursor_debit().ok()?.compare(
                         world,
                         actor,
-                        multi_entity_cas::MenuHotbarDebitRequest {
+                        multi_entity_cas::MenuCursorDebitRequest {
                             menu: edit.menu,
-                            ticket: debit.ticket,
-                            payer: debit.payer,
+                            ticket,
+                            cursor: edit.cursor,
                             selected: edit.selected,
-                            selected_stack: debit.selected_stack,
+                            selected_stack,
                             members: &cells,
                             archive,
                         },
-                    ))
-                }
+                    ),
+                    None => false,
+                }),
             }
         })
     }
@@ -1321,6 +1377,26 @@ impl SharedBank {
                     ),
             )
         })
+    }
+
+    pub(crate) fn commit_workshop_experience(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        inventory: Inventory,
+        capability: moddedmc_api::inventory_menu::ManagedContentExperience,
+        change: &mut moddedmc_api::inventory_menu::ManagedChange<'_>,
+        amount: u32,
+    ) -> bool {
+        self.commit_using(world, container.position, inventory, |edit| {
+            Some(capability.commit(
+                change,
+                &container.unchanged_participants(),
+                Some(edit),
+                amount,
+            ))
+        })
+        .unwrap_or(false)
     }
 
     fn commit_using(

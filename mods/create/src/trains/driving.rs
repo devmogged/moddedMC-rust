@@ -250,7 +250,13 @@ impl Driver {
         })
     }
 
-    fn update_horn(&mut self, world: World<'_>, train: &Train, keys: i32) {
+    fn update_horn(
+        &mut self,
+        world: World<'_>,
+        train: &Train,
+        head: Option<&CarriageDisplays>,
+        keys: i32,
+    ) {
         let manual = self.remote.is_none() && keys & PLAYER_INPUT_SPRINT != 0;
         if !manual && !self.remote.is_some_and(|remote| remote.input.horn) {
             if self
@@ -258,7 +264,7 @@ impl Driver {
                 .as_ref()
                 .is_some_and(|horn| horn.pulse_at.is_some())
             {
-                self.honk_pulse(world, false);
+                self.honk_pulse(world, head, false);
             }
             self.stop_horn(world);
             return;
@@ -292,7 +298,7 @@ impl Driver {
         }) {
             if horn.pulse_at.is_some_and(|next| time >= next) {
                 horn.pulse_at = Some(time.saturating_add(5));
-                self.honk_pulse(world, false);
+                self.honk_pulse(world, head, false);
             }
             return;
         }
@@ -329,12 +335,12 @@ impl Driver {
                     20,
                     false,
                 );
-                self.honk_pulse(world, true);
+                self.honk_pulse(world, head, true);
             }
         }
     }
 
-    fn honk_pulse(&self, world: World<'_>, award: bool) {
+    fn honk_pulse(&self, world: World<'_>, head: Option<&CarriageDisplays>, award: bool) {
         let (Some(actor), Some(entities), Some(input)) = (self.player, ENTITIES.get(), INPUT.get())
         else {
             return;
@@ -347,7 +353,16 @@ impl Driver {
                 return;
             };
             if player.vehicle() == Some(self.seat) {
-                world.emit_game_event("minecraft:resonate_15", view.position, Some(self.seat));
+                // HonkPacket.Serverbound uses the first carriage as emitter, but the
+                // listener position is always the actual driver's location.
+                let source = head
+                    .and_then(CarriageDisplays::event_source)
+                    .unwrap_or(actor);
+                if !world.emit_game_event("minecraft:resonate_15", view.position, Some(source))
+                    && source != actor
+                {
+                    world.emit_game_event("minecraft:resonate_15", view.position, Some(actor));
+                }
                 if award {
                     input.award_advancement(player, "create:train_whistle", "0");
                 }
@@ -787,6 +802,43 @@ impl TrainRuntime {
             return couplers::poll(world, content, &mut self.coupler_signals);
         }
         Vec::new()
+    }
+
+    /// A held map repaints continually. Read the same small station views
+    /// already loaded for the train tick, not the train archives each time.
+    pub(super) fn map_station_source(
+        &self,
+        world: World<'_>,
+        content: Content,
+        source: Pos,
+    ) -> moddedmc_api::interaction::MapWaypointSourceView {
+        use moddedmc_api::interaction::MapWaypointSourceView::{Missing, Present, Unavailable};
+
+        if self.trains.is_none() {
+            // The next tick refreshes the views after load, placement or rename.
+            return Unavailable;
+        }
+        let Some((selection, _)) = self.stations.iter().find(|(_, at)| **at == source) else {
+            return Missing;
+        };
+        let Some(state) = world.block_state(super::targeting::pos(selection.target)) else {
+            return Unavailable;
+        };
+        if super::runtime::track_state(content, state).is_none()
+            || self.network.as_ref().is_some_and(|(revision, data)| {
+                *revision == railway::revision()
+                    && super::targeting::directed_edge(data, world, content, selection).is_none()
+            })
+        {
+            return Missing;
+        }
+        let Some(caption) = self.station_names.get(selection) else {
+            return Unavailable;
+        };
+        Present {
+            anchor: station::map_anchor(world, selection),
+            caption: caption.clone(),
+        }
     }
 
     pub(super) fn has_driver(&self, world: World<'_>, id: i32) -> bool {
@@ -1344,6 +1396,7 @@ impl TrainRuntime {
         }
         let mut occupancy_changed = reload;
         let mut changed_blocks = Vec::new();
+        let mut schedule_pulses = Vec::new();
         let mut crash_effects = Vec::new();
         let mut crash_players = Vec::new();
         let mut cab_uses = Vec::new();
@@ -1487,7 +1540,8 @@ impl TrainRuntime {
                     dirty.push(*id);
                 }
                 if let Some(keys) = keys {
-                    driver.update_horn(world, train, keys);
+                    let head = self.shown.get(id).and_then(|shown| shown.first());
+                    driver.update_horn(world, train, head, keys);
                     if driver.remote.is_none()
                         && let Some(instruments) = &mut driver.instruments
                         && instruments.apply(train)
@@ -1642,6 +1696,7 @@ impl TrainRuntime {
                         station,
                         &traffic,
                     );
+                    schedule_pulses.extend(runner.take_signal());
                     changed |= runner.checkpoint_motion(train);
                     // Apply a due cross-signal instruction on this tick rather
                     // than losing it if the server stops before the next one.
@@ -1841,6 +1896,13 @@ impl TrainRuntime {
             self.drivers.clear();
             self.schedules.clear();
             return false;
+        }
+        // The transient instruction's effect follows the saved cursor, never
+        // a failed archive update. The live position continues to follow the
+        // first carriage until the release's eight ticks expire.
+        super::schedule_signal::commit(world, schedule_pulses);
+        if let Some((_, network)) = &self.network {
+            super::schedule_signal::move_anchors(world, trains, network);
         }
         // An actor may offer material only after the actual arriving train is
         // saved. Every paid receiver/ejection commits with that archive, not with

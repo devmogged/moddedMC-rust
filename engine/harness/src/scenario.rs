@@ -40,6 +40,7 @@ pub enum Action {
     Bot { name: String, input: String },
     Snapshot { name: String, packets: bool },
     Expect(Regex),
+    ExpectStartup(Regex),
     Probe(String),
     Client(ClientAction),
     Live(u64),
@@ -140,7 +141,10 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         return Err("scenario must end with stop".into());
     }
     if !parser.steps.iter().any(|step| match &step.action {
-        Action::Snapshot { .. } | Action::Probe(_) | Action::Expect(_) => true,
+        Action::Snapshot { .. }
+        | Action::Probe(_)
+        | Action::Expect(_)
+        | Action::ExpectStartup(_) => true,
         Action::Bot { input, .. } => input.starts_with("expect "),
         Action::Client(action) => action.command.starts_with("assert_"),
         _ => false,
@@ -210,6 +214,9 @@ impl Parser {
             ),
             "expect" if !rest.is_empty() => {
                 Action::Expect(Regex::new(rest).map_err(|error| error.to_string())?)
+            }
+            "expect-startup" if self.client_mode && !rest.is_empty() => {
+                Action::ExpectStartup(Regex::new(rest).map_err(|error| error.to_string())?)
             }
             "snapshot" => {
                 let (name, suffix) = split(rest);
@@ -496,6 +503,7 @@ fn valid_bot_action(verb: &str, arguments: &str) -> bool {
                         | "double"
                         | "drop"
                         | "drop-stack"
+                        | "swap-offhand"
                 ) || button.strip_prefix("swap-").is_some_and(hotbar))
         }
         _ => false,
@@ -550,6 +558,23 @@ fn valid_bot_expectation(args: &[&str]) -> bool {
             id && within(x, y, z, radius)
                 && count.parse::<i32>().is_ok_and(|n| n >= 0)
                 && valid_particle_suffix(rest)
+        }
+        ["inventory-within", seconds, check @ ..] => {
+            // Leave headroom within the runner's existing 75-second bot deadline.
+            if !seconds.parse::<u64>().is_ok_and(|n| (1..=60).contains(&n)) {
+                return false;
+            }
+            let stack = |name: &str, count: &str| {
+                (pumpkin_data::item::Item::from_registry_key(name).is_some()
+                    || (!name.starts_with("minecraft:") && oracle::resource_id(name)))
+                    && count.parse::<u8>().is_ok()
+            };
+            match check {
+                ["menu", count] => count.parse::<i16>().is_ok_and(|n| (1..=4096).contains(&n)),
+                ["slot", slot, name, count] => slot_index(slot) && stack(name, count),
+                ["cursor", name, count] => stack(name, count),
+                _ => false,
+            }
         }
         ["pos" | "vel", x, y, z, "within", tolerance] => within(x, y, z, tolerance),
         ["slot", slot, name, count] => slot_index(slot) && item(name, count),
@@ -778,7 +803,42 @@ fn uncomment(raw: &str) -> (&str, &str) {
 
 #[cfg(test)]
 mod one_tunnel_scenario_tests {
-    use super::{Action, Path, parse_client};
+    use super::{Action, Path, parse, parse_client};
+
+    #[test]
+    fn startup_expectation_is_an_explicit_client_receipt() -> Result<(), String> {
+        let scenario = concat!(
+            "area 0 0 0 1 1 1\nstart\nexpect-startup loaded demo\n",
+            "restart\nexpect-startup loaded demo\nexpect ordinary\nstop"
+        );
+        let parsed = parse_client(scenario)?;
+        assert!(matches!(
+            &parsed.steps[1].action,
+            Action::ExpectStartup(regex) if regex.as_str() == "loaded demo"
+        ));
+        assert!(matches!(
+            &parsed.steps[3].action,
+            Action::ExpectStartup(regex) if regex.as_str() == "loaded demo"
+        ));
+        assert!(matches!(
+            &parsed.steps[4].action,
+            Action::Expect(regex) if regex.as_str() == "ordinary"
+        ));
+        assert!(parse(scenario).is_err());
+        assert!(
+            parse_client(&scenario.replace("expect-startup loaded demo", "expect-startup"))
+                .is_err()
+        );
+        assert!(
+            parse_client(&scenario.replace("expect-startup loaded demo", "expect-startup ["))
+                .is_err()
+        );
+        assert!(
+            parse_client("area 0 0 0 1 1 1\nexpect-startup loaded\nstart\nexpect ordinary\nstop")
+                .is_err()
+        );
+        Ok(())
+    }
 
     #[test]
     fn config_update_only_replaces_an_existing_server_config() -> Result<(), String> {
@@ -797,6 +857,53 @@ mod one_tunnel_scenario_tests {
             ))
             .is_err()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn inventory_wait_for_joined_peer_is_bounded_and_validated() -> Result<(), String> {
+        let scenario = |expectation: &str| {
+            format!(
+                "area 0 0 0 1 1 1\nstart\nbot join tester\nbot tester expect {expectation}\nstop"
+            )
+        };
+        for expectation in [
+            "inventory-within 1 menu 90",
+            "inventory-within 60 menu 4096",
+            "inventory-within 8 slot 37 refinedstorage:wireless_grid 1",
+            "inventory-within 8 slot 38 refinedstorage:wireless_autocrafting_monitor 1",
+            "inventory-within 8 slot 4095 minecraft:air 0",
+            "inventory-within 10 cursor minecraft:diamond 3",
+            "inventory-within 8 cursor railways:red_paint_pitcher 1",
+        ] {
+            let parsed = parse_client(&scenario(expectation))?;
+            let expected = format!("expect {expectation}");
+            assert!(matches!(
+                &parsed.steps[2].action,
+                Action::Bot { name, input } if name == "tester" && input == &expected
+            ));
+        }
+        for expectation in [
+            "inventory-within 0 menu 90",
+            "inventory-within 61 menu 90",
+            "inventory-within 8 menu 0",
+            "inventory-within 8 menu 4097",
+            "inventory-within 8 slot -1 minecraft:air 0",
+            "inventory-within 8 slot 4096 minecraft:air 0",
+            "inventory-within 8 slot 37 minecraft:not_a_real_item 1",
+            "inventory-within 8 slot 37 refinedstorage: 1",
+            "inventory-within 8 slot 37 RefinedStorage:wireless_grid 1",
+            "inventory-within 8 cursor minecraft:air 256",
+            "inventory-within 8 cursor minecraft:air -1",
+            "inventory-within 8 cursor minecraft:air 0 extra",
+            "inventory-within 8 inventory-within 8 menu 90",
+            "inventory-within 8 particle minecraft:smoke near 0 0 0 within 1 count 1",
+        ] {
+            assert!(
+                parse_client(&scenario(expectation)).is_err(),
+                "{expectation}"
+            );
+        }
         Ok(())
     }
 

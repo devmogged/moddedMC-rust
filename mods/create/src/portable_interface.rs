@@ -1,10 +1,16 @@
 //! Create 6.0.10's Portable Fluid and Storage Interfaces.
+mod motion;
 
-use std::{collections::HashMap, f32::consts::FRAC_1_SQRT_2, sync::OnceLock};
+use std::{
+    collections::{HashMap, HashSet},
+    f32::consts::FRAC_1_SQRT_2,
+    sync::OnceLock,
+};
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
+    services::create_mounted_energy::CollarProfile,
     stacks::ItemDisplay,
 };
 
@@ -22,6 +28,12 @@ use crate::{
 
 pub(crate) const FLUID: &str = fluid_parts::BLOCK;
 pub(crate) const STORAGE: &str = storage_parts::BLOCK;
+
+pub(crate) fn collar_profile(state: u32) -> CollarProfile {
+    Interface::from_state(state)
+        .or_else(|| Interface::energy_from_state(state))
+        .map_or(fluid_parts::MOTION, |port| port.kind.motion())
+}
 
 const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 270), (90, 90)];
 
@@ -86,6 +98,16 @@ enum Kind {
 }
 
 impl Kind {
+    fn motion(self) -> CollarProfile {
+        match self {
+            Self::Storage => storage_parts::MOTION,
+            Self::Fluid | Self::Addon(_) => fluid_parts::MOTION,
+            Self::Energy(id) => {
+                crate::addon_mounted_energy::collar_profile(id).unwrap_or(storage_parts::MOTION)
+            }
+        }
+    }
+
     fn all() -> impl Iterator<Item = Self> {
         [Self::Fluid, Self::Storage].into_iter().chain(
             crate::fluids::addon_tanks::portable()
@@ -290,9 +312,31 @@ impl Interface {
 struct Parts {
     middle: ModelDisplay,
     top: ModelDisplay,
+    stroke: motion::Stroke,
 }
 
 impl Parts {
+    fn show_stationary(
+        &mut self,
+        world: World<'_>,
+        pos: Pos,
+        mut interface: Interface,
+        target: Option<f64>,
+    ) -> bool {
+        let now = world.game_time();
+        let (shown, pending) = self.stroke.stationary(now, target, interface.kind.motion());
+        interface.connected = shown.powered;
+        self.show(
+            world,
+            [pos.x, pos.y, pos.z],
+            interface,
+            shown.distance,
+            1,
+            |part| part,
+        );
+        pending
+    }
+
     fn show(
         &mut self,
         world: World<'_>,
@@ -334,13 +378,14 @@ impl Parts {
             context: 0,
             interpolation,
         };
+        let motion = interface.kind.motion();
         let shifted = |distance| {
             std::array::from_fn(|axis| center[axis] + distance * f64::from(direction[axis]))
         };
         self.middle.show(
             world,
             middle,
-            &transform(pose(shifted(0.375 + extension * 0.5))),
+            &transform(pose(shifted(motion.offset + extension * motion.scale))),
         );
         self.top
             .show(world, top, &transform(pose(shifted(extension))));
@@ -355,6 +400,7 @@ impl Parts {
 #[derive(Default)]
 pub(crate) struct Stationary {
     parts: HashMap<Pos, (Kind, Parts)>,
+    animating: HashSet<Pos>,
     connected: HashMap<Pos, Connection>,
     energy_parts: HashMap<Pos, Parts>,
     energy_extensions: HashMap<Pos, f64>,
@@ -457,6 +503,14 @@ impl Stationary {
             {
                 return;
             }
+            if event.reason == content::STATE_CHANGED && !same_port(event.previous, event.state) {
+                // A new owner/facing is not the continuation of the old stroke.
+                if let Some((_, mut retired)) = self.parts.remove(&pos) {
+                    retired.clear(world);
+                }
+                self.connected.remove(&pos);
+                self.animating.remove(&pos);
+            }
             if event.reason == content::LOADED && interface.connected {
                 self.connected.entry(pos).or_insert(Connection {
                     controller: None,
@@ -468,39 +522,35 @@ impl Stationary {
                 .entry(pos)
                 .or_insert_with(|| (interface.kind, Parts::default()));
             *kind = interface.kind;
-            parts.show(
+            if parts.show_stationary(
                 world,
-                [pos.x, pos.y, pos.z],
+                pos,
                 interface,
                 self.connected
                     .get(&pos)
-                    .map_or(0.0, |connection| connection.extension),
-                0,
-                |shown| shown,
-            );
+                    .map(|connection| connection.extension),
+            ) {
+                self.animating.insert(pos);
+            }
         } else {
             if let Some((_, mut parts)) = self.parts.remove(&pos) {
                 parts.clear(world);
             }
             self.connected.remove(&pos);
+            self.animating.remove(&pos);
         }
     }
 
     pub(crate) fn energy_event(&mut self, world: World<'_>, event: &ContentEvent) {
         let pos = event.position;
         if event.reason != content::UNLOADED
-            && let Some(mut interface) = Interface::energy_from_state(event.state)
+            && let Some(interface) = Interface::energy_from_state(event.state)
         {
             let extension = self.energy_extensions.get(&pos).copied();
-            interface.connected = extension.is_some();
-            self.energy_parts.entry(pos).or_default().show(
-                world,
-                [pos.x, pos.y, pos.z],
-                interface,
-                extension.unwrap_or(0.0),
-                0,
-                |part| part,
-            );
+            self.energy_parts
+                .entry(pos)
+                .or_default()
+                .show_stationary(world, pos, interface, extension);
         } else if let Some(mut parts) = self.energy_parts.remove(&pos) {
             parts.clear(world);
             self.energy_extensions.remove(&pos);
@@ -510,24 +560,16 @@ impl Stationary {
     fn sync_energy(&mut self, world: World<'_>, next: HashMap<Pos, f64>) {
         for (&pos, parts) in &mut self.energy_parts {
             let extension = next.get(&pos);
-            if extension == self.energy_extensions.get(&pos) {
+            if extension == self.energy_extensions.get(&pos) && !parts.stroke.pending() {
                 continue;
             }
-            let Some(mut interface) = world
+            let Some(interface) = world
                 .entity_snapshot(pos)
                 .and_then(|snapshot| Interface::energy_from_state(snapshot.state))
             else {
                 continue;
             };
-            interface.connected = extension.is_some();
-            parts.show(
-                world,
-                [pos.x, pos.y, pos.z],
-                interface,
-                extension.copied().unwrap_or(0.0),
-                4,
-                |part| part,
-            );
+            parts.show_stationary(world, pos, interface, extension.copied());
         }
         self.energy_extensions = next;
     }
@@ -536,17 +578,17 @@ impl Stationary {
         let Some(&content) = CONTENT.get() else {
             return;
         };
-        for (pos, extension) in next
-            .iter()
-            .filter(|(pos, connection)| self.connected.get(pos) != Some(connection))
-            .map(|(&pos, connection)| (pos, Some(connection.extension)))
-            .chain(
-                self.connected
-                    .keys()
-                    .filter(|pos| !next.contains_key(pos))
-                    .map(|&pos| (pos, None)),
-            )
-        {
+        // Only live changes and previously moving displays get updates. The block
+        // state and transport controller still reflect admission, not animation.
+        let mut changed = std::mem::take(&mut self.animating);
+        changed.extend(
+            next.iter()
+                .filter(|(pos, connection)| self.connected.get(pos) != Some(connection))
+                .map(|(&pos, _)| pos),
+        );
+        changed.extend(self.connected.keys().filter(|pos| !next.contains_key(pos)));
+        for pos in changed {
+            let extension = next.get(&pos).map(|connection| connection.extension);
             let Some((_, parts)) = self.parts.get_mut(&pos) else {
                 continue;
             };
@@ -566,14 +608,9 @@ impl Stationary {
                     flags: content::UPDATE_ALL,
                 }]);
             }
-            parts.show(
-                world,
-                [pos.x, pos.y, pos.z],
-                interface,
-                extension.unwrap_or(0.0),
-                4,
-                |shown| shown,
-            );
+            if parts.show_stationary(world, pos, interface, extension) {
+                self.animating.insert(pos);
+            }
         }
         self.connected = next;
     }
@@ -615,15 +652,19 @@ impl Mounted {
             }
             .map(|(_, extension)| extension)
         });
+        let shown = self
+            .parts
+            .stroke
+            .mounted(world.game_time(), extension, self.kind.motion());
         self.parts.show(
             world,
             self.local,
             Interface {
                 face: self.face,
-                connected: extension.is_some(),
+                connected: shown.powered,
                 kind: self.kind,
             },
-            extension.unwrap_or(0.0),
+            shown.distance,
             interpolation,
             |shown| transform.item_display(shown, translation),
         );

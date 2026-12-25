@@ -6,7 +6,7 @@ pub mod live_provider;
 pub mod stock_view;
 pub use linked_cauldron::{
     LINKED_FLUID_TRANSFER, LINKED_FLUID_TRANSFER_V3, LINKED_FLUID_TRANSFER_V4,
-    LINKED_FLUID_TRANSFER_V5,
+    LINKED_FLUID_TRANSFER_V5, LINKED_FLUID_TRANSFER_V6,
 };
 pub use live_provider::TABLE as LIVE_PROVIDER_TRANSFER;
 
@@ -927,22 +927,25 @@ fn commit_vanilla(
     }
 }
 
-pub static FLUID_WORLD: abi::FluidWorldV1Placement = abi::FluidWorldV1Placement {
-    base: abi::FluidWorldV1BucketVaporize {
-        base: abi::FluidWorldV1Contact {
-            base: abi::FluidWorldV1Native {
-                base: FLUID_WORLD_GEOMETRY,
-                register: crate::content::register_native_fluid,
-                definition: crate::content::native_fluid_definition,
+pub static FLUID_WORLD: abi::FluidWorldV1RetainedSources = abi::FluidWorldV1RetainedSources {
+    base: abi::FluidWorldV1Placement {
+        base: abi::FluidWorldV1BucketVaporize {
+            base: abi::FluidWorldV1Contact {
+                base: abi::FluidWorldV1Native {
+                    base: FLUID_WORLD_GEOMETRY,
+                    register: crate::content::register_native_fluid,
+                    definition: crate::content::native_fluid_definition,
+                },
+                source_outline: crate::content::source_outline,
+                volume,
             },
-            source_outline: crate::content::source_outline,
-            volume,
+            set_bucket_vaporize: crate::content::set_fluid_bucket_vaporize,
         },
-        set_bucket_vaporize: crate::content::set_fluid_bucket_vaporize,
+        register_v2: crate::content::register_native_fluid_v2,
+        definition_v2: crate::content::native_fluid_definition_v2,
+        place: place_native_fluid,
     },
-    register_v2: crate::content::register_native_fluid_v2,
-    definition_v2: crate::content::native_fluid_definition_v2,
-    place: place_native_fluid,
+    register_retained_source: crate::content::register_retained_source,
 };
 
 const FLUID_WORLD_GEOMETRY: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometry {
@@ -951,7 +954,7 @@ const FLUID_WORLD_GEOMETRY: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometr
             base: abi::FluidWorldV1Flow {
                 base: abi::FluidWorldV1TickControl {
                     base: abi::FluidWorldV1 {
-                        size: size_of::<abi::FluidWorldV1Placement>(),
+                        size: size_of::<abi::FluidWorldV1RetainedSources>(),
                         inspect,
                         schedule_tick,
                         would_regenerate_source,

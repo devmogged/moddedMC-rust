@@ -390,11 +390,35 @@ pub static MULTI_ENTITY_CAS_V9: abi::MultiEntityCasV9 =
 pub static MULTI_ENTITY_CAS_V10: abi::MultiEntityCasV10 =
     multi_entity_cas_v10(size_of::<abi::MultiEntityCasV10>());
 
-pub static MULTI_ENTITY_CAS_V11: abi::MultiEntityCasV11 = abi::MultiEntityCasV11 {
-    base: multi_entity_cas_v10(size_of::<abi::MultiEntityCasV11>()),
-    action_hotbar_debit_ticket: crate::inventory_menu::action_hotbar_debit_ticket,
-    compare_menu_hotbar_debit: crate::player_transactions::menu_cells::compare_menu_hotbar_debit,
+pub static MULTI_ENTITY_CAS_V11: abi::MultiEntityCasV11 =
+    multi_entity_cas_v11(size_of::<abi::MultiEntityCasV11>());
+pub static MULTI_ENTITY_CAS_V12: abi::MultiEntityCasV12 =
+    multi_entity_cas_v12(size_of::<abi::MultiEntityCasV12>());
+pub static MULTI_ENTITY_CAS_V13: abi::MultiEntityCasV13 = abi::MultiEntityCasV13 {
+    base: multi_entity_cas_v12(size_of::<abi::MultiEntityCasV13>()),
+    allow_menu_offhand: crate::inventory_menu::allow_menu_offhand,
+    action_menu_offhand: crate::inventory_menu::action_menu_offhand,
+    compare_menu_offhand_debit: crate::player_transactions::menu_cells::compare_menu_offhand_debit,
 };
+
+const fn multi_entity_cas_v12(size: usize) -> abi::MultiEntityCasV12 {
+    abi::MultiEntityCasV12 {
+        base: multi_entity_cas_v11(size),
+        allow_menu_cursor_debit: crate::inventory_menu::allow_menu_cursor_debit,
+        action_cursor_debit_ticket: crate::inventory_menu::action_cursor_debit_ticket,
+        compare_menu_cursor_debit:
+            crate::player_transactions::menu_cells::compare_menu_cursor_debit,
+    }
+}
+
+const fn multi_entity_cas_v11(size: usize) -> abi::MultiEntityCasV11 {
+    abi::MultiEntityCasV11 {
+        base: multi_entity_cas_v10(size),
+        action_hotbar_debit_ticket: crate::inventory_menu::action_hotbar_debit_ticket,
+        compare_menu_hotbar_debit:
+            crate::player_transactions::menu_cells::compare_menu_hotbar_debit,
+    }
+}
 
 const fn multi_entity_cas_v10(size: usize) -> abi::MultiEntityCasV10 {
     abi::MultiEntityCasV10 {
@@ -1055,6 +1079,76 @@ pub fn settle_mounted_cargo(
     )
 }
 
+pub fn terrain_capture_cell(position: BlockPos, state: BlockStateId) -> Option<CellSettlement> {
+    if state.to_state().is_air()
+        || state.to_state().has_block_entity()
+        || pumpkin_core::world::is_protected_cell(state)
+    {
+        return None;
+    }
+    Some(CellSettlement {
+        position,
+        expected: BlockCellSnapshot {
+            state,
+            incarnation: 0,
+            entity: None,
+        },
+        replacement: CellImage {
+            state: BlockStateId::AIR,
+            entity: None,
+        },
+    })
+}
+
+pub fn valid_terrain_capture_edit(edit: &Edit) -> bool {
+    let Target::MountedCell { pos, .. } = &edit.target else {
+        return false;
+    };
+    let [x, y, z] = *pos;
+    let Some(before) = edit
+        .before
+        .as_deref()
+        .and_then(|bytes| CellImage::decode(*pos, bytes))
+    else {
+        return false;
+    };
+    let Some(after) = edit
+        .after
+        .as_deref()
+        .and_then(|bytes| CellImage::decode(*pos, bytes))
+    else {
+        return false;
+    };
+    before.entity.is_none()
+        && after.entity.is_none()
+        && after.state == BlockStateId::AIR
+        && terrain_capture_cell(BlockPos::new(x, y, z), before.state).is_some()
+}
+
+/// Same grouped physical preimages and exact durable publication, without a
+/// mounted inventory or an invented mod-private transaction record.
+pub fn settle_terrain_capture(
+    world: &World,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    cells: &[CellSettlement],
+    publication: Edit,
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let mut edits = Vec::with_capacity(cells.len() + 1);
+    edits.push(publication);
+    append_cell_edits(&dimension, cells, &mut edits, true)?;
+    settle_cells(
+        world,
+        &dimension,
+        cells,
+        edits,
+        false,
+        None,
+        Settlement::TerrainCapture(gate),
+        || {},
+    )
+}
+
 pub fn decode_removal(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
     decode_custom_removal(edit, false)
 }
@@ -1535,8 +1629,18 @@ pub fn settle_menu_result(
     )
 }
 
+/// The active managed trial already holds its player; use its external checkpoint,
+/// not a second simulated click or another acquisition of the player fence.
+pub fn settle_managed_menu_experience(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+    outputs: Vec<Edit>,
+) -> bool {
+    settle_content_entities_with(world, cells, outputs, None, Settlement::MenuResult, || {}).is_ok()
+}
+
 /// Commit a physical menu debit with an owned archive as a read witness only.
-pub fn settle_menu_hotbar_debit(
+pub fn settle_menu_archive_debit(
     world: &World,
     cells: &[ContentEntitySettlement],
     archive: &crate::saved_data::ArchiveWitness<'_>,
@@ -1549,7 +1653,7 @@ pub fn settle_menu_hotbar_debit(
         cells,
         [],
         Some((player, checkpoint)),
-        Settlement::MenuHotbarDebit(archive),
+        Settlement::MenuArchiveDebit(archive),
         publish,
     )
 }
@@ -1638,11 +1742,37 @@ pub enum MixedDestination<'a> {
     GuardedEntities(&'a [ContentEntitySettlement]),
     Entities(&'a [ContentEntitySettlement]),
     Placement(&'a pumpkin_core::block::registry::JournaledPlacementCell),
-    /// A native source with its unchanged adjacent machine and route witnesses.
-    GuardedFluidSource {
-        guards: &'a [ContentEntitySettlement],
-        placement: &'a pumpkin_core::block::registry::JournaledPlacementCell,
+    /// The native placement plan has one separately owned sided item payer.
+    GuardedPlacement {
+        participants: &'a [ContentEntitySettlement],
+        plan: &'a [pumpkin_core::block::registry::JournaledPlacementCell],
     },
+    /// A native source with the adjacent machine, route witnesses and any owned banks.
+    GuardedFluidSource {
+        participants: &'a [ContentEntitySettlement],
+        source: &'a pumpkin_core::block::registry::JournaledPlacementCell,
+        schedule_fill: bool,
+    },
+}
+
+impl<'a> MixedDestination<'a> {
+    const fn entities_and_plan(
+        self,
+    ) -> (
+        &'a [ContentEntitySettlement],
+        &'a [pumpkin_core::block::registry::JournaledPlacementCell],
+    ) {
+        match self {
+            Self::Entities(cells) | Self::GuardedEntities(cells) => (cells, &[]),
+            Self::Placement(cell) => (&[], std::slice::from_ref(cell)),
+            Self::GuardedPlacement { participants, plan } => (participants, plan),
+            Self::GuardedFluidSource {
+                participants,
+                source,
+                ..
+            } => (participants, std::slice::from_ref(source)),
+        }
+    }
 }
 
 pub fn with_mixed_destination(
@@ -1664,7 +1794,10 @@ pub fn with_mixed_destination(
     let result = with_fenced_destination(world, &gate, native_positions, destination, operation);
     drop(gate);
     result.is_some_and(|(applied, changes)| {
-        if !matches!(destination, MixedDestination::Placement(_)) {
+        if !matches!(
+            destination,
+            MixedDestination::Placement(_) | MixedDestination::GuardedPlacement { .. }
+        ) {
             debug_assert!(changes.is_empty());
         }
         for change in changes {
@@ -1825,15 +1958,7 @@ pub fn with_fenced_destination(
         return None;
     }
     let dimension = crate::menu_checkpoint::dimension_key(world)?;
-    let (entities, plan) = match destination {
-        MixedDestination::Entities(cells) | MixedDestination::GuardedEntities(cells) => {
-            (cells, &[][..])
-        }
-        MixedDestination::Placement(cell) => (&[][..], std::slice::from_ref(cell)),
-        MixedDestination::GuardedFluidSource { guards, placement } => {
-            (guards, std::slice::from_ref(placement))
-        }
-    };
+    let (entities, plan) = destination.entities_and_plan();
     let mut edits = if entities.is_empty() {
         Vec::new()
     } else {
@@ -1860,7 +1985,11 @@ pub fn with_fenced_destination(
     {
         return None;
     }
-    let fluid_position = if let MixedDestination::GuardedFluidSource { placement, .. } = destination
+    let fluid_position = if let MixedDestination::GuardedFluidSource {
+        source,
+        schedule_fill: true,
+        ..
+    } = destination
     {
         let tail = edits.last_mut()?;
         let Target::Cell { dimension, pos } = &tail.target else {
@@ -1870,7 +1999,7 @@ pub fn with_fenced_destination(
             dimension: dimension.clone(),
             pos: *pos,
         };
-        Some(placement.position)
+        Some(source.position)
     } else {
         None
     };
@@ -2707,7 +2836,7 @@ enum Settlement<'a> {
     BreakOutput,
     PlayerBreak(MiningHand<'a>),
     MenuResult,
-    MenuHotbarDebit(&'a crate::saved_data::ArchiveWitness<'a>),
+    MenuArchiveDebit(&'a crate::saved_data::ArchiveWitness<'a>),
     CatalogueOverflow,
     ArchiveBucket {
         water_fill: bool,
@@ -2724,6 +2853,7 @@ enum Settlement<'a> {
         gate: &'a tokio::sync::MutexGuard<'a, ()>,
         capture: bool,
     },
+    TerrainCapture(&'a tokio::sync::MutexGuard<'a, ()>),
 }
 
 fn with_settlement_checkpoints(
@@ -2741,6 +2871,12 @@ fn with_settlement_checkpoints(
             world.with_block_checkpoints(gate, positions, settle)
         };
         let (result, changes) = decision.ok_or(ReplayError::Unavailable)?;
+        return result.map(|()| changes);
+    }
+    if let Settlement::TerrainCapture(gate) = mode {
+        let (result, changes) = world
+            .with_block_checkpoints(gate, positions, settle)
+            .ok_or(ReplayError::Unavailable)?;
         return result.map(|()| changes);
     }
     // Off-tick destruction can race the tick's shared mutation fence. Retry
@@ -2946,8 +3082,9 @@ fn settle_cells(
             if edits.is_empty() && !has_player {
                 return Ok(());
             }
-            let mounted = (matches!(mode, Settlement::MountedCargo { .. })
-                && cells.len() > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS)
+            let mounted = (matches!(mode, Settlement::TerrainCapture(_))
+                || (matches!(mode, Settlement::MountedCargo { .. })
+                    && cells.len() > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS))
                 .then(|| MountedChunks {
                     cells: cells
                         .iter()
@@ -3021,7 +3158,7 @@ fn settle_cells(
                 fluid,
                 mounted,
             };
-            let outcome = if let Settlement::MenuHotbarDebit(witness) = mode {
+            let outcome = if let Settlement::MenuArchiveDebit(witness) = mode {
                 saved_data::commit_archive_witness_transfer(&path, &transfer, &mut storage, witness)
             } else if matches!(
                 mode,

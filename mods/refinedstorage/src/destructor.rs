@@ -6,7 +6,10 @@ use super::{Runtime, waiting_tasks};
 use crate::{
     Role,
     bridge::{self, WiredGrid},
-    fluid_storage::{self, BUCKET, Record, Resource},
+    fluid_storage::{
+        self, BUCKET, Record, Resource,
+        combined_banks::{Banks, MachinePayment},
+    },
     item_exchange::ExternalSlots,
     network::{self, Network},
     settings::{self, Compound, Settings},
@@ -20,7 +23,7 @@ use moddedmc_api::{
     containers::{self, Container},
     content::{UNLOADED_STATE, World},
     entities::{ENTITY_ALIVE, ENTITY_ITEM},
-    fluid_world::{self, LinkedNativeSourceDrain},
+    fluid_world::{self, LinkedNativeFluidCell, LinkedNativeSourceDrain},
     multi_entity_cas::Participant,
 };
 
@@ -451,20 +454,42 @@ fn drain_receiver(
     let Ok(drain) = fluid_world::require_linked_machine_source_drain() else {
         return false;
     };
-    let applied = bridge::with_receiver_device(
+    let cohort = fluid_world::require_linked_machine_source_cohort().is_ok();
+    let applied = bridge::with_receiver_fluid_machine(
         api,
         local,
         site,
         Role::Destructor,
-        None,
+        cohort,
         |remote, root, link| {
             let targets = storage_policy::targets(api, remote, root, true)?;
             if targets.iter().any(storage_policy::Target::is_interface)
-                || transfer::external_connections(remote, root)
+                || transfer::external_connections(remote, root, true)
                     .iter()
                     .any(|(_, policy)| policy.can_insert)
             {
                 return None;
+            }
+            if cohort && link.receiver_has_storage(api, local)? {
+                let banks = Banks::owned(api, local, remote, root, link, true)?;
+                match banks.pay_machine(
+                    link,
+                    site,
+                    &resource,
+                    LinkedNativeFluidCell {
+                        position: target,
+                        face,
+                        expected_state: cell.state,
+                        fluid: &id,
+                        amount: BUCKET as u32,
+                        insert: false,
+                    },
+                    ACTOR,
+                ) {
+                    MachinePayment::Paid => return Some(true),
+                    MachinePayment::Refused => return Some(false),
+                    MachinePayment::FarOnly => {}
+                }
             }
             let edits = fluid_storage::BucketTargets::digital(targets).prepare(
                 remote,
@@ -682,7 +707,7 @@ impl<'a> DropDestinations<'a> {
             world,
             net,
             digital: storage_policy::targets(api, world, net, true)?,
-            external: transfer::external_connections(world, net),
+            external: transfer::external_connections(world, net, true),
         })
     }
 
@@ -705,7 +730,7 @@ impl<'a> DropDestinations<'a> {
                 break;
             }
             let (paid, retained) = match provider {
-                Provider::Physical(at, policy) if policy.can_insert && policy.allows(item) => {
+                Provider::Physical(at, policy) if policy.permits_item(item, true) => {
                     if used.contains(&at.pos) {
                         continue;
                     }

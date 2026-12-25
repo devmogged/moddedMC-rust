@@ -1,10 +1,13 @@
 //! Real carried bucket settlement from one opted-in physical fluid provider and owned cells.
 use moddedmc_api::abi::{self, EntityRef, WorldRef};
-use pumpkin_core::entity::EntityBase;
-use pumpkin_data::item_stack::ItemStack;
+use pumpkin_core::{entity::EntityBase, world::World};
+use pumpkin_data::{Block, item_stack::ItemStack};
 use pumpkin_util::GameMode;
 
-use super::{ContentEntitySettlement, MenuTarget, PlayerEnd, decode_participant};
+use super::{
+    ContentEntitySettlement, MenuTarget, NativeMenuTransfer, PlayerEnd, bucket_source,
+    decode_participant, registered_bucket::RegisteredPayer,
+};
 use crate::{content, fluid_world::live_provider, player_transactions};
 
 pub(super) unsafe extern "C" fn fill(
@@ -78,6 +81,229 @@ pub(super) unsafe extern "C" fn fill(
                 },
             )
     })
+}
+
+/// A real front strike that draws its blank from a separate opted-in item face.
+pub(super) unsafe extern "C" fn fill_registered(
+    raw: WorldRef,
+    actor: EntityRef,
+    request: *const abi::PlayerRegisteredBucketProviderEdit,
+) -> bool {
+    // SAFETY: the caller lends its world, actor and complete descriptor synchronously.
+    let (Some(world), Some(player), Some(request)) = (unsafe {
+        (
+            content::world(raw),
+            content::entity(actor).and_then(EntityBase::get_player),
+            request.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let provider = &request.provider;
+    let max_owned = abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - request.guards.len() - 2;
+    if !content::in_world_tick(raw)
+        || !std::ptr::eq(world, player.world().as_ref())
+        || !matches!(
+            player.gamemode.load(),
+            GameMode::Survival | GameMode::Adventure
+        )
+        || request.cells.is_null()
+        || !(1..=max_owned).contains(&request.cell_count)
+        || request.slot >= abi::MAX_CONTAINER_PAGE_SLOTS
+        || provider.insert
+        || provider.components.len != 0
+        || request.owned_amount == 0
+        || provider.amount == 0
+        || provider.amount.checked_add(request.owned_amount) != Some(1_000)
+        || provider.fluid.ptr.is_null()
+        || !(1..=1024).contains(&provider.fluid.len)
+    {
+        return false;
+    }
+    // SAFETY: the occupied-cell span and fluid identifier are non-null, bounded and lent.
+    let (Some(filled), Some(owned)) = (unsafe {
+        (
+            content::filled_source_bucket(provider.fluid.str()),
+            participants(
+                raw,
+                &request.guards,
+                std::slice::from_raw_parts(request.cells, request.cell_count),
+            ),
+        )
+    }) else {
+        return false;
+    };
+    let contact = super::linked::provider_contact;
+    let item_position = content::block_pos(request.payer.position);
+    if contact(provider.position, provider.face) != Some(owned[2].position)
+        || contact(request.payer.position, request.payer.face) != Some(owned[3].position)
+        || !player.can_interact_with_block_at(&owned[0].position, 1.0)
+        || owned.iter().any(|cell| cell.position == item_position)
+    {
+        return false;
+    }
+    let Some(payer) = RegisteredPayer::prepare(&request.payer, request.slot) else {
+        return false;
+    };
+    let consumer = content::block_owner(owned[0].expected.state.to_block());
+    if consumer == Some(payer.owner) {
+        return false;
+    }
+    live_provider::settle_linked(raw, world, provider, owned.len() + 1, |mut group| {
+        let [tank] = group.cells.as_slice() else {
+            return false;
+        };
+        if consumer == Some(group.owner)
+            || group.archive.is_some()
+            || tank.position == item_position
+            || owned.iter().any(|cell| cell.position == tank.position)
+        {
+            return false;
+        }
+        let Some(debit) = payer.plan() else {
+            return false;
+        };
+        group.cells.push(debit);
+        player_transactions::transfer_player_bucket(
+            world,
+            player,
+            &ItemStack::new(1, filled),
+            &PlayerEnd::PlayerBucket { carried: false },
+            MenuTarget::LinkedProvider {
+                owned: &owned,
+                group,
+            },
+        )
+    })
+}
+
+/// Continue the selected native or owned payer on a full measured network strike.
+pub(super) unsafe extern "C" fn fill_network(
+    raw: WorldRef,
+    actor: EntityRef,
+    request: *const abi::PlayerNetworkBucketProviderEdit,
+) -> bool {
+    // SAFETY: the caller lends its world, actor and complete descriptor synchronously.
+    let (Some(world), Some(player), Some(request)) = (unsafe {
+        (
+            content::world(raw),
+            content::entity(actor).and_then(EntityBase::get_player),
+            request.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let provider = &request.provider;
+    let has_native = usize::from(!request.native.is_null());
+    let guard_count = 3 + has_native;
+    let max_owned = abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - guard_count - 1 - has_native;
+    if !content::in_world_tick(raw)
+        || !std::ptr::eq(world, player.world().as_ref())
+        || !matches!(
+            player.gamemode.load(),
+            GameMode::Survival | GameMode::Adventure
+        )
+        || request.guards.is_null()
+        || request.guard_count != guard_count
+        || request.cells.is_null()
+        || !(1..=max_owned).contains(&request.cell_count)
+        || provider.insert
+        || provider.components.len != 0
+        || request.owned_amount == 0
+        || provider.amount == 0
+        || provider.amount.checked_add(request.owned_amount) != Some(1_000)
+        || provider.fluid.ptr.is_null()
+        || !(1..=1024).contains(&provider.fluid.len)
+    {
+        return false;
+    }
+    // SAFETY: all spans are bounded and borrowed for this synchronous front action.
+    let (Some(filled), Some(owned), native) = (unsafe {
+        (
+            content::filled_source_bucket(provider.fluid.str()),
+            participants(
+                raw,
+                std::slice::from_raw_parts(request.guards, guard_count),
+                std::slice::from_raw_parts(request.cells, request.cell_count),
+            ),
+            request.native.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if super::linked::provider_contact(provider.position, provider.face) != Some(owned[2].position)
+        || !player.can_interact_with_block_at(&owned[0].position, 1.0)
+    {
+        return false;
+    }
+    let debit = if let Some(slot) = native {
+        let Some(debit) = native_payer(world, slot, &owned) else {
+            return false;
+        };
+        Some(debit)
+    } else {
+        None
+    };
+    let consumer = content::block_owner(owned[0].expected.state.to_block());
+    let end = PlayerEnd::PlayerBucket { carried: false };
+    let filled = ItemStack::new(1, filled);
+    live_provider::settle_linked(
+        raw,
+        world,
+        provider,
+        owned.len() + has_native,
+        |mut group| {
+            let [tank] = group.cells.as_slice() else {
+                return false;
+            };
+            if consumer == Some(group.owner)
+                || group.archive.is_some()
+                || owned.iter().any(|cell| cell.position == tank.position)
+                || debit
+                    .as_ref()
+                    .is_some_and(|slot| content::block_pos(slot.position) == tank.position)
+            {
+                return false;
+            }
+            let target = if let Some(slot) = &debit {
+                group.cells.extend_from_slice(&owned);
+                MenuTarget::Bucket(slot, &group.cells)
+            } else {
+                return player_transactions::transfer_player_bucket(
+                    world,
+                    player,
+                    &filled,
+                    &end,
+                    MenuTarget::LinkedProvider {
+                        owned: &owned,
+                        group,
+                    },
+                );
+            };
+            player_transactions::transfer_player_bucket(world, player, &filled, &end, target)
+        },
+    )
+}
+
+fn native_payer(
+    world: &World,
+    slot: &abi::LinkedItemSlot,
+    owned: &[ContentEntitySettlement],
+) -> Option<NativeMenuTransfer> {
+    let pos = content::block_pos(slot.position);
+    let state = world.get_block_state_id_if_loaded(&pos)?;
+    let block = state.to_block();
+    if !state.is_vanilla()
+        || state.as_u32() != slot.state
+        // A native compound requires an additional physical cell; it is not this payer.
+        || block.id == Block::CHEST.id
+        || block.id == Block::TRAPPED_CHEST.id
+        || super::linked::provider_contact(slot.position, slot.face) != Some(owned[3].position)
+        || owned.iter().any(|cell| cell.position == pos)
+    {
+        return None;
+    }
+    bucket_source(slot, owned, PlayerEnd::PlayerBucket { carried: false })
 }
 
 fn participants(

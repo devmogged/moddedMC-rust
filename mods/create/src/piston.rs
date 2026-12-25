@@ -725,6 +725,7 @@ impl MechanicalPiston {
             return false;
         }
         if let Some(contraption) = &mut data.contraption {
+            contraption.blocks.detach_seats(world, anchor);
             contraption.blocks.detach_glue(world);
         }
         crate::contraption::detach_moved_inventories(world, &remove, kinetics);

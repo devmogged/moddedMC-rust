@@ -331,8 +331,11 @@ public final class Testkit implements FabricClientGameTest {
         if (mc.player == null) return new JsonObject();
         var camera = mc.gameRenderer.mainCamera();
         Vec3 pos = camera.position();
+        Entity view = mc.getCameraEntity();
         return Wire.object("pos", List.of(pos.x, pos.y, pos.z),
-            "yaw", camera.yRot(), "pitch", camera.xRot(), "target", SpatialProbes.target(mc));
+            "yaw", camera.yRot(), "pitch", camera.xRot(), "target", SpatialProbes.target(mc),
+            "camera_entity", view == null ? null : view.getUUID().toString(),
+            "camera_is_player", view == mc.player);
     }
     private JsonObject playerPosition() {
         return ctx.computeOnClient(mc -> {
@@ -587,6 +590,7 @@ public final class Testkit implements FabricClientGameTest {
                 JsonArray slots = new JsonArray();
                 int tooltipSlot = integer(a, "tooltip_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
                 int barSlot = integer(a, "bar_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
+                int renderedModelSlot = integer(a, "rendered_model_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
                 boolean properties = a.has("include_item_properties") && a.get("include_item_properties").getAsBoolean();
                 boolean layout = bool(a, "include_layout", false);
                 if (layout && screen instanceof Observations.MenuText rendered) {
@@ -598,6 +602,8 @@ public final class Testkit implements FabricClientGameTest {
                     ItemStack value = slot.getItem();
                     JsonObject item = stack(value);
                     if (properties && !value.isEmpty()) item.add("properties", itemProperties(value));
+                    if (renderedModelSlot == slot.index && !value.isEmpty())
+                        item.add("rendered_model", itemContextGeometry(mc, value, net.minecraft.world.item.ItemDisplayContext.GUI));
                     if (a.has("include_damage") && a.get("include_damage").getAsBoolean())
                         item.addProperty("damage", value.getDamageValue());
                     if (barSlot == slot.index) {
@@ -615,7 +621,10 @@ public final class Testkit implements FabricClientGameTest {
                 }
                 info.addProperty("container_id", menu.containerId);
                 info.add("slots", slots);
-                info.add("cursor", stack(menu.getCarried()));
+                ItemStack carried = menu.getCarried();
+                JsonObject cursor = stack(carried);
+                if (properties && !carried.isEmpty()) cursor.add("properties", itemProperties(carried));
+                info.add("cursor", cursor);
                 if (menu instanceof EnchantmentMenu enchanting) {
                     var registry = mc.player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
                     var offers = new JsonArray();

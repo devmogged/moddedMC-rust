@@ -277,11 +277,31 @@ impl Column {
     }
 
     pub(super) fn exchange_resource(
+        self,
+        fluid: &str,
+        components: &Compound,
+        request: u32,
+        insert: bool,
+    ) -> Option<(u32, Vec<Change>)> {
+        self.plan_resource(fluid, components, request, insert, false)
+    }
+
+    pub(super) fn retain_resource(
+        self,
+        fluid: &str,
+        components: &Compound,
+        limit: u32,
+    ) -> Option<(u32, Vec<Change>)> {
+        self.plan_resource(fluid, components, limit, true, true)
+    }
+
+    fn plan_resource(
         mut self,
         fluid: &str,
         components: &Compound,
         request: u32,
         insert: bool,
+        retain_only: bool,
     ) -> Option<(u32, Vec<Change>)> {
         let (contents, amount, capacity) = self.total()?;
         let contents = contents.to_owned();
@@ -291,8 +311,15 @@ impl Column {
         root.fluid = contents;
         root.components = existing;
         root.amount = amount;
+        let request = if retain_only {
+            // The refund cannot enter the provider's ordinary overflow lane.
+            request.min(capacity.saturating_sub(amount))
+        } else {
+            request
+        };
         let moved = root.exchange_resource(fluid, components, request, insert, capacity);
-        if moved == 0 {
+        if moved == 0 || (retain_only && root.amount.checked_sub(amount)? != moved) {
+            // Always-void may accept a positive offer without storing a drop.
             return Some((0, Vec::new()));
         }
         let (fluid, components, amount) =

@@ -80,13 +80,19 @@ Install the mod's dedicated server and its dependencies outside `run/`. Place a 
 }
 ```
 
-`java` can be omitted to use the Java executable on PATH. The executable and source directories resolve relative to the descriptor. Launch arguments run from the new reference directory, and the harness appends `nogui`. Use the loader's `unix_args.txt` on Linux. The harness links `libraries` and `mods` into each scratch server directory and keeps its world, properties, configs and logs local to the run. On Windows this requires directory symlink permission.
+`java` can be omitted to use the Java executable on PATH. The executable and source directories resolve relative to the descriptor. Launch arguments run from the new reference directory, and the harness appends `nogui`. Use the loader's `unix_args.txt` on Linux. The harness links `libraries` and `mods` into each scratch server directory and keeps its world, properties, configs and logs local to the run. Windows uses a private copy when the account lacks permission to create directory symlinks.
 
 ```powershell
 engine/target/pack/moddedmc-harness.exe run tests/harness-oracle/oak-boat.txt --reference oracle:cache/harness-oracle/create-neoforge-1.21.1/oracle.json --subject engine/target/pack/pack-dev.exe
 ```
 
 Pass `--subject-mods <directory>` to link prebuilt `.mmc` packs into the subject's scratch `mods/` directory. Extraction and caches stay in that scratch directory. The oracle requires at least one console probe and rejects world, player and packet snapshots and bot steps. The two servers still freeze and verify exact tick deltas. Minecraft 1.20.1 lacks the required `/tick` controls, so the Saints Dragons reference needs a separately verified tick-control mechanism before it can run here. The runner uses the pre-1.21.11 gamerule names where applicable. [Minecraft 1.21.11 gamerule changes](https://www.minecraft.net/nl-nl/article/minecraft-java-edition-1-21-11)
+
+On Windows accounts without symbolic link privileges, the harness copies the
+oracle libraries and mods into each scratch run. Use ordinary files and
+directories in the installation. A junction or symlink in a copied tree
+stops staging. On every platform the harness checks that the scratch
+directory is outside both source trees before staging either of them.
 
 ### Reference client bootstrap (Create)
 
@@ -110,8 +116,10 @@ Choose a new run directory each time. The graphical smoke acquires the
 shared machine-wide client slot, generates its own private token and starts
 the Gradle/JVM tree inside a Windows kill-on-close job. The test-only mod is
 not part of the companion or oracle server. It disables the NeoForge early
-splash window, sets the GLFW no-focus hints before window creation and
-prevents desktop mouse grabbing. The isolated game options set render
+splash window, creates an invisible GLFW window with focus disabled and
+prevents desktop mouse grabbing. Both profiles stop if a frame reports a
+visible or focused window. Screenshots come from the main render target.
+The isolated game options set render
 distance 6, 1280x720, 60 FPS and no pause on lost focus; the smoke waits for
 the title controls to finish fading in, observes GLFW focus each rendered
 frame, writes `screenshots/bootstrap.png` and shuts down.
@@ -138,6 +146,32 @@ shaft position failed. A real right-click opened `Brown Toolbox`, whose
 68 slots and empty cursor were observed; its screenshot showed the original
 toolbox layout. The framebuffer was 1280x720 and the client shut down.
 These are reference-only observations, not a claim of differential parity.
+
+### Original Legendary Monsters client
+
+Use the same Java 21 and NeoForge 21.1.219 setup in a separate
+`cache/harness-oracle/legendary-neoforge-1.21.1/` directory in this worktree.
+Run the NeoForge installer with `--installServer` in that directory. Save the
+descriptor above as `oracle.json`, with your Java 21 JDK path. Install only
+`mods/legendary_monsters-2.2.4 MC 1.21.1.jar`. The release declares version
+`1.21.1` in its mod metadata. The launcher pins the release by SHA-256 and
+the test client verifies the mod ID and declared version before connecting.
+
+```powershell
+powershell -NoProfile -File scripts/legendary-reference.ps1 -RunDir cache/lm-preflight-01 -PrepareOnly
+engine/target/pack/moddedmc-harness.exe client tests/oracle/legendary-monsters-flame-drifter-model.txt `
+    --subject oracle:cache/harness-oracle/legendary-neoforge-1.21.1/oracle.json `
+    --client-launcher scripts/legendary-reference.ps1 --port 25654 `
+    --startup-timeout-ms 750000 --run-root cache/lm-reference-01 --json
+```
+
+Choose a free port and fresh directories. The launcher compiles only the
+selected release's client hooks. Create, Flywheel and the kinetic probes
+stay out of this run. The client loads the original assets locally and
+waits for resource loading to finish. Inspect the front, idle and side
+captures in the report. For a comparison, use the same camera poses, sky,
+lighting and tick intervals with the packaged mod on the 26.3 server.
+A successful reference capture alone establishes no visual match.
 
 ### Graphical Create differential
 
@@ -286,6 +320,8 @@ Scenario steps use `client <command> [JSON object]`; `timeout_ms` is harness met
 For multiplayer scenarios, `bot join <name>` joins a headless peer to the same isolated subject; `bot <name> <action>` uses the comparison runner's fenced bot actions. The default bot executable is the harness's sibling `moddedmc-bot`; select another with `--bot <exe>`. The graphical player is always `TestClient`. Peers are stopped before each server restart and must be explicitly rejoined afterward. See `tests/client/harness-peer.txt`.
 
 Declare `world-file <source> <dest>`, `config-file <source> <dest>` or `client-config-file <source> <dest>` before `start`. For a scenario in `tests/client/`, `config-file ../fixtures/example/settings.toml example/settings.toml` stages a copy at `server/config/example/settings.toml` in that run. `client-config-file` instead stages the file in the isolated client's `game/config/` before the JVM starts. The source is relative to the scenario and must resolve to a file under `tests/`. The server runner `scripts/scenario.ps1` accepts the same `config-file` step and stages the fixture under its run directory's `config/`. Use a unique `/`-separated destination relative to the appropriate run's `world/` or `config/` directory. The combined limit is 16 files of up to 64 MiB each. The harness copies fixtures before the first boot of the corresponding process. After start, `config-update <source> <dest>` replaces only a server file already staged by `config-file`; the graphical harness requires a frozen server. This does not reload any settings by itself, so the scenario must exercise the actual game reload. `restart` reuses the run's copies, including any changes the server made. A new run copies the original fixtures again.
+
+Use `expect-startup <regex>` in a subject client scenario to consume a real pre-ready console receipt from the current server process, including after `restart`. Its separate cursor never searches scenario preparation, later gameplay, or an earlier boot; ordinary `expect` keeps its existing unread console window.
 
 Disconnect before `restart`; `reconnect` uses the prior server address. For Pumpkin real-client scenarios that need durable inventory transactions or retained player inventory after restart, declare `properties save-player-data=true` before `start`. Player data remains confined to the isolated world. The default is false for real-client runs and true for headless comparisons. The explicit boolean property overrides the Pumpkin default and does not change vanilla/oracle server behavior. Client assertions report the testkit's observation and do not by themselves establish visual parity. Unavailable metrics remain null in JSON.
 

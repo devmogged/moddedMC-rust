@@ -48,6 +48,7 @@ mod release_finishers;
 mod release_item_conditions;
 mod release_machine_owners;
 mod release_placement;
+mod release_scalar_components;
 mod release_settings;
 mod release_startup_id_lists;
 mod release_tool_properties;
@@ -66,6 +67,9 @@ mod upgrade_menu;
 mod upgrade_slots;
 mod upgrade_visual;
 mod voiding;
+mod wash_paint;
+#[path = "../../../shared/sophisticated-water-wash.rs"]
+mod water_wash;
 mod wood;
 mod workstation;
 mod xp_pump;
@@ -750,10 +754,24 @@ fn open_view(
         {
             actions.allow(player, menu, view.menu_id(), mask);
         }
-        return opened
+        if opened
+            && mask != 0
+            && let Ok(actions) = moddedmc_api::multi_entity_cas::require_menu_offhand_debit()
+        {
+            actions.allow(player, menu, view.menu_id(), mask);
+        }
+        let ready = opened
             && (mask == 0
                 || inventory_menu::require_result_actions()
                     .is_ok_and(|actions| actions.allow(player, menu, view.menu_id(), mask)));
+        if ready
+            && mask != 0
+            && container.shared_bank().is_some()
+            && let Ok(debit) = moddedmc_api::multi_entity_cas::require_menu_cursor_debit()
+        {
+            debit.allow(player, menu, view.menu_id(), mask);
+        }
+        return ready;
     }
     if opened
         && let Some(slot) = page.filter_slot()

@@ -761,31 +761,61 @@ impl ContainerLoot {
         pos: Pos,
         size: usize,
     ) -> Option<Vec<Option<Vec<u8>>>> {
-        if !(1..=54).contains(&size) || table.is_empty() || table.len() > 256 {
-            return None;
-        }
-        let mut out = Output {
-            slots: vec![None; size],
-            valid: true,
-        };
-        let sink = abi::Sink {
-            ctx: std::ptr::from_mut(&mut out).cast(),
-            put: collect,
-        };
-        // SAFETY: all handles and output are live for this synchronous call.
-        let ok = unsafe {
-            ((*self.0.ptr).generate)(
-                world.raw(),
-                player.raw,
-                abi::Str::from(table),
-                seed,
-                pos,
-                size,
-                sink,
-            )
-        };
-        (ok && out.valid).then_some(out.slots)
+        collect_inventory(table, size, |sink| {
+            // SAFETY: the world, player, name and sink are live through this call.
+            unsafe {
+                ((*self.0.ptr).generate)(
+                    world.raw(),
+                    player.raw,
+                    abi::Str::from(table),
+                    seed,
+                    pos,
+                    size,
+                    sink,
+                )
+            }
+        })
     }
+
+    /// Roll an unopened container as a non-player would. The caller must still
+    /// compare the unchanged pending-table snapshot before publishing these slots.
+    pub fn generate_ambient(
+        self,
+        world: World<'_>,
+        table: &str,
+        seed: i64,
+        pos: Pos,
+        size: usize,
+    ) -> Option<Vec<Option<Vec<u8>>>> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, generate_ambient))?;
+        collect_inventory(table, size, |sink| {
+            // SAFETY: the expanded table, source world and sink all remain valid.
+            unsafe {
+                ((*api).generate_ambient)(world.raw(), abi::Str::from(table), seed, pos, size, sink)
+            }
+        })
+    }
+}
+
+fn collect_inventory(
+    table: &str,
+    size: usize,
+    generate: impl FnOnce(abi::Sink) -> bool,
+) -> Option<Vec<Option<Vec<u8>>>> {
+    if !(1..=54).contains(&size) || table.is_empty() || table.len() > 256 {
+        return None;
+    }
+    let mut out = Output {
+        slots: vec![None; size],
+        valid: true,
+    };
+    let sink = abi::Sink {
+        ctx: std::ptr::from_mut(&mut out).cast(),
+        put: collect,
+    };
+    (generate(sink) && out.valid).then_some(out.slots)
 }
 
 #[cfg(test)]

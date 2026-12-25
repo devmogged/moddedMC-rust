@@ -68,6 +68,7 @@ mod potted_plants;
 mod rainbow_lamps;
 mod redstone_randomizer;
 mod release_admission;
+mod release_block_landings;
 mod release_entity_traits;
 mod release_goals;
 mod release_ground_routes;
@@ -529,6 +530,7 @@ impl Mod for Quark {
             || slime_bucket::enabled()
             || animal_interactions::enabled()
             || parrot_eggs::active()
+            || oddities::backpack_armor_stand_enabled()
         {
             use moddedmc_api::interaction::{self, InteractionExtension};
             interaction::require()?.require_extension(InteractionExtension::PreLivingUse)?;
@@ -602,7 +604,7 @@ impl Mod for Quark {
         trough::require(content)?;
         chute::require(content)?;
         mob_catalogue::require()?;
-        oddities::require()?;
+        oddities::require(content)?;
         oddities::tiny_potato::require(content)?;
         oddities::totem::require(content)?;
         oddities::pipe_routing::runtime::require(content)?;
@@ -704,6 +706,7 @@ impl Mod for Quark {
             || slime_bucket::enabled()
             || animal_interactions::enabled()
             || parrot_eggs::active()
+            || oddities::backpack_armor_stand_enabled()
         {
             use moddedmc_api::interaction::{self, UseResult};
             interaction::require()
@@ -714,6 +717,7 @@ impl Mod for Quark {
                         poison_potato::feed,
                         parrot_eggs::feed,
                         animal_interactions::interact,
+                        oddities::backpack::armorstand::interact,
                     ] {
                         match handler(args) {
                             UseResult::Pass => {}

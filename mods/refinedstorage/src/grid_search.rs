@@ -21,7 +21,8 @@ pub(super) enum StockScope {
     Local,
     Source,
     Receiver(crate::bridge::WiredGrid),
-    PaidWireless,
+    PaidWireless(crate::bridge::WiredGrid),
+    Relayed(crate::bridge::relayed::Route),
 }
 
 impl StockScope {
@@ -30,10 +31,24 @@ impl StockScope {
         api: Runtime,
         world: World<'_>,
         net: &Network,
+        insert: bool,
     ) -> Option<crate::bridge::OutboundStock> {
         match self {
-            Self::Local | Self::PaidWireless => Some(crate::bridge::OutboundStock::default()),
-            Self::Source => crate::bridge::outbound_grid_stock(api, world, net),
+            Self::Local | Self::Relayed(_) => Some(crate::bridge::OutboundStock::default()),
+            Self::PaidWireless(link) => {
+                // Older hosts can only debit Controller-side owned cells.
+                let digital =
+                    if moddedmc_api::containers::require_linked_catalogue_device_split().is_ok() {
+                        link.receiver_targets(api)?
+                    } else {
+                        Vec::new()
+                    };
+                Some(crate::bridge::OutboundStock {
+                    digital,
+                    external: Vec::new(),
+                })
+            }
+            Self::Source => crate::bridge::outbound_grid_stock(api, world, net, insert),
             Self::Receiver(link) => Some(crate::bridge::OutboundStock {
                 digital: link.receiver_targets(api)?,
                 external: Vec::new(),
@@ -82,6 +97,13 @@ impl Grid {
             scope,
             query: String::new(),
             serial: false,
+        }
+    }
+
+    pub(super) fn relay(&self) -> Option<crate::bridge::relayed::Route> {
+        match self.scope {
+            StockScope::Relayed(route) => Some(route),
+            _ => None,
         }
     }
 
@@ -157,9 +179,9 @@ pub(super) fn resources(
     input: &str,
     scope: StockScope,
 ) -> Option<(Vec<Request>, bool)> {
-    let paid_wireless = matches!(scope, StockScope::PaidWireless);
-    let mut stacks = if paid_wireless {
-        // Only owned digital cells may compete in the paired, charged path.
+    let owned_only = matches!(scope, StockScope::PaidWireless(_) | StockScope::Relayed(_));
+    let mut stacks = if owned_only {
+        // These guarded catalogue routes advertise only their own digital stock.
         // Do not borrow a foreign handler even to advertise a stock row.
         let mut entries = Vec::new();
         for target in storage_policy::targets(api, world, net, false)? {
@@ -179,7 +201,7 @@ pub(super) fn resources(
     };
     if let StockScope::Receiver(link) = scope {
         link.observe_receiver(|local| {
-            let external = link.receiver_external(api, local)?;
+            let external = link.receiver_external(api, local, false)?;
             let mut complete = true;
             super::visit_external_stock(api, local, &external, |sample, count| {
                 if stacks.len() >= 5000 {
@@ -192,9 +214,10 @@ pub(super) fn resources(
             complete.then_some(())
         })??;
     }
-    let other = scope.targets(api, world, net)?;
-    let serial = moddedmc_api::containers::require_snapshot_item_plans().is_ok()
-        && other.needs_registered_view();
+    let other = scope.targets(api, world, net, false)?;
+    let serial = (matches!(scope, StockScope::Source) && deferred::local_registered(world, net))
+        || (moddedmc_api::containers::require_snapshot_item_plans().is_ok()
+            && other.needs_registered_view());
     let mut history = Vec::new();
     for remote in other.external {
         remote.link.observe(|source| {
@@ -229,7 +252,7 @@ pub(super) fn resources(
     }
     let mut requests = stack::aggregate_counts(stacks);
     // The Grid also lists what the network's patterns make, stored or not.
-    let craftable = if paid_wireless {
+    let craftable = if owned_only {
         Vec::new()
     } else {
         craftable(api, world, net)
@@ -457,13 +480,15 @@ pub(super) fn refresh(api: Runtime, world: World<'_>, player: &Player<'_>, id: u
     let Some(grid) = session.grid.as_mut() else {
         return;
     };
-    let Some((requests, serial)) = crate::with_grid_network(
+    let relay = grid.relay();
+    let Some((requests, serial)) = crate::with_item_grid_network(
         api,
         world,
         session.site,
         session.wired_grid,
+        relay,
         |source, net| {
-            if session.wired_grid.is_some()
+            if (session.wired_grid.is_some() || relay.is_some())
                 && !security_manager::allowed(
                     api,
                     source,

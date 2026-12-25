@@ -1,0 +1,150 @@
+{
+  "model": {
+    "type": "minecraft:condition",
+    "property": "minecraft:custom_model_data",
+    "index": 48,
+    "on_true": {
+      "type": "minecraft:condition",
+      "property": "minecraft:custom_model_data",
+      "index": 49,
+      "on_true": {
+        "type": "minecraft:condition",
+        "property": "minecraft:custom_model_data",
+        "index": 50,
+        "on_true": {
+          "type": "minecraft:condition",
+          "property": "minecraft:custom_model_data",
+          "index": 51,
+          "on_true": {
+            "type": "minecraft:condition",
+            "property": "minecraft:custom_model_data",
+            "index": 52,
+            "on_true": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/black_shulker_box"
+            },
+            "on_false": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/gray_shulker_box"
+            }
+          },
+          "on_false": {
+            "type": "minecraft:condition",
+            "property": "minecraft:custom_model_data",
+            "index": 52,
+            "on_true": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/blue_shulker_box"
+            },
+            "on_false": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/light_blue_shulker_box"
+            }
+          }
+        },
+        "on_false": {
+          "type": "minecraft:condition",
+          "property": "minecraft:custom_model_data",
+          "index": 51,
+          "on_true": {
+            "type": "minecraft:condition",
+            "property": "minecraft:custom_model_data",
+            "index": 52,
+            "on_true": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/green_shulker_box"
+            },
+            "on_false": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/lime_shulker_box"
+            }
+          },
+          "on_false": {
+            "type": "minecraft:condition",
+            "property": "minecraft:custom_model_data",
+            "index": 52,
+            "on_true": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/cyan_shulker_box"
+            },
+            "on_false": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/orange_shulker_box"
+            }
+          }
+        }
+      },
+      "on_false": {
+        "type": "minecraft:condition",
+        "property": "minecraft:custom_model_data",
+        "index": 50,
+        "on_true": {
+          "type": "minecraft:condition",
+          "property": "minecraft:custom_model_data",
+          "index": 51,
+          "on_true": {
+            "type": "minecraft:condition",
+            "property": "minecraft:custom_model_data",
+            "index": 52,
+            "on_true": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/red_shulker_box"
+            },
+            "on_false": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/pink_shulker_box"
+            }
+          },
+          "on_false": {
+            "type": "minecraft:condition",
+            "property": "minecraft:custom_model_data",
+            "index": 52,
+            "on_true": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/purple_shulker_box"
+            },
+            "on_false": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/magenta_shulker_box"
+            }
+          }
+        },
+        "on_false": {
+          "type": "minecraft:condition",
+          "property": "minecraft:custom_model_data",
+          "index": 51,
+          "on_true": {
+            "type": "minecraft:condition",
+            "property": "minecraft:custom_model_data",
+            "index": 52,
+            "on_true": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/brown_shulker_box"
+            },
+            "on_false": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/yellow_shulker_box"
+            }
+          },
+          "on_false": {
+            "type": "minecraft:condition",
+            "property": "minecraft:custom_model_data",
+            "index": 52,
+            "on_true": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/light_gray_shulker_box"
+            },
+            "on_false": {
+              "type": "minecraft:model",
+              "model": "sophisticatedstorage:block/white_shulker_box"
+            }
+          }
+        }
+      }
+    },
+    "on_false": {
+      "type": "minecraft:model",
+      "model": "sophisticatedstorage:block/shulker_box"
+    }
+  }
+}

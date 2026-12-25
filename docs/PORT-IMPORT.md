@@ -179,6 +179,27 @@ python scripts/port_batch.py cache/changed.json --modules --write
 python scripts/port_batch.py cache/changed.json --plan
 ```
 
+When a **new Rust module family** has a reviewed policy but no generated file
+yet, use the common initial writer before adoption. Pass one explicit
+existing handwritten port and its exact primary receipt JAR, or the
+family's reviewed alternate archive as the actual input. For a new port
+without a receipt, provide its separately reviewed `--source-sha256`.
+
+```sh
+python scripts/port_batch.py cache/old.jar --port-dir mods/demo --initial-modules block_defaults scalar_components
+python scripts/port_batch.py cache/old.jar --port-dir mods/demo --initial-modules block_defaults scalar_components --write
+python scripts/port_batch.py cache/old.jar --port-dir mods/demo --modules --adopt block_defaults scalar_components --write
+```
+
+The first command previews missing files (exit 1). Initial generation runs
+the existing selected-family evidence and renderer, checks exact source
+and policy inputs, creates only missing outputs, refuses any local edit or
+already adopted family, and does **not** write `module-lock.json`. Review the
+initial files/native adopters before the separate matching adoption.
+Families that require different explicitly pinned archives are staged
+separately. Existing locked generators still use the normal update,
+`--against` and `--regenerate` paths below.
+
 On updates, supply a single pair or the pack manifest with `against` for every changed release. A preview exits 1 for pending changes. The updater reproduces the recorded release with the checked-in rules, checks for removed spawns and changed egg bindings, then checks every local output before writing. Batch writes require existing ports directly under `mods/`. Run the same update again after an interruption. Each file is replaced separately and the lock is written last for each port.
 
 For a shared generator change, keep each port on its recorded release with unchanged rules. Preview the affected files with `python scripts/port_batch.py cache/releases.json --modules --regenerate motion`. Add `--write` to refresh just the named families and their locks. The manifest can include ports without that family. Run release comparisons separately. Every port must pass the local edit check before any files are written. Review the Rust diff, adapt handwritten callers if needed and rerun the affected gameplay checks.
@@ -558,6 +579,20 @@ python scripts/port_batch.py $jar --port-dir mods/quark --hooks --select "*Block
 ```
 
 The `hooks.block_landings` plan reports source evidence, candidate SDK calls and local checks at exact sites. A superclass call does not prove the implementation of a dependency. A setting's declaring module does not prove block registration, and a linked scenario does not prove that it ran on this release.
+
+
+For a concrete registered rebound block, the same reader can emit the Rust
+profile actually used by the port:
+```powershell
+python scripts/port_landings.py cache/port-jars/alexscaves-2.0.2.jar --profile com/github/alexmodguy/alexscaves/server/block/SundropBlock --write mods/alexscaves/src/release_block_landings.rs
+```
+Use `--check` on the same output to compare regeneration. The reader follows
+only a private helper owned by the selected class, validates both entity branches
+and preserved horizontal motion, and retains literal Java float widening.
+Release-pinned adoptions are Alex's Caves 2.0.2 Sundrop, Create 6.0.10 Seat and
+the pack's Quark 4.1-489 Stool. This does not change Quark's separate overall
+module lock. A generated fallback is not permission to remove callback gameplay
+such as seating an eligible mob before the ordinary Seat rebound.
 
 ## Generate transfer recovery checks
 
@@ -1186,6 +1221,16 @@ python scripts/port_state_models.py $jar --port mods/refinedstorage --check
 python scripts/port_batch.py $jar --port-dir mods/refinedstorage --modules
 python scripts/port_batch.py $jar --port-dir mods/refinedstorage --verify-art target/mods --select 'refinedstorage:*controller'
 ```
+
+For portable interfaces, `port_state_models.py <jar> --parts --port mods/<port> --check`
+reproduces the reviewed display bindings. A collar policy verifies the released
+timer window, stationary extension expression, paired linear moving chases,
+and middle/top translation before emitting Rust presentation parameters. Create
+uses its generated table for item and fluid ports. Crafts & Additions declares
+its own table through the optional mounted-energy suffix. Steam 'n' Rails'
+published 1.7.3 Forge fuel port substitutes its own released parts in Create's
+renderer, so its independently pinned model binding inherits Create's motion
+instead of claiming a separate curve. None of these bindings grants access to cargo.
 
 For a new binding, compare the suggested `rules` with the states the port
 registers. Put the reviewed entries in the port's `models-rules.json`.
@@ -2829,6 +2874,10 @@ A released serializer can use an ordinary crafting grid but still need native co
 - A storage upgrade declares its allowed source items, the paid part, and the destination. Its port retains the contents and returns the **source** tier's part. Enchanted-book upgrades carry the exact released enchantment and level, including zero.
 
 Run `python scripts/port_recipe_shapes.py PATH_TO_EXACT_GAMEPLAY_JAR --port mods/PORT` to compare, or add `--write` to update only `src/release_finishers.rs`. A port's `finish-rules.json` records the gameplay source separately when its ordinary `module-lock.json` deliberately tracks a different release's configuration. For a shared release the standard `port_batch.py --modules --adopt finish` and `--regenerate finish` flow also works. Ambiguous inputs and unknown conditions are not generalized. The native port still owns duplicate-input protection, disabled recipes, contents transfer and slot remainders.
+
+### Released scalar item component registrations
+
+A reviewed `scalar_components-rules.json` selects actual registered Java item components and their supported persisted scalar codec widths. The selected registry field, literal path, builder/callback, codec and released network codec must agree. It recognizes the original fresh builder supplier, the registered builder operator/captured result, and the Fabric direct native registry callback. An unrelated or shadowed type, different registry, computed name, changed scalar codec or missing actual callback is outside this binding. The generated module `src/release_scalar_components.rs` supplies the source ID and exact typed native compound accessors, distinguishing absent from malformed values. It does not replace native custom-data custody, class loading, the original Java network protocol, or caller-owned legacy/default policy. Generate the initial file with `python scripts/port_factories.py <jar> --port mods/<port> --scalar-components --write` (without `--write` checks the exact existing output; the initial writer refuses local edits). Adopt only the exact hashed source and reviewed generated bytes through `--modules --adopt scalar_components`; changed IDs or codec profiles require review before migrating saved stacks. The initial actual adopters are Create Backtank air, Refined wireless item energy, Sophisticated Backpacks Sleeping Upgrade color and Sophisticated Storage flat-top barrel selection. Check real paid charge/FE, dye and flat-top interactions and cold persistence.
 
 ### Released block item components
 

@@ -56,6 +56,7 @@ public final class Companion implements ClientModInitializer {
     private static final class Session {
         private final Protocol.Offer offer;
         private final GamePackFetch gamePack;
+        private final PackCache.ArchiveOffer archive;
         private volatile boolean fallbackZip;
         private volatile byte[] creativeCatalog;
         private volatile Map<BlockState, ScaffoldingCatalog.Entry> scaffolding = Map.of();
@@ -82,18 +83,21 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<Identifier, ItemGauges.Gauge> itemGauges = Map.of();
         private volatile Map<Identifier, MeasurementTools.Tool> measurementTools = Map.of();
 
-        private Session(Protocol.Offer offer, GamePackFetch gamePack) {
+        private Session(Protocol.Offer offer, GamePackFetch gamePack, int archiveBytes) {
             this.offer = offer;
             this.gamePack = gamePack;
+            this.archive = archiveBytes == 0 ? null : new PackCache.ArchiveOffer(archiveBytes, offer.zipSha1());
         }
     }
 
     @Override
     public void onInitializeClient() {
         PlayerActions.register();
+        WornCargoScreens.register();
         BlockDisplayUse.register();
         PackScreens.register();
         ManagedRecipeBook.register();
+        MachineRecipeGuide.register();
         RecipeKeys.register();
         ExploredTerrain.register();
         NamedStatistics.register();
@@ -176,7 +180,7 @@ public final class Companion implements ClientModInitializer {
                         : new GamePackFetch(listener, bytes -> listener.send(
                                 new ServerboundCustomPayloadPacket(new PackPayload(bytes))));
                 var previous = session;
-                session = answer.offer() == null ? null : new Session(answer.offer(), fetch);
+                session = answer.offer() == null ? null : new Session(answer.offer(), fetch, answer.archiveBytes());
                 if (previous != null && previous.gamePack != null) previous.gamePack.close();
                 PlayerActions.negotiated((answer.flags() & Protocol.PLAYER_ACTIONS) != 0);
                 LOGGER.info("moddedMC companion protocol {}, active capabilities {}", Protocol.VERSION, answer.flags());
@@ -199,6 +203,14 @@ public final class Companion implements ClientModInitializer {
         DistantTerrain.clear();
         CompactEntityAnimation.clear();
         DisplaySpin.clear();
+    }
+
+    static boolean machineRecipes() {
+        return negotiated && (capabilities & Protocol.MACHINE_RECIPES) != 0;
+    }
+
+    static boolean typedMachineRecipes() {
+        return negotiated && (capabilities & Protocol.TYPED_MACHINE_RECIPES) != 0;
     }
 
     public static boolean negotiated() {
@@ -433,7 +445,7 @@ public final class Companion implements ClientModInitializer {
         if (current.gamePack != null) {
             long deadline = System.nanoTime() + GamePackFetch.SESSION_NANOS;
             Path local = PackCache.materialize(cache, downloads, current.offer.manifest(),
-                    current.gamePack.window(deadline, GamePackFetch.NO_PROGRESS_NANOS));
+                    current.gamePack.window(deadline, GamePackFetch.NO_PROGRESS_NANOS, current.archive));
             loadCatalogs(current, local);
             LOGGER.info("Loaded verified moddedMC assets over the game connection {}", current.offer.manifest());
             return local;

@@ -67,19 +67,34 @@ cmd station 11 151 2
 expect Docked Carriages=1 WheelPoints=2$
 cmd execute if block 11 153 1 minecraft:air
 expect ^Test passed$
+cmd setblock 8 151 4 minecraft:sculk_sensor
+cmd setblock 8 151 5 minecraft:comparator[facing=north,mode=compare]
+cmd setblock 8 151 6 minecraft:redstone_wire
 tick 35
 client-step 15 key_press {"mapping":"key.sprint","ticks":8}
 cmd execute if entity @a[name=TestClient,advancements={create:train_whistle=false}]
 expect ^Test passed\. Count: 1$
+cmd data get block 8 151 4 last_vibration_frequency
+expect following block data: 0$
 client-step 8 use {"ticks":1}
 cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say cab_horn_driver
 expect cab_horn_driver$
 tick 35
-client-step 40 key_press {"mapping":"key.sprint","phase":"hold","ticks":24}
+client-step 16 key_press {"mapping":"key.sprint","phase":"hold","ticks":12}
 client assert_sound {"id":"create:whistle_train_manual_low"}
 cmd execute if entity @a[name=TestClient,advancements={create:train_whistle=true}]
 expect ^Test passed\. Count: 1$
+cmd data get block 8 151 4 last_vibration_frequency
+expect following block data: 15$
+cmd execute if block 8 151 6 minecraft:redstone_wire[power=15]
+expect ^Test passed$
+# A new receiver starts empty after holding has already sounded. Its first wave must be the release.
+cmd setblock 13 151 3 minecraft:sculk_sensor
+cmd data get block 13 151 3 last_vibration_frequency
+expect following block data: 0$
 client-step 8 key_press {"mapping":"key.sprint","phase":"release"}
+cmd data get block 13 151 3 last_vibration_frequency
+expect following block data: 15$
 client assert_sound {"id":"create:whistle_train_manual_low_end"}
 client assert_sound {"id":"create:whistle_train_manual_low","stopped":true,"since_tick":0}
 client-step 10 sneak {"ticks":6}

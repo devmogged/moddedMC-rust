@@ -206,12 +206,18 @@ pub struct Action<'a> {
     pub tag: u64,
     pub quick_move: bool,
     hotbar: Option<HotbarPress<'a>>,
+    offhand: Option<HotbarPress<'a>>,
     hotbar_debit_ticket: Option<HotbarDebitTicket>,
+    cursor_debit_ticket: Option<CursorDebitTicket>,
 }
 
 /// Single-use native SWAP preimage tied to the current managed view.
 #[derive(Clone, Copy)]
 pub struct HotbarDebitTicket(pub(crate) std::num::NonZeroU64);
+
+/// One actual primary-button pickup receipt; cannot be synthesized by presentation.
+#[derive(Clone, Copy)]
+pub struct CursorDebitTicket(pub(crate) std::num::NonZeroU64);
 
 #[derive(Clone, Copy)]
 pub struct HotbarPress<'a> {
@@ -235,7 +241,9 @@ impl<'a> Action<'a> {
             tag,
             quick_move,
             hotbar: None,
+            offhand: None,
             hotbar_debit_ticket: None,
+            cursor_debit_ticket: None,
         }
     }
 
@@ -244,9 +252,19 @@ impl<'a> Action<'a> {
         self.hotbar_debit_ticket
     }
 
+    /// The one-use actual Pay/Primary cursor press, if this view enabled it.
+    pub const fn cursor_debit_ticket(&self) -> Option<CursorDebitTicket> {
+        self.cursor_debit_ticket
+    }
+
     /// Exact physical hotbar offer at the opted-in native number-key action, not a client guess.
     pub const fn hotbar(&self) -> Option<HotbarPress<'_>> {
         self.hotbar
+    }
+
+    /// The real opted-in offhand SWAP, including an empty physical offhand.
+    pub const fn offhand(&self) -> Option<HotbarPress<'_>> {
+        self.offhand
     }
 }
 
@@ -375,10 +393,100 @@ impl<'a> Change<'a> {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct ManagedContentExperience(&'static abi::InventoryMenuExperienceV2);
+
+/// Negotiate XP publication coupled to a physical managed menu's owned backing.
+pub fn require_managed_content_experience() -> Result<ManagedContentExperience, InterfaceUnavailable>
+{
+    // SAFETY: v2 includes the exact cell-backed XP suffix.
+    unsafe { require_interface(abi::INVENTORY_MENU_EXPERIENCE, 2) }.map(ManagedContentExperience)
+}
+
+impl ManagedContentExperience {
+    /// Commit the current managed result, its actual backing, and the visit's native XP orbs.
+    pub fn commit(
+        self,
+        change: &mut ManagedChange<'_>,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        archive: Option<crate::block_output::ArchiveEdit<'_>>,
+        amount: u32,
+    ) -> bool {
+        if amount == 0 || !(1..=2).contains(&cells.len()) {
+            return false;
+        }
+        let Some(cells) = crate::multi_entity_cas::encode_participants(cells) else {
+            return false;
+        };
+        let archive = archive.map(crate::block_output::raw_archive);
+        let raw = abi::ManagedContentExperience {
+            cells: cells.as_ptr(),
+            cell_count: cells.len(),
+            archive: archive
+                .as_ref()
+                .map_or(std::ptr::null(), std::ptr::from_ref),
+            amount,
+        };
+        // SAFETY: the actual managed trial owns its transaction; the descriptors are borrowed.
+        unsafe { (self.0.commit_content)(change.change.raw.transaction, &raw const raw) }
+    }
+}
+
 pub struct ManagedChange<'a> {
     pub change: Change<'a>,
     pub context: &'a [u8],
     raw: &'a abi::InventoryMenuManagedChange,
+}
+
+#[derive(Clone, Copy)]
+pub struct WornCargoMenu(&'static abi::WornCargoMenuV1);
+
+pub fn require_worn_cargo_menu() -> Result<WornCargoMenu, InterfaceUnavailable> {
+    // SAFETY: the full independent named v1 table is required.
+    unsafe { require_interface(abi::WORN_CARGO_MENU, 1) }.map(WornCargoMenu)
+}
+
+impl WornCargoMenu {
+    /// Bind the real player's worn cargo view to an item and pressed action
+    /// both already registered by this same mod. The tag is the real native
+    /// item insertion exclusion; no arbitrary saved-stack mutation callback.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        action: &str,
+        blocked_tag: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: all registration strings are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(reg.reg, item.into(), action.into(), blocked_tag.into())
+        })
+    }
+
+    /// Request the negotiated real 73-slot native player inventory only from
+    /// the registered actual pressed action. The full count-one worn chest
+    /// image is compared again on acknowledgement. True means OFFER queued,
+    /// not a paid edit or an open screen. Old clients are left untouched.
+    pub fn request(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        item: &str,
+        complete_worn_image: &[u8],
+    ) -> bool {
+        if complete_worn_image.is_empty() {
+            return false;
+        }
+        // SAFETY: the real callback context and complete bytes are borrowed.
+        unsafe {
+            (self.0.request)(
+                world.raw(),
+                player.raw(),
+                item.into(),
+                abi::Str::new(complete_worn_image),
+            )
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -394,6 +502,60 @@ pub struct MobStateEdit<'a> {
 pub fn require_managed_mob_transactions() -> Result<ManagedMobTransactions, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:managed_mob_transactions v1.
     unsafe { require_interface(abi::MANAGED_MOB_TRANSACTIONS, 1) }.map(ManagedMobTransactions)
+}
+
+#[derive(Clone, Copy)]
+pub struct ManagedMobDelivery(&'static abi::ManagedMobTransactionsV2);
+
+pub fn require_managed_mob_delivery() -> Result<ManagedMobDelivery, InterfaceUnavailable> {
+    // SAFETY: this requires the complete version-two table.
+    unsafe { require_interface(abi::MANAGED_MOB_TRANSACTIONS, 2) }.map(ManagedMobDelivery)
+}
+
+impl ManagedMobDelivery {
+    /// Take a single paid item from the touching exact ground stack. The recipient must be a
+    /// registered living mob with no occupied off hand. Run on the serial world tick, outside
+    /// the native goal's entity mutation scope. Normal native pickup events still apply.
+    pub fn pick_up_one(
+        self,
+        world: content::World<'_>,
+        mob: crate::entities::Entity<'_>,
+        item: crate::entities::Entity<'_>,
+        expected: &[u8],
+    ) -> bool {
+        // SAFETY: handles and stack bytes are borrowed for the synchronous call.
+        unsafe { (self.0.pick_up_one)(world.raw(), mob.raw(), item.raw(), abi::Str::new(expected)) }
+    }
+
+    /// Atomically settle an exact stack debit and one nearby managed inventory on the serial
+    /// world tick, outside the native goal's entity mutation scope.
+    /// Absent replacement clears the off hand; an exact uninserted remainder can stay held.
+    pub fn settle_cell(
+        self,
+        world: content::World<'_>,
+        mob: crate::entities::Entity<'_>,
+        expected: &[u8],
+        replacement: Option<&[u8]>,
+        edit: crate::player_transactions::BlockEntityEdit<'_>,
+    ) -> bool {
+        let cell = abi::ContentEntityEdit {
+            position: edit.position,
+            state: edit.expected.state,
+            incarnation: edit.expected.incarnation,
+            expected: abi::Str::new(&edit.expected.nbt),
+            replacement: abi::Str::new(edit.replacement),
+        };
+        // SAFETY: handles, stacks and the exact cell are borrowed until the call returns.
+        unsafe {
+            (self.0.settle_cell)(
+                world.raw(),
+                mob.raw(),
+                abi::Str::new(expected),
+                abi::Str::new(replacement.unwrap_or_default()),
+                &raw const cell,
+            )
+        }
+    }
 }
 
 impl ManagedMobTransactions {
@@ -435,6 +597,32 @@ impl ReturnSlot {
 }
 
 impl ManagedChange<'_> {
+    /// Credit a committed manual cooking result. The host derives actual
+    /// removed counts from this change. Recipe IDs must still resolve in the
+    /// machine's live recipe book; do not include automated or retired awards.
+    pub fn record_cooking_result(&mut self, slots: &[u8], recipes: &[&str]) -> bool {
+        // SAFETY: the interface is optional and contains this one synchronous call.
+        let Ok(table) = (unsafe {
+            require_interface::<abi::ManagedCookingAwardsV1>(abi::MANAGED_COOKING_AWARDS, 1)
+        }) else {
+            return false;
+        };
+        if slots.is_empty() || slots.len() > 8 || recipes.len() > 4096 {
+            return false;
+        }
+        let recipes: Vec<_> = recipes.iter().map(|id| abi::Str::from(*id)).collect();
+        // SAFETY: the active managed change and both slices remain borrowed during record.
+        unsafe {
+            (table.record)(
+                self.raw,
+                slots.as_ptr(),
+                slots.len(),
+                recipes.as_ptr(),
+                recipes.len(),
+            )
+        }
+    }
+
     /// Commit block entity data under the menu transaction lock. The snapshot must
     /// belong to this view's original incarnation, and its decoded slots must
     /// match the click's preimage. A concurrent write or replacement rejects the click.
@@ -2109,10 +2297,22 @@ fn dispatch_action_with(raw: *const abi::InventoryMenuAction, callback: Option<&
                     stack: unsafe { press.stack.bytes() },
                 })
             }),
+            // SAFETY: raw is the live host action for both optional physical offers.
+            offhand: unsafe { require_offhand_press(raw) },
             // SAFETY: the optional suffix borrows the live callback context.
             hotbar_debit_ticket: unsafe { crate::multi_entity_cas::hotbar_debit_ticket(raw) },
+            // SAFETY: synthetic contexts never carry this optional raw receipt.
+            cursor_debit_ticket: unsafe { crate::multi_entity_cas::cursor_debit_ticket(raw) },
         });
     });
+}
+
+unsafe fn require_offhand_press<'a>(
+    raw: *const abi::InventoryMenuAction,
+) -> Option<HotbarPress<'a>> {
+    let api = crate::multi_entity_cas::require_menu_offhand_debit().ok()?;
+    // SAFETY: invoked only from dispatch_action_with on a live Host callback.
+    unsafe { api.press(raw) }
 }
 
 unsafe extern "C" fn dispatch_validity(raw: *const abi::InventoryMenuValidity) -> bool {

@@ -14,7 +14,7 @@ use crate::display_model::ModelDisplay;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, World},
-    interaction::{UseOnBlock, UseResult},
+    interaction::{ItemUse, ItemUseResult, UseOnBlock, UseResult},
     saved_data::{Key, SavedData},
     services::create_tracks::SignalAspect as Aspect,
     stacks::ItemDisplay,
@@ -188,7 +188,7 @@ pub(super) fn claimed(world: World<'_>, selection: &Selection) -> bool {
 }
 
 fn same_track(a: &Selection, b: &Selection) -> bool {
-    a.dimension == b.dimension && a.target == b.target
+    targeting::same_track_window(a, b)
 }
 
 impl Signal {
@@ -226,9 +226,22 @@ pub(super) fn overlay_points<'a>(
     )
 }
 
+fn available(world: World<'_>, content: Content, selection: &Selection) -> bool {
+    !station::claimed(world, selection) && !super::observer::claimed(world, content, selection)
+}
+
+pub(crate) fn use_item(context: &mut ItemUse<'_>, content: Content) -> ItemUseResult {
+    targeting::use_curve_item(context, |world, target| available(world, content, target))
+}
+
 pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
-    match targeting::use_target(context, content, |world, selection| {
-        !station::claimed(world, selection) && !super::observer::claimed(world, content, selection)
+    if let Some(result) =
+        targeting::use_curve_on_block(context, |world, target| available(world, content, target))
+    {
+        return result;
+    }
+    match targeting::use_target(context, content, |world, target| {
+        available(world, content, target)
     }) {
         TargetUse::Handled(result) => result,
         TargetUse::Place(selection, clicked) => {
@@ -258,7 +271,7 @@ fn place(
     ) else {
         return UseResult::Fail;
     };
-    if station::claimed(world, &selection) || super::observer::claimed(world, content, &selection) {
+    if !available(world, content, &selection) {
         return UseResult::Fail;
     }
     let Some((shape, _)) = state_at(world, pos(selection.target))
@@ -274,6 +287,16 @@ fn place(
         same_track(&signal.target, &selection) && signal.target.front == selection.front
     });
     let cross = shared.is_some_and(|signal| signal.cross);
+    // The physical item keeps the clicked segment; all signals within the
+    // released overlap window operate on one existing boundary in each direction.
+    let mut boundary = selection.clone();
+    if let Some(owner) = data
+        .signals
+        .iter()
+        .find(|signal| same_track(&signal.target, &selection))
+    {
+        boundary.curve = owner.target.curve;
+    }
     let powered = world.has_neighbor_signal(placement.0);
     let Some(state) = states(content)[usize::from(cross) * 2 + usize::from(powered)] else {
         return UseResult::Fail;
@@ -284,7 +307,7 @@ fn place(
     });
     data.signals.push(Signal {
         position,
-        target: selection.clone(),
+        target: boundary,
         axis,
         powered,
         cross,

@@ -13,7 +13,7 @@ use moddedmc_api::{
 };
 
 pub(crate) const ID: &str = "alexscaves:forsaken";
-const SONIC: &str = "alexscaves:forsaken_sonic_boom";
+const SONIC: &str = crate::release_damage_keys::FORSAKEN_SONIC_BOOM;
 const WEAK: &str = "alexscaves:weak_to_forsaken_sonic_attack";
 const IGNORED: &str = "alexscaves:forsaken_ignores";
 const CHARGE: &str = "alexscaves:forsaken_sonic_charge";

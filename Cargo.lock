@@ -34,6 +34,7 @@ dependencies = [
  "fastnbt",
  "flate2",
  "moddedmc-api",
+ "moddedmc-block-components",
  "moddedmc-processing-ingredients",
  "moddedmc-processing-results",
  "moddedmc-startup-settings",
@@ -274,6 +275,7 @@ name = "create"
 version = "0.1.0"
 dependencies = [
  "fastnbt",
+ "flate2",
  "moddedmc-api",
  "moddedmc-block-components",
  "moddedmc-processing-ingredients",

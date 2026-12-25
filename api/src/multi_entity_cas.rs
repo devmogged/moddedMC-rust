@@ -1,7 +1,7 @@
 //! Durable exact comparison of multiple loaded content block entities.
 
 use crate::{
-    InterfaceUnavailable, abi,
+    InterfaceUnavailable, Player, abi,
     content::{EntitySnapshot, World},
     require_interface,
 };
@@ -198,33 +198,159 @@ impl MenuHotbarDebit {
         player: crate::entities::Entity<'_>,
         request: MenuHotbarDebitRequest<'_>,
     ) -> bool {
+        request.payer.slot <= 8
+            && compare_menu_swap_debit(self.0.compare_menu_hotbar_debit, world, player, request)
+    }
+}
+
+/// Admit the real offhand SWAP on explicitly listed managed controls.
+#[derive(Clone, Copy)]
+pub struct MenuOffhandDebit(&'static abi::MultiEntityCasV13);
+
+pub fn require_menu_offhand_debit() -> Result<MenuOffhandDebit, InterfaceUnavailable> {
+    // SAFETY: v13 includes its complete independent offhand route.
+    unsafe { require_interface(abi::MULTI_ENTITY_CAS, 13) }.map(MenuOffhandDebit)
+}
+
+impl MenuOffhandDebit {
+    /// The same read-only control may independently opt in the physical offhand.
+    pub fn allow(
+        self,
+        player: &crate::Player<'_>,
+        kind: crate::inventory_menu::MenuKind,
+        inventory: u64,
+        slots: u64,
+    ) -> bool {
+        // SAFETY: the live player and current view are borrowed for this call.
+        unsafe { (self.0.allow_menu_offhand)(player.raw, kind.0, inventory, slots) }
+    }
+
+    pub(crate) unsafe fn press<'a>(
+        self,
+        raw: *const abi::InventoryMenuAction,
+    ) -> Option<crate::inventory_menu::HotbarPress<'a>> {
+        // SAFETY: a registered, active menu callback lends the exact offer.
+        let press = unsafe { (self.0.action_menu_offhand)(raw) };
+        (press.slot == abi::MENU_SWAP_OFFHAND).then(|| crate::inventory_menu::HotbarPress {
+            slot: press.slot,
+            // SAFETY: the immutable physical offer lives through that callback.
+            stack: unsafe { press.stack.bytes() },
+        })
+    }
+
+    /// Decrease exactly the live physical offhand (native slot 40) without paying a result.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        request: MenuHotbarDebitRequest<'_>,
+    ) -> bool {
+        request.payer.slot == u32::from(abi::MENU_SWAP_OFFHAND)
+            && compare_menu_swap_debit(self.0.compare_menu_offhand_debit, world, player, request)
+    }
+}
+
+fn compare_menu_swap_debit(
+    compare: unsafe extern "C" fn(
+        abi::WorldRef,
+        abi::EntityRef,
+        *const abi::MenuHotbarArchiveDebit,
+    ) -> bool,
+    world: World<'_>,
+    player: crate::entities::Entity<'_>,
+    request: MenuHotbarDebitRequest<'_>,
+) -> bool {
+    if request.selected > 8
+        || !(1..=2).contains(&request.members.len())
+        || request.archive.expected.is_empty()
+    {
+        return false;
+    }
+    let Some(guards) = menu_debit_guards(request.members) else {
+        return false;
+    };
+    let raw = abi::MenuHotbarArchiveDebit {
+        kind: request.menu.0.0,
+        inventory: request.menu.1,
+        ticket: request.ticket.0.get(),
+        payer: request.payer.raw(),
+        selected: request.selected,
+        selected_stack: abi::Str::new(request.selected_stack),
+        guards: guards.as_ptr(),
+        guard_count: guards.len(),
+        archive: abi::GuardedArchiveWitness {
+            key: request.archive.key.0,
+            expected: abi::Str::new(request.archive.expected),
+        },
+    };
+    // SAFETY: all handles, immutable preimages and exact debit live through the call.
+    unsafe { compare(world.raw(), player.raw(), &raw const raw) }
+}
+
+#[derive(Clone, Copy)]
+pub struct MenuCursorDebit(&'static abi::MultiEntityCasV12);
+
+/// Require the optional exact same-variant cursor debit under an owned archive witness.
+pub fn require_menu_cursor_debit() -> Result<MenuCursorDebit, InterfaceUnavailable> {
+    // SAFETY: v12 is the complete optional cursor suffix.
+    unsafe { require_interface(abi::MULTI_ENTITY_CAS, 12) }.map(MenuCursorDebit)
+}
+
+pub(crate) unsafe fn cursor_debit_ticket(
+    action: *const abi::InventoryMenuAction,
+) -> Option<crate::inventory_menu::CursorDebitTicket> {
+    let table = require_menu_cursor_debit().ok()?.0;
+    // SAFETY: only an active Host callback lends this context.
+    std::num::NonZeroU64::new(unsafe { (table.action_cursor_debit_ticket)(action) })
+        .map(crate::inventory_menu::CursorDebitTicket)
+}
+
+pub struct MenuCursorDebitRequest<'a> {
+    pub menu: (crate::inventory_menu::MenuKind, u64),
+    pub ticket: crate::inventory_menu::CursorDebitTicket,
+    pub cursor: crate::player_transactions::StackEdit<'a>,
+    pub selected: u8,
+    pub selected_stack: &'a [u8],
+    pub members: &'a [Participant<'a>],
+    pub archive: crate::containers::ArchiveWitness<'a>,
+}
+
+impl MenuCursorDebit {
+    /// Grant one real view's read-only controls the primary-button cursor route.
+    /// It does not enable shift, custom presentation, or other buttons.
+    pub fn allow(
+        self,
+        player: &Player<'_>,
+        kind: crate::inventory_menu::MenuKind,
+        inventory: u64,
+        slots: u64,
+    ) -> bool {
+        // SAFETY: borrowed actor and finite view mask live through the call.
+        unsafe { (self.0.allow_menu_cursor_debit)(player.raw, kind.0, inventory, slots) }
+    }
+
+    /// Decrease only the offered cursor from the captured live click. The selected
+    /// slot, physical owner members, and exact archive are read witnesses.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        request: MenuCursorDebitRequest<'_>,
+    ) -> bool {
         if request.selected > 8
-            || request.payer.slot > 8
             || !(1..=2).contains(&request.members.len())
             || request.archive.expected.is_empty()
         {
             return false;
         }
-        let Some(guards) = request
-            .members
-            .iter()
-            .map(|member| {
-                (member.expected.nbt == member.replacement).then_some(abi::OutputCellGuard {
-                    position: member.position,
-                    state: member.expected.state,
-                    incarnation: member.expected.incarnation,
-                    expected: abi::Str::new(&member.expected.nbt),
-                })
-            })
-            .collect::<Option<Vec<_>>>()
-        else {
+        let Some(guards) = menu_debit_guards(request.members) else {
             return false;
         };
-        let raw = abi::MenuHotbarArchiveDebit {
+        let raw = abi::MenuCursorArchiveDebit {
             kind: request.menu.0.0,
             inventory: request.menu.1,
             ticket: request.ticket.0.get(),
-            payer: request.payer.raw(),
+            cursor: request.cursor.raw(),
             selected: request.selected,
             selected_stack: abi::Str::new(request.selected_stack),
             guards: guards.as_ptr(),
@@ -234,9 +360,23 @@ impl MenuHotbarDebit {
                 expected: abi::Str::new(request.archive.expected),
             },
         };
-        // SAFETY: all handles, immutable preimages and exact debit live through the call.
-        unsafe { (self.0.compare_menu_hotbar_debit)(world.raw(), player.raw(), &raw const raw) }
+        // SAFETY: the caller's exact witnesses and immutable input are borrowed synchronously.
+        unsafe { (self.0.compare_menu_cursor_debit)(world.raw(), player.raw(), &raw const raw) }
     }
+}
+
+fn menu_debit_guards(members: &[Participant<'_>]) -> Option<Vec<abi::OutputCellGuard>> {
+    members
+        .iter()
+        .map(|member| {
+            (member.expected.nbt == member.replacement).then_some(abi::OutputCellGuard {
+                position: member.position,
+                state: member.expected.state,
+                incarnation: member.expected.incarnation,
+                expected: abi::Str::new(&member.expected.nbt),
+            })
+        })
+        .collect()
 }
 
 pub struct MenuEdit<'a> {

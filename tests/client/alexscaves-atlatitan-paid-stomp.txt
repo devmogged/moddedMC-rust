@@ -1,0 +1,75 @@
+# Paid stock Survival: feed and mount the actual ward, exercise the shared G
+# key, receive the released cue and achievement, and pick up two cold drops.
+seed 12345
+area 3596 198 3488 3634 213 3520
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 3584 3488 3647 3535
+cmd fill 3596 200 3488 3634 200 3520 minecraft:smooth_stone
+cmd fill 3596 201 3488 3634 215 3520 minecraft:air
+cmd setblock 3626 205 3502 minecraft:oak_log[axis=z]
+cmd setblock 3627 205 3502 minecraft:quartz_block
+cmd setblock 3628 205 3502 minecraft:obsidian
+cmd setblock 3625 205 3502 minecraft:bedrock
+cmd setblock 3630 205 3502 minecraft:oak_log[axis=z]
+cmd summon alexscaves:atlatitan 3614.5 201 3502.5 {Tags:["paid_stomp_adult"],PersistenceRequired:1b}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[3611.5,201,3502.5],"yaw":-90,"pitch":0}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 12
+client look_at {"pos":[3614.5,202.5,3502.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd item replace entity TestClient hotbar.0 with alexscaves:serene_salad[minecraft:custom_data={StompPaidRide:1}]
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:serene_salad",components:{"minecraft:custom_data":{StompPaidRide:1}}}] if data entity @e[tag=paid_stomp_adult,limit=1] data."alexscaves:atlatitan_rideable_time"
+expect ^Test passed$
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:atlatitan,tag=paid_stomp_adult]
+expect ^Test passed\. Count: 1$
+client-step 8 key_press {"mapping":"key.special_ability","ticks":2}
+tick 50
+cmd execute if block 3626 205 3502 minecraft:oak_log[axis=z] unless entity @e[type=alexscaves:crushed_block]
+expect ^Test passed$
+tick 420
+client-step 8 key_press {"mapping":"key.special_ability","ticks":2}
+tick 12
+cmd execute if block 3626 205 3502 minecraft:oak_log[axis=z] if block 3627 205 3502 minecraft:quartz_block
+expect ^Test passed$
+client-step 12 assert_sound {"id":"alexscaves:atlatitan_stomp","timeout_ms":12000}
+cmd execute if block 3626 205 3502 minecraft:air if block 3627 205 3502 minecraft:air if block 3625 205 3502 minecraft:bedrock if block 3628 205 3502 minecraft:obsidian if block 3630 205 3502 minecraft:oak_log[axis=z] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/atlatitan_stomp=true}] run say stock-paid-atlatitan-stomp
+expect stock-paid-atlatitan-stomp$
+client assert_no_render_errors
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+tick 25
+cmd execute unless entity @e[type=alexscaves:crushed_block] if entity @e[type=minecraft:item,x=3626,y=201,z=3502,distance=..3,nbt={Item:{id:"minecraft:oak_log"}}] if entity @e[type=minecraft:item,x=3627,y=201,z=3502,distance=..3,nbt={Item:{id:"minecraft:quartz_block"}}] run say stock-atlatitan-cold-drops
+expect stock-atlatitan-cold-drops$
+cmd gamemode spectator TestClient
+client camera {"pos":[3626.5,201,3502.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log"}}] 3626.5 201.1 3502.5
+cmd tp @e[type=minecraft:item,nbt={Item:{id:"minecraft:quartz_block"}}] 3626.5 201.1 3502.5
+tick 24
+cmd clear TestClient minecraft:oak_log 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:quartz_block 0
+expect Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop

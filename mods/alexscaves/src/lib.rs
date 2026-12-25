@@ -14,7 +14,9 @@ mod barrels;
 mod bone;
 mod brainiac;
 mod bubbled;
+mod burrow_terrain;
 mod candicorn;
+mod candy_cane_hook;
 mod candy_decor;
 mod candy_shapes;
 mod candy_spawns;
@@ -71,7 +73,10 @@ mod galena;
 mod galena_gauntlet;
 mod gammaroach;
 mod gloomoth_light;
+mod gobthumper;
+mod gossamer_worm;
 mod grottoceratops;
+mod gum_worm;
 mod gumbeeper;
 mod gummy_bear;
 mod heart;
@@ -91,6 +96,7 @@ mod melted_caramel;
 mod mine_guardian;
 mod mob_catalog;
 mod muck;
+mod multipart_motion;
 mod neodymium;
 mod notor;
 mod nuclear_bomb;
@@ -111,7 +117,9 @@ mod quarry;
 mod radiation;
 mod raycat;
 mod raygun;
+mod release_block_landings;
 mod release_book;
+mod release_damage_keys;
 mod release_diets;
 mod release_drink_timing;
 mod release_entities;
@@ -134,6 +142,7 @@ mod release_tool_properties;
 mod release_triggers;
 mod relicheirus;
 mod remote_detonator;
+mod retained_terrain;
 mod sea_pig;
 mod sea_staff;
 mod spears;
@@ -144,6 +153,7 @@ mod submarine_assembly;
 mod submarine_visual;
 mod sugar_staff;
 mod sweets;
+mod terrain_actor;
 mod tesla_bulb;
 mod totem_of_possession;
 mod toxic_materials;
@@ -208,6 +218,9 @@ impl Mod for AlexsCaves {
         cave_signs::require(content)?;
         cave_devices::require(content)?;
         confection_oven::require(content)?;
+        gobthumper::require(content)?;
+        candy_cane_hook::require(content)?;
+        gum_worm::require(content)?;
         barrels::require(content)?;
         cave_fluids::require()?;
         marine_snow::require(content)?;
@@ -293,6 +306,8 @@ impl Mod for AlexsCaves {
         physics.require_state_predicates()?;
         physics.require_falling()?;
         physics.require_mining_experience()?;
+        physics.require_landing_bounce()?;
+        physics.require_landing_damage_multiplier()?;
         let _ = PHYSICS.set(physics);
         let _ = LIGHT.set(block_light::require()?);
         let _ = ITEMS.set(items::require()?);
@@ -421,6 +436,7 @@ impl Mod for AlexsCaves {
             &[
                 amber_monolith::ID,
                 confection_oven::ID,
+                gobthumper::ID,
                 worldgen::abyssal_ruins::PENDING_WRECK,
             ],
             tick_active_block_entity,
@@ -472,6 +488,8 @@ fn tick_active_block_entity(
         worldgen::abyssal_ruins::tick_wreck(world, now, pos, state, incarnation);
     } else if confection_oven::is_oven(state) {
         confection_oven::tick(world, pos, state, incarnation);
+    } else if gobthumper::is_thumper(state) {
+        gobthumper::tick(world, now, pos, state, incarnation);
     } else {
         amber_monolith::tick(world, now, pos, state, incarnation);
     }
@@ -483,6 +501,10 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     dreadbow::tick(world);
     galena_gauntlet::tick(world);
     gummy_bear::publish_ready(world);
+    relicheirus::publish_ready(world);
+    atlatitan::stomp::publish_ready(world);
+    terrain_actor::settle_ready(world);
+    barrels::ginger::publish_ready(world);
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
     nuclear_furnace::on_changes(world, events);
