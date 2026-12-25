@@ -393,7 +393,11 @@ fn ordinary_removal(world: World<'_>, cart: Entity<'_>) -> bool {
                     return false;
                 };
                 let Some(mask) = reg.rails.settle_coupling_removal(
-                    world, cart, &peers, reg.key, before,
+                    world,
+                    cart,
+                    &peers,
+                    reg.key,
+                    before,
                     replacements.each_ref().map(Vec::as_slice),
                 ) else {
                     return false;
@@ -406,26 +410,42 @@ fn ordinary_removal(world: World<'_>, cart: Entity<'_>) -> bool {
     }
     selection.retiring.insert((world_id, id), 0);
     HAS_RETIRING.store(true, Ordering::Release);
-    selection.selections.retain(|_, selected| selected.world != world_id || selected.cart != id);
+    selection
+        .selections
+        .retain(|_, selected| selected.world != world_id || selected.cart != id);
     true
 }
 
 fn link_subsets(
-    graph: &Couplings, dimension: &str, id: CartId, peers: &[CartId],
+    graph: &Couplings,
+    dimension: &str,
+    id: CartId,
+    peers: &[CartId],
 ) -> Option<[Vec<u8>; 3]> {
     if !(1..=2).contains(&peers.len()) || (peers.len() == 2 && peers[0] == peers[1]) {
         return None;
     }
     let mut replacements: [Vec<u8>; 3] = std::array::from_fn(|_| Vec::new());
-    for (index, image) in replacements.iter_mut().take((1_usize << peers.len()) - 1).enumerate() {
+    for (index, image) in replacements
+        .iter_mut()
+        .take((1_usize << peers.len()) - 1)
+        .enumerate()
+    {
         let mask = index + 1;
-        let links = graph.links.iter().filter(|link| {
-            let Some(peer) = link.neighbor(dimension, id) else {
-                return true;
-            };
-            peers.iter().position(|candidate| *candidate == peer)
-                .is_none_or(|index| mask & (1_usize << index) == 0)
-        }).cloned().collect();
+        let links = graph
+            .links
+            .iter()
+            .filter(|link| {
+                let Some(peer) = link.neighbor(dimension, id) else {
+                    return true;
+                };
+                peers
+                    .iter()
+                    .position(|candidate| *candidate == peer)
+                    .is_none_or(|index| mask & (1_usize << index) == 0)
+            })
+            .cloned()
+            .collect();
         *image = fastnbt::to_bytes(&Couplings { links }).ok()?;
     }
     Some(replacements)
@@ -766,15 +786,29 @@ mod tests {
         // A separate relationship and another dimension must not be changed.
         let (d, e) = ([4; 16], [5; 16]);
         assert_eq!(graph.join(WORLD, d, e, 2, 32, |_| true), Ok(()));
-        assert_eq!(graph.join("minecraft:the_nether", B, C, 2, 32, |_| true), Ok(()));
+        assert_eq!(
+            graph.join("minecraft:the_nether", B, C, 2, 32, |_| true),
+            Ok(())
+        );
         let after = link_subsets(&graph, WORLD, B, &[A, C]).unwrap();
         for (index, bytes) in after.iter().enumerate() {
             let mask = index + 1;
             let restored: Couplings = fastnbt::from_bytes(bytes).unwrap();
-            assert_eq!(restored.neighbors(WORLD, B).any(|id| id == A), mask & 1 == 0);
-            assert_eq!(restored.neighbors(WORLD, B).any(|id| id == C), mask & 2 == 0);
+            assert_eq!(
+                restored.neighbors(WORLD, B).any(|id| id == A),
+                mask & 1 == 0
+            );
+            assert_eq!(
+                restored.neighbors(WORLD, B).any(|id| id == C),
+                mask & 2 == 0
+            );
             assert_eq!(restored.neighbors(WORLD, d).collect::<Vec<_>>(), [e]);
-            assert_eq!(restored.neighbors("minecraft:the_nether", B).collect::<Vec<_>>(), [C]);
+            assert_eq!(
+                restored
+                    .neighbors("minecraft:the_nether", B)
+                    .collect::<Vec<_>>(),
+                [C]
+            );
         }
         assert_eq!(graph.links.len(), 4);
     }

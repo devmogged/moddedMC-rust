@@ -19,8 +19,7 @@ const PORTABLE_DISPENSER_OFFSET: usize =
     offset_of!(abi::NativeMinecartsV1, enable_portable_dispenser);
 const PORTABLE_SURVIVAL_OFFSET: usize =
     offset_of!(abi::NativeMinecartsV1, configure_portable_survival);
-const COUPLING_REMOVAL_OFFSET: usize =
-    offset_of!(abi::NativeMinecartsV1, settle_coupling_removal);
+const COUPLING_REMOVAL_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, settle_coupling_removal);
 
 /// A real player clicked a native cart with one of the owner's tools.
 pub struct CartClick<'a> {
@@ -175,7 +174,9 @@ unsafe extern "C" fn dispatch_coupling_removal(world: abi::WorldRef, cart: abi::
     ) else {
         return false;
     };
-    crate::guard("native ordinary cart coupling removal", false, || callback(world, cart))
+    crate::guard("native ordinary cart coupling removal", false, || {
+        callback(world, cart)
+    })
 }
 
 unsafe extern "C" fn dispatch_destroy(world: abi::WorldRef, cart: abi::EntityRef) -> bool {
@@ -284,13 +285,19 @@ impl Minecarts {
         archive: crate::saved_data::Key,
         callback: CartPreDestroy,
     ) -> Result<(), RegistrationError> {
-        let api = self.0.upto(COUPLING_REMOVAL_OFFSET)
+        let api = self
+            .0
+            .upto(COUPLING_REMOVAL_OFFSET)
             .ok_or(RegistrationError::InvalidDefinition)?;
-        COUPLING_REMOVAL.set(callback).map_err(|_| RegistrationError::DuplicateId)?;
+        COUPLING_REMOVAL
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: the full suffix and startup registration are borrowed.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).register_coupling_removal).read())(
-                registry.reg, archive.0, dispatch_coupling_removal,
+                registry.reg,
+                archive.0,
+                dispatch_coupling_removal,
             )
         })
     }
@@ -322,10 +329,14 @@ impl Minecarts {
         // SAFETY: the bounded peer array and all exact archive images are borrowed.
         let result = unsafe {
             ((&raw const (*api).settle_coupling_removal).read())(
-                world.raw(), cart.raw(), &raw const plan,
+                world.raw(),
+                cart.raw(),
+                &raw const plan,
             )
         };
-        result.checked_sub(1).filter(|&mask| mask < (1_u8 << peers.len()))
+        result
+            .checked_sub(1)
+            .filter(|&mask| mask < (1_u8 << peers.len()))
     }
 
     /// Inspect a real linked carrier on this archive owner's world tick.

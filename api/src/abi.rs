@@ -3631,9 +3631,8 @@ pub struct NativeMinecartsV1 {
     pub register_coupling_removal: unsafe extern "C" fn(Reg, u64, NativeCartPreDestroyFn) -> i32,
     /// Settle the supported loaded subset of at most two linked peers.
     /// Zero refuses; otherwise the committed peer mask plus one.
-    pub settle_coupling_removal: unsafe extern "C" fn(
-        WorldRef, EntityRef, *const NativeCartCouplingRemoval,
-    ) -> u8,
+    pub settle_coupling_removal:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const NativeCartCouplingRemoval) -> u8,
 }
 
 /// Exact existing link archive and at most two reciprocal peer UUIDs.
