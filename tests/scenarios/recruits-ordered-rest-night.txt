@@ -51,6 +51,11 @@ bot quit
 botselect alice
 bot cmd recruits group red rest
 await 15 Order rest: updated 0/0
+# Healthy means the rolled max, not the 20 HP inherited from the source villager.
+cmd effect give @e[tag=tired_guard,limit=1] minecraft:instant_health 1 5 true
+await 10 Applied effect Instant Health
+await-cmd 15 ^The value of attribute Max Health for entity Villager is [0-9.]+$ && attribute @e[tag=tired_guard,limit=1] minecraft:max_health get
+await-cmd 15 ^Villager has the following entity data: [0-9.]+f$ && data get entity @e[tag=tired_guard,limit=1] Health
 bot cmd recruits group blue rest
 await 15 Order rest: updated 1/1
 await 15 Injured or low-morale recruits can rest in a free bed, even during the day\.
@@ -75,6 +80,8 @@ bot cmd recruits group blue status
 await 15 Your 1 loaded recruits
 # No second rest order: the pre-restart request should take effect after injury.
 await-cmd 60 ^Test passed$ && execute if loaded 1034 101 1026 if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=false]
+await-cmd 15 ^The value of attribute Max Health for entity Villager is [0-9.]+$ && attribute @e[tag=tired_guard,limit=1] minecraft:max_health get
+await-cmd 15 ^Villager has the following entity data: [0-9.]+f$ && data get entity @e[tag=tired_guard,limit=1] Health
 cmd damage @e[tag=tired_guard,limit=1] 8 minecraft:generic
 await 15 Applied 8 damage
 # Check the saved order takes the guard to its bed. Later checks cancel the order
