@@ -409,7 +409,7 @@ impl Container {
         let storage = storage(snapshot.state)?;
         let api = API.get()?;
         let data: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-        if packing::is_packed(&data) {
+        if packing::is_packed(&data) || crate::infinity::has(&data) {
             return None;
         }
         let slots = crate::upgrade_slots::inventory_count(storage, &data);
