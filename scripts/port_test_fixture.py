@@ -1,5 +1,6 @@
 """Compile synthetic Java classes for the offline importer tests."""
 
+import re
 import shutil
 import subprocess
 import tempfile
@@ -12,8 +13,17 @@ from pathlib import Path
 def require_jdk():
     if not shutil.which("javac") or not shutil.which("java"):
         raise unittest.SkipTest("JDK 25 not installed")
-    version = subprocess.check_output(["javac", "-version"], text=True).strip()
-    if int(version.split()[1].split(".")[0].split("-")[0]) < 25:
+    output = subprocess.check_output(["javac", "-version"], text=True, stderr=subprocess.STDOUT)
+    versions = [line.strip() for line in output.splitlines()
+                if re.match(r"javac(?:\s|$)", line.strip())]
+    # Ignore JVM diagnostics around the actual version line, not malformed or
+    # conflicting version receipts. Accept modern and legacy numeric forms.
+    version = (re.fullmatch(r"javac ([1-9][0-9]*)(?:\.[0-9]+)*(?:_[0-9]+)?"
+                            r"(?:-[0-9A-Za-z]+)?(?:\+[0-9]+(?:-[0-9A-Za-z.-]+)?)?", versions[0])
+               if len(versions) == 1 else None)
+    if version is None:
+        raise ValueError("expected exactly one valid javac version line")
+    if int(version.group(1)) < 25:
         raise unittest.SkipTest("requires JDK 25")
 
 
