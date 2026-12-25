@@ -187,6 +187,66 @@ impl LinkedManagedSlotEdits {
     }
 }
 
+/// Optional bounded version with three unchanged local guards.
+#[derive(Clone, Copy)]
+pub struct LinkedManagedSlotEditsV2(&'static abi::LinkedManagedSlotEditV2);
+
+pub fn require_linked_managed_slot_edit_v2()
+-> Result<LinkedManagedSlotEditsV2, InterfaceUnavailable> {
+    // SAFETY: this is the published table for this named version.
+    unsafe { crate::require_interface(abi::LINKED_MANAGED_SLOT_EDIT, 2) }
+        .map(LinkedManagedSlotEditsV2)
+}
+
+impl LinkedManagedSlotEditsV2 {
+    pub fn allow(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        controls: &[u8],
+    ) -> bool {
+        let Some(mask) = controls
+            .iter()
+            .try_fold(0u64, |mask, &slot| (slot < 54).then(|| mask | (1 << slot)))
+        else {
+            return false;
+        };
+        // SAFETY: the borrowed actor and menu IDs live for the synchronous call.
+        mask != 0 && unsafe { (self.0.allow)(player.raw, kind.0, inventory, mask) }
+    }
+
+    /// Pay the actual managed control only while all three local guards and
+    /// the two unchanged remote guards still match the one remote owner edit.
+    pub fn compare(
+        self,
+        player: &Player<'_>,
+        local: World<'_>,
+        remote: World<'_>,
+        payment: LinkedManagedSlotEdit<'_>,
+    ) -> bool {
+        let (Ok(guards), Ok(cells)) = (
+            <&[_; 3]>::try_from(payment.local),
+            <&[_; 3]>::try_from(payment.remote),
+        ) else {
+            return false;
+        };
+        let guards = guards.each_ref().map(Participant::raw);
+        let cells = cells.each_ref().map(Participant::raw);
+        let raw = abi::LinkedManagedSlotEditV2Request {
+            kind: payment.kind.0,
+            inventory: payment.inventory,
+            control: payment.control,
+            reserved: [0; 7],
+            device: payment.device.raw(),
+            local: guards.as_ptr(),
+            remote: cells.as_ptr(),
+        };
+        // SAFETY: the exact three local and three remote images are borrowed for this call.
+        unsafe { (self.0.compare)(player.raw, local.raw(), remote.raw(), &raw) }
+    }
+}
+
 impl SlotEdit<'_> {
     pub(crate) fn raw(&self) -> abi::PlayerSlotEdit {
         abi::PlayerSlotEdit {
