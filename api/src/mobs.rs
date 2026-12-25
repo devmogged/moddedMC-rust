@@ -234,6 +234,26 @@ impl MobPolicies {
 }
 
 #[derive(Clone, Copy)]
+pub struct FishGroundFlop(&'static abi::FishGroundFlopV1);
+
+pub fn require_fish_ground_flop() -> Result<FishGroundFlop, InterfaceUnavailable> {
+    // SAFETY: this asks for the full v1 table, including its size field.
+    unsafe { crate::require_interface(abi::FISH_GROUND_FLOP, 1) }.map(FishGroundFlop)
+}
+
+impl FishGroundFlop {
+    /// Suppress only the dry collision hop and its sound, not ordinary movement.
+    pub fn disable_carrier_flop(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: both registration and kind are borrowed for the synchronous call.
+        RegistrationError::from_code(unsafe { (self.0.disable_carrier_flop)(reg.reg, s(kind)) })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MobEnvironment(&'static abi::MobLifecycleV1Environment);
 
 pub fn require_environment() -> Result<MobEnvironment, InterfaceUnavailable> {

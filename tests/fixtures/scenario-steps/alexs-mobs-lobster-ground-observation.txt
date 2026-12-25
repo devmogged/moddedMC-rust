@@ -1,0 +1,11 @@
+cmd scoreboard players set seen flp 0
+cmd scoreboard players set elevated flp 0
+cmd scoreboard players set contacts flp 0
+cmd scoreboard players set armed flp 1
+cmd tick sprint 90t
+await 40 commands\.tick\.sprint\.report
+cmd scoreboard players set armed flp 0
+await-cmd 8 ^Test passed && execute if score seen flp matches 85..95
+await-cmd 8 ^Test passed && execute if score elevated flp matches 0 if score contacts flp matches 80..
+reject-log \[bot\] sound: entity\.cod\.flop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

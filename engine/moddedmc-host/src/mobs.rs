@@ -2918,12 +2918,13 @@ pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
     let Some(registration) = types.get(kind) else {
         return;
     };
-    if let Some(air) = registration.fish_air
-        && let Some(fish) = mob.as_fish()
-    {
-        fish.fish_data()
-            .wet_air_supply
-            .store(i32::from(air.submerged), Ordering::Relaxed);
+    if let Some(fish) = mob.as_fish() {
+        let data = fish.fish_data();
+        data.set_dry_flop_enabled(!registration.disable_carrier_flop);
+        if let Some(air) = registration.fish_air {
+            data.wet_air_supply
+                .store(i32::from(air.submerged), Ordering::Relaxed);
+        }
     }
     // Entity.fireImmune overrides only add immunity; the carrier type flag still applies.
     if registration
@@ -3315,6 +3316,7 @@ pub struct Registration {
     push_exclusions: Vec<&'static str>,
     sounds: Option<Arc<MobSoundOverrides>>,
     fish_air: Option<FishAir>,
+    disable_carrier_flop: bool,
     fast_idx: u32,
     advancement_membership: Option<MobAdvancementMembership>,
 }
@@ -3323,6 +3325,26 @@ pub struct Registration {
 struct FishAir {
     submerged: i16,
     released: i16,
+}
+
+pub static FISH_GROUND_FLOP: abi::FishGroundFlopV1 = abi::FishGroundFlopV1 {
+    size: std::mem::size_of::<abi::FishGroundFlopV1>(),
+    disable_carrier_flop,
+};
+
+unsafe extern "C" fn disable_carrier_flop(reg: Reg, kind: Str) -> i32 {
+    // SAFETY: staging is the current registration's private set; kind is borrowed.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    if !staged_fish(&staging.mobs, kind) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if std::mem::replace(&mut mob.disable_carrier_flop, true) {
+        return code::DUPLICATE_ID;
+    }
+    code::OK
 }
 
 pub unsafe extern "C" fn configure_fish_air(
@@ -3894,6 +3916,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         geometry: None,
         sounds: None,
         fish_air: None,
+        disable_carrier_flop: false,
         lifecycle: None,
         push_exclusions: Vec::new(),
         egg_lay_table: None,

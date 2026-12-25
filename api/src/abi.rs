@@ -11427,6 +11427,16 @@ pub struct MobStorageV2 {
         unsafe extern "C" fn(WorldRef, Str, Str, Vec3, f32, *const OutputArchiveEdit) -> bool,
 }
 
+/// Optional per-species opt-out from a fish carrier's dry-ground impulse.
+pub const FISH_GROUND_FLOP: &str = "moddedmc:fish_ground_flop";
+
+#[repr(C)]
+pub struct FishGroundFlopV1 {
+    pub size: usize,
+    /// During registration only. The named fish-carried mob must belong to the caller.
+    pub disable_carrier_flop: unsafe extern "C" fn(Reg, Str) -> i32,
+}
+
 pub const FISH_BUCKETS: &str = "moddedmc:fish_buckets";
 
 #[repr(C)]

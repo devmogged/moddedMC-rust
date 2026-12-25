@@ -189,6 +189,39 @@ jobs:
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
+      - name: Test Lobster ground movement on the exact draft host
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 3778 && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 24
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$PR_HEAD"
+          merged_checkout=$(git rev-parse HEAD)
+          # The normal job above tests GitHub's synthetic merge. This scoped acceptance
+          # builds the exact PR tree even when unrelated commits have landed on main.
+          git diff --quiet --ignore-submodules=all
+          test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
+          trap 'git checkout --quiet --detach "$merged_checkout"' EXIT
+          git checkout --quiet --detach "$PR_HEAD"
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          echo "Alex head=$PR_HEAD tree=$(git rev-parse 'HEAD^{tree}') engine=$(git -C engine/pumpkin rev-parse HEAD)"
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-lobster-candidate-target"
+          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
+          mods="$RUNNER_TEMP/alex-lobster-candidate-mods"
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate alexs-mobs -OutDir "$mods"
+          host="$PWD/engine/target/debug/pack-dev"
+          bot="$PWD/engine/target/debug/moddedmc-bot"
+          sha256sum "$host" "$bot" "$mods/alexs-mobs.mmc"
+          port=30771
+          for case in cod pupfish restart bucket; do
+            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/alexs-mobs-lobster-ground-flop-$case.txt" -RunDir "run/ci-alex-lobster-$case" -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods"
+            port=$((port + 2))
+          done
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
         working-directory: engine

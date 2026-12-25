@@ -319,6 +319,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, LOBSTER, super::hurt_veto)?;
+    // Older hosts retain the existing carrier behavior; don't prevent the
+    // rest of Alex's Mobs from loading because this one optional policy is absent.
+    if let Ok(policy) = mobs::require_fish_ground_flop() {
+        policy.disable_carrier_flop(reg, LOBSTER)?;
+    }
     // EntityLobster is a walking WaterAnimal, not an AbstractFish. Use ordinary
     // move control on land; its underwater travel override still owns swimming.
     mob_ai::require_ground_steering()
