@@ -3,12 +3,7 @@ cmd fill 2434 100 2439 2434 100 2448 create:track[shape=zo,turn=false,waterlogge
 cmd fill 2434 100 2450 2434 100 2455 create:track[shape=zo,turn=false,waterlogged=false]
 cmd setblock 2434 100 2449 create:track[shape=cr_o,turn=false,waterlogged=false]
 await-cmd 12 Create railway: Graphs=2 .* Curves=1$ && railway 2434 100 2449
-cmd item replace entity tester weapon.mainhand with create:track_signal
-cmd tp tester 2442.5 101 2447.5 90 35
-await 8 \[bot\] teleported to .*2442\.5.*2447\.5
-bot use 2442 100 2449
-wait 0.5
-bot use 2443 99 2451
+await-cmd 12 CrewStraightSignalPerpendicularAfterCross$ && execute if block 2443 100 2451 create:track_signal if data block 2443 100 2451 {TargetTrack:[I;-1,0,-2],TargetDirection:1b} unless data block 2443 100 2451 Bezier run say CrewStraightSignalPerpendicularAfterCross
 await-cmd 8 Train Signal targets 2442 100 2449 Entry Green Powered=false$ && trainsignal 2443 100 2451
 cmd item replace entity tester weapon.mainhand with create:track_station
 cmd tp tester 2436.5 101 2454.5 180 35

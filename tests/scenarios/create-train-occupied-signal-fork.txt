@@ -4,6 +4,27 @@ mods target/mods/create.mmc
 start
 botstart tester
 steps create-train-fork-stations
+cmd item replace entity tester weapon.mainhand with create:track_signal
+cmd tp tester 2442.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2442\.5.*2447\.5
+await-cmd 12 CrewStraightSignalPerpendicularPreimage$ && execute if block 2442 100 2449 create:track[shape=xo,turn=false,waterlogged=false] if block 2443 99 2451 minecraft:stone if block 2443 100 2451 minecraft:air if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:track_signal",count:1}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStraightSignalPerpendicularPreimage
+bot use 2442 100 2449
+await 8 ^\[bot\] did: use 2442 100 2449$
+await-cmd 12 CrewStraightSignalPerpendicularSelected$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:track_signal",count:1,components:{"minecraft:custom_data":{"moddedmc:data":[B;10b,0b,0b,8b,0b,9b,100b,105b,109b,101b,110b,115b,105b,111b,110b,0b,19b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,111b,118b,101b,114b,119b,111b,114b,108b,100b,9b,0b,6b,116b,97b,114b,103b,101b,116b,3b,0b,0b,0b,3b,0b,0b,9b,-118b,0b,0b,0b,100b,0b,0b,9b,-111b,1b,0b,5b,102b,114b,111b,110b,116b,1b,0b]}}}] run say CrewStraightSignalPerpendicularSelected
+wait 0.5
+cmd tp tester 2443.5 101 2450.5 90 60
+await 8 \[bot\] teleported to .*2443\.5.*2450\.5
+bot use 2443 99 2451
+await 8 ^\[bot\] did: use 2443 99 2451$
+await-cmd 12 CrewStraightSignalPerpendicularPaid$ && execute if block 2443 100 2451 create:track_signal if data block 2443 100 2451 {TargetTrack:[I;-1,0,-2],TargetDirection:1b} unless data block 2443 100 2451 Bezier if data entity tester {SelectedItemSlot:0} unless data entity tester Inventory[{Slot:0b}] run say CrewStraightSignalPerpendicularPaid
+await-cmd 8 Train Signal targets 2442 100 2449 Entry Green Powered=false$ && trainsignal 2443 100 2451
+steps create-train-connect-prebound-fork-curve
+await-cmd 12 CrewStraightStationNearAfterCurve$ && execute if block 2440 100 2450 create:track_station if data block 2440 100 2450 {TargetTrack:[I;-1,0,-1],TargetDirection:1b} unless data block 2440 100 2450 Bezier run say CrewStraightStationNearAfterCurve
+await-cmd 8 Track Station targets 2439 100 2449 Connected && station 2440 100 2450
+await-cmd 12 CrewStraightStationBranchAfterCurve$ && execute if block 2438 100 2438 create:track_station if data block 2438 100 2438 {TargetTrack:[I;-2,0,0],TargetDirection:1b} unless data block 2438 100 2438 Bezier run say CrewStraightStationBranchAfterCurve
+await-cmd 8 Track Station targets 2436 100 2438 Connected && station 2438 100 2438
+await-cmd 12 CrewStraightSignalPerpendicularAfterCurve$ && execute if block 2443 100 2451 create:track_signal if data block 2443 100 2451 {TargetTrack:[I;-1,0,-2],TargetDirection:1b} unless data block 2443 100 2451 Bezier run say CrewStraightSignalPerpendicularAfterCurve
+await-cmd 8 Train Signal targets 2442 100 2449 Entry Green Powered=false$ && trainsignal 2443 100 2451
 steps create-train-perpendicular-freight
 steps create-train-fork-service
 await-cmd 35 ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2438

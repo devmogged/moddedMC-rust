@@ -1,0 +1,25 @@
+# Connect the same real two endpoints only after the straight station/signal bindings exist.
+# Slot 8 temporarily carries the original Creative track grant so the remaining real Survival station payer in slot 0 is never overwritten.
+await-cmd 12 CrewCurveSeparatePhysicalPreimage$ && execute if data entity tester {SelectedItemSlot:0} unless data entity tester Inventory[{Slot:8b}] if block 2444 100 2449 create:track[shape=xo,turn=false,waterlogged=false] if block 2436 100 2441 create:track[shape=zo,turn=false,waterlogged=false] run say CrewCurveSeparatePhysicalPreimage
+await-cmd 10 ^Create railway: Graphs=2 .* Curves=0$ && railway 2444 100 2449
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.8 with create:track 16
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 12 CrewCurveActualCreativeTrack$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:8b,id:"create:track",count:16}] unless data entity tester Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data" run say CrewCurveActualCreativeTrack
+cmd tp tester 2444.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2444\.5.*2447\.5
+bot use 2444 100 2449 up
+await 8 ^\[bot\] did: use 2444 100 2449 up$
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 101 2443.5 180 35
+await 8 \[bot\] teleported to .*2436\.5.*2443\.5
+bot use 2436 100 2441 up
+await 8 ^\[bot\] did: use 2436 100 2441 up$
+await-cmd 10 Create railway: Graphs=1 .* Curves=1$ && railway 2444 100 2449
+await-cmd 12 CrewCurveActualConnectedEndpoints$ && execute if block 2444 100 2449 create:track[shape=xo,turn=true,waterlogged=false] if block 2436 100 2441 create:track[shape=zo,turn=true,waterlogged=false] if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:8b,id:"create:track",count:16}] unless data entity tester Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data" run say CrewCurveActualConnectedEndpoints
+cmd item replace entity tester hotbar.8 with minecraft:air
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd gamemode survival tester
+await-cmd 12 CrewCurveOriginalHandRestored$ && execute if data entity tester {SelectedItemSlot:0} unless data entity tester Inventory[{Slot:8b}] run say CrewCurveOriginalHandRestored
