@@ -1,0 +1,572 @@
+# Alex's Caves 2.0.2 Holocoder: full paid capture and returned-card custody
+# through a real Java26.3 graphical input path, with actual native raw records.
+# Same physical marks as the two qualified Native fixtures. The first three
+# cards and milk are genuinely deposited to one ordinary chest only after
+# capture cold proof, allowing separate empty-slot custody and overflow.
+# No captured ID, target data, or payer result is written by test setup.
+# No projector, mounted graph, or original artwork equivalence is claimed.
+seed 12345
+area 1024 148 1024 1103 157 1103
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+tick 40
+cmd execute if loaded 1027 149 1028 if loaded 1045 156 1045 if loaded 1032 150 1032 if loaded 1040 150 1032 if loaded 1032 150 1040 if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1040 150 1024 if loaded 1040 150 1040 run say holo-real-arena-loaded
+expect holo-real-arena-loaded$
+cmd fill 1027 149 1028 1045 149 1045 minecraft:stone
+cmd fill 1027 150 1028 1045 156 1045 minecraft:air
+cmd setblock 1031 150 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1031 150 1032 container.0 with minecraft:cow_spawn_egg[minecraft:custom_data={HoloEgg:837}]
+cmd execute if block 1032 149 1032 minecraft:stone if block 1031 150 1032 minecraft:dispenser[facing=east] if data block 1031 150 1032 Items[{Slot:0b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{HoloEgg:837}}}] run say holo_cow-real-egg-before
+expect holo_cow-real-egg-before$
+cmd setblock 1031 151 1032 minecraft:redstone_block
+tick 8
+cmd execute if entity @e[type=minecraft:cow,x=1032,y=150,z=1032,distance=..2,limit=1] unless data block 1031 150 1032 Items[{Slot:0b,id:"minecraft:cow_spawn_egg"}] run say holo_cow-real-egg-paid
+expect holo_cow-real-egg-paid$
+cmd tag @e[type=minecraft:cow,x=1032,y=150,z=1032,distance=..2,limit=1] add holo_cow
+cmd setblock 1031 151 1032 minecraft:air
+cmd setblock 1031 150 1032 minecraft:air
+cmd data merge entity @e[type=minecraft:cow,tag=holo_cow,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:10f,Pos:[1032.5d,150d,1032.5d],Motion:[0d,0d,0d],Age:0}
+cmd execute if entity @e[type=minecraft:cow,tag=holo_cow,x=1032,y=150,z=1032,dx=1,dy=1,dz=1,nbt={Health:10f,NoAI:1b},limit=1] run say holo_cow-real-live-body
+expect holo_cow-real-live-body$
+cmd setblock 1039 150 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1039 150 1032 container.0 with alexscaves:spawn_egg_gammaroach[minecraft:custom_data={HoloEgg:838}]
+cmd execute if block 1040 149 1032 minecraft:stone if block 1039 150 1032 minecraft:dispenser[facing=east] if data block 1039 150 1032 Items[{Slot:0b,id:"alexscaves:spawn_egg_gammaroach",count:1,components:{"minecraft:custom_data":{HoloEgg:838}}}] run say holo_roach-real-egg-before
+expect holo_roach-real-egg-before$
+cmd setblock 1039 151 1032 minecraft:redstone_block
+tick 8
+cmd execute if entity @e[type=alexscaves:gammaroach,x=1040,y=150,z=1032,distance=..2,limit=1] unless data block 1039 150 1032 Items[{Slot:0b,id:"alexscaves:spawn_egg_gammaroach"}] run say holo_roach-real-egg-paid
+expect holo_roach-real-egg-paid$
+cmd tag @e[type=alexscaves:gammaroach,x=1040,y=150,z=1032,distance=..2,limit=1] add holo_roach
+cmd setblock 1039 151 1032 minecraft:air
+cmd setblock 1039 150 1032 minecraft:air
+cmd data merge entity @e[type=alexscaves:gammaroach,tag=holo_roach,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:14f,Pos:[1040.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+cmd execute if entity @e[type=alexscaves:gammaroach,tag=holo_roach,x=1040,y=150,z=1032,dx=1,dy=1,dz=1,nbt={Health:14f,NoAI:1b},limit=1] run say holo_roach-real-live-body
+expect holo_roach-real-live-body$
+cmd summon minecraft:armor_stand 1032.5 150 1040.5 {ShowArms:0b,NoGravity:1b,Tags:["holo_stand"]}
+cmd execute if entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1032,y=150,z=1040,dx=1,dy=1,dz=1,nbt={ShowArms:0b},limit=1] run say holo-real-stand-ready
+expect holo-real-stand-ready$
+cmd data get entity @e[tag=holo_stand,limit=1] UUID
+expect following entity data: \[I;.*\]$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 150 1030.5 0 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 4
+client entity_bounds {"entity":{"pos":[1032.5,150,1032.5],"type":"minecraft:cow"},"expected":{"pickable":true,"logical_type":"minecraft:cow","carrier_type":"minecraft:cow"},"timeout_ms":20000,"ranges":{"health":[10,10]}}
+cmd item replace entity TestClient hotbar.3 with minecraft:bucket[minecraft:custom_data={HoloMilk:840}]
+client hotbar_select {"slot":3}
+client-step 3 wait_ticks {"ticks":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1032,y=150,z=1030,dx=1,dy=1,dz=1] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{HoloMilk:840}}}] if entity @e[type=minecraft:cow,tag=holo_cow,nbt={Age:0,Health:10f},limit=1] run say holo-real-milk-payer
+expect holo-real-milk-payer$
+client look_at {"pos":[1032.5,151,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]},"timeout_ms":15000}
+client-step 3 use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:milk_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket",components:{"minecraft:custom_data":{HoloMilk:840}}}] if entity @e[type=minecraft:cow,tag=holo_cow,nbt={Health:10f},limit=1] run say holo-real-milk-paid
+expect holo-real-milk-paid$
+# The same actual native non-attack interaction is now exercised with a
+# marked one-count Holocoder. Ordinary no-arms Armor Stand is excluded.
+cmd item replace entity TestClient hotbar.2 with alexscaves:holocoder[minecraft:custom_data={HoloCard:841}]
+cmd item replace entity TestClient hotbar.0 with alexscaves:holocoder[minecraft:custom_data={HoloCard:842}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:holocoder[minecraft:custom_data={HoloCard:843}]
+cmd tp TestClient 1032.5 150 1038.5 0 0
+client wait_position {"pos":[1032.5,150,1038.5],"tolerance":0.2}
+client entity_bounds {"entity":{"pos":[1032.5,150,1040.5],"type":"minecraft:armor_stand"},"expected":{"pickable":true,"logical_type":"minecraft:armor_stand","carrier_type":"minecraft:armor_stand"},"timeout_ms":20000}
+client hotbar_select {"slot":2}
+client-step 3 wait_ticks {"ticks":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1032,y=150,z=1038,dx=1,dy=1,dz=1] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:841}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityTag if entity @e[type=minecraft:armor_stand,tag=holo_stand,nbt={ShowArms:0b},limit=1] run say holo-real-excluded-payer
+expect holo-real-excluded-payer$
+client look_at {"pos":[1032.5,150.9,1040.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]},"timeout_ms":15000}
+client-step 3 use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:841}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityTag if entity @e[type=minecraft:armor_stand,tag=holo_stand,nbt={ShowArms:0b},limit=1] unless data entity @e[tag=holo_stand,limit=1] equipment.mainhand run say holo-real-excluded-kept-unbound
+expect holo-real-excluded-kept-unbound$
+cmd tp TestClient 1032.5 150 1030.5 0 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.2}
+client entity_bounds {"entity":{"pos":[1032.5,150,1032.5],"type":"minecraft:cow"},"expected":{"pickable":true,"logical_type":"minecraft:cow","carrier_type":"minecraft:cow"},"timeout_ms":20000,"ranges":{"health":[10,10]}}
+client hotbar_select {"slot":0}
+client-step 3 wait_ticks {"ticks":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1032,y=150,z=1030,dx=1,dy=1,dz=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".BoundEntityTag if entity @e[type=minecraft:cow,tag=holo_cow,x=1032,y=150,z=1032,dx=1,dy=1,dz=1,nbt={Health:10f},limit=1] run say holo_cow-real-capture-payer
+expect holo_cow-real-capture-payer$
+# The harness is already frozen; no server tick may advance across the whole native snapshot comparison.
+# Command storage is an isolated observer; never modify the creature or card.
+cmd data modify storage alexscaves:holo_cow_warm native set from entity @e[tag=holo_cow,limit=1]
+expect Modified storage alexscaves:holo_cow_warm$
+cmd data modify storage alexscaves:holo_cow_warm expected set from storage alexscaves:holo_cow_warm native
+expect Modified storage alexscaves:holo_cow_warm$
+cmd data modify storage alexscaves:holo_cow_warm uuid set from entity @e[tag=holo_cow,limit=1] UUID
+expect Modified storage alexscaves:holo_cow_warm$
+client look_at {"pos":[1032.5,151,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]},"timeout_ms":15000}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+client wait_ticks {"ticks":5}
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}] if entity @e[type=minecraft:cow,tag=holo_cow,nbt={Health:10f},limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCard:842}}}},x=1027,y=149,z=1028,dx=18,dy=8,dz=17] run say holo_cow-actual-card-returned-or-retained
+expect holo_cow-actual-card-returned-or-retained$
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}].components."minecraft:custom_data".BoundEntityTag if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}].components."minecraft:custom_data".BoundEntityUUID run say holo_cow-actual-bound-identity
+expect holo_cow-actual-bound-identity$
+# Each equality mutation is issued once. A differing actual value modifies
+# command storage and MUST NOT meet the expected Nothing changed receipt.
+cmd data modify storage alexscaves:holo_cow_warm native set from entity @e[tag=holo_cow,limit=1]
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify storage alexscaves:holo_cow_warm expected set from entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}].components."minecraft:custom_data".BoundEntityTag
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify storage alexscaves:holo_cow_warm uuid set from entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}].components."minecraft:custom_data".BoundEntityUUID
+expect Nothing changed\. The specified properties already have these values$
+# An observation tag records only a genuine bound physical item before stop.
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}].components."minecraft:custom_data".BoundEntityUUID run tag @e[tag=holo_cow,limit=1] add holo_cow_bound_warm
+cmd execute if entity @e[type=minecraft:cow,tag=holo_cow,limit=1] run say holo_cow-read-live-uuid
+expect holo_cow-read-live-uuid$
+cmd data get entity @e[tag=holo_cow,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}] run say holo_cow-read-live-card
+expect holo_cow-read-live-card$
+cmd data get entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}]
+expect following entity data: .*HoloCard.*842.*$
+cmd tp TestClient 1040.5 150 1030.5 0 0
+client wait_position {"pos":[1040.5,150,1030.5],"tolerance":0.2}
+client entity_bounds {"entity":{"pos":[1040.5,150,1032.5],"type":"minecraft:silverfish"},"expected":{"pickable":true,"logical_type":"alexscaves:gammaroach","carrier_type":"minecraft:silverfish"},"timeout_ms":20000,"ranges":{"health":[14,14]}}
+client hotbar_select {"slot":1}
+client-step 3 wait_ticks {"ticks":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1040,y=150,z=1030,dx=1,dy=1,dz=1] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".BoundEntityTag if entity @e[type=alexscaves:gammaroach,tag=holo_roach,x=1040,y=150,z=1032,dx=1,dy=1,dz=1,nbt={Health:14f},limit=1] run say holo_roach-real-capture-payer
+expect holo_roach-real-capture-payer$
+# The harness is already frozen; no server tick may advance across the whole native snapshot comparison.
+# Command storage is an isolated observer; never modify the creature or card.
+cmd data modify storage alexscaves:holo_roach_warm native set from entity @e[tag=holo_roach,limit=1]
+expect Modified storage alexscaves:holo_roach_warm$
+cmd data modify storage alexscaves:holo_roach_warm expected set from storage alexscaves:holo_roach_warm native
+expect Modified storage alexscaves:holo_roach_warm$
+cmd data modify storage alexscaves:holo_roach_warm expected.id set value "alexscaves:gammaroach"
+expect Modified storage alexscaves:holo_roach_warm$
+cmd data modify storage alexscaves:holo_roach_warm uuid set from entity @e[tag=holo_roach,limit=1] UUID
+expect Modified storage alexscaves:holo_roach_warm$
+client look_at {"pos":[1040.5,150.45,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]},"timeout_ms":15000}
+client use {"ticks":1}
+client wait_ticks {"ticks":4}
+client wait_ticks {"ticks":5}
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}] if entity @e[type=alexscaves:gammaroach,tag=holo_roach,nbt={Health:14f},limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCard:843}}}},x=1027,y=149,z=1028,dx=18,dy=8,dz=17] run say holo_roach-actual-card-returned-or-retained
+expect holo_roach-actual-card-returned-or-retained$
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}].components."minecraft:custom_data".BoundEntityTag if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}].components."minecraft:custom_data".BoundEntityUUID run say holo_roach-actual-bound-identity
+expect holo_roach-actual-bound-identity$
+# Each equality mutation is issued once. A differing actual value modifies
+# command storage and MUST NOT meet the expected Nothing changed receipt.
+cmd data modify storage alexscaves:holo_roach_warm native set from entity @e[tag=holo_roach,limit=1]
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify storage alexscaves:holo_roach_warm expected set from entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}].components."minecraft:custom_data".BoundEntityTag
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify storage alexscaves:holo_roach_warm uuid set from entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}].components."minecraft:custom_data".BoundEntityUUID
+expect Nothing changed\. The specified properties already have these values$
+# An observation tag records only a genuine bound physical item before stop.
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843,BoundEntityTag:{id:"alexscaves:gammaroach"}}}}] if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}].components."minecraft:custom_data".BoundEntityUUID run tag @e[tag=holo_roach,limit=1] add holo_roach_bound_warm
+cmd execute if entity @e[type=alexscaves:gammaroach,tag=holo_roach,limit=1] run say holo_roach-read-live-uuid
+expect holo_roach-read-live-uuid$
+cmd data get entity @e[tag=holo_roach,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}] run say holo_roach-read-live-card
+expect holo_roach-read-live-card$
+cmd data get entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}]
+expect following entity data: .*HoloCard.*843.*$
+# Three physical one-count cards, including the Armor Stand negative,
+# must return through an ordinary cold save. No test changes any capture data.
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:841}}}] if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}] if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}] if data entity TestClient Inventory[{id:"minecraft:milk_bucket",count:1}] run say holo-all-three-physical-before-cold
+expect holo-all-three-physical-before-cold$
+cmd clear TestClient alexscaves:holocoder 0
+expect Found 3 matching item\(s\) on player TestClient$
+client screenshot {"name":"holocoder-stock-real-bound-roach-before-cold"}
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+tick 40
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1040.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if loaded 1032 150 1032 if loaded 1040 150 1032 if entity @e[type=minecraft:cow,tag=holo_cow,nbt={Health:10f},limit=1] if entity @e[type=alexscaves:gammaroach,tag=holo_roach,nbt={Health:14f},limit=1] if entity @e[type=minecraft:armor_stand,tag=holo_stand,nbt={ShowArms:0b},limit=1] run say holo-cold-real-targets-loaded
+expect holo-cold-real-targets-loaded$
+cmd data get entity @e[tag=holo_stand,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:841}}}] if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}] if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}] if data entity TestClient Inventory[{id:"minecraft:milk_bucket",count:1}] run say holo-cold-all-three-physical-cards
+expect holo-cold-all-three-physical-cards$
+cmd clear TestClient alexscaves:holocoder 0
+expect Found 3 matching item\(s\) on player TestClient$
+cmd execute if entity @e[type=minecraft:cow,tag=holo_cow,limit=1] run say holo_cow-read-cold-uuid
+expect holo_cow-read-cold-uuid$
+cmd data get entity @e[tag=holo_cow,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}] run say holo_cow-read-cold-card
+expect holo_cow-read-cold-card$
+cmd data get entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}]
+expect following entity data: .*HoloCard.*842.*$
+cmd data modify storage alexscaves:holo_cow_cold uuid set from entity @e[tag=holo_cow,limit=1] UUID
+expect Modified storage alexscaves:holo_cow_cold$
+cmd data modify storage alexscaves:holo_cow_cold uuid set from entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}].components."minecraft:custom_data".BoundEntityUUID
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify storage alexscaves:holo_cow_cold uuid set from entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}].components."minecraft:custom_data".BoundEntityTag.UUID
+expect Nothing changed\. The specified properties already have these values$
+cmd execute if entity @e[type=alexscaves:gammaroach,tag=holo_roach,limit=1] run say holo_roach-read-cold-uuid
+expect holo_roach-read-cold-uuid$
+cmd data get entity @e[tag=holo_roach,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}] run say holo_roach-read-cold-card
+expect holo_roach-read-cold-card$
+cmd data get entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}]
+expect following entity data: .*HoloCard.*843.*$
+cmd data modify storage alexscaves:holo_roach_cold uuid set from entity @e[tag=holo_roach,limit=1] UUID
+expect Modified storage alexscaves:holo_roach_cold$
+cmd data modify storage alexscaves:holo_roach_cold uuid set from entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}].components."minecraft:custom_data".BoundEntityUUID
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify storage alexscaves:holo_roach_cold uuid set from entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}].components."minecraft:custom_data".BoundEntityTag.UUID
+expect Nothing changed\. The specified properties already have these values$
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:841}}}] unless data entity TestClient Inventory[{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCard:841}}}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCard:841}}}].components."minecraft:custom_data".BoundEntityTag if entity @e[type=minecraft:armor_stand,tag=holo_stand,limit=1] run say holo-cold-excluded-still-unbound
+expect holo-cold-excluded-still-unbound$
+# Both actual full native snapshots and both exact current UUIDs have now
+# been compared in isolated command storage. Preserve actual warm binding,
+# canonically identified full card, and the genuine physical cold actors.
+cmd execute if entity @e[type=minecraft:cow,tag=holo_cow,tag=holo_cow_bound_warm,limit=1] if entity @e[type=alexscaves:gammaroach,tag=holo_roach,tag=holo_roach_bound_warm,limit=1] if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity TestClient Inventory[{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCard:842}}}].components."minecraft:custom_data".BoundEntityUUID if data entity TestClient Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843,BoundEntityTag:{id:"alexscaves:gammaroach"}}}}] if data entity TestClient Inventory[{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCard:843}}}].components."minecraft:custom_data".BoundEntityUUID run say holo-cold-both-actual-release-captures
+expect holo-cold-both-actual-release-captures$
+client entity_bounds {"entity":{"pos":[1040.5,150,1032.5],"type":"minecraft:silverfish"},"expected":{"pickable":true,"logical_type":"alexscaves:gammaroach","carrier_type":"minecraft:silverfish"},"ranges":{"health":[14,14]},"timeout_ms":20000}
+cmd tp TestClient 1032.5 150 1030.5 0 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.2}
+client entity_bounds {"entity":{"pos":[1032.5,150,1032.5],"type":"minecraft:cow"},"expected":{"pickable":true,"logical_type":"minecraft:cow","carrier_type":"minecraft:cow"},"ranges":{"health":[10,10]},"timeout_ms":20000}
+cmd tp TestClient 1032.5 150 1038.5 0 0
+client wait_position {"pos":[1032.5,150,1038.5],"tolerance":0.2}
+client entity_bounds {"entity":{"pos":[1032.5,150,1040.5],"type":"minecraft:armor_stand"},"expected":{"pickable":true,"logical_type":"minecraft:armor_stand","carrier_type":"minecraft:armor_stand"},"timeout_ms":20000}
+# Preserve first-phase physical cards in ordinary Chest custody after the full
+# native snapshots and first cold inventory return are independently observed.
+cmd setblock 1038 150 1044 minecraft:chest
+cmd tp TestClient 1038.5 150 1042.5 0 0
+client wait_position {"pos":[1038.5,150,1042.5],"tolerance":0.2}
+client hotbar_select {"slot":4}
+client-step 3 wait_ticks {"ticks":2}
+cmd execute if block 1038 150 1044 minecraft:chest unless data block 1038 150 1044 Items[0] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:841}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:milk_bucket",count:1}] run say holo-stock-real-chest-payers-before
+expect holo-stock-real-chest-payers-before$
+client look_at {"pos":[1038.5,150.5,1044.05]}
+client assert_pick {"expected":{"type":"block","block_pos":[1038,150,1044]},"ranges":{"distance":[0.5,4]},"timeout_ms":15000}
+client-step 8 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Chest"}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client assert_result {"pointer":"/slots/54/properties/model","equals":"alexscaves:holocoder"}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client assert_result {"pointer":"/slots/55/properties/model","equals":"alexscaves:holocoder"}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client assert_result {"pointer":"/slots/56/properties/model","equals":"alexscaves:holocoder"}
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:milk_bucket"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client-step 5 slot_click {"slot":54,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":55,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":56,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":57,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"alexscaves:holocoder"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"alexscaves:holocoder"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"alexscaves:holocoder"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:milk_bucket"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client close_screen
+tick 6
+cmd execute if data block 1038 150 1044 Items[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842,BoundEntityTag:{id:"minecraft:cow"}}}}] if data block 1038 150 1044 Items[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843,BoundEntityTag:{id:"alexscaves:gammaroach"}}}}] if data block 1038 150 1044 Items[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:841}}}] unless data block 1038 150 1044 Items[{Slot:2b}].components."minecraft:custom_data".BoundEntityUUID unless data block 1038 150 1044 Items[{Slot:2b}].components."minecraft:custom_data".BoundEntityTag if data block 1038 150 1044 Items[{Slot:3b,id:"minecraft:milk_bucket",count:1}] unless data entity TestClient Inventory[0] run say holo-stock-real-chest-custody-paid
+expect holo-stock-real-chest-custody-paid$
+client assert_no_render_errors
+cmd data get block 1038 150 1044 Items[{Slot:0b}]
+expect following block data: .*HoloCard.*842.*$
+cmd data get block 1038 150 1044 Items[{Slot:1b}]
+expect following block data: .*HoloCard.*843.*$
+cmd data get block 1038 150 1044 Items[{Slot:2b}]
+expect following block data: .*HoloCard.*841.*$
+# Second, separate physically funded custody arena, translated +48 in X/Z.
+# The first real targets and all three physical cards remain in their old scene.
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1072 1072 1103 1103
+tick 40
+cmd execute if loaded 1075 149 1076 if loaded 1093 156 1093 if loaded 1080 150 1080 if loaded 1088 150 1088 if loaded 1072 150 1072 if loaded 1072 150 1088 if loaded 1088 150 1072 if loaded 1088 150 1088 run say holocust-real-arena-loaded
+expect holocust-real-arena-loaded$
+cmd fill 1075 149 1076 1093 149 1093 minecraft:stone
+cmd fill 1075 150 1076 1093 156 1093 minecraft:air
+cmd setblock 1079 150 1080 minecraft:dispenser[facing=east]
+cmd item replace block 1079 150 1080 container.0 with minecraft:cow_spawn_egg[minecraft:custom_data={HoloCustEgg:850}]
+cmd execute if block 1080 149 1080 minecraft:stone if block 1079 150 1080 minecraft:dispenser[facing=east] if data block 1079 150 1080 Items[{Slot:0b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{HoloCustEgg:850}}}] run say holocust-real-egg-before
+expect holocust-real-egg-before$
+cmd setblock 1079 151 1080 minecraft:redstone_block
+tick 8
+cmd execute if entity @e[type=minecraft:cow,x=1080,y=150,z=1080,distance=..2,limit=1] unless data block 1079 150 1080 Items[{Slot:0b,id:"minecraft:cow_spawn_egg"}] run say holocust-real-egg-paid
+expect holocust-real-egg-paid$
+cmd tag @e[type=minecraft:cow,x=1080,y=150,z=1080,distance=..2,limit=1] add holocust_cow
+cmd setblock 1079 151 1080 minecraft:air
+cmd setblock 1079 150 1080 minecraft:air
+cmd data merge entity @e[tag=holocust_cow,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:10f,Age:0,Pos:[1080.5d,150d,1080.5d],Motion:[0d,0d,0d]}
+cmd execute if entity @e[type=minecraft:cow,tag=holocust_cow,x=1080,y=150,z=1080,dx=1,dy=1,dz=1,nbt={Health:10f,NoAI:1b,Age:0},limit=1] run say holocust-real-live-cow
+expect holocust-real-live-cow$
+cmd data get entity @e[tag=holocust_cow,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1080.5 150 1078.5 0 0
+client wait_position {"pos":[1080.5,150,1078.5],"tolerance":0.2}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 4
+client entity_bounds {"entity":{"pos":[1080.5,150,1080.5],"type":"minecraft:cow"},"expected":{"pickable":true,"logical_type":"minecraft:cow","carrier_type":"minecraft:cow"},"timeout_ms":20000,"ranges":{"health":[10,10]}}
+# A selected nonzero main hand returns to the first genuinely empty main slot.
+cmd item replace entity TestClient hotbar.5 with alexscaves:holocoder[minecraft:custom_data={HoloCust:851}]
+client hotbar_select {"slot":5}
+client-step 3 wait_ticks {"ticks":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1080,y=150,z=1078,dx=1,dy=1,dz=1] if data entity TestClient {SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:851}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:cow,tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-851-real-payer
+expect holocust-851-real-payer$
+client look_at {"pos":[1080.5,151,1080.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]},"timeout_ms":15000}
+client-step 3 use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:851,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:5b}] if entity @e[type=minecraft:cow,tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-851-real-return-slot
+expect holocust-851-real-return-slot$
+cmd clear TestClient alexscaves:holocoder 0
+expect Found 1 matching item\(s\) on player TestClient$
+# An offhand card must return through ordinary main inventory, not stay offhand.
+cmd item replace entity TestClient weapon.offhand with alexscaves:holocoder[minecraft:custom_data={HoloCust:852}]
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1080,y=150,z=1078,dx=1,dy=1,dz=1] if data entity TestClient Inventory[{Slot:-106b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:852}}}] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:1b}] if entity @e[type=minecraft:cow,tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-852-real-payer
+expect holocust-852-real-payer$
+client look_at {"pos":[1080.5,151,1080.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]},"timeout_ms":15000}
+client-step 3 use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:852,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:-106b}] if entity @e[type=minecraft:cow,tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-852-real-return-slot
+expect holocust-852-real-return-slot$
+cmd clear TestClient alexscaves:holocoder 0
+expect Found 2 matching item\(s\) on player TestClient$
+# The actual release still shrinks one card in Creative before returning it.
+cmd gamemode creative TestClient
+cmd item replace entity TestClient hotbar.5 with alexscaves:holocoder[minecraft:custom_data={HoloCust:853}]
+client hotbar_select {"slot":5}
+client-step 3 wait_ticks {"ticks":2}
+cmd execute if entity @a[name=TestClient,gamemode=creative,x=1080,y=150,z=1078,dx=1,dy=1,dz=1] if data entity TestClient {SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:853}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:2b}] if entity @e[type=minecraft:cow,tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-853-real-payer
+expect holocust-853-real-payer$
+client look_at {"pos":[1080.5,151,1080.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]},"timeout_ms":15000}
+client-step 3 use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:853,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:5b}] if entity @e[type=minecraft:cow,tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-853-real-return-slot
+expect holocust-853-real-return-slot$
+cmd clear TestClient alexscaves:holocoder 0
+expect Found 3 matching item\(s\) on player TestClient$
+cmd gamemode survival TestClient
+# A real second player is a LivingEntity but must expose only UUID and id.
+# Their actual marked inventory must not enter the player's captured compound.
+bot join holovisitor
+bot holovisitor physics manual
+cmd gamemode survival holovisitor
+cmd tp holovisitor 1088.5 150 1088.5 0 180
+bot holovisitor await-teleport
+cmd item replace entity holovisitor hotbar.0 with minecraft:diamond[minecraft:custom_data={HoloVisitorPrivate:854}]
+cmd data get entity holovisitor UUID
+expect following entity data: \[I;.*\]$
+cmd tp TestClient 1088.5 150 1086.5 0 0
+client wait_position {"pos":[1088.5,150,1086.5],"tolerance":0.2}
+client entity_bounds {"entity":{"pos":[1088.5,150,1088.5],"type":"minecraft:player"},"expected":{"pickable":true,"logical_type":"minecraft:player","carrier_type":"minecraft:player"},"timeout_ms":20000}
+cmd item replace entity TestClient hotbar.5 with alexscaves:holocoder[minecraft:custom_data={HoloCust:854}]
+client hotbar_select {"slot":5}
+client-step 3 wait_ticks {"ticks":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1088,y=150,z=1086,dx=1,dy=1,dz=1] if entity @a[name=holovisitor,gamemode=survival,x=1088,y=150,z=1088,dx=1,dy=1,dz=1] if data entity TestClient {SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:854}}}] unless data entity TestClient Inventory[{Slot:3b}] if data entity holovisitor Inventory[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{HoloVisitorPrivate:854}}}] run say holocust-854-real-player-payer
+expect holocust-854-real-player-payer$
+client look_at {"pos":[1088.5,151.25,1088.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]},"timeout_ms":15000}
+client-step 3 use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:854,BoundEntityTag:{id:"minecraft:player"}}}}] if data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:5b}] if data entity holovisitor Inventory[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{HoloVisitorPrivate:854}}}] run say holocust-854-real-player-return
+expect holocust-854-real-player-return$
+cmd data modify storage alexscaves:holocust_player_warm expected set value {id:"minecraft:player"}
+expect Modified storage alexscaves:holocust_player_warm$
+cmd data modify storage alexscaves:holocust_player_warm expected.UUID set from entity holovisitor UUID
+expect Modified storage alexscaves:holocust_player_warm$
+cmd data modify storage alexscaves:holocust_player_warm expected set from entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityTag
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify storage alexscaves:holocust_player_warm uuid set from entity holovisitor UUID
+expect Modified storage alexscaves:holocust_player_warm$
+cmd data modify storage alexscaves:holocust_player_warm uuid set from entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityUUID
+expect Nothing changed\. The specified properties already have these values$
+cmd clear TestClient alexscaves:holocoder 0
+expect Found 4 matching item\(s\) on player TestClient$
+# Keep all four actual bound cards, fill only genuinely remaining main slots.
+cmd tp TestClient 1080.5 150 1078.5 0 0
+client wait_position {"pos":[1080.5,150,1078.5],"tolerance":0.2}
+client entity_bounds {"entity":{"pos":[1080.5,150,1080.5],"type":"minecraft:cow"},"expected":{"pickable":true,"logical_type":"minecraft:cow","carrier_type":"minecraft:cow"},"timeout_ms":20000,"ranges":{"health":[10,10]}}
+cmd item replace entity TestClient hotbar.4 with minecraft:stone[minecraft:custom_data={HoloFill:4}]
+cmd item replace entity TestClient hotbar.5 with minecraft:stone[minecraft:custom_data={HoloFill:5}]
+cmd item replace entity TestClient hotbar.6 with minecraft:stone[minecraft:custom_data={HoloFill:6}]
+cmd item replace entity TestClient hotbar.7 with minecraft:stone[minecraft:custom_data={HoloFill:7}]
+cmd item replace entity TestClient hotbar.8 with minecraft:stone[minecraft:custom_data={HoloFill:8}]
+cmd item replace entity TestClient inventory.0 with minecraft:stone[minecraft:custom_data={HoloFill:9}]
+cmd item replace entity TestClient inventory.1 with minecraft:stone[minecraft:custom_data={HoloFill:10}]
+cmd item replace entity TestClient inventory.2 with minecraft:stone[minecraft:custom_data={HoloFill:11}]
+cmd item replace entity TestClient inventory.3 with minecraft:stone[minecraft:custom_data={HoloFill:12}]
+cmd item replace entity TestClient inventory.4 with minecraft:stone[minecraft:custom_data={HoloFill:13}]
+cmd item replace entity TestClient inventory.5 with minecraft:stone[minecraft:custom_data={HoloFill:14}]
+cmd item replace entity TestClient inventory.6 with minecraft:stone[minecraft:custom_data={HoloFill:15}]
+cmd item replace entity TestClient inventory.7 with minecraft:stone[minecraft:custom_data={HoloFill:16}]
+cmd item replace entity TestClient inventory.8 with minecraft:stone[minecraft:custom_data={HoloFill:17}]
+cmd item replace entity TestClient inventory.9 with minecraft:stone[minecraft:custom_data={HoloFill:18}]
+cmd item replace entity TestClient inventory.10 with minecraft:stone[minecraft:custom_data={HoloFill:19}]
+cmd item replace entity TestClient inventory.11 with minecraft:stone[minecraft:custom_data={HoloFill:20}]
+cmd item replace entity TestClient inventory.12 with minecraft:stone[minecraft:custom_data={HoloFill:21}]
+cmd item replace entity TestClient inventory.13 with minecraft:stone[minecraft:custom_data={HoloFill:22}]
+cmd item replace entity TestClient inventory.14 with minecraft:stone[minecraft:custom_data={HoloFill:23}]
+cmd item replace entity TestClient inventory.15 with minecraft:stone[minecraft:custom_data={HoloFill:24}]
+cmd item replace entity TestClient inventory.16 with minecraft:stone[minecraft:custom_data={HoloFill:25}]
+cmd item replace entity TestClient inventory.17 with minecraft:stone[minecraft:custom_data={HoloFill:26}]
+cmd item replace entity TestClient inventory.18 with minecraft:stone[minecraft:custom_data={HoloFill:27}]
+cmd item replace entity TestClient inventory.19 with minecraft:stone[minecraft:custom_data={HoloFill:28}]
+cmd item replace entity TestClient inventory.20 with minecraft:stone[minecraft:custom_data={HoloFill:29}]
+cmd item replace entity TestClient inventory.21 with minecraft:stone[minecraft:custom_data={HoloFill:30}]
+cmd item replace entity TestClient inventory.22 with minecraft:stone[minecraft:custom_data={HoloFill:31}]
+cmd item replace entity TestClient inventory.23 with minecraft:stone[minecraft:custom_data={HoloFill:32}]
+cmd item replace entity TestClient inventory.24 with minecraft:stone[minecraft:custom_data={HoloFill:33}]
+cmd item replace entity TestClient inventory.25 with minecraft:stone[minecraft:custom_data={HoloFill:34}]
+cmd item replace entity TestClient inventory.26 with minecraft:stone[minecraft:custom_data={HoloFill:35}]
+cmd clear TestClient minecraft:stone 0
+expect Found 32 matching item\(s\) on player TestClient$
+cmd item replace entity TestClient weapon.offhand with alexscaves:holocoder[minecraft:custom_data={HoloCust:855}]
+client hotbar_select {"slot":5}
+client-step 3 wait_ticks {"ticks":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1080,y=150,z=1078,dx=1,dy=1,dz=1] if data entity TestClient Inventory[{Slot:-106b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:851,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:852,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:853,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:854,BoundEntityTag:{id:"minecraft:player"}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{HoloFill:4}}}] run say holocust-855-real-full-payer
+expect holocust-855-real-full-payer$
+client look_at {"pos":[1080.5,151,1080.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]},"timeout_ms":15000}
+client-step 3 use {"ticks":1}
+client wait_ticks {"ticks":4}
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCust:855}}}] unless data entity TestClient Inventory[{Slot:-106b}] if entity @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] if data entity @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] Thrower if entity @e[tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-855-real-overflow
+expect holocust-855-real-overflow$
+cmd execute if entity @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data modify storage alexscaves:holocust_drop_warm thrower set from entity TestClient UUID
+expect Modified storage alexscaves:holocust_drop_warm$
+cmd data modify storage alexscaves:holocust_drop_warm thrower set from entity @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] Thrower
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify storage alexscaves:holocust_drop_warm subject set from entity @e[tag=holocust_cow,limit=1] UUID
+expect Modified storage alexscaves:holocust_drop_warm$
+cmd data modify storage alexscaves:holocust_drop_warm subject set from entity @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] Item.components."minecraft:custom_data".BoundEntityUUID
+expect Nothing changed\. The specified properties already have these values$
+cmd clear TestClient alexscaves:holocoder 0
+expect Found 4 matching item\(s\) on player TestClient$
+# Actual warm marked custody card and one true loose Item images.
+cmd data get entity TestClient Inventory[{Slot:0b}]
+expect following entity data: .*HoloCust.*851.*$
+cmd data get entity TestClient Inventory[{Slot:1b}]
+expect following entity data: .*HoloCust.*852.*$
+cmd data get entity TestClient Inventory[{Slot:2b}]
+expect following entity data: .*HoloCust.*853.*$
+cmd data get entity TestClient Inventory[{Slot:3b}]
+expect following entity data: .*HoloCust.*854.*$
+cmd data get entity @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] Item
+expect following entity data: .*HoloCust.*855.*$
+# Keep both real players away from the actual loose native card through cold.
+cmd tp TestClient 1092.5 150 1092.5 0 0
+client wait_position {"pos":[1092.5,150,1092.5],"tolerance":0.2}
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+cmd forceload add 1072 1072 1103 1103
+tick 40
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1092.5,150,1092.5],"tolerance":0.2}
+client wait_chunks
+bot join holovisitor
+bot holovisitor physics manual
+cmd execute if loaded 1080 150 1080 if entity @e[type=minecraft:cow,tag=holocust_cow,nbt={Health:10f},limit=1] if entity @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] run say holocust-cold-real-cow-loaded
+expect holocust-cold-real-cow-loaded$
+cmd data get entity @e[tag=holocust_cow,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity holovisitor UUID
+expect following entity data: \[I;.*\]$
+client entity_bounds {"entity":{"pos":[1080.5,150,1080.5],"type":"minecraft:cow"},"expected":{"pickable":true,"logical_type":"minecraft:cow","carrier_type":"minecraft:cow"},"ranges":{"health":[10,10]},"timeout_ms":20000}
+client entity_bounds {"entity":{"pos":[1088.5,150,1088.5],"type":"minecraft:player"},"expected":{"pickable":true,"logical_type":"minecraft:player","carrier_type":"minecraft:player"},"timeout_ms":20000}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:851,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:852,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:853,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:854,BoundEntityTag:{id:"minecraft:player"}}}}] unless data entity TestClient Inventory[{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCust:855}}}] unless data entity TestClient Inventory[{Slot:-106b}] if entity @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] if data entity holovisitor Inventory[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{HoloVisitorPrivate:854}}}] run say holocust-cold-four-cards-one-real-drop
+expect holocust-cold-four-cards-one-real-drop$
+cmd clear TestClient alexscaves:holocoder 0
+expect Found 4 matching item\(s\) on player TestClient$
+cmd clear TestClient minecraft:stone 0
+expect Found 32 matching item\(s\) on player TestClient$
+cmd execute if entity @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data modify storage alexscaves:holocust_drop_cold thrower set from entity TestClient UUID
+expect Modified storage alexscaves:holocust_drop_cold$
+cmd data modify storage alexscaves:holocust_drop_cold thrower set from entity @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] Thrower
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify storage alexscaves:holocust_drop_cold subject set from entity @e[tag=holocust_cow,limit=1] UUID
+expect Modified storage alexscaves:holocust_drop_cold$
+cmd data modify storage alexscaves:holocust_drop_cold subject set from entity @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] Item.components."minecraft:custom_data".BoundEntityUUID
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify storage alexscaves:holocust_player_cold expected set value {id:"minecraft:player"}
+expect Modified storage alexscaves:holocust_player_cold$
+cmd data modify storage alexscaves:holocust_player_cold expected.UUID set from entity holovisitor UUID
+expect Modified storage alexscaves:holocust_player_cold$
+cmd data modify storage alexscaves:holocust_player_cold expected set from entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityTag
+expect Nothing changed\. The specified properties already have these values$
+# Independent raw cold images; compare complete actual physical card records and
+# the exact loose Item contents with the corresponding actual warm receipts.
+cmd data get entity TestClient Inventory[{Slot:0b}]
+expect following entity data: .*HoloCust.*851.*$
+cmd data get entity TestClient Inventory[{Slot:1b}]
+expect following entity data: .*HoloCust.*852.*$
+cmd data get entity TestClient Inventory[{Slot:2b}]
+expect following entity data: .*HoloCust.*853.*$
+cmd data get entity TestClient Inventory[{Slot:3b}]
+expect following entity data: .*HoloCust.*854.*$
+cmd data get entity @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] Item
+expect following entity data: .*HoloCust.*855.*$
+# Free one real filler slot, then walk the exact saved loose-item receipt into
+# the actual player's inventory via ordinary native pickup.
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{HoloFill:4}}}] if entity @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] run say holocust-real-filler-before-pickup
+expect holocust-real-filler-before-pickup$
+cmd item replace entity TestClient hotbar.4 with minecraft:air
+cmd execute at @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] run tp TestClient ~ ~ ~
+client-step 12 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}}] unless entity @e[type=minecraft:item,x=1075,y=149,z=1076,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s}] if entity @e[tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-real-one-pickup
+expect holocust-real-one-pickup$
+cmd data get entity TestClient Inventory[{Slot:4b}]
+expect following entity data: .*HoloCust.*855.*$
+cmd clear TestClient alexscaves:holocoder 0
+expect Found 5 matching item\(s\) on player TestClient$
+cmd execute if data block 1038 150 1044 Items[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842,BoundEntityTag:{id:"minecraft:cow"}}}}] if data block 1038 150 1044 Items[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843,BoundEntityTag:{id:"alexscaves:gammaroach"}}}}] if data block 1038 150 1044 Items[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:841}}}] unless data block 1038 150 1044 Items[{Slot:2b}].components."minecraft:custom_data".BoundEntityUUID unless data block 1038 150 1044 Items[{Slot:2b}].components."minecraft:custom_data".BoundEntityTag if data block 1038 150 1044 Items[{Slot:3b,id:"minecraft:milk_bucket",count:1}] if entity @e[type=minecraft:cow,tag=holo_cow,nbt={Health:10f},limit=1] if entity @e[type=alexscaves:gammaroach,tag=holo_roach,nbt={Health:14f},limit=1] if entity @e[type=minecraft:armor_stand,tag=holo_stand,limit=1] run say holo-stock-first-three-exact-cold-chest-retained
+expect holo-stock-first-three-exact-cold-chest-retained$
+cmd data get block 1038 150 1044 Items[{Slot:0b}]
+expect following block data: .*HoloCard.*842.*$
+cmd data get block 1038 150 1044 Items[{Slot:1b}]
+expect following block data: .*HoloCard.*843.*$
+cmd data get block 1038 150 1044 Items[{Slot:2b}]
+expect following block data: .*HoloCard.*841.*$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+client-step 3 key_press {"mapping":"key.inventory","ticks":1}
+client wait_ticks {"ticks":3}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/40/count","equals":1}
+client assert_result {"pointer":"/slots/40/properties/model","equals":"alexscaves:holocoder"}
+client screenshot {"name":"holocoder-stock-paid-overflow-picked-up"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop
