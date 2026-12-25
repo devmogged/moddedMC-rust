@@ -305,9 +305,8 @@ impl Inventory {
             return None;
         }
         let restricted = self.offer_restriction(&offered)?;
-        let allowed = |index, offered: &Compound| {
-            offer_allows(&self.entity, index, offered, restricted)
-        };
+        let allowed =
+            |index, offered: &Compound| offer_allows(&self.entity, index, offered, restricted);
         let slots = self.slots.get_mut(range)?;
         let mut last = None;
         for (index, stack) in slots.iter_mut().enumerate() {
