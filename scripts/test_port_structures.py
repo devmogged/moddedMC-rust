@@ -137,6 +137,83 @@ class TestStructures(unittest.TestCase):
         self.assertEqual(town["changed"], [])
         self.assertEqual(town["engine_changed"], [])
 
+    def test_optional_biome_members_trace_present_entries_and_ignore_absent_ones(self):
+        rows = data()
+        extra = "demo/tags/worldgen/biome/extra.json"
+        rows["tags/worldgen/biome/extra.json"] = dict(values=["minecraft:plains"])
+        rows["tags/worldgen/biome/temperate.json"]["values"] += [
+            dict(id="#demo:extra", required=False),
+            dict(id="minecraft:desert", required=False),
+            dict(id="minecraft:unknown", required=False),
+            dict(id="#demo:missing", required=False),
+            dict(id="demo:not_installed", required=False),
+        ]
+        desert = self.root / "minecraft/worldgen/biome/desert.json"
+        desert.write_bytes(b"{}")
+        release = self.jar("optional.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        self.assertIn(extra, row["resources"])
+        self.assertIn(extra, files)
+        self.assertEqual(row["engine"], ["minecraft/worldgen/biome/desert.json",
+                                         "minecraft/worldgen/biome/plains.json"])
+        self.assertFalse(any("missing" in path or "not_installed" in path for path in row["resources"]))
+        staged = self.root / "optional.zip"
+        structures.stage(staged, release, report, files)
+        with zipfile.ZipFile(staged) as archive:
+            self.assertIn("data/" + extra, archive.namelist())
+
+    def test_present_optional_custom_biome_and_malformed_tag_require_review(self):
+        rows = data()
+        rows["tags/worldgen/biome/temperate.json"]["values"] += [
+            dict(id="demo:custom", required=False),
+            dict(id="#demo:broken", required=False),
+        ]
+        rows["worldgen/biome/custom.json"] = {}
+        rows["tags/worldgen/biome/broken.json"] = b"{"
+        release = self.jar("optional-bad.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertIn("review worldgen/biome definition", row["review"]["demo/worldgen/biome/custom.json"])
+        self.assertIn("demo/tags/worldgen/biome/broken.json", row["review"])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "blocked-optional.zip", release, report, files)
+
+    def test_missing_port_override_does_not_select_builtin_in_its_place(self):
+        rows = data()
+        override = "minecraft/tags/worldgen/biome/extra.json"
+        rows["tags/worldgen/biome/temperate.json"]["values"].append(
+            dict(id="#minecraft:extra", required=False))
+        engine = self.root / override
+        engine.parent.mkdir(parents=True)
+        engine.write_bytes(b'{"values":[]}')
+        path = self.root / "optional-override.jar"
+        with zipfile.ZipFile(path, "w") as archive:
+            for member, value in rows.items():
+                archive.writestr("data/demo/" + member, value if isinstance(value, bytes) else json.dumps(value))
+            archive.writestr("data/" + override, '{"values":["minecraft:plains"]}')
+        release = Release(path, normalize=False)
+        port = self.root / "port"
+        for member, (_, raw) in release.data.items():
+            if member == override:
+                continue
+            dest = port / "resources/data" / member
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(raw)
+        report, _ = structures.inspect(release, port=port)
+        row, = report["sets"]
+        self.assertEqual(row["review"][override], "missing definition")
+        self.assertNotIn(override, row["engine"])
+        dest = port / "resources/data" / override
+        dest.parent.mkdir(parents=True)
+        dest.write_bytes(release.data[override][1])
+        repaired, _ = structures.inspect(release, port=port)
+        row, = repaired["sets"]
+        self.assertNotIn("review", row)
+        self.assertIn(override, row["resources"])
+        self.assertNotIn(override, row["engine"])
+
     def test_missing_invalid_or_conflicting_inputs_cannot_emit_an_archive(self):
         rows = data()
         rows["structure/inn.nbt"] = gzip.compress(b"\x0a\0\0\x09" + name("blocks") + b"\x0a\xff\xff\xff\xff")
