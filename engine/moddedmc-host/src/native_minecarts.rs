@@ -16,7 +16,7 @@ use pumpkin_core::{
     },
     world::{World, game_event::GameEventContext},
 };
-use pumpkin_data::{Block, BlockStateId, game_event::GameEvent};
+use pumpkin_data::{Block, BlockStateId, game_event::GameEvent, item::Item, tag::Taggable};
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_world::block::BlockStateCodec;
@@ -27,6 +27,7 @@ mod block_use;
 pub mod cargo;
 mod portable;
 pub use block_use::{UseCart, tick};
+pub use portable::dispenser_transaction;
 
 const DATA_NAMESPACE: &str = "moddedmc";
 const VARIANT_KEY: &str = "minecart_variant";
@@ -51,15 +52,38 @@ pub static TABLE: abi::NativeMinecartsV1 = abi::NativeMinecartsV1 {
     settle_mounted_cells: cargo::settle,
     register_portable: portable::stage,
     place_portable: portable::place,
+    furnace_state: cargo::furnace_state,
+    refill_furnace: cargo::refill_furnace,
+    on_cart_click: cargo::stage_click,
+    coupled_cart: cargo::coupled_cart,
+    move_coupled_cart: cargo::move_coupled_cart,
+    settle_mounted_pair: cargo::settle_pair,
+    register_portable_family: portable::stage_family,
+    enable_portable_dispenser: portable::stage_dispenser,
+    configure_portable_survival: portable::stage_survival,
+    register_coupling_removal: cargo::coupling_removal::stage,
+    settle_coupling_removal: cargo::coupling_removal::settle,
 };
 
 pub fn install() {
     block_use::install();
     cargo::install();
+    let _ =
+        pumpkin_data::item_stack::install_native_container_item_rule(allows_native_item_nesting);
     let _ = install_native_rail_hooks(NativeRailHooks {
         axis: rail_axis,
         pass: rail_pass,
     });
+}
+
+// ItemStack's vanilla Shulker and Bundle tests use this single native hook.
+// Cart registration supplies the live config rule; the item tag supplies the
+// ordinary released item-class facts shared by the mod inventories.
+fn allows_native_item_nesting(item: &Item) -> bool {
+    portable::allows_nested(item)
+        && !item
+            .is_tagged_with("moddedmc:non_nestable_container_items")
+            .unwrap_or(false)
 }
 
 fn rail_axis(state: BlockStateId) -> Option<NativeRailAxis> {

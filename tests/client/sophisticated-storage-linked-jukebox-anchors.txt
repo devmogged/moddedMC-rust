@@ -1,0 +1,101 @@
+# A stock Java player controls audible playback at the loaded linked primary in another world.
+properties save-player-data=true
+seed 621
+area -7 94 -6 8 108 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+cmd execute in minecraft:the_nether run forceload add 0 0
+tick 20
+cmd fill -7 99 -6 8 99 8 minecraft:smooth_stone
+cmd fill -7 100 -6 8 107 8 minecraft:air
+cmd execute in minecraft:the_nether run fill -3 99 -3 5 99 5 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run fill -3 100 -3 5 105 5 minecraft:air
+cmd setblock 1 100 3 sophisticatedstorage:barrel[facing=north]
+cmd execute in minecraft:the_nether run setblock 4 100 3 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[1.5,100,0.5],"yaw":0,"pitch":23}
+client look_at {"pos":[1.5,100.5,3.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,3]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_jukebox_upgrade[minecraft:custom_data={LiveDiscShelf:553}]
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 1 100 3 UpgradeItems[{id:"sophisticatedstorage:advanced_jukebox_upgrade",components:{"minecraft:custom_data":{LiveDiscShelf:553}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_jukebox_upgrade"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data block 1 100 3 "sophisticatedstorage:shared_bank"
+expect ^Test passed$
+cmd execute in minecraft:the_nether run tp TestClient 4.5 100 0.5 0 23
+client wait_chunks
+client look_at {"pos":[4.5,100.5,3.01]}
+client-step 16 use {"ticks":1}
+cmd execute in minecraft:the_nether if data block 4 100 3 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with minecraft:music_disc_cat[minecraft:custom_data={LiveDisc:554}]
+cmd item replace entity TestClient hotbar.2 with minecraft:music_disc_13[minecraft:custom_data={LiveDisc:555}]
+client hotbar_select {"slot":8}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Advanced Jukebox Upgrade"}
+client-step 12 slot_click {"slot":64,"button":0,"mode":"quick_move"}
+client-step 12 slot_click {"slot":65,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:music_disc_cat"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:music_disc_13"}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Playing disc 1"}
+cmd execute in minecraft:overworld positioned 1.5 100 3.5 if entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:paper"},transformation:{scale:[0f,0f,0f]}}]
+expect ^Test passed\. Count: 1$
+cmd execute in minecraft:the_nether positioned 4.5 100 3.5 unless entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:paper"},transformation:{scale:[0f,0f,0f]}}]
+expect ^Test passed$
+client-step 16 slot_click {"slot":4,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Playing disc 2"}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:jukebox"}
+cmd execute in minecraft:overworld positioned 1.5 100 3.5 unless entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:paper"},transformation:{scale:[0f,0f,0f]}}]
+expect ^Test passed$
+client close_screen
+# The ordinary client hears the unique emitter when it is at the actual speaker.
+cmd execute in minecraft:overworld run tp TestClient 1.5 100 0.5 0 23
+client wait_chunks
+client look_at {"pos":[1.5,100.5,3.01]}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client assert_sound {"id":"minecraft:music_disc.cat","since_tick":0}
+client-step 12 wait_ticks {"ticks":12}
+client assert_particle {"id":"minecraft:note","since_tick":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client-step 8 assert_sound {"id":"minecraft:music_disc.cat","stopped":true,"timeout_ms":12000}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute in minecraft:the_nether run tp TestClient 4.5 100 0.5 0 23
+client wait_chunks
+client look_at {"pos":[4.5,100.5,3.01]}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:jukebox"}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:music_disc_cat"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:music_disc_13"}
+client-step 16 slot_click {"slot":9,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":10,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{LiveDisc:554}}}] if data entity TestClient Inventory[{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{LiveDisc:555}}}]
+expect ^Test passed$
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

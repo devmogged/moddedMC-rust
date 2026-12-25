@@ -121,6 +121,10 @@ pub enum NativeGoal<'a> {
     Revenge {
         alert_others: bool,
     },
+    /// Native retaliation alerts idle members of these logical species, not the carrier.
+    FamilyRevenge {
+        members: &'a [&'a str],
+    },
     /// An empty target matches all mob types, excluding players.
     UntamedTarget {
         target: &'a str,
@@ -146,6 +150,7 @@ impl MobGoals {
             stop_distance: 0.,
             target: abi::Str::EMPTY,
         };
+        let family;
         def.goal = match goal {
             NativeGoal::Swim => id::SWIM,
             NativeGoal::TryFindWater => id::TRY_FIND_WATER,
@@ -180,6 +185,18 @@ impl MobGoals {
             NativeGoal::Revenge { alert_others } => {
                 def.option = alert_others;
                 id::REVENGE
+            }
+            NativeGoal::FamilyRevenge { members } => {
+                if !(2..=8).contains(&members.len())
+                    || members
+                        .iter()
+                        .any(|member| member.len() > 256 || member.contains(','))
+                {
+                    return Err(RegistrationError::InvalidDefinition);
+                }
+                family = members.join(",");
+                def.target = s(&family);
+                id::FAMILY_REVENGE
             }
             NativeGoal::UntamedTarget {
                 target,
@@ -518,6 +535,7 @@ pub enum MobAiExtension {
     RuntimeNavigator,
     AquaticControl,
     FlightAndClimbing,
+    DirectionalSensing,
 }
 
 #[derive(Clone, Copy)]
@@ -906,6 +924,10 @@ impl MobAi {
             MobAiExtension::FlightAndClimbing => (
                 std::mem::offset_of!(abi::MobAiV1, set_climbing),
                 "moddedmc:mob_ai.flight_and_climbing",
+            ),
+            MobAiExtension::DirectionalSensing => (
+                std::mem::offset_of!(abi::MobAiV1, eye_visibility),
+                "moddedmc:mob_ai.directional_sensing",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1558,6 +1580,47 @@ impl MobAi {
             )
         }
         .then_some(result.0)
+    }
+
+    /// Sample the mob's native loaded ground destinations inside the half-angle
+    /// looking toward the requested point, with its real path preferences.
+    pub fn random_ground_toward(
+        self,
+        mob: Entity<'_>,
+        horizontal: i32,
+        vertical: i32,
+        toward: [f64; 3],
+        half_angle: f64,
+    ) -> Option<[f64; 3]> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, random_ground_toward))?;
+        let mut result = abi::Vec3([0.; 3]);
+        // SAFETY: the field is size checked and both handles are borrowed.
+        unsafe {
+            ((&raw const (*table).random_ground_toward).read())(
+                mob.raw(),
+                horizontal,
+                vertical,
+                abi::Vec3(toward),
+                half_angle,
+                &raw mut result,
+            )
+        }
+        .then_some(result.0)
+    }
+
+    /// Check native visual occlusion between two eyes in the same world. This
+    /// does not imply that the observer is facing the other entity.
+    pub fn eye_visibility(self, observer: Entity<'_>, other: Entity<'_>) -> bool {
+        let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, eye_visibility))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and both entities are borrowed.
+        unsafe { ((&raw const (*table).eye_visibility).read())(observer.raw(), other.raw()) }
     }
 
     /// Native door candidate for a registered mob on its existing, colliding ground path.

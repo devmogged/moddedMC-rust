@@ -1,0 +1,4 @@
+[fluids]
+hosePulleyRange = 4
+hosePulleyBlockThreshold = 3
+bottomlessFluidMode = "DENY_ALL"

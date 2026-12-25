@@ -1,4 +1,4 @@
-//! GumbeeperEntity.AttackGoal and its ordinary carrier-backed Gumball, Alex's Caves 2.0.2.
+//! The released Gumbeeper's ordinary and powered volleys, body fuse and bounces.
 
 use std::{
     collections::HashMap,
@@ -11,6 +11,7 @@ use moddedmc_api::{
     content::{Content, Difficulty, World, WorldExtension},
     effects::{self, SOUND_HOSTILE},
     entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
+    interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, MobAi, MobAiExtension, NearestTarget, StatefulGoal, goal_control},
     mobs::{self, EffectProjectileContact, MobsExtension},
     native_entity::{Event, Phase},
@@ -28,17 +29,33 @@ const DISPERSION: f64 = 0.017_227_5;
 const FUSE: u8 = 20;
 const BALL_MAGIC: &[u8] = b"ACGB\x01";
 const MAGAZINE: &str = "alexscaves:gumbeeper_ammo";
+const CHARGED: &str = "alexscaves:gumbeeper_charged";
 const COLORS: usize = 11;
 static PRESENTATION: OnceLock<Presentation> = OnceLock::new();
 
+type MobKey = (&'static str, i32);
+
+struct Fuse {
+    before: i64,
+    began: i64,
+}
+
+type LiveFuses = Mutex<HashMap<MobKey, Fuse>>;
+static FUSES: OnceLock<LiveFuses> = OnceLock::new();
+
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
-    for extension in [WorldExtension::ClipColliders, WorldExtension::Random] {
+    for extension in [
+        WorldExtension::ClipColliders,
+        WorldExtension::Random,
+        WorldExtension::GameTime,
+    ] {
         content.require_extension(extension)?;
     }
     for extension in [
         EntitiesExtension::Damage,
         EntitiesExtension::Data,
         EntitiesExtension::Movement,
+        EntitiesExtension::DamageAccepted,
     ] {
         entities::require()?.require_extension(extension)?;
     }
@@ -54,6 +71,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     ai.require_native_panic_state()?;
     mob_ai::require_timed_goals()?;
     mob_ai::require_stateful_goals()?;
+    mobs::require_lifecycle()?;
     effects::require()?.require_projectile_owner()?;
     stacks::require_displays()?;
     stacks::require_item_billboards()?;
@@ -97,7 +115,22 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             priority: 2,
             controls: goal_control::MOVE | goal_control::LOOK,
         },
-    )
+    )?;
+    mobs::require_lifecycle().map_err(unavailable)?.configure(
+        reg,
+        ID,
+        0,
+        Some(crate::mob_catalog::tick),
+        None,
+    )?;
+    interaction::require().map_err(unavailable)?.on_use_mob(
+        reg,
+        ID,
+        crate::mob_catalog::interact,
+    )?;
+    entities::require()
+        .map_err(unavailable)?
+        .on_damage_accepted(reg, ID, crate::mob_catalog::accepted_hurt)
 }
 
 pub(crate) fn register_actor(
@@ -141,6 +174,102 @@ fn ammo(mob: Entity<'_>) -> Option<u8> {
 
 fn store_ammo(mob: Entity<'_>, left: u8) -> bool {
     mob.set_opaque_data(MAGAZINE, &[left])
+}
+
+fn charged(mob: Entity<'_>) -> bool {
+    mob.opaque_data(CHARGED).as_deref() == Some(&[1])
+}
+
+pub(crate) fn accepted_lightning(mob: Entity<'_>, source: &str) {
+    if source == "minecraft:lightning_bolt" && !charged(mob) {
+        mob.set_opaque_data(CHARGED, &[1]);
+    }
+}
+
+pub(crate) fn ignite(event: &mut UseMob<'_>) -> UseResult {
+    crate::nucleeper::use_tagged_igniter(event, arm)
+}
+
+fn key(world: World<'_>, mob: Entity<'_>) -> Option<MobKey> {
+    Some((world.dimension_id()?, mob.id()))
+}
+
+fn arm(world: World<'_>, mob: Entity<'_>) {
+    let (Some(key), Some(began)) = (key(world, mob), world.game_time()) else {
+        return;
+    };
+    FUSES
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(key)
+        .or_insert(Fuse {
+            before: began,
+            began,
+        });
+}
+
+fn armed(world: World<'_>, mob: Entity<'_>) -> bool {
+    FUSES
+        .get()
+        .zip(key(world, mob))
+        .is_some_and(|(fuses, key)| {
+            fuses
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .contains_key(&key)
+        })
+}
+
+pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
+    if mob.flags() & ENTITY_ALIVE == 0 {
+        return;
+    }
+    if mob.age().is_some_and(|age| age > 0 && age % 150 == 0)
+        && charged(mob)
+        && let Ok(mobs) = mobs::require()
+    {
+        mobs.heal(mob, 1.);
+    }
+    let (Some(fuses), Some(key), Some(now)) = (FUSES.get(), key(world, mob), world.game_time())
+    else {
+        return;
+    };
+    let elapsed = {
+        let mut fuses = fuses.lock().unwrap_or_else(PoisonError::into_inner);
+        if now % 80 == 0 {
+            // Only an active body progresses its original twenty ticks.
+            fuses.retain(|&(dimension, _), fuse| {
+                dimension != key.0 || now.saturating_sub(fuse.before) <= 2
+            });
+        }
+        let Some(fuse) = fuses.get_mut(&key) else {
+            return;
+        };
+        if now.saturating_sub(fuse.before) > 2 {
+            fuses.remove(&key);
+            return;
+        }
+        fuse.before = now;
+        let elapsed = now.saturating_sub(fuse.began);
+        if elapsed >= i64::from(FUSE) {
+            fuses.remove(&key);
+        }
+        elapsed
+    };
+    if let Ok(ai) = mob_ai::require() {
+        ai.stop(mob);
+        ai.strafe(mob, 0., 0.);
+    }
+    let Some(view) = mob.view() else { return };
+    if elapsed == 18 {
+        play(world, view.position, "minecraft:entity.creeper.primed");
+    }
+    if elapsed >= i64::from(FUSE) {
+        scatter(world, mob, view.position, charged(mob));
+        play(world, view.position, "alexscaves:gumbeeper_explode");
+        mob.discard();
+    }
 }
 
 #[derive(Default)]
@@ -240,7 +369,6 @@ struct Duel {
     strafe: u8,
     clockwise: bool,
     backwards: bool,
-    fuse: Option<u8>,
 }
 
 impl Duel {
@@ -297,7 +425,7 @@ impl StatefulGoal for Duel {
     }
 
     fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
-        self.fuse.is_some() || self.can_start(world, mob)
+        self.can_start(world, mob)
     }
 
     fn stop(&mut self, _: World<'_>, mob: Entity<'_>) {
@@ -312,40 +440,7 @@ impl StatefulGoal for Duel {
         let (Ok(ai), Some(view), Some(left)) = (mob_ai::require(), mob.view(), ammo(mob)) else {
             return;
         };
-        if let Some(fuse) = self.fuse.as_mut() {
-            ai.stop(mob);
-            *fuse = fuse.saturating_add(1);
-            if *fuse == 18 {
-                play(world, view.position, "minecraft:entity.creeper.primed");
-            }
-            if *fuse >= FUSE {
-                let sample = || world.random_double().unwrap_or(0.5) as f32;
-                let Some(body) = mob.body() else { return };
-                let width = body.max[0] - body.min[0];
-                let near = || {
-                    (world.random_double().unwrap_or(0.5) * 2. - 1.) * f64::from(0.3_f32) * width
-                };
-                // The release draws nextInt(5) anew in each loop condition, not once.
-                for index in 0..19 {
-                    if index >= 15 + world.random_int(5).unwrap_or_default() {
-                        break;
-                    }
-                    let at = [
-                        view.position[0] + near(),
-                        view.position[1] + f64::from(0.7_f32) + f64::from(sample() * 0.5),
-                        view.position[2] + near(),
-                    ];
-                    let direction = unit([
-                        f64::from(sample() - 0.5),
-                        f64::from(sample() - 0.25),
-                        f64::from(sample() - 0.5),
-                    ]);
-                    let speed = f64::from(0.75 + sample() * 0.25);
-                    fire(world, mob, at, direction.map(|axis| axis * speed));
-                }
-                play(world, view.position, "alexscaves:gumbeeper_explode");
-                mob.discard();
-            }
+        if armed(world, mob) {
             return;
         }
         let Some(target) = Self::active_target(world, mob, ai) else {
@@ -356,7 +451,7 @@ impl StatefulGoal for Duel {
         ai.look_at(mob, target.eye);
         if left == 0 {
             if distance_sq < (target.width + 1.5).powi(2) {
-                self.fuse = Some(0);
+                arm(world, mob);
                 ai.stop(mob);
             } else {
                 ai.walk_to(mob, target.feet, 1.5);
@@ -426,28 +521,69 @@ impl StatefulGoal for Duel {
             return;
         }
         self.charge = (self.charge + 0.1).min(1.);
-        if self.charge < 1.
-            || self.dial < WINDUP
-            || self.post_shot > 0
-            || !store_ammo(mob, left - 1)
-        {
+        if self.charge < 1. || self.dial < WINDUP || self.post_shot > 0 {
             return;
         }
-        let [x, y, z] = delta(target.point, muzzle);
+        let charged = charged(mob);
+        let pay = pays_for_volley(charged, || mob.combat_random_float().unwrap_or(0.));
+        if pay && !store_ammo(mob, left - 1) {
+            return;
+        }
         let difficulty = world.difficulty().unwrap_or(Difficulty::Normal) as u8;
         let spread = (14.0 - f64::from(difficulty) * 4.) * DISPERSION;
-        let velocity = unit([x, y + x.hypot(z) * f64::from(0.2_f32), z]).map(|component| {
-            let triangle =
-                world.random_double().unwrap_or(0.5) - world.random_double().unwrap_or(0.5);
-            (component + triangle * spread) * f64::from(1.2_f32)
-        });
-        if fire(world, mob, muzzle, velocity) {
+        let sides: &[f64] = if charged { &[3., 0., -3.] } else { &[0.] };
+        let mut any = false;
+        for &side in sides {
+            let target = volley_point(target.point, yaw, side);
+            let [x, y, z] = delta(target, muzzle);
+            let velocity = unit([x, y + x.hypot(z) * f64::from(0.2_f32), z]).map(|component| {
+                let triangle =
+                    world.random_double().unwrap_or(0.5) - world.random_double().unwrap_or(0.5);
+                (component + triangle * spread) * f64::from(1.2_f32)
+            });
+            any |= fire(world, mob, muzzle, velocity, charged);
+        }
+        if any {
             play(world, muzzle, "alexscaves:gumball_launch");
             self.charge = 0.;
             self.post_shot = 5;
-        } else {
+        } else if pay {
             store_ammo(mob, left);
         }
+    }
+}
+
+fn pays_for_volley(charged: bool, roll: impl FnOnce() -> f32) -> bool {
+    !charged || roll() < 0.33
+}
+
+fn volley_point(aim: [f64; 3], yaw: f64, side: f64) -> [f64; 3] {
+    [aim[0] + side * yaw.cos(), aim[1], aim[2] + side * yaw.sin()]
+}
+
+fn scatter(world: World<'_>, mob: Entity<'_>, origin: [f64; 3], charged: bool) {
+    let sample = || world.random_double().unwrap_or(0.5) as f32;
+    let Some(body) = mob.body() else { return };
+    let width = body.max[0] - body.min[0];
+    let near = || (world.random_double().unwrap_or(0.5) * 2. - 1.) * f64::from(0.3_f32) * width;
+    let minimum = if charged { 30 } else { 15 };
+    // The release redraws nextInt(5) at every loop condition.
+    for index in 0..minimum + 4 {
+        if index >= minimum + world.random_int(5).unwrap_or_default() {
+            break;
+        }
+        let at = [
+            origin[0] + near(),
+            origin[1] + f64::from(0.7_f32) + f64::from(sample() * 0.5),
+            origin[2] + near(),
+        ];
+        let direction = unit([
+            f64::from(sample() - 0.5),
+            f64::from(sample() - 0.25),
+            f64::from(sample() - 0.5),
+        ]);
+        let speed = f64::from(0.75 + sample() * 0.25);
+        fire(world, mob, at, direction.map(|axis| axis * speed), charged);
     }
 }
 
@@ -463,6 +599,8 @@ struct Flight {
     owner: fastnbt::IntArray,
     motion: [f64; 3],
     damage: f32,
+    #[serde(default)]
+    charged: bool,
     bounces: u8,
     sound_delay: u8,
     color: u8,
@@ -476,15 +614,21 @@ impl Flight {
         encoded.extend(fastnbt::to_bytes(self).ok()?);
         Some(encoded)
     }
+
+    fn bounce_limit(&self) -> u8 {
+        if self.charged { 10 } else { 5 }
+    }
 }
 
-fn fire(world: World<'_>, mob: Entity<'_>, at: [f64; 3], motion: [f64; 3]) -> bool {
+fn fire(world: World<'_>, mob: Entity<'_>, at: [f64; 3], motion: [f64; 3], charged: bool) -> bool {
     let launch = || {
         let owner = mobs::require().ok()?.uuid(mob)?;
         let ball = Flight {
             owner: crate::abyssal_waves::uuid_words(owner),
             motion,
-            damage: mob.attribute_value("minecraft:attack_damage")? as f32,
+            damage: mob.attribute_value("minecraft:attack_damage")? as f32
+                + if charged { 2. } else { 0. },
+            charged,
             bounces: 0,
             sound_delay: 0,
             color: world.random_int(12)? as u8,
@@ -547,8 +691,8 @@ fn step(event: &Event<'_>, mut ball: Flight) -> bool {
     else {
         return false;
     };
-    if ball.bounces > 5
-        || ball.contacts.len() > 6
+    if ball.bounces > ball.bounce_limit()
+        || ball.contacts.len() > usize::from(ball.bounce_limit()) + 1
         || !ball.damage.is_finite()
         || !ball.motion.into_iter().all(f64::is_finite)
     {
@@ -655,7 +799,7 @@ fn reflect(velocity: &mut [f64; 3], face: u8) -> Option<(usize, f64)> {
 
 fn bounce(ball: &mut Flight, world: World<'_>, point: [f64; 3]) -> bool {
     ball.bounces += 1;
-    if ball.bounces > 5 {
+    if ball.bounces > ball.bounce_limit() {
         return false;
     }
     if ball.sound_delay == 0 {
@@ -747,6 +891,53 @@ fn unit(vector: [f64; 3]) -> [f64; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn charged_fan_and_ammunition_match_the_release_boundaries() {
+        assert!(pays_for_volley(false, || panic!(
+            "ordinary shots don't roll"
+        )));
+        assert!(pays_for_volley(true, || 0.329_999_98));
+        assert!(!pays_for_volley(true, || 0.33));
+        assert!(!pays_for_volley(true, || 0.999));
+        let point = [20., 8., -4.];
+        assert_eq!(volley_point(point, 0., 3.), [23., 8., -4.]);
+        assert_eq!(volley_point(point, 0., -3.), [17., 8., -4.]);
+        assert_eq!(
+            volley_point(point, std::f64::consts::FRAC_PI_2, 3.),
+            [20., 8., -1.]
+        );
+    }
+
+    #[test]
+    fn a_saved_charged_gumball_keeps_ten_bounces_without_rewriting_ordinary_saves() {
+        let flight = Flight {
+            owner: crate::abyssal_waves::uuid_words([1; 16]),
+            motion: [1., 0.1, -0.2],
+            damage: 6.,
+            charged: true,
+            bounces: 6,
+            sound_delay: 2,
+            color: 1,
+            left_owner: true,
+            contacts: Vec::new(),
+        };
+        let encoded = flight.encode().unwrap();
+        let bytes = encoded.strip_prefix(BALL_MAGIC).unwrap();
+        let resumed: Flight = fastnbt::from_bytes(bytes).unwrap();
+        assert_eq!(resumed.damage, 6.);
+        assert_eq!(resumed.bounces, 6);
+        assert_eq!(resumed.bounce_limit(), 10);
+
+        let fastnbt::Value::Compound(mut ordinary): fastnbt::Value =
+            fastnbt::from_bytes(bytes).unwrap()
+        else {
+            panic!("flight payload must be a compound")
+        };
+        ordinary.remove("charged");
+        let old: Flight = fastnbt::from_bytes(&fastnbt::to_bytes(&ordinary).unwrap()).unwrap();
+        assert_eq!(old.bounce_limit(), 5);
+    }
 
     #[test]
     fn floor_and_walls_dampen_only_the_colliding_axis() {

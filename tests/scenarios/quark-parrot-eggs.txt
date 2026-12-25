@@ -20,6 +20,7 @@ await-cmd 10 ^Found 1 matching item && clear tester quark:egg_parrot_red_blue 0
 bot look 0 55
 bot use-item main
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:parrot,tag=!port_checked,nbt={Variant:0}]
+await-cmd 5 following entity data: -(24000|239[4-9][0-9])$ && data get entity @e[type=minecraft:parrot,tag=!port_checked,limit=1] Age
 await-cmd 10 ^Test passed$ && execute unless entity @e[type=quark:parrot_egg]
 await-cmd 10 No items were found on player tester && clear tester quark:egg_parrot_red_blue 0
 cmd tag @e[type=minecraft:parrot] add port_checked
@@ -31,6 +32,7 @@ await-cmd 10 ^Found 2 matching item && clear tester quark:egg_parrot_blue 0
 bot look 0 55
 bot use-item off
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:parrot,tag=!port_checked,nbt={Variant:1}]
+await-cmd 5 following entity data: -(24000|239[4-9][0-9])$ && data get entity @e[type=minecraft:parrot,tag=!port_checked,limit=1] Age
 await-cmd 10 ^Test passed$ && execute unless entity @e[type=quark:parrot_egg]
 await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"quark:egg_parrot_blue",count:1,components:{"minecraft:custom_data":{Marker:42}}}]
 await-cmd 10 ^Found 1 matching item && clear tester quark:egg_parrot_blue 0
@@ -43,6 +45,7 @@ await-cmd 10 ^Found 2 matching item && clear tester quark:egg_parrot_green 0
 bot look 0 55
 bot use-item main
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:parrot,tag=!port_checked,nbt={Variant:2}]
+await-cmd 5 following entity data: -(24000|239[4-9][0-9])$ && data get entity @e[type=minecraft:parrot,tag=!port_checked,limit=1] Age
 await-cmd 10 ^Test passed$ && execute unless entity @e[type=quark:parrot_egg]
 await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"quark:egg_parrot_green",count:1,components:{"minecraft:custom_data":{Marker:42}}}]
 await-cmd 10 ^Found 1 matching item && clear tester quark:egg_parrot_green 0
@@ -55,6 +58,7 @@ await-cmd 10 ^Found 2 matching item && clear tester quark:egg_parrot_yellow_blue
 bot look 0 55
 bot use-item off
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:parrot,tag=!port_checked,nbt={Variant:3}]
+await-cmd 5 following entity data: -(24000|239[4-9][0-9])$ && data get entity @e[type=minecraft:parrot,tag=!port_checked,limit=1] Age
 await-cmd 10 ^Test passed$ && execute unless entity @e[type=quark:parrot_egg]
 await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"quark:egg_parrot_yellow_blue",count:1,components:{"minecraft:custom_data":{Marker:42}}}]
 await-cmd 10 ^Found 1 matching item && clear tester quark:egg_parrot_yellow_blue 0
@@ -67,6 +71,7 @@ await-cmd 10 ^Found 2 matching item && clear tester quark:egg_parrot_gray 0
 bot look 0 55
 bot use-item main
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:parrot,tag=!port_checked,nbt={Variant:4}]
+await-cmd 5 following entity data: -(24000|239[4-9][0-9])$ && data get entity @e[type=minecraft:parrot,tag=!port_checked,limit=1] Age
 await-cmd 10 ^Test passed$ && execute unless entity @e[type=quark:parrot_egg]
 await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"quark:egg_parrot_gray",count:1,components:{"minecraft:custom_data":{Marker:42}}}]
 await-cmd 10 ^Found 1 matching item && clear tester quark:egg_parrot_gray 0
@@ -80,6 +85,7 @@ await-cmd 10 ^Found 2 matching item && clear tester quark:egg_parrot_gray 0
 bot look 0 55
 bot use-item off
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:parrot,tag=!port_checked,nbt={Variant:4}]
+await-cmd 5 following entity data: -(24000|239[4-9][0-9])$ && data get entity @e[type=minecraft:parrot,tag=!port_checked,limit=1] Age
 await-cmd 10 ^Test passed$ && execute unless entity @e[type=quark:parrot_egg]
 await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"quark:egg_parrot_gray",count:2,components:{"minecraft:custom_data":{Marker:42}}}]
 await-cmd 10 ^Found 2 matching item && clear tester quark:egg_parrot_gray 0

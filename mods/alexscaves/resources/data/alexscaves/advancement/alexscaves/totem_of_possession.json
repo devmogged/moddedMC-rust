@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:totem_of_possession"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.totem_of_possession.title",
+      "fallback": "I Put a Spell on You"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.totem_of_possession.desc",
+      "fallback": "Craft a Totem of Possession, which can be used to temporarily control a monster of your choosing"
+    }
+  },
+  "parent": "alexscaves:alexscaves/defeat_watcher",
+  "criteria": {
+    "totem_of_possession": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:totem_of_possession"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

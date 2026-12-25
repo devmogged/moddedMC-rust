@@ -22,10 +22,23 @@ const FADE_TICKS: u64 = 20;
 
 const FURNACE_RANGE: i64 = 128;
 const SEARCH_INTERVAL: u64 = 20;
-const NUCLEEPER_RANGE: u32 = 256;
+const REMOTE_RANGE: u32 = 256;
 const SIGNAL_EXPIRY: i64 = 20;
 type RemoteKey = (&'static str, Pos);
-type RemoteObservations = HashMap<RemoteKey, Vec<(i32, i64)>>;
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Observation {
+    id: i32,
+    seen: i64,
+    until_stopped: bool,
+}
+
+impl Observation {
+    fn can_still_sound(self, now: i64) -> bool {
+        self.until_stopped || self.seen.saturating_add(SIGNAL_EXPIRY) > now
+    }
+}
+
+type RemoteObservations = HashMap<RemoteKey, Vec<Observation>>;
 static REMOTE_ALERTS: LazyLock<Mutex<RemoteObservations>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 const FURNACE_KEYS: [&str; 3] = ["NearestFurnaceX", "NearestFurnaceY", "NearestFurnaceZ"];
@@ -139,6 +152,20 @@ fn save_furnace(world: World<'_>, pos: Pos, furnace: Option<Pos>) -> bool {
 /// Nucleepers pulsing every ten ticks reach already loaded Sirens in the
 /// release-radius sphere. The short-lived contact isn't a saved redstone state.
 pub(crate) fn remote_nucleeper(world: World<'_>, mob: Entity<'_>) {
+    remote_source(world, mob);
+}
+
+pub(crate) fn remote_source(world: World<'_>, mob: Entity<'_>) {
+    notify_source(world, mob, false);
+}
+
+/// The beam alerts while preparing. Each notified siren follows the
+/// actual live source until its own stop predicate, including during firing.
+pub(crate) fn remote_tremorzilla(world: World<'_>, mob: Entity<'_>) {
+    notify_source(world, mob, true);
+}
+
+fn notify_source(world: World<'_>, mob: Entity<'_>, until_stopped: bool) {
     let (Some(dimension), Some(now), Some(view)) =
         (world.dimension_id(), world.game_time(), mob.view())
     else {
@@ -163,15 +190,20 @@ pub(crate) fn remote_nucleeper(world: World<'_>, mob: Entity<'_>) {
                 .into_iter()
                 .map(|n| u64::from(n).pow(2))
                 .sum::<u64>()
-                    <= u64::from(NUCLEEPER_RANGE).pow(2)
+                    <= u64::from(REMOTE_RANGE).pow(2)
             })
             .collect::<Vec<_>>()
     };
     let mut book = REMOTE_ALERTS.lock().unwrap_or_else(PoisonError::into_inner);
     for pos in positions {
         let row = book.entry((dimension, pos)).or_default();
-        row.retain(|&(id, deadline)| deadline > now && id != mob.id());
-        row.push((mob.id(), now.saturating_add(SIGNAL_EXPIRY)));
+        let id = mob.id();
+        row.retain(|source| source.can_still_sound(now) && source.id != id);
+        row.push(Observation {
+            id,
+            seen: now,
+            until_stopped,
+        });
     }
 }
 
@@ -182,27 +214,50 @@ fn remote_active(world: World<'_>, pos: Pos) -> bool {
         return false;
     };
     // Never hold this (or the Siren display registry) across a native actor lookup.
-    let active = {
+    let key = (dimension, pos);
+    let sources = {
         let mut book = REMOTE_ALERTS.lock().unwrap_or_else(PoisonError::into_inner);
-        let key = (dimension, pos);
         let Some(row) = book.get_mut(&key) else {
             return false;
         };
-        row.retain(|&(_, deadline)| deadline > now);
+        row.retain(|source| source.can_still_sound(now));
         if row.is_empty() {
             book.remove(&key);
             return false;
         }
-        row.iter().map(|&(id, _)| id).collect::<Vec<_>>()
+        row.clone()
     };
-    active.into_iter().any(|id| {
-        native
-            .with_entity(world, id, |source| {
-                crate::mob_catalog::logical_entity_id(source) == crate::nucleeper::ID
-                    && crate::nucleeper::is_sounding(world, source)
-            })
-            .unwrap_or(false)
-    })
+    let mut active = false;
+    let mut stopped = Vec::new();
+    for observation in sources {
+        if active && !observation.until_stopped {
+            continue;
+        }
+        let sounding =
+            native
+                .with_entity(world, observation.id, |source| {
+                    match crate::mob_catalog::logical_entity_id(source) {
+                        crate::nucleeper::ID => crate::nucleeper::is_sounding(world, source),
+                        crate::tremorzilla::ID => crate::tremorzilla::is_sounding_sirens(source),
+                        _ => crate::nuclear_bomb::is_primed(source),
+                    }
+                })
+                .unwrap_or(false);
+        active |= sounding;
+        if !sounding && observation.until_stopped {
+            stopped.push(observation);
+        }
+    }
+    if !stopped.is_empty() {
+        let mut book = REMOTE_ALERTS.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(row) = book.get_mut(&key) {
+            row.retain(|observation| !stopped.contains(observation));
+            if row.is_empty() {
+                book.remove(&key);
+            }
+        }
+    }
+    active
 }
 
 pub(crate) fn comparator(world: World<'_>, pos: Pos, state: u32) -> Option<u8> {

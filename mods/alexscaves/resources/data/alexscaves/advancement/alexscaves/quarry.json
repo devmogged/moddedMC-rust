@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:quarry"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.quarry.title",
+      "fallback": "Tech-It"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.quarry.desc",
+      "fallback": "Craft a Magnetic Quarry"
+    }
+  },
+  "parent": "alexscaves:alexscaves/defeat_magnetron",
+  "criteria": {
+    "quarry": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:quarry"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

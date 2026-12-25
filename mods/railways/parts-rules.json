@@ -1,0 +1,18 @@
+{
+  "archive": {
+    "file": "Steam_Rails-1.7.3+forge-mc1.20.1.jar",
+    "sha256": "0e98b72472ff78464f6e69025bb47f942e7f66a976382fbb87ceff765a8b00cf"
+  },
+  "namespace": "railways",
+  "owner": "com/railwayteam/railways/registry/CRBlockPartials",
+  "groups": {
+    "portable_fuel_interface": {
+      "mode": "provider",
+      "fields": {
+        "middle": "PORTABLE_FUEL_INTERFACE_MIDDLE",
+        "middle_powered": "PORTABLE_FUEL_INTERFACE_MIDDLE_POWERED",
+        "top": "PORTABLE_FUEL_INTERFACE_TOP"
+      }
+    }
+  }
+}

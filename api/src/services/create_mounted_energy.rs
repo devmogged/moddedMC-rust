@@ -1,6 +1,10 @@
 //! Declarative mounted FE storage using Create's contraption ownership.
 use crate::services::stationary_energy::{Sink, SinkCallback, StoreQuote, settlement};
-use crate::{InterfaceUnavailable, Pos, abi, content::World, services};
+use crate::{
+    InterfaceUnavailable, Pos, abi,
+    content::{ContentEvent, World},
+    services,
+};
 
 pub const NAME: &str = "create:mounted_energy";
 pub const VERSION: u32 = 1;
@@ -46,6 +50,45 @@ pub struct GroupTable {
     pub settle_group: settlement::group::Callback,
 }
 
+/// Optional v1 suffix. Add-ons forward events for their own placed docks;
+/// Create's content subscription doesn't receive them.
+#[repr(C)]
+pub struct VisualEventsTable {
+    pub base: GroupTable,
+    pub events: unsafe extern "C" fn(abi::WorldRef, *const ContentEvent, usize),
+}
+
+/// Released presentation parameters. This does not alter the paid docking window.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CollarProfile {
+    pub ramp: u32,
+    pub exponent: f64,
+    pub divisor: f64,
+    pub step: f64,
+    pub scale: f64,
+    pub offset: f64,
+}
+
+impl CollarProfile {
+    #[must_use]
+    pub fn is_bounded(self) -> bool {
+        (1..=32).contains(&self.ramp)
+            && (0.25..=4.).contains(&self.exponent)
+            && (0.25..=8.).contains(&self.divisor)
+            && (0.015625..=2.).contains(&self.step)
+            && (0.0..=2.).contains(&self.scale)
+            && (0.0..=2.).contains(&self.offset)
+    }
+}
+
+/// Optional v1 suffix to opt into a released charging collar without changing settlement.
+#[repr(C)]
+pub struct CollarProfileTable {
+    pub base: VisualEventsTable,
+    pub declare_profile: unsafe extern "C" fn(abi::Str, CollarProfile) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(SettlementTable, base) == 0);
     assert!(std::mem::offset_of!(SettlementTable, settle) == size_of::<IdentifiedTable>());
@@ -53,6 +96,14 @@ const _: () = {
     assert!(std::mem::offset_of!(GroupTable, base) == 0);
     assert!(std::mem::offset_of!(GroupTable, settle_group) == size_of::<SettlementTable>());
     assert!(size_of::<GroupTable>() == size_of::<SettlementTable>() + size_of::<usize>());
+    assert!(std::mem::offset_of!(VisualEventsTable, base) == 0);
+    assert!(std::mem::offset_of!(VisualEventsTable, events) == size_of::<GroupTable>());
+    assert!(size_of::<VisualEventsTable>() == size_of::<GroupTable>() + size_of::<usize>());
+    assert!(std::mem::offset_of!(CollarProfileTable, base) == 0);
+    assert!(
+        std::mem::offset_of!(CollarProfileTable, declare_profile) == size_of::<VisualEventsTable>()
+    );
+    assert!(size_of::<CollarProfileTable>() == size_of::<VisualEventsTable>() + size_of::<usize>());
 };
 
 #[derive(Clone, Copy)]
@@ -66,6 +117,29 @@ pub fn require() -> Result<MountedEnergy, InterfaceUnavailable> {
 }
 
 impl MountedEnergy {
+    /// False only when the current owner rejects a supplied profile. Older owners
+    /// continue to serve the original interface without this presentation suffix.
+    pub fn declare_collar_profile(self, block: &str, profile: CollarProfile) -> bool {
+        // SAFETY: request the size-checked immutable profile suffix for NAME v1.
+        let Ok(table) = (unsafe { services::require::<CollarProfileTable>(NAME, VERSION) }) else {
+            return true;
+        };
+        // SAFETY: the owner borrows the initialized ID bytes through this call only.
+        unsafe { (table.declare_profile)(abi::Str::new(block.as_bytes()), profile) }
+    }
+
+    /// Refresh the portable display for owner-scoped position events. Old providers
+    /// without the optional suffix still serve energy normally.
+    pub fn visual_events(self, world: World<'_>, events: &[ContentEvent]) {
+        // SAFETY: the provider size is checked before borrowing the world and
+        // immutable event storage for this synchronous call.
+        if !events.is_empty()
+            && let Ok(table) = unsafe { services::require::<VisualEventsTable>(NAME, VERSION) }
+        {
+            // SAFETY: the provider receives the live world and slice only until this call returns.
+            unsafe { (table.events)(world.raw(), events.as_ptr(), events.len()) };
+        }
+    }
     /// Forward a joint request after checking both portable ports' limits.
     pub fn settle_group(self, decision: settlement::group::Decision<'_>) {
         // SAFETY: require the entire suffix and forward the original requests synchronously.

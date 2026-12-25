@@ -502,7 +502,39 @@ pub unsafe extern "C" fn hurt_by(
     damage_type: Str,
     amount: f32,
 ) -> bool {
-    if !amount.is_finite() || amount < 0.0 || damage_type.len == 0 || damage_type.len > 256 {
+    // SAFETY: the handles and key are lent by the same SDK action.
+    unsafe { hurt_by_inner(raw, attacker, damage_type, amount, 0) }
+}
+
+pub unsafe extern "C" fn hurt_by_disabling_shield(
+    raw: abi::EntityRef,
+    attacker: i32,
+    damage_type: Str,
+    amount: f32,
+    ticks: u32,
+) -> bool {
+    let Ok(ticks) = i32::try_from(ticks) else {
+        return false;
+    };
+    if !(1..=1200).contains(&ticks) || amount <= 0.0 {
+        return false;
+    }
+    // SAFETY: the handles and key are lent by the same SDK action.
+    unsafe { hurt_by_inner(raw, attacker, damage_type, amount, ticks) }
+}
+
+unsafe fn hurt_by_inner(
+    raw: abi::EntityRef,
+    attacker: i32,
+    damage_type: Str,
+    amount: f32,
+    shield_cooldown: i32,
+) -> bool {
+    if !amount.is_finite()
+        || amount < 0.0
+        || damage_type.ptr.is_null()
+        || !(1..=256).contains(&damage_type.len)
+    {
         return false;
     }
     // SAFETY: the entity and damage type are borrowed for this call.
@@ -525,14 +557,16 @@ pub unsafe extern "C" fn hurt_by(
             pumpkin_data::damage::DamageType::from_name(name)
         })
         .is_some_and(|damage| {
-            target.damage_with_context(
-                target,
-                amount,
-                damage,
-                None,
-                Some(attacker.as_ref()),
-                Some(attacker.as_ref()),
-            )
+            let attacker = Some(attacker.as_ref());
+            if shield_cooldown > 0
+                && let Some(player) = target.get_player()
+                && player
+                    .living_entity
+                    .would_block_damage(target, &damage, amount, None, attacker)
+            {
+                crate::equipment::disable_blocking_player(player, shield_cooldown);
+            }
+            target.damage_with_context(target, amount, damage, None, attacker, attacker)
         })
 }
 
@@ -697,6 +731,147 @@ pub unsafe extern "C" fn spawn_ownerless_controlled(
 ) -> i32 {
     // SAFETY: same borrowed inputs as the owned entry point.
     unsafe { spawn_projectile_inner(raw, kind, -1, -1, position, velocity, true) }
+}
+
+fn read_native_arrow(raw: Str) -> Option<pumpkin_data::item_stack::ItemStack> {
+    use pumpkin_core::item::items::projectile_weapon::ProjectileWeaponItem;
+    let stack = crate::stacks::read_exact_stack(raw)?;
+    (!stack.is_empty() && ProjectileWeaponItem::is_arrow(stack.item)).then_some(stack)
+}
+
+pub unsafe extern "C" fn native_arrow_ammo_kind(raw: Str) -> i32 {
+    use pumpkin_core::entity::projectile::arrow::ArrowEntity;
+    use pumpkin_data::item::Item;
+    let Some(stack) = read_native_arrow(raw) else {
+        return -1;
+    };
+    i32::from(
+        ![Item::ARROW.id, Item::TIPPED_ARROW.id].contains(&stack.item.id)
+            || ArrowEntity::get_effect_color(&stack) != -1,
+    )
+}
+
+pub unsafe extern "C" fn spawn_native_arrow(
+    raw: WorldRef,
+    shooter: abi::EntityRef,
+    shot: *const abi::NativeArrowShot,
+) -> i32 {
+    use pumpkin_core::entity::projectile::arrow::{ArrowEntity, ArrowPickup};
+    // SAFETY: the world, shooter, descriptor and saved stacks are borrowed for this call.
+    let (Some(world), Some(shooter), Some(shot)) =
+        (unsafe { (world(raw).and_then(shared), entity(shooter), shot.as_ref()) })
+    else {
+        return -1;
+    };
+    let (Some(position), Some(velocity), Some(ammunition)) = (
+        finite(shot.position),
+        finite(shot.velocity),
+        read_native_arrow(shot.ammunition),
+    ) else {
+        return -1;
+    };
+    let shooter = shooter.get_entity();
+    if !shooter.is_alive()
+        || !Arc::ptr_eq(&world, &shooter.world.load())
+        || !(0.0..=64.0).contains(&shot.damage_multiplier)
+        || world
+            .get_block_state_id_if_loaded(&BlockPos::floored_v(position))
+            .is_none()
+    {
+        return -1;
+    }
+    let pickup = match shot.pickup {
+        0 => ArrowPickup::Disallowed,
+        1 => ArrowPickup::Allowed,
+        2 => ArrowPickup::CreativeOnly,
+        _ => return -1,
+    };
+    let ammunition = ammunition.copy_with_count(1);
+    let carrier = Entity::new(
+        world.clone(),
+        position,
+        ArrowEntity::entity_type_for_item(ammunition.item),
+    );
+    let arrow = if shot.weapon.len == 0 {
+        ArrowEntity::new_with_item(carrier, Some(shooter), &ammunition, pickup)
+    } else {
+        let Some(weapon) = crate::stacks::read_exact_stack(shot.weapon).filter(|s| !s.is_empty())
+        else {
+            return -1;
+        };
+        ArrowEntity::new_shot_with_weapon(carrier, shooter, &ammunition, &weapon, pickup)
+    };
+    let base = arrow.get_entity();
+    base.set_rotation(
+        velocity.x.atan2(velocity.z).to_degrees() as f32,
+        velocity.y.atan2(velocity.x.hypot(velocity.z)).to_degrees() as f32,
+    );
+    base.set_velocity(velocity);
+    arrow.set_base_damage(arrow.get_base_damage() * shot.damage_multiplier);
+    arrow.apply_on_projectile_spawned(&ammunition);
+    let id = base.entity_id;
+    if world.spawn_entity(Arc::new(arrow)) {
+        id
+    } else {
+        -1
+    }
+}
+
+pub unsafe extern "C" fn throw_native_splash(
+    raw: WorldRef,
+    shooter: abi::EntityRef,
+    shot: *const abi::NativeSplashShot,
+) -> i32 {
+    use pumpkin_core::entity::projectile::splash_potion::SplashPotionEntity;
+    use pumpkin_data::item::Item;
+
+    // SAFETY: the world, shooter, descriptor and saved stack are borrowed for this call.
+    let (Some(world), Some(shooter), Some(shot)) =
+        (unsafe { (world(raw).and_then(shared), entity(shooter), shot.as_ref()) })
+    else {
+        return -1;
+    };
+    let (Some(position), Some(direction), Some(stack)) = (
+        finite(shot.position),
+        finite(shot.direction),
+        crate::stacks::read_exact_stack(shot.stack),
+    ) else {
+        return -1;
+    };
+    let shooter = shooter.get_entity();
+    if stack.item != &Item::SPLASH_POTION
+        || stack.item_count != 1
+        || !shooter.is_alive()
+        || shooter.is_removed()
+        || !Arc::ptr_eq(&world, &shooter.world.load())
+        || (position - shooter.pos.load()).length_squared() > 16.0
+        || !(f64::EPSILON..=1_048_576.0).contains(&direction.length_squared())
+        || !(0.0 < shot.speed && shot.speed <= 16.0)
+        || !(0.0..=32.0).contains(&shot.uncertainty)
+        || world
+            .get_block_state_id_if_loaded(&BlockPos::floored_v(position))
+            .is_none()
+    {
+        return -1;
+    }
+    let bottle = SplashPotionEntity::new_shot(
+        Entity::new(world.clone(), position, &EntityType::SPLASH_POTION),
+        shooter,
+    );
+    bottle.set_item_stack(stack);
+    bottle.thrown.set_velocity(
+        direction.x,
+        direction.y,
+        direction.z,
+        shot.speed,
+        shot.uncertainty,
+    );
+    let id = bottle.get_entity().entity_id;
+    if world.spawn_entity(Arc::new(bottle)) {
+        id
+    } else {
+        -1
+    }
 }
 
 pub unsafe extern "C" fn spawn_controlled_arrow(
@@ -2014,6 +2189,19 @@ fn namespaced_key_starts_with(key: &str, prefix: &str) -> bool {
     )
 }
 
+pub unsafe extern "C" fn fire_immune(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this synchronous, read-only query.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return -1;
+    };
+    let entity = base.get_entity();
+    if entity.is_removed() {
+        -1
+    } else {
+        i32::from(entity.is_fire_immune())
+    }
+}
+
 pub unsafe extern "C" fn player_has_item_prefix(raw: abi::EntityRef, prefix: Str) -> bool {
     // SAFETY: the entity and prefix string are borrowed for this synchronous call.
     let (Some(player), prefix) = (
@@ -2127,6 +2315,44 @@ pub unsafe extern "C" fn set_player_fall_flying(raw: abi::EntityRef, flying: boo
         player.get_entity().stop_fall_flying();
     }
     true
+}
+
+pub unsafe extern "C" fn set_player_look(raw: abi::EntityRef, yaw: f32, pitch: f32) -> bool {
+    use pumpkin_protocol::java::client::play::CPlayerRotation;
+    use pumpkin_util::math::wrap_degrees;
+
+    if !yaw.is_finite() || !(-90.0..=90.0).contains(&pitch) {
+        return false;
+    }
+    // SAFETY: the player is borrowed for the synchronous call.
+    let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {
+        return false;
+    };
+    let entity = player.get_entity();
+    if entity.is_removed() || !entity.is_alive() {
+        return false;
+    }
+    let yaw = wrap_degrees(yaw);
+    let mutation = entity.checkpoint_mutation();
+    entity.yaw.store(yaw);
+    entity.pitch.store(pitch);
+    drop(mutation);
+    player.try_send_client_packet(&CPlayerRotation::new(yaw, pitch));
+    true
+}
+
+pub unsafe extern "C" fn try_start_player_glide(raw: abi::EntityRef) -> bool {
+    // SAFETY: the player is borrowed for the synchronous call.
+    let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {
+        return false;
+    };
+    player.get_entity().is_alive()
+        && !player.get_entity().is_removed()
+        && player
+            .world()
+            .server
+            .upgrade()
+            .is_some_and(|server| player.try_to_start_fall_flying(&server))
 }
 
 pub unsafe extern "C" fn player_flight_boost(raw: abi::EntityRef, ticks: u32) -> bool {
@@ -2982,9 +3208,9 @@ pub unsafe extern "C" fn spawn_carrier(
     else {
         return -1;
     };
-    let kind = match kind {
+    let entity_type = match kind {
         abi::CARRIER_MARKER => &EntityType::MARKER,
-        abi::CARRIER_SEAT => &EntityType::ITEM_DISPLAY,
+        abi::CARRIER_SEAT | abi::CARRIER_TAMEABLE_SEAT => &EntityType::ITEM_DISPLAY,
         _ => return -1,
     };
     if world
@@ -2993,7 +3219,15 @@ pub unsafe extern "C" fn spawn_carrier(
     {
         return -1;
     }
-    let carrier = from_type(kind, position, &world, Uuid::new_v4());
+    let carrier = from_type(entity_type, position, &world, Uuid::new_v4());
+    if kind == abi::CARRIER_TAMEABLE_SEAT {
+        use pumpkin_core::entity::decoration::display::ItemDisplayEntity;
+
+        let Some(seat) = carrier.cast_any().downcast_ref::<ItemDisplayEntity>() else {
+            return -1;
+        };
+        seat.enable_tameable_seat();
+    }
     // SAFETY: the caller borrows the key and NBT for this call.
     if key.len != 0 && !unsafe { store_data(carrier.get_entity(), key, nbt) } {
         return -1;
@@ -3098,6 +3332,7 @@ pub fn discard_drop_transfer(
 struct DiscardPlan {
     replacement: Option<Vec<u8>>,
     stacks: Vec<Vec<u8>>,
+    terrain_drops: Option<Vec<crate::menu_checkpoint::DropPlan>>,
     invalid: bool,
 }
 
@@ -3231,16 +3466,24 @@ fn journal_discard(
         dimension,
     };
     let path = saved_data::world_save_path(world);
-    let outcome = if result.stacks.is_empty() {
+    let outcome = if result.stacks.is_empty() && result.terrain_drops.is_none() {
         commit_journal_discard(&path, archive?, id, before, &mut { source })
     } else {
-        let stacks: Vec<_> = result.stacks.iter().map(|stack| Str::new(stack)).collect();
-        let plans = crate::block_output::ground_drop_plans_with(
-            world,
-            actor.pos.load(),
-            &stacks,
-            crate::stacks::read_exact_stack,
-        )?;
+        let plans = if let Some(terrain) = result.terrain_drops {
+            terrain
+        } else {
+            let stacks = result
+                .stacks
+                .iter()
+                .map(|stack| Str::new(stack))
+                .collect::<Vec<_>>();
+            crate::block_output::ground_drop_plans_with(
+                world,
+                actor.pos.load(),
+                &stacks,
+                crate::stacks::read_exact_stack,
+            )?
+        };
         let ids = plans
             .iter()
             .map(menu_checkpoint::DropPlan::id)
@@ -3269,9 +3512,9 @@ fn journal_discard(
         }
         TransferOutcome::Applied => {}
     }
-    // Mark the actor unavailable before releasing its exclusive mutation fence.
-    // Normal removal reacquires that fence and publishes the discard to clients.
-    actor.removed.store(true, Ordering::Release);
+    // The world checkpoint stays held until normal disposal has removed the
+    // live source. Do not pre-mark it removed: that makes disposal skip the
+    // index, tracking packets, and the native actor's removal callback.
     drop(mutation);
     actor.remove();
     Some(())
@@ -3397,11 +3640,95 @@ pub unsafe extern "C" fn discard_actor_drop(
     }
     // SAFETY: the descriptors were checked and are borrowed for this call.
     let (expected, stack) = unsafe { (expected.bytes(), stack.bytes()) };
-    journal_discard(world, actor.get_entity(), None, |record| {
+    journal_actor_item_drops(world, actor.get_entity(), expected, vec![stack.to_vec()])
+}
+
+/// Settle an exact unmounted native source into ordinary items at its live origin.
+pub fn journal_actor_item_drops(
+    world: &pumpkin_core::world::World,
+    actor: &Entity,
+    expected: &[u8],
+    stacks: Vec<Vec<u8>>,
+) -> bool {
+    journal_discard(world, actor, None, |record| {
         (record.get_list("Passengers").is_none_or(<[_]>::is_empty)
             && crate::native_entity::checkpoint_matches(&record, expected))
-        .then(|| DiscardPlan {
-            stacks: vec![stack.to_vec()],
+        .then_some(DiscardPlan {
+            stacks,
+            ..DiscardPlan::default()
+        })
+    })
+    .is_some()
+}
+
+/// The source and its positional payout use the same native retirement
+/// transaction; no second tree-specific persistence or direct item spawn.
+pub fn journal_terrain_loot(
+    world: &pumpkin_core::world::World,
+    actor: &Entity,
+    expected: &[u8],
+    cells: &[(
+        pumpkin_util::math::position::BlockPos,
+        pumpkin_data::BlockStateId,
+    )],
+) -> bool {
+    use pumpkin_core::world::loot::{LootContextParameters, generate_loot_from_handle};
+    use pumpkin_data::{Block, BlockState, item_stack::ItemStack};
+
+    journal_discard(world, actor, None, |record| {
+        if !crate::native_entity::is_terrain_capture(&record)
+            || !crate::native_entity::checkpoint_matches(&record, expected)
+            || record
+                .get_list("Passengers")
+                .is_some_and(|passengers| !passengers.is_empty())
+        {
+            return None;
+        }
+        let mut drops = Vec::new();
+        if world.level_info.load().game_rules.block_drops {
+            for &(position, state) in cells {
+                let params = LootContextParameters {
+                    world: Some(world),
+                    block_state: Some(BlockState::from_id(state)),
+                    position: Some(position.to_centered_f64()),
+                    tool: Some(ItemStack::EMPTY.clone()),
+                    ..Default::default()
+                };
+                let block = Block::from_state_id(state);
+                let loot = block
+                    .loot_table
+                    .and_then(|key| world.get_loot_table(key))
+                    .map_or_else(
+                        || {
+                            pumpkin_data::content::item(block.item_id)
+                                .filter(|entry| {
+                                    entry.block.is_some_and(|owner| owner.id == block.id)
+                                })
+                                .map_or_else(Vec::new, |entry| vec![ItemStack::new(1, entry.item)])
+                        },
+                        |table| {
+                            generate_loot_from_handle(
+                                &table,
+                                pumpkin_util::random::get_seed() as i64,
+                                &params,
+                            )
+                        },
+                    );
+                for stack in loot {
+                    if drops.len() == abi::MAX_NATIVE_TERRAIN_LANDING_DROPS {
+                        return None;
+                    }
+                    let center = position.to_centered_f64();
+                    drops.push(crate::stacks::ordinary_item_publication(
+                        world,
+                        abi::Vec3([center.x, center.y, center.z]),
+                        stack,
+                    )?);
+                }
+            }
+        }
+        Some(DiscardPlan {
+            terrain_drops: Some(drops),
             ..DiscardPlan::default()
         })
     })

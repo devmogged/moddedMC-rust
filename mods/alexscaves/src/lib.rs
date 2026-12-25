@@ -1,20 +1,27 @@
 mod abyssal_altar;
+mod abyssal_spawns;
 mod abyssal_water_bolt;
 mod abyssal_waves;
 mod abyssmarine;
 mod actor_catalog;
+mod amber_monolith;
 mod ambersol;
 mod aquatic_goals;
 mod aquatic_life;
+mod atlatitan;
 mod attached_plants;
 mod barrels;
 mod bone;
 mod brainiac;
+mod bubbled;
+mod burrow_terrain;
 mod candicorn;
+mod candy_cane_hook;
 mod candy_decor;
 mod candy_shapes;
 mod candy_spawns;
 mod caniac;
+mod canopy_foragers;
 mod caramel_cube;
 mod catalog;
 mod cave_armor;
@@ -35,31 +42,46 @@ mod cave_tubes;
 mod cave_vines;
 mod cave_wood_controls;
 mod cave_wood_doors;
+mod confection_oven;
 mod corrodent;
 mod deep_one_barter;
 mod deep_one_combat;
 mod deep_one_knight;
 mod deep_one_mage;
 mod deep_one_reputation;
+mod deep_one_social;
+mod desolate_dagger;
 mod dinosaur_breeding;
 mod dinosaur_chops;
 mod discovery;
 mod discs;
 mod diving_helmet;
+mod drain;
+mod dreadbow;
 mod drowned_diving_gear;
+mod extinction_spear;
 mod face_decor;
 mod ferrouslime;
+mod flight_terrain;
 mod forlorn_light;
 mod forlorn_spawns;
 mod formations;
 mod forsaken;
+mod frostmint;
+mod frostmint_spear;
 mod galena;
+mod galena_gauntlet;
 mod gammaroach;
 mod gloomoth_light;
+mod gobthumper;
+mod gossamer_worm;
 mod grottoceratops;
+mod gum_worm;
 mod gumbeeper;
+mod gummy_bear;
 mod heart;
 mod hullbreaker;
+mod ink_bombs;
 mod lanternfish_school;
 mod licoroot_growth;
 mod licowitch;
@@ -68,12 +90,16 @@ mod magic_conch;
 mod magnet;
 mod magnetic_light;
 mod magnetic_nodes;
+mod magnetron;
 mod marine_snow;
 mod melted_caramel;
 mod mine_guardian;
 mod mob_catalog;
 mod muck;
+mod multipart_motion;
 mod neodymium;
+mod notor;
+mod nuclear_bomb;
 mod nuclear_furnace;
 mod nuclear_siren;
 mod nucleeper;
@@ -81,29 +107,45 @@ mod ores;
 mod paintings;
 mod pet_commands;
 mod pewen_branch;
+mod pewen_tree;
 mod plants;
+mod primitive_club;
 mod primordial_flora;
 mod primordial_materials;
 mod primordial_plants;
+mod quarry;
 mod radiation;
 mod raycat;
+mod raygun;
+mod release_block_landings;
 mod release_book;
+mod release_damage_keys;
 mod release_diets;
+mod release_drink_timing;
 mod release_entities;
+mod release_entity_traits;
 mod release_fluids;
 mod release_goals;
+mod release_ground_routes;
 mod release_item_catalog;
 mod release_item_maps;
 mod release_layouts;
+mod release_machine_owners;
+mod release_machine_recipes;
 mod release_repair;
 mod release_saved_fields;
 mod release_settings;
 mod release_sounds;
 mod release_spawns;
+mod release_support;
 mod release_tool_properties;
 mod release_triggers;
+mod relicheirus;
+mod remote_detonator;
+mod retained_terrain;
 mod sea_pig;
 mod sea_staff;
+mod spears;
 mod spire;
 mod static_materials;
 mod submarine;
@@ -111,9 +153,12 @@ mod submarine_assembly;
 mod submarine_visual;
 mod sugar_staff;
 mod sweets;
+mod terrain_actor;
 mod tesla_bulb;
+mod totem_of_possession;
 mod toxic_materials;
 mod tremorsaurus_hunt;
+mod tremorsaurus_taming;
 mod tremorzilla;
 mod tripodfish_perch;
 mod underzealot;
@@ -121,6 +166,7 @@ mod vesper;
 mod vessels;
 mod volcanic_core;
 mod watcher;
+mod weapon_enchantments;
 mod wood_fixtures;
 mod workstations;
 mod worldgen;
@@ -142,6 +188,16 @@ use moddedmc_api::{
 
 const WATER: &str = "minecraft:water";
 
+fn projectile_impact(event: moddedmc_api::mobs::ProjectileImpact<'_>) -> bool {
+    if deep_one_social::corner::ink_impact(&event) {
+        return true;
+    }
+    tesla_bulb::projectile_hit(&event);
+    frostmint::projectile_hit(&event);
+    nuclear_bomb::projectile_hit(&event);
+    false
+}
+
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
 static LIGHT: OnceLock<BlockLight> = OnceLock::new();
@@ -161,9 +217,13 @@ impl Mod for AlexsCaves {
         content.require_axe_stripping()?;
         cave_signs::require(content)?;
         cave_devices::require(content)?;
+        confection_oven::require(content)?;
+        gobthumper::require(content)?;
+        candy_cane_hook::require(content)?;
+        gum_worm::require(content)?;
         barrels::require(content)?;
         cave_fluids::require()?;
-        marine_snow::require()?;
+        marine_snow::require(content)?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_potted_plant()?;
         content.require_block_material()?;
@@ -174,24 +234,41 @@ impl Mod for AlexsCaves {
         content.require_multipart_model()?;
         content::placement::require()?;
         primordial_flora::require(content)?;
+        cave_vines::require(content)?;
+        pewen_tree::require(content)?;
         content.require_extension(WorldExtension::CompareState)?;
         content.require_extension(WorldExtension::CompareTransition)?;
         moddedmc_api::loaded_volume::require_cell_replace()?;
         content.require_extension(WorldExtension::MobWorldQueries)?;
         tesla_bulb::require(content)?;
+        frostmint::require()?;
         ambersol::require(content)?;
         nuclear_furnace::require(content)?;
         nuclear_siren::require(content)?;
+        nuclear_bomb::require(content)?;
+        remote_detonator::require(content)?;
         mob_catalog::require(content)?;
+        abyssal_spawns::require(content)?;
+        magnetron::require(content)?;
+        canopy_foragers::require(content)?;
+        volcanic_core::require(content)?;
+        drain::require(content)?;
+        bubbled::require()?;
         sea_staff::require(content)?;
+        raygun::require(content)?;
+        dreadbow::require(content)?;
+        galena_gauntlet::require(content)?;
+        quarry::require(content)?;
         sugar_staff::require(content)?;
         magic_conch::require(content)?;
         moddedmc_api::effects::require()?.require_mob_sound_profile()?;
         ferrouslime::require(content)?;
         sea_pig::require(content)?;
+        relicheirus::require()?;
         caramel_cube::require(content)?;
         caniac::require(content)?;
         candicorn::require()?;
+        gummy_bear::require(content)?;
         aquatic_life::require(content)?;
         actor_catalog::require()?;
         mine_guardian::require(content)?;
@@ -208,6 +285,7 @@ impl Mod for AlexsCaves {
         magnet::require(content)?;
         discovery::require(content)?;
         sweets::require()?;
+        totem_of_possession::require(content)?;
         radiation::require()?;
         raycat::require(content)?;
         items::require_defaults()?;
@@ -222,16 +300,23 @@ impl Mod for AlexsCaves {
         moddedmc_api::tags::require()?;
         let _ = FLUIDS.set(fluid_world::require()?);
 
+        worldgen::abyssal_ruins::require_wreck(content)?;
         let _ = CONTENT.set(content);
         let physics = block_physics::require()?;
         physics.require_state_predicates()?;
         physics.require_falling()?;
         physics.require_mining_experience()?;
+        physics.require_landing_bounce()?;
+        physics.require_landing_damage_multiplier()?;
         let _ = PHYSICS.set(physics);
         let _ = LIGHT.set(block_light::require()?);
         let _ = ITEMS.set(items::require()?);
         let _ = BIOMES.set(worldgen_biomes::require()?);
-        let _ = CONFIGURED_FEATURES.set(worldgen_configured_features::require()?);
+        let configured = worldgen_configured_features::require()?;
+        configured.require_region_queries()?;
+        configured.require_region_collision()?;
+        configured.require_region_block_entities()?;
+        let _ = CONFIGURED_FEATURES.set(configured);
         let structures = worldgen_procedural_structures::require()?;
         structures.require_biome_sections()?;
         structures.require_block_entities()?;
@@ -279,10 +364,15 @@ impl Mod for AlexsCaves {
         drowned_diving_gear::register(registry)?;
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
+        remote_detonator::register(registry)?;
+        bubbled::register(registry)?;
         sea_staff::register(registry)?;
+        raygun::register(registry)?;
+        dreadbow::register(registry)?;
         cave_fluids::register(registry)?;
         primordial_materials::register(registry)?;
         sweets::register(registry)?;
+        frostmint::register(physics, registry)?;
         content.on_can_survive(registry, can_survive)?;
         galena::register_strata(content, physics, light, items, registry)?;
         galena::register_activator(content, physics, registry)?;
@@ -292,9 +382,13 @@ impl Mod for AlexsCaves {
         magnetic_light::register(content, physics, light, registry)?;
         spire::register(content, physics, registry)?;
         tesla_bulb::register(content, physics, light, registry)?;
+        moddedmc_api::mobs::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_projectile_impact(registry, projectile_impact)?;
         discovery::register(items, registry)?;
         cave_signs::register(content, physics, registry)?;
         cave_devices::register(content, physics, light, registry)?;
+        drain::register(registry)?;
         abyssal_altar::register(registry)?;
         workstations::register(registry)?;
         nuclear_furnace::register(content, registry)?;
@@ -318,6 +412,9 @@ impl Mod for AlexsCaves {
         release_item_maps::register(registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
+        magnetron::register(registry)?;
+        relicheirus::register(registry)?;
+        canopy_foragers::register(registry)?;
         magic_conch::register(registry)?;
         caramel_cube::register(registry)?;
         caniac::register(registry)?;
@@ -325,11 +422,25 @@ impl Mod for AlexsCaves {
         release_sounds::register(registry)?;
         ferrouslime::register(registry)?;
         sea_pig::register(registry)?;
+        gummy_bear::register(registry)?;
+        confection_oven::register(registry)?;
         aquatic_life::register(registry)?;
         actor_catalog::register(registry)?;
         mine_guardian::register(registry)?;
         vessels::register(registry)?;
         volcanic_core::register(registry)?;
+        amber_monolith::register(registry)?;
+        worldgen::abyssal_ruins::register_wreck(content, registry)?;
+        content.on_active_entity_tick_end(
+            registry,
+            &[
+                amber_monolith::ID,
+                confection_oven::ID,
+                gobthumper::ID,
+                worldgen::abyssal_ruins::PENDING_WRECK,
+            ],
+            tick_active_block_entity,
+        )?;
         submarine::register(registry)?;
         submarine_assembly::register(registry)?;
         radiation::register(registry)?;
@@ -366,30 +477,70 @@ impl Mod for AlexsCaves {
     }
 }
 
+fn tick_active_block_entity(
+    world: World<'_>,
+    now: i64,
+    pos: moddedmc_api::Pos,
+    state: u32,
+    incarnation: u64,
+) {
+    if worldgen::abyssal_ruins::is_wreck(state) {
+        worldgen::abyssal_ruins::tick_wreck(world, now, pos, state, incarnation);
+    } else if confection_oven::is_oven(state) {
+        confection_oven::tick(world, pos, state, incarnation);
+    } else if gobthumper::is_thumper(state) {
+        gobthumper::tick(world, now, pos, state, incarnation);
+    } else {
+        amber_monolith::tick(world, now, pos, state, incarnation);
+    }
+}
+
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     cave_signs::tick(world, events);
+    primitive_club::tick(world);
+    dreadbow::tick(world);
+    galena_gauntlet::tick(world);
+    gummy_bear::publish_ready(world);
+    relicheirus::publish_ready(world);
+    atlatitan::stomp::publish_ready(world);
+    terrain_actor::settle_ready(world);
+    barrels::ginger::publish_ready(world);
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
     nuclear_furnace::on_changes(world, events);
     abyssal_altar::on_changes(world, events);
     nuclear_siren::tick(world, events);
+    remote_detonator::tick(world);
     volcanic_core::tick(world, events);
     discovery::tick(world);
     diving_helmet::tick(world);
     submarine_assembly::on_changes(world, events);
     licowitch::crucible::tick(world, events);
+    licowitch::prune_bodies(world);
+    quarry::track_sites(world, events);
 }
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
     discovery::spelunkery::use_block(args)
         .or_else(|| paintings::carve(args))
         .or_else(|| abyssal_altar::use_block(args))
+        .or_else(|| licowitch::crucible::use_block(args))
         .or_else(|| nuclear_furnace::use_block(args))
+        .or_else(|| nuclear_bomb::use_block(args))
         .or_else(|| barrels::use_block(args))
         .unwrap_or_else(|| magnet::use_block(args))
 }
 
 fn use_item(args: &mut interaction::UseItem<'_>) -> interaction::UseResult {
+    if matches!(args.item, ink_bombs::ID | ink_bombs::GLOW_ID) {
+        return ink_bombs::use_item(args);
+    }
+    if args.item == remote_detonator::ID {
+        return remote_detonator::request(args);
+    }
+    if args.item == quarry::SMASHER {
+        return quarry::use_item(args);
+    }
     match submarine::use_item(args) {
         interaction::UseResult::Pass => discovery::use_item(args),
         handled => handled,

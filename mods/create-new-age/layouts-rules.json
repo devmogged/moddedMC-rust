@@ -1,4 +1,20 @@
 {
+  "value_box_library": {
+    "jar": "create-1.21.1-6.0.10.jar",
+    "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a"
+  },
+  "value_box_targets": {
+    "MOTOR_TARGET": {
+      "owner": "org/antarcticgardens/cna/content/motor/MotorBlockEntity",
+      "field": "speedBehavior",
+      "transform": "org/antarcticgardens/cna/content/motor/MotorBlockEntity$MotorValueBox"
+    },
+    "EXTENSION_TARGET": {
+      "owner": "org/antarcticgardens/cna/content/motor/extension/MotorExtensionBlockEntity",
+      "field": "stressBehavior",
+      "transform": "org/antarcticgardens/cna/content/motor/extension/MotorExtensionBlockEntity$MotorValueBox"
+    }
+  },
   "machine_ports": {
     "FUEL": {
       "registration": [
@@ -31,5 +47,8 @@
       "kind": "forwarded_container",
       "delegate": "org/antarcticgardens/cna/content/nuclear/reactor/fuelacceptor/ReactorFuelAcceptorBlockEntity$FuelAcceptorContainer"
     }
+  },
+  "saved_banks": {
+    "FUEL_SAVED_CONTENTS": "FUEL_SLOTS"
   }
 }

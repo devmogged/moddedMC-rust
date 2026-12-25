@@ -151,7 +151,7 @@ impl Policy {
     pub fn legacy_bucket(&self, index: usize) -> bool {
         index < SLOTS && self.legacy_bucket_slots & (1 << index) != 0
     }
-    pub(crate) fn allows_fluid(&self, resource: &Resource) -> bool {
+    fn allows_fluid(&self, resource: &Resource) -> bool {
         let found = self.fluid_filters.iter().flatten().any(|filter| {
             if self.fuzzy {
                 filter.id == resource.id
@@ -184,9 +184,6 @@ impl Policy {
             }
         });
         found == self.allowlist
-    }
-    fn change(&self, cell: &mut dyn Cell, item: &Stack, amount: u32, insert: bool) -> Moved {
-        self.change_as(cell, item, amount, insert, None)
     }
     fn change_as(
         &self,
@@ -489,8 +486,8 @@ impl Target {
                 (false, true) => Access::Extract,
                 _ => return None,
             },
-            insert_priority: external.priority,
-            extract_priority: external.priority,
+            insert_priority: external.insert_priority,
+            extract_priority: external.extract_priority,
             filters: external.filters,
             fluid_filters: external.fluid_filters,
             fuzzy: external.fuzzy,
@@ -604,7 +601,7 @@ impl Target {
         insert: bool,
         actor: Option<&str>,
     ) -> Option<Moved> {
-        if self.is_interface() && !self.policy.allows(item) {
+        if insert && self.is_interface() && !self.policy.allows(item) {
             return None;
         }
         let moved = self.policy.change_as(
@@ -638,24 +635,6 @@ impl Target {
         })
         .map_or_else(Moved::default, |(_, _, moved)| moved)
     }
-    /// Simulate a batch on one working copy so capacity is shared across the items.
-    pub fn simulate_insert(
-        &self,
-        world: World<'_>,
-        items: &[Stack],
-        remaining: &[u32],
-    ) -> Option<Vec<u32>> {
-        self.prepare(world, |cell| {
-            Some(
-                items
-                    .iter()
-                    .zip(remaining)
-                    .map(|(item, amount)| self.policy.change(cell, item, *amount, true).accepted)
-                    .collect(),
-            )
-        })
-        .map(|(_, _, amounts)| amounts)
-    }
     pub fn records(&self, world: World<'_>) -> Option<Vec<disk::Record>> {
         if !self.active(world) {
             return Some(Vec::new());
@@ -677,11 +656,10 @@ impl Target {
                         let Entry::Item(sample) = entry else {
                             return None;
                         };
-                        (self.policy.access != Access::Insert && self.policy.allows(&sample))
-                            .then_some(disk::Record {
-                                count: u64::from(sample.count),
-                                sample,
-                            })
+                        Some(disk::Record {
+                            count: u64::from(sample.count),
+                            sample,
+                        })
                     })
                     .collect(),
             ),
@@ -716,9 +694,7 @@ impl Target {
                         let Entry::Fluid(record) = entry else {
                             return None;
                         };
-                        (self.policy.access != Access::Insert
-                            && self.policy.allows_fluid(&record.resource))
-                        .then_some(record)
+                        Some(record)
                     })
                     .collect(),
             ),
@@ -780,9 +756,7 @@ impl Target {
             if !self.policy.allows_fluid(resource) {
                 return None;
             }
-        } else if self.policy.access == Access::Insert
-            || self.is_interface() && !self.policy.allows_fluid(resource)
-        {
+        } else if self.policy.access == Access::Insert {
             return None;
         }
         let quantities = |stored| {
@@ -865,7 +839,7 @@ pub fn targets(api: Runtime, world: World<'_>, net: &Network, insert: bool) -> O
         let tier = storage_block_tier(api, world, site)?;
         targets.push(Target::at(world, site, Some(tier))?);
     }
-    for (endpoint, policy) in crate::transfer::interface_connections(world, net) {
+    for (endpoint, policy) in crate::transfer::interface_connections(world, net, insert) {
         targets.push(Target::interface(world, endpoint.pos, policy)?);
     }
     targets.sort_by_key(|target| {

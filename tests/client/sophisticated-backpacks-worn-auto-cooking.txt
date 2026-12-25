@@ -39,8 +39,8 @@ cmd item replace entity TestClient hotbar.1 with minecraft:raw_gold[minecraft:cu
 cmd item replace entity TestClient hotbar.2 with minecraft:coal[minecraft:custom_data={GuestSample:"coal"}] 2
 cmd item replace entity TestClient hotbar.4 with minecraft:raw_iron[minecraft:custom_data={CampStock:"untouched"}]
 cmd item replace entity TestClient hotbar.5 with minecraft:charcoal[minecraft:custom_data={CampFuel:"untouched"}]
-cmd item replace entity TestClient hotbar.6 with minecraft:raw_gold
-cmd item replace entity TestClient hotbar.7 with minecraft:coal
+cmd item replace entity TestClient hotbar.6 with minecraft:raw_gold[minecraft:custom_data={CampPaid:841}]
+cmd item replace entity TestClient hotbar.7 with minecraft:coal[minecraft:custom_data={CampFuel:842}]
 client hotbar_select {"slot":8}
 client look_at {"pos":[3.5,151.12,3.26]}
 client-step 20 use {"ticks":1}
@@ -83,7 +83,7 @@ client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
 client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 client-step 12 slot_click {"slot":1,"button":0,"mode":"quick_move"}
 client-step 12 slot_click {"slot":2,"button":0,"mode":"quick_move"}
-cmd execute if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1}] if data entity TestClient Inventory[{id:"minecraft:raw_iron",count:1,components:{"minecraft:custom_data":{CampStock:"untouched"}}}] if data entity TestClient Inventory[{id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{CampFuel:"untouched"}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:raw_gold",count:3,components:{"minecraft:custom_data":{GuestSample:"gold"}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{GuestSample:"coal"}}}]
+cmd execute if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1}] if data entity TestClient Inventory[{id:"minecraft:raw_iron",count:1,components:{"minecraft:custom_data":{CampStock:"untouched"}}}] if data entity TestClient Inventory[{id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{CampFuel:"untouched"}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:raw_gold",count:3,components:{"minecraft:custom_data":{GuestSample:"gold"}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{GuestSample:"coal"}}}] unless data entity TestClient Inventory[{id:"minecraft:raw_gold",components:{"minecraft:custom_data":{CampPaid:841}}}] unless data entity TestClient Inventory[{id:"minecraft:coal",components:{"minecraft:custom_data":{CampFuel:842}}}]
 expect ^Test passed$
 client-step 8 close_screen
 client assert_no_render_errors

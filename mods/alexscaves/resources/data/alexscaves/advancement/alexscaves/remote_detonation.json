@@ -1,0 +1,21 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:remote_detonator"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.remote_detonation.title",
+      "fallback": "The Big Red Button"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.remote_detonation.desc",
+      "fallback": "Activate a distant explosive with a Remote Detonator"
+    }
+  },
+  "parent": "alexscaves:alexscaves/polymer_plate",
+  "criteria": {
+    "stalked_by_deep_one": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

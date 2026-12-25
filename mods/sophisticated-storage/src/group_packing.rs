@@ -126,6 +126,7 @@ impl Payload {
                 let mut entity: Compound = fastnbt::from_bytes(&cell.nbt).ok()?;
                 entity.remove(packing::PACKED);
                 entity.remove("controllerPos");
+                crate::controller::automatic::forget(&mut entity);
                 for coordinate in ["x", "y", "z"] {
                     entity.remove(coordinate);
                 }
@@ -253,11 +254,9 @@ pub(crate) fn finish_upgrade(
     let mut payload = Payload::decode(&item)?;
     // Group recipes do not yet resize the separate canonical bank. Never
     // make a linked shell appear upgraded without moving its real contents.
-    if payload
-        .data
-        .iter()
-        .any(crate::linked_storage::is_pair_primary)
-    {
+    if payload.data.iter().any(|cell| {
+        crate::linked_storage::is_pair_primary(cell) || tanks::linked_marker_shell(cell)
+    }) {
         return None;
     }
     let result = decode_stack(recipe.result)?;
@@ -450,6 +449,12 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
     }
     if double_chests::is_double(event.state) && crate::linked_storage::has_marker(&clicked.nbt) {
         return linked_player_break(&event, &clicked).unwrap_or(BreakDecision::Denied);
+    }
+    if let Some(storage) = blocks::storage(clicked.state)
+        && storage.family == Family::Shulker
+        && crate::linked_storage::has_marker(&clicked.nbt)
+    {
+        return crate::linked_storage::remove_shulker_member(&event, &clicked, storage);
     }
     let packed = packing::is_packed_bytes(&clicked.nbt);
     let automatic = crate::general_config::drop_packed();
@@ -680,6 +685,12 @@ fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
         };
         return apply().unwrap_or(BreakDecision::Denied);
     }
+    if let Some(storage) = blocks::storage(clicked.state)
+        && storage.family == Family::Shulker
+        && crate::linked_storage::has_marker(&clicked.nbt)
+    {
+        return crate::linked_storage::destroy_shulker_member(&event, &clicked, storage);
+    }
     let packed = packing::is_packed_bytes(&clicked.nbt);
     if !packed && !crate::general_config::drop_packed() {
         return BreakDecision::Pass;
@@ -835,6 +846,7 @@ fn automatic_single_output(
         }
         let mut data: Compound = fastnbt::from_bytes(&clicked.nbt).ok()?;
         data.remove("controllerPos");
+        crate::controller::automatic::forget(&mut data);
         let item =
             crate::shulkers::portable(storage, &fastnbt::to_bytes(&data).ok()?, clicked.state)?;
         Some(Some(vec![item]))

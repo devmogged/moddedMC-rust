@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 import port_basin
-from port_classfile import builder_call
+from port_classfile import builder_call, straight_line as straight
 from port_crafting import item, opening
 from port_items import FORGE, PROPS, Registrations, method_groups, property_chain, property_updates, registries
 from port_jar import Release, canonical, changed_files, decode, safe_path, sibling_release_path, write_files
@@ -29,8 +29,7 @@ def factories(methods):
             continue
         key = f"{owner}#{name}{desc}"
         if (len(roots) != 1 or not desc.endswith(f")L{ENTRY};") or code[-1] != ("ARETURN",)
-                or any(op[0].startswith(("IF", "GOTO")) or op[0] in ("?", "LOOKUPSWITCH", "TABLESWITCH")
-                       for op in code)):
+                or not straight(code)):
             found[key] = {"review": "conditional or composite registration"}
             continue
         chain = [(i, op[2]) for i, op in calls if i > roots[0] and op[1] == BUILDER]
@@ -236,7 +235,8 @@ def check_update(old, new):
 
 def summary(chosen):
     if "native_rows" in chosen:
-        return dict(registrations=len(chosen["native_rows"]), native_abi=chosen["native_abi"], resources=0)
+        return dict(registrations=len(chosen["native_rows"]), native_abi=chosen["native_abi"],
+                    resources=len(chosen["resources"]))
     return dict(registrations=len(chosen["pairs"]), skipped_optional=chosen["skipped"],
                 classes=chosen["classes"], resources=len(chosen["resources"]))
 
@@ -282,13 +282,48 @@ BASE_DEFAULTS = dict(density=1000, viscosity=1000, blast_resistance=100.0, tint_
                      tick_delay=5, level_decrease=1, slope_find_distance=4, source_conversion=False)
 
 
-def straight(code):
-    return all(not op[0].startswith(("IF", "GOTO")) and op[0] not in {"?", "SWITCH", "LOOKUPSWITCH", "TABLESWITCH"}
-               for op in code)
+BUCKET_ACTIONS = {"BUCKET_FILL": "fill", "BUCKET_EMPTY": "empty"}
+VANILLA_SOUNDS = {
+    ("net/minecraft/sounds/SoundEvents", name, "Lnet/minecraft/sounds/SoundEvent;"): id
+    for name, id in (
+        ("BUCKET_FILL", "minecraft:item.bucket.fill"),
+        ("BUCKET_EMPTY", "minecraft:item.bucket.empty"),
+        ("BUCKET_FILL_LAVA", "minecraft:item.bucket.fill_lava"),
+        ("BUCKET_EMPTY_LAVA", "minecraft:item.bucket.empty_lava"),
+    )
+}
 
 
-def literal_properties(code, owner, *, metadata=False):
-    """Read chained constant setters. Forge's typed path/sound metadata is not native fluid physics."""
+def sound_setter(value, tail, owner):
+    # Loader names are in the descriptor; never mistake an unrelated method
+    # or a nonliteral holder projection for a bucket action.
+    from port_mob_sounds import HOLDERS, SOUND
+
+    if len(value) != 4 or value[0] != "GETSTATIC":
+        return None
+    loader, _, metadata = value[1].rpartition("/")
+    if metadata != "SoundActions" or loader not in {
+            "net/minecraftforge/common", "net/neoforged/neoforge/common"}:
+        return None
+    if (value[3] != f"L{loader}/SoundAction;" or not tail or len(tail[0]) != 4
+            or tail[0][0] != "GETSTATIC"):
+        return None
+    holder = tail[0][3][1:-1]
+    args = f"{value[3]}L{SOUND};"
+    if holder in HOLDERS and len(tail) >= 4 and tail[1:3] == [
+            ("INVOKEVIRTUAL", holder, "get", "()Ljava/lang/Object;"), ("CHECKCAST", SOUND)]:
+        index = 3
+    elif tail[0][1:] in VANILLA_SOUNDS:
+        index = 1
+    else:
+        return None
+    if index >= len(tail) or not builder_call(tail[index], owner, {"sound"}, args):
+        return None
+    return index + 1, BUCKET_ACTIONS.get(value[2]), tail[0][1:]
+
+
+def literal_properties(code, owner, *, metadata=False, sound_fields=None):
+    """Read literal physics, optionally preserving separately typed bucket action bindings."""
     if len(code) > 64:
         raise ValueError("oversized fluid property chain")
     values = {}
@@ -299,14 +334,13 @@ def literal_properties(code, owner, *, metadata=False):
                     tail[0], owner, {"pathType", "adjacentPathType"}, value[3]):
             code = tail[1:]
             continue
-        sound = "Lnet/minecraftforge/common/SoundAction;"
-        event = "net/minecraft/sounds/SoundEvent"
-        if (metadata and len(tail) >= 4 and value[:2] == ("GETSTATIC", "net/minecraftforge/common/SoundActions")
-                and value[3] == sound and tail[0][0] == "GETSTATIC" and tail[0][3] == FORGE_HOLDER
-                and tail[1] == ("INVOKEVIRTUAL", FORGE_HOLDER[1:-1], "get", "()Ljava/lang/Object;")
-                and tail[2] == ("CHECKCAST", event)
-                and builder_call(tail[3], owner, {"sound"}, sound + f"L{event};")):
-            code = tail[4:]
+        if metadata and (binding := sound_setter(value, tail, owner)):
+            used, action, field = binding
+            if sound_fields is not None and action is not None:
+                if action in sound_fields:
+                    raise ValueError(f"duplicate bucket {action} sound")
+                sound_fields[action] = field
+            code = tail[used:]
             continue
         if (not tail or len(tail[0]) != 4 or (rule := SETTERS.get(tail[0][2])) is None
                 or not builder_call(tail[0], owner, {tail[0][2]}, rule[1])):
@@ -320,6 +354,17 @@ def literal_properties(code, owner, *, metadata=False):
         values[field] = scalar
         code = tail[1:]
     return values
+
+
+def project_bucket_sounds(fields, aliases, verify=lambda _: True):
+    # A JVM field name is not a sound ID. Resolve the actual registry factory.
+    sounds = {}
+    for action, field in fields.items():
+        if not (key := VANILLA_SOUNDS.get(field) or aliases.get(field)) or (
+                not key.startswith("minecraft:") and not verify(key)):
+            raise ValueError(f"unresolved bucket {action} sound {field[0]}#{field[1]}")
+        sounds[action] = item(key)
+    return sounds
 
 
 def assignments(methods):
@@ -351,7 +396,7 @@ def deferred_binding(fields, key):
     return code[1][1], lambda_target(code[2])
 
 
-def registrate_native(methods, code):
+def registrate_native(methods, code, *, sound_fields=None):
     roots = [i for i, op in enumerate(code) if op[0] == "INVOKEVIRTUAL"
              and op[2] in {"fluid", "standardFluid"} and op[3].endswith(f")L{BUILDER};")]
     if (len(roots) != 1 or code[0][0] != "GETSTATIC" or code[1][0] != "STRING"
@@ -386,7 +431,8 @@ def registrate_native(methods, code):
         if (key[2] != f"(L{owner};)V" or body[:2] != [("STATIC",), ("LOAD", "0")]
                 or body[-2:] != [("POP",), ("RETURN",)] or not straight(body)):
             raise ValueError("unsupported fluid builder callback")
-        props.update(literal_properties(body[2:-2], owner))
+        props.update(literal_properties(body[2:-2], owner, metadata=owner == NEO_PROPERTIES,
+                                        sound_fields=sound_fields))
     return name, f"flowing_{name}", name, name + "_bucket", textures, props
 
 
@@ -401,7 +447,7 @@ def forge_flow_factory(methods, key, variant):
     return code[3][1:]
 
 
-def forge_native(methods, fields, key, textures, namespace, *, bucket_items=None):
+def forge_native(methods, fields, key, textures, namespace, *, bucket_items=None, sound_fields=None):
     source, constructor_key = deferred_binding(fields, key)
     flow_props = forge_flow_factory(methods, constructor_key, "Source")
     props = FORGE_FLOW + "$Properties"
@@ -433,7 +479,8 @@ def forge_native(methods, fields, key, textures, namespace, *, bucket_items=None
             or body[3] != ("INVOKESTATIC", owner, "create", f"()L{owner};")
             or body[-2:] != [("INVOKESPECIAL", body[1][1], "<init>", f"(L{owner};)V"), ("ARETURN",)]):
         raise ValueError("unresolved Forge fluid type factory")
-    return source, flowing, block, bucket, textures, literal_properties(body[4:-2], owner, metadata=True)
+    return source, flowing, block, bucket, textures, literal_properties(
+        body[4:-2], owner, metadata=True, sound_fields=sound_fields)
 
 
 # ItemBuilder defaults belong to the actual registered bucket, not the fluid source.
@@ -452,9 +499,8 @@ def property_operator(methods, op):
     return property_updates(body[2:-1], methods, {})
 
 
-def bucket_library(jar, rule):
+def bucket_library(jar, rule, outer=None):
     """Read only the declared, reviewer-pinned nested builder. Never load mod classes."""
-    import hashlib
     from port_items import nested_methods
 
     if not isinstance(rule, dict) or set(rule) not in (set(), {"member", "sha256"},
@@ -465,11 +511,9 @@ def bucket_library(jar, rule):
     if not isinstance(rule["member"], str) or not re.fullmatch(r"META-INF/jarjar/[\w+.-]+\.jar", rule["member"]):
         raise ValueError("invalid nested bucket library name")
     path = sibling_release_path(jar, rule["provider"], rule["provider_sha256"]) if "provider" in rule else jar
-    if "provider" in rule:
-        with open(path, "rb") as f:
-            if hashlib.file_digest(f, "sha256").hexdigest() != rule["provider_sha256"]:
-                raise ValueError("bucket provider release changed")
-    methods = nested_methods(path, rule["member"], BUILDER, expected=rule["sha256"])
+    methods = nested_methods(path, rule["member"], BUILDER, expected=rule["sha256"],
+                             outer=None if "provider" in rule else outer,
+                             outer_sha256=rule.get("provider_sha256"))
     factory = ("LAMBDA", "apply", f"()L{BIFUNCTION};", "CONSTRUCTOR", BUCKET, "<init>",
                f"(Lnet/minecraft/world/level/material/Fluid;L{PROPS};)V")
     delegate = ("INVOKEVIRTUAL", BUILDER, "bucket", f"(L{BIFUNCTION};)L{ITEM_BUILDER};")
@@ -537,8 +581,9 @@ def deferred_bucket(methods, factory, fluid_key):
     return property_chain(body[4:-2], methods, {})
 
 
-def select_native(release, reg, methods, policy, *, library=None):
-    if (not isinstance(policy, dict) or set(policy) - {"bucket_items"} != {"namespace", "abi", "rows"}
+def select_native(release, reg, methods, policy, *, library=None, sound_catalog=None):
+    if (not isinstance(policy, dict) or set(policy) - {"bucket_items", "bucket_sounds"} != {"namespace", "abi", "rows"}
+            or type(policy.get("bucket_sounds", False)) is not bool
             or policy["abi"] not in (1, 2) or type(policy["abi"]) is not int
             or not isinstance(policy["rows"], list) or not 1 <= len(policy["rows"]) <= 128):
         raise ValueError("expected native namespace, ABI and 1 to 128 reviewed rows")
@@ -548,6 +593,7 @@ def select_native(release, reg, methods, policy, *, library=None):
     fields = assignments(methods)
     buckets = {} if "bucket_items" in policy else None
     output = []
+    resources, sounds = {}, {}
     taken = set()
     for row in policy["rows"]:
         if (not isinstance(row, dict) or row.keys() - {"field", "textures", "label", "placement"}
@@ -560,14 +606,18 @@ def select_native(release, reg, methods, policy, *, library=None):
         forge = fields.get(forge_key)
         if bool(registrate) == bool(forge) or (policy["abi"] == 1 and "placement" in row):
             raise ValueError(f"{field}: missing or ambiguous declaration or unsupported placement")
+        sound_fields = {} if policy.get("bucket_sounds", False) else None
         if registrate:
             if "textures" in row:
                 raise ValueError(f"{field}: unexpected Registrate texture override")
-            source, flowing, block, bucket, textures, props = registrate_native(methods, registrate)
+            source, flowing, block, bucket, textures, props = registrate_native(
+                methods, registrate, sound_fields=sound_fields)
             if buckets is not None:
                 buckets[bucket] = registrate_bucket(methods, registrate, library)
         else:
-            source, flowing, block, bucket, textures, props = forge_native(methods, fields, forge_key, row.get("textures"), namespace, bucket_items=buckets)
+            source, flowing, block, bucket, textures, props = forge_native(
+                methods, fields, forge_key, row.get("textures"), namespace,
+                bucket_items=buckets, sound_fields=sound_fields)
         if not isinstance(textures, list) or len(textures) != 2 or not all(isinstance(path, str) for path in textures):
             raise ValueError("expected still/flow texture identifiers, not asset bytes")
         ids = [item(f"{namespace}:{key}") for key in (source, flowing, block, bucket, *textures)]
@@ -591,6 +641,14 @@ def select_native(release, reg, methods, policy, *, library=None):
                     or not 0 <= placement["fall_distance_modifier"] <= 1))
                 or ("can_drown" in placement and type(placement["can_drown"]) is not bool)):
             raise ValueError("invalid native placement projection")
+        if sound_fields is not None:
+            if sound_catalog is None:
+                raise ValueError("expected exact release sound bindings")
+            aliases, verify = sound_catalog
+            actions = project_bucket_sounds(sound_fields, aliases, verify)
+            resources[f"resources/data/{namespace}/fluid_transfer_sound/{source}.json"] = (
+                json.dumps(actions, indent=2, sort_keys=True) + "\n").encode()
+            sounds[ids[0]] = actions
         type_light = props.pop("type_light", 0)
         base = BASE_DEFAULTS | props
         v2 = {"light_level": type_light, "fall_distance_modifier": 1.0, "can_drown": False} | placement
@@ -605,7 +663,8 @@ def select_native(release, reg, methods, policy, *, library=None):
                 raise ValueError("ambiguous bucket item registration")
             specs[key] = dict(label=label, model=key.replace(":", ":item/"), components=components,
                               crafting_remainder=remainder)
-    return dict(native_rows=output, native_abi=policy["abi"], native_buckets=specs, resources={})
+    return dict(native_rows=output, native_abi=policy["abi"], native_buckets=specs,
+                resources=resources, native_sounds=sounds)
 
 
 def native_module(rows, abi, buckets=None):
@@ -661,8 +720,20 @@ def read_native(jar, expected=None):
 
 
 def select_native_jar(jar, policy, expected):
-    library = bucket_library(jar, policy["bucket_items"]) if "bucket_items" in policy else None
-    return select_native(*read_native(jar, expected), policy, library=library)
+    release, reg, methods = read_native(jar, expected)
+    library = bucket_library(jar, policy["bucket_items"], release) if "bucket_items" in policy else None
+    sound_catalog = None
+    if policy.get("bucket_sounds", False):
+        import port_mob_sounds as voices
+
+        visitor = voices.VoiceMethods()
+        sound_release = Release(jar, visitor)
+        if sound_release.sha256 != release.sha256:
+            raise ValueError("release changed during sound analysis")
+        sound_methods, = method_groups([visitor], "--mob-sounds")
+        sound_catalog = (voices.registrations(sound_methods),
+                         lambda sound: voices.available(sound, visitor.events, sound_release.hashes))
+    return select_native(release, reg, methods, policy, library=library, sound_catalog=sound_catalog)
 
 
 def native_candidates(methods):
@@ -715,6 +786,16 @@ def main():
         files = {args.port / OUTPUT: module(chosen)}
         files.update((args.port / k, v) for k, v in chosen["resources"].items())
         prior = {}
+        if chosen.get("native_sounds"):
+            import port_mob_sounds
+            nonvanilla = {
+                fluid: {action: key for action, key in profile.items() if not key.startswith("minecraft:")}
+                for fluid, profile in chosen["native_sounds"].items()
+            }
+            catalogs = port_mob_sounds.catalogs(args.port, nonvanilla)
+            # The shared allowlist change is strictly additive, not a generated-file replacement.
+            prior.update((path, path.read_bytes()) for path in catalogs if path.exists())
+            files.update(catalogs)
         if args.against:
             before = select(args.against, policy)
             check_update(before, chosen)

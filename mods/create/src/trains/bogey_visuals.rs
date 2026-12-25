@@ -131,6 +131,10 @@ pub(super) struct BogeyDisplay {
 }
 
 impl BogeyDisplay {
+    pub(super) fn event_source(&self) -> Option<i32> {
+        self.parts.iter().find_map(ModelDisplay::entity_id)
+    }
+
     pub(super) fn new(local: [i32; 3], kind: &str, axis_x: bool) -> Option<Self> {
         let large = match kind {
             "create:small_bogey" => false,

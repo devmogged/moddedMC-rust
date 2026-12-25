@@ -1,0 +1,52 @@
+# Target a paid Survival player, bash a shaped obstruction next to the head,
+# honor the mob-grief rule, then see one eligible wall/ice change in the world.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1088 1088 1135 1135
+await-cmd 30 ^Test passed$ && execute if loaded 1110 94 1115
+cmd fill 1097 89 1097 1126 103 1126 minecraft:glass hollow
+cmd fill 1098 90 1098 1125 102 1125 minecraft:water
+botstart diver
+await 20 \[bot\] joined as diver
+bot physics manual
+cmd gamemode spectator diver
+cmd tp diver 1107.6 94 1110.5 -90 0
+cmd setblock 1110 95 1110 minecraft:dispenser[facing=down]
+cmd item replace block 1110 95 1110 container.0 with alexscaves:spawn_egg_hullbreaker
+cmd setblock 1110 96 1110 minecraft:redstone_block
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:hullbreaker]
+cmd data merge entity @e[type=alexscaves:hullbreaker,limit=1] {NoGravity:1b,PersistenceRequired:1b,Health:400f,Motion:[0d,0d,0d],Tags:["bash_hullbreaker"]}
+cmd setblock 1110 96 1110 minecraft:water
+cmd setblock 1110 95 1110 minecraft:water
+cmd tp @e[tag=bash_hullbreaker,limit=1] 1110.5 94 1110.5 0 0
+cmd attribute @e[tag=bash_hullbreaker,limit=1] minecraft:movement_speed base set 0
+cmd gamemode survival diver
+cmd effect give diver minecraft:water_breathing 120 0 true
+cmd effect give diver minecraft:resistance 120 4 true
+cmd item replace entity diver hotbar.0 with minecraft:iron_sword[minecraft:custom_data={BashWitness:1}]
+bot hotbar 0
+bot look -90 0
+bot attack minecraft:guardian 1110.5 94 1110.5
+await-cmd 10 ^Test passed$ && execute if data entity diver Inventory[{Slot:0b,id:"minecraft:iron_sword",components:{"minecraft:damage":1,"minecraft:custom_data":{BashWitness:1}}}]
+cmd tp diver 1110.5 94 1118.5 180 0
+await 15 \[bot\] teleported to .*1110\.5.*1118\.5
+cmd tp @e[tag=bash_hullbreaker,limit=1] 1110.5 94 1110.5 0 0
+cmd fill 1109 93 1115 1111 98 1115 minecraft:dirt
+cmd setblock 1111 94 1115 minecraft:packed_ice
+cmd setblock 1109 94 1115 minecraft:obsidian
+cmd setblock 1112 94 1116 minecraft:oak_fence
+cmd setblock 1110 94 1119 minecraft:dirt
+await 25 \[bot\] entity sound: alexscaves:hullbreaker_attack
+wait 2
+await-cmd 10 ^Test passed$ && execute if block 1110 95 1115 minecraft:dirt if block 1111 94 1115 minecraft:packed_ice if block 1109 94 1115 minecraft:obsidian
+cmd gamerule minecraft:mob_griefing true
+await-cmd 16 ^Test passed$ && execute unless block 1110 95 1115 minecraft:dirt if block 1111 94 1115 minecraft:water[level=0] if block 1109 94 1115 minecraft:obsidian if block 1110 94 1119 minecraft:dirt
+await-cmd 8 ^Test passed$ && execute unless block 1112 94 1116 minecraft:oak_fence
+await-cmd 8 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=minecraft:item,x=1110,y=95,z=1115,distance=..7,nbt={Item:{id:"minecraft:dirt"}}]
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

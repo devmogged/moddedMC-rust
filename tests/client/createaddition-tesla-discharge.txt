@@ -16,7 +16,10 @@ client join
 client wait_resource_pack
 client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":12}
 client-step 40 wait_ticks {"ticks":40}
-client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/tesla_coil/0"}
+cmd execute if block 0 100 1 createaddition:tesla_coil[facing=north,powered=false]
+expect Test passed
+client assert_model {"pos":[0,100,1],"expected":"createaddition:block/tesla_coil/block","terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
 cmd summon minecraft:zombie -1.5 100 3.5 {NoAI:1b,PersistenceRequired:1b,Tags:["tesla_protected"]}
 cmd summon minecraft:zombie 2.5 100 3.5 {NoAI:1b,PersistenceRequired:1b,Tags:["tesla_exposed"]}
 cmd item replace entity @e[tag=tesla_protected,limit=1] armor.head with minecraft:chainmail_helmet
@@ -71,7 +74,8 @@ cmd setblock -1 100 1 createaddition:creative_energy
 client-step 30 wait_ticks {"ticks":30}
 cmd execute if block 0 100 1 createaddition:tesla_coil[facing=north,powered=true]
 expect Test passed
-client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/tesla_coil/1"}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:block/tesla_coil/powered","terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
 client screenshot {"name":"tesla-powered","hide_hud":true}
 client-step 240 wait_ticks {"ticks":240,"timeout_ms":30000}
 client assert_sound {"id":"createaddition:little_zap","since_tick":0}
@@ -79,7 +83,8 @@ cmd setblock 1 100 1 minecraft:air
 client-step 30 wait_ticks {"ticks":30}
 cmd execute if block 0 100 1 createaddition:tesla_coil[facing=north,powered=false]
 expect Test passed
-client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/tesla_coil/0"}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:block/tesla_coil/block","terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
 client screenshot {"name":"tesla-off-after-restart","hide_hud":true}
 client assert_no_render_errors
 stop

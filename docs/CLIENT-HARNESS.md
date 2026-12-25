@@ -34,6 +34,46 @@ uses Gradle's `--offline` for both tasks. It does not provision missing files.
 Do not point this mode at a personal Gradle home or assume the game profile
 alone prevents dependency resolution.
 
+On Linux the harness uses PowerShell 7 and owns its own authenticated Xvfb
+display, with TCP listening disabled. It does not use the caller's desktop.
+Provision the pinned Java 25 and Gradle dependencies, plus Xvfb, Xauth, Mesa
+EGL/DRI, libX11 and Openbox. An extracted Openbox runtime
+can be supplied using `MMC_CLIENT_OPENBOX_HOME`; otherwise the launcher uses
+the installed commands. The launcher does not install packages itself.
+
+Minecraft 26.3 requires a forward-compatible OpenGL core window with an sRGB
+framebuffer. A plain Xvfb GLX display may reject that visual. The launcher uses
+the SDL3 X11/EGL software path, which still creates and renders a real window.
+Before Java starts, the launcher reads the actual X11 root and owner-window EWMH
+self-check directly from the private display.
+
+```sh
+MMC_CLIENT_OFFLINE=1 GRADLE_USER_HOME="$APPROVED_GRADLE_HOME" \
+  "$HARNESS" client tests/client/harness-peer.txt --subject "$SERVER" \
+    --bot "$BOT" --run-root cache/linux-client --port 25612
+```
+
+On a test machine without an audio device, the pinned OpenAL Soft native can
+mix to a real PCM file. Use the process-only `ALSOFT_DRIVERS=wave` and point
+`ALSOFT_CONF` to an isolated configuration such as:
+
+```ini
+[general]
+sample-type = int16
+[wave]
+file = /absolute/isolated/cache/path/stock-audio.wav
+```
+
+Use a fresh output path for each run because the backend replaces its file.
+Verify the device actually writes audible game samples; do not use a null
+driver, mute the game, or ignore the normal sound diagnostics.
+
+The supervisor holds the display, window manager, Gradle and Java process tree.
+Closing its private parent pipe stops it even if the harness is lost. The Linux
+client checks actual X11 keyboard focus as well as the same sticky SDL flags
+used on Windows. It fails closed if the game acquires focus, the context is
+unverified, or the owned window manager exits. Windows keeps its Job Object.
+
 The client writes `RunDir/ready.json` atomically once it can accept commands:
 `{"protocol":1,"host":"127.0.0.1","port":49152,"pid":1234,"username":"TestClient"}`.
 The PID is the actual JVM, not the Gradle wrapper. Never reuse a stale ready file.
@@ -61,7 +101,10 @@ logs as `server/bot-<name>-<restart-index>.log`. See `tests/client/harness-peer.
 
 Use `config-file <source> <dest>` before `start` to give the isolated server a
 configuration fixture. The source resolves under `tests/`, and the destination
-is relative to the run's `server/config/`. Restarts reuse that copy. See
+is relative to the run's `server/config/`. Use `config-update <source> <dest>`
+while the server is running and the harness is frozen to replace that same
+staged server file before exercising a real reload. Restarts reuse the
+current copy. See
 [the scenario syntax](HARNESS.md#running-a-subject-client-scenario) for the
 shared `world-file` and `config-file` bounds.
 
@@ -152,10 +195,11 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `open_screen` | `screen` (inventory/chat/pause/advancements), optional advancement root `tab` | class and title |
 | `close_screen` | none | screen=null |
 | `assert_chat` | `text` (nonempty substring) | most recent matching message in the client chat history |
+| `read_action_bar` | none | the current, unexpired vanilla action-bar message, with localized `message`, `span_count`, and ordered `spans` (`text` and `rgb`, null for default color). An empty or expired message returns an empty string. |
 | `read_tag` | `registry` (`item` or `block`), `tag` ID, optional `entry` ID | reads the connected client's received registry tag; returns the sorted `members` and, when requested, `contains` for the entry. A missing tag fails. |
-| `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`), `advancement` ID, `creative_tab` ID, `include_damage`, `include_item_properties`, `include_tooltips`, `include_experience` (booleans), `expected_class` (class name or null), `button_label` (exact label) | class/title, inventory slots and cursor when applicable, and `advancement_done` for the requested entry in the advancements screen. With the Creative inventory open, `creative_tab` reports the named tab's display item `count` and ordered item `models`. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). `include_damage` adds the exact damage of each client-side slot stack. `include_tooltips` reads the tooltip lines for every occupied slot. With `include_item_properties`, occupied slots also report the received `properties` (model ID, hover name and translation key, stack limit, maximum durability and repair tag if named). `include_experience` reports the local player's received XP level and progress. Enchanting screens also report `enchantment_offers` with registry ID, level and required XP level. `button_label` reports `button` with the actual widget's `label`, `active`, `clickable` (its center is reachable through the screen's nested hit test), and `tooltip` (received text or null); absent labels return null and ambiguous labels fail. With `expected_class`, asserts the screen class. Pass null to assert the screen is closed. |
+| `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`), `advancement` ID, `creative_tab` ID, `include_damage`, `include_item_properties`, `include_tooltips`, `include_experience` (booleans), `expected_class` (class name or null), `button_label` (exact label) | class/title, inventory slots and cursor when applicable, and `advancement_done` for the requested entry in the advancements screen. An entry with a display also reports the client-resolved `advancement_title` and `advancement_description`. With the Creative inventory open, `creative_tab` reports the named tab's display item `count` and ordered item `models`. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). `include_damage` adds the exact damage of each client-side slot stack. `include_tooltips` reads the tooltip lines for every occupied slot. With `include_item_properties`, occupied slots and a nonempty carried cursor also report the received `properties` (model ID, hover name and translation key, stack limit, maximum durability and repair tag if named). `include_experience` reports the local player's received XP level and progress. Enchanting screens also report `enchantment_offers` with registry ID, level and required XP level. `button_label` reports `button` with the actual widget's `label`, `active`, `clickable` (its center is reachable through the screen's nested hit test), and `tooltip` (received text or null); absent labels return null and ambiguous labels fail. With `expected_class`, asserts the screen class. Pass null to assert the screen is closed. |
 | `screen_key` | `key` (`tab`, `enter`, `escape`, `select_all`, or a vanilla `key.keyboard.*` identifier); optional `slot` for keyboard identifiers | legacy names dispatch to the active screen; keyboard identifiers use its real keyboard handler, optionally targeting the specified visible inventory slot first. Returns current class and title |
-| `screen_click` | `dx` and `dy` in GUI pixels from screen center, or `label` for one visible active widget with exact text (including nested dialog buttons) and optional `above_slot` index; optional `drag_to: [dx,dy]` ends a drag at the given center-relative point on the same screen; optional `button` (0 left/default, 1 right) and `shift` (false/default) | dispatches the corresponding mouse click and modifiers to the current screen and reports `handled`; label clicks reject clipped or ambiguous targets |
+| `screen_click` | `dx` and `dy` in GUI pixels from screen center, or `label` for one visible active widget with exact text (including nested dialog buttons) and optional `above_slot` index, or `managed_recipe` with a recipe ID on an open native managed crafting menu; optional `drag_to: [dx,dy]` ends a drag at the given center-relative point on the same screen; optional `button` (0 left/default, 1 right) and `shift` (false/default) | dispatches the corresponding mouse click and modifiers to the current screen and reports `handled`; label clicks reject clipped or ambiguous targets. The managed recipe option uses the companion's existing sender and the current live menu without requiring JEI |
 | `screen_move` | `dx` and `dy` in GUI pixels from screen center; optional `rendered` (false/default) | dispatches the active screen's mouse-move event without focusing or moving the OS pointer; with `rendered: true`, also updates the in-client render pointer for hover captures; returns current screen |
 | `type_text` | `text` (up to 128 UTF-16 units) | sends character events to the active screen and returns the accepted character count |
 | `slot_click` | `slot`, `button` (0/1), optional `mode` (pickup/quick_move/swap/throw) | resulting screen/cursor; use native menu click path |
@@ -170,7 +214,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_item_context` | `slot` (hand/head), `item` (registered model ID), `context` (e.g. gui/head), `expected`, `different` (reference item model IDs) | resolve the actual stack in the specified context; compare non-missing baked sprite, model bounds and light mode with the expected reference; the two reference geometries must differ |
 | `assert_break_stage` | `pos`, `stage` (-1 to 9), optional inclusive `max_stage` | waits for the highest native block damage stage at a loaded position, with -1 for no overlay |
 | `assert_block_part` | integer block `pos`, baked model ID `expected`, static item model ID `display`, optional `min_sky_light` and `max_sky_light` (0–15) | Check a static part that can use a block model or a display depending on the available carriers. Require exactly one matching display at the cell or a nonempty baked model with the expected identity, valid textures and lit vertex samples. Report `surface_sky_light` for either path. Use `assert_item_displays` for moving parts. |
-| `assert_item_displays` | `pos`, `model` (item model resource ID), `count`, optional `min_sky_light`, `display_radius` (1–8 blocks from the cell center), `pose` and `rig` (booleans) | Count matching non-missing item display models in the cell or radius. With `rig:true` count only extracted animated geometry passes. Hidden frames and item fallbacks do not qualify. `pose:true` returns the item context, translation, rotation quaternion and scale under `poses`. |
+| `assert_item_displays` | `pos`, `model` (item model resource ID), `count`, optional `min_sky_light`, `display_radius` (1–8 blocks from the cell center), `pose` and `rig` (booleans), and `sprites` (exact list of baked sprite IDs) | Count matching non-missing item display models in the cell or radius. With `rig:true` count only extracted animated geometry passes. Hidden frames and item fallbacks do not qualify. `pose:true` returns the item context, translation, rotation quaternion and scale under `poses`. |
 | `assert_world_text` | `text` (exact text, 1–256 characters), `visible` boolean | observes matching text submitted to the world renderer in completed frames; HUD, inventory and chat text do not count |
 | `assert_display_cycle` | `pos`, `model`, `alternate`, `period` (2-100), `visible_ticks` (1 to period minus one) | samples two or more cycles of complementary display models and checks their client tick phase |
 | `assert_item_display_interpolation` | `models` (distinct item model resource IDs, one live display each after optional `pos` block-cell filtering), `ticks` (2–200) | samples extracted left rotation at partial ticks 0, 0.5 and 1 within each client tick; each model must exhibit a distinct intermediate rotation on at least two client ticks. Detects frame blending, not exact upstream pose equations. |
@@ -180,6 +224,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_placement_presentation` | required `visible`, optional `frame` (0–15), `minimum_activation`/`maximum_activation` (0–10), `alpha_tolerance` (0–0.1), `periodic`, `require_mesh_alpha`, `mesh_key` | completed HUD extraction's local placement cue plus the last submitted private-mesh vertex alpha; checks both against the client wall-clock formula and supplied opacity, and can assert constant or periodic opacity mode and a specific mesh key |
 | `assert_ponder_wires` | `scene`, `links` (unordered exact set of objects with `texture`, `quads`, `from`, `to`), optional `min_tick`/`max_tick`; per link optional `min_offset_y`/`max_offset_y` | completed Ponder picture-in-picture wire submissions; checks count, texture, endpoints and shared vertical reveal offset, and returns the actual submitted vertices and scene tick. Empty `links` asserts absence in that scene, not absence of the screen. |
 | `assert_ponder_parts` | `scene`, `parts` (unordered exact count) or `contains_parts` (unordered subset), optional `effects` (exact count), `min_tick`/`max_tick`; entries match fields such as `block`, `name`, `model`, `scale`, `active`, or effect texture availability, with optional `ranges` mapping numeric fields to inclusive [min,max] | completed Ponder animated item and effect submissions; rejects empty/missing item models, returns baked sprite, bounds, scene and animation time, transform, progress, extension and tint. |
+| `assert_hud_text` | `pattern` (regex, up to 160 characters), optional `present` (default true), `from_center` and `from_bottom` (integer offsets) | matches actual component text submitted in a completed HUD extraction, including Companion overlays. Coordinate filters describe the text call before any pose transform. |
 | `set_hud_hidden` | `hidden` boolean | toggles the isolated test client's HUD capture suppression |
 | `assert_private_mesh` | `key`, `count` (0 or 1), optional `expected` (nested object of exact submitted fields) | actual private geometry/light from completed world frames; includes texture, quads, packed light, origin, min/max sky/block light, paired strip consistency, varying light, and whether an intermediate frame was observed during the assertion |
 | `assert_world_mesh` | `key`, `count` (0 or 1), optional `expected` (nested object of exact submitted fields) | actual public mesh submitted in a completed world frame; `mesh` includes texture, quad count, origin, two anchors, unsigned ARGB color, lighting mode, vertices, light weights and packed light. The result includes min/max sky/block light and varying light; duplicate submissions fail a count of one. Zero is asserted only after a completed world frame. |

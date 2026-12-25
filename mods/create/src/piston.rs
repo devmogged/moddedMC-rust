@@ -31,8 +31,6 @@ const ID: &str = "create:mechanical_piston";
 const STICKY: &str = "create:sticky_mechanical_piston";
 pub const POLE: &str = "create:piston_extension_pole";
 const HEAD: &str = "create:mechanical_piston_head";
-const MAX_PISTON_POLES: i32 = 64;
-const MAX_CHASSIS_RANGE: i32 = 16;
 const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 270), (90, 90)];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -402,7 +400,7 @@ fn scan_poles(
 ) -> (Vec<Pos>, Option<(Pos, PaletteEntry)>) {
     let axis = face_axis(direction);
     let mut poles = Vec::new();
-    for distance in 1..MAX_PISTON_POLES {
+    for distance in 1..crate::server_settings::contraption_limits().piston_poles {
         let pos = offset(origin, FACES[usize::from(direction)].map(|n| n * distance));
         let Some(entry) = block_state(world, pos) else {
             break;
@@ -512,6 +510,7 @@ fn destroy_front(world: World<'_>, parts: &mut [Pos], drop: bool) {
 
 impl PistonContraption {
     fn collect_extensions(world: World<'_>, base: Pos, piston: PistonBlock) -> Option<(i32, i32)> {
+        let max_poles = crate::server_settings::contraption_limits().piston_poles;
         let direction = DIRECTIONS[usize::from(piston.facing)];
         let is_pole = |entry: &PaletteEntry| {
             entry.name == POLE
@@ -525,7 +524,7 @@ impl PistonContraption {
         {
             loop {
                 let entry = block_state(world, piston.at(base, front + 1))?;
-                if front == MAX_PISTON_POLES {
+                if front == max_poles {
                     return None;
                 }
                 front += 1;
@@ -545,7 +544,7 @@ impl PistonContraption {
         let mut back = 0;
         while is_pole(&block_state(world, piston.at(base, -back - 1))?) {
             back += 1;
-            if front + back > MAX_PISTON_POLES {
+            if back > max_poles - front {
                 return None;
             }
         }
@@ -567,7 +566,13 @@ impl PistonContraption {
         let start = piston.at(base, front);
         let mut frontier = VecDeque::new();
         if extending || piston.sticky {
-            let range = if extending { MAX_CHASSIS_RANGE + 1 } else { 1 };
+            let range = if extending {
+                crate::server_settings::contraption_limits()
+                    .chassis_range
+                    .saturating_add(1)
+            } else {
+                1
+            };
             for distance in 1..=range {
                 let pos = piston.at(start, distance);
                 match checks.classify(world, pos) {
@@ -720,6 +725,7 @@ impl MechanicalPiston {
             return false;
         }
         if let Some(contraption) = &mut data.contraption {
+            contraption.blocks.detach_seats(world, anchor);
             contraption.blocks.detach_glue(world);
         }
         crate::contraption::detach_moved_inventories(world, &remove, kinetics);

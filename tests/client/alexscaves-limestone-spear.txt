@@ -1,0 +1,63 @@
+# Stock Java 26.3 uses the actual held item, not a summoned or issued spear actor.
+seed 12345
+area 0 146 0 31 159 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 0 31 15
+cmd fill 1 149 1 30 149 14 minecraft:smooth_stone
+cmd fill 1 150 1 30 155 14 minecraft:air
+cmd fill 16 150 3 16 154 10 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 6.5 150 6.5 -90 0
+client wait_position {"pos":[6.5,150,6.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:limestone_spear[minecraft:custom_data={StockSpear:7}] 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[16.5,151.62,6.5]}
+client-step 2 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:limestone_spear",count:2,components:{"minecraft:custom_data":{StockSpear:7}}}] unless entity @e[type=alexscaves:limestone_spear]
+expect ^Test passed$
+live 12000
+client use {"ticks":26}
+client wait_ticks {"ticks":20}
+freeze
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:limestone_spear",count:1,components:{"minecraft:custom_data":{StockSpear:7}}}] if entity @e[type=alexscaves:limestone_spear,x=15,y=149,z=4,dx=1,dy=5,dz=5]
+expect ^Test passed\. Count: 1$
+client assert_sound {"id":"alexscaves:limestone_spear_throw","since_tick":0}
+client assert_sound {"id":"alexscaves:limestone_spear_hit","since_tick":0}
+cmd execute if entity @e[type=minecraft:item_display,x=15,y=149,z=4,dx=1,dy=5,dz=5]
+expect ^Test passed\. Count: 1$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if entity @e[type=alexscaves:limestone_spear,x=15,y=149,z=4,dx=1,dy=5,dz=5]
+expect ^Test passed\. Count: 1$
+cmd execute at @e[type=alexscaves:limestone_spear,limit=1] run tp TestClient ~ ~ ~
+tick 14
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:limestone_spear",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:limestone_spear",count:1,components:{"minecraft:custom_data":{StockSpear:7}}}] unless entity @e[type=alexscaves:limestone_spear]
+expect ^Test passed$
+cmd gamemode creative TestClient
+cmd tp TestClient 6.5 150 6.5 -90 0
+client wait_position {"pos":[6.5,150,6.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.1 with minecraft:air
+client hotbar_select {"slot":0}
+client look_at {"pos":[16.5,151.62,6.5]}
+live 12000
+client use {"ticks":26}
+client wait_ticks {"ticks":20}
+freeze
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:limestone_spear",count:1,components:{"minecraft:custom_data":{StockSpear:7}}}] if entity @e[type=alexscaves:limestone_spear,x=15,y=149,z=4,dx=1,dy=5,dz=5]
+expect ^Test passed\. Count: 1$
+cmd execute at @e[type=alexscaves:limestone_spear,limit=1] run tp TestClient ~ ~ ~
+tick 14
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:limestone_spear",count:1,components:{"minecraft:custom_data":{StockSpear:7}}}] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:limestone_spear"}] unless entity @e[type=alexscaves:limestone_spear]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

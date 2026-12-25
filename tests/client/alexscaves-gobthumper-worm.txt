@@ -1,0 +1,48 @@
+# Forge 2.0.2: a real Survival use spends the lure, then the native segmented
+# Worm reaches and destroys that exact instance even with ordinary grief disabled.
+seed 12345
+area 43 65 43 54 70 55
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:respawn_radius 0
+cmd forceload add -64 -64 159 159
+cmd fill 43 65 43 54 65 55 minecraft:stone
+cmd fill 43 66 43 54 70 55 minecraft:air
+cmd setblock 49 66 48 minecraft:stone
+cmd setworldspawn 48 66 51
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client wait_position {"pos":[48.5,66,51.5],"tolerance":0.5}
+cmd item replace entity TestClient hotbar.0 with alexscaves:gobthumper
+client hotbar_select {"slot":0}
+client look_at {"pos":[48.5,65.99,48.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[48,65,48]}
+client-step 12 use {"ticks":1}
+cmd execute if block 48 66 48 alexscaves:gobthumper unless data entity TestClient Inventory[{id:"alexscaves:gobthumper"}]
+expect ^Test passed$
+tick 40
+client assert_sound {"id":"alexscaves:gobthumper_thump","since_tick":0}
+cmd execute if entity @e[type=alexscaves:gum_worm]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:gum_worm_segment]
+expect ^Test passed\. Count: 1[5-9]$
+cmd effect give TestClient minecraft:resistance 120 4 true
+tick 600
+client assert_sound {"id":"alexscaves:gum_worm_attack","since_tick":0}
+cmd execute unless block 48 66 48 alexscaves:gobthumper if block 49 66 48 minecraft:stone unless entity @e[type=minecraft:item,x=48,y=66,z=48,distance=..8,nbt={Item:{id:"alexscaves:gobthumper"}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute unless block 48 66 48 alexscaves:gobthumper if block 49 66 48 minecraft:stone unless data entity TestClient Inventory[{id:"alexscaves:gobthumper"}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

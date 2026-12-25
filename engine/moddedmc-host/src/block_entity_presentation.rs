@@ -345,23 +345,41 @@ pub fn tick(server: &Server) {
         return;
     }
     let worlds = server.worlds.load();
+    let world_players: Vec<_> = worlds
+        .iter()
+        .map(|world| {
+            let players = world.players.load();
+            let snapshot: Vec<_> = players
+                .iter()
+                .map(|player| (player.gameprofile.id, player.position(), Arc::clone(player)))
+                .collect();
+            (world.uuid, world, snapshot)
+        })
+        .collect();
     let mut current = Vec::new();
     active.retain(|(world_id, pos), entry| {
-        let Some(world) = worlds.iter().find(|world| world.uuid == *world_id) else {
+        let Some((_, world, players)) = world_players.iter().find(|(id, _, _)| id == world_id)
+        else {
             return false;
         };
-        let live = entry.data.is_some()
-            && live_entity(world, *pos)
-                .is_some_and(|entity| Weak::ptr_eq(&entry.entity, &Arc::downgrade(&entity)));
         let chunk = pos.chunk_position();
-        let players = world.players.load();
+        let live = entry.data.is_some()
+            && world
+                .block_entities
+                .get(&chunk)
+                .and_then(|chunk_map| {
+                    chunk_map
+                        .get(pos)
+                        .map(|entity| std::ptr::eq(Arc::as_ptr(entity), entry.entity.as_ptr()))
+                })
+                .unwrap_or(false);
         current.clear();
         let mut update = None;
         let mut alternate = None;
         let mut clear = None;
-        for player in players.iter() {
-            let id = player.gameprofile.id;
-            let at = player.position();
+        for (id, at, player) in players {
+            let id = *id;
+            let at = *at;
             let dx = at.x - (f64::from(pos.0.x) + 0.5);
             let dy = at.y - (f64::from(pos.0.y) + 0.5);
             let dz = at.z - (f64::from(pos.0.z) + 0.5);

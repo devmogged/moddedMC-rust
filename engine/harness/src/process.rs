@@ -289,8 +289,15 @@ fn hide_window(command: &mut Command) {
     command.creation_flags(0x0800_0000);
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PackFixture {
+    Standard,
+    RefusedLoopback,
+}
+
 pub struct Server {
     boot_timeout: Duration,
+    pack_fixture: PackFixture,
     process: Process,
     vanilla: bool,
     legacy_commands: bool,
@@ -301,6 +308,8 @@ pub struct Server {
     fence: u64,
     pub history: Vec<String>,
     pub expect_cursor: usize,
+    startup_end: usize,
+    startup_expect_cursor: usize,
 }
 
 impl Server {
@@ -371,18 +380,25 @@ impl Server {
                     )
                 })?;
         }
-        let pack_socket =
-            if requested_port.is_some() && matches!(program, ServerProgram::Pumpkin(_)) {
-                Some(
-                    TcpListener::bind((
-                        "127.0.0.1",
-                        port.checked_add(1).ok_or("no resource-pack port")?,
-                    ))
-                    .map_err(|error| format!("reserving isolated resource-pack port: {error}"))?,
-                )
-            } else {
-                None
-            };
+        let pack_fixture = if scenario.one_tunnel_pack {
+            PackFixture::RefusedLoopback
+        } else {
+            PackFixture::Standard
+        };
+        let pack_socket = if pack_fixture == PackFixture::Standard
+            && requested_port.is_some()
+            && matches!(program, ServerProgram::Pumpkin(_))
+        {
+            Some(
+                TcpListener::bind((
+                    "127.0.0.1",
+                    port.checked_add(1).ok_or("no resource-pack port")?,
+                ))
+                .map_err(|error| format!("reserving isolated resource-pack port: {error}"))?,
+            )
+        } else {
+            None
+        };
         drop(socket);
         drop(pack_socket);
         let boot_timeout = if subject_mods.is_some() {
@@ -390,7 +406,14 @@ impl Server {
         } else {
             BOOT_TIMEOUT
         };
-        Self::boot(program, dir, port, requested_port.is_some(), boot_timeout)
+        Self::boot(
+            program,
+            dir,
+            port,
+            requested_port.is_some(),
+            boot_timeout,
+            pack_fixture,
+        )
     }
 
     pub fn restart_client(mut self, program: &ServerProgram, index: usize) -> Result<Self, String> {
@@ -399,13 +422,14 @@ impl Server {
         let dir = self.dir.clone();
         let port = self.port;
         let boot_timeout = self.boot_timeout;
+        let pack_fixture = self.pack_fixture;
         drop(self);
         fs::rename(
             dir.join("console.log"),
             dir.join(format!("console-{index}.log")),
         )
         .map_err(|error| error.to_string())?;
-        Self::boot(program, dir, port, true, boot_timeout)
+        Self::boot(program, dir, port, true, boot_timeout, pack_fixture)
     }
 
     fn boot(
@@ -414,6 +438,7 @@ impl Server {
         port: u16,
         isolated_client: bool,
         boot_timeout: Duration,
+        pack_fixture: PackFixture,
     ) -> Result<Self, String> {
         let advertised_java = match program {
             ServerProgram::Vanilla(_) => Some("26.3"),
@@ -434,9 +459,31 @@ impl Server {
                 .env_remove("MODDEDMC_PACK_URL")
                 .env_remove("MODDEDMC_PACK_BIND");
         }
+        if pack_fixture == PackFixture::RefusedLoopback {
+            if !isolated_client || !matches!(program, ServerProgram::Pumpkin(_)) {
+                return Err("one-tunnel-pack requires an isolated native client scenario".into());
+            }
+            // Never inherit an arbitrary external URL and never pretend a reachable
+            // endpoint is down. The client also observes this exact offer after reload.
+            let refused = std::net::SocketAddr::from(([127, 0, 0, 1], 1));
+            if std::net::TcpStream::connect_timeout(&refused, Duration::from_secs(3)).is_ok() {
+                return Err("The fixed local one-tunnel HTTP witness is reachable".into());
+            }
+            command
+                // The fixture's cold/warm proof reads debug-level per-connection counters.
+                // An inherited RUST_LOG can override pumpkin.toml even in an isolated run.
+                .env("RUST_LOG", "debug")
+                .env("MODDEDMC_PACK_TRANSPORT", "game")
+                .env(
+                    "MODDEDMC_PACK_URL",
+                    "http://127.0.0.1:1/unreachable-pack.zip",
+                )
+                .env("MODDEDMC_PACK_BIND", "127.0.0.1:0");
+        }
         let process = Process::spawn(command, &dir, "console")?;
         let mut server = Self {
             boot_timeout,
+            pack_fixture,
             process,
             vanilla: advertised_java.is_some(),
             legacy_console: advertised_java.is_some_and(uses_legacy_console),
@@ -447,6 +494,8 @@ impl Server {
             fence: 0,
             history: Vec::new(),
             expect_cursor: 0,
+            startup_end: 0,
+            startup_expect_cursor: 0,
         };
         server.history = wait_for_server_ready(
             &server.process.events,
@@ -455,6 +504,8 @@ impl Server {
             server.vanilla,
             cfg!(windows) && isolated_client,
         )?;
+        // Only the current process's pre-ready console belongs to startup receipts.
+        server.startup_end = server.history.len();
         let version_line =
             advertised_java.map(|version| format!("Starting minecraft server version {version}"));
         if !server.history.iter().any(|line| {
@@ -532,6 +583,16 @@ impl Server {
         self.verify_clock(0)?;
         self.expect_cursor = self.history.len();
         Ok(())
+    }
+
+    /// Consume a receipt from this boot, independently of the scenario console cursor.
+    pub fn expect_startup(&mut self, regex: &regex::Regex) -> Option<String> {
+        consume_startup(
+            &self.history,
+            self.startup_end,
+            &mut self.startup_expect_cursor,
+            regex,
+        )
     }
 
     pub fn command(&mut self, command: &str) -> Result<Vec<String>, String> {
@@ -700,6 +761,25 @@ impl Server {
     }
 }
 
+fn consume_startup(
+    history: &[String],
+    startup_end: usize,
+    cursor: &mut usize,
+    regex: &regex::Regex,
+) -> Option<String> {
+    let startup = history.get(..startup_end)?;
+    let result = startup
+        .iter()
+        .enumerate()
+        .skip(*cursor)
+        .find(|(_, line)| regex.is_match(line))
+        .map(|(index, line)| (index, line.clone()));
+    *cursor = result
+        .as_ref()
+        .map_or(startup.len(), |(index, _)| index + 1);
+    result.map(|(_, line)| line)
+}
+
 // 26.1 uses modern command names but still prints command replies directly
 // through MinecraftServer, without the newer "System chat: " prefix.
 fn uses_legacy_console(version: &str) -> bool {
@@ -834,8 +914,61 @@ fn upper_first(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{feedback, uses_legacy_console, wait_for_server_ready};
+    use super::{consume_startup, feedback, uses_legacy_console, wait_for_server_ready};
     use std::{path::Path, sync::mpsc, time::Duration};
+
+    #[test]
+    fn startup_receipts_are_pre_ready_current_boot_and_consumed_once() -> Result<(), String> {
+        let loaded =
+            "18:30:11 INFO moddedmc: loaded refinedstorage 0.1.0 from mods/refinedstorage.mmc";
+        let regex = regex::Regex::new(
+            r"\bmoddedmc: loaded refinedstorage 0\.1\.0 from mods/refinedstorage\.mmc$",
+        )
+        .map_err(|error| error.to_string())?;
+        let collect = |lines: &[&str]| {
+            let (send, events) = mpsc::channel();
+            for line in lines {
+                assert!(send.send((*line).into()).is_ok());
+            }
+            drop(send);
+            wait_for_server_ready(
+                &events,
+                Path::new("console.log"),
+                Duration::ZERO,
+                false,
+                false,
+            )
+        };
+        let mut history = collect(&[loaded, "Started server; took 1s"])?;
+        let startup_end = history.len();
+        history.push("gamerule was prepared".into());
+        history.push(loaded.into());
+        let mut cursor = 0;
+        assert_eq!(
+            consume_startup(&history, startup_end, &mut cursor, &regex).as_deref(),
+            Some(loaded)
+        );
+        assert_eq!(cursor, startup_end);
+        assert!(consume_startup(&history, startup_end, &mut cursor, &regex).is_none());
+
+        // A fresh process that did not load the mod cannot reuse the prior receipt
+        // or a matching line appended after the ready boundary.
+        let mut restarted = collect(&["other startup", "Started server; took 1s"])?;
+        let restarted_end = restarted.len();
+        restarted.push(loaded.into());
+        let mut restarted_cursor = 0;
+        assert!(
+            consume_startup(&restarted, restarted_end, &mut restarted_cursor, &regex).is_none()
+        );
+        assert_eq!(restarted_cursor, restarted_end);
+        let fresh = collect(&[loaded, "Started server; took 1s"])?;
+        let mut fresh_cursor = 0;
+        assert_eq!(
+            consume_startup(&fresh, fresh.len(), &mut fresh_cursor, &regex).as_deref(),
+            Some(loaded)
+        );
+        Ok(())
+    }
 
     #[test]
     fn world_open_hint_requires_windows_client_failure() -> Result<(), &'static str> {

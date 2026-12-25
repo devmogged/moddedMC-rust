@@ -59,12 +59,16 @@ public final class SpatialProbes {
         }
         var result = Wire.object("entity", entity.getUUID().toString(), "runtime_id", entity.getId(),
             "carrier_type", carrier, "logical_type", logical,
-            "pos", vector(entity.position()), "bounds", box(b), "outline_bounds", box(outline),
+            "pos", vector(entity.position()),
+            "position_x", entity.position().x, "position_y", entity.position().y,
+            "position_z", entity.position().z, "on_ground", entity.onGround(),
+            "bounds", box(b), "outline_bounds", box(outline),
             "width", b.getXsize(), "height", b.getYsize(), "depth", b.getZsize(),
             "eye_height", entity.getEyeHeight(), "pick_radius", entity.getPickRadius(),
             "pickable", entity.isPickable(), "debug_hitboxes",
             mc.debugEntries.isCurrentlyEnabled(DebugScreenEntries.ENTITY_HITBOXES));
         if (entity instanceof LivingEntity living) {
+            result.addProperty("health", living.getHealth());
             result.addProperty("body_yaw", living.yBodyRot);
             result.addProperty("head_yaw", living.getYHeadRot());
             result.addProperty("scale", living.getScale());

@@ -1,0 +1,101 @@
+# Duplicate Refined Storage 3.2.1 Processing Patterns may choose either machine.
+# Neither the filtered registered Barrel nor the single-free-slot native Barrel gets a prefix.
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -7 -7 7 7
+await-cmd 30 \bRS_MIXED_LOADED$ && execute if loaded 0 150 0 run say RS_MIXED_LOADED
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock -1 150 0 refinedstorage:autocrafter[facing=west]
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock -2 150 0 sophisticatedstorage:barrel
+cmd data merge block -2 150 0 {Items:[{Slot:0b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{ExternalPattern:71}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:stick",count:1}}}}}}]}
+cmd setblock 2 150 0 minecraft:barrel
+cmd data merge block 2 150 0 {Items:[{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock 0 150 -1 refinedstorage:1k_storage_block
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},amount:1L},{item:{id:"minecraft:iron_nugget",count:1},amount:2L}]}}
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},{id:"minecraft:iron_nugget",count:2},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5 180 25
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+bot use -1 150 0 south
+await 8 Autocrafter Pattern installed
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+bot use 1 150 0 south
+await 8 Autocrafter Pattern installed
+cmd data merge block -1 150 0 {refinedstorage_autocrafting:{pri:80}}
+bot use -1 150 0 south
+bot expect inventory-within 8 slot 0 minecraft:emerald 1
+await 10 \[bot\] expect inventory ok slot 0 emerald 1
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+wait 1
+await-cmd 12 \bRS_MIXED_NO_PREFIX$ && execute if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:stick"},amount:1L}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget"},amount:2L}] if data block -2 150 0 Items[{Slot:0b,id:"minecraft:stick",count:2}] unless data block -2 150 0 Items[{id:"minecraft:iron_nugget"}] unless data block 2 150 0 Items[{Slot:0b}] run say RS_MIXED_NO_PREFIX
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2.5 150 3.5 180 25
+await 8 \[bot\] teleported to
+await-cmd 12 \bRS_MIXED_COLD$ && execute if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:stick"},amount:1L}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget"},amount:2L}] if data block -2 150 0 Items[{Slot:0b,id:"minecraft:stick",count:2}] unless data block -2 150 0 Items[{id:"minecraft:iron_nugget"}] unless data block 2 150 0 Items[{Slot:0b}] run say RS_MIXED_COLD
+bot use 2 150 0 south
+bot expect inventory-within 8 slot 1 minecraft:cobblestone 64
+await 10 \[bot\] expect inventory ok slot 1 cobblestone 64
+bot inventory-click 1 shift-left
+bot inventory-close
+await-cmd 15 \bRS_MIXED_ELIGIBLE_VANILLA$ && execute if data block 2 150 0 Items[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 2 150 0 Items[{id:"minecraft:iron_nugget",count:2}] if data block -2 150 0 Items[{Slot:0b,id:"minecraft:stick",count:2}] unless data block -2 150 0 Items[{id:"minecraft:iron_nugget"}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:emerald"},amount:1L}] run say RS_MIXED_ELIGIBLE_VANILLA
+# The real Importer closes the first outstanding processing receipt.
+cmd setblock 1 150 -1 refinedstorage:importer[facing=east]
+cmd setblock 2 150 -1 minecraft:barrel
+cmd tp tester 2.5 150 -3.5 0 25
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with minecraft:emerald
+bot use 2 150 -1 north
+bot expect inventory-within 8 slot 54 minecraft:emerald 1
+await 10 \[bot\] expect inventory ok slot 54 emerald 1
+bot inventory-click 54 left
+bot inventory-click 0 left
+bot inventory-close
+await-cmd 15 \bRS_MIXED_FIRST_PAID$ && execute unless data block -1 150 0 refinedstorage_autocrafting.tasks[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:1L}] run say RS_MIXED_FIRST_PAID
+# Reverse the requesting provider and restrictions. Now only the registered machine can take both.
+cmd data merge block -1 150 0 {refinedstorage_autocrafting:{pri:0}}
+cmd data merge block 1 150 0 {refinedstorage_autocrafting:{pri:80}}
+cmd data remove block -2 150 0 UpgradeItems
+cmd data merge block 2 150 0 {Items:[{Slot:0b,id:"minecraft:cobblestone",count:64},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:emerald",count:1},amount:1L},{item:{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},amount:1L},{item:{id:"minecraft:iron_nugget",count:1},amount:2L}]}}
+cmd tp tester 1.5 150 3.5 180 25
+await 8 \[bot\] teleported to
+bot use 1 150 0 south
+bot expect inventory-within 8 slot 0 minecraft:emerald 1
+await 10 \[bot\] expect inventory ok slot 0 emerald 1
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 12 \bRS_MIXED_ELIGIBLE_REGISTERED$ && execute if data block -2 150 0 Items[{Slot:0b,id:"minecraft:stick",count:3,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block -2 150 0 Items[{id:"minecraft:iron_nugget",count:2}] unless data block 2 150 0 Items[{id:"minecraft:stick"}] unless data block 2 150 0 Items[{id:"minecraft:iron_nugget"}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:emerald"},amount:1L}] run say RS_MIXED_ELIGIBLE_REGISTERED
+cmd tp tester 2.5 150 -3.5 0 25
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with minecraft:emerald
+bot use 2 150 -1 north
+bot expect inventory-within 8 slot 54 minecraft:emerald 1
+await 10 \[bot\] expect inventory ok slot 54 emerald 1
+bot inventory-click 54 left
+bot inventory-click 0 left
+bot inventory-close
+await-cmd 15 \bRS_MIXED_SECOND_PAID$ && execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data block -1 150 0 refinedstorage_autocrafting.tasks[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:2L}] run say RS_MIXED_SECOND_PAID
+bot quit
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+stop

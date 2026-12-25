@@ -320,3 +320,258 @@ pub(crate) const TESLA_COIL_RECIPE_CHARGE_RATE: StartupScalar<i32> = StartupScal
     default: 2000,
     bounds: Some((0, 2147483647)),
 };
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct StartupSettings {
+    pub(crate) fe_at_max_rpm: i32,
+    pub(crate) max_stress: i32,
+    pub(crate) motor_rpm_range: i32,
+    pub(crate) motor_min_consumption: i32,
+    pub(crate) motor_max_input: i32,
+    pub(crate) motor_capacity: i32,
+    pub(crate) pump_rpm_range: i32,
+    pub(crate) pump_fe_at_max_rpm: i32,
+    pub(crate) pump_max_input: i32,
+    pub(crate) pump_capacity: i32,
+    pub(crate) generator_max_output: i32,
+    pub(crate) generator_capacity: i32,
+    pub(crate) rolling_duration: i32,
+    pub(crate) rolling_stress: i32,
+    pub(crate) generator_efficiency: f64,
+    pub(crate) tesla_input: i32,
+    pub(crate) tesla_charge: i32,
+    pub(crate) tesla_recipe_rate: i32,
+    pub(crate) tesla_capacity: i32,
+    pub(crate) tesla_discharge: i32,
+    pub(crate) tesla_range: i32,
+    pub(crate) tesla_mob_damage: i32,
+    pub(crate) tesla_player_damage: i32,
+    pub(crate) tesla_mob_effect: i32,
+    pub(crate) tesla_player_effect: i32,
+    pub(crate) tesla_cooldown: i32,
+    pub(crate) amulet_rate: i32,
+    pub(crate) capacitor_capacity: i32,
+    pub(crate) capacitor_rate: i32,
+    pub(crate) sandpaper_uses: i32,
+    pub(crate) audio_enabled: bool,
+    pub(crate) amulet_effect_enabled: bool,
+    pub(crate) barbed_wire_damage: f64,
+    pub(crate) burner_capacity: i32,
+    pub(crate) burner_max_heat: i32,
+    pub(crate) connector_network_internal_buffer: i32,
+    pub(crate) small_connector_max_input: i32,
+    pub(crate) small_connector_max_output: i32,
+    pub(crate) small_connector_wire_length: i32,
+    pub(crate) small_light_connector_consumption: i32,
+    pub(crate) large_connector_max_input: i32,
+    pub(crate) large_connector_max_output: i32,
+    pub(crate) large_connector_wire_length: i32,
+    pub(crate) connector_ignore_face_check: bool,
+    pub(crate) connector_allow_passive_io: bool,
+    pub(crate) accumulator_max_input: i32,
+    pub(crate) accumulator_max_output: i32,
+    pub(crate) accumulator_capacity: i32,
+    pub(crate) accumulator_max_height: i32,
+    pub(crate) accumulator_max_width: i32,
+    pub(crate) pei_max_input: i32,
+    pub(crate) pei_max_output: i32,
+    #[allow(dead_code)] // Optional release integration.
+    pub(crate) docking_connector_capacity: i32,
+}
+
+#[rustfmt::skip]
+impl StartupSettings {
+    pub(crate) const DEFAULT: Self = Self {
+        fe_at_max_rpm: FE_RPM.default,
+        max_stress: MAX_STRESS.default,
+        motor_rpm_range: ELECTRIC_MOTOR_RPM_RANGE.default,
+        motor_min_consumption: ELECTRIC_MOTOR_MINIMUM_CONSUMPTION.default,
+        motor_max_input: ELECTRIC_MOTOR_MAX_INPUT.default,
+        motor_capacity: ELECTRIC_MOTOR_CAPACITY.default,
+        pump_rpm_range: ELECTRIC_PUMP_RPM_RANGE.default,
+        pump_fe_at_max_rpm: ELECTRIC_PUMP_FE_RPM.default,
+        pump_max_input: ELECTRIC_PUMP_MAX_INPUT.default,
+        pump_capacity: ELECTRIC_PUMP_CAPACITY.default,
+        generator_max_output: ALTERNATOR_MAX_OUTPUT.default,
+        generator_capacity: ALTERNATOR_CAPACITY.default,
+        rolling_duration: ROLLING_MILL_PROCESSING_DURATION.default,
+        rolling_stress: ROLLING_MILL_STRESS.default,
+        generator_efficiency: ALTERNATOR_EFFICIENCY.default,
+        tesla_input: TESLA_COIL_MAX_INPUT.default,
+        tesla_charge: TESLA_COIL_CHARGE_RATE.default,
+        tesla_recipe_rate: TESLA_COIL_RECIPE_CHARGE_RATE.default,
+        tesla_capacity: TESLA_COIL_CAPACITY.default,
+        tesla_discharge: TESLA_COIL_HURT_ENERGY_REQUIRED.default,
+        tesla_range: TESLA_COIL_HURT_RANGE.default,
+        tesla_mob_damage: TESLA_COIL_HURT_DMG_MOB.default,
+        tesla_player_damage: TESLA_COIL_HURT_DMG_PLAYER.default,
+        tesla_mob_effect: TESLA_COIL_HURT_EFFECT_TIME_MOB.default,
+        tesla_player_effect: TESLA_COIL_HURT_EFFECT_TIME_PLAYER.default,
+        tesla_cooldown: TESLA_COIL_HURT_FIRE_COOLDOWN.default,
+        amulet_rate: ELECTRUM_AMULET_CHARGE_RATE.default,
+        capacitor_capacity: CAPACITOR_CAPACITY.default,
+        capacitor_rate: CAPACITOR_CHARGE_RATE.default,
+        sandpaper_uses: DIAMOND_GRIT_SANDPAPER_USES.default,
+        audio_enabled: AUDIO_ENABLED.default,
+        amulet_effect_enabled: AMULET_EFFECT_ENABLED.default,
+        barbed_wire_damage: BARBED_WIRE_DAMAGE.default,
+        burner_capacity: LIQUID_BLAZE_BURNER_MAX_LIQUID_CAPACITY.default,
+        burner_max_heat: LIQUID_BLAZE_BURNER_MAX_HEAT_CAPACITY.default,
+        connector_network_internal_buffer: CONNECTOR_NETWORK_INTERNAL_BUFFER.default,
+        small_connector_max_input: SMALL_CONNECTOR_MAX_INPUT.default,
+        small_connector_max_output: SMALL_CONNECTOR_MAX_OUTPUT.default,
+        small_connector_wire_length: SMALL_CONNECTOR_MAX_LENGTH.default,
+        small_light_connector_consumption: SMALL_LIGHT_CONNECTOR_CONSUMPTION.default,
+        large_connector_max_input: LARGE_CONNECTOR_MAX_INPUT.default,
+        large_connector_max_output: LARGE_CONNECTOR_MAX_OUTPUT.default,
+        large_connector_wire_length: LARGE_CONNECTOR_MAX_LENGTH.default,
+        connector_ignore_face_check: CONNECTOR_IGNORE_FACE_CHECK.default,
+        connector_allow_passive_io: CONNECTOR_ALLOW_PASSIVE_IO.default,
+        accumulator_max_input: ACCUMULATOR_MAX_INPUT.default,
+        accumulator_max_output: ACCUMULATOR_MAX_OUTPUT.default,
+        accumulator_capacity: ACCUMULATOR_CAPACITY.default,
+        accumulator_max_height: ACCUMULATOR_MAX_HEIGHT.default,
+        accumulator_max_width: ACCUMULATOR_MAX_WIDTH.default,
+        pei_max_input: PEI_MAX_INPUT.default,
+        pei_max_output: PEI_MAX_OUTPUT.default,
+        docking_connector_capacity: DOCKING_CONNECTOR_CAPACITY.default,
+    };
+
+    pub(crate) fn read(root: &toml::Table) -> Self {
+        Self {
+            fe_at_max_rpm: FE_RPM.or_default(root),
+            max_stress: MAX_STRESS.or_default(root),
+            motor_rpm_range: ELECTRIC_MOTOR_RPM_RANGE.or_default(root),
+            motor_min_consumption: ELECTRIC_MOTOR_MINIMUM_CONSUMPTION.or_default(root),
+            motor_max_input: ELECTRIC_MOTOR_MAX_INPUT.or_default(root),
+            motor_capacity: ELECTRIC_MOTOR_CAPACITY.or_default(root),
+            pump_rpm_range: ELECTRIC_PUMP_RPM_RANGE.or_default(root),
+            pump_fe_at_max_rpm: ELECTRIC_PUMP_FE_RPM.or_default(root),
+            pump_max_input: ELECTRIC_PUMP_MAX_INPUT.or_default(root),
+            pump_capacity: ELECTRIC_PUMP_CAPACITY.or_default(root),
+            generator_max_output: ALTERNATOR_MAX_OUTPUT.or_default(root),
+            generator_capacity: ALTERNATOR_CAPACITY.or_default(root),
+            rolling_duration: ROLLING_MILL_PROCESSING_DURATION.or_default(root),
+            rolling_stress: ROLLING_MILL_STRESS.or_default(root),
+            generator_efficiency: ALTERNATOR_EFFICIENCY.or_default(root),
+            tesla_input: TESLA_COIL_MAX_INPUT.or_default(root),
+            tesla_charge: TESLA_COIL_CHARGE_RATE.or_default(root),
+            tesla_recipe_rate: TESLA_COIL_RECIPE_CHARGE_RATE.or_default(root),
+            tesla_capacity: TESLA_COIL_CAPACITY.or_default(root),
+            tesla_discharge: TESLA_COIL_HURT_ENERGY_REQUIRED.or_default(root),
+            tesla_range: TESLA_COIL_HURT_RANGE.or_default(root),
+            tesla_mob_damage: TESLA_COIL_HURT_DMG_MOB.or_default(root),
+            tesla_player_damage: TESLA_COIL_HURT_DMG_PLAYER.or_default(root),
+            tesla_mob_effect: TESLA_COIL_HURT_EFFECT_TIME_MOB.or_default(root),
+            tesla_player_effect: TESLA_COIL_HURT_EFFECT_TIME_PLAYER.or_default(root),
+            tesla_cooldown: TESLA_COIL_HURT_FIRE_COOLDOWN.or_default(root),
+            amulet_rate: ELECTRUM_AMULET_CHARGE_RATE.or_default(root),
+            capacitor_capacity: CAPACITOR_CAPACITY.or_default(root),
+            capacitor_rate: CAPACITOR_CHARGE_RATE.or_default(root),
+            sandpaper_uses: DIAMOND_GRIT_SANDPAPER_USES.or_default(root),
+            audio_enabled: AUDIO_ENABLED.or_default(root),
+            amulet_effect_enabled: AMULET_EFFECT_ENABLED.or_default(root),
+            barbed_wire_damage: BARBED_WIRE_DAMAGE.or_default(root),
+            burner_capacity: LIQUID_BLAZE_BURNER_MAX_LIQUID_CAPACITY.or_default(root),
+            burner_max_heat: LIQUID_BLAZE_BURNER_MAX_HEAT_CAPACITY.or_default(root),
+            connector_network_internal_buffer: CONNECTOR_NETWORK_INTERNAL_BUFFER.or_default(root),
+            small_connector_max_input: SMALL_CONNECTOR_MAX_INPUT.or_default(root),
+            small_connector_max_output: SMALL_CONNECTOR_MAX_OUTPUT.or_default(root),
+            small_connector_wire_length: SMALL_CONNECTOR_MAX_LENGTH.or_default(root),
+            small_light_connector_consumption: SMALL_LIGHT_CONNECTOR_CONSUMPTION.or_default(root),
+            large_connector_max_input: LARGE_CONNECTOR_MAX_INPUT.or_default(root),
+            large_connector_max_output: LARGE_CONNECTOR_MAX_OUTPUT.or_default(root),
+            large_connector_wire_length: LARGE_CONNECTOR_MAX_LENGTH.or_default(root),
+            connector_ignore_face_check: CONNECTOR_IGNORE_FACE_CHECK.or_default(root),
+            connector_allow_passive_io: CONNECTOR_ALLOW_PASSIVE_IO.or_default(root),
+            accumulator_max_input: ACCUMULATOR_MAX_INPUT.or_default(root),
+            accumulator_max_output: ACCUMULATOR_MAX_OUTPUT.or_default(root),
+            accumulator_capacity: ACCUMULATOR_CAPACITY.or_default(root),
+            accumulator_max_height: ACCUMULATOR_MAX_HEIGHT.or_default(root),
+            accumulator_max_width: ACCUMULATOR_MAX_WIDTH.or_default(root),
+            pei_max_input: PEI_MAX_INPUT.or_default(root),
+            pei_max_output: PEI_MAX_OUTPUT.or_default(root),
+            docking_connector_capacity: DOCKING_CONNECTOR_CAPACITY.or_default(root),
+        }
+    }
+}
+
+pub(crate) const STARTUP_DEFAULTS_TOML: &str = r#"# Generated from the release startup configuration. Restart after editing.
+
+[accumulator]
+accumulator_capacity = 2000000
+accumulator_max_height = 5
+accumulator_max_input = 5000
+accumulator_max_output = 5000
+accumulator_max_width = 3
+
+[alternator]
+generator_capacity = 5000
+generator_efficiency = 0.75
+generator_max_output = 5000
+
+[compatibility]
+docking_connector_capacity = 80000
+
+[electric_motor]
+motor_capacity = 5000
+motor_max_input = 5000
+motor_min_consumption = 8
+motor_rpm_range = 256
+
+[electric_pump]
+pump_capacity = 5000
+pump_fe_at_max_rpm = 120
+pump_max_input = 5000
+pump_rpm_range = 256
+
+[general]
+audio_enabled = true
+fe_at_max_rpm = 480
+max_stress = 16384
+
+[liquid_blaze_burner]
+liquid_blaze_burner_max_heat_capacity = 10000
+liquid_blaze_burner_max_liquid_capacity = 1000
+
+[misc]
+amulet_effect_enabled = true
+barbed_wire_damage = 2.0
+capacitor_capacity = 5000
+capacitor_charge_rate = 500
+diamond_grit_sandpaper_uses = 1024
+electrum_amulet_charge_rate = 2
+
+[portable_energy_interface]
+pei_max_input = 5000
+pei_max_output = 5000
+
+[rolling_mill]
+rolling_mill_processing_duration = 120
+rolling_mill_stress = 8
+
+[tesla_coil]
+tesla_coil_capacity = 40000
+tesla_coil_charge_rate = 5000
+tesla_coil_effect_time_mob = 20
+tesla_coil_effect_time_player = 20
+tesla_coil_fire_cooldown = 20
+tesla_coil_hurt_energy_required = 1000
+tesla_coil_hurt_mob = 3
+tesla_coil_hurt_player = 2
+tesla_coil_hurt_range = 3
+tesla_coil_max_input = 10000
+tesla_coil_recipe_charge_rate = 2000
+
+[wires]
+connector_allow_passive_io = true
+connector_ignore_face_check = true
+connector_network_internal_buffer = 80000
+large_connector_max_input = 5000
+large_connector_max_output = 5000
+large_connector_wire_length = 32
+small_connector_max_input = 1000
+small_connector_max_output = 1000
+small_connector_wire_length = 16
+small_light_connector_consumption = 1
+"#;

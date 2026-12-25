@@ -1,0 +1,45 @@
+# Survival native spawning inside a generated 2.0.2 Candy Cavity. A tested
+# engineering room has sufficient clearance for a full-width Worm.
+seed 12345
+area -2256 -55 -1570 -2161 8 -1505
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -2304 -1632 -2113 -1441
+tick 40
+cmd execute if loaded -2237 -24 -1535 if loaded -2181 -24 -1535 if biome -2208 -26 -1536 alexscaves:candy_cavity if block -2208 -26 -1536 alexscaves:block_of_frosted_chocolate
+expect ^Test passed$
+cmd fill -2245 -25 -1539 -2239 -18 -1533 minecraft:stone
+cmd fill -2244 -24 -1538 -2240 -19 -1534 minecraft:air
+cmd fill -2216 -32 -1553 -2193 -26 -1519 minecraft:stone hollow
+cmd fill -2215 -32 -1552 -2194 -32 -1520 minecraft:glowstone
+cmd fill -2215 -26 -1552 -2194 -26 -1520 minecraft:glowstone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[-2242.5,-24,-1535.5]}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=alexscaves:gum_worm]
+expect ^Test passed$
+tick 80
+cmd gamerule minecraft:spawn_mobs true
+tick 150
+cmd execute unless entity @e[type=alexscaves:gum_worm,x=-2215,y=-31,z=-1552,dx=21,dy=4,dz=32]
+expect ^Test passed$
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty peaceful
+tick 30
+cmd fill -2220 -32 -1558 -2173 -26 -1513 minecraft:stone hollow
+tick 80
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs true
+tick 2400
+cmd gamerule minecraft:spawn_mobs false
+cmd execute if entity @e[type=alexscaves:gum_worm,x=-2242.5,y=-24,z=-1535.5,distance=..128] run say natural-worm-present
+expect natural-worm-present$
+cmd execute if entity @e[type=alexscaves:gum_worm_segment]
+expect ^Test passed\. Count: [1-9][0-9]+$
+client assert_no_render_errors
+stop

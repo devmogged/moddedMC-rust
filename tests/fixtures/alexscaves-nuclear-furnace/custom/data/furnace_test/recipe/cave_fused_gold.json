@@ -1,0 +1,6 @@
+{
+  "type": "alexscaves:nuclear_furnace",
+  "ingredient": {"item":"minecraft:raw_iron"},
+  "result": {"id":"minecraft:gold_ingot","components":{"minecraft:custom_name":{"text":"Cave-Fused Gold"}}},
+  "experience": 0.0
+}

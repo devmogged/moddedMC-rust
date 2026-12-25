@@ -223,7 +223,9 @@ impl Action<'_> {
             && let Some((amount, result)) = book.fill(self.input, fluid)
             && amount <= fluid.amount
         {
-            return Some((amount, result.finish()));
+            // The hand exchange needs a real product. An empty final assembly
+            // may complete in a Spout, but cannot debit a hand through the hatch.
+            return result.finish().map(|output| (amount, output));
         }
         item_fluid::fill(self.input, fluid)
             .or_else(|| spout::filled_container(item_id(self.input)?, fluid))

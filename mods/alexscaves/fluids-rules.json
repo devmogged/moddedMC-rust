@@ -30,6 +30,7 @@
         }
       }
     ],
+    "bucket_sounds": true,
     "bucket_items": {}
   }
 }

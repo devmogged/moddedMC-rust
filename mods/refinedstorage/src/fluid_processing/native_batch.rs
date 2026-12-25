@@ -8,18 +8,104 @@ use moddedmc_api::{
     multi_entity_cas::Participant,
 };
 
-pub(super) fn eligible(api: Runtime, state: u32) -> bool {
-    api.content.describe_state(state).is_some_and(|full| {
-        let id = full.split('[').next().unwrap_or("");
-        id == "minecraft:barrel"
-            || (matches!(id, "minecraft:chest" | "minecraft:trapped_chest")
-                && full.contains("type=single"))
-    })
+#[derive(Clone, Copy)]
+pub(super) enum Receiver {
+    Single,
+    Paired,
 }
 
-/// Select only orders whose active external layouts have known ordinary receivers.
-/// Other machines keep their released executor; never sequentially write a batch
-/// to a negotiated native receiver from that fallback.
+impl Receiver {
+    pub(super) fn at(api: Runtime, state: u32) -> Option<Self> {
+        let full = api.content.describe_state(state)?;
+        let id = full.split('[').next()?;
+        match id {
+            "minecraft:barrel" => Some(Self::Single),
+            "minecraft:chest" | "minecraft:trapped_chest" if full.contains("type=single") => {
+                Some(Self::Single)
+            }
+            "minecraft:chest" | "minecraft:trapped_chest" => Some(Self::Paired),
+            _ => None,
+        }
+    }
+
+    pub(super) fn handles(self, input_kinds: usize) -> bool {
+        self.payment().is_some() || (input_kinds > 1 && matches!(self, Self::Paired))
+    }
+
+    fn payment(self) -> Option<MixedItemBatch> {
+        match self {
+            Self::Single => containers::require_mixed_item_batch().ok(),
+            Self::Paired => containers::require_paired_mixed_item_batch().ok(),
+        }
+    }
+
+    fn inspect(self, world: World<'_>, target: Endpoint, state: u32) -> Option<u32> {
+        // The native preflight checks both reciprocal, loaded half records without opening
+        // deferred loot. A subsequent 54-slot check refuses a lone or replaced half.
+        containers::require_catalogue_bucket()
+            .ok()?
+            .can_inspect_native(world, target.pos, state)
+            .then_some(match self {
+                Self::Single => 27,
+                Self::Paired => 54,
+            })
+    }
+}
+
+/// What the actual machine contact can pay without invoking a mutable
+/// foreign callback. Old v1 providers remain a compatibility alternative
+/// for the already shipped native-mixed route.
+#[derive(Clone, Copy)]
+enum Admission {
+    Native,
+    Planned,
+    Legacy,
+}
+
+fn admission(api: Runtime, world: World<'_>, root: Pos) -> Option<Admission> {
+    let (endpoint, state) = receiver(api, world, root)?;
+    if Receiver::at(api, state).is_some_and(|receiver| receiver.payment().is_some()) {
+        Some(Admission::Native)
+    } else if planned_target(api, world, endpoint, state) {
+        Some(Admission::Planned)
+    } else if registered_target(api, world, endpoint, state) {
+        Some(Admission::Legacy)
+    } else {
+        None
+    }
+}
+
+fn oversized(api: Runtime, resource: &Resource, amount: u64) -> bool {
+    amount > u64::from(crate::STACK_CHUNK)
+        || (amount > 1
+            && resource
+                .item()
+                .and_then(|item| native_stack(item, 1))
+                .and_then(|raw| api.stacks.info(&raw))
+                .is_some_and(|info| amount > u64::from(info.max_count)))
+}
+
+fn pattern_batch(api: Runtime, pattern: &crate::task::TaskPattern<Resource>) -> bool {
+    pattern.layout.ingredients.len() > 1
+        || pattern
+            .ingredients
+            .values()
+            .any(|chosen| chosen.entries().len() > 1)
+        || pattern.layout.ingredients.iter().any(|ingredient| {
+            ingredient
+                .inputs
+                .iter()
+                .any(|resource| oversized(api, resource, ingredient.amount))
+        })
+}
+
+/// Use the existing exact machine journal for a complete item Processing
+/// order when a real multi-stack layout needs it and every external layout
+/// has a transactional receiver. A duplicate
+/// card with a cut or rejected receiver is only an alternative, not a reason
+/// to pay a prefix at the first machine. Older native-mixed jobs keep their
+/// prior v1 compatibility; newly admitted registered-only jobs need real
+/// opted-in snapshots, not just the presence of a live handler.
 pub(crate) fn guarded_orders(
     api: Runtime,
     world: World<'_>,
@@ -30,58 +116,126 @@ pub(crate) fn guarded_orders(
     let mut providers = None;
     for task in tasks.iter().filter(|task| {
         task.state == crate::task::TaskState::Running
+            && !task.guarded_items
             && !super::uses_fluid(task)
             && task
                 .patterns
                 .iter()
-                .any(|p| p.layout.external && p.layout.ingredients.len() > 1)
+                .any(|p| p.layout.external && pattern_batch(api, p))
     }) {
-        if containers::require_mixed_item_batch().is_err() {
-            break;
-        }
         let live = providers.get_or_insert_with(|| crate::patterns(api, world, net, false));
-        if task.patterns.iter().filter(|p| p.layout.external).all(|p| {
-            let mut found = false;
+        let mut has_native = false;
+        let mut has_planned = false;
+        let mut all_legacy = true;
+        let mut all_exact = true;
+        for pattern in task.patterns.iter().filter(|p| p.layout.external) {
+            let mut legacy = false;
+            let mut exact = false;
             for (_, provider) in live
                 .layouts
                 .iter()
                 .zip(&live.providers)
-                .filter(|(l, _)| *l == &p.layout)
+                .filter(|(layout, _)| *layout == &pattern.layout)
             {
                 let Some(root) = crate::chaining_root(api, world, *provider) else {
                     continue;
                 };
-                if !ordinary_target(api, world, root) {
-                    return false;
+                match admission(api, world, root) {
+                    Some(Admission::Native) => {
+                        has_native = true;
+                        legacy = true;
+                        exact = true;
+                    }
+                    Some(Admission::Planned) => {
+                        has_planned = true;
+                        legacy = true;
+                        exact = true;
+                    }
+                    Some(Admission::Legacy) => legacy = true,
+                    None => {}
                 }
-                found = true;
             }
-            found
-        }) {
+            all_legacy &= legacy;
+            all_exact &= exact;
+        }
+        if (has_native && all_legacy) || (has_planned && all_exact) {
             selected.insert(task.id);
         }
     }
     selected
 }
 
-fn ordinary_target(api: Runtime, world: World<'_>, root: Pos) -> bool {
-    let Some(pos) = crate::loaded_node(api, world, root)
-        .ok()
-        .flatten()
-        .and_then(|n| crate::network::neighbor(root, n.face))
+fn receiver(api: Runtime, world: World<'_>, root: Pos) -> Option<(Endpoint, u32)> {
+    let node = crate::loaded_node(api, world, root).ok()??;
+    let target = crate::transfer::endpoint(root, node.face)?;
+    let mut state = [moddedmc_api::content::UNLOADED_STATE];
+    (world.read(&[target.pos], &mut state) && state[0] != moddedmc_api::content::UNLOADED_STATE)
+        .then_some((target, state[0]))
+}
+
+fn registered_target(api: Runtime, world: World<'_>, endpoint: Endpoint, state: u32) -> bool {
+    world
+        .entity_snapshot(endpoint.pos)
+        .is_some_and(|cell| cell.state == state)
+        && (crate::blocks::node(api.content, state)
+            .is_some_and(|node| node.role == crate::Role::Interface)
+            || (containers::require_item_plans().is_ok()
+                && crate::item_exchange::ExternalSlots::open_readonly(api, world, endpoint)
+                    .is_some()))
+}
+
+/// An opted-in foreign owner has both exact item plans, tied to this
+/// physically loaded sided snapshot. Its live v1 handle is needed only to
+/// compose the existing staged image proposals, never for execution.
+fn planned_target(api: Runtime, world: World<'_>, target: Endpoint, state: u32) -> bool {
+    let Some(before) = world
+        .entity_snapshot(target.pos)
+        .filter(|cell| cell.state == state)
     else {
         return false;
     };
-    let mut state = [moddedmc_api::content::UNLOADED_STATE];
-    world.read(&[pos], &mut state) && eligible(api, state[0])
+    if crate::blocks::node(api.content, state)
+        .is_some_and(|node| node.role == crate::Role::Interface)
+    {
+        return true;
+    }
+    let Ok(plans) = containers::require_snapshot_item_plans() else {
+        return false;
+    };
+    containers::require_item_plans().is_ok()
+        && plans
+            .view(containers::ItemSnapshotCell {
+                world,
+                position: target.pos,
+                face: target.face,
+                before: &before,
+            })
+            .is_some_and(|view| view.slots != 0)
+        && crate::item_exchange::ExternalSlots::open_readonly(api, world, target).is_some()
 }
 
-/// A mixed-topology task may still be handled by the earlier executor. Decline
-/// this native candidate instead of paying a prefix, while trying other sinks.
-pub(crate) fn guard_ordinary(api: Runtime, world: World<'_>, root: Pos, inputs: usize) -> bool {
-    inputs > 1
-        && containers::require_mixed_item_batch().is_ok()
-        && ordinary_target(api, world, root)
+/// A mixed-topology task may still be handled by the earlier executor.
+/// Decline a known atomic receiver's unsafe multi-stack vector there, while
+/// allowing another real receiver to be tried. A single oversized quantity
+/// is also a batch if the legacy loop would offer several native stacks.
+pub(crate) fn guard_ordinary(
+    api: Runtime,
+    world: World<'_>,
+    root: Pos,
+    resources: &[(Resource, u64)],
+) -> bool {
+    let batch = resources.len() > 1
+        || resources
+            .iter()
+            .any(|(resource, amount)| oversized(api, resource, *amount));
+    batch
+        && receiver(api, world, root).is_some_and(|(target, state)| {
+            Receiver::at(api, state).is_some_and(|receiver| {
+                // A paired native chest cannot safely receive a legacy prefix
+                // even on a host predating the exact paired plan.
+                matches!(receiver, Receiver::Paired) || receiver.payment().is_some()
+            }) || planned_target(api, world, target, state)
+        })
 }
 
 struct Offer {
@@ -108,20 +262,14 @@ pub(super) fn plan(
     target: Endpoint,
     state: u32,
     inputs: &[(Resource, u64)],
-    payment: MixedItemBatch,
+    receiver: Receiver,
     require_empty: bool,
 ) -> Option<Proposal> {
-    // Ordinary container lookup can resolve a deferred loot table. Inspect the real native
-    // record before lookup; the Host independently refuses such a cell again at commit.
-    if !containers::require_catalogue_bucket()
-        .ok()?
-        .can_inspect_native(world, target.pos, state)
-    {
-        return None;
-    }
+    let payment = receiver.payment()?;
+    let slots = receiver.inspect(world, target, state)?;
     let live = api.containers.at(world, target.pos, target.face)?;
-    if live.slots()? != 27
-        || (require_empty && (0..27).any(|slot| live.stack(slot).is_some_and(|s| !s.is_empty())))
+    if live.slots()? != slots
+        || (require_empty && (0..slots).any(|slot| live.stack(slot).is_some_and(|s| !s.is_empty())))
     {
         return None;
     }
@@ -140,11 +288,11 @@ pub(super) fn plan(
     let mut offers = Vec::new();
     for (item, mut left) in amounts {
         let max = u64::from(api.stacks.info(&native_stack(item, 1)?)?.max_count);
-        if max == 0 || left > max.checked_mul(27)? {
+        if max == 0 || left > max.checked_mul(u64::from(slots))? {
             return None;
         }
         for empty in [false, true] {
-            for slot in 0..27 {
+            for slot in 0..slots {
                 if left == 0 {
                     break;
                 }

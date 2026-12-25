@@ -7,9 +7,9 @@
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "4ab0f7e48f3be6d94c4d64c228574667e48b941312e3b36ddb032b0b53a9d424"
+        "layouts-rules.json": "653d0a930b0c6c92a149216f48832a5d13ccd0002d49a1722e8ee47f3e076654"
       },
-      "sha256": "68f17dae0310d27a32c88aeb1b6362c597248e6f62cfce09b8d3c0983c7bf01e"
+      "sha256": "4315ef8da8e0047e7b8acbf950c396a387641343e5956ab9ffc1c3867228cc05"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
@@ -19,7 +19,14 @@
       "rules": {
         "machine-rules.json": "4ffd875bae9c1fe65f547dd479454211ffefc6271ca2f1caec9273290cc1e821"
       },
-      "sha256": "74ce256d2864ee869be69eba46fc11a760b6962436f03ad6292f4421530dd1fa"
+      "sha256": "38b2860ff220eb96bb39c0683a249bf294bb38153ba7947625385ac868c6af3d"
+    },
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "e51db4d0622d5cb1498f6afdcf5ec322952d91113f02cf3fe779758a460110e2"
+      },
+      "sha256": "2306838fa531a701f439da2b1a4612541f688fc11d943e94315d9c8d6f0aa1f5"
     },
     "material": {
       "path": "src/release_materials.rs",
@@ -45,9 +52,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "97aa12a415a7c9ac7f12a0cef13d5e5cd13314d4b5571fd9036986e95918175e"
+        "settings-rules.json": "0744852af6c93393ac1e9479fe3bc264d0326a0466140fde7453b5295871437d"
       },
-      "sha256": "bbd2db87aed926f8c14af7c544a6aaf7d3bb5a9a08c9ea7845bcdc1aaa45d189"
+      "sha256": "dfc9f82d4316c095acbda377dab8f07e5e55650dd4088dc8f5f26f51a509a774"
     },
     "stress": {
       "path": "src/release_stress.rs",

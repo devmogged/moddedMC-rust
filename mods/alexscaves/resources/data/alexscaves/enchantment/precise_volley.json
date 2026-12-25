@@ -1,0 +1,25 @@
+{
+  "description": {
+    "translate": "enchantment.alexscaves.precise_volley",
+    "fallback": "Precise Volley"
+  },
+  "supported_items": "alexscaves:dreadbow",
+  "weight": 2,
+  "max_level": 1,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 18
+  },
+  "max_cost": {
+    "base": 41,
+    "per_level_above_first": 10
+  },
+  "anvil_cost": 4,
+  "slots": [
+    "mainhand",
+    "offhand"
+  ],
+  "exclusive_set": [
+    "alexscaves:relentless_darkness"
+  ]
+}

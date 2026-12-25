@@ -359,7 +359,7 @@ pub(crate) fn refresh(world: World<'_>, position: Pos) {
 
 fn queue_change<'a>(
     queued: &mut queue::Queue,
-    contents: (&str, u32),
+    contents: queue::Contents<'_>,
     edits: impl Iterator<Item = (Option<&'a [u8]>, Option<&'a [u8]>)>,
 ) -> Option<()> {
     let stack = |raw: Option<&[u8]>| match raw {
@@ -450,7 +450,7 @@ fn change_linked(
         .zip(event.change.slots())
         .skip(queue::SLOTS.start)
         .take(queue::SLOTS.len());
-    queue_change(&mut queued, (&tank.fluid, tank.amount), edits)?;
+    queue_change(&mut queued, queue::Contents::bank(&tank), edits)?;
     queue::write(&mut tank.data, queued);
     if upgrades != installed {
         let changed = boost_shelf_changed(&installed, &upgrades);
@@ -518,10 +518,10 @@ pub(crate) fn change(mut event: ManagedChange<'_>, view: View) {
         .skip(queue::SLOTS.start - count)
         .zip(event.change.slots().skip(queue::SLOTS.start))
         .take(4);
-    let Some((fluid, amount, _)) = column.total() else {
+    let Some(contents) = queue::Contents::column(&column) else {
         return;
     };
-    if queue_change(&mut queued, (fluid, amount), edits).is_none() {
+    if queue_change(&mut queued, contents, edits).is_none() {
         return;
     }
     queue::write(&mut data, queued);

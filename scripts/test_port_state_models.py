@@ -9,6 +9,7 @@ import zipfile
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
+from port_test_fixture import JavaFixture
 
 import port_art_trial
 import port_jar
@@ -41,6 +42,93 @@ class StateModels(unittest.TestCase):
             if art:
                 z.writestr("assets/demo/textures/block/glass.png", b"\x89PNG\r\n\x1a\n")
         return str(jar)
+
+    def test_portable_collar_extracts_released_shapes_and_refuses_a_different_curve(self):
+        controller, renderer, movement = "example/Owner", "example/Renderer", "example/Movement"
+        lerp, chaser = models._LERP, models._CHASER
+        signature = f"L{lerp};"
+        timer = ("GETFIELD", controller, "transferTimer", "I")
+        chase = ("INVOKEVIRTUAL", lerp, "chase", f"(DDL{chaser};){signature}")
+        aim = (("DOUBLE", "0.125"), ("GETSTATIC", chaser, "LINEAR", f"L{chaser};"), chase, ("POP",))
+        motion = {(controller, "isConnected", "()Z"): [
+            ("INSTANCE",), ("LOAD", "0"),
+            ("INVOKEVIRTUAL", controller, "getTransferTimeout", "()Ljava/lang/Integer;"),
+            ("INVOKEVIRTUAL", "java/lang/Integer", "intValue", "()I"),
+            ("STORE", "1"), ("LOAD", "0"), timer, ("INT", "6"), ("IF_ICMPLT", "16"),
+            ("LOAD", "0"), timer, ("LOAD", "1"), ("INT", "6"), ("IADD",),
+            ("IF_ICMPGT", "16"), ("INT", "1"), ("GOTO", "17"), ("INT", "0"), ("IRETURN",)],
+            (controller, "getExtensionDistance", "(F)F"): [
+                ("INSTANCE",), ("LOAD", "0"),
+                ("GETFIELD", controller, "connectionAnimation", signature), ("LOAD", "1"),
+                ("INVOKEVIRTUAL", lerp, "getValue", "(F)F"), ("F2D",), ("DOUBLE", "3.0"),
+                ("INVOKESTATIC", "java/lang/Math", "pow", "(DD)D"), ("LOAD", "0"),
+                ("GETFIELD", controller, "distance", "F"), ("F2D",), ("DMUL",),
+                ("DOUBLE", "4.0"), ("DDIV",), ("D2F",), ("FRETURN",)],
+            (movement, "findInterface", "(Ljava/lang/Object;)Z"): [
+                ("INVOKEVIRTUAL", controller, "getConnectionDistance", "()F"),
+                ("FLOAT", "4.0"), ("FDIV",), ("F2D",), *aim],
+            (movement, "reset", "(Ljava/lang/Object;)V"): [
+                ("PUTFIELD", "example/Context", "stall", "Z"), ("LOAD", "1"),
+                ("INVOKESTATIC", movement, "getAnimation", f"(Ljava/lang/Object;){signature}"),
+                ("DOUBLE", "0.0"), *aim],
+            (renderer, "render", "(Lnet/minecraft/world/level/block/state/BlockState;ZF)V"): [
+                ("LOAD", "5"), ("FLOAT", "0.0"), ("LOAD", "2"), ("FLOAT", "0.625"),
+                ("FMUL",), ("FLOAT", "0.25"), ("FADD",), ("FLOAT", "0.0"), models._TRANSLATE,
+                ("POP",), ("LOAD", "6"), ("FLOAT", "0.0"), ("LOAD", "2"), ("FLOAT", "0.0"),
+                models._TRANSLATE, ("POP",)],
+        }
+        self.assertEqual(models.collar_motion(motion, controller, renderer, movement), {
+            "ramp": 6, "exponent": 3.0, "divisor": 4.0, "step": 0.125, "scale": 0.625, "offset": 0.25,
+        })
+        motion[controller, "getExtensionDistance", "(F)F"][7] = ("INVOKESTATIC", "example/Curve", "custom", "(DD)D")
+        with self.assertRaisesRegex(ValueError, "unverified portable collar motion"):
+            models.collar_motion(motion, controller, renderer, movement)
+
+    def test_partial_id_uses_literal_factory_and_leaves_unowned_display_aliases(self):
+        owner = "example/models/Parts"
+        names = "example/mod/Example"
+        partial = "dev/engine_room/flywheel/lib/model/baked/PartialModel"
+        ident = "net/minecraft/resources/ResourceLocation"
+        string = "Ljava/lang/String;"
+        part, location = f"L{partial};", f"L{ident};"
+        init = (owner, "<clinit>", "()V")
+        helper = (owner, "block", f"({string}){part}")
+        as_resource = (names, "asResource", f"({string}){location}")
+        symbol = "PORT_MIDDLE"
+        declaration = [
+            ("STATIC",), ("STRING", "port/block_middle"), ("INVOKESTATIC", *helper),
+            ("PUTSTATIC", owner, symbol, part), ("RETURN",),
+        ]
+        body = [
+            ("STATIC",), ("LOAD", "0"), ("CONCAT", "block/$"), ("INVOKESTATIC", *as_resource),
+            ("INVOKESTATIC", partial, "of", f"({location}){part}"), ("ARETURN",),
+        ]
+        identifier = [
+            ("STATIC",), ("STRING", "example"), ("LOAD", "0"),
+            ("INVOKESTATIC", ident, "fromNamespaceAndPath", f"({string}{string}){location}"), ("ARETURN",),
+        ]
+        tables = {init: declaration, helper: body, as_resource: identifier,
+                  (owner, "<fields>", "-"): [("STATIC", symbol, part)]}
+        self.assertEqual(models.literal_partial(tables, owner, symbol), "example:block/port/block_middle")
+        with self.assertRaisesRegex(ValueError, "unverified partial model"):
+            models.literal_partial({**tables, helper: body[:2] + [("CONCAT", "block/$$")] + body[3:]}, owner, symbol)
+        with self.assertRaisesRegex(ValueError, "unverified partial model"):
+            models.literal_partial({**tables, init: declaration[:1] + [("GOTO", "4")] + declaration[1:]}, owner, symbol)
+        with self.assertRaisesRegex(ValueError, "unverified partial model"):
+            models.literal_partial({**tables, as_resource: identifier[:2] + [("POP",)] + identifier[2:]}, owner, symbol)
+        chosen = {"example:port": {"mode": "renderer", "parts": {"middle": "example:block/port/block_middle"}}}
+        generated = models.partial_models_module(chosen)
+        self.assertIn(b'"example:moddedmc/parts/port/middle"', generated)
+        prior = {"other": {"obj": "example:models/other.obj"}, "port/middle": "bad:block/model"}
+        projected = json.loads(models.partial_descriptor(json.dumps(prior).encode(), chosen))
+        self.assertEqual(projected, {**prior, "port/middle": "example:block/port/block_middle"})
+        stable = json.dumps(projected, separators=(",", ":")).encode()
+        self.assertEqual(models.partial_descriptor(stable, chosen), stable)
+        scoped = models.partial_aliases(chosen)
+        unrelated = json.dumps({**projected, "new/part": {"obj": "example:models/other.obj"}}).encode()
+        owned = json.dumps({**projected, "port/middle": "example:block/modified"}).encode()
+        self.assertEqual(models.partial_projection(stable, scoped), models.partial_projection(unrelated, scoped))
+        self.assertNotEqual(models.partial_projection(stable, scoped), models.partial_projection(owned, scoped))
 
     def test_posed_released_cartesian_variants_share_rotation_table(self):
         axes = {"direction": ["up_east", "west"], "active": ["true", "false"]}
@@ -339,6 +427,247 @@ class StateModels(unittest.TestCase):
         entries[-1] = [{"lit": "false"}, "demo:block/unregistered"]
         with self.assertRaisesRegex(ValueError, "invalid native model state"):
             report()
+
+
+class PartialCollarScope(JavaFixture):
+    def test_released_collar_and_attachment_groups_keep_distinct_animation_and_alias_scope(self):
+        self.compile_fixture({
+            "net/minecraft/resources/ResourceLocation": """public class ResourceLocation {
+                public static ResourceLocation fromNamespaceAndPath(String namespace, String path) { return null; }
+            }""",
+            "dev/engine_room/flywheel/lib/model/baked/PartialModel": """import net.minecraft.resources.ResourceLocation;
+                public class PartialModel {
+                    public static PartialModel of(ResourceLocation id) { return null; }
+                }""",
+            "net/createmod/catnip/animation/LerpedFloat": """public class LerpedFloat {
+                public enum Chaser { LINEAR }
+                public float getValue(float partial) { return 0; }
+                public LerpedFloat chase(double target, double speed, Chaser kind) { return this; }
+            }""",
+            "net/minecraft/world/level/block/state/BlockState": "public class BlockState {}",
+            "dev/engine_room/flywheel/lib/transform/Translate": "public interface Translate {}",
+            "net/createmod/catnip/render/SuperByteBuffer": """public interface SuperByteBuffer {
+                dev.engine_room.flywheel.lib.transform.Translate translate(float x, float y, float z);
+            }""",
+            "demo/Parts": """import dev.engine_room.flywheel.lib.model.baked.PartialModel;
+                import net.minecraft.resources.ResourceLocation;
+                public class Parts {
+                    public static final PartialModel MIDDLE = block("port/middle");
+                    public static final PartialModel MIDDLE_POWERED = block("port/powered");
+                    public static final PartialModel TOP = block("port/top");
+                    public static final PartialModel MIRROR = block("symmetry/plane");
+                    private static PartialModel block(String path) {
+                        return PartialModel.of(ResourceLocation.fromNamespaceAndPath("demo", "block/" + path));
+                    }
+                }""",
+            "demo/Controller": """import net.createmod.catnip.animation.LerpedFloat;
+                public class Controller {
+                    int transferTimer;
+                    float distance;
+                    LerpedFloat connectionAnimation;
+                    Integer getTransferTimeout() { return 40; }
+                    public boolean isConnected() {
+                        int timeout = getTransferTimeout();
+                        return transferTimer >= 6 && transferTimer <= timeout + 6;
+                    }
+                    public float getExtensionDistance(float partial) {
+                        return (float) (Math.pow(connectionAnimation.getValue(partial), 3.0) * distance / 4.0);
+                    }
+                    public float getConnectionDistance() { return distance; }
+                }""",
+            "demo/Movement": """import net.createmod.catnip.animation.LerpedFloat;
+                public class Movement {
+                    static class Context { boolean stall; }
+                    static LerpedFloat getAnimation(Context ctx) { return null; }
+                    public static void findInterface(LerpedFloat animation, Controller controller) {
+                        animation.chase(controller.getConnectionDistance() / 4f, 0.125, LerpedFloat.Chaser.LINEAR);
+                    }
+                    public static void reset(Context ctx) {
+                        ctx.stall = false;
+                        getAnimation(ctx).chase(0, 0.125, LerpedFloat.Chaser.LINEAR);
+                    }
+                }""",
+            "demo/Renderer": """import net.minecraft.world.level.block.state.BlockState;
+                import net.createmod.catnip.render.SuperByteBuffer;
+                public class Renderer {
+                    public static void render(BlockState state, boolean powered, float extension, Object a, Object b,
+                            SuperByteBuffer middle, SuperByteBuffer top) {
+                        middle.translate(0f, extension * 0.625f + 0.25f, 0f);
+                        top.translate(0f, extension, 0f);
+                    }
+                }""",
+        })
+        jar = self.root / "mixed-parts.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"demo"}')
+            for source in (self.root / "demo").glob("*.class"):
+                archive.write(source, source.relative_to(self.root).as_posix())
+            archive.writestr("assets/demo/blockstates/port.json", '{"variants":{"":{"model":"demo:block/port/top"}}}')
+            for model in ("port/middle", "port/powered", "port/top", "symmetry/plane"):
+                archive.writestr(f"assets/demo/models/block/{model}.json", '{"parent":"minecraft:block/block"}')
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        groups = {"port": {"mode": "renderer", "fields": {
+            "middle": "MIDDLE", "middle_powered": "MIDDLE_POWERED", "top": "TOP"}}}
+        collar = {"controller": "demo/Controller", "renderer": "demo/Renderer", "movement": "demo/Movement"}
+        legacy = {"namespace": "demo", "owner": "demo/Parts", "groups": groups, "collar": collar}
+        old = models.select_partials(jar, legacy, expected=digest)
+        self.assertEqual(old["demo:port"]["motion"], dict(ramp=6, exponent=3.0, divisor=4.0,
+                                                         step=0.125, scale=0.625, offset=0.25))
+        mixed_groups = {**groups, "symmetry": {"mode": "attachments", "fields": {"plane": "MIRROR"}}}
+        mixed = {**legacy, "groups": mixed_groups, "collar": {**collar, "groups": ["port"]}}
+        chosen = models.select_partials(jar, mixed, expected=digest)
+        self.assertEqual(chosen["demo:port"], old["demo:port"])
+        self.assertEqual(chosen["demo:symmetry"], {"mode": "attachments", "parts": {"plane": "demo:block/symmetry/plane"}})
+        out = models.partial_models_module(chosen)
+        self.assertEqual(out.count(b"const MOTION:"), 1)
+        self.assertIn(b'"demo:moddedmc/parts/plane"', out)
+        existing = json.dumps({"unowned": {"obj": "demo:models/raw.obj"}}).encode()
+        before = models.partial_descriptor(existing, old)
+        after = models.partial_descriptor(before, chosen)
+        self.assertEqual(models.partial_projection(before, models.partial_aliases(old)),
+                         models.partial_projection(after, models.partial_aliases(old)))
+        self.assertEqual(json.loads(after)["unowned"], json.loads(existing)["unowned"])
+        self.assertEqual(json.loads(after)["plane"], "demo:block/symmetry/plane")
+        client_groups = {**groups, "symmetry": {"mode": "client_attachments", "fields": {"plane": "MIRROR"}}}
+        client_policy = {**mixed, "groups": client_groups}
+        client = models.select_partials(jar, client_policy, expected=digest)
+        self.assertEqual(client["demo:symmetry"],
+                         {"mode": "client_attachments", "parts": {"plane": "demo:block/symmetry/plane"}})
+        self.assertEqual(models.partial_models_module(client), models.partial_models_module(old))
+        self.assertEqual(models.partial_aliases(client), models.partial_aliases(chosen))
+        self.assertEqual(models.partial_descriptor(before, client), after)
+        with self.assertRaisesRegex(ValueError, "non-attachment group"):
+            models.select_partials(jar, {**client_policy, "collar": {**collar, "groups": ["symmetry"]}}, expected=digest)
+        # Legacy policy remains fail-closed for undeclared mixed motion.
+        with self.assertRaisesRegex(ValueError, "three portable collar parts"):
+            models.select_partials(jar, {**legacy, "groups": mixed_groups}, expected=digest)
+        for selected in ([], ["port", "port"], ["unknown"], ["port", 1]):
+            with self.subTest(groups=selected), self.assertRaisesRegex(ValueError, "distinct reviewed"):
+                models.select_partials(jar, {**mixed, "collar": {**collar, "groups": selected}}, expected=digest)
+        with self.assertRaisesRegex(ValueError, "non-attachment group"):
+            models.select_partials(jar, {**mixed, "collar": {**collar, "groups": ["symmetry"]}}, expected=digest)
+
+
+
+class PinnedDependencyParts(JavaFixture):
+    def sources(self, *, shadow=False, missing=False, asset_shadow=False):
+        self.compile_fixture({
+            "net/minecraft/resources/ResourceLocation": """public class ResourceLocation {
+                public static ResourceLocation fromNamespaceAndPath(String ns, String path) { return null; }
+            }""",
+            "dev/engine_room/flywheel/lib/model/baked/PartialModel": """
+                import net.minecraft.resources.ResourceLocation;
+                public class PartialModel {
+                    public static PartialModel of(ResourceLocation id) { return null; }
+                }""",
+            "library/Parts": """
+                import dev.engine_room.flywheel.lib.model.baked.PartialModel;
+                import net.minecraft.resources.ResourceLocation;
+                public class Parts {
+                    public static final PartialModel ONE = block("flame/one");
+                    public static final PartialModel TWO = block("flame/two");
+                    public static final PartialModel UNUSED = block("flame/unused");
+                    private static PartialModel block(String path) {
+                        return PartialModel.of(ResourceLocation.fromNamespaceAndPath("library", "block/" + path));
+                    }
+                }""",
+            "demo/OwnParts": """
+                import dev.engine_room.flywheel.lib.model.baked.PartialModel;
+                import net.minecraft.resources.ResourceLocation;
+                public class OwnParts {
+                    public static final PartialModel OWN = block("own/first");
+                    private static PartialModel block(String path) {
+                        return PartialModel.of(ResourceLocation.fromNamespaceAndPath("demo", "block/" + path));
+                    }
+                }""",
+            "demo/Renderer": """
+                import dev.engine_room.flywheel.lib.model.baked.PartialModel;
+                public class Renderer {
+                    public static PartialModel pick(boolean active) {
+                        return active ? library.Parts.ONE : library.Parts.TWO;
+                    }
+                    public static PartialModel unrelated() { return library.Parts.UNUSED; }
+                }""",
+        })
+        dependency = self.root / "library-exact.jar"
+        with zipfile.ZipFile(dependency, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"library","version":"1"}')
+            archive.write(self.root / "library/Parts.class", "library/Parts.class")
+            for name in ("one", "two", "unused"):
+                if not (missing and name == "two"):
+                    archive.writestr(f"assets/library/models/block/flame/{name}.json", '{}')
+        primary = self.root / "primary.jar"
+        with zipfile.ZipFile(primary, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"demo","version":"1"}')
+            for name in ("demo/OwnParts", "demo/Renderer"):
+                archive.write(self.root / (name + ".class"), name + ".class")
+            if shadow:
+                archive.write(self.root / "library/Parts.class", "library/Parts.class")
+            if asset_shadow:
+                archive.writestr("assets/library/models/block/flame/one.json", '{"parent":"demo:block/other"}')
+            archive.writestr("assets/demo/models/block/own/first.json", '{}')
+        pin = hashlib.sha256(dependency.read_bytes()).hexdigest()
+        digest = hashlib.sha256(primary.read_bytes()).hexdigest()
+        dep_rule = dict(file=dependency.name, sha256=pin, namespace="library", owner="library/Parts",
+                        consumer="demo/Renderer", methods=[[
+                            "pick", "(Z)Ldev/engine_room/flywheel/lib/model/baked/PartialModel;"]])
+        policy = dict(namespace="demo", owner="demo/OwnParts", groups={
+            "own": dict(mode="attachments", fields={"first": "OWN"}, aliases={"first": "own/first"}),
+            "flame": dict(mode="attachments", fields={"one": "ONE", "two": "TWO"},
+                          aliases={"one": "burner/one", "two": "burner/two"}, dependency=dep_rule),
+            "preview": dict(mode="client_attachments", fields={"client/preview": "OWN"}),
+        })
+        return primary, dependency, digest, policy
+
+    def test_real_dependency_partial_references_and_nested_existing_aliases(self):
+        primary, _, digest, policy = self.sources()
+        chosen = models.select_partials(primary, policy, expected=digest)
+        expected = {"own/first": "demo:block/own/first", "client/preview": "demo:block/own/first",
+                    "burner/one": "library:block/flame/one", "burner/two": "library:block/flame/two"}
+        self.assertEqual(models.partial_aliases(chosen), expected)
+        generated = models.partial_models_module(chosen)
+        self.assertIn(b'const ONE: &str = "demo:moddedmc/parts/burner/one"', generated)
+        self.assertIn(b'const TWO: &str = "demo:moddedmc/parts/burner/two"', generated)
+        self.assertIn(b'const FIRST: &str = "demo:moddedmc/parts/own/first"', generated)
+        self.assertNotIn(b"mod preview", generated)
+        descriptor = json.dumps({**expected, "unowned": {"obj": "demo:models/other.obj"}}).encode()
+        self.assertEqual(models.partial_descriptor(descriptor, chosen), descriptor)
+        self.assertEqual(json.loads(models.partial_projection(descriptor, models.partial_aliases(chosen))), expected)
+
+    def test_real_unselected_dependency_field_wrong_source_shadow_and_aliases_refuse(self):
+        primary, dependency, digest, policy = self.sources()
+        group = policy["groups"]["flame"]
+        group["fields"]["unused"] = "UNUSED"
+        group["aliases"]["unused"] = "burner/unused"
+        with self.assertRaisesRegex(ValueError, "no actual primary renderer reference"):
+            models.select_partials(primary, policy, expected=digest)
+        del group["fields"]["unused"]
+        del group["aliases"]["unused"]
+        group["aliases"]["one"] = "../unsafe"
+        with self.assertRaisesRegex(ValueError, "distinct mapped attachment aliases"):
+            models.select_partials(primary, policy, expected=digest)
+        group["aliases"]["one"] = "burner/two"
+        with self.assertRaisesRegex(ValueError, "distinct mapped attachment aliases"):
+            models.select_partials(primary, policy, expected=digest)
+        group["aliases"]["one"] = "burner/one"
+        policy["groups"]["preview"]["fields"]["../unsafe"] = "OWN"
+        with self.assertRaisesRegex(ValueError, "invalid display partial field"):
+            models.select_partials(primary, policy, expected=digest)
+        del policy["groups"]["preview"]["fields"]["../unsafe"]
+        old = dependency.read_bytes()
+        dependency.write_bytes(old + b" ")
+        with self.assertRaisesRegex(ValueError, "dependency release or namespace changed"):
+            models.select_partials(primary, policy, expected=digest)
+        dependency.write_bytes(old)
+        primary, _, digest, policy = self.sources(shadow=True)
+        with self.assertRaisesRegex(ValueError, "shadows a selected dependency"):
+            models.select_partials(primary, policy, expected=digest)
+        primary, _, digest, policy = self.sources(asset_shadow=True)
+        with self.assertRaisesRegex(ValueError, "shadows a selected dependency model"):
+            models.select_partials(primary, policy, expected=digest)
+        primary, _, digest, policy = self.sources(missing=True)
+        with self.assertRaisesRegex(ValueError, "no exact shipped model"):
+            models.select_partials(primary, policy, expected=digest)
 
 
 if __name__ == "__main__":

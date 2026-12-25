@@ -1,7 +1,8 @@
 //! Refined 3.2.1: a provider's signed priority orders competing patterns at request time.
 //! It does not rewrite existing tasks or change which physical machine accepts their orders.
 use crate::{
-    Opened, Runtime, Session, Stack, ViewMode, autocrafting::Autocrafter, decorated, grid_search,
+    Opened, Role, Runtime, Session, Stack, ViewMode, autocrafting::Autocrafter, decorated,
+    grid_search, transfer::External,
 };
 use moddedmc_api::{
     Player, Pos,
@@ -36,9 +37,49 @@ pub(super) fn ordered(priorities: &[i32], candidates: impl Iterator<Item = usize
     heap
 }
 
+pub(super) const OPEN_EXTERNAL_BOTH: u64 = 609;
+pub(super) const OPEN_EXTERNAL_INSERT: u64 = 610;
+pub(super) const OPEN_EXTERNAL_EXTRACT: u64 = 611;
+
+#[derive(Clone, Copy)]
+enum Original {
+    Pattern(i32),
+    External {
+        insert: i32,
+        extract: i32,
+        field: ExternalField,
+    },
+}
+
+#[derive(Clone, Copy)]
+enum ExternalField {
+    Both,
+    Insert,
+    Extract,
+}
+
+impl ExternalField {
+    fn control(tag: u64) -> Option<Self> {
+        match tag {
+            OPEN_EXTERNAL_BOTH => Some(Self::Both),
+            OPEN_EXTERNAL_INSERT => Some(Self::Insert),
+            OPEN_EXTERNAL_EXTRACT => Some(Self::Extract),
+            _ => None,
+        }
+    }
+    fn title(self) -> &'static str {
+        match self {
+            Self::Both => "External Storage insert and extract priority",
+            Self::Insert => "External Storage insert priority",
+            Self::Extract => "External Storage extract priority",
+        }
+    }
+}
+
+/// Exact original priority fields are rechecked before the signed edit commits.
 #[derive(Clone, Copy)]
 pub(super) struct Edit {
-    original: i32,
+    original: Original,
     pub(super) draft: i32,
 }
 
@@ -70,17 +111,93 @@ pub(super) fn side_button(
     );
 }
 
+pub(super) fn external_buttons(
+    policy: &External,
+    slots: &mut [Option<Vec<u8>>],
+    controls: &mut Vec<Control>,
+) {
+    control(
+        slots,
+        controls,
+        36,
+        OPEN_EXTERNAL_BOTH,
+        "minecraft:comparator",
+        &format!(
+            "Set both priorities: {} / {}",
+            policy.insert_priority, policy.extract_priority
+        ),
+    );
+    control(
+        slots,
+        controls,
+        37,
+        OPEN_EXTERNAL_INSERT,
+        "minecraft:hopper",
+        &format!("Insert priority: {}", policy.insert_priority),
+    );
+    control(
+        slots,
+        controls,
+        38,
+        OPEN_EXTERNAL_EXTRACT,
+        "minecraft:dropper",
+        &format!("Extract priority: {}", policy.extract_priority),
+    );
+}
+
 impl Edit {
     pub(super) fn read(raw: &[u8]) -> Option<Self> {
-        let original = Autocrafter::decode(&fastnbt::from_bytes(raw).ok()?)?.priority;
+        let priority = Autocrafter::decode(&fastnbt::from_bytes(raw).ok()?)?.priority;
         Some(Self {
-            original,
-            draft: original,
+            original: Original::Pattern(priority),
+            draft: priority,
         })
     }
-    pub(super) fn current(self, raw: &[u8]) -> bool {
-        Self::read(raw).is_some_and(|other| self.original == other.original)
+    pub(super) fn read_external(raw: &[u8], tag: u64) -> Option<Self> {
+        let field = ExternalField::control(tag)?;
+        let policy = External::decode(&fastnbt::from_bytes(raw).ok()?)?;
+        let (insert, extract) = (policy.insert_priority, policy.extract_priority);
+        Some(Self {
+            original: Original::External {
+                insert,
+                extract,
+                field,
+            },
+            draft: match field {
+                ExternalField::Both | ExternalField::Insert => insert,
+                ExternalField::Extract => extract,
+            },
+        })
     }
+    pub(super) fn title(self) -> &'static str {
+        match self.original {
+            Original::Pattern(_) => "Autocrafter priority",
+            Original::External { field, .. } => field.title(),
+        }
+    }
+    pub(super) fn for_role(self, role: Role) -> bool {
+        match self.original {
+            Original::Pattern(_) => role == Role::Autocrafter,
+            Original::External { .. } => role == Role::External,
+        }
+    }
+    pub(super) fn current(self, raw: &[u8]) -> bool {
+        match self.original {
+            Original::Pattern(original) => fastnbt::from_bytes(raw)
+                .ok()
+                .and_then(|root| Autocrafter::decode(&root))
+                .is_some_and(|state| state.priority == original),
+            Original::External {
+                insert, extract, ..
+            } => fastnbt::from_bytes(raw)
+                .ok()
+                .and_then(|root| External::decode(&root))
+                .is_some_and(|policy| {
+                    policy.insert_priority == insert && policy.extract_priority == extract
+                }),
+        }
+    }
+
     pub(super) fn show(self, player: &Player<'_>, world: World<'_>, site: Pos) {
         crate::show_view(
             player,
@@ -136,20 +253,54 @@ impl Edit {
         let Some(before) = grid_search::current(api, world, player, session) else {
             return;
         };
+        if !self.for_role(session.role) || !self.current(&before.nbt) {
+            return;
+        }
         let Ok(mut root) = fastnbt::from_bytes(&before.nbt) else {
             return;
         };
-        let Some(mut state) = Autocrafter::decode(&root) else {
-            return;
-        };
-        if state.priority != self.original {
-            return;
-        }
-        if state.priority != value {
-            state.priority = value;
-            if state.encode(&mut root).is_none() {
-                return;
+        let changed = match self.original {
+            Original::Pattern(original) => {
+                let Some(mut state) = Autocrafter::decode(&root) else {
+                    return;
+                };
+                if original == value {
+                    false
+                } else {
+                    state.priority = value;
+                    if state.encode(&mut root).is_none() {
+                        return;
+                    }
+                    true
+                }
             }
+            Original::External {
+                insert,
+                extract,
+                field,
+            } => {
+                let Some(mut policy) = External::decode(&root) else {
+                    return;
+                };
+                match field {
+                    ExternalField::Both => {
+                        policy.insert_priority = value;
+                        policy.extract_priority = value;
+                    }
+                    ExternalField::Insert => policy.insert_priority = value,
+                    ExternalField::Extract => policy.extract_priority = value,
+                }
+                if (policy.insert_priority, policy.extract_priority) == (insert, extract) {
+                    false
+                } else {
+                    if policy.encode(&mut root).is_none() {
+                        return;
+                    }
+                    true
+                }
+            }
+        };
+        if changed {
             let Ok(after) = fastnbt::to_bytes(&root) else {
                 return;
             };

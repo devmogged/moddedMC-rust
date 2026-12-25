@@ -18,6 +18,7 @@ use moddedmc_api::{
 };
 
 pub(crate) mod blast;
+mod egg_hatch;
 mod fuse;
 use fuse::{Live, Saved, Step};
 
@@ -171,6 +172,15 @@ pub(crate) fn accepted_lightning(mob: Entity<'_>, source: &str) {
 }
 
 pub(crate) fn ignite(event: &mut UseMob<'_>) -> UseResult {
+    use_tagged_igniter(event, arm)
+}
+
+/// Both released creeper relatives use the item tag and one native hand wear
+/// before starting their own server-side body action.
+pub(crate) fn use_tagged_igniter(
+    event: &mut UseMob<'_>,
+    arm: impl FnOnce(World<'_>, Entity<'_>),
+) -> UseResult {
     let (Some(mob), Some(_player), Ok(tags), Some(stack)) =
         (event.mob, event.player, tags::require(), event.stack.read())
     else {

@@ -1,0 +1,102 @@
+# Real stock inventory uses the single linked shell returned by a native
+# destruction, and sees the same reserve after moving and re-placing it.
+properties save-player-data=true
+seed 970
+area -6 145 -6 12 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 12 156 6 minecraft:air
+cmd fill -6 148 -6 12 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false]
+cmd setblock 4 149 0 sophisticatedstorage:shulker_box[facing=north]
+cmd data merge block 4 149 0 {color:"blue"}
+cmd setblock 8 149 0 sophisticatedstorage:iron_shulker_box[facing=north]
+tick 10
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 24 use {"ticks":1}
+cmd execute if data block 4 149 0 {color:"blue","sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client camera {"pos":[8.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 24 use {"ticks":1}
+cmd execute if data block 8 149 0 {"sophisticatedstorage:shared_bank":{Group:1L,Member:4L}} unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+cmd gamerule minecraft:block_drops false
+cmd setblock 8 149 0 minecraft:air destroy
+cmd execute if block 8 149 0 minecraft:air unless entity @e[type=minecraft:item,x=8.5,y=149.5,z=0.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box"}}] run say WITHOUT_DROP
+expect WITHOUT_DROP
+cmd gamerule minecraft:block_drops true
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24.13}
+tick 20
+cmd setblock 4 149 0 minecraft:air destroy
+tick 20
+cmd execute if entity @e[type=minecraft:item,x=4.5,y=149.5,z=0.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:item_model":"sophisticatedstorage:blue_shulker_box"}}}]
+expect ^Test passed\. Count: 1$
+cmd tp @e[type=minecraft:item,x=4.5,y=149.5,z=0.5,distance=..3,limit=1,nbt={Item:{id:"sophisticatedstorage:shulker_box"}}] TestClient
+tick 30
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" run say PAID_SHELL_PICKUP
+expect PAID_SHELL_PICKUP
+cmd item replace entity TestClient hotbar.2 with minecraft:gold_ingot[minecraft:custom_name="Road payout",minecraft:custom_data={RecoveryGold:961}] 11
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+client-step 12 slot_click {"slot":36,"button":0}
+client-step 20 slot_click {"slot":38,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/38/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":36,"button":0}
+client close_screen
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Road payout"}
+client assert_result {"pointer":"/slots/0/count","equals":11}
+client close_screen
+client disconnect
+
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[6.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[6.5,148.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,148,0]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if data block 6 149 0 {color:"blue","sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 6 149 0 Items[0]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[6.5,149.4,0.5]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Road payout"}
+client assert_result {"pointer":"/slots/0/count","equals":11}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"swap"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:11,components:{"minecraft:custom_data":{RecoveryGold:961}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:shulker_box"}]
+expect ^Test passed$
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

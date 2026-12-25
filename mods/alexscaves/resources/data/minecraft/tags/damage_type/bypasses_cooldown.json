@@ -1,6 +1,9 @@
 {
   "replace": false,
   "values": [
-    "alexscaves:nuke"
+    "alexscaves:nuke",
+    "alexscaves:raygun",
+    "alexscaves:dark_arrow",
+    "alexscaves:desolate_dagger"
   ]
 }

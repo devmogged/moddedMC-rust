@@ -1,0 +1,21 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:frostmint"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.frostmint_explosion.title",
+      "fallback": "Explosive Combination"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.frostmint_explosion.desc",
+      "fallback": "Be nearby when a Frostmint falls into Purple Soda"
+    }
+  },
+  "parent": "alexscaves:alexscaves/enter_purple_soda",
+  "criteria": {
+    "frostmint_explosion": {
+      "trigger": "alexscaves:frostmint_explosion"
+    }
+  }
+}

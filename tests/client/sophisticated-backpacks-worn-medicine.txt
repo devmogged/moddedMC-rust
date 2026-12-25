@@ -71,16 +71,21 @@ client-step 14 slot_click {"slot":45,"button":0}
 client-step 14 slot_click {"slot":83,"button":0,"mode":"quick_move"}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
-client close_screen
+# Keep the guest cargo menu open for both paid-health checks.
 cmd damage TestClient 10 minecraft:generic
 cmd damage CampKeeper 6 minecraft:generic
 tick 80
 cmd execute if entity @a[name=CampKeeper,nbt={Health:14.0f}] if entity @a[name=TestClient,nbt={Health:10.0f}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potion",components:{"minecraft:custom_data":{CampDose:1}}}]
 expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
 cmd damage CampKeeper 2 minecraft:generic
 tick 100
 cmd execute if entity @a[name=CampKeeper,nbt={Health:16.0f}] if entity @a[name=TestClient,nbt={Health:10.0f}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potion",components:{"minecraft:custom_data":{CampDose:1}}}]
 expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
 client disconnect
 restart
 client join
@@ -105,6 +110,31 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/9/properties/name","equals":"Health below 65%"}
 cmd execute if data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potion",components:{"minecraft:custom_data":{CampDose:1}}}] unless data entity CampKeeper Inventory[{id:"minecraft:glass_bottle"}]
 expect ^Test passed$
+client close_screen
+# Open an ordinary held Backpack and put one paid meal into its live cargo.
+cmd effect give TestClient minecraft:hunger 60 255 true
+tick 360
+cmd execute if data entity TestClient {foodLevel:0}
+expect ^Test passed$
+cmd effect clear TestClient minecraft:hunger
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.4 with sophisticatedbackpacks:feeding_upgrade[minecraft:custom_data={CampMedicine:4}]
+cmd item replace entity TestClient hotbar.5 with minecraft:suspicious_stew[minecraft:suspicious_stew_effects=[{id:"minecraft:night_vision",duration:1200}]]
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client hotbar_select {"slot":3}
+client-step 20 use {"ticks":1}
+client-step 15 slot_click {"slot":49,"button":0}
+client-step 15 slot_click {"slot":85,"button":0,"mode":"quick_move"}
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:feeding_upgrade"}]
+expect ^Test passed$
+client-step 15 slot_click {"slot":45,"button":0}
+client-step 15 slot_click {"slot":86,"button":0,"mode":"quick_move"}
+tick 140
+cmd execute if data entity TestClient {foodLevel:6} if data entity TestClient active_effects[{id:"minecraft:night_vision"}] unless data entity TestClient Inventory[{id:"minecraft:suspicious_stew"}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
 client assert_no_render_errors
 client close_screen
 client disconnect

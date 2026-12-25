@@ -19,6 +19,9 @@ expect entity data: 2$
 cmd item replace entity TestClient hotbar.1 with create:netherite_backtank
 cmd item replace entity TestClient hotbar.2 with minecraft:enchanted_book[minecraft:stored_enchantments={"create:capacity":3}]
 client-step 5 hotbar_select {"slot":1}
+client-step 3 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"create:netherite_backtank",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:enchantments" if data entity TestClient Inventory[{Slot:0b,id:"create:copper_backtank",count:1,components:{"minecraft:custom_data":{"create:banktank_air":750},"minecraft:enchantments":{"create:capacity":2}}}] run say SCALAR_CAPACITY_SELECTED_REAL
+expect SCALAR_CAPACITY_SELECTED_REAL$
 cmd enchant TestClient create:capacity 2
 cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:enchantments"."create:capacity"
 expect entity data: 2$

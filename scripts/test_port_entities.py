@@ -5,6 +5,7 @@ import json
 import unittest
 import zipfile
 from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
 
 import port_breeding
 import port_checks
@@ -14,6 +15,71 @@ import port_goals
 import port_native
 import port_plan
 from port_test_fixture import JavaFixture
+
+
+class LogicalEntityTraitsTest(unittest.TestCase):
+    def test_an_interface_on_a_tamable_body_is_not_a_spawn_category(self):
+        marker = "net/minecraft/world/entity/monster/Enemy"
+        animal = "net/minecraft/world/entity/TamableAnimal"
+        monster = "net/minecraft/world/entity/monster/Monster"
+        rows = {
+            ("demo/Hound", "<type>", animal): [("IMPLEMENTS", "demo/LocalEnemy")],
+            ("demo/LocalEnemy", "<type>", "java/lang/Object"): [("IMPLEMENTS", marker)],
+            ("demo/Magnetron", "<type>", monster): [],
+            ("demo/Dinosaur", "<type>", animal): [],
+            ("demo/Unknown", "<type>", "other/ExternalMob"): [],
+        }
+
+        class Archive:
+            tables = {"--tables": rows}
+
+            def add(self, owners):
+                pass
+
+        roots = {monster: True, animal: False, "java/lang/Object": False}
+        query = lambda owner: entities.released_trait(Archive(), owner, marker, roots)
+        self.assertIs(query("demo/Hound"), True)
+        self.assertIs(query("demo/Magnetron"), True)
+        self.assertIs(query("demo/Dinosaur"), False)
+        self.assertIsNone(query("demo/Unknown"))
+
+    def test_decodes_only_direct_or_transparently_forwarded_factories(self):
+        kind, builder, factory, category, world, create, build, _ = entities.INTERMEDIARY_FACTORY
+        target = "demo/Hull"
+        ctor = f"(L{kind};L{world};)V"
+        coded = ("LAMBDA", "create", f"()L{factory};", "STATIC", target, "allocate", ctor[:-1] + f"L{target};")
+        makers = {coded[4:]: [("STATIC",), ("NEW", target), ("DUP",), ("LOAD", "0"), ("LOAD", "1"),
+                             ("INVOKESPECIAL", target, "<init>", ctor), ("ARETURN",)],
+                  (target, "<init>", ctor): [("INSTANCE",)]}
+
+        class Archive:
+            tables = {"--tables": makers}
+
+            def add(self, owners):
+                pass
+
+        code = [coded, ("GETSTATIC", category, "boat", f"L{category};"),
+                ("INVOKESTATIC", builder, create, f"(L{factory};L{category};)L{builder};"),
+                ("FLOAT", "1.0"), ("FLOAT", "2.0"),
+                ("INVOKEVIRTUAL", builder, "method_17687", f"(FF)L{builder};"),
+                ("STRING", "hull"), ("INVOKEVIRTUAL", builder, build, f"({entities.STRING})L{kind};")]
+
+        def match(ops):
+            return entities.literal_entity_factory(ops, entities.INTERMEDIARY_FACTORY, Archive())
+
+        self.assertEqual(match(code), ("hull", target))
+        self.assertEqual(match([(*coded[:3], "CONSTRUCTOR", target, "<init>", ctor), *code[1:]]),
+                         ("hull", target))
+        makers[coded[4:]][4] = ("LOAD", "0")
+        self.assertIsNone(match(code))
+
+    def test_keeps_observed_negative_distinct_from_unknown_in_generated_code(self):
+        out = entities.traits_module({"enemy": {"demo:animal": False, "demo:missing": None,
+                                               "demo:hound": True}}).decode()
+        self.assertIn('("enemy", "animal", false)', out)
+        self.assertIn('("enemy", "hound", true)', out)
+        self.assertNotIn("missing", out)
+        self.assertLess(out.index('"animal"'), out.index('"hound"'))
 
 
 ENTITY = entities.ENTITY
@@ -118,6 +184,115 @@ class EntityTest(JavaFixture):
             archive.writestr("assets/demo/models/item/bird_egg.json", '{"parent":"minecraft:item/template_spawn_egg"}')
         return jar
 
+    def test_warm_behavior_visitors_replay_only_consumed_class_and_definition_members(self):
+        import port_mob_sounds
+        from port_jar import Release, reuse_release_metadata
+
+        jar = self.jar("visitor")
+        language = "assets/demo/lang/en_us.json"
+        sounds = "assets/demo/sounds.json"
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.writestr(sounds, '{"bird":{"sounds":["demo:bird"]}}')
+            archive.writestr("assets/demo/textures/unused.png", b"unconsumed image fixture")
+            archive.writestr("assets/demo/models/item/unused.json", "{}")
+            archive.writestr("assets/demo/sounds/unused.ogg", b"opaque member fixture, not audio")
+            # Classification is intentional: these mixin-named JSON paths
+            # aren't assets to the cold behavior visitor either.
+            archive.writestr("assets/mixinmod/lang/en_us.json", '{"entity.mixinmod.ignored":"Ignored"}')
+            archive.writestr("assets/mixinmod/sounds.json", '{"ignored":{"sounds":["mixinmod:ignored"]}}')
+            archive.write(self.root / "demo/Finch.class", "META-INF/versions/25/demo/Finch.class")
+        with zipfile.ZipFile(jar) as archive:
+            class_paths = [name for name in archive.namelist()
+                           if name.endswith(".class") and not name.startswith("META-INF/")]
+
+        for factory, assets in (
+            (port_goals.GoalMethods, {language}),
+            (lambda: port_mob_sounds.VoiceMethods(goals=True), {language, sounds}),
+            (lambda: port_mob_sounds.VoiceMethods(goals=False), {language, sounds}),
+        ):
+            reads, original = [], zipfile.ZipFile.read
+
+            def counted(archive, entry, *args, **kwargs):
+                reads.append(entry.filename if isinstance(entry, zipfile.ZipInfo) else entry)
+                return original(archive, entry, *args, **kwargs)
+
+            with self.subTest(factory=factory), reuse_release_metadata():
+                cold, warm = factory(), factory()
+                first = Release(jar, cold, normalize=False)
+                with patch.object(zipfile.ZipFile, "read", counted):
+                    second = Release(jar, warm, normalize=False)
+                self.assertEqual(vars(warm), vars(cold))
+                self.assertEqual((second.sha256, second.hashes, second.data, second.issues, second.converted),
+                                 (first.sha256, first.hashes, first.data, first.issues, first.converted))
+                # Real complete archive evidence remains available even when
+                # the selected visitor doesn't need to inflate these bytes.
+                self.assertIn(("assets", "assets/demo/sounds/unused.ogg"), second.hashes)
+                self.assertCountEqual(reads, [*class_paths, *assets])
+
+    def test_reviewed_behavior_modules_stream_only_their_actual_derived_evidence(self):
+        import port_diets
+        import port_mob_sounds
+        import port_motion
+        import port_placements
+        from test_port_goals import AI, SOURCES as goals
+
+        source = dict(SOURCES)
+        source[ENTITY + "Mob"] = source[ENTITY + "Mob"].replace(
+            "class Mob {", "class Mob { public net.minecraft.world.entity.ai.goal.GoalSelector goalSelector;")
+        for name in ("GoalSelector", "Goal", "FloatGoal"):
+            source[AI + name] = goals[AI + name]
+        source[port_mob_sounds.SOUND] = "public class SoundEvent {}"
+        source["demo/Release"] = source["demo/Release"].replace("class Finch extends Mob {", """
+            class Finch extends Mob {
+                protected void registerGoals() {
+                    goalSelector.addGoal(3, new net.minecraft.world.entity.ai.goal.FloatGoal(this));
+                }
+                net.minecraft.sounds.SoundEvent getDeathSound() { return null; }""")
+        jar = str(self.jar("selected", source))
+        full, = port_goals.batch([dict(jar=jar)], with_sounds=True)["releases"]
+        self.assertTrue(full["classes"]["demo/Finch"])
+        self.assertEqual(full["sounds"]["classes"]["demo/Finch"]["supported"]["death"], "")
+        self.assertIn("demo:songbird", full["entities"]["supported"])
+
+        plans = [(dict(port=str(self.root / name), jar=jar), {family}) for name, family in (
+            ("ships", "entity_traits"), ("goals", "goal"), ("voices", "sound"))]
+        with (
+            patch.object(port_goals, "goal_classes", wraps=port_goals.goal_classes) as goals_scan,
+            patch.object(entities, "catalog", wraps=entities.catalog) as catalog,
+            patch.object(port_breeding, "analyze", wraps=port_breeding.analyze) as breeding,
+            patch.object(port_mob_sounds, "analyze", wraps=port_mob_sounds.analyze) as sound,
+            patch.object(port_diets, "analyze", side_effect=AssertionError("unowned diet scan")),
+            patch.object(port_motion, "analyze", side_effect=AssertionError("unowned movement scan")),
+            patch.object(port_placements, "analyze", side_effect=AssertionError("unowned spawn scan")),
+            patch.object(port_goals, "suggestions", side_effect=AssertionError("unowned survey suggestions")),
+            patch.object(port_mob_sounds, "suggestions", side_effect=AssertionError("unowned sound suggestions")),
+        ):
+            result = port_goals.module_rows(plans)
+            ships = next(result)
+            self.assertEqual(ships, dict(plans[0][0], sha256=full["sha256"], entities=full["entities"]))
+            self.assertEqual((goals_scan.call_count, catalog.call_count, breeding.call_count, sound.call_count),
+                             (0, 1, 0, 0))
+            ai = next(result)
+            self.assertEqual(ai, dict(plans[1][0], sha256=full["sha256"], classes=full["classes"],
+                                      controllers=full["controllers"], entities=full["entities"],
+                                      breeding=full["breeding"]))
+            self.assertEqual((goals_scan.call_count, catalog.call_count, breeding.call_count, sound.call_count),
+                             (1, 2, 1, 0))
+            voices = next(result)
+            self.assertEqual(voices, dict(plans[2][0], sha256=full["sha256"],
+                                          sounds={"classes": full["sounds"]["classes"]}))
+            self.assertEqual((goals_scan.call_count, catalog.call_count, breeding.call_count, sound.call_count),
+                             (1, 2, 1, 1))
+            self.assertIsNone(next(result, None))
+
+        # All remaining receipt families share the same dependency closure.
+        # Compare the complete generated evidence rather than inventing a
+        # selected class list or mocking any parsed methods.
+        selected, = port_goals.module_rows([(dict(jar=jar), {"colors", "egg", "entity", "diet", "motion", "spawn"})])
+        for field in ("sha256", "classes", "controllers", "entities", "diets", "motion", "spawns"):
+            self.assertEqual(selected[field], full[field])
+        self.assertEqual(set(selected), {"jar", "sha256", "classes", "controllers", "entities", "diets", "motion", "spawns"})
+
     def test_breeding_follows_the_registered_factory_and_rejects_a_null_update(self):
         from test_port_goals import AI, SOURCES as goals
 
@@ -169,6 +344,21 @@ class EntityTest(JavaFixture):
         port = self.root / "demo"
         (port / "Cargo.toml").write_text('[package]\nname = "demo"\n')
         (port / "goal-rules.json").write_text(json.dumps(policy))
+        # Module-only refresh must still validate the released breeding factory,
+        # not merely emit the unchanged BreedGoal instructions.
+        requested = [(dict(port=str(port), jar=path), {"goal"}) for path in (jar, update)]
+        for selected, baseline in zip(port_goals.module_rows(requested), (old, new), strict=True):
+            entry = dict(port=str(port), jar=selected["jar"], sha256=selected["sha256"])
+            expected, actual = {}, {}
+            full_row, = port_plan.generated(entry, baseline, products=expected, families={"goal"})
+            selected_row, = port_plan.generated(entry, selected, products=actual, families={"goal"})
+            self.assertEqual((selected_row, actual), (full_row, expected))
+            if selected["jar"] == jar:
+                self.assertIn("goal", actual)
+            else:
+                self.assertEqual(selected_row["status"], "review")
+                self.assertIn("does not return this species", selected_row["reason"])
+                self.assertFalse(actual)
         report = port_checks.generated([dict(port=str(port), jar=jar)], ["demo:song*"], [], "breeding")
         case, = report["cases"]
         scenario = port_breeding.scenario("demo", case["births"]).decode()

@@ -1,0 +1,67 @@
+# Native Survival crafting-table control for #2700. Tests the recipe result, not the JEI button.
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 30 sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd time set day
+cmd tp tester 3005.5 300 3007.5 180 30
+await 15 \[bot\] teleported to .*3005\.5.*3007\.5
+await-cmd 20 ^Test passed$ && execute if loaded 3005 300 3005
+cmd fill 3000 299 3000 3007 299 3007 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 3005 300 3005 minecraft:crafting_table
+cmd clear tester
+cmd item replace entity tester hotbar.1 with minecraft:red_wool
+cmd item replace entity tester hotbar.2 with minecraft:blue_wool
+cmd item replace entity tester hotbar.3 with sophisticatedbackpacks:upgrade_base
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:3b,id:"sophisticatedbackpacks:upgrade_base",count:1}]
+bot hotbar 0
+bot use 3005 300 3005 south
+bot expect inventory-within 10 slot 38 minecraft:red_wool 1
+bot inventory-click 38 left
+bot inventory-click 1 left
+bot inventory-click 39 left
+bot inventory-click 2 left
+bot inventory-click 40 left
+bot inventory-click 5 left
+bot expect inventory-within 10 slot 1 minecraft:red_wool 1
+bot expect inventory-within 10 slot 2 minecraft:blue_wool 1
+bot expect inventory-within 10 slot 3 minecraft:air 0
+bot expect inventory-within 10 slot 5 minecraft:paper 1
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:air 0
+bot expect inventory-within 10 slot 1 minecraft:red_wool 1
+bot expect inventory-within 10 slot 2 minecraft:blue_wool 1
+bot expect inventory-within 10 slot 5 minecraft:paper 1
+# Quick-move is a separate output path: it must not put an upgrade straight into inventory.
+bot inventory-click 0 shift-left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot expect inventory-within 10 cursor minecraft:air 0
+bot expect inventory-within 10 slot 1 minecraft:red_wool 1
+bot expect inventory-within 10 slot 2 minecraft:blue_wool 1
+bot expect inventory-within 10 slot 5 minecraft:paper 1
+await-cmd 10 ^Test passed$ && execute unless data entity tester Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}]
+# Supply only the missing unit. The exact same grid must now allow one plain upgrade.
+cmd item replace entity tester hotbar.4 with minecraft:white_wool
+bot expect inventory-within 10 slot 41 minecraft:white_wool 1
+bot inventory-click 41 left
+bot inventory-click 3 left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+bot inventory-click 0 left
+bot inventory-click 38 left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot expect inventory-within 10 slot 1 minecraft:air 0
+bot expect inventory-within 10 slot 2 minecraft:air 0
+bot expect inventory-within 10 slot 3 minecraft:air 0
+bot expect inventory-within 10 slot 5 minecraft:air 0
+bot inventory-close
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedbackpacks:sleeping_bag_color" unless data entity tester Inventory[{id:"sophisticatedbackpacks:upgrade_base"}] unless data entity tester Inventory[{id:"minecraft:red_wool"}] unless data entity tester Inventory[{id:"minecraft:blue_wool"}] unless data entity tester Inventory[{id:"minecraft:white_wool"}]
+await-cmd 10 Found 1 matching item && clear tester sophisticatedbackpacks:sleeping_upgrade 0
+bot quit
+stop
+reject-log (?i)panicked|clicked invalid slot|failed to register|\[bot\] error:

@@ -132,7 +132,7 @@ expect ^\[bot\] expect riding ok minecraft:item_display
 bot input forward
 wait 1
 bot input jump
-await 12 Train arrived at the station
+await 12 (?:Train arrived at the station|create\.train\.arrived_at\b)
 bot input none
 await-cmd 5 Train display: .*"observed":"Unnamed Train" && traindisplay 2440 100 2448
 await-cmd 12 following block data: .*Passing.*Unnamed Train && data get block 2438 100 2446 front_text.messages[0]

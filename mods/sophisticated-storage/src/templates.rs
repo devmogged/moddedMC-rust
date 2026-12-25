@@ -32,7 +32,10 @@ const PAGE: usize = 45;
 const BACK: usize = 45;
 const PREV: usize = 46;
 const NEXT: usize = 47;
+const MAIN_CONTEXT: usize = 48;
 const APPLY: usize = 49;
+const EXPORT: usize = 50;
+const REMEMBER: usize = 51;
 const PREVIEW: usize = 64;
 const SAVE: usize = 96;
 const ACCESS: [Access; 54] = [Access {
@@ -41,6 +44,8 @@ const ACCESS: [Access; 54] = [Access {
 }; 54];
 const LIMITS: [u32; 54] = [0; 54];
 static KEY: OnceLock<Key> = OnceLock::new();
+static SEARCH_PREFS: OnceLock<sophisticated_template_data::PlayerSearchPreferences> =
+    OnceLock::new();
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 type Sessions = HashMap<(usize, String), Session>;
 static SESSIONS: LazyLock<Mutex<Sessions>> = LazyLock::new(Mutex::default);
@@ -69,6 +74,7 @@ enum Choice {
 #[derive(Clone)]
 enum Panel {
     List(usize),
+    Export(usize),
     Preview {
         list: usize,
         key: Choice,
@@ -96,6 +102,9 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    SEARCH_PREFS
+        .set(sophisticated_template_data::PlayerSearchPreferences::register(registry)?)
+        .map_err(|_| RegistrationError::DuplicateId)?;
     KEY.set(
         saved_data::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -110,6 +119,20 @@ pub(crate) fn is_editor(id: u64) -> bool {
 
 fn uuid(entity: Entity<'_>) -> Option<[u8; 16]> {
     moddedmc_api::mobs::require().ok()?.uuid(entity)
+}
+
+fn player_remembers(world: World<'_>, owner: [u8; 16]) -> bool {
+    SEARCH_PREFS
+        .get()
+        .is_some_and(|prefs| prefs.enabled(world, owner))
+}
+
+pub(crate) fn remember_for(player: &Player<'_>) -> bool {
+    player
+        .with_entity_context(|world, entity| {
+            uuid(entity).is_some_and(|id| player_remembers(world, id))
+        })
+        .unwrap_or(false)
 }
 
 fn owner_key(owner: [u8; 16]) -> String {
@@ -200,15 +223,22 @@ fn lookup<'a>(book: &'a Presets, key: &Choice) -> Option<&'a PersonalPreset> {
     }
 }
 
-fn selected(book: &Presets, key: &Choice, inventory: &Inventory) -> Option<PersonalPreset> {
+fn selected(
+    world: World<'_>,
+    view: View,
+    book: &Presets,
+    key: &Choice,
+    inventory: &Inventory,
+) -> Option<PersonalPreset> {
     if let Choice::Pack {
         generation, index, ..
     } = key
     {
         let template = sophisticated_template_data::get(*generation, *index)?;
-        PersonalPreset::from_datapack(inventory, &template)
+        template.has_slot_settings().then_some(())?;
+        PersonalPreset::from_datapack(world, view, inventory, &template)
     } else {
-        lookup(book, key).cloned()
+        lookup(book, key)?.matching_target(world, view, inventory)
     }
 }
 
@@ -240,9 +270,11 @@ pub(crate) fn open(
 
 type Stacks = Vec<Option<Vec<u8>>>;
 fn draw(
+    world: World<'_>,
     active: &mut Session,
     book: &Presets,
     inventory: &Inventory,
+    remember_search: bool,
 ) -> Option<(String, Stacks, Vec<Control>)> {
     let capacity = inventory.capacity();
     let mut stacks = vec![None; 54];
@@ -271,7 +303,13 @@ fn draw(
         Panel::List(list) => {
             let offset = list.saturating_mul(NAMED);
             let pack = sophisticated_template_data::current();
-            let total = book.named.len() + pack.as_ref().map_or(0, |(_, entries)| entries.len());
+            let total = book.named.len()
+                + pack.as_ref().map_or(0, |(_, entries)| {
+                    entries
+                        .iter()
+                        .filter(|entry| entry.template.has_slot_settings())
+                        .count()
+                });
             active.more = total.saturating_sub(offset) > NAMED;
             button!(
                 BACK,
@@ -312,6 +350,7 @@ fn draw(
                     entries
                         .iter()
                         .enumerate()
+                        .filter(|(_, entry)| entry.template.has_slot_settings())
                         .map(|(index, entry)| Choice::Pack {
                             generation: *generation,
                             index,
@@ -336,17 +375,47 @@ fn draw(
                 }
                 active.choices.push(choice);
             }
+            button!(
+                MAIN_CONTEXT,
+                MAIN_CONTEXT,
+                "minecraft:compass",
+                memory::search_settings(inventory.entity_data())
+                    .context
+                    .label()
+            );
             stacks[49] = Some(control_stack(
                 "minecraft:name_tag",
                 "Type a name above to save these settings",
             )?);
+            button!(
+                REMEMBER,
+                REMEMBER,
+                sophisticated_template_data::SearchSettings::remember_icon(remember_search),
+                sophisticated_template_data::SearchSettings::remember_label(remember_search)
+            );
+            if sophisticated_template_data::supports_export() {
+                button!(
+                    EXPORT,
+                    EXPORT,
+                    "minecraft:writable_book",
+                    "Export current settings to the world's datapack"
+                );
+            }
             "Personal storage templates".to_owned()
+        }
+        Panel::Export(_) => {
+            button!(BACK, BACK, "minecraft:arrow", "Back to personal templates");
+            stacks[49] = Some(control_stack(
+                "minecraft:name_tag",
+                "Type a filename to export these settings",
+            )?);
+            "Export Storage settings".to_owned()
         }
         Panel::Preview {
             key, preset, page, ..
         } => {
             if *page >= capacity.div_ceil(PAGE)
-                || selected(book, key, inventory).as_ref() != Some(preset)
+                || selected(world, active.target, book, key, inventory).as_ref() != Some(preset)
             {
                 return None;
             }
@@ -365,7 +434,9 @@ fn draw(
             );
             let start = page * PAGE;
             for (slot, i) in (start..capacity.min(start + PAGE)).enumerate() {
-                stacks[slot] = Some(if let Some(id) = preset.sample_id(i) {
+                use sophisticated_template_data::{SlotImage, no_sort_sample};
+                let color = preset.selected_no_sort_color(i);
+                let raw = if let Some(id) = preset.sample_id(i) {
                     control_stack(
                         id,
                         if preset.keeps(i) {
@@ -374,11 +445,28 @@ fn draw(
                             "Remembered item"
                         },
                     )?
-                } else if preset.keeps(i) {
-                    control_stack("minecraft:red_stained_glass_pane", "Kept in place")?
+                } else if let Some(color) = color {
+                    let (raw, role) = if let Some((_, raw)) = inventory.preview(i) {
+                        (raw, SlotImage::Item)
+                    } else {
+                        (
+                            control_stack(
+                                &format!("minecraft:{}_stained_glass_pane", color.name()),
+                                "Kept in place",
+                            )?,
+                            SlotImage::Empty,
+                        )
+                    };
+                    stacks[slot] = no_sort_sample(&raw, Some(color), role);
+                    continue;
                 } else {
                     control_stack("minecraft:gray_stained_glass_pane", "Clear slot settings")?
-                });
+                };
+                stacks[slot] = if color.is_some() {
+                    no_sort_sample(&raw, color, SlotImage::Item)
+                } else {
+                    Some(raw)
+                };
             }
             match key {
                 Choice::Number(n) => format!("Preview template {}", n + 1),
@@ -415,10 +503,14 @@ fn show(
         choices: Vec::new(),
         more: false,
     };
-    let (title, stacks, controls) = draw(&mut active, book, &container.inventory()?)?;
+    let inventory = container.inventory()?;
+    let remember = memory::search_settings(inventory.entity_data())
+        .remembers(|| player_remembers(world, owner));
+    let (title, stacks, controls) = draw(world, &mut active, book, &inventory, remember)?;
     let &menu = MENU.get()?;
     let context = id.to_le_bytes();
-    let list = matches!(active.panel, Panel::List(_));
+    let preview = matches!(active.panel, Panel::Preview { .. });
+    let text_screen = matches!(active.panel, Panel::List(_) | Panel::Export(_));
     SESSIONS
         .lock()
         .ok()?
@@ -442,7 +534,10 @@ fn show(
         SESSIONS.lock().ok()?.remove(&session_key(world, player));
         return None;
     }
-    if list && let Ok(screens) = native_screen::require() {
+    if preview {
+        native_screen::projected_slot_style(player, menu, id, (1_u64 << PAGE) - 1, 0);
+    }
+    if text_screen && let Ok(screens) = native_screen::require() {
         let slots = (0u8..54)
             .map(|index| Slot {
                 index,
@@ -513,7 +608,7 @@ pub(crate) fn action(
         (Panel::List(page), NEXT) if active.more => Panel::List(page + 1),
         (Panel::List(list), tag) if (PREVIEW..PREVIEW + NUMBERED + NAMED).contains(&tag) => {
             let key = active.choices.get(tag - PREVIEW)?.clone();
-            let preset = selected(book, &key, &container.inventory()?)?;
+            let preset = selected(world, target, book, &key, &container.inventory()?)?;
             Panel::Preview {
                 list,
                 key,
@@ -531,6 +626,32 @@ pub(crate) fn action(
                 _ => return None,
             }
             write(world, archive)?;
+            Panel::List(list)
+        }
+        (Panel::List(list), EXPORT) if sophisticated_template_data::supports_export() => {
+            Panel::Export(list)
+        }
+        (Panel::Export(list), BACK) => Panel::List(list),
+        (Panel::List(list), MAIN_CONTEXT) => {
+            let mut inv = container.inventory()?;
+            let mut search = memory::search_settings(inv.entity_data());
+            search.context = search.context.toggled();
+            memory::set_search_settings(inv.entity_data_mut(), search);
+            container.commit(world, inv).then_some(())?;
+            Panel::List(list)
+        }
+        (Panel::List(list), REMEMBER) => {
+            use sophisticated_template_data::MainSettingsContext;
+            let mut inv = container.inventory()?;
+            let mut search = memory::search_settings(inv.entity_data());
+            match search.context {
+                MainSettingsContext::Player => SEARCH_PREFS.get()?.toggle(world, active.uuid)?,
+                MainSettingsContext::Container => {
+                    search.forget_in_container = !search.forget_in_container;
+                    memory::set_search_settings(inv.entity_data_mut(), search);
+                    container.commit(world, inv).then_some(())?;
+                }
+            }
             Panel::List(list)
         }
         (Panel::Preview { list, .. }, BACK) => Panel::List(list),
@@ -564,21 +685,23 @@ pub(crate) fn action(
         },
         (Panel::Preview { key, preset, .. }, APPLY) => {
             let mut inv = container.inventory()?;
+            if selected(world, target, book, &key, &inv).as_ref() != Some(&preset) {
+                return None;
+            }
             if let Choice::Pack {
                 generation, index, ..
             } = key
             {
                 let template = sophisticated_template_data::get(generation, index)?;
-                if PersonalPreset::from_datapack(&inv, &template).as_ref() != Some(&preset) {
-                    return None;
-                }
                 preset.apply_datapack(inv.entity_data_mut(), &template);
             } else {
-                if lookup(book, &key) != Some(&preset) {
-                    return None;
-                }
                 let capacity = inv.capacity();
                 preset.apply(inv.entity_data_mut(), capacity);
+            }
+            if target.compression {
+                // Refuse an inconsistent unformed family rather than closing
+                // the player's paid bank under a newly applied memory image.
+                crate::compression::memory_templates(world, &inv)?;
             }
             container.commit(world, inv).then_some(())?;
             crate::pages::schedule_refresh(world, target.position);
@@ -640,20 +763,32 @@ pub(crate) fn tick(world: World<'_>) {
         entities.with_entity(world, entity_id, |entity| {
             let player = entity.as_player()?;
             let active = current(world, &player, id)?;
-            let Panel::List(list) = active.panel else {
-                return None;
-            };
             let target = load(world, &player, entity, &active)?.inventory()?;
-            let mut archive = read(world)?;
-            archive
-                .entry(owner_key(active.uuid))
-                .or_default()
-                .named
-                .insert(
-                    name,
-                    PersonalPreset::capture(target.entity_data(), target.capacity()),
-                );
-            write(world, archive)?;
+            let preset = PersonalPreset::capture(target.entity_data(), target.capacity());
+            let list = match active.panel {
+                Panel::List(list) => {
+                    let mut archive = read(world)?;
+                    archive
+                        .entry(owner_key(active.uuid))
+                        .or_default()
+                        .named
+                        .insert(name, preset);
+                    write(world, archive)?;
+                    list
+                }
+                Panel::Export(list) => {
+                    let published = preset.export_settings().is_some_and(|source| {
+                        sophisticated_template_data::publish(world, &player, &name, &source)
+                    });
+                    if !published {
+                        player.action_bar("Couldn't export these Storage settings.");
+                        return None;
+                    }
+                    player.action_bar("Exported Storage settings to this world's datapack.");
+                    list
+                }
+                Panel::Preview { .. } => return None,
+            };
             show(world, &player, entity, active.target, Panel::List(list))
         });
     }

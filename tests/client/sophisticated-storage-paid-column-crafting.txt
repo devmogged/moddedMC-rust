@@ -1,0 +1,163 @@
+# Stock Java pays four buckets into a two-high Tank, tapes/mines it, and uses
+# the real Ender Linker crafting result before one cold canonical withdrawal.
+properties save-player-data=true
+properties gamemode=survival
+seed 2091
+area 12 149 12 28 157 28
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+start
+cmd difficulty peaceful
+cmd fill 12 149 12 28 149 28 minecraft:smooth_stone
+cmd fill 12 150 12 28 157 28 minecraft:air
+cmd setworldspawn 20 150 16
+cmd setblock 20 150 19 minecraft:crafting_table
+cmd setblock 19 150 16 minecraft:smooth_stone
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 2
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:packing_tape
+cmd item replace entity TestClient hotbar.6 with minecraft:diamond_pickaxe[minecraft:custom_data={StockColumnPick:906}]
+cmd item replace entity TestClient hotbar.7 with sophisticatedcore:ender_linker[minecraft:custom_data={StockColumnKey:907}]
+cmd item replace entity TestClient hotbar.8 with sophisticatedstorage:copper_tank[minecraft:custom_data={StockColumnGuest:908}]
+client camera {"pos":[19.5,151,16.5],"yaw":0,"pitch":37}
+client hotbar_select {"slot":0}
+client look_at {"pos":[19.5,149.999,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[19,149,18]}
+client-step 20 use {"ticks":1}
+cmd execute if block 19 150 18 sophisticatedstorage:tank if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}] run say STOCK_COLUMN_FIRST
+expect STOCK_COLUMN_FIRST
+client look_at {"pos":[19.5,150.874,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[19,150,18]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 20 use {"ticks":1}
+cmd execute if block 19 150 18 sophisticatedstorage:tank[form=bottom] if block 19 151 18 sophisticatedstorage:tank[form=top] unless data entity TestClient Inventory[{Slot:0b}] run say STOCK_COLUMN_SECOND
+expect STOCK_COLUMN_SECOND
+client look_at {"pos":[19.5,151.50,18.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[19,151,18]}
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+client hotbar_select {"slot":1}
+client-step 18 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] run say STOCK_COLUMN_BUCKET_1
+expect STOCK_COLUMN_BUCKET_1
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket
+client hotbar_select {"slot":2}
+client-step 18 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] run say STOCK_COLUMN_BUCKET_2
+expect STOCK_COLUMN_BUCKET_2
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket
+client hotbar_select {"slot":3}
+client-step 18 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] run say STOCK_COLUMN_BUCKET_3
+expect STOCK_COLUMN_BUCKET_3
+cmd item replace entity TestClient hotbar.4 with minecraft:water_bucket
+client hotbar_select {"slot":4}
+client-step 18 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] run say STOCK_COLUMN_BUCKET_4
+expect STOCK_COLUMN_BUCKET_4
+cmd execute if data block 19 150 18 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 19 151 18 {tankFluid:{id:"minecraft:water",amount:1000}} run say STOCK_COLUMN_SPLIT_PAID
+expect STOCK_COLUMN_SPLIT_PAID
+client hotbar_select {"slot":5}
+client-step 20 use {"ticks":1}
+cmd execute if data block 19 150 18 {packed:1b} if data block 19 151 18 {packed:1b} if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:packing_tape",components:{"minecraft:damage":1}}] run say STOCK_COLUMN_TAPE_PAID
+expect STOCK_COLUMN_TAPE_PAID
+client hotbar_select {"slot":6}
+client look_at {"pos":[19.5,151.50,18.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[19,151,18]}
+client-step 85 attack {"ticks":58}
+tick 15
+cmd execute if block 19 150 18 minecraft:air if block 19 151 18 minecraft:air if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",components:{"minecraft:damage":1,"minecraft:custom_data":{StockColumnPick:906}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank",count:1}}] run say STOCK_COLUMN_MINED
+expect STOCK_COLUMN_MINED
+cmd execute at @e[type=minecraft:item,x=19.5,y=151.5,z=18.5,distance=..4,nbt={Item:{id:"sophisticatedstorage:tank",count:1}},limit=1] run tp TestClient ~ ~ ~
+tick 35
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[0].tankFluid{id:"minecraft:water",amount:3000} if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[1].tankFluid{id:"minecraft:water",amount:1000} run say STOCK_COLUMN_PACKED_HAND
+expect STOCK_COLUMN_PACKED_HAND
+
+client camera {"pos":[20.5,150,16.5],"yaw":0,"pitch":25}
+client look_at {"pos":[20.5,150.50,19.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[20,150,19]}
+client hotbar_select {"slot":1}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client-step 10 slot_click {"slot":44,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":44,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":37,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{StockColumnKey:907}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[0].tankFluid.Member if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[1].tankFluid.Member unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[].tankFluid.amount run say STOCK_COLUMN_CRAFT_PAID
+expect STOCK_COLUMN_CRAFT_PAID
+
+# Pay the same released factory's empty singleton join to test cold cash-out
+# through an independent real Tank, rather than reading the crafted shell.
+client-step 10 slot_click {"slot":44,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":45,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{StockColumnKey:907}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:copper_tank",components:{"minecraft:custom_data":{StockColumnGuest:908}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say STOCK_COLUMN_GUEST
+expect STOCK_COLUMN_GUEST
+client-step 10 close_screen
+cmd setblock 19 151 18 minecraft:stone
+client hotbar_select {"slot":0}
+client look_at {"pos":[19.5,149.999,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[19,149,18]}
+client-step 20 use {"ticks":1}
+cmd execute if block 19 150 18 minecraft:air if block 19 151 18 minecraft:stone if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[1].tankFluid.Member run say STOCK_COLUMN_BLOCKED
+expect STOCK_COLUMN_BLOCKED
+cmd setblock 19 151 18 minecraft:air
+client-step 25 use {"ticks":1}
+cmd execute if block 19 150 18 sophisticatedstorage:tank[form=bottom] if block 19 151 18 sophisticatedstorage:tank[form=top] if data block 19 151 18 tankFluid.Member unless data block 19 150 18 tankFluid.amount run say STOCK_COLUMN_RESTORED
+expect STOCK_COLUMN_RESTORED
+client hotbar_select {"slot":8}
+client look_at {"pos":[22.5,149.999,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[22,149,18]}
+client-step 20 use {"ticks":1}
+cmd execute if block 22 150 18 sophisticatedstorage:copper_tank if data block 22 150 18 tankFluid.Member run say STOCK_COLUMN_ALIAS_PLACED
+expect STOCK_COLUMN_ALIAS_PLACED
+client assert_no_render_errors
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_chunks
+client camera {"pos":[20.5,150,16.5],"yaw":0,"pitch":25}
+client look_at {"pos":[22.5,150.55,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[22,150,18]}
+client hotbar_select {"slot":1}
+client-step 18 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] run say STOCK_COLUMN_COLD_1
+expect STOCK_COLUMN_COLD_1
+client hotbar_select {"slot":2}
+client-step 18 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] run say STOCK_COLUMN_COLD_2
+expect STOCK_COLUMN_COLD_2
+client hotbar_select {"slot":3}
+client-step 18 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] run say STOCK_COLUMN_COLD_3
+expect STOCK_COLUMN_COLD_3
+client hotbar_select {"slot":4}
+client-step 18 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] run say STOCK_COLUMN_COLD_4
+expect STOCK_COLUMN_COLD_4
+cmd item replace entity TestClient hotbar.0 with minecraft:bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[19.5,150.55,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[19,150,18]}
+client-step 18 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data block 19 151 18 tankFluid.Member if data block 22 150 18 tankFluid.Member run say STOCK_COLUMN_NO_FIFTH
+expect STOCK_COLUMN_NO_FIFTH
+client assert_no_render_errors
+client disconnect
+stop

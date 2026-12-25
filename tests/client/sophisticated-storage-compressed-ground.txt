@@ -1,0 +1,69 @@
+# A stock player's paid Compression barrel accepts nearby Magnet and physical Pickup input.
+seed 353
+area -6 146 -6 9 157 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 9 156 6 minecraft:air
+cmd fill -6 148 -6 9 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:gold_barrel[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={CompressedGround:881}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:advanced_magnet_upgrade[minecraft:custom_data={CompressedGround:882,"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"minecraft:gold_ingot",count:1}}}}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:advanced_pickup_upgrade[minecraft:custom_data={CompressedGround:883,"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"minecraft:gold_ingot",count:1}}}}]
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+client hotbar_select {"slot":1}
+client-step 20 use {"ticks":1}
+client hotbar_select {"slot":2}
+client-step 20 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{CompressedGround:881}}}] if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_magnet_upgrade",components:{"minecraft:custom_data":{CompressedGround:882}}}] if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_pickup_upgrade",components:{"minecraft:custom_data":{CompressedGround:883}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_magnet_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_pickup_upgrade"}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":1}
+cmd summon minecraft:item 2.5 149.5 0.5 {NoGravity:1b,PickupDelay:2000s,Tags:["magnet_paid"],Item:{id:"minecraft:gold_ingot",count:9}}
+cmd summon minecraft:item 0.5 150.2 0.5 {PickupDelay:32767s,Tags:["pickup_paid","PreventRemoteMovement"],Item:{id:"minecraft:gold_ingot",count:9}}
+cmd summon minecraft:item 3.5 149.5 0.5 {NoGravity:1b,PickupDelay:2000s,Tags:["wrong_gold_filter"],Item:{id:"minecraft:iron_ingot",count:4}}
+cmd summon minecraft:item 2.5 149.5 1.5 {NoGravity:1b,PickupDelay:2000s,Tags:["marked_paid"],Item:{id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_name":"Trade notes","minecraft:custom_data":{CompressedGround:884}}}}
+tick 160
+cmd execute unless entity @e[type=minecraft:item,tag=magnet_paid] unless entity @e[type=minecraft:item,tag=pickup_paid] unless entity @e[type=minecraft:item,tag=marked_paid] if entity @e[type=minecraft:item,tag=wrong_gold_filter,nbt={Item:{count:4}}] if data block 0 149 0 Items[{Slot:0b,id:"minecraft:gold_block",count:2}] if data block 0 149 0 Items[{Slot:5b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{CompressedGround:884}}}]
+expect ^Test passed$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_block"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/5/properties/name","equals":"Trade notes"}
+client close_screen
+client disconnect
+
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/5/count","equals":3}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_block"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 12 slot_click {"slot":81,"button":0}
+client-step 12 slot_click {"slot":5,"button":0}
+client-step 12 slot_click {"slot":82,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_block",count:2}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{CompressedGround:884}}}] if entity @e[type=minecraft:item,tag=wrong_gold_filter,nbt={Item:{count:4}}] unless data block 0 149 0 Items[0]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

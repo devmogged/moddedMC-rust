@@ -118,7 +118,7 @@ fn air_states() -> Option<&'static [Option<u32>; 3]> {
     }))
 }
 
-fn is_air(world: World<'_>, pos: Pos) -> Option<bool> {
+pub(crate) fn is_air(world: World<'_>, pos: Pos) -> Option<bool> {
     let air = air_states()?;
     let mut state = [UNLOADED_STATE];
     (world.read(&[pos], &mut state) && state[0] != UNLOADED_STATE)
@@ -175,15 +175,14 @@ fn moth_birth(world: World<'_>, moth: Entity<'_>, reason: u32, mut random: Spawn
     if reason != vanilla_spawn_reason::NATURAL {
         return;
     }
-    let (Some(start), Some(extra), Ok(mobs)) = (feet_cell(moth), random.below(5), mobs::require())
-    else {
+    let (Some(start), Some(extra)) = (feet_cell(moth), random.below(5)) else {
         return;
     };
     // The released Gloomoth samples 3–7 steps and stops at the first
     // non-air cell without choosing another column or a fixed height.
     if let Some((end, _)) = spawn_column(world, start, 3 + extra as i32) {
         moth.set_position(centered(end, 0.0));
-        mobs.set_no_gravity(moth, true);
+        crate::gloomoth_light::set_flying(moth, true);
     }
 }
 
@@ -207,7 +206,7 @@ fn vesper_birth(world: World<'_>, vesper: Entity<'_>, reason: u32, _: SpawnRando
     }
 }
 
-fn set_vesper_ceiling(vesper: Entity<'_>, cell: Pos) {
+pub(crate) fn set_vesper_ceiling(vesper: Entity<'_>, cell: Pos) {
     let anchor = [cell.x, cell.y, cell.z].map(i32::to_le_bytes).concat();
     vesper.set_opaque_data(VESPER_CEILING, &anchor);
 }
@@ -232,28 +231,36 @@ pub(crate) fn clear_vesper_roost(vesper: Entity<'_>) {
     }
 }
 
-pub(crate) fn maintain_vesper_roost(world: World<'_>, vesper: Entity<'_>) {
-    let Some(anchor) = vesper_ceiling(vesper) else {
-        return;
-    };
-    let (Some(view), Some(body)) = (vesper.view(), vesper.body()) else {
-        return;
-    };
-    let mounted = vesper.vehicle().is_some();
-    // The original validates posAbove(), not the initial spawn block. If an
-    // actor gets bumped under another ceiling, do not hold it to empty air.
-    let above = Pos {
+pub(crate) fn pose_ceiling(vesper: Entity<'_>) -> Option<Pos> {
+    let (view, body) = (vesper.view()?, vesper.body()?);
+    Some(Pos {
         x: view.position[0].floor() as i32,
         y: (body.max[1] + f64::from(0.1_f32)).floor() as i32,
         z: view.position[2].floor() as i32,
-    };
-    let valid = world.face_sturdy(above, DOWN)
+    })
+}
+
+pub(crate) fn can_roost_at(world: World<'_>, above: Pos) -> bool {
+    world.face_sturdy(above, DOWN)
         && [1, 2].into_iter().all(|offset| {
             above
                 .y
                 .checked_sub(offset)
                 .is_some_and(|y| is_air(world, Pos { y, ..above }) == Some(true))
-        });
+        })
+}
+
+pub(crate) fn maintain_vesper_roost(world: World<'_>, vesper: Entity<'_>) {
+    let Some(anchor) = vesper_ceiling(vesper) else {
+        return;
+    };
+    let (Some(view), Some(above)) = (vesper.view(), pose_ceiling(vesper)) else {
+        return;
+    };
+    let mounted = vesper.vehicle().is_some();
+    // The original validates posAbove(), not the initial spawn block. If an
+    // actor gets bumped under another ceiling, do not hold it to empty air.
+    let valid = can_roost_at(world, above);
     if mounted || !valid {
         clear_vesper_roost(vesper);
         if let Ok(mobs) = mobs::require() {

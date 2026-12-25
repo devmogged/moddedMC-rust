@@ -39,9 +39,12 @@ use crate::{content_multipart, content_panes};
 mod advancements;
 mod archive;
 mod download;
+pub mod game_pack;
 mod jukebox;
 mod legacy_signs;
+mod notices;
 mod obj_mesh;
+mod pack_frames;
 mod ponder;
 mod snapshot;
 
@@ -71,12 +74,17 @@ pub fn flush_snapshot() {
 const MAX_ITEM_DEFINITION_BYTES: usize = 16 * 1024;
 const MAX_ITEM_DEFINITION_DEPTH: usize = 8;
 const MAX_ITEM_DEFINITION_NODES: usize = 80;
+// A display-part composite can encode a complete material palette. This
+// limit bounds asset discovery without applying standalone-item admission
+// rules to descriptors already shipped by the mod.
+const MAX_DISPLAY_MODEL_NODES: usize = 256;
 
 pub static CATALOG: OnceLock<Catalog> = OnceLock::new();
 
 /// Loaded mod resources, with shipped `assets/` checked before local jars.
 static ASSET_ROOTS: Mutex<AssetRoots> = Mutex::new(AssetRoots {
     all: Vec::new(),
+    notices: BTreeMap::new(),
     by_namespace: BTreeMap::new(),
 });
 
@@ -106,6 +114,8 @@ impl ShippedAsset {
 #[derive(Default)]
 struct AssetRoots {
     all: Vec<AssetRoot>,
+    /// Root LICENSE.md from each loaded package, keyed by the validated mod id.
+    notices: BTreeMap<String, ShippedAsset>,
     /// Each namespace's shipped files (`assets/<namespace>/...`) and the first root holding them.
     by_namespace: BTreeMap<String, HashMap<String, usize>>,
 }
@@ -223,12 +233,12 @@ pub fn add_asset_root(root: PathBuf) {
         .push(AssetRoot::Dir(root));
 }
 
-pub fn add_asset_archive(archive: Arc<crate::mmc_archive::MmcArchive>) {
+pub fn add_asset_archive(id: &str, archive: Arc<crate::mmc_archive::MmcArchive>) {
     crate::text_localization::add_languages_from_archive(&archive);
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .push(AssetRoot::Mmc(archive));
+        .register_archive(id, archive);
 }
 
 pub fn close_archive_readers() {
@@ -402,6 +412,8 @@ pub struct BlockAssets {
     pub id: String,
     pub item_model: String,
     pub has_item: bool,
+    /// Living restitution; only the locally simulated Java player uses this pack value.
+    pub player_restitution: Option<u64>,
     pub states: Vec<StateAssets>,
 }
 
@@ -498,6 +510,8 @@ pub struct StateAssets {
     pub multipart: bool,
     pub beacon_color: Option<u32>,
     pub glass_render: Option<GlassRender>,
+    /// Optional exact-state, client-only player movement geometry in bitwise box coordinates.
+    pub(crate) player_collision: Option<Box<[[u64; 6]]>>,
 }
 
 impl std::hash::Hash for StateAssets {
@@ -521,6 +535,7 @@ impl std::hash::Hash for StateAssets {
             multipart,
             beacon_color,
             glass_render,
+            player_collision,
         } = self;
         model.hash(state);
         rotating_model.hash(state);
@@ -540,6 +555,10 @@ impl std::hash::Hash for StateAssets {
         multipart.hash(state);
         beacon_color.hash(state);
         glass_render.hash(state);
+        if let Some(boxes) = player_collision {
+            "player_collision".hash(state);
+            boxes.hash(state);
+        }
     }
 }
 
@@ -1202,7 +1221,7 @@ pub fn configure(
     let zip_url = std::env::var("MODDEDMC_PACK_URL")
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
     let offered_manifest = catalog
-        .map(|cat| attach_catalog_routes(&mut app, &asset_zip, &cat))
+        .map(|cat| attach_catalog_routes(&mut app, &asset_zip, &cat, &resource))
         .transpose()?;
     let logical_block_models = blocks
         .iter()
@@ -1333,10 +1352,13 @@ impl BlobIndex {
     }
 
     fn get(&self, hash: &str) -> Option<&str> {
-        let digest = parse_sha256_hex(hash)?;
+        self.get_digest(&parse_sha256_hex(hash)?)
+    }
+
+    fn get_digest(&self, digest: &[u8; 32]) -> Option<&str> {
         let idx = self
             .entries
-            .binary_search_by_key(&digest, |(entry, _, _)| *entry)
+            .binary_search_by_key(digest, |(entry, _, _)| *entry)
             .ok()?;
         let (_, start, len) = self.entries[idx];
         let start = start as usize;
@@ -1373,6 +1395,7 @@ fn attach_catalog_routes(
     app: &mut Router,
     asset_zip: &FilePath,
     catalog: &CatalogFiles,
+    resource: &archive::Archive,
 ) -> io::Result<[u8; 32]> {
     let router = std::mem::take(app)
         .route(
@@ -1384,6 +1407,7 @@ fn attach_catalog_routes(
             asset_route(asset_zip, &catalog.blob_index_path)?,
         );
     *app = router;
+    game_pack::configure(catalog, asset_zip, resource);
     Ok(catalog.manifest_hash)
 }
 
@@ -1556,11 +1580,10 @@ fn build_and_snapshot(
         pack.action_assets();
         pack.namespace_assets(blocks, items)?;
         pack.statistic_translations();
-        let roots = ASSET_ROOTS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .all
-            .clone();
+        let (roots, notices) = {
+            let roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+            (roots.all.clone(), roots.notices.clone())
+        };
         pack.jukebox_assets(&roots)?;
         pack.fluid_assets(fluids, blocks)?;
         if blocks.is_empty() && items.is_empty() && pack.files.is_empty() {
@@ -1568,7 +1591,8 @@ fn build_and_snapshot(
         }
         let preparation = started.elapsed();
         let started_build = Instant::now();
-        let (pack, display_models, visibility_tags) = build_pack(pack, blocks, items)?;
+        let (mut pack, display_models, visibility_tags) = build_pack(pack, blocks, items)?;
+        pack.add_notices(&notices)?;
         io::Result::Ok(Some((
             pack,
             display_models,
@@ -2641,6 +2665,7 @@ struct LocalAssets {
     equipment_overlays: bool,
     fixed_tripwire_blocks: BTreeSet<String>,
     dual_tool_wood_blocks: BTreeSet<String>,
+    dispenser_mining_blocks: BTreeSet<String>,
 }
 
 type MultipartNativeValues = BTreeMap<String, BTreeSet<String>>;
@@ -2666,6 +2691,7 @@ struct Pack {
     files: BTreeMap<String, Vec<u8>>,
     fixed_tripwire_blocks: BTreeSet<String>,
     dual_tool_wood_blocks: BTreeSet<String>,
+    dispenser_mining_blocks: BTreeSet<String>,
     jars: HashMap<String, Option<AssetJar>>,
     jar_namespaces: JarNamespaces,
     missing: bool,
@@ -2678,6 +2704,201 @@ struct Pack {
 }
 
 type CarrierModels<'a> = BTreeMap<Arc<str>, (&'a str, i16, i16, bool)>;
+
+/// Enumerate model leaves, not arbitrary strings under case selectors, tint
+/// payloads or special renderers. Leave the emitted descriptor structurally
+/// unchanged except for the normal missing-model fallback.
+fn resolve_display_model(
+    node: &mut Value,
+    depth: usize,
+    remaining: &mut usize,
+    resolve: &mut impl FnMut(&str) -> String,
+) -> bool {
+    if depth > MAX_ITEM_DEFINITION_DEPTH || *remaining == 0 {
+        return false;
+    }
+    *remaining -= 1;
+    let leaf_key = match node.get("type").and_then(Value::as_str) {
+        Some("minecraft:model") => Some("model"),
+        Some("minecraft:special") => Some("base"),
+        _ => None,
+    };
+    if let Some(key) = leaf_key {
+        if let Some(value) = node.get_mut(key)
+            && let Some(id) = value.as_str()
+        {
+            *value = Value::String(resolve(id));
+        }
+        return true;
+    }
+    let mut child = |next: &mut Value| resolve_display_model(next, depth + 1, remaining, resolve);
+    match node.get("type").and_then(Value::as_str) {
+        Some("minecraft:composite") => {
+            return node
+                .get_mut("models")
+                .and_then(Value::as_array_mut)
+                .is_none_or(|models| models.iter_mut().all(child));
+        }
+        Some("minecraft:condition") => {
+            for key in ["on_true", "on_false"] {
+                if !node.get_mut(key).is_none_or(&mut child) {
+                    return false;
+                }
+            }
+        }
+        Some("minecraft:select" | "minecraft:range_dispatch") => {
+            let key = if node["type"] == "minecraft:select" {
+                "cases"
+            } else {
+                "entries"
+            };
+            if let Some(cases) = node.get_mut(key).and_then(Value::as_array_mut) {
+                for case in cases {
+                    if !case.get_mut("model").is_none_or(&mut child) {
+                        return false;
+                    }
+                }
+            }
+            return node.get_mut("fallback").is_none_or(child);
+        }
+        // Custom model schemas are still emitted as authored; their opaque
+        // payload is not a source of asset paths.
+        _ => {}
+    }
+    true
+}
+
+#[test]
+fn display_trees_include_all_nested_model_leaves() -> io::Result<()> {
+    let create: Value = serde_json::from_str(include_str!(
+        "../../../mods/create/resources/assets/create/moddedmc/display_parts.json"
+    ))?;
+    let quark: Value = serde_json::from_str(include_str!(
+        "../../../mods/quark/resources/assets/quark/moddedmc/display_parts.json"
+    ))?;
+    let storage: Value = serde_json::from_str(include_str!(
+        "../../../mods/sophisticated-storage/resources/assets/sophisticatedstorage/moddedmc/display_parts.json"
+    ))?;
+    let regions = storage["barrel/materials"]["model"]["models"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("missing barrel regions"))?;
+    let mut materials = Vec::new();
+    for region in regions {
+        let cases = region["cases"]
+            .as_array()
+            .ok_or_else(|| io::Error::other("missing barrel selector cases"))?;
+        for leaf in cases
+            .iter()
+            .map(|case| &case["model"])
+            .chain([&region["fallback"]])
+        {
+            if leaf["type"] == "minecraft:empty" {
+                continue;
+            }
+            materials.push(
+                leaf["model"]
+                    .as_str()
+                    .ok_or_else(|| io::Error::other("missing barrel material model"))?,
+            );
+        }
+    }
+    for (catalog, key, roots) in [
+        (&create, "chest/single", Vec::new()),
+        (
+            &quark,
+            "tiny_potato/fallback/default",
+            vec!["quark:tiny_potato/halloween", "quark:tiny_potato/default"],
+        ),
+        (&storage, "barrel/materials", materials),
+    ] {
+        let mut pack = Pack::default();
+        for id in &roots {
+            let (namespace, name) = id
+                .split_once(':')
+                .ok_or_else(|| io::Error::other("expected namespaced model"))?;
+            pack.prefetched.insert(
+                format!("assets/{namespace}/models/{name}.json"),
+                serde_json::to_vec(
+                    &json!({"textures":{"particle":format!("{namespace}:block/test")}}),
+                )?,
+            );
+            pack.prefetched.insert(
+                format!("assets/{namespace}/textures/block/test.png"),
+                vec![101],
+            );
+        }
+        let mut definition = catalog[key].clone();
+        assert!(definition["model"].is_object());
+        let path = "assets/demo/items/moddedmc/parts/test.json";
+        pack.display_item_tree(path, &mut definition)?;
+        assert_eq!(
+            serde_json::from_slice::<Value>(&pack.files[path])?,
+            catalog[key]
+        );
+        for id in roots {
+            let (namespace, name) = id
+                .split_once(':')
+                .ok_or_else(|| io::Error::other("expected namespaced model"))?;
+            assert!(
+                pack.files
+                    .contains_key(&format!("assets/{namespace}/models/{name}.json")),
+                "missing nested model {id} for {key}"
+            );
+            assert_eq!(
+                pack.files
+                    .get(&format!("assets/{namespace}/textures/block/test.png"))
+                    .map(Vec::as_slice),
+                Some([101].as_slice())
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn display_tree_visits_conditions_and_ranges_without_interpreting_custom_data() {
+    let mut tree = json!({
+        "type": "minecraft:condition",
+        "property": "minecraft:custom_model_data",
+        "on_true": {
+            "type": "minecraft:range_dispatch",
+            "property": "minecraft:custom_model_data",
+            "entries": [
+                {"threshold": 1.0, "model": {"type": "minecraft:model", "model": "example:item/filled"}}
+            ],
+            "fallback": {"type": "minecraft:special", "base": "example:item/empty",
+                         "model": {"type": "example:paired", "model": "example:not_a_declared_leaf"}},
+        },
+        "on_false": {"type": "minecraft:model", "model": "example:item/unbound"}
+    });
+    let original = tree.clone();
+    let mut seen = Vec::new();
+    let mut remaining = MAX_DISPLAY_MODEL_NODES;
+    assert!(resolve_display_model(
+        &mut tree,
+        0,
+        &mut remaining,
+        &mut |id| {
+            seen.push(id.to_owned());
+            id.to_owned()
+        }
+    ));
+    assert_eq!(tree, original);
+    assert_eq!(
+        seen,
+        [
+            "example:item/filled",
+            "example:item/empty",
+            "example:item/unbound"
+        ]
+    );
+    assert!(!resolve_display_model(
+        &mut tree,
+        0,
+        &mut 2,
+        &mut str::to_owned
+    ));
+}
 
 #[test]
 fn directional_container_carriers_keep_stock_rotations_and_claimed_models() -> io::Result<()> {
@@ -2762,6 +2983,30 @@ fn valid_declared_blocks(namespace: &str, paths: &BTreeSet<String>) -> bool {
             .all(|path| valid_model(&format!("{namespace}:{path}")))
 }
 
+/// Carriers whose native shape or movement can differ from the stock wire.
+/// Comparator output's daylight-detector carrier has stock height 6/16.
+fn logical_carrier_shape_options(
+    carrier: BlockStateId,
+    full_cube: bool,
+    assets: &StateAssets,
+    player_restitution: Option<u64>,
+) -> Option<(bool, bool)> {
+    let carrier = carrier.to_block();
+    let non_cube = crate::content::is_non_cube_ordinary_carrier(carrier);
+    let door = crate::content_doors::CARRIERS
+        .iter()
+        .any(|(door, _)| *door == carrier);
+    let comparator_carrier = carrier == &Block::DAYLIGHT_DETECTOR;
+    (full_cube
+        || non_cube
+        || door
+        || assets.multipart
+        || comparator_carrier
+        || assets.player_collision.is_some()
+        || player_restitution.is_some())
+    .then_some((non_cube, comparator_carrier))
+}
+
 /// Only registered native logical states with an explicitly reserved wire need the prediction override.
 fn record_fixed_tripwire(
     states: &mut BTreeSet<u32>,
@@ -2814,6 +3059,17 @@ impl ChestMining {
     }
 }
 
+/// A declared ordinary Dispenser material uses its actual native default
+/// hardness/harvest requirement rather than a reserved visual wire's mining.
+fn dispenser_mining_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool {
+    let donor = Block::DISPENSER.default_state;
+    entry.physical_state.to_block() == &Block::DISPENSER
+        && entry.carrier.to_block() != &Block::DISPENSER
+        && entry.carrier.vanilla_view() != entry.carrier
+        && entry.state.hardness.to_bits() == donor.hardness.to_bits()
+        && entry.state.tool_required() == donor.tool_required()
+}
+
 /// A pack can move the same logical body between reserved wire families (including at a
 /// saved allocation). Bind its declared material to the wire actually issued to this state.
 fn dual_tool_wood_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool {
@@ -2832,33 +3088,48 @@ const MAX_SHAPE_BOXES: usize = 32;
 struct ShapeKey {
     outline: Vec<[u64; 6]>,
     collision: Vec<[u64; 6]>,
+    player_collision: Option<Vec<[u64; 6]>>,
+    player_restitution: Option<u64>,
+}
+
+pub fn shape_box_bits(b: pumpkin_util::math::boundingbox::BoundingBox) -> [u64; 6] {
+    [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(f64::to_bits)
 }
 
 impl ShapeKey {
-    fn read(&mut self, state: &BlockState) -> bool {
-        let bits = |b: pumpkin_util::math::boundingbox::BoundingBox| {
-            [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(f64::to_bits)
-        };
+    fn read(
+        &mut self,
+        state: &BlockState,
+        player_collision: Option<&[[u64; 6]]>,
+        player_restitution: Option<u64>,
+    ) -> bool {
         self.outline.clear();
         self.collision.clear();
+        self.player_collision = player_collision.map(<[_]>::to_vec);
+        self.player_restitution = player_restitution;
         self.outline.extend(
             state
                 .get_block_selection_shapes()
                 .take(MAX_SHAPE_BOXES + 1)
-                .map(bits),
+                .map(shape_box_bits),
         );
         self.collision.extend(
             state
                 .get_block_collision_shapes()
                 .take(MAX_SHAPE_BOXES + 1)
-                .map(bits),
+                .map(shape_box_bits),
         );
-        self.outline.len() <= MAX_SHAPE_BOXES && self.collision.len() <= MAX_SHAPE_BOXES
+        self.outline.len() <= MAX_SHAPE_BOXES
+            && self.collision.len() <= MAX_SHAPE_BOXES
+            && player_collision.is_none_or(|shape| shape.len() <= MAX_SHAPE_BOXES)
     }
 
     fn is_full_cube(&self) -> bool {
         let full = FULL_CARRIER_BOX.map(f64::to_bits);
-        self.outline.as_slice() == [full] && self.collision.as_slice() == [full]
+        self.outline.as_slice() == [full]
+            && self.collision.as_slice() == [full]
+            && self.player_collision.is_none()
+            && self.player_restitution.is_none()
     }
 
     fn catalog_index(
@@ -2886,15 +3157,76 @@ impl ShapeKey {
         };
         let outline = boxes(&self.outline);
         let collision = boxes(&self.collision);
+        let player_collision = self.player_collision.as_deref().map(boxes);
         outline
             .iter()
             .chain(&collision)
+            .chain(player_collision.iter().flatten())
             .all(|b| {
                 b.iter().all(|c| c.is_finite() && (-1.0..=2.0).contains(c))
                     && (0..3).all(|i| b[i] < b[i + 3])
             })
-            .then(|| json!({ "outline": outline, "collision": collision }))
+            .then(|| {
+                let mut definition = json!({ "outline": outline, "collision": collision });
+                if let Some(player_collision) = player_collision {
+                    definition["player_collision"] = json!(player_collision);
+                }
+                if let Some(bits) = self.player_restitution {
+                    definition["player_restitution"] = json!(f64::from_bits(bits));
+                }
+                definition
+            })
     }
+}
+
+#[test]
+fn logical_shape_catalog_keeps_player_collision_separate_from_default_shapes() {
+    let full = FULL_CARRIER_BOX.map(f64::to_bits);
+    let seat = [0.0f64, 0.0, 0.0, 1.0, 3.0 / 16.0, 1.0].map(f64::to_bits);
+    let base = ShapeKey {
+        outline: vec![full],
+        collision: vec![full],
+        player_collision: None,
+        player_restitution: None,
+    };
+    let mut thinner = base.clone();
+    thinner.player_collision = Some(vec![seat]);
+    let mut pass_through = base.clone();
+    pass_through.player_collision = Some(Vec::new());
+    let mut rebounding = thinner.clone();
+    rebounding.player_restitution = Some(f64::from(0.66f32).to_bits());
+    let mut indices = HashMap::new();
+    let mut definitions = Vec::new();
+    assert_eq!(base.catalog_index(&mut indices, &mut definitions), Some(0));
+    assert_eq!(
+        thinner.catalog_index(&mut indices, &mut definitions),
+        Some(1)
+    );
+    assert_eq!(
+        pass_through.catalog_index(&mut indices, &mut definitions),
+        Some(2)
+    );
+    assert_eq!(base.catalog_index(&mut indices, &mut definitions), Some(0));
+    assert!(definitions[0].get("player_collision").is_none());
+    assert_eq!(definitions[1]["collision"], definitions[0]["collision"]);
+    assert_eq!(definitions[1]["outline"], definitions[0]["outline"]);
+    assert_eq!(definitions[1]["player_collision"][0][4], json!(3.0 / 16.0));
+    assert_eq!(definitions[2]["player_collision"], json!([]));
+    assert_eq!(
+        rebounding.catalog_index(&mut indices, &mut definitions),
+        Some(3)
+    );
+    assert!(definitions[1].get("player_restitution").is_none());
+    assert_eq!(
+        definitions[3]["player_collision"],
+        definitions[1]["player_collision"]
+    );
+    assert_eq!(
+        definitions[3]["player_restitution"],
+        json!(f64::from(0.66f32))
+    );
+    assert!(base.is_full_cube());
+    assert!(!thinner.is_full_cube());
 }
 
 #[derive(Debug, PartialEq, serde::Serialize)]
@@ -4074,6 +4406,7 @@ impl Pack {
             equipment_overlays,
             fixed_tripwire_blocks,
             dual_tool_wood_blocks,
+            dispenser_mining_blocks,
         }) = serde_json::from_slice(&bytes)
         else {
             tracing::warn!("moddedmc: invalid local client assets {path}");
@@ -4082,6 +4415,7 @@ impl Pack {
         let valid_texture = |path: &str| valid_texture_path(namespace, path);
         if !valid_declared_blocks(namespace, &fixed_tripwire_blocks)
             || !valid_declared_blocks(namespace, &dual_tool_wood_blocks)
+            || !valid_declared_blocks(namespace, &dispenser_mining_blocks)
             || textures.len() > 2048
             || texture_aliases.len() > 256
             || legacy_signs.len() > 64
@@ -4121,6 +4455,8 @@ impl Pack {
             .extend(fixed_tripwire_blocks.into_iter().map(scoped));
         self.dual_tool_wood_blocks
             .extend(dual_tool_wood_blocks.into_iter().map(scoped));
+        self.dispenser_mining_blocks
+            .extend(dispenser_mining_blocks.into_iter().map(scoped));
         // Only derive keys for items this namespace actually registered. The
         // separate cap on arbitrary translation keys still applies above.
         if item_translations {
@@ -4555,18 +4891,22 @@ impl Pack {
                 }
                 self.item(&item_path, EMPTY_MODEL)?;
             } else if part.get("model").is_some_and(Value::is_object) {
-                // A tinted model descriptor references the same shipped model graph
-                // as a simple string entry; collect it before emitting the item.
-                if let Some(model) = part["model"].get_mut("model")
-                    && let Some(id) = model.as_str()
-                {
-                    *model = Value::String(self.model(id).to_owned());
-                }
-                self.json(&item_path, &part)?;
+                self.display_item_tree(&item_path, &mut part)?;
             }
             self.mesh(namespace, &format!("moddedmc/parts/{name}"));
         }
         Ok(())
+    }
+
+    fn display_item_tree(&mut self, item_path: &str, part: &mut Value) -> io::Result<()> {
+        let mut remaining = MAX_DISPLAY_MODEL_NODES;
+        if !resolve_display_model(&mut part["model"], 0, &mut remaining, &mut |id| {
+            self.model(id).to_owned()
+        }) {
+            tracing::warn!("moddedmc: display-part model tree exceeds bounds at {item_path}");
+            return self.item(item_path, EMPTY_MODEL);
+        }
+        self.json(item_path, part)
     }
 
     fn standalone_items(&mut self, items: &[ItemAssets]) -> io::Result<()> {
@@ -5407,7 +5747,9 @@ impl Pack {
         let mut logical_states = BTreeMap::new();
         let mut chest_mining = ChestMining::new();
         let wood_materials = registered_mining_material(&Block::STRIPPED_SPRUCE_WOOD);
+        let dispenser_materials = registered_mining_material(&Block::DISPENSER);
         let mut wood_mining = BTreeMap::new();
+        let mut dispenser_mining = BTreeMap::new();
         let mut hidden_carriers = BTreeMap::new();
         let mut fixed_tripwire_states = BTreeSet::new();
         let mut logical_shapes = Vec::new();
@@ -5420,8 +5762,11 @@ impl Pack {
             .filter_map(|assets| Some((Block::from_name(&assets.id)?, assets)))
         {
             let fixed_wire = self.fixed_tripwire_blocks.contains(&assets.id);
+            let player_restitution = assets.player_restitution;
             let dual_tool_wood = self.dual_tool_wood_blocks.contains(&assets.id)
                 && wood_materials.contains(&block.id.as_u16());
+            let dispenser_material = self.dispenser_mining_blocks.contains(&assets.id)
+                && dispenser_materials.contains(&block.id.as_u16());
             for (state, assets) in block.states.iter().zip(&assets.states) {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
@@ -5439,17 +5784,14 @@ impl Pack {
                     hidden_carriers.insert(state.id.as_u32(), entry.carrier.as_u16());
                 }
                 let full_cube = pool.contains(&entry.carrier);
-                let non_cube =
-                    crate::content::is_non_cube_ordinary_carrier(entry.carrier.to_block());
-                let door = crate::content_doors::CARRIERS
-                    .iter()
-                    .any(|(door, _)| *door == entry.carrier.to_block());
-                // Comparator output uses daylight detectors as wire carriers. Their stock
-                // six-sixteenths height is not the native block's selection or collision shape.
-                let comparator_carrier = entry.carrier.to_block() == &Block::DAYLIGHT_DETECTOR;
-                if !full_cube && !non_cube && !door && !assets.multipart && !comparator_carrier {
+                let Some((non_cube, comparator_carrier)) = logical_carrier_shape_options(
+                    entry.carrier,
+                    full_cube,
+                    assets,
+                    player_restitution,
+                ) else {
                     continue;
-                }
+                };
                 if !assets.multipart && pumpkin_data::content::fluid_at_state(state.id).is_some() {
                     liquids.push(entry.carrier.as_u16());
                     continue;
@@ -5457,8 +5799,11 @@ impl Pack {
                 if full_cube {
                     shapes.record_full_cube(&entry);
                 }
-                if !shape_key.read(state)
-                    || (!comparator_carrier && !non_cube && shape_key.is_full_cube())
+                if !shape_key.read(
+                    state,
+                    assets.player_collision.as_deref(),
+                    player_restitution,
+                ) || (!comparator_carrier && !non_cube && shape_key.is_full_cube())
                 {
                     continue;
                 }
@@ -5469,6 +5814,9 @@ impl Pack {
                     chest_mining.record(&entry);
                     if dual_tool_wood && dual_tool_wood_wire(&entry) {
                         wood_mining.insert(state.id.as_u32(), entry.carrier.as_u16());
+                    }
+                    if dispenser_material && dispenser_mining_wire(&entry) {
+                        dispenser_mining.insert(state.id.as_u32(), entry.carrier.as_u16());
                     }
                     logical_states.insert(
                         state.id.as_u32(),
@@ -5487,10 +5835,19 @@ impl Pack {
                     "fixed_tripwire": fixed_tripwire_states,
                     "chest_mining": chest_mining.logical_states,
                     "dual_tool_wood_mining": wood_mining,
+                    "dispenser_mining": dispenser_mining,
                 }),
             )?;
         }
         self.write_carrier_shapes(shapes)?;
+        self.write_carrier_overlays(dark_carriers, liquids)
+    }
+
+    fn write_carrier_overlays(
+        &mut self,
+        dark_carriers: BTreeSet<u16>,
+        mut liquids: Vec<u16>,
+    ) -> io::Result<()> {
         if !dark_carriers.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/dark_carriers.json",

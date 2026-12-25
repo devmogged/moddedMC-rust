@@ -1,0 +1,63 @@
+# Secondary stash from a normal Java inventory in both orientations.
+seed 627
+area -6 145 -6 9 157 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 9 155 6 minecraft:air
+cmd fill -6 148 -6 9 148 6 minecraft:smooth_stone
+cmd setworldspawn 0 149 -2
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Road box",minecraft:custom_data={StashShell:701}]
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_name="Road reserve",minecraft:custom_data={StashCargo:702}] 4
+cmd item replace entity TestClient hotbar.2 with minecraft:gold_ingot[minecraft:custom_name="Camp reserve",minecraft:custom_data={StashCargo:703}] 5
+client-step 12 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client-step 12 slot_click {"slot":37,"button":0}
+client-step 16 slot_click {"slot":36,"button":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/properties/name","equals":"Road box"}
+client-step 12 slot_click {"slot":36,"button":0}
+client-step 16 slot_click {"slot":38,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/38/count","equals":0}
+client-step 12 slot_click {"slot":36,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{StashCargo:702}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{StashCargo:703}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[0.5,148.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,148,0]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:iron_shulker_box unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box"}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,149.4,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Road reserve"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Camp reserve"}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"swap"}
+client-step 16 slot_click {"slot":1,"button":1,"mode":"swap"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{StashCargo:702}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{StashCargo:703}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

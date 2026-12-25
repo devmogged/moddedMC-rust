@@ -40,6 +40,8 @@ def preset(slot):
 
 
 def layout(sources):
+    from port_jar import accessory_resource_keys
+
     groups = defaultdict(list)
     sizes = defaultdict(lambda: 1)
     cosmetics = set()
@@ -48,8 +50,7 @@ def layout(sources):
     for package, release, names in sources:
         declarations = [name for name in names if "/curios/entities/" in name]
         definitions = [name for name in names if "/curios/slots/" in name]
-        expected = {name for name in release.data if name.split("/")[1] == "curios"
-                    or name.startswith("curios/tags/item/")}
+        expected = accessory_resource_keys(release.data)
         if not declarations or set(names) != expected:
             raise ValueError(f"select all player declarations, slot additions and Curios item tags for {package}")
         slots = {slot for name in declarations for slot in release.data[name][0]["slots"]}
@@ -204,7 +205,7 @@ def attribute_setters(methods, setter, record, result):
 def grants(jar, setter, attributes=None):
     """Only interpret a helper reviewed by the caller as an additive slot grant."""
     from port_items import Registrations, literal_setters, method_groups
-    from port_jar import Release
+    from port_jar import Release, resource_items
 
     owner, sep, name = setter.rpartition(".")
     if not sep or not owner or not name:
@@ -213,7 +214,8 @@ def grants(jar, setter, attributes=None):
     release = Release(jar, reg)
     methods = next(method_groups([reg]))
     found, skipped = literal_setters(methods, owner, name)
-    tags = {Path(path).stem: data[0].get("values", []) for path, data in release.data.items()
+    tags = {Path(path).stem: data[0].get("values", [])
+            for path, data in resource_items(release.data, "tags", namespace="curios", section="item")
             if re.fullmatch(r"curios/tags/item/[a-z0-9_.-]+\.json", path) and isinstance(data[0], dict)}
     supported = {}
     for key, row in sorted(found.items()):

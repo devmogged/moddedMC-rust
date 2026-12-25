@@ -1,4 +1,4 @@
-//! The 2.0.2 Licowitch's reachable, idle Conversion Crucible routine.
+//! The 2.0.2 Licowitch's idle Conversion Crucible routine.
 use std::{
     collections::{HashMap, HashSet},
     sync::{
@@ -19,9 +19,14 @@ use moddedmc_api::{
     stacks, world_points,
 };
 
+use super::{body, relocation};
 use crate::{CONTENT, abyssal_altar::Nbt, licowitch};
 
-const ID: &str = "alexscaves:conversion_crucible";
+mod conversion;
+
+pub(crate) use conversion::{TREAT, use_block, use_treat};
+
+const ID: &str = crate::release_machine_owners::CONVERSION_CRUCIBLE[0];
 const ESSENCE: &str = "alexscaves:licowitch_radiant_essence";
 const REMEMBERED: &str = "alexscaves:licowitch_crucible";
 const MODE: &str = "WitchModeDuration";
@@ -41,6 +46,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         // loaded positions or charge a real item into their owned entity.
         return Ok(());
     }
+    conversion::register(reg)?;
     mob_ai::require_stateful_goals()
         .map_err(missing)?
         .add::<Cook>(
@@ -145,7 +151,9 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             .iter()
             .filter(|event| event.reason == LOADED && event.state == state)
         {
-            if snapshot(world, event.position).is_some_and(|(_, nbt)| number(&nbt, MODE) > 0) {
+            if snapshot(world, event.position)
+                .is_some_and(|(_, nbt)| number(&nbt, MODE) > 0 || conversion::is_active(&nbt))
+            {
                 watch(world, event.position);
             }
         }
@@ -178,6 +186,7 @@ fn step(world: World<'_>, pos: Pos) {
     };
     let remaining = number(&nbt, MODE);
     if remaining <= 0 {
+        conversion::step(world, pos, &before, nbt);
         return;
     }
     if remaining == 1 {
@@ -204,8 +213,7 @@ fn step(world: World<'_>, pos: Pos) {
 }
 
 fn consume_one(world: World<'_>, pos: Pos, before: &EntitySnapshot, nbt: &Nbt) -> bool {
-    let (Ok(ground), Ok(stacks), Ok(actors), Ok(tx)) = (
-        stacks::require_ground_entities(),
+    let (Ok(stacks), Ok(actors), Ok(tx)) = (
         stacks::require(),
         entities::require(),
         containers::require_ground_block_entity_insert(),
@@ -219,9 +227,35 @@ fn consume_one(world: World<'_>, pos: Pos, before: &EntitySnapshot, nbt: &Nbt) -
     let Ok(after) = fastnbt::to_bytes(&nbt) else {
         return false;
     };
+    ground_items(world, pos).into_iter().any(|id| {
+        actors.with_entity(world, id, |item| {
+            let Some(raw) = stacks.entity_stack(item) else {
+                return false;
+            };
+            if !is_essence(&raw) {
+                return false;
+            }
+            tx.compare(
+                world,
+                item,
+                &raw,
+                1,
+                BlockEntityEdit {
+                    position: pos,
+                    expected: before,
+                    replacement: &after,
+                },
+            )
+        }) == Some(true)
+    })
+}
+
+fn ground_items(world: World<'_>, pos: Pos) -> Vec<i32> {
+    let Ok(ground) = stacks::require_ground_entities() else {
+        return Vec::new();
+    };
     let [x, y, z] = [pos.x, pos.y, pos.z].map(f64::from);
-    // Release SUCK = the interior of the bowl and the full 4/16 layer
-    // above its rim. The real item body must intersect one of these.
+    // The original uses the inside of the bowl plus the 4/16 layer above its rim.
     let boxes = [
         (
             [x + 3. / 16., y + 2. / 16., z + 3. / 16.],
@@ -229,29 +263,12 @@ fn consume_one(world: World<'_>, pos: Pos, before: &EntitySnapshot, nbt: &Nbt) -
         ),
         ([x, y + 1., z], [x + 1., y + 20. / 16., z + 1.]),
     ];
-    boxes.into_iter().any(|(min, max)| {
-        ground.query(world, min, max, false).into_iter().any(|id| {
-            actors.with_entity(world, id, |item| {
-                let Some(raw) = stacks.entity_stack(item) else {
-                    return false;
-                };
-                if !is_essence(&raw) {
-                    return false;
-                }
-                tx.compare(
-                    world,
-                    item,
-                    &raw,
-                    1,
-                    BlockEntityEdit {
-                        position: pos,
-                        expected: before,
-                        replacement: &after,
-                    },
-                )
-            }) == Some(true)
-        })
-    })
+    let mut seen = HashSet::new();
+    boxes
+        .into_iter()
+        .flat_map(|(min, max)| ground.query(world, min, max, false))
+        .filter(|&id| seen.insert(id))
+        .collect()
 }
 
 fn is_essence(raw: &[u8]) -> bool {
@@ -269,6 +286,7 @@ struct Cook {
     windup: Option<i32>,
     delay: i32,
     dropped: Option<i32>,
+    reach_in: i32,
 }
 
 impl StatefulGoal for Cook {
@@ -312,11 +330,35 @@ impl StatefulGoal for Cook {
             && self.target.is_some_and(|pos| available_at(world, pos))
     }
 
+    fn start(&mut self, _world: World<'_>, _witch: Entity<'_>) {
+        self.reach_in = 0;
+    }
+
     fn tick(&mut self, world: World<'_>, witch: Entity<'_>) {
         self.delay = (self.delay - 1).max(0);
         let (Some(pos), Some(view), Ok(ai)) = (self.target, witch.view(), mob_ai::require()) else {
             return;
         };
+        self.reach_in = (self.reach_in - 1).max(0);
+        if self.reach_in == 0
+            && let Some(jitter) = witch.combat_random_int(40)
+        {
+            self.reach_in = 100 + jitter;
+            if relocation::cooldown(witch) == 0
+                && !body::bowl_jump_pending(world, witch)
+                && !relocation::can_reach(witch, ai, [pos.x, pos.y, pos.z].map(f64::from))
+                && let Some(at) = witch
+                    .combat_random_int(4)
+                    .and_then(|side| relocation::bowl_landing(pos, side))
+                && body::start_bowl_jump(world, witch, at)
+            {
+                self.windup = None;
+                return;
+            }
+        }
+        if body::bowl_jump_pending(world, witch) {
+            return;
+        }
         let at = center(pos);
         let distance = squared(at, view.position);
         if distance < 8. {

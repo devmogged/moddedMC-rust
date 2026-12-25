@@ -1,0 +1,58 @@
+# Live Core .2492 conditions are read by the next actual server recipe reload, not just at process startup.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-core-recipe-conditions/core-common.toml sophisticatedcore-local.toml
+start
+await 35 moddedmc: loaded sophisticated-storage
+botstart Crafter
+await 25 \[bot\] joined as Crafter
+cmd gamemode survival Crafter
+cmd recipe give Crafter sophisticatedstorage:storage_filter_upgrade_from_backpack_filter_upgrade
+await 8 Unknown recipe
+cmd recipe give Crafter sophisticatedstorage:backpack_filter_upgrade_from_storage_filter_upgrade
+await 8 Unlocked 1 recipe
+cmd recipe give Crafter sophisticatedbackpacks:pickup_upgrade
+await 8 Unknown recipe
+cmd item replace entity Crafter hotbar.0 with sophisticatedstorage:filter_upgrade[minecraft:custom_data={CoreLive:701}]
+await-cmd 12 ^Test passed$ && execute if data entity Crafter Inventory[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{CoreLive:701}}}]
+config-update ../fixtures/sophisticated-core-recipe-conditions/live-swapped.toml sophisticatedcore-local.toml
+cmd reload
+await 30 Reloading
+cmd recipe give Crafter sophisticatedstorage:storage_filter_upgrade_from_backpack_filter_upgrade
+await 15 Unlocked 1 recipe
+cmd recipe give Crafter sophisticatedstorage:backpack_filter_upgrade_from_storage_filter_upgrade
+await 15 Unknown recipe
+cmd recipe give Crafter sophisticatedbackpacks:pickup_upgrade
+await 15 Unlocked 1 recipe
+await-cmd 12 ^Test passed$ && execute if data entity Crafter Inventory[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{CoreLive:701}}}]
+# A bad edit cannot undo only part of the last complete Core ruleset.
+config-update ../fixtures/sophisticated-core-recipe-conditions/live-invalid.toml sophisticatedcore-local.toml
+cmd reload
+await 30 Reloading
+await 20 Ignoring malformed sophisticatedcore-local.toml
+cmd recipe take Crafter sophisticatedstorage:storage_filter_upgrade_from_backpack_filter_upgrade
+await 15 Took 1 recipe
+cmd recipe give Crafter sophisticatedstorage:backpack_filter_upgrade_from_storage_filter_upgrade
+await 15 Unknown recipe
+cmd recipe take Crafter sophisticatedbackpacks:pickup_upgrade
+await 15 Took 1 recipe
+# Correcting it can restore the original rules without a restart either.
+config-update ../fixtures/sophisticated-core-recipe-conditions/core-common.toml sophisticatedcore-local.toml
+cmd reload
+await 30 Reloading
+cmd recipe give Crafter sophisticatedstorage:storage_filter_upgrade_from_backpack_filter_upgrade
+await 15 Unknown recipe
+cmd recipe take Crafter sophisticatedstorage:backpack_filter_upgrade_from_storage_filter_upgrade
+await 15 Took 1 recipe
+cmd recipe give Crafter sophisticatedbackpacks:pickup_upgrade
+await 15 Unknown recipe
+bot quit
+stop
+start
+await 35 moddedmc: loaded sophisticated-storage
+botstart Crafter
+await 25 \[bot\] joined as Crafter
+await-cmd 12 ^Test passed$ && execute if data entity Crafter Inventory[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{CoreLive:701}}}]
+cmd recipe give Crafter sophisticatedstorage:storage_filter_upgrade_from_backpack_filter_upgrade
+await 15 Unknown recipe
+bot quit
+stop

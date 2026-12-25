@@ -22,6 +22,8 @@ use std::{
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
 static KIND: OnceLock<ActorKind> = OnceLock::new();
+const SEAT_BODY: &str = "create:package_seat_body";
+const EMPTY_TAG: &[u8] = &[10, 0, 0, 0];
 type Visuals = HashMap<(usize, i32), Option<i32>>;
 static VISUALS: Mutex<Option<Visuals>> = Mutex::new(None);
 pub(super) const CHARGE_TICKS: u16 = u16::MAX;
@@ -370,6 +372,12 @@ pub(crate) fn actor_binding() -> Option<(Actors, ActorKind)> {
     Some((*ACTORS.get()?, *KIND.get()?))
 }
 
+/// The released package is a LivingEntity, unlike its native Interaction
+/// carrier. Only an actual sealed Package opts into that seat admission.
+pub(crate) fn is_seat_passenger(entity: moddedmc_api::entities::Entity<'_>) -> bool {
+    entity.type_id() == "interaction" && entity.data(SEAT_BODY).is_some()
+}
+
 fn event(event: Event<'_>) -> bool {
     let bytes = event.actor.data();
     if let Some(result) = bytes
@@ -395,8 +403,15 @@ fn event(event: Event<'_>) -> bool {
         event.actor.entity.discard();
         return true;
     };
-    if event.phase == Phase::Loaded && !event.actor.enable_empty_hand_prediction() {
-        return false;
+    if event.phase == Phase::Loaded {
+        if !event.actor.enable_empty_hand_prediction() {
+            return false;
+        }
+        if crate::processing_recipes::item_id(item).is_some_and(package::is_package)
+            && !event.actor.entity.set_data(SEAT_BODY, EMPTY_TAG)
+        {
+            return false;
+        }
     }
     let Some(view) = event.actor.entity.view() else {
         return false;
@@ -448,18 +463,20 @@ fn event(event: Event<'_>) -> bool {
             {
                 return false;
             }
-            let velocity = initial.unwrap_or(view.motion);
-            let motion = [
-                velocity[0] * 0.91,
-                (velocity[1] - 0.08).max(-3.92),
-                velocity[2] * 0.91,
-            ];
-            event.actor.entity.change(&EntityChange {
-                mask: SET_MOTION,
-                motion,
-                ..EntityChange::default()
-            });
-            event.actor.entity.move_by(motion);
+            if event.actor.entity.vehicle().is_none() {
+                let velocity = initial.unwrap_or(view.motion);
+                let motion = [
+                    velocity[0] * 0.91,
+                    (velocity[1] - 0.08).max(-3.92),
+                    velocity[2] * 0.91,
+                ];
+                event.actor.entity.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion,
+                    ..EntityChange::default()
+                });
+                event.actor.entity.move_by(motion);
+            }
         }
         _ => {}
     }

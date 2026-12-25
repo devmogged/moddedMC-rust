@@ -1,3 +1,11 @@
+pub(crate) mod basin_guide;
+pub(crate) mod milling_guide;
+
+fn guide_recipe_id(resource: &str) -> Option<String> {
+    let (namespace, path) = resource.split_once(":recipe/")?;
+    Some(format!("{namespace}:{}", path.strip_suffix(".json")?))
+}
+
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, OnceLock, Weak},
@@ -5,7 +13,7 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{Pos, content::World, multi_entity_cas::Participant, tags::Tags};
-use moddedmc_processing_ingredients::SizedFluidInput;
+use moddedmc_processing_ingredients::{Candidates, RecipeInput, SizedFluidInput};
 use serde::Deserialize;
 use serde_json::Value as Json;
 
@@ -164,7 +172,9 @@ fn add_product_count(
 fn assembly_products(advance: &Advance<'_>, inputs: i32, slots: usize) -> Option<Vec<Value>> {
     let mut products = Vec::new();
     for _ in 0..inputs.clamp(0, 99) {
-        let output = advance.finish();
+        let Some(output) = advance.finish_output() else {
+            continue;
+        };
         let max = fastnbt::to_bytes(&with_count(&output, 1))
             .ok()
             .and_then(|bytes| STACKS.get()?.info(&bytes))?
@@ -246,10 +256,10 @@ pub enum FillingResult<'a> {
 }
 
 impl FillingResult<'_> {
-    pub fn finish(self) -> Value {
+    pub fn finish(self) -> Option<Value> {
         match self {
-            Self::Item(item) => item,
-            Self::Assembly(step) => step.finish(),
+            Self::Item(item) => Some(item),
+            Self::Assembly(step) => step.finish_output(),
         }
     }
 }
@@ -334,11 +344,11 @@ impl Process {
 
 #[derive(Default)]
 pub struct RecipeBook {
-    by_item: HashMap<Process, moddedmc_processing_ingredients::Candidates<Recipe>>,
-    basin: Vec<Arc<BasinRecipe>>,
-    auto_basin: Vec<(BasinProcess, Arc<AutomaticCraft>)>,
-    auto_basin_inputs: [HashMap<String, Vec<usize>>; 2],
-    filling: Vec<FillingRecipe>,
+    milling_guide: Vec<milling_guide::MillingRow>,
+    by_item: HashMap<Process, Candidates<Recipe>>,
+    basin: Vec<RoutedBasinRecipe>,
+    basin_inputs: [BasinInputs; 2],
+    filling: Candidates<FillingRecipe>,
     emptying: Vec<addon_emptying::EmptyingRecipe>,
     assemblies: Vec<Assembly>,
     applications: HashMap<String, Vec<ItemApplication>>,
@@ -346,10 +356,34 @@ pub struct RecipeBook {
     mechanical: Vec<MechanicalRecipe>,
 }
 
-#[derive(Clone, Copy, Debug)]
-enum BasinRecipeSource {
-    Explicit(usize),
-    Ordinary(usize),
+struct RoutedBasinRecipe {
+    process: BasinProcess,
+    recipe: BoundBasinRow,
+}
+
+#[derive(Default)]
+struct BasinInputs {
+    by_first_item: HashMap<String, Vec<usize>>,
+    fluids_only: Vec<usize>,
+}
+
+impl BasinInputs {
+    fn index_group<'a>(
+        &mut self,
+        rank: usize,
+        group: Option<impl IntoIterator<Item = &'a String>>,
+    ) {
+        let Some(group) = group else {
+            self.fluids_only.push(rank);
+            return;
+        };
+        for item in group {
+            self.by_first_item
+                .entry(item.clone())
+                .or_default()
+                .push(rank);
+        }
+    }
 }
 
 /// The admitted serializer and row in the immutable recipe book. The two
@@ -378,6 +412,33 @@ impl std::fmt::Debug for BoundBasinRecipe {
     }
 }
 
+impl BoundBasinRow {
+    fn id(&self) -> &str {
+        match self {
+            Self::Explicit(recipe) => &recipe.id,
+            Self::Ordinary(recipe) => &recipe.id,
+        }
+    }
+
+    fn item_count(&self) -> usize {
+        match self {
+            Self::Explicit(recipe) => recipe.items.len(),
+            Self::Ordinary(recipe) => recipe.cells.iter().flatten().count(),
+        }
+    }
+
+    fn index_first_group(&self, index: &mut BasinInputs, rank: usize) {
+        match self {
+            Self::Explicit(recipe) => {
+                index.index_group(rank, recipe.items.first().map(RecipeInput::candidate_ids));
+            }
+            Self::Ordinary(recipe) => {
+                index.index_group(rank, recipe.cells.iter().flatten().next());
+            }
+        }
+    }
+}
+
 impl BoundBasinRecipe {
     fn same_generation(&self, current: &Arc<RecipeBook>) -> bool {
         // Keep the generation address unique without retaining the old catalog.
@@ -385,10 +446,7 @@ impl BoundBasinRecipe {
     }
 
     pub(crate) fn id(&self) -> &str {
-        match &self.recipe {
-            BoundBasinRow::Explicit(recipe) => &recipe.id,
-            BoundBasinRow::Ordinary(recipe) => &recipe.id,
-        }
+        self.recipe.id()
     }
 
     pub(crate) fn duration(&self) -> i32 {
@@ -469,9 +527,8 @@ impl BasinProcess {
 
 struct BasinRecipe {
     id: String,
-    process: BasinProcess,
     minimum_heat: Heat,
-    items: Vec<HashSet<String>>,
+    items: Vec<RecipeInput>,
     fluids: Vec<SizedFluidInput>,
     fluid_results: Vec<FluidStack>,
     recipe: Recipe,
@@ -493,15 +550,17 @@ impl BasinRecipe {
     }
 
     fn consume(&self, basin: &mut Basin) -> bool {
-        self.items
-            .iter()
-            .all(|items| basin.consume(|item| items.contains(item)))
-            && self.fluids.iter().all(|ingredient| {
-                basin.consume_fluid(
-                    |fluid| ingredient.matches_kind(&fluid.id, fluid.components.as_ref()),
-                    ingredient.amount,
-                )
+        self.items.iter().all(|input| {
+            // The released greedy extraction tests the real stack, not just its item ID.
+            basin.consume(|stack| {
+                input.matches_stack(&stack.id, || fastnbt::to_bytes(&stack.nbt()).ok())
             })
+        }) && self.fluids.iter().all(|ingredient| {
+            basin.consume_fluid(
+                |fluid| ingredient.matches_kind(&fluid.id, fluid.components.as_ref()),
+                ingredient.amount,
+            )
+        })
     }
 
     fn store_results(&self, basin: &mut Basin, items: &[Value]) -> bool {
@@ -526,7 +585,6 @@ impl ItemApplication {
 }
 
 struct FillingRecipe {
-    items: HashSet<String>,
     fluid: SizedFluidInput,
     output: Value,
 }
@@ -564,7 +622,7 @@ impl Deployment<'_> {
 
     pub fn finish(self) -> Vec<Value> {
         match self {
-            Self::Assembly(step, _) => vec![step.finish()],
+            Self::Assembly(step, _) => step.finish_output().into_iter().collect(),
             Self::Recipe(recipe, _) | Self::Polishing(recipe) => recipe.roll_results(1),
             Self::Application(application) => vec![Value::Compound(HashMap::from([
                 ("id".to_owned(), Value::String(application.result.clone())),
@@ -588,6 +646,8 @@ pub(crate) fn load(
     let mut explicit_ids = HashSet::new();
     let tag_api = *TAGS.get()?;
     let mut values = moddedmc_api::resources::item_recipe_tags(tag_api);
+    let mut order =
+        moddedmc_processing_ingredients::pack_item_tag_order(resources, tag_api, *STACKS.get()?);
     for (path, bytes) in resources.recipe_files(include)? {
         if let Some(path) = path
             .strip_prefix("minecraft:recipe/")
@@ -606,7 +666,7 @@ pub(crate) fn load(
         }
         match raw.recipe_type.as_str() {
             "minecraft:crafting_shaped" | "minecraft:crafting_shapeless" => {
-                if let Some(recipe) = AutomaticCraft::parse(&path, &bytes, &mut values)
+                if let Some(recipe) = AutomaticCraft::parse(&path, &bytes, &mut values, &mut order)
                     && !tag_api.contains(
                         "recipe_serializer",
                         "create:automation_ignore",
@@ -614,7 +674,10 @@ pub(crate) fn load(
                     )
                     && let Some(route) = automatic_craft_route(&recipe)
                 {
-                    book.auto_basin.push((route, Arc::new(recipe)));
+                    book.basin.push(RoutedBasinRecipe {
+                        process: route,
+                        recipe: BoundBasinRow::Ordinary(Arc::new(recipe)),
+                    });
                 }
             }
             "create:mixing" => {
@@ -644,7 +707,7 @@ pub(crate) fn load(
             // BUJA combines releases from different loaders. An exact crushing
             // recipe must stay reachable when a recycling tag also covers it.
             "create:crushing" if raw.is_tag_input() => crushing_tags.push(raw),
-            _ => book.add(raw, &mut values),
+            _ => book.add(Some(&path), raw, &mut values),
         }
     }
     for entry in crate::crafter::automation_catalog().into_iter().flatten() {
@@ -657,11 +720,14 @@ pub(crate) fn load(
             )
             && let Some(route) = automatic_craft_route(&recipe)
         {
-            book.auto_basin.push((route, Arc::new(recipe)));
+            book.basin.push(RoutedBasinRecipe {
+                process: route,
+                recipe: BoundBasinRow::Ordinary(Arc::new(recipe)),
+            });
         }
     }
     for raw in crushing_tags {
-        book.add(raw, &mut values);
+        book.add(None, raw, &mut values);
     }
     let builtin_deploying = book.deploying.len();
     for bytes in conversions {
@@ -670,23 +736,12 @@ pub(crate) fn load(
         };
         match raw.recipe_type.as_str() {
             "create:deploying" => book.add_deploying(raw, &mut values),
-            "create:cutting" => book.add(raw, &mut values),
+            "create:cutting" => book.add(None, raw, &mut values),
             _ => (),
         }
     }
     book.deploying.rotate_left(builtin_deploying);
-    book.basin
-        .sort_by_key(|recipe| std::cmp::Reverse(recipe.items.len()));
-    book.auto_basin
-        .sort_by_key(|(_, recipe)| std::cmp::Reverse(recipe.cells.iter().flatten().count()));
-    for (index, (route, recipe)) in book.auto_basin.iter().enumerate() {
-        if let Some(accepted) = recipe.cells.iter().flatten().next() {
-            let index_by_item = &mut book.auto_basin_inputs[route.index()];
-            for item in accepted {
-                index_by_item.entry(item.clone()).or_default().push(index);
-            }
-        }
-    }
+    book.index_basin();
     Some(book)
 }
 
@@ -697,7 +752,12 @@ impl RecipeBook {
             .find_map(|recipe| recipe.matching_result(grid))
     }
 
-    fn add(&mut self, raw: RawRecipe, mut tag_values: impl FnMut(&str) -> Vec<String>) {
+    fn add(
+        &mut self,
+        path: Option<&str>,
+        raw: RawRecipe,
+        mut tag_values: impl FnMut(&str) -> Vec<String>,
+    ) {
         let Some(kind) = Process::from_type(&raw.recipe_type) else {
             return;
         };
@@ -750,7 +810,25 @@ impl RecipeBook {
             chances,
             duration,
         };
+        if kind == Process::Milling
+            && let Some(row) =
+                path.and_then(|path| milling_guide::MillingRow::from_recipe(path, &input, &recipe))
+        {
+            self.milling_guide.push(row);
+        }
         self.by_item.entry(kind).or_default().insert(input, recipe);
+    }
+
+    fn index_basin(&mut self) {
+        // The released Basin chooses the most specific recipe by item
+        // ingredient count across processing and ordinary crafting alike.
+        // Keep book order for ties and index once per datapack generation.
+        self.basin
+            .sort_by_key(|entry| std::cmp::Reverse(entry.recipe.item_count()));
+        for (rank, entry) in self.basin.iter().enumerate() {
+            let index = &mut self.basin_inputs[entry.process.index()];
+            entry.recipe.index_first_group(index, rank);
+        }
     }
 
     fn add_basin(
@@ -790,14 +868,17 @@ impl RecipeBook {
                 fluids.push(fluid);
                 continue;
             }
-            let mut accepted = HashSet::new();
-            if kind == Some("neoforge:block_tag")
+            let accepted = if kind == Some("neoforge:block_tag")
                 && let Some(tag) = tag
             {
-                accepted.extend(tag_api.values("block", tag).unwrap_or_default());
+                RecipeInput::plain(tag_api.values("block", tag).unwrap_or_default())
             } else {
-                read_ingredient(ingredient, tags, &mut accepted);
-            }
+                let Some(input) = crate::release_machine_recipes::recipe_input(ingredient, tags)
+                else {
+                    return;
+                };
+                input
+            };
             if accepted.is_empty() {
                 return;
             }
@@ -830,19 +911,21 @@ impl RecipeBook {
                 outputs.push(item);
             }
         }
-        self.basin.push(Arc::new(BasinRecipe {
-            id,
+        self.basin.push(RoutedBasinRecipe {
             process,
-            minimum_heat,
-            items,
-            fluids,
-            fluid_results,
-            recipe: Recipe {
-                outputs,
-                chances,
-                duration: raw.duration,
-            },
-        }));
+            recipe: BoundBasinRow::Explicit(Arc::new(BasinRecipe {
+                id,
+                minimum_heat,
+                items,
+                fluids,
+                fluid_results,
+                recipe: Recipe {
+                    outputs,
+                    chances,
+                    duration: raw.duration,
+                },
+            })),
+        });
     }
 
     pub(crate) fn matching_basin(
@@ -852,40 +935,33 @@ impl RecipeBook {
         basin: &Basin,
         heat: Heat,
     ) -> Option<BoundBasinRecipe> {
-        self.basin
-            .iter()
-            .enumerate()
-            .find_map(|(index, recipe)| {
-                (recipe.process == process && Self::can_process_basin(recipe, basin, heat))
-                    .then(|| self.bind_basin(BasinRecipeSource::Explicit(index)))
-            })
-            .or_else(|| {
-                let index = &self.auto_basin_inputs[process.index()];
-                let mut candidates: Vec<_> = basin
-                    .stacks()
-                    .filter_map(|stack| index.get(&stack.id))
-                    .flatten()
-                    .copied()
-                    .collect();
-                candidates.sort_unstable();
-                candidates.dedup();
-                candidates.into_iter().find_map(|id| {
-                    let recipe = &self.auto_basin[id].1;
-                    stage_automatic_craft(world, recipe, basin, true)
-                        .is_some()
-                        .then(|| self.bind_basin(BasinRecipeSource::Ordinary(id)))
-                })
-            })
+        let index = &self.basin_inputs[process.index()];
+        let mut candidates: Vec<_> = index.fluids_only.clone();
+        candidates.extend(
+            basin
+                .stacks()
+                .filter_map(|stack| index.by_first_item.get(&stack.id))
+                .flatten()
+                .copied(),
+        );
+        candidates.sort_unstable();
+        candidates.dedup();
+        candidates.into_iter().find_map(|rank| {
+            let recipe = &self.basin[rank].recipe;
+            let fits = match recipe {
+                BoundBasinRow::Explicit(row) => Self::can_process_basin(row, basin, heat),
+                BoundBasinRow::Ordinary(row) => {
+                    stage_automatic_craft(world, row, basin, true).is_some()
+                }
+            };
+            fits.then(|| self.bind_basin(recipe))
+        })
     }
 
-    fn bind_basin(self: &Arc<Self>, source: BasinRecipeSource) -> BoundBasinRecipe {
-        let recipe = match source {
-            BasinRecipeSource::Explicit(i) => BoundBasinRow::Explicit(self.basin[i].clone()),
-            BasinRecipeSource::Ordinary(i) => BoundBasinRow::Ordinary(self.auto_basin[i].1.clone()),
-        };
+    fn bind_basin(self: &Arc<Self>, recipe: &BoundBasinRow) -> BoundBasinRecipe {
         BoundBasinRecipe {
             generation: Arc::downgrade(self),
-            recipe,
+            recipe: recipe.clone(),
         }
     }
 
@@ -894,18 +970,11 @@ impl RecipeBook {
         process: BasinProcess,
         id: &str,
     ) -> Option<BoundBasinRecipe> {
-        let source = self
+        let entry = self
             .basin
             .iter()
-            .position(|r| r.process == process && r.id == id)
-            .map(BasinRecipeSource::Explicit)
-            .or_else(|| {
-                self.auto_basin
-                    .iter()
-                    .position(|(route, r)| *route == process && r.id == id)
-                    .map(BasinRecipeSource::Ordinary)
-            })?;
-        Some(self.bind_basin(source))
+            .find(|entry| entry.process == process && entry.recipe.id() == id)?;
+        Some(self.bind_basin(&entry.recipe))
     }
 
     fn can_process_basin(recipe: &BasinRecipe, basin: &Basin, heat: Heat) -> bool {
@@ -915,7 +984,9 @@ impl RecipeBook {
         // Large dye palettes share very few input groups. Reject impossible
         // matches before cloning the basin, including its saved tank data.
         if let Some(accepted) = recipe.items.first()
-            && !basin.stacks().any(|stack| accepted.contains(&stack.id))
+            && !basin
+                .stacks()
+                .any(|stack| accepted.candidate_ids().binary_search(&stack.id).is_ok())
         {
             return false;
         }
@@ -941,14 +1012,11 @@ impl RecipeBook {
         let Some(output) = result.clone().into_nbt() else {
             return;
         };
-        let mut items = HashSet::new();
-        read_ingredient(item, tags, &mut items);
-        if !items.is_empty() && is_registered_output(&output) {
-            self.filling.push(FillingRecipe {
-                items,
-                fluid,
-                output,
-            });
+        let Some(input) = crate::release_machine_recipes::recipe_input(item, tags) else {
+            return;
+        };
+        if !input.is_empty() && is_registered_output(&output) {
+            self.filling.insert(input, FillingRecipe { fluid, output });
         }
     }
 
@@ -1072,8 +1140,12 @@ impl RecipeBook {
         self.assemblies
             .iter()
             .any(|assembly| matches!(assembly.next(item), Some((Step::Fill(_), _))))
-            || item_id(item)
-                .is_some_and(|id| self.filling.iter().any(|recipe| recipe.items.contains(id)))
+            || item_id(item).is_some_and(|id| {
+                self.filling
+                    .matching(id, || fastnbt::to_bytes(item).ok().map(Into::into))
+                    .next()
+                    .is_some()
+            })
     }
 
     pub fn fill(&self, item: &Value, fluid: &FluidStack) -> Option<(u32, FillingResult<'_>)> {
@@ -1085,18 +1157,19 @@ impl RecipeBook {
             }
         }
         let id = item_id(item)?;
-        self.filling.iter().find_map(|recipe| {
-            (recipe.items.contains(id)
-                && recipe
+        self.filling
+            .matching(id, || fastnbt::to_bytes(item).ok().map(Into::into))
+            .find_map(|recipe| {
+                recipe
                     .fluid
-                    .matches_kind(&fluid.id, fluid.components.as_ref()))
-            .then(|| {
-                (
-                    recipe.fluid.amount,
-                    FillingResult::Item(recipe.output.clone()),
-                )
+                    .matches_kind(&fluid.id, fluid.components.as_ref())
+                    .then(|| {
+                        (
+                            recipe.fluid.amount,
+                            FillingResult::Item(recipe.output.clone()),
+                        )
+                    })
             })
-        })
     }
 
     fn assembly_press(&self, item: &Value) -> Option<Advance<'_>> {
@@ -1118,7 +1191,7 @@ impl RecipeBook {
         }
         if let Some(step) = self.assembly_press(item) {
             if inputs == 1 {
-                return Some(vec![step.finish()]);
+                return Some(step.finish_output().into_iter().collect());
             }
             return assembly_products(&step, inputs, usize::MAX);
         }
@@ -1148,7 +1221,11 @@ impl RecipeBook {
             }
             let metadata = advance.metadata(parameters);
             let output = if finish {
-                Some(fastnbt::to_bytes(&advance.finish()).ok()?)
+                match advance.finish_output() {
+                    Some(stack) => Some(fastnbt::to_bytes(&stack).ok()?),
+                    None if crate::addon_assembly::accepts_empty_completion(kind) => None,
+                    None => return None,
+                }
             } else {
                 None
             };
@@ -1265,10 +1342,9 @@ impl ResultStack {
         if !(1..=99).contains(&self.count) || self.amount.is_some() {
             return None;
         }
-        let mut stack =
+        let stack =
             crate::release_machine_recipes::result_template(&self.id, self.components.as_ref())?;
-        stack.insert("count".into(), Value::Int(self.count));
-        Some(Value::Compound(stack))
+        moddedmc_processing_results::counted_stack(stack, self.count).map(Value::Compound)
     }
 }
 
@@ -1396,7 +1472,6 @@ mod ingredient_tests {
         };
         let recipe = BasinRecipe {
             id: "test:mixed".into(),
-            process: BasinProcess::Mixing,
             minimum_heat: Heat::None,
             items: Vec::new(),
             fluids: Vec::new(),
@@ -1428,19 +1503,21 @@ mod ingredient_tests {
     fn bound_basin_keeps_one_row_across_generation_and_refuses_wrong_restore_route() {
         let book = |process, duration| {
             Arc::new(RecipeBook {
-                basin: vec![Arc::new(BasinRecipe {
-                    id: "test:stable_id".into(),
+                basin: vec![RoutedBasinRecipe {
                     process,
-                    minimum_heat: Heat::None,
-                    items: Vec::new(),
-                    fluids: Vec::new(),
-                    fluid_results: Vec::new(),
-                    recipe: Recipe {
-                        outputs: Vec::new(),
-                        chances: Vec::new(),
-                        duration,
-                    },
-                })],
+                    recipe: BoundBasinRow::Explicit(Arc::new(BasinRecipe {
+                        id: "test:stable_id".into(),
+                        minimum_heat: Heat::None,
+                        items: Vec::new(),
+                        fluids: Vec::new(),
+                        fluid_results: Vec::new(),
+                        recipe: Recipe {
+                            outputs: Vec::new(),
+                            chances: Vec::new(),
+                            duration,
+                        },
+                    })),
+                }],
                 ..RecipeBook::default()
             })
         };

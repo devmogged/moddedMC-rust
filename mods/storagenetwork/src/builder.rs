@@ -2,14 +2,17 @@ use std::collections::HashMap;
 
 use fastnbt::Value;
 use moddedmc_api::{
-    containers,
-    content::{self, Content},
+    Player, Pos, containers,
+    content::{self, Content, World},
     fluid_world,
     interaction::{BlockAttackStart, PreUseRay},
     player_transactions::{self, SlotEdit},
 };
 
-use crate::{OPERATIONS, RUNTIME, blocks, comparator, inventory, picker, stack::Stack, topology};
+use crate::{
+    OPERATIONS, RUNTIME, Runtime, blocks, comparator, inventory, picker, stack::Stack,
+    terminal_open, topology,
+};
 
 const ID: &str = "storagenetwork:builder_remote";
 const BLOCK_STATE: &str = "blockstate";
@@ -142,41 +145,119 @@ fn place(ctx: &PreUseRay<'_>, held: &Stack) -> Option<()> {
     {
         return None;
     }
-    let after = selected_state(api.content, held)?;
-    let item = api.content.block_item(after)?;
+    let placement = Placement((build_at, before.state, selected_state(api.content, held)?));
     let (dimension, root) = picker::binding(held)?;
     let player = ctx.player.as_player()?;
     let _guard = OPERATIONS.try_lock().ok()?;
-    let destination = (build_at, before.state, after);
-    let native = api.content.describe_state(after)?.starts_with("minecraft:");
     let found = crate::with_remote(api, &dimension, root, |master, net| {
+        // The owner tick lends both local registered handlers and explicit
+        // foreign snapshots. Never spend a later native Link before it runs.
+        if terminal_open::tool_needs_tick(ctx.world, net) {
+            terminal_open::tool(
+                ctx,
+                &player,
+                root,
+                held,
+                clicked_state[0],
+                terminal_open::Tool::Builder(placement),
+            )?;
+            return Some(true);
+        }
+        placement.pay(api, ctx.world, master, net, &player, false)
+    });
+    feedback(&player, found);
+    Some(())
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Placement((Pos, u32, u32));
+
+fn feedback(player: &Player<'_>, found: Option<bool>) {
+    match found {
+        None => player.action_bar("Storage network not found"),
+        Some(false) => player.action_bar("Item not found in Storage Network"),
+        Some(true) => {}
+    }
+}
+
+impl Placement {
+    pub(crate) fn finish(
+        self,
+        api: Runtime,
+        world: World<'_>,
+        net: &topology::Network,
+        player: &Player<'_>,
+    ) {
+        feedback(player, self.pay(api, world, world, net, player, true));
+    }
+
+    fn pay(
+        self,
+        api: Runtime,
+        viewer: World<'_>,
+        master: World<'_>,
+        net: &topology::Network,
+        player: &Player<'_>,
+        serial: bool,
+    ) -> Option<bool> {
+        let destination = self.0;
+        let item = api.content.block_item(destination.2)?;
+        let native = api
+            .content
+            .describe_state(destination.2)?
+            .starts_with("minecraft:");
         let store = crate::live(api, master);
-        let entries = inventory::linked_list(&store, net)?;
+        let entries = if serial {
+            inventory::terminal_list(&store, net)?
+        } else {
+            inventory::linked_list(&store, net)?
+        };
         let mut available = false;
         for entry in entries.iter().filter(|entry| entry.item.id == item) {
             available = true;
             let applied = topology::with_storage(master, entry.dimension, |source| {
-                let local = source.dimension_id()? == ctx.world.dimension_id()?;
+                let local = source.dimension_id()? == viewer.dimension_id()?;
                 if entry.endpoint.is_cradle() {
                     let edit =
                         crate::cradle::plan(source, entry.endpoint.target, &entry.item, 1, false)?;
                     let moved = entry.item.with_count(1)?;
                     let committed = if local {
-                        containers::require_content_inventory_transfer()
-                            .ok()?
-                            .place(source, &player, edit.participant(), &moved, destination)
+                        api.linked.content.place(
+                            source,
+                            player,
+                            edit.participant(),
+                            &moved,
+                            destination,
+                        )
                     } else {
                         api.remote_items.place(
                             source,
                             containers::LinkedItemEnd::Content(edit.participant()),
                             &moved,
-                            &player,
+                            player,
                             destination,
                         )
                     };
                     return Some(edit.settle(source, committed));
                 }
                 if !local {
+                    if serial && let Some(before) = source.entity_snapshot(entry.endpoint.target) {
+                        let (owner, paid) = inventory::registered::take_snapshot_slot(
+                            source,
+                            entry.endpoint,
+                            entry.slot,
+                            &entry.item,
+                            before,
+                            1,
+                        )?;
+                        return Some(api.remote_items.place(
+                            source,
+                            containers::LinkedItemEnd::Content(owner.at()),
+                            &paid.raw,
+                            player,
+                            destination,
+                        ));
+                    }
                     let slot = store.in_world(source).native(
                         entry.endpoint,
                         entry.slot,
@@ -186,7 +267,24 @@ fn place(ctx: &PreUseRay<'_>, held: &Stack) -> Option<()> {
                         source,
                         slot,
                         &entry.item.with_count(1)?,
-                        &player,
+                        player,
+                        destination,
+                    ));
+                }
+                if let Some(before) = source.entity_snapshot(entry.endpoint.target) {
+                    let (owner, paid) = inventory::registered::take_slot(
+                        &store.in_world(source),
+                        entry.endpoint,
+                        entry.slot,
+                        &entry.item,
+                        before,
+                        1,
+                    )?;
+                    return Some(api.linked.content.place(
+                        source,
+                        player,
+                        owner.at(),
+                        &paid.raw,
                         destination,
                     ));
                 }
@@ -194,11 +292,11 @@ fn place(ctx: &PreUseRay<'_>, held: &Stack) -> Option<()> {
                 Some(if native {
                     containers::require_native_container_deliveries()
                         .ok()?
-                        .place(source, &player, debit, destination)
+                        .place(source, player, debit, destination)
                 } else {
                     containers::require_native_container_cell_withdraw()
                         .ok()?
-                        .to_cell(source, &player, debit, destination)
+                        .to_cell(source, player, debit, destination)
                 })
             });
             if applied == Some(Some(true)) {
@@ -207,11 +305,5 @@ fn place(ctx: &PreUseRay<'_>, held: &Stack) -> Option<()> {
             }
         }
         Some(available)
-    });
-    match found {
-        None => player.action_bar("Storage network not found"),
-        Some(false) => player.action_bar("Item not found in Storage Network"),
-        Some(true) => {}
     }
-    Some(())
 }

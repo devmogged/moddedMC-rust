@@ -1,0 +1,90 @@
+# Vanilla Java pays a real Speed Upgrade, takes ejected ore loot and opens the cold Double Chest.
+seed 48
+area -6 95 -7 8 108 7
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+world-file ../../fixtures/refinedstorage-destructor-loot-vector/pack.mcmeta datapacks/destructor-loot-vector/pack.mcmeta
+world-file ../../fixtures/refinedstorage-destructor-loot-vector/data/minecraft/loot_table/blocks/copper_ore.json datapacks/destructor-loot-vector/data/minecraft/loot_table/blocks/copper_ore.json
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add -4 -5 7 7
+tick 45
+cmd fill -4 99 -4 6 99 6 minecraft:stone
+cmd fill -4 100 -4 6 105 6 minecraft:air
+cmd setblock 0 100 0 refinedstorage:controller
+cmd data merge block 0 100 0 {stored:90000L}
+cmd setblock 0 100 1 refinedstorage:external_storage[facing=south]
+cmd setblock 1 100 2 minecraft:chest[facing=north,type=right]{Items:[{Slot:0b,id:"minecraft:cobblestone",count:64},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock 0 100 2 minecraft:chest[facing=north,type=left]{Items:[{Slot:0b,id:"minecraft:cobblestone",count:64},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock 1 100 0 refinedstorage:destructor[facing=east]
+cmd setworldspawn 1 100 -3
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd data merge block 0 100 0 {stored:90000L}
+cmd tp TestClient 1.5 100 -2.5 0 18
+client wait_position {"pos":[1.5,100,-2.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:speed_upgrade
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,100.5,0.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,0]}
+client-step 12 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"refinedstorage:speed_upgrade"}] if data block 1 100 0 refinedstorage_destructor.upgrades[0]
+expect ^Test passed$
+cmd setblock 2 100 0 minecraft:copper_ore
+tick 45
+cmd execute if block 2 100 0 minecraft:copper_ore if data block 1 100 2 Items[{Slot:0b,id:"minecraft:cobblestone",count:64}] if data block 0 100 2 Items[{Slot:0b,id:"minecraft:cobblestone",count:64}]
+expect ^Test passed$
+cmd item replace block 1 100 2 container.0 with minecraft:air
+tick 45
+cmd execute if block 2 100 0 minecraft:air if data block 1 100 2 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2}] if data block 0 100 2 Items[{Slot:0b,id:"minecraft:cobblestone",count:64}]
+expect ^Test passed$
+cmd execute positioned 2.5 100.4 0.5 if entity @e[type=minecraft:item,distance=..1,nbt={Item:{id:"minecraft:gold_nugget",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient 2.5 100 0.5
+client wait_position {"pos":[2.5,100,0.5],"tolerance":0.35}
+tick 30
+cmd execute if data entity TestClient Inventory[{id:"minecraft:gold_nugget",count:1}]
+expect ^Test passed$
+cmd item replace block 0 100 2 container.0 with minecraft:air
+cmd setblock 2 100 0 minecraft:copper_ore
+tick 45
+cmd execute if block 2 100 0 minecraft:air if data block 1 100 2 Items[{Slot:0b,id:"minecraft:iron_nugget",count:4}] if data block 0 100 2 Items[{Slot:0b,id:"minecraft:gold_nugget",count:1}]
+expect ^Test passed$
+cmd setblock -1 100 0 refinedstorage:external_storage[facing=west]
+cmd data merge block -1 100 0 {refinedstorage_external:{priority:35,allow:0b,insert:1b,extract:0b,signal:0b,filters:[]}}
+cmd setblock -2 100 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block -2 100 0 {Items:[{Slot:7b,id:"minecraft:iron_nugget",count:63}]}
+cmd setblock 2 100 0 minecraft:copper_ore
+tick 45
+cmd execute if block 2 100 0 minecraft:air if data block -2 100 0 Items[{Slot:7b,id:"minecraft:iron_nugget",count:64}] if data block -2 100 0 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1}] if data block -2 100 0 Items[{Slot:1b,id:"minecraft:gold_nugget",count:1}] if data block 1 100 2 Items[{Slot:0b,id:"minecraft:iron_nugget",count:4}] if data block 0 100 2 Items[{Slot:0b,id:"minecraft:gold_nugget",count:1}]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd tp TestClient 1.5 100 4.5 180 18
+client wait_position {"pos":[1.5,100,4.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1.5,100.5,2.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,2]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:gold_nugget"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 8 slot_click {"slot":27,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_nugget",count:4}] if data entity TestClient Inventory[{id:"minecraft:gold_nugget",count:2}] if data block -2 100 0 Items[{Slot:7b,id:"minecraft:iron_nugget",count:64}] if data block -2 100 0 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1}] if data block -2 100 0 Items[{Slot:1b,id:"minecraft:gold_nugget",count:1}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

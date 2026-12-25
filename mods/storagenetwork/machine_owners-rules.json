@@ -1,0 +1,33 @@
+{
+  "namespace": "storagenetwork",
+  "owner": "com/lothrazar/storagenetwork/registry/SsnRegistry$Tiles",
+  "groups": [
+    "MASTER",
+    "STORAGE_KABEL",
+    "IMPORT_KABEL",
+    "IMPORT_FILTER_KABEL",
+    "FILTER_KABEL",
+    "EXPORT_KABEL",
+    "PROCESS_KABEL",
+    "RECEIVER",
+    "COLLECTOR",
+    "EXCHANGE"
+  ],
+  "registration": "deferred",
+  "capabilities": [
+    {
+      "groups": [
+        "COLLECTOR",
+        "EXCHANGE"
+      ],
+      "kinds": [
+        "item"
+      ],
+      "listener": "com/lothrazar/storagenetwork/StorageNetworkMod",
+      "site": [
+        "com/lothrazar/storagenetwork/registry/StorageNetworkCapabilities",
+        "registerCapabilities"
+      ]
+    }
+  ]
+}

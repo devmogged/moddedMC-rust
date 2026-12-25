@@ -3,3 +3,6 @@
 pub mod client_process;
 pub mod client_run;
 pub mod client_wire;
+
+#[cfg(target_os = "linux")]
+pub mod linux_client;

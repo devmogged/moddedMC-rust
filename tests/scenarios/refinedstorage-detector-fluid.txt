@@ -103,7 +103,7 @@ bot inventory-click 48 left
 wait 0.5
 bot inventory-click 0 left
 wait 0.5
-expect Extracted 1000 mB
+await 8 Extracted 1000 mB
 bot inventory-close
 await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:detector[powered=false]
 bot use 1026 100 1025

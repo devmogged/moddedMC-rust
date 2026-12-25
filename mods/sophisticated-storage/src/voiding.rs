@@ -1,6 +1,7 @@
 use std::sync::{LazyLock, OnceLock};
 
 use fastnbt::Value;
+use moddedmc_api::content::World;
 
 use crate::{
     blocks::Storage,
@@ -101,7 +102,7 @@ pub(crate) fn label(id: &str) -> Option<&'static str> {
     }
 }
 
-fn matches(
+pub(crate) fn matches(
     inventory: &Inventory,
     storage: &Storage,
     stack: &Compound,
@@ -150,6 +151,42 @@ fn matches_where(
 }
 
 fn slot_overflow_match(inventory: &Inventory, storage: &Storage, stack: &Compound) -> bool {
+    slot_overflow_match_with(inventory, storage, stack, false, |_, _| false)
+}
+
+pub(crate) fn installed(inventory: &Inventory) -> bool {
+    stack_upgrades::installed(inventory.entity_data())
+        .iter()
+        .any(|entry| {
+            matches!(entry, Value::Compound(stack)
+            if filters::item_id(stack).and_then(label).is_some())
+        })
+}
+
+fn slot_overflow_enabled(inventory: &Inventory, storage: &Storage) -> bool {
+    stack_upgrades::installed(inventory.entity_data())
+        .iter()
+        .any(|entry| {
+            let Value::Compound(upgrade) = entry else {
+                return false;
+            };
+            let Some(id) = filters::item_id(upgrade).filter(|id| label(id).is_some()) else {
+                return false;
+            };
+            let settings = filters::settings(upgrade).unwrap_or(&DEFAULT_SETTINGS);
+            settings.get("enabled") != Some(&Value::Byte(0))
+                && kind(id, storage.is_limited()).resolve(settings).void_mode
+                    == Some(VoidMode::SlotOverflow)
+        })
+}
+
+pub(crate) fn slot_overflow_match_with(
+    inventory: &Inventory,
+    storage: &Storage,
+    stack: &Compound,
+    gui: bool,
+    additional: impl Fn(&Compound, &str) -> bool,
+) -> bool {
     let Some(id) = filters::item_id(stack) else {
         return false;
     };
@@ -158,14 +195,15 @@ fn slot_overflow_match(inventory: &Inventory, storage: &Storage, stack: &Compoun
         storage,
         stack,
         VoidMode::SlotOverflow,
-        false,
+        gui,
         |settings| {
             // The original checks both full and partial stacks of the same item,
             // independently of the filter's primary match (item, mod or tags).
-            inventory.any_stack(|sample| {
-                filters::item_id(sample) == Some(id)
-                    && filters::matches_sample(settings, stack, id, sample)
-            })
+            additional(settings, id)
+                || inventory.any_stack(|sample| {
+                    filters::item_id(sample) == Some(id)
+                        && filters::matches_sample(settings, stack, id, sample)
+                })
         },
     )
 }
@@ -222,25 +260,82 @@ pub(crate) fn insert(
     bytes: &[u8],
     limit: u32,
 ) -> Option<Insertion> {
+    let (last, remaining) = offer(inventory, storage, bytes, limit)?;
+    (remaining == 0).then_some(last.map_or(Insertion::Voided, Insertion::Stored))
+}
+
+/// Keep the exact unpaid remainder for cursor offers. Ordinary automation can
+/// still require the entire offer to fit through the same released policy.
+pub(crate) fn offer(
+    inventory: &mut Inventory,
+    storage: &Storage,
+    bytes: &[u8],
+    limit: u32,
+) -> Option<(Option<usize>, i32)> {
+    quote_offer(inventory, storage, bytes, limit, |inventory, stack| {
+        let void_empty = slot_overflow_match(inventory, storage, stack);
+        inventory.insert_with_void(bytes, limit, void_empty)
+    })
+}
+
+/// The ordinary stash offer and canonical carried stash pay the same trial.
+/// Slot Overflow must observe the contents left by each paid compactor callback,
+/// not the matching partial stack that existed at the beginning of the offer.
+pub(crate) fn offer_stash(
+    world: Option<World<'_>>,
+    inventory: &mut Inventory,
+    storage: &Storage,
+    bytes: &[u8],
+    limit: u32,
+) -> Option<(Option<usize>, i32)> {
+    if let Some(world) = world
+        && slot_overflow_enabled(inventory, storage)
+        && crate::compacting::active(inventory)
+    {
+        return quote_offer(inventory, storage, bytes, limit, |inventory, _| {
+            inventory.insert_ordered(
+                bytes,
+                limit,
+                |inventory, stack, empty| {
+                    matches(inventory, storage, stack, VoidMode::Always, false)
+                        || (empty && slot_overflow_match(inventory, storage, stack))
+                },
+                |inventory| {
+                    crate::compacting::on_insert(world, storage, inventory, bytes, false);
+                },
+            )
+        });
+    }
+    let result = offer(inventory, storage, bytes, limit)?;
+    if result.0.is_some()
+        && let Some(world) = world
+    {
+        crate::compacting::on_insert(world, storage, inventory, bytes, false);
+    }
+    Some(result)
+}
+
+fn quote_offer(
+    inventory: &mut Inventory,
+    storage: &Storage,
+    bytes: &[u8],
+    limit: u32,
+    insert: impl FnOnce(&mut Inventory, &Compound) -> Option<(Option<usize>, i32)>,
+) -> Option<(Option<usize>, i32)> {
     let stack = decode_stack(bytes)?;
     if matches(inventory, storage, &stack, VoidMode::Always, false)
         || (inventory.contains_full(&stack, limit)
             && matches(inventory, storage, &stack, VoidMode::SlotOverflow, false))
     {
-        return Some(Insertion::Voided);
+        return Some((None, 0));
     }
-    let void_empty = slot_overflow_match(inventory, storage, &stack);
-    let (last, remaining) = inventory.insert_with_void(bytes, limit, void_empty)?;
-    if remaining == 0
-        || (inventory.contains_full(&stack, limit)
-            && (matches(inventory, storage, &stack, VoidMode::SlotOverflow, false)
-                || (matches(inventory, storage, &stack, VoidMode::StorageOverflow, false)
-                    && !inventory.has_space(&stack, limit))))
-    {
-        Some(last.map_or(Insertion::Voided, Insertion::Stored))
-    } else {
-        None
-    }
+    let (last, remaining) = insert(inventory, &stack)?;
+    let void_rest = remaining != 0
+        && inventory.contains_full(&stack, limit)
+        && (matches(inventory, storage, &stack, VoidMode::SlotOverflow, false)
+            || (matches(inventory, storage, &stack, VoidMode::StorageOverflow, false)
+                && !inventory.has_space(&stack, limit)));
+    Some((last, if void_rest { 0 } else { remaining }))
 }
 
 #[cfg(test)]

@@ -23,12 +23,26 @@
       "rules": {},
       "sha256": "bd44db177cfea9a72bb30a5478384c1e58c871c2ebdb646df9966d0c5a6e02f0"
     },
+    "damage_keys": {
+      "path": "src/release_damage_keys.rs",
+      "rules": {
+        "damage_keys-rules.json": "c0f80dc69d90b3639f194fc074a257d8235640c84309426fc4d929ae94aba35b"
+      },
+      "sha256": "2318d2821bc5431049bb07d18749d8b7e37ce3048a76b9c851025f33de9a5ff0"
+    },
     "diet": {
       "path": "src/release_diets.rs",
       "rules": {
         "diet-rules.json": "4a11e3cc1b15e2261281019d06434fbfc31d3ef64a6d424a6b480652ebac4f1a"
       },
       "sha256": "768e49c211e6446bc6b825daa33e6222ba1fce6e42fdf2c6081bd35ad273b2ba"
+    },
+    "drink_timing": {
+      "path": "src/release_drink_timing.rs",
+      "rules": {
+        "drink_timing-rules.json": "6af36a6be052386c56423bed6c0514f4ab9faa838e64bea5a0e23e4af97d5d11"
+      },
+      "sha256": "32aad756eda19c1a1a16b4469094568b2b3de8dde11681aa468388e84b4608a7"
     },
     "entity": {
       "path": "src/release_entities.rs",
@@ -37,27 +51,59 @@
       },
       "sha256": "d91e0bb97363833a6d1b6898cd685ed8c2330d02c4b0b67f7bcacef0eaae6f5d"
     },
+    "entity_traits": {
+      "path": "src/release_entity_traits.rs",
+      "rules": {
+        "entity_traits-rules.json": "9c7284d33a8bbf0d0ab895abe2f623a3f7b05e7df487c6b2150661329118765b"
+      },
+      "sha256": "130fbc1ea0d6808e007fe7db6ea0c522fb565eecdd2fae8a217df7c0cd2048ff"
+    },
     "fluids": {
       "path": "src/release_fluids.rs",
-      "rules": {
-        "fluids-rules.json": "00973fb3349dce1f48f2c344f513d68e96c57a2aabbaa119f77efb90e2f76eb7"
+      "resources": {
+        "resources/data/alexscaves/fluid_transfer_sound/acid.json": "bacbb143d5c5f2453d6823075debe232c81b9024325aaed8245afa612006cb27",
+        "resources/data/alexscaves/fluid_transfer_sound/purple_soda.json": "cb1d0d6291ffca0cb67a79e57a5476ba2b904cd75c15b8f0a7a116897cd6b069"
       },
-      "sha256": "899a7376ceab1e7f0f84a462c6d7afcfb302cae123e7b52942f360b0dc08c3af"
+      "rules": {
+        "fluids-rules.json": "b3af9ac9f270fb32f80bf17571d5b7449e7f97918908905f24122cffec564a16"
+      },
+      "sha256": "30917887e3d32800e2ca8705e89e955d05fe8d7fe4fd8245f5890884e65106cc"
     },
     "goal": {
       "path": "src/release_goals.rs",
       "rules": {
-        "goal-adapters.json": "d66c68ccce1f40487cd8ac1b75be4bd3234e4a26d548a39a120a1cf8de6ce986",
-        "goal-rules.json": "a1ea5b0fedeb188b183302f8788d0a7df7b228b7a7e04f4fad6c2c973412032f"
+        "goal-adapters.json": "459f5e348350800caad24d3dafd89b005087e3d2dc39f607e3b9378b42f8438a",
+        "goal-rules.json": "13abe26d67cb368a10cc03fbe7772f1177bed119afeb7a05829bb254fea7e230"
       },
-      "sha256": "2dff3f995191bfa8f85e5a14c9db865d6dea4c6da0240a933064c3400ef45abb"
+      "sha256": "eaa3fc837790a5ead80b7c680346cb0901b73c545533e65e4a989e6c5e7b6832"
+    },
+    "ground": {
+      "path": "src/release_ground_routes.rs",
+      "rules": {
+        "ground-rules.json": "f5dd766ea63816f848a0e92e856aa2fe503f89698852a82b3b8a5267b61e9418"
+      },
+      "sha256": "d3de9ccf811e0cd6df2b3f6aa4d7637402086fc3573fc2964376188ed1bfeddb"
     },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "130f95c216467ed6f7cd11bbf67b877be59f42e96d05a45d68053f63e2408544"
+        "layouts-rules.json": "3388022d20f549f8825fc2f03fcb21b5a86b6ce09ff64655ee99e179ad1add6d"
       },
-      "sha256": "5d70f2eda25d1159922f1407321669acb39e8b4431db4ecdc3f8f835c5d451d2"
+      "sha256": "cb72c70a9bd17cbbf5577f1cfb48771c623b6d61c08158c2a263f0184596957c"
+    },
+    "machine": {
+      "path": "src/release_machine_recipes.rs",
+      "rules": {
+        "machine-rules.json": "ed5412eabb942118b59e217e757d71df3eb28e131bd88016e5dc2e23cbada0b6"
+      },
+      "sha256": "c821637793630931a2852aadac318fbdfd48e59e3e5fef17a0d13806e695504d"
+    },
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "36e0588c683f4028d7785ec2eca6acbb265562b761d50df232260c4a3f69a849"
+      },
+      "sha256": "265e682ddd98cc31dc9ce99ca4ed547f5d0ca7bcddc6dba08199951f57d14744"
     },
     "maps": {
       "path": "src/release_item_maps.rs",
@@ -69,16 +115,16 @@
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {
-        "persisted-rules.json": "a3340cf2034989ee9498d6fbe29431ba1253de6e5bb130914b595e2d8165db9d"
+        "persisted-rules.json": "dc2c65188757d0d20514b1fe09cf2c151f7cca387df1d3190403e5d1e7f83eef"
       },
-      "sha256": "02d6983299644239de0b6e52e9639d422431b95f51e3a0e5aa90da3a222b9f48"
+      "sha256": "b5e95b16816150583e8d1873b00fc58ca300ab86a3d508471c6796e5c5d68dd8"
     },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "3f5b31e9ab271936fd24d7a2beaee09627daf69efad021696be256b326f8c612"
+        "settings-rules.json": "afdc936f2715b6f94641bb181db7547c0691a8c66d0788b3654553dd9d6e25c8"
       },
-      "sha256": "92978e1096d44ccfbeb8e8143a8a2f9345399b53032f1b4eee7390856568c70c"
+      "sha256": "be0aecbf6b8146e7714c2a34b88d0296b4d4b046217ab1bd9dd59112b3857135"
     },
     "sound": {
       "path": "src/release_sounds.rs",
@@ -90,9 +136,30 @@
     "spawn": {
       "path": "src/release_spawns.rs",
       "rules": {
-        "spawn-rules.json": "a2d62d41c497692586f5b470cdae8dca760a9fd31b654cdf39206f3ff39f60d4"
+        "spawn-rules.json": "e0069149b81091fd8829546882f5161d1d2fb7f9518b0164a519c481eb982171"
       },
-      "sha256": "6eea797230bca4e951bbeb036a346756a266a35155404aa0ce742965ba54efcc"
+      "sha256": "02dfa2215329367255eefc0c5bf94bdf65f2452384625ffb28042f68c86412b5"
+    },
+    "support": {
+      "path": "src/release_support.rs",
+      "rules": {
+        "support-rules.json": "701fa368f4f6efe1496ccb4689191fd4c38f1c373249d2c753e91bbc39df0d98"
+      },
+      "sha256": "f38e72773a48aa3dbd8f69d4ba4ef9afe124078ce423b8ca6692d9f43749dbb8"
+    },
+    "trigger": {
+      "path": "src/release_triggers.rs",
+      "resources": {
+        "resources/data/alexscaves/advancement/alexscaves/acid_create_rust.json": "68413eb37f92fa05d598ec1a3ac8ae8a0243428cb0a064171c978bb8d7dbccdd",
+        "resources/data/alexscaves/advancement/alexscaves/cave_painting.json": "7368e749ad0efcaf9a06dbd0187745343613a5405f163e671393dcc1351ada3f",
+        "resources/data/alexscaves/advancement/alexscaves/enter_acid_with_armor.json": "43cf264572d88b00e143fad6dedee72b724362f5d1e6ad8d168f4528b8c18c4d",
+        "resources/data/alexscaves/advancement/alexscaves/frostmint_explosion.json": "e789c6f6320a205aeb227244a1755095bb22a45075cb13247c7087ec49901754",
+        "resources/data/alexscaves/advancement/alexscaves/mystery_cave_painting.json": "2a04de2bd75c1debf0f52d16e9591966b6709d74b9e4e6b591ab0322ebde8abc"
+      },
+      "rules": {
+        "trigger-rules.json": "7946305861c4a0f348baeff738b92825d566301ccc82a0cda55ee8dcf9fc7f36"
+      },
+      "sha256": "ae3b11c37a9396f621269980e1ce5ab532a5da57914b19bf67738209435fb19e"
     }
   },
   "package": "alexscaves",

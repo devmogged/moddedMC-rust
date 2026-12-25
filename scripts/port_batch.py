@@ -175,9 +175,12 @@ def parse_args(argv):
     mode.add_argument("--plan", action="store_true", help="plan native work and check reviewed AI and spawn outputs")
     parser.add_argument("--goal-adapters", action="store_true",
                         help="show shared constructor drafts from --plan, filtered with --select")
-    parser.add_argument("--port-dir", type=Path, help="Rust port for one JAR with --plan, --hooks, --modules or a verification mode")
+    parser.add_argument("--port-dir", type=Path, help="Rust port for one JAR with --plan, --hooks, --modules, --initial-modules or a verification mode")
     parser.add_argument("--against", type=Path, help="previous release for a single JAR with --port-dir")
     mode.add_argument("--modules", action="store_true", help="check or refresh reviewed Rust modules in existing ports")
+    mode.add_argument("--initial-modules", nargs="+", metavar="FAMILY",
+                      help="generate missing reviewed outputs before separate --modules --adopt")
+    parser.add_argument("--source-sha256", help="exact first release pin for --initial-modules without an existing receipt")
     parser.add_argument("--adopt", nargs="+", metavar="FAMILY", help="record matching policy-generated modules")
     parser.add_argument("--bind-factory", nargs="+", metavar="PATH",
                         help="add reviewed direct constructors to an existing locked factory module")
@@ -329,18 +332,24 @@ def parse_args(argv):
         parser.error("--art-baseline requires --verify-art")
     if args.blocks and args.eat:
         parser.error("--eat requires an item trial")
-    single = args.plan or args.hooks or args.modules or verifying
+    single = args.plan or args.hooks or args.modules or args.initial_modules or verifying
     jar = args.manifest.suffix.lower() == ".jar"
     if args.port_dir and not (single and jar):
-        parser.error("--port-dir requires a single JAR and --plan, --hooks, --modules or a verification mode")
+        parser.error("--port-dir requires a single JAR and --plan, --hooks, --modules, --initial-modules or a verification mode")
     if jar and not single:
         parser.error("this mode requires a release manifest")
     if jar and not args.port_dir:
         parser.error("provide the existing or prospective --port-dir for this JAR")
     if args.factory_group and not args.bind_factory:
         parser.error("--factory-group requires --bind-factory")
-    if (args.write or args.adopt or args.regenerate or args.bind_factory) and not args.modules:
-        parser.error("--write, --adopt, --regenerate and --bind-factory require --modules")
+    if (args.adopt or args.regenerate or args.bind_factory) and not args.modules:
+        parser.error("--adopt, --regenerate and --bind-factory require --modules")
+    if args.write and not (args.modules or args.initial_modules):
+        parser.error("--write requires --modules or --initial-modules")
+    if args.source_sha256 and not args.initial_modules:
+        parser.error("--source-sha256 requires --initial-modules")
+    if args.initial_modules and (not args.port_dir or args.against):
+        parser.error("--initial-modules requires one reviewed JAR and --port-dir, without --against")
     if args.against and not args.port_dir:
         parser.error("--against requires a single JAR with --port-dir")
     if args.adopt and (not args.port_dir or args.against):
@@ -349,7 +358,7 @@ def parse_args(argv):
         parser.error("use either a corpus or a single JAR")
     if args.corpus_cache and not args.hooks:
         parser.error("--corpus-cache requires --hooks")
-    if (args.trial or verifying or args.native or args.hooks or args.goals or args.modules) and (args.recipe_type or args.methods):
+    if (args.trial or verifying or args.native or args.hooks or args.goals or args.modules or args.initial_modules) and (args.recipe_type or args.methods):
         parser.error("--recipe-type and --methods are for release scans")
     return parser, args, verifying
 
@@ -364,6 +373,17 @@ def main(argv=None):
             entries = [dict(port=str(args.port_dir), jar=str(args.manifest))]
             if args.against:
                 entries[0]["against"] = str(args.against)
+        if args.initial_modules:
+            import port_modules
+            row = port_modules.initial_modules(args.port_dir, args.manifest, args.initial_modules,
+                                               expected=args.source_sha256, write=args.write)
+            if args.json:
+                print(json.dumps(row, sort_keys=True, indent=2))
+            else:
+                state = "created" if args.write else "missing"
+                detail = state + " " + ", ".join(row["changes"]) if row["changes"] else "matches"
+                print(f"{row['port']} ({', '.join(row['modules'])}) {detail}; receipt unchanged")
+            return int(not args.write and bool(row["changes"]))
         if args.plan or args.modules or args.verify_actions or args.verify_client or args.verify_art:
             if not args.port_dir:
                 entries, _ = decode(args.manifest.read_bytes(), args.manifest)
@@ -400,8 +420,14 @@ def main(argv=None):
                         print(f"{row['port']} ({', '.join(row['modules'])}) {detail}")
                 return int(not args.write and any(row["changes"] for row in rows))
             import port_plan
-            data = scan(entries, set(args.recipe_type), methods=True, allow_new=True)
-            report = port_plan.build(data, native_report(entries), entries)
+            from port_factory_receivers import reuse_class_tables
+            from port_jar import reuse_release_metadata
+            # Native registration, goals, hooks and generated modules revisit
+            # the same exact release. Keep one bounded cache over the whole
+            # production plan; each inner consumer still verifies input SHA.
+            with reuse_release_metadata(), reuse_class_tables():
+                data = scan(entries, set(args.recipe_type), methods=True, allow_new=True)
+                report = port_plan.build(data, native_report(entries), entries)
             if args.goal_adapters:
                 report = port_plan.shared_goals(report, args.select)
             if args.json:

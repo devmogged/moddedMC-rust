@@ -1,0 +1,55 @@
+# The Mixer and Press choose from one release-ordered Basin catalog.
+mods target/mods/create.mmc
+datapack tests/fixtures/create-basin-recipe-selection basin-routes
+start
+cmd datapack enable "file/basin-routes" last
+await 15 Loaded datapack 'basin-routes'
+stop
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 8.5 149 -1.5
+await-cmd 30 ^Test passed$ && execute if loaded -1 148 -2 if loaded 18 152 3
+cmd fill -1 148 -2 18 148 3 minecraft:stone
+cmd fill -1 149 -2 18 152 3 minecraft:air
+cmd setblock 1 149 2 create:basin
+cmd setblock 1 151 2 create:mechanical_mixer
+cmd setblock 0 150 2 create:creative_motor[facing=up]
+cmd setblock 0 151 2 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 0 150 2 Speed=128(?:\.0)? Stress= && kinetics 0 150 2 128
+cmd setblock 6 149 2 create:basin
+cmd setblock 6 151 2 create:mechanical_press[facing=east]
+cmd setblock 5 151 2 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 5 151 2 Speed=128(?:\.0)? Stress= && kinetics 5 151 2 128
+cmd setblock 11 149 2 create:basin
+cmd setblock 11 151 2 create:mechanical_mixer
+cmd setblock 10 150 2 create:creative_motor[facing=up]
+cmd setblock 10 151 2 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 10 150 2 Speed=128(?:\.0)? Stress= && kinetics 10 150 2 128
+cmd setblock 16 149 2 create:basin
+cmd setblock 16 151 2 create:mechanical_press[facing=east]
+cmd setblock 15 151 2 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 15 151 2 Speed=128(?:\.0)? Stress= && kinetics 15 151 2 128
+cmd data merge block 1 149 2 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:diamond",count:1},{Slot:1,id:"minecraft:flint",count:1},{Slot:2,id:"minecraft:rabbit_hide",count:1}]}}
+await-cmd 12 ^Test passed$ && execute if data block 1 149 2 OutputItems.Items[{id:"minecraft:amethyst_shard",count:1}] unless data block 1 149 2 OutputItems.Items[1] unless data block 1 149 2 InputItems.Items[0]
+cmd data merge block 6 149 2 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:iron_ingot",count:9}]}}
+await-cmd 12 ^Test passed$ && execute if data block 6 149 2 OutputItems.Items[{id:"minecraft:iron_block",count:1}] unless data block 6 149 2 OutputItems.Items[1] unless data block 6 149 2 InputItems.Items[0]
+cmd data merge block 11 149 2 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:white_dye",count:4}]}}
+cmd data merge block 16 149 2 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:white_dye",count:4}]}}
+await-cmd 12 ^Test passed$ && execute if data block 16 149 2 OutputItems.Items[{id:"minecraft:calcite",count:1}] unless data block 16 149 2 OutputItems.Items[1] unless data block 16 149 2 InputItems.Items[0]
+await-cmd 12 ^Test passed$ && execute if data block 11 149 2 InputItems.Items[{id:"minecraft:white_dye",count:4}] unless data block 11 149 2 OutputItems.Items[0]
+cmd data merge block 1 149 2 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:diamond",count:1},{Slot:1,id:"minecraft:flint",count:1}]}}
+await-cmd 12 ^Test passed$ && execute if data block 1 149 2 OutputItems.Items[{id:"minecraft:quartz",count:1}] unless data block 1 149 2 InputItems.Items[0]
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 8.5 149 -1.5
+await-cmd 12 ^Test passed$ && execute if data block 6 149 2 OutputItems.Items[{id:"minecraft:iron_block",count:1}] unless data block 6 149 2 OutputItems.Items[1] unless data block 6 149 2 InputItems.Items[0]
+await-cmd 12 ^Test passed$ && execute if data block 16 149 2 OutputItems.Items[{id:"minecraft:calcite",count:1}] unless data block 16 149 2 OutputItems.Items[1] unless data block 16 149 2 InputItems.Items[0]
+await-cmd 12 ^Test passed$ && execute if data block 1 149 2 OutputItems.Items[{id:"minecraft:amethyst_shard",count:1}] if data block 1 149 2 OutputItems.Items[{id:"minecraft:quartz",count:1}] unless data block 1 149 2 OutputItems.Items[2]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

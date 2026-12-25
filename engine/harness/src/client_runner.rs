@@ -21,7 +21,7 @@ use crate::{
     oracle,
     process::{Server, ServerProgram},
     runner::{Bot, expect, rejection},
-    scenario::{self, Action, ClientAction, Scenario},
+    scenario::{self, Action, ClientAction, Fixture, Scenario},
 };
 
 const USERNAME: &str = "TestClient";
@@ -67,6 +67,14 @@ impl Client {
             Uuid::new_v4().simple(),
             Uuid::new_v4().simple()
         );
+        #[cfg(target_os = "linux")]
+        let mut command = {
+            let mut guard =
+                Command::new(std::env::current_exe().map_err(|error| error.to_string())?);
+            guard.arg(moddedmc_harness::linux_client::STOCK_MODE);
+            guard
+        };
+        #[cfg(not(target_os = "linux"))]
         let mut command = Command::new("powershell.exe");
         command
             .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-File"])
@@ -85,7 +93,7 @@ impl Client {
             command.arg("-ConfigFixtureDir").arg(dir.path());
         }
         let mut launcher =
-            OwnedLauncher::spawn(command, &artifacts.directory.join("launcher.log"))?;
+            OwnedLauncher::spawn_client(command, &artifacts.directory.join("launcher.log"))?;
         let deadline = Instant::now() + options.startup_timeout;
         let ready = loop {
             if let Some(status) = launcher.exited()? {
@@ -221,6 +229,11 @@ impl Run<'_> {
                 self.elapsed = 0;
                 None
             }
+            Action::UpdateConfig(file) => {
+                self.server.as_ref().ok_or("server is not running")?;
+                replace_config_fixture(&self.artifacts.directory.join("server"), file)?;
+                None
+            }
             Action::Command(command) | Action::Probe(command) => {
                 let command = if matches!(self.options.subject, ServerProgram::Oracle(_)) {
                     oracle::rewrite(command, &self.scenario.ids, true)
@@ -252,6 +265,7 @@ impl Run<'_> {
                 }
                 Some(json!({"line":found}))
             }
+            Action::ExpectStartup(regex) => return self.startup_receipt(regex),
             Action::Tick(count) => {
                 let server = self.server.as_mut().ok_or("server is not running")?;
                 advance(server, &mut self.elapsed, *count)?;
@@ -271,6 +285,21 @@ impl Run<'_> {
             }
         };
         Ok((Status::Pass, result, None))
+    }
+
+    fn startup_receipt(
+        &mut self,
+        regex: &regex::Regex,
+    ) -> Result<(Status, Option<Value>, Option<String>), String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let Some(line) = server.expect_startup(regex) else {
+            return Ok((
+                Status::Fail,
+                None,
+                Some(format!("current startup console did not match {regex}")),
+            ));
+        };
+        Ok((Status::Pass, Some(json!({"line":line})), None))
     }
 
     fn join_peer(&mut self, name: &str) -> Result<Value, String> {
@@ -574,6 +603,15 @@ fn resolve_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), String> 
         .server_fixtures
         .iter_mut()
         .chain(&mut scenario.client_fixtures)
+        .chain(
+            scenario
+                .steps
+                .iter_mut()
+                .filter_map(|step| match &mut step.action {
+                    Action::UpdateConfig(file) => Some(file),
+                    _ => None,
+                }),
+        )
     {
         let source = canonical(&scenario_dir.join(&file.source))?;
         let metadata = fs::metadata(&source).map_err(|error| error.to_string())?;
@@ -587,6 +625,33 @@ fn resolve_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), String> 
         file.source = source;
     }
     Ok(())
+}
+
+// Only replace a regular, pre-staged file inside this runner's isolated server.
+fn replace_config_fixture(server: &Path, file: &Fixture) -> Result<(), String> {
+    let operation = || -> std::io::Result<()> {
+        let root = server.canonicalize()?.join("config");
+        let target = root.join(&file.dest);
+        let resolved = target.canonicalize()?;
+        let redirected = !resolved.starts_with(&root) || !fs::symlink_metadata(&target)?.is_file();
+        if redirected {
+            return Err(std::io::Error::other(
+                "config target is not a regular staged file",
+            ));
+        }
+        let parent = resolved
+            .parent()
+            .ok_or_else(|| std::io::Error::other("config has no parent"))?;
+        let mut pending = tempfile::NamedTempFile::new_in(parent)?;
+        let mut source = fs::File::open(&file.source)?;
+        if source.metadata()?.len() > MAX_FIXTURE_BYTES {
+            return Err(std::io::Error::other("config update exceeds 64 MiB"));
+        }
+        std::io::copy(&mut source, pending.as_file_mut())?;
+        pending.persist(resolved)?;
+        Ok(())
+    };
+    operation().map_err(|error| format!("updating config fixture {}: {error}", file.dest.display()))
 }
 
 fn stage_client_fixtures(

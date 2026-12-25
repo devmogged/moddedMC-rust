@@ -14,6 +14,7 @@ pub(crate) struct Settings {
     pub io_ticks: u64,
     pub remote_threshold: i64,
     pub chunk_refresh: i64,
+    pub recipe_max_alternatives: usize,
     excluded_blocks: Option<Vec<String>>,
 }
 
@@ -23,6 +24,7 @@ const DEFAULT: Settings = Settings {
     io_ticks: DEFAULT_IO_TICKS,
     remote_threshold: release::ITEMRANGE.default,
     chunk_refresh: release::CHUNKLOADER_REFRESH_TICKS.default,
+    recipe_max_alternatives: release::RECIPEMAXTAGS.default as usize,
     excluded_blocks: None,
 };
 
@@ -80,6 +82,7 @@ fn parse(root: &toml::Table) -> (Settings, Vec<&'static str>) {
         io_ticks: read(release::IO_DEFAULT_SPEED) as u64,
         remote_threshold: read(release::ITEMRANGE),
         chunk_refresh: read(release::CHUNKLOADER_REFRESH_TICKS),
+        recipe_max_alternatives: read(release::RECIPEMAXTAGS) as usize,
         excluded_blocks: general.get("NotallowedBlocks").and_then(|value| {
             let parsed: Option<Vec<String>> = value.as_array().and_then(|entries| {
                 entries
@@ -100,12 +103,10 @@ fn parse(root: &toml::Table) -> (Settings, Vec<&'static str>) {
 /// This list uses exact names, unlike the separate facade wildcard rules.
 fn allows_target_id(settings: &Settings, id: &str) -> bool {
     id != "minecraft:air"
-        && settings
-            .excluded_blocks
-            .as_ref()
-            .map_or(id != "extrautils2:playerchest", |excluded| {
-                !excluded.iter().any(|entry| entry == id)
-            })
+        && settings.excluded_blocks.as_ref().map_or(
+            !crate::release_startup_id_lists::EXCLUDED_BLOCKS.contains(&id),
+            |excluded| !excluded.iter().any(|entry| entry == id),
+        )
 }
 
 pub(crate) fn allows_target(content: Content, state: u32) -> bool {
@@ -234,6 +235,21 @@ mod tests {
         assert_eq!(invalid, DEFAULT);
         assert_eq!(errors, ["chunkLoaderRefreshTicks", "NotallowedBlocks"]);
     }
+    #[test]
+    fn recipe_limit_preserves_release_bounds_and_falls_back_per_setting() {
+        for (value, limit, invalid) in [
+            (4, 64, true),
+            (5, 5, false),
+            (128, 128, false),
+            (129, 64, true),
+        ] {
+            let text = format!("[storagenetwork]\njeiMaximumRecipeTags = {value}");
+            let (settings, errors) = parse(&toml::from_str(&text).unwrap());
+            assert_eq!(settings.recipe_max_alternatives, limit);
+            assert_eq!(errors.contains(&"jeiMaximumRecipeTags"), invalid);
+        }
+    }
+
     #[test]
     fn range_uses_a_strict_squared_threshold() {
         let root = Pos {

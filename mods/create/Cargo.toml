@@ -14,9 +14,11 @@ moddedmc-block-components = { path = "../../shared/block-components" }
 moddedmc-recipe-conditions = { path = "../../shared/recipe-conditions" }
 moddedmc-processing-ingredients = { path = "../../shared/processing-ingredients" }
 moddedmc-processing-results = { path = "../../shared/processing-results" }
+moddedmc-startup-settings = { path = "../../shared/startup-settings" }
 moddedmc-api.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 fastnbt = "2.6.3"
+flate2 = "1"
 rustc-hash = "2.1"
 toml = "1.2.1"

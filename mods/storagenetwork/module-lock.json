@@ -4,6 +4,13 @@
     "storagenetwork"
   ],
   "modules": {
+    "admission": {
+      "path": "src/release_admission.rs",
+      "rules": {
+        "admission-rules.json": "a1e0229297e5c1a481dd9236882f342d65ded22ed86b4932979b9f1b54d402a4"
+      },
+      "sha256": "b6a280160bb7b5d9b46a1685a404e09f131106f46a0031b97ccaaca4434567fa"
+    },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
@@ -11,12 +18,26 @@
       },
       "sha256": "a2682ceec4431190ed19d57c0e9de9b0824b820a60b1d9821530bded32d13cce"
     },
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "735e606af060134d0074c9225e91e055ebf66e355607960803048b76e5737a09"
+      },
+      "sha256": "6f9736cf15f5195a6e98c296c63b0ef23f989e8829e6f449aa5772e23d806257"
+    },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "563bff24631807f0f00e93b2e9958e13f9c2397111f5a39331cd10bbb703b18e"
+        "settings-rules.json": "b230482b2103d066a2db187b8292e57ffc49a0482f052b3a5ea14aea8f67d04c"
       },
-      "sha256": "0ef371e279c0789e75c99e4536e1f91cb72aa7820a6b68a833018bfed559054d"
+      "sha256": "2cf71c7372d7cc62d8feb5aaa6ef8d96c811ff40d7bff08df722a1ec2b1cd3eb"
+    },
+    "startup_id_lists": {
+      "path": "src/release_startup_id_lists.rs",
+      "rules": {
+        "startup_id_lists-rules.json": "9f84cd26aa7da7174084d6f630292559692e175243f73778a013c8db2f16bc5d"
+      },
+      "sha256": "38532ffcc169cbf79e9afb845e4582f2afe0e7624aa45dff58d5f1cc3ecb0825"
     }
   },
   "package": "storagenetwork",

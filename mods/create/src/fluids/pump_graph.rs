@@ -32,55 +32,72 @@ fn adjacent(pos: Pos, face: u8) -> Pos {
     offset(pos, FACES[usize::from(face)])
 }
 
+/// Mark the same endpoint-reaching faces as the release DFS without using
+/// the native call stack for a server-configured length. Cycles are finite
+/// states (position plus inbound face), not recursive branches.
 fn find_endpoints(
     graph: &HashMap<Pos, Node>,
     targets: &HashSet<(Pos, u8)>,
-    valid_faces: &mut HashMap<u32, HashSet<(Pos, u8)>>,
-    current: (Pos, u8),
+    root: (Pos, u8),
     pull: bool,
-) -> bool {
-    let (pos, entering_face) = current;
-    let Some(node) = graph.get(&pos) else {
-        return false;
-    };
-    let mut succeeded = false;
-    for next_face in 0..6u8 {
-        if next_face == entering_face {
-            continue;
-        }
-        let Some(&inbound) = node.faces.get(&next_face) else {
+) -> HashMap<u32, HashSet<(Pos, u8)>> {
+    type Face = (Pos, u8);
+    // (original state, outgoing face back at the original node)
+    let mut predecessors: HashMap<Face, Vec<(Face, Face)>> = HashMap::new();
+    let mut visited = HashSet::from([root]);
+    let mut frontier = vec![root];
+    let mut successful = HashSet::new();
+    let mut unwind = Vec::new();
+    let mut valid: HashMap<u32, HashSet<Face>> = HashMap::new();
+
+    while let Some(current @ (pos, entering_face)) = frontier.pop() {
+        let Some(node) = graph.get(&pos) else {
             continue;
         };
-        let local = (pos, next_face);
-        if targets.contains(&local) {
-            valid_faces.entry(node.distance).or_default().insert(local);
-            succeeded = true;
-            continue;
-        }
-        if inbound != pull {
-            continue;
-        }
-        if find_endpoints(
-            graph,
-            targets,
-            valid_faces,
-            (adjacent(pos, next_face), next_face ^ 1),
-            pull,
-        ) {
-            valid_faces.entry(node.distance).or_default().insert(local);
-            succeeded = true;
+        for next_face in 0..6 {
+            if next_face == entering_face {
+                continue;
+            }
+            let Some(&inbound) = node.faces.get(&next_face) else {
+                continue;
+            };
+            let local = (pos, next_face);
+            if targets.contains(&local) {
+                valid.entry(node.distance).or_default().insert(local);
+                if successful.insert(current) {
+                    unwind.push(current);
+                }
+            } else if inbound == pull {
+                let next = (adjacent(pos, next_face), next_face ^ 1);
+                if graph.contains_key(&next.0) {
+                    predecessors.entry(next).or_default().push((current, local));
+                    if visited.insert(next) {
+                        frontier.push(next);
+                    }
+                }
+            }
         }
     }
-    if succeeded {
-        valid_faces
-            .entry(node.distance)
+
+    while let Some(current) = unwind.pop() {
+        valid
+            .entry(graph[&current.0].distance)
             .or_default()
             .insert(current);
+        for (parent, face) in predecessors.remove(&current).into_iter().flatten() {
+            valid
+                .entry(graph[&parent.0].distance)
+                .or_default()
+                .insert(face);
+            if successful.insert(parent) {
+                unwind.push(parent);
+            }
+        }
     }
-    succeeded
+    valid
 }
 
-/// BFS collects candidate faces, then the original DFS discards paths that
+/// BFS collects candidate faces, then reachability discards paths that
 /// cannot reach an endpoint. Each distance layer splits pump pressure across
 /// its successful branches, excluding one face for its incoming connection.
 pub fn distribute_pressure(
@@ -142,8 +159,7 @@ pub fn distribute_pressure(
         }
     }
 
-    let mut valid_faces = HashMap::new();
-    find_endpoints(&graph, &targets, &mut valid_faces, (pump, side ^ 1), pull);
+    let valid_faces = find_endpoints(&graph, &targets, (pump, side ^ 1), pull);
     let mut result = Vec::new();
     for faces in valid_faces.values() {
         let branches = faces.len().saturating_sub(1).max(1) as f32;
@@ -164,4 +180,39 @@ pub fn distribute_pressure(
     }
     result.sort_by_key(|p| (p.pos.x, p.pos.y, p.pos.z, p.face));
     result
+}
+
+#[cfg(test)]
+mod configured_range_tests {
+    use super::*;
+
+    struct PipeLine(i32);
+
+    impl PumpTopology for PipeLine {
+        fn is_loaded(&self, pos: Pos) -> bool {
+            pos.y == 0 && pos.z == 0 && (0..=self.0 + 1).contains(&pos.x)
+        }
+
+        fn pipe_faces(&self, pos: Pos) -> Option<[bool; 6]> {
+            (self.is_loaded(pos) && (1..=self.0).contains(&pos.x))
+                .then_some([false, false, false, false, true, true])
+        }
+
+        fn has_valid_endpoint(&self, pos: Pos, face: u8, _pull: bool) -> bool {
+            pos.x == self.0 && face == 5
+        }
+    }
+
+    #[test]
+    fn pressure_reach_can_be_shortened_or_extended_on_the_same_topology() {
+        let pump = Pos { x: 0, y: 0, z: 0 };
+        let line = PipeLine(10_000);
+        let short = distribute_pressure(&line, pump, 5, false, 64.0, 4);
+        assert_eq!(short.last().unwrap().pos.x, 3);
+        assert_eq!(short.len(), 6);
+        let long = distribute_pressure(&line, pump, 5, false, 64.0, 12_000);
+        assert_eq!(long.last().unwrap().pos.x, 10_000);
+        assert_eq!(long.len(), 20_000);
+        assert!(long.iter().all(|face| face.pressure == 64.0));
+    }
 }

@@ -55,6 +55,8 @@ public final class Companion implements ClientModInitializer {
 
     private static final class Session {
         private final Protocol.Offer offer;
+        private final GamePackFetch gamePack;
+        private final PackCache.ArchiveOffer archive;
         private volatile boolean fallbackZip;
         private volatile byte[] creativeCatalog;
         private volatile Map<BlockState, ScaffoldingCatalog.Entry> scaffolding = Map.of();
@@ -62,10 +64,11 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<BlockState, Identifier> opaqueConnectedTextures = Map.of();
         private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
         private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
+        private volatile Set<BlockState> noteCarriers = Set.of();
         private volatile BlockSoundProfiles blockSounds = BlockSoundProfiles.EMPTY;
         private volatile DisplayVisibility displayVisibility = DisplayVisibility.EMPTY;
         private volatile Map<Integer, LogicalBlockShapes.Shape> logicalShapes = Map.of();
-        private volatile Map<Integer, BlockState> hiddenCarriers = Map.of();
+        private volatile Map<Integer, BlockState> terrainOverrides = Map.of();
         private volatile Set<Integer> fixedTripwire = Set.of();
         private volatile Set<BlockState> miningCarriers = Set.of();
         private volatile Map<Integer, MultiblockChestResources<SpriteId>> chestMaterials = Map.of();
@@ -80,17 +83,21 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<Identifier, ItemGauges.Gauge> itemGauges = Map.of();
         private volatile Map<Identifier, MeasurementTools.Tool> measurementTools = Map.of();
 
-        private Session(Protocol.Offer offer) {
+        private Session(Protocol.Offer offer, GamePackFetch gamePack, int archiveBytes) {
             this.offer = offer;
+            this.gamePack = gamePack;
+            this.archive = archiveBytes == 0 ? null : new PackCache.ArchiveOffer(archiveBytes, offer.zipSha1());
         }
     }
 
     @Override
     public void onInitializeClient() {
         PlayerActions.register();
+        WornCargoScreens.register();
         BlockDisplayUse.register();
         PackScreens.register();
         ManagedRecipeBook.register();
+        MachineRecipeGuide.register();
         RecipeKeys.register();
         ExploredTerrain.register();
         NamedStatistics.register();
@@ -118,6 +125,8 @@ public final class Companion implements ClientModInitializer {
         CustomParticles.register();
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK
                 .register(MusketPresentation::tick);
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK
+                .register(BacktankHud::tick);
         ScreenShake.register();
         RemoteView.register();
         DragonDebug.register();
@@ -150,6 +159,13 @@ public final class Companion implements ClientModInitializer {
         ClientConfigurationConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
         PayloadTypeRegistry.clientboundConfiguration().register(Negotiate.TYPE, Negotiate.CODEC);
         PayloadTypeRegistry.serverboundConfiguration().register(Negotiate.TYPE, Negotiate.CODEC);
+        PayloadTypeRegistry.clientboundConfiguration().register(PackPayload.TYPE, PackPayload.CODEC);
+        PayloadTypeRegistry.serverboundConfiguration().register(PackPayload.TYPE, PackPayload.CODEC);
+        ClientConfigurationNetworking.registerGlobalReceiver(PackPayload.TYPE, (packet, context) -> {
+            var current = session;
+            if (current != null && current.gamePack != null && current.gamePack.owns(context.packetListener()))
+                current.gamePack.receive(packet.bytes());
+        });
         ClientConfigurationNetworking.registerGlobalReceiver(Negotiate.TYPE, (packet, context) -> {
             if (packet.bytes().length == 0) {
                 context.packetListener().send(new ServerboundCustomPayloadPacket(new Negotiate(Protocol.hello())));
@@ -159,7 +175,13 @@ public final class Companion implements ClientModInitializer {
             if (answer != null) {
                 capabilities = answer.flags();
                 negotiated = true;
-                session = answer.offer() == null ? null : new Session(answer.offer());
+                var listener = context.packetListener();
+                GamePackFetch fetch = (answer.flags() & Protocol.GAME_PACK_ASSETS) == 0 ? null
+                        : new GamePackFetch(listener, bytes -> listener.send(
+                                new ServerboundCustomPayloadPacket(new PackPayload(bytes))));
+                var previous = session;
+                session = answer.offer() == null ? null : new Session(answer.offer(), fetch, answer.archiveBytes());
+                if (previous != null && previous.gamePack != null) previous.gamePack.close();
                 PlayerActions.negotiated((answer.flags() & Protocol.PLAYER_ACTIONS) != 0);
                 LOGGER.info("moddedMC companion protocol {}, active capabilities {}", Protocol.VERSION, answer.flags());
             }
@@ -167,7 +189,9 @@ public final class Companion implements ClientModInitializer {
     }
 
     private static void clearSession() {
+        var previous = session;
         session = null;
+        if (previous != null && previous.gamePack != null) previous.gamePack.close();
         negotiated = false;
         capabilities = 0;
         CustomEffects.clear();
@@ -179,6 +203,14 @@ public final class Companion implements ClientModInitializer {
         DistantTerrain.clear();
         CompactEntityAnimation.clear();
         DisplaySpin.clear();
+    }
+
+    static boolean machineRecipes() {
+        return negotiated && (capabilities & Protocol.MACHINE_RECIPES) != 0;
+    }
+
+    static boolean typedMachineRecipes() {
+        return negotiated && (capabilities & Protocol.TYPED_MACHINE_RECIPES) != 0;
     }
 
     public static boolean negotiated() {
@@ -257,6 +289,11 @@ public final class Companion implements ClientModInitializer {
         return current == null ? null : current.carrierShapes.shapes().get(state);
     }
 
+    public static boolean isNoteCarrier(BlockState state) {
+        var current = session;
+        return current != null && canUsePreUseRay() && current.noteCarriers.contains(state);
+    }
+
     public static boolean carrierMayHaveLargeCollision(BlockState state) {
         var current = session;
         return current != null
@@ -295,9 +332,9 @@ public final class Companion implements ClientModInitializer {
         return current != null && current.fixedTripwire.contains(id);
     }
 
-    static Map<Integer, BlockState> hiddenCarriers() {
+    static Map<Integer, BlockState> terrainOverrides() {
         var current = session;
-        return current == null ? Map.of() : current.hiddenCarriers;
+        return current == null ? Map.of() : current.terrainOverrides;
     }
 
     public static SpriteId chestMaterial(ClientLevel level, BlockPos pos, ChestType type) {
@@ -403,13 +440,22 @@ public final class Companion implements ClientModInitializer {
     public static Path materialize(Path downloads, URL url, String zipSha1, Proxy proxy) throws IOException {
         var current = session;
         if (current == null || current.offer.manifest() == null || !current.offer.zipSha1().equals(zipSha1)) return null;
+        Path cache = FabricLoader.getInstance().getGameDir().resolve("moddedmc");
+        // Vanilla creates this download job only after accepting the resource-pack offer.
+        if (current.gamePack != null) {
+            long deadline = System.nanoTime() + GamePackFetch.SESSION_NANOS;
+            Path local = PackCache.materialize(cache, downloads, current.offer.manifest(),
+                    current.gamePack.window(deadline, GamePackFetch.NO_PROGRESS_NANOS, current.archive));
+            loadCatalogs(current, local);
+            LOGGER.info("Loaded verified moddedMC assets over the game connection {}", current.offer.manifest());
+            return local;
+        }
         URI base;
         try {
             base = url.toURI();
         } catch (URISyntaxException error) {
             throw new IOException("Invalid pack URL", error);
         }
-        Path cache = FabricLoader.getInstance().getGameDir().resolve("moddedmc");
         if (current.fallbackZip) return null;
         long deadline = System.nanoTime() + INCREMENTAL_DOWNLOAD_NANOS;
         Path local;
@@ -458,11 +504,12 @@ public final class Companion implements ClientModInitializer {
         current.opaqueConnectedTextures = OpaqueConnectedTextures.load(local);
         current.slidingDoors = SlidingDoorShapes.load(local);
         current.carrierShapes = CarrierShapes.load(local);
+        current.noteCarriers = NoteCarriers.load(local);
         current.blockSounds = BlockSoundProfiles.load(local);
         current.displayVisibility = DisplayVisibility.load(local);
         var logical = LogicalBlockShapes.load(local);
         current.logicalShapes = logical.shapes();
-        current.hiddenCarriers = logical.hiddenCarriers();
+        current.terrainOverrides = logical.terrainOverrides();
         current.fixedTripwire = logical.fixedTripwire();
         current.miningCarriers = logical.miningCarriers();
         current.chestMaterials = ChestMaterials.load(local);
@@ -521,6 +568,27 @@ public final class Companion implements ClientModInitializer {
             throw new IOException("Pack HTTP request failed");
         }
         return connection.getInputStream();
+    }
+
+    private record PackPayload(byte[] bytes) implements CustomPacketPayload {
+        private static final Type<PackPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("moddedmc", "game_pack"));
+        private static final StreamCodec<FriendlyByteBuf, PackPayload> CODEC = StreamCodec.of(
+                (buf, packet) -> buf.writeBytes(packet.bytes()),
+                buf -> {
+                    int length = buf.readableBytes();
+                    if (length > PackFrames.FRAME_BYTES) {
+                        buf.skipBytes(length);
+                        return new PackPayload(new byte[0]);
+                    }
+                    var bytes = new byte[length];
+                    buf.readBytes(bytes);
+                    return new PackPayload(bytes);
+                });
+
+        @Override
+        public Type<PackPayload> type() {
+            return TYPE;
+        }
     }
 
     private record Negotiate(byte[] bytes) implements CustomPacketPayload {

@@ -6,6 +6,7 @@ mod heraldry;
 mod loot;
 mod mob_equipment;
 mod pavise;
+mod release_tool_properties;
 mod trades;
 
 use fastnbt::Value;
@@ -829,39 +830,6 @@ fn wearing_jousting_armor(armor: &[String; 4]) -> bool {
         .any(|(slot, item)| jousting_armor(slot, item))
 }
 
-// ArmorTypes.java:73-80,89-92,99 and ModItems.java:121-123 (10.18).
-// These sounds differ from the iron item that carries most of the armor.
-fn armor_equip_sound(id: &str) -> Option<&'static str> {
-    match id {
-        "chainmail_boots"
-        | "chainmail_leggings"
-        | "chainmail_chestplate"
-        | "chainmail_helmet"
-        | "kettlehat"
-        | "platemail_boots"
-        | "platemail_leggings"
-        | "platemail_chestplate"
-        | "crusader_boots"
-        | "crusader_leggings"
-        | "crusader_chestplate"
-        | "greathelm"
-        | "rustedchainmail_boots"
-        | "rustedchainmail_leggings"
-        | "rustedchainmail_chestplate"
-        | "rustedchainmail_helmet"
-        | "rustedcrusader_boots"
-        | "rustedcrusader_chestplate"
-        | "rustedgreathelm"
-        | "rustednorman_helmet"
-        | "rustedkettlehat"
-        | "lamellar_boots"
-        | "lamellar_chestplate"
-        | "face_helmet" => Some("minecraft:item.armor.equip_chain"),
-        "brigandine_chestplate" => Some("minecraft:item.armor.equip_leather"),
-        _ => None,
-    }
-}
-
 // MedievalArmorItem.java:24-28 and ModItems.java:77-80,261 create custom
 // armor, so avoid inheriting vanilla powder-snow movement and freeze immunity.
 fn armor_carrier(armor: &catalog::Armor) -> &'static str {
@@ -964,18 +932,12 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     .collect();
     let mut components =
         equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
-    let sound = if armor.carrier.starts_with("leather_") {
-        "minecraft:item.armor.equip_leather"
-    } else if armor.carrier.starts_with("golden_") {
-        "minecraft:item.armor.equip_gold"
-    } else {
-        armor_equip_sound(armor.id).unwrap_or("minecraft:item.armor.equip_iron")
-    };
     components.insert(
         "minecraft:equippable".into(),
         map([
             ("slot", text(armor.slot)),
-            ("equip_sound", text(sound)),
+            // The released material cue is independent of the vanilla carrier.
+            ("equip_sound", text(armor.equip_sound)),
             (
                 "asset_id",
                 text(format!("magistuarmory:{}", armor_asset(armor.id))),

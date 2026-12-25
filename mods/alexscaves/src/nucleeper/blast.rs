@@ -14,11 +14,12 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub(crate) const ID: &str = "alexscaves:nuclear_explosion";
-const NUKE: &str = "alexscaves:nuke";
+const NUKE: &str = crate::release_damage_keys::NUKE;
 const RAYCAT: &str = "alexscaves:raycat";
 const TREMORZILLA: &str = "alexscaves:tremorzilla";
 const IMMUNITY_TAG: &str = "alexscaves:resists_radiation";
 const RADIATION_TICKS: i32 = 48_000;
+const DEFAULT_BOMB_SIZE: f32 = 3.;
 
 static NAMED: OnceLock<NamedProjectiles> = OnceLock::new();
 
@@ -30,19 +31,20 @@ struct Burst {
     no_griefing: bool,
     #[serde(rename = "IntentionalGameDesign")]
     intentional: bool,
-    tick: u8,
+    tick: u16,
+    #[serde(default)]
+    egg_sections_done: u16,
 }
 
 impl Burst {
     fn new(size: f32, no_griefing: bool, intentional: bool) -> Option<Self> {
-        // Current original caller is the Nucleeper (1 or 1.75). Keep the
-        // generic entity identity available for its later Bomb/Tremorzilla owners.
-        (size.is_finite() && size > 0. && size <= 2.).then(|| Self {
+        (size.is_finite() && size > 0. && size <= DEFAULT_BOMB_SIZE).then(|| Self {
             actor: ID.into(),
             size,
             no_griefing,
             intentional,
             tick: 0,
+            egg_sections_done: 0,
         })
     }
 
@@ -186,20 +188,29 @@ pub(crate) fn register(
 }
 
 pub(super) fn launch(world: World<'_>, mob: Entity<'_>, charged: bool) -> bool {
-    let (Some(named), Some(view), Some(uuid)) = (
-        NAMED.get(),
-        mob.view(),
-        crate::abyssal_waves::new_uuid(world),
-    ) else {
+    mob.view()
+        .is_some_and(|view| launch_at(world, view.position, if charged { 1.75 } else { 1. }))
+}
+
+pub(crate) fn launch_bomb(world: World<'_>, position: [f64; 3]) -> bool {
+    launch_at(world, position, DEFAULT_BOMB_SIZE)
+}
+
+pub(crate) fn launch_furnace(world: World<'_>, position: [f64; 3]) -> bool {
+    launch_at(world, position, 0.75)
+}
+
+fn launch_at(world: World<'_>, position: [f64; 3], size: f32) -> bool {
+    let (Some(named), Some(uuid)) = (NAMED.get(), crate::abyssal_waves::new_uuid(world)) else {
         return false;
     };
     let no_griefing = moddedmc_api::mobs::require()
         .ok()
         .and_then(|api| api.boolean_gamerule(world, "minecraft:mob_griefing"))
         != Some(true);
-    Burst::new(if charged { 1.75 } else { 1. }, no_griefing, false)
+    Burst::new(size, no_griefing, false)
         .and_then(|burst| burst.encode())
-        .is_some_and(|payload| named.spawn(world, ID, uuid, view.position, &payload))
+        .is_some_and(|payload| named.spawn(world, ID, uuid, position, &payload))
 }
 
 pub(crate) fn actor_event(event: &Event<'_>) -> bool {
@@ -214,9 +225,23 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     if burst.actor != ID {
         return false;
     }
+    if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
+        super::egg_hatch::release(&event.actor.uuid);
+    }
     if matches!(event.phase, Phase::Tick) {
         let actor = event.actor.entity;
-        if !burst.size.is_finite() || !(0. < burst.size && burst.size <= 2.) || burst.tick >= 40 {
+        let terrain = !burst.no_griefing
+            && moddedmc_api::mobs::require()
+                .ok()
+                .and_then(|api| api.boolean_gamerule(event.world, "minecraft:mob_griefing"))
+                == Some(true);
+        if !burst.size.is_finite()
+            || !(0. < burst.size && burst.size <= DEFAULT_BOMB_SIZE)
+            || burst.tick >= if burst.size > 2. { 180 } else { 80 }
+            || (burst.tick >= 40
+                && (!terrain || super::egg_hatch::done(burst.size, burst.egg_sections_done)))
+        {
+            super::egg_hatch::release(&event.actor.uuid);
             actor.discard();
             return true;
         }
@@ -224,6 +249,17 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
         else {
             return true;
         };
+        if terrain {
+            super::egg_hatch::tick(
+                event.world,
+                actor,
+                event.actor.uuid,
+                moddedmc_api::Pos::from_coords(view.position),
+                burst.size,
+                burst.tick,
+                &mut burst.egg_sections_done,
+            );
+        }
         let radius = burst.radius();
         let extent = [radius * 1.5, radius * 0.6, radius * 1.5];
         for id in api.entities_matching(
@@ -260,5 +296,19 @@ mod tests {
         assert_eq!(powered.raw_damage(46.), 0.);
         assert_eq!(normal.raw_damage(11.75), 50.);
         assert_eq!(powered.raw_damage(23.), 100.);
+    }
+
+    #[test]
+    fn bomb_uses_default_size_three_and_old_bursts_still_decode() {
+        let bomb = Burst::new(DEFAULT_BOMB_SIZE, false, false).unwrap();
+        assert_eq!(bomb.radius(), 45.);
+        assert_eq!(bomb.raw_damage(0.), 700.);
+        let bytes = fastnbt::to_bytes(&fastnbt::nbt!({
+            "actor": ID, "size": 1.75f32, "NoGriefing": 1i8,
+            "IntentionalGameDesign": 0i8, "tick": 38i8, "egg_sections_done": 112i8
+        }))
+        .unwrap();
+        let old: Burst = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!((old.tick, old.egg_sections_done), (38, 112));
     }
 }

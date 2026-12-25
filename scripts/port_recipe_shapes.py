@@ -3,7 +3,7 @@
 import json
 
 from port_crafting import item
-from port_jar import CONDITIONS
+from port_jar import CONDITIONS, resource_items
 
 # These wrappers delegate grid matching to a vanilla recipe. Empty containers are
 # valid samples. Double chests need extra components and do not have that property.
@@ -79,8 +79,8 @@ def finisher_rows(release, policy):
         if member.startswith(prefix) and issue == "conflicting plural and singular resources":
             raise ValueError(f"{member}: {issue}")
     rows, seen, skipped = [], set(), set()
-    for member, (value, _) in sorted(release.data.items()):
-        if not member.startswith(prefix) or not member.endswith(".json") or not isinstance(value, dict):
+    for member, (value, _) in resource_items(release.data, "recipe", namespace=owner, ordered=True):
+        if not member.endswith(".json") or not isinstance(value, dict):
             continue
         kind = value.get("type")
         if not isinstance(kind, str) or kind not in kinds:

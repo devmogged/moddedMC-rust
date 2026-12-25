@@ -3,7 +3,13 @@ package dev.moddedmc.testkit;
 import com.google.gson.JsonObject;
 import java.util.*;
 import net.minecraft.resources.Identifier;
+import org.lwjgl.sdl.SDLProperties;
 import org.lwjgl.sdl.SDLVideo;
+import org.lwjgl.system.JNI;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.system.Platform;
+import org.lwjgl.system.linux.X11;
 
 /** Bounded test-only observations. Hooks record client effects, not network packets. */
 public final class Observations {
@@ -25,6 +31,8 @@ public final class Observations {
     private record AmbientSample(long tick, int count) {}
     private static final Map<net.minecraft.world.entity.Entity, AmbientSample> ambient = new IdentityHashMap<>();
     private static boolean sawWindow, unsafeFocus;
+    private static final boolean USE_X11_CHECK = ENABLED && Platform.get() == Platform.LINUX;
+    private static long lastNativeWindow, x11Frames;
     private static final int HISTORY_TICKS = 6000;
     private record EventKey(String kind, String id) {}
     private static final NavigableMap<Long, Map<EventKey, Long>> events = new TreeMap<>();
@@ -52,8 +60,44 @@ public final class Observations {
         sawWindow = true;
         if ((flags & SDLVideo.SDL_WINDOW_INPUT_FOCUS) != 0 ||
                 (flags & SDLVideo.SDL_WINDOW_NOT_FOCUSABLE) == 0) unsafeFocus = true;
+        // Keep the sticky SDL check every frame. Also sample actual keyboard
+        // focus on creation and periodically without an X11 round trip per frame.
+        if (USE_X11_CHECK && !unsafeFocus && (lastNativeWindow != handle || (++x11Frames & 15) == 0)) {
+            lastNativeWindow = handle;
+            if (!LinuxWindowFocus.safe(handle)) unsafeFocus = true;
+        }
     }
     public static synchronized boolean safeWindow() { return sawWindow && !unsafeFocus; }
+
+    private static final class LinuxWindowFocus {
+        private static final long QUERY = load();
+
+        private static long load() {
+            try { return X11.getLibrary().getFunctionAddress("XGetInputFocus"); }
+            catch (LinkageError unavailable) { return 0; }
+        }
+
+        static boolean safe(long handle) {
+            if (QUERY == 0 || !"1".equals(System.getenv("MODDEDMC_TESTKIT_OWNED_XVFB")) ||
+                    !"x11".equals(SDLVideo.SDL_GetCurrentVideoDriver())) return false;
+            int props = SDLVideo.SDL_GetWindowProperties(handle);
+            long display = SDLProperties.SDL_GetPointerProperty(
+                    props, SDLVideo.SDL_PROP_WINDOW_X11_DISPLAY_POINTER, 0);
+            long window = SDLProperties.SDL_GetNumberProperty(
+                    props, SDLVideo.SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+            if (display == 0 || window <= 1) return false;
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                var focused = stack.callocPointer(1);
+                var revert = stack.callocInt(1);
+                // Read the X server that owns this exact SDL window.
+                if (JNI.invokePPPI(display, MemoryUtil.memAddress(focused),
+                        MemoryUtil.memAddress(revert), QUERY) == 0) return false;
+                long target = focused.get(0);
+                // PointerRoot can focus whichever window contains the pointer.
+                return target != 1 && target != window;
+            }
+        }
+    }
 
     public static synchronized void frame(long handle) {
         if (!ENABLED) return;

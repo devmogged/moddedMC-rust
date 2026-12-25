@@ -7,6 +7,41 @@ use crate::{
     entities::Entity, guard, s,
 };
 
+pub use abi::{BreathingState, EFFECT_IMMUNE_TO_ORDINARY_CURES, EFFECT_PREVENTS_AIR_RECOVERY};
+
+#[derive(Clone, Copy)]
+pub struct EffectBreathing(&'static abi::EffectBreathingV1);
+
+pub fn require_breathing() -> Result<EffectBreathing, InterfaceUnavailable> {
+    // SAFETY: v1 is the complete registered breathing capability.
+    unsafe { crate::require_interface(abi::EFFECT_BREATHING, 1) }.map(EffectBreathing)
+}
+
+impl EffectBreathing {
+    /// Configure a custom effect staged by this registry, before worlds start.
+    pub fn configure(
+        self,
+        registry: &mut Registry<'_>,
+        effect: &str,
+        flags: u8,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registry and identifier are borrowed synchronously.
+        RegistrationError::from_code(unsafe { (self.0.configure)(registry.reg, s(effect), flags) })
+    }
+
+    pub fn state(self, entity: Entity<'_>) -> Option<BreathingState> {
+        let mut out = BreathingState::default();
+        // SAFETY: the entity and output are borrowed synchronously.
+        unsafe { (self.0.state)(entity.raw(), &mut out) }.then_some(out)
+    }
+
+    /// Set the native effect counter in [-20, maximum], including for a living player.
+    pub fn set_signed_air(self, entity: Entity<'_>, air: i32) -> bool {
+        // SAFETY: the entity is borrowed synchronously.
+        unsafe { (self.0.set_signed_air)(entity.raw(), air) }
+    }
+}
+
 /// Return false to refuse a pending effect on a mod mob.
 pub type EffectHandler = fn(World<'_>, Entity<'_>, &str, i32, u8) -> bool;
 static EFFECT_HANDLER: OnceLock<EffectHandler> = OnceLock::new();
@@ -94,9 +129,95 @@ pub mod boss_bar_flags {
 #[derive(Clone, Copy)]
 pub struct Effects(InterfacePrefix<abi::EffectsV1>);
 
+/// Authored positional cue, independent of a mob blast's physical rules.
+pub struct ExplosionSound<'a> {
+    pub id: &'a str,
+    pub volume: f32,
+    pub base_pitch: f32,
+    pub pitch_spread: f32,
+}
+
 pub use abi::RegisteredCloudSpec;
 
+#[derive(Clone, Copy)]
+#[repr(u8)]
+pub enum CloudParticle {
+    ColoredEffect = abi::CLOUD_PARTICLE_COLORED_EFFECT,
+    SquidInk = abi::CLOUD_PARTICLE_SQUID_INK,
+    GlowSquidInk = abi::CLOUD_PARTICLE_GLOW_SQUID_INK,
+}
+
+pub struct CloudTimedEffect<'a> {
+    pub id: &'a str,
+    pub ticks: i32,
+    pub amplifier: u8,
+}
+
+pub struct RegisteredCloudGroup<'a> {
+    pub effects: &'a [CloudTimedEffect<'a>],
+    pub particle: CloudParticle,
+    pub color: u32,
+    pub lifetime: i32,
+    pub radius: f32,
+    pub wait: i32,
+    pub reapply: i32,
+}
+
 impl Effects {
+    pub fn require_registered_cloud_group(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, spawn_registered_cloud_group))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.spawn_registered_cloud_group",
+                version: 1,
+            })
+    }
+
+    /// Publish one loaded-chunk cloud, using one collision footprint and
+    /// reapplication interval for the entire group of named effects.
+    pub fn spawn_registered_cloud_group(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        spec: &RegisteredCloudGroup<'_>,
+    ) -> bool {
+        if !(1..=abi::MAX_CLOUD_EFFECTS).contains(&spec.effects.len()) {
+            return false;
+        }
+        let entries: Vec<_> = spec
+            .effects
+            .iter()
+            .map(|effect| abi::CloudTimedEffect {
+                id: s(effect.id),
+                ticks: effect.ticks,
+                amplifier: effect.amplifier,
+            })
+            .collect();
+        let raw_spec = abi::RegisteredCloudGroupSpec {
+            color: spec.color,
+            lifetime: spec.lifetime,
+            radius: spec.radius,
+            wait: spec.wait,
+            reapply: spec.reapply,
+            particle: spec.particle as u8,
+        };
+        self.0
+            .upto(offset_of!(abi::EffectsV1, spawn_registered_cloud_group))
+            .is_some_and(|api| {
+                // SAFETY: the suffix field was checked; all arrays and names live through this call.
+                unsafe {
+                    ((&raw const (*api).spawn_registered_cloud_group).read())(
+                        world.raw(),
+                        abi::Vec3(position),
+                        &raw const raw_spec,
+                        entries.as_ptr(),
+                        entries.len(),
+                    )
+                }
+            })
+    }
+
     pub fn require_registered_cloud(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, spawn_registered_cloud))
@@ -451,6 +572,86 @@ impl WorldExplosion {
             ((&raw const (*self.0.ptr).explode_keep).read())(
                 world.raw(),
                 abi::Vec3(position),
+                power,
+            )
+        }
+    }
+
+    /// Require the optional native terrain-only blast used with authored entity effects.
+    pub fn require_fluid_transparent_terrain(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::WorldExplosionV2, fluid_transparent_terrain))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:world_explosion.fluid_transparent_terrain",
+                version: 1,
+            })
+    }
+
+    /// Run fluid-transparent native terrain and loot effects without applying a
+    /// second health or velocity edit to the affected entities.
+    pub fn fluid_transparent_terrain(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        power: f32,
+        stop_tag: &str,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::WorldExplosionV2, fluid_transparent_terrain))
+        else {
+            return false;
+        };
+        let api = api.cast::<abi::WorldExplosionV2>();
+        // SAFETY: this appended field was size-checked; the world and tag
+        // remain borrowed for the synchronous native blast.
+        unsafe {
+            ((&raw const (*api).fluid_transparent_terrain).read())(
+                world.raw(),
+                abi::Vec3(position),
+                power,
+                crate::s(stop_tag),
+            )
+        }
+    }
+
+    /// Require native block-local explosion callbacks without another ray march.
+    pub fn require_exact_cell(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::WorldExplosionV3, exact_cell_without_loot))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:world_explosion.exact_cell_without_loot",
+                version: 1,
+            })
+    }
+
+    /// Call the native explosion response of a selected, loaded block, without
+    /// dropping its ordinary loot or applying area damage, knockback or fire.
+    /// A stale cell or a native protection refusal makes no change.
+    pub fn exact_cell_without_loot(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        expected: u32,
+        origin: [f64; 3],
+        power: f32,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::WorldExplosionV3, exact_cell_without_loot))
+        else {
+            return false;
+        };
+        let api = api.cast::<abi::WorldExplosionV3>();
+        // SAFETY: this appended callback was size-checked and the world is borrowed.
+        unsafe {
+            ((&raw const (*api).exact_cell_without_loot).read())(
+                world.raw(),
+                pos,
+                expected,
+                abi::Vec3(origin),
                 power,
             )
         }
@@ -844,6 +1045,37 @@ impl Effects {
                 s(stop_block_tag),
             )
         }
+    }
+
+    /// Run the same loaded, protected mob blast with an authored positional
+    /// cue in place of its generic sound. No change to particles, damage,
+    /// terrain, griefing or source ownership. None means this tail is absent.
+    pub fn fluid_transparent_mob_explosion_sound(
+        self,
+        source: Entity<'_>,
+        power: f32,
+        stop_block_tag: &str,
+        sound: ExplosionSound<'_>,
+    ) -> Option<bool> {
+        let api = self.0.upto(offset_of!(
+            abi::EffectsV1,
+            fluid_transparent_mob_explosion_sound
+        ))?;
+        let sound = abi::ExplosionSound {
+            id: s(sound.id),
+            volume: sound.volume,
+            base_pitch: sound.base_pitch,
+            pitch_spread: sound.pitch_spread,
+        };
+        // SAFETY: the size-checked function borrows the actor, tag and cue for this call.
+        Some(unsafe {
+            ((&raw const (*api).fluid_transparent_mob_explosion_sound).read())(
+                source.raw(),
+                power,
+                s(stop_block_tag),
+                &sound,
+            )
+        })
     }
 
     /// Run a native explosion attributed to this entity, with explicit damage

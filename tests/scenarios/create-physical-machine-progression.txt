@@ -1,0 +1,57 @@
+# Survival-set bearings: the released award comes from 128 attached sails,
+# not just a rotating windmill or a rounded speed.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd tp tester 2310.5 100 2311.4
+await 8 \[bot\] teleported to .*2310\.5.*2311\.4
+cmd forceload add 2304 2304 2378 2335
+await-cmd 20 \bbearing_field_loaded$ && execute if loaded 2308 102 2308 if loaded 2376 102 2332 run say bearing_field_loaded
+cmd fill 2307 99 2308 2313 99 2313 minecraft:stone
+cmd fill 2353 99 2308 2359 99 2313 minecraft:stone
+cmd fill 2307 100 2308 2378 105 2327 minecraft:air
+cmd setblock 2310 99 2310 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2356 99 2310 create:shaft[axis=y,waterlogged=false]
+cmd item replace entity tester hotbar.0 with create:windmill_bearing 2
+bot hotbar 0
+bot look-at 2310.5 99.98 2310.5
+wait 0.4
+bot place 2310 99 2310 up
+await-cmd 8 \bpaid_127_bearing$ && execute if block 2310 100 2310 create:windmill_bearing[facing=up] if data entity tester Inventory[{Slot:0b,id:"create:windmill_bearing",count:1}] run say paid_127_bearing
+cmd setblock 2310 101 2310 minecraft:slime_block
+cmd fill 2311 101 2310 2318 101 2325 create:white_sail[facing=up]
+cmd setblock 2318 101 2325 minecraft:air
+bot hotbar 1
+bot look-at 2310.5 100.35 2310.5
+bot use 2310 100 2310 south
+await-cmd 12 at 2310 99 2310 Speed=15 Stress=0 Capacity=7680 && kinetics 2310 99 2310
+await-cmd 8 \bwindmill_127_unawarded$ && execute if entity @a[name=tester,advancements={create:windmill_maxed=false}] run say windmill_127_unawarded
+
+cmd tp tester 2356.5 100 2311.4
+await 8 \[bot\] teleported to .*2356\.5.*2311\.4
+bot hotbar 0
+bot look-at 2356.5 99.98 2310.5
+wait 0.4
+bot place 2356 99 2310 up
+await-cmd 8 \bpaid_128_bearing$ && execute if block 2356 100 2310 create:windmill_bearing[facing=up] unless data entity tester Inventory[{id:"create:windmill_bearing"}] run say paid_128_bearing
+cmd setblock 2356 101 2310 minecraft:slime_block
+cmd fill 2357 101 2310 2364 101 2325 create:white_sail[facing=up]
+bot hotbar 1
+bot look-at 2356.5 100.35 2310.5
+bot use 2356 100 2310 south
+await-cmd 12 at 2356 99 2310 Speed=16 Stress=0 Capacity=8192 && kinetics 2356 99 2310
+await-cmd 8 \bwindmill_128_awarded$ && execute if entity @a[name=tester,advancements={create:windmill_maxed=true}] run say windmill_128_awarded
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 8 \bwindmill_128_cold$ && execute if entity @a[name=tester,advancements={create:windmill_maxed=true}] run say windmill_128_cold
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

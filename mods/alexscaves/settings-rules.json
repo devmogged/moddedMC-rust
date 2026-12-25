@@ -6,13 +6,25 @@
   },
   "startup_scalars": {
     "abyssalTabletLootChance": {"path": ["vanilla-changes", "abyssal_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "amberMonolithMeanTime": {"path": ["block-behavior", "amber_monolith_mean_time"], "rule": ["i32", 1000, 2147483647]},
+    "atlatitanMaxExplosionResistance": {"path": ["mob-behavior", "atlatitan_max_block_explosion_resistance"], "rule": ["i32", 0, 2147483647]},
+    "caveMapSearchAttempts": {"path": ["item-behavior", "cave_map_search_attempts"], "rule": ["i32", 64, 2147483647]},
+    "caveMapSearchWidth": {"path": ["item-behavior", "cave_map_search_width"], "rule": ["i32", 4, 256]},
     "candyTabletLootChance": {"path": ["vanilla-changes", "candy_cavity_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "devastatingTremorzillaBeam": {"path": ["mob-behavior", "devastating_tremorzilla_beam"], "rule": ["bool"]},
+    "enchantmentsInLoot": {"path": ["vanilla-changes", "enchantments_in_loot"], "rule": ["bool"]},
     "forlornTabletLootChance": {"path": ["vanilla-changes", "forlorn_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
     "lootChestInWitchHuts": {"path": ["vanilla-changes", "loot_chest_in_witch_huts"], "rule": ["bool"]},
+    "luxtructosaurusBlockDropChance": {"path": ["mob-behavior", "luxtructosaurus_block_drop_chance"], "rule": ["f64", 0.0, 1.0]},
     "magneticTabletLootChance": {"path": ["vanilla-changes", "magnetic_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "nuclearFurnaceBlastingOnly": {"path": ["block-behavior", "nuclear_furnace_blasting_only"], "rule": ["bool"]},
+    "nuclearFurnaceCustomType": {"path": ["block-behavior", "nuclear_furnace_custom_type"], "rule": ["bool"]},
     "nucleeperFuseTime": {"path": ["mob-behavior", "nucleeper_fuse_time"], "rule": ["i32", 20, 2147483647]},
     "onlyOneResearchNeeded": {"path": ["item-behavior", "only_one_research_needed"], "rule": ["bool"]},
     "primordialTabletLootChance": {"path": ["vanilla-changes", "primordial_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
-    "toxicTabletLootChance": {"path": ["vanilla-changes", "toxic_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]}
+    "totemOfPossessionPlayers": {"path": ["item-behavior", "totem_of_possession_works_on_players"], "rule": ["bool"]},
+    "toxicTabletLootChance": {"path": ["vanilla-changes", "toxic_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "watcherPossession": {"path": ["mob-behavior", "watcher_possession"], "rule": ["bool"]},
+    "watcherPossessionCooldown": {"path": ["mob-behavior", "watcher_possession_cooldown"], "rule": ["i32", 20, 24000]}
   }
 }

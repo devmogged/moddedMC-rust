@@ -1,16 +1,16 @@
 use crate::release_triggers::{self, ARMORED_ACID, RUST};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
-    block_ticks::{self, ScheduledBlock},
     content::{World, WorldExtension},
     effects,
     entities::{self, ENTITY_NON_LIVING, EntitiesExtension, Entity},
     equipment::{self, Equipment, Slot},
-    fluid_world::{self, VaporizeBucket},
+    fluid_world::{self, ResidentFluid, VaporizeBucket},
     loaded_volume, mobs, stacks, tags,
 };
 
 const ACID: &str = "alexscaves:acid";
+const ACID_DAMAGE: &str = crate::release_damage_keys::ACID;
 const SODA: &str = "alexscaves:purple_soda";
 const HAZMAT: [&str; 4] = [
     "alexscaves:hazmat_mask",
@@ -26,7 +26,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     entities.require_extension(EntitiesExtension::Damage)?;
     entities.require_registry_id()?;
     moddedmc_api::content::require()?.require_extension(WorldExtension::FluidId)?;
-    block_ticks::require()?.require_neighbor()?;
+    fluid_world::require_reactions()?;
     loaded_volume::require_cell_replace()?;
     fluid_world::require_bucket_vaporize()?;
     fluid_world::require_geometry()?;
@@ -46,9 +46,29 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let missing = |_| RegistrationError::InvalidDefinition;
     let advancement = mobs::require().map_err(missing)?;
     release_triggers::register(registry, &advancement)?;
-    let ticks = block_ticks::require().map_err(missing)?;
-    ticks.register::<Acid>(registry, ACID)?;
-    ticks.register::<Soda>(registry, SODA)?;
+    let reactions = fluid_world::require_reactions().map_err(missing)?;
+    // ACFluidRegistry.postInit in 2.0.2 registers each direction separately.
+    // The resident cell alone is replaced; neither source level nor bucket
+    // admission changes the constant products in these ten callbacks.
+    const WATER: &str = "minecraft:water";
+    const LAVA: &str = "minecraft:lava";
+    for (a, b, product) in [
+        (ACID, WATER, "minecraft:mud"),
+        (ACID, LAVA, "alexscaves:radrock"),
+        (SODA, WATER, "alexscaves:rock_candy_blue"),
+        (SODA, LAVA, "alexscaves:rock_candy_orange"),
+        (SODA, ACID, "alexscaves:rock_candy_green"),
+    ] {
+        reactions.register(registry, a, b, product)?;
+        reactions.register(registry, b, a, product)?;
+    }
+    reactions.after_update::<Acid>(registry, ACID)?;
+    if effects::require_world_explosion()
+        .and_then(|blast| blast.require_fluid_transparent_terrain())
+        .is_ok()
+    {
+        reactions.after_update::<Soda>(registry, SODA)?;
+    }
     let vaporization = fluid_world::require_bucket_vaporize().map_err(missing)?;
     vaporization.register::<Acid>(registry, "alexscaves:acid_bucket")?;
     vaporization.register::<Soda>(registry, "alexscaves:purple_soda_bucket")?;
@@ -60,61 +80,42 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 struct Acid;
 struct Soda;
 
-impl ScheduledBlock for Acid {
-    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(schedule);
-    const NEIGHBOR_CHANGED: Option<fn(World<'_>, Pos, u32)> = Some(schedule);
-
-    fn tick(world: World<'_>, pos: Pos, state: u32) {
-        react(world, pos, state, true);
-    }
-}
-
-impl ScheduledBlock for Soda {
-    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(schedule);
-    const NEIGHBOR_CHANGED: Option<fn(World<'_>, Pos, u32)> = Some(schedule);
-
-    fn tick(world: World<'_>, pos: Pos, state: u32) {
-        react(world, pos, state, false);
-    }
-}
-
-fn schedule(world: World<'_>, pos: Pos, _state: u32) {
-    if let Ok(ticks) = block_ticks::require() {
-        ticks.schedule(world, pos, 1);
-    }
-}
-
-fn react(world: World<'_>, pos: Pos, state: u32, acid: bool) {
-    let (Some(content), Ok(cells)) = (crate::CONTENT.get(), loaded_volume::require_cell_replace())
-    else {
-        return;
-    };
-    // LiquidBlock.POSSIBLE_FLOW_DIRECTIONS checks the horizontal cells and above.
-    let product = HORIZONTAL
-        .into_iter()
-        .chain([[0, 1, 0]])
-        .find_map(|offset| {
-            let fluid = world.fluid_id(shift(pos, offset))?;
-            match (acid, fluid.as_str()) {
-                (true, "minecraft:water" | "minecraft:flowing_water") => Some("minecraft:mud"),
-                (true, "minecraft:lava" | "minecraft:flowing_lava") => Some("alexscaves:radrock"),
-                (false, "minecraft:water" | "minecraft:flowing_water") => {
-                    Some("alexscaves:rock_candy_blue")
-                }
-                (false, "minecraft:lava" | "minecraft:flowing_lava") => {
-                    Some("alexscaves:rock_candy_orange")
-                }
-                (true, SODA | "alexscaves:purple_soda_flowing")
-                | (false, ACID | "alexscaves:acid_flowing") => Some("alexscaves:rock_candy_green"),
-                _ => None,
+impl ResidentFluid for Soda {
+    fn after_update(world: World<'_>, pos: Pos) {
+        let (Some(content), Ok(cells)) =
+            (crate::CONTENT.get(), loaded_volume::require_cell_replace())
+        else {
+            return;
+        };
+        let Some(air) = content.state("minecraft:air") else {
+            return;
+        };
+        // PurpleSodaBlock runs this after LiquidBlock.neighborChanged, in the
+        // exact NORTH, EAST, SOUTH, WEST source order. Read each neighbor again:
+        // an earlier blast can already have removed the next slab.
+        for offset in [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0]] {
+            let neighbor = shift(pos, offset);
+            let mut state = [abi::UNLOADED_STATE];
+            world.read(&[neighbor], &mut state);
+            if crate::frostmint::is_mint(state[0])
+                && cells.replace_state(world, neighbor, state[0], air)
+            {
+                let center = [neighbor.x, neighbor.y, neighbor.z].map(|v| f64::from(v) + 0.5);
+                crate::frostmint_spear::soda_burst(world, None, center);
             }
-        });
-    if let Some(product) = product.and_then(|id| content.state(id)) {
-        cells.replace_state(world, pos, state, product);
+        }
     }
-    // Java's AcidBlock calls the LiquidBlock callback first, then corrodes
-    // horizontal neighbors even if that callback converted the acid cell.
-    if acid {
+}
+
+impl ResidentFluid for Acid {
+    fn after_update(world: World<'_>, pos: Pos) {
+        let (Some(content), Ok(cells)) =
+            (crate::CONTENT.get(), loaded_volume::require_cell_replace())
+        else {
+            return;
+        };
+        // AcidBlock invokes LiquidBlock first, then corrodes horizontal
+        // neighbors even if that first action consumed the original acid.
         let neighbors = HORIZONTAL.map(|offset| shift(pos, offset));
         let mut states = [abi::UNLOADED_STATE; HORIZONTAL.len()];
         world.read(&neighbors, &mut states);
@@ -125,6 +126,18 @@ fn react(world: World<'_>, pos: Pos, state: u32, acid: bool) {
                 .and_then(|id| content.state(&id))
                 && cells.replace_state(world, position, state, next)
             {
+                if let Ok(effects) = effects::require() {
+                    let center =
+                        [position.x, position.y, position.z].map(|axis| f64::from(axis) + 0.5);
+                    effects.play_sound(
+                        world,
+                        center,
+                        "alexscaves:acid_corrosion",
+                        abi::SOUND_BLOCKS,
+                        0.5,
+                        0.8 + world.random_float().unwrap_or(0.5) * 0.4,
+                    );
+                }
                 rust_advancement(world, position);
             }
         }
@@ -254,13 +267,35 @@ fn vaporize(world: World<'_>, position: Pos, product: &str, particle: &str) -> b
 }
 
 fn fluid_contact(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
-    if crate::muck::inside(world, pos, state, entity) {
+    if crate::volcanic_core::inside(state, entity) || crate::muck::inside(world, pos, state, entity)
+    {
         return;
     }
-    match world.fluid_id(pos).as_deref() {
-        Some(ACID | "alexscaves:acid_flowing") => acid_contact(world, pos, entity),
-        Some(SODA | "alexscaves:purple_soda_flowing") => entity.reset_fall_distance(),
+    let Some(selector) = crate::CONTENT
+        .get()
+        .and_then(|content| content.describe_state(state))
+    else {
+        return;
+    };
+    match (
+        liquid_contact_kind(&selector),
+        world.fluid_id(pos).as_deref(),
+    ) {
+        (Some(ACID), Some(ACID | "alexscaves:acid_flowing")) => acid_contact(world, pos, entity),
+        (Some(SODA), Some(SODA | "alexscaves:purple_soda_flowing")) => entity.reset_fall_distance(),
         _ => {}
+    }
+}
+
+// Forge 2.0.2 defines these reactions on AcidBlock and PurpleSodaBlock,
+// not FluidType. Retained fluid in a Gummy Ring or Sulfur Bud still has
+// its real fluid for bucket/flow and movement, without borrowing the
+// standalone LiquidBlock's entityInside implementation.
+fn liquid_contact_kind(selector: &str) -> Option<&'static str> {
+    match selector.split_once('[').map_or(selector, |(id, _)| id) {
+        ACID => Some(ACID),
+        SODA => Some(SODA),
+        _ => None,
     }
 }
 
@@ -302,7 +337,7 @@ fn acid_contact(world: World<'_>, pos: Pos, entity: Entity<'_>) {
         } else {
             0.0
         };
-        if entity.hurt(ACID, acid_damage(scale, extra, protected))
+        if entity.hurt(ACID_DAMAGE, acid_damage(scale, extra, protected))
             && let (Ok(effects), Some(view)) = (effects::require(), entity.view())
         {
             effects.play_sound(
@@ -378,7 +413,32 @@ fn shift(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
 
 #[cfg(test)]
 mod acid_tests {
-    use super::acid_damage;
+    use super::{ACID, SODA, acid_damage, liquid_contact_kind};
+
+    #[test]
+    fn retained_fluid_does_not_become_a_liquid_block_contact_callback() {
+        for level in [0, 1, 7, 15] {
+            assert_eq!(
+                liquid_contact_kind(&format!("{ACID}[level={level}]")),
+                Some(ACID)
+            );
+            assert_eq!(
+                liquid_contact_kind(&format!("{SODA}[level={level}]")),
+                Some(SODA)
+            );
+        }
+        assert_eq!(
+            liquid_contact_kind("alexscaves:sulfur_cluster[facing=up,liquid_logged=2]"),
+            None
+        );
+        assert_eq!(
+            liquid_contact_kind(
+                "alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=2]"
+            ),
+            None
+        );
+        assert_eq!(liquid_contact_kind("minecraft:air"), None);
+    }
 
     #[test]
     fn ordinary_armor_attenuates_only_the_base_damage() {

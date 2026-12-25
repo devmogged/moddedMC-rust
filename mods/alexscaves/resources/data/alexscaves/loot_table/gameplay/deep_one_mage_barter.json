@@ -131,7 +131,8 @@
               "function": "minecraft:enchant_randomly",
               "options": [
                 "minecraft:depth_strider"
-              ]
+              ],
+              "only_compatible": false
             }
           ],
           "name": "minecraft:book",
@@ -144,7 +145,8 @@
               "function": "minecraft:enchant_randomly",
               "options": [
                 "minecraft:respiration"
-              ]
+              ],
+              "only_compatible": false
             }
           ],
           "name": "minecraft:book",

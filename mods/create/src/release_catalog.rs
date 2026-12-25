@@ -94,7 +94,10 @@ pub(crate) fn register(
                 // cart passes after chunk load, even with no custom settings yet.
                 entity: if matches!(
                     block.id,
-                    crate::weighted_ejector::ID | crate::cart_assembler_rail::ID
+                    crate::weighted_ejector::ID
+                        | crate::cart_assembler_rail::ID
+                        | crate::schematic::cannon::ID
+                        | crate::schematic::table::ID
                 ) {
                     block.id
                 } else {

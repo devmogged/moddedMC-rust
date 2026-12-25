@@ -1,7 +1,11 @@
 // Print straight-line declarations for the native importer. The mod is
 // input to ClassFile.parse, never part of the class path or a ClassLoader.
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PrintStream;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeModel;
 import java.lang.classfile.Instruction;
@@ -24,6 +28,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -438,8 +443,86 @@ class ReadRegistrations {
         }
     }
 
+    static boolean localConfigBuilder(String descriptor) {
+        return descriptor.equals("(Lnet/neoforged/neoforge/common/ModConfigSpec$Builder;)V")
+                || descriptor.equals("(Lnet/minecraftforge/common/ForgeConfigSpec$Builder;)V");
+    }
+
+    static boolean localConfigField(String descriptor) {
+        for (String spec : List.of("Lnet/neoforged/neoforge/common/ModConfigSpec",
+                                   "Lnet/minecraftforge/common/ForgeConfigSpec")) {
+            if (Set.of(spec + ";", spec + "$BooleanValue;", spec + "$IntValue;",
+                       spec + "$DoubleValue;", spec + "$ConfigValue;", spec + "$EnumValue;").contains(descriptor))
+                return true;
+        }
+        return false;
+    }
+
+    static boolean localConfigConsumer(String descriptor) {
+        return (descriptor.startsWith("(Lnet/neoforged/neoforge/common/ModConfigSpec$Builder;")
+                || descriptor.startsWith("(Lnet/minecraftforge/common/ForgeConfigSpec$Builder;"))
+                && descriptor.contains(")L") && descriptor.endsWith(";");
+    }
+
+    static void localConfigBuilders(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        var fields = new StringBuilder(owner).append("\t<local-config-fields>\t-");
+        boolean root = false;
+        for (var field : model.fields()) {
+            String descriptor = field.fieldType().stringValue();
+            if (!field.flags().has(java.lang.reflect.AccessFlag.STATIC) || !localConfigField(descriptor)) continue;
+            boolean isFinal = field.flags().has(java.lang.reflect.AccessFlag.FINAL);
+            root |= isFinal && descriptor.indexOf('$') == -1;
+            fields.append(isFinal ? "\tSTATIC " : "\tMUTABLE_STATIC ")
+                    .append(symbol(field.fieldName().stringValue())).append(' ').append(symbol(descriptor));
+            if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized local config field table");
+        }
+        if (fields.indexOf("STATIC ") != -1) emitGoal(fields);
+        var sites = new StringBuilder(owner).append("\t<local-config-calls>\t-");
+        int header = sites.length();
+        for (var method : model.methods()) {
+            String descriptor = method.methodType().stringValue();
+            String name = symbol(method.methodName().stringValue());
+            var flags = method.flags();
+            if ((root && name.equals("<clinit>")) || (flags.has(java.lang.reflect.AccessFlag.STATIC)
+                    && ((flags.has(java.lang.reflect.AccessFlag.PRIVATE) && localConfigBuilder(descriptor))
+                        || localConfigConsumer(descriptor)))) {
+                tableMethod(owner, method, name, symbol(descriptor), true);
+            }
+            if (method.code().isEmpty()) continue;
+            for (var element : method.code().get()) {
+                if (element instanceof InvokeInstruction call && localConfigBuilder(call.type().stringValue())) {
+                    sites.append("\tCALL ").append(symbol(call.owner().asInternalName())).append(' ')
+                            .append(symbol(call.name().stringValue())).append(' ')
+                            .append(symbol(call.type().stringValue()));
+                }
+                if (sites.length() > 4 * 1024 * 1024) throw new IOException("Oversized local config call table");
+            }
+        }
+        for (var entry : model.constantPool()) {
+            if (entry instanceof java.lang.classfile.constantpool.MethodHandleEntry handle) {
+                var ref = handle.reference();
+                if (localConfigBuilder(ref.type().stringValue())) {
+                    sites.append("\tHANDLE ").append(symbol(ref.owner().asInternalName())).append(' ')
+                            .append(symbol(ref.name().stringValue())).append(' ')
+                            .append(symbol(ref.type().stringValue()));
+                }
+            }
+            if (sites.length() > 4 * 1024 * 1024) throw new IOException("Oversized local config call table");
+        }
+        if (sites.length() != header) emitGoal(sites);
+    }
+
+    // The independent table views are pure inspection of the same parsed
+    // class. Share that model only for an explicitly bounded multi-view request.
+    static final Set<String> INDEX_VIEWS = Set.of("--tables", "--typed-tables",
+            "--factory-services", "--factory-receivers", "--settings-facades");
+
     static void read(byte[] bytes, String mode, boolean privateMembers, MessageDigest sourceDigests) throws IOException {
-        var model = ClassFile.of().parse(bytes);
+        readModel(ClassFile.of().parse(bytes), bytes, mode, privateMembers, sourceDigests);
+    }
+
+    static void readModel(java.lang.classfile.ClassModel model, byte[] bytes, String mode,
+                          boolean privateMembers, MessageDigest sourceDigests) throws IOException {
         String owner = symbol(model.thisClass().asInternalName());
         if (owner.equals("?")) {
             if (mode.equals("--settings") || mode.startsWith("--config-"))
@@ -449,6 +532,10 @@ class ReadRegistrations {
         if (sourceDigests != null) {
             emitGoal(new StringBuilder(owner).append("\t<source-frame>\t-\tSHA256 ")
                     .append(HexFormat.of().formatHex(sourceDigests.digest(bytes))));
+        }
+        if (mode.equals("--config-local-builders")) {
+            localConfigBuilders(model, owner);
+            return;
         }
         if (mode.equals("--config-static-spec")) {
             if (model.fields().stream().noneMatch(f -> f.flags().has(java.lang.reflect.AccessFlag.STATIC)
@@ -539,6 +626,21 @@ class ReadRegistrations {
                                 "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;"
                                 + "Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;")) continue;
                 tableMethod(owner, method, "use", method.methodType().stringValue(), true);
+            }
+            return;
+        }
+        if (mode.equals("--final-field-tables")) {
+            tables(model, owner, false, false, false, false);
+            // Registration identity must be an actual final field, not merely
+            // a unique observed write in a potentially opaque initializer.
+            for (var field : model.fields()) {
+                if (!field.flags().has(java.lang.reflect.AccessFlag.STATIC)
+                        || !field.flags().has(java.lang.reflect.AccessFlag.FINAL)) continue;
+                String fieldName = symbol(field.fieldName().stringValue());
+                String descriptor = symbol(field.fieldType().stringValue());
+                if (!fieldName.equals("?") && !descriptor.equals("?"))
+                    emitGoal(new StringBuilder(owner).append("\t<static-final>\t").append(fieldName)
+                            .append("\tFIELD ").append(descriptor));
             }
             return;
         }
@@ -838,6 +940,8 @@ class ReadRegistrations {
         emitGoal(fields);
         if (!mutableProps.isEmpty()) emitGoal(new StringBuilder(owner).append("\t<mutable-properties>\t-").append(mutableProps));
         if (settings) settingWrites(model, owner, false);
+        boolean catnipSubclass = settings && model.superclass().map(parent ->
+                parent.asInternalName().equals("net/createmod/catnip/config/ConfigBase")).orElse(false);
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String type = symbol(method.methodType().stringValue());
@@ -847,7 +951,9 @@ class ReadRegistrations {
                     && !method.flags().has(java.lang.reflect.AccessFlag.STATIC)
                     && !method.flags().has(java.lang.reflect.AccessFlag.BRIDGE))
                 emitGoal(new StringBuilder(owner).append("\t<private>\t").append(name).append(type));
-            if (settings && !name.equals("<init>") && !(method.flags().has(java.lang.reflect.AccessFlag.STATIC)
+            boolean catnipMethod = catnipSubclass && (name.equals("i") || name.equals("b")
+                    || (name.equals("getName") && type.equals("()Ljava/lang/String;")));
+            if (settings && !name.equals("<init>") && !catnipMethod && !(method.flags().has(java.lang.reflect.AccessFlag.STATIC)
                     && (type.contains("$Builder;Ljava/lang/String;Ljava/lang/String;")
                     || (stringLists && type.equals("()Ljava/util/List;"))))) continue;
             tableMethod(owner, method, name, type, settings, intArrays, settings || typedTests);
@@ -920,8 +1026,12 @@ class ReadRegistrations {
                         && pattern.indexOf(1) == pattern.lastIndexOf(1) && pattern.indexOf(2) < 0 -> "LABEL_TEXT";
                 case InvokeDynamicInstruction d -> tableLambda(d);
                 case ConstantInstruction c when c.constantValue() instanceof Double d && Double.isFinite(d) -> "DOUBLE " + d;
+                case ConstantInstruction c when typedTests && c.constantValue() instanceof Long l -> "LONG " + l;
+                case ConstantInstruction c when typedTests && c.constantValue() instanceof ClassDesc literal ->
+                    "CLASS " + symbol(literal.descriptorString());
                 case ConstantInstruction c when settings && c.constantValue() instanceof String s ->
-                        s.length() <= 256 && s.matches("[a-zA-Z0-9_./-]+( [a-zA-Z0-9_./-]+)*") ? "STRING " + s : "TEXT";
+                        s.length() <= 256 && (s.matches("[a-zA-Z0-9_./-]+( [a-zA-Z0-9_./-]+)*")
+                                || s.matches("#?[a-z0-9_.-]+:[a-z0-9_./-]+")) ? "STRING " + s : "TEXT";
                 case ConstantInstruction c when c.constantValue() instanceof String s ->
                         s.length() > 256 ? "?" : s.matches("([a-zA-Z0-9_./-]|%s)+") ? "STRING " + s : "TEXT";
                 default -> describe(op, true);
@@ -1092,7 +1202,97 @@ class ReadRegistrations {
 
     public static void main(String[] args) throws IOException {
         var input = new DataInputStream(System.in);
-        boolean privateMembers = args.length == 2 && args[0].equals("--tables") && args[1].equals("--private-members");
+        if (args.length == 1 && args[0].equals("--request-stream")) {
+            serve(input);
+        } else {
+            readRequest(input, args);
+        }
+    }
+
+    // One trusted local parser process, not a class loader or a network service.
+    // Each request still has the old options, exact class frames, separate
+    // emission budget, source digests and complete response/error boundary.
+    static void serve(DataInputStream input) throws IOException {
+        PrintStream original = System.out;
+        var wire = new DataOutputStream(original);
+        while (true) {
+            int count;
+            try {
+                count = input.readInt();
+            } catch (EOFException end) {
+                return;
+            }
+            if (count < 0 || count > 8) throw new IOException("Invalid reader options");
+            String[] options = new String[count];
+            for (int i = 0; i < count; i++) {
+                options[i] = input.readUTF();
+                if (options[i].length() > 128) throw new IOException("Invalid reader option length");
+            }
+            var output = new FramedOutput(wire);
+            // Retain the standalone reader's actual encoding and line endings.
+            // The fixed-size frame buffer avoids a second full Java output copy.
+            var response = new PrintStream(output, false, original.charset());
+            System.setOut(response);
+            try {
+                readRequest(input, options);
+                if (response.checkError()) throw new IOException("Registration response failed");
+                output.finish();
+            } finally {
+                System.setOut(original);
+            }
+        }
+    }
+
+    static final class FramedOutput extends OutputStream {
+        private final DataOutputStream wire;
+        private final byte[] buffer = new byte[65536];
+        private int used;
+
+        FramedOutput(DataOutputStream wire) { this.wire = wire; }
+
+        @Override
+        public void write(int value) throws IOException {
+            if (used == buffer.length) flush();
+            buffer[used++] = (byte) value;
+        }
+
+        @Override
+        public void write(byte[] value, int start, int count) throws IOException {
+            while (count > 0) {
+                if (used == buffer.length) flush();
+                int amount = Math.min(count, buffer.length - used);
+                System.arraycopy(value, start, buffer, used, amount);
+                start += amount;
+                count -= amount;
+                used += amount;
+            }
+        }
+
+        @Override
+        public void flush() throws IOException {
+            if (used == 0) return;
+            wire.writeInt(used);
+            wire.write(buffer, 0, used);
+            wire.flush();
+            used = 0;
+        }
+
+        void finish() throws IOException {
+            flush();
+            wire.writeInt(0);
+            wire.flush();
+        }
+    }
+
+    static void readRequest(DataInputStream input, String[] args) throws IOException {
+        emitted = 0;
+        boolean multipleViews = args.length > 0 && args[0].equals("--index-views");
+        List<String> views = multipleViews ? List.of(args).subList(1, args.length) : List.of();
+        if (multipleViews && (views.size() < 2 || views.size() > INDEX_VIEWS.size()
+                || !INDEX_VIEWS.containsAll(views) || new HashSet<>(views).size() != views.size()))
+            throw new IOException("Invalid registration index views");
+        boolean privateMembers = args.length == 2 && Set.of("--tables", "--typed-tables").contains(args[0])
+                && args[1].equals("--private-members");
         boolean pinnedSources = args.length == 2 && args[1].equals("--source-digest")
                 && Set.of("--tables", "--entities", "--guarded-item-use").contains(args[0]);
         MessageDigest sourceDigests = null;
@@ -1112,7 +1312,15 @@ class ReadRegistrations {
             if (size < 0 || size > 32 * 1024 * 1024) throw new IOException("Invalid class length");
             var bytes = new byte[size];
             input.readFully(bytes);
-            read(bytes, args.length == 1 || privateMembers || pinnedSources ? args[0] : "", privateMembers, sourceDigests);
+            if (multipleViews) {
+                var model = ClassFile.of().parse(bytes);
+                for (int view = 0; view < views.size(); ++view) {
+                    System.out.println("@view:" + view);
+                    readModel(model, bytes, views.get(view), false, null);
+                }
+            } else {
+                read(bytes, args.length == 1 || privateMembers || pinnedSources ? args[0] : "", privateMembers, sourceDigests);
+            }
         }
     }
 }

@@ -1,0 +1,109 @@
+# Three paid workstation upgrades follow native recipes, not their private carrier policy.
+seed 2391
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 7
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.1}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:stonecutter_upgrade[minecraft:custom_data={Workshop:801}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:smithing_upgrade[minecraft:custom_data={Workshop:802}]
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:crafting_upgrade[minecraft:custom_data={Workshop:803}]
+cmd item replace entity TestClient inventory.0 with minecraft:cut_sandstone[minecraft:custom_name="Quarry consignment",minecraft:custom_data={QuarryLedger:{Paid:34,Name:"South"}}] 2
+cmd item replace entity TestClient inventory.1 with minecraft:netherite_upgrade_smithing_template[minecraft:custom_data={Workshop:804}]
+cmd item replace entity TestClient inventory.2 with minecraft:diamond_boots[minecraft:custom_name="Survey boots",minecraft:custom_data={RoadLedger:{Paid:7,Route:"East"}},minecraft:damage=16]
+cmd item replace entity TestClient inventory.3 with minecraft:netherite_ingot[minecraft:custom_data={Workshop:805}]
+cmd item replace entity TestClient inventory.4 with minecraft:birch_log[minecraft:custom_name="Camp timber",minecraft:custom_data={Workshop:806}] 2
+cmd item replace entity TestClient inventory.5 with minecraft:cut_sandstone[minecraft:custom_data={"moddedmc:data":{PrivateCarrier:807}}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client-step 12 slot_click {"slot":10,"button":0}
+client-step 12 slot_click {"slot":59,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":59,"button":0}
+client-step 12 slot_click {"slot":54,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Quarry consignment"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:cut_sandstone_slab"}
+client-step 12 slot_click {"slot":3,"button":0}
+client-step 12 slot_click {"slot":2,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:cut_sandstone_slab"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Quarry consignment"}
+client-step 12 slot_click {"slot":63,"button":0}
+client-step 12 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":11,"button":0}
+client-step 12 slot_click {"slot":55,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":56,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":57,"button":0}
+client-step 12 slot_click {"slot":2,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:netherite_boots"}
+client assert_result {"pointer":"/slots/4/properties/name","equals":"Survey boots"}
+client-step 12 slot_click {"slot":4,"button":0}
+client-step 12 slot_click {"slot":64,"button":0}
+client-step 12 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":12,"button":0}
+client-step 12 slot_click {"slot":58,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Camp timber"}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:birch_planks"}
+client-step 12 slot_click {"slot":13,"button":0}
+client-step 12 slot_click {"slot":65,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:18b,id:"minecraft:cut_sandstone_slab",count:2}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:netherite_boots",count:1,components:{"minecraft:custom_name":"Survey boots","minecraft:custom_data":{RoadLedger:{Paid:7,Route:"East"}},"minecraft:damage":16}}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:birch_planks",count:4}] unless data entity TestClient Inventory[{id:"minecraft:netherite_upgrade_smithing_template"}] unless data entity TestClient Inventory[{id:"minecraft:netherite_ingot"}]
+expect ^Test passed$
+client disconnect
+
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":10,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Quarry consignment"}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":54,"button":0}
+client-step 12 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":12,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Camp timber"}
+client-step 12 slot_click {"slot":13,"button":0}
+client-step 12 slot_click {"slot":65,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"minecraft:cut_sandstone",count:1,components:{"minecraft:custom_data":{QuarryLedger:{Paid:34,Name:"South"}}}}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:cut_sandstone",count:1,components:{"minecraft:custom_data":{"moddedmc:data":{PrivateCarrier:807}}}}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:cut_sandstone_slab",count:2}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:netherite_boots",count:1,components:{"minecraft:custom_data":{RoadLedger:{Paid:7,Route:"East"}}}}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:birch_planks",count:8}] unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] unless data entity TestClient Inventory[{id:"minecraft:diamond_boots"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

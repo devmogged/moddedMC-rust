@@ -5,7 +5,10 @@ use moddedmc_api::{
     interaction::{Interaction, InteractionExtension, PreUseRay},
 };
 
-use crate::{OPERATIONS, RUNTIME, Runtime, comparator, inventory, stack::Stack, topology::Network};
+use crate::{
+    OPERATIONS, RUNTIME, Runtime, comparator, inventory, stack::Stack, terminal_open,
+    topology::Network,
+};
 
 const ID: &str = "storagenetwork:picker_remote";
 
@@ -49,15 +52,52 @@ pub fn use_remote(ctx: &PreUseRay<'_>) -> bool {
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return false;
     };
+    let mut deferred = false;
     let amount = crate::with_remote(api, &dimension, root, |master, net| {
-        request(api, master, net, &player, &item, ctx.sneaking)
+        if terminal_open::tool_needs_tick(ctx.world, net) {
+            terminal_open::tool(
+                ctx,
+                &player,
+                root,
+                &held,
+                state[0],
+                terminal_open::Tool::Picker {
+                    item: item.clone(),
+                    sneaking: ctx.sneaking,
+                },
+            )?;
+            deferred = true;
+            Some(0)
+        } else {
+            request(api, master, net, &player, &item, ctx.sneaking, false)
+        }
     });
+    if !deferred {
+        feedback(&player, amount);
+    }
+    true
+}
+
+fn feedback(player: &Player<'_>, amount: Option<u32>) {
     player.action_bar(match amount {
         None => "Storage network not found",
         Some(0) => "Item not found in Storage Network",
         Some(_) => "Found item in Storage Network",
     });
-    true
+}
+
+pub(crate) fn finish(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    player: &Player<'_>,
+    item: &str,
+    sneaking: bool,
+) {
+    feedback(
+        player,
+        request(api, world, net, player, item, sneaking, true),
+    );
 }
 
 fn request(
@@ -67,9 +107,15 @@ fn request(
     player: &Player<'_>,
     item: &str,
     sneaking: bool,
+    serial: bool,
 ) -> Option<u32> {
     containers::require_native_container_deliveries().ok()?;
-    let entries = inventory::linked_list(&crate::live(api, world), net)?;
+    let store = crate::live(api, world);
+    let entries = if serial {
+        inventory::terminal_list(&store, net)?
+    } else {
+        inventory::linked_list(&store, net)?
+    };
     let mut matching = entries.iter().filter(|entry| entry.item.id == item);
     let mut amount = 0;
     if let Some(first) = matching.next() {
@@ -86,7 +132,11 @@ fn request(
             if amount == limit {
                 break;
             }
-            amount += inventory::deliver_entry(api, world, player, entry, limit - amount);
+            amount += if serial {
+                inventory::deliver_terminal_entry(api, world, player, entry, limit - amount)
+            } else {
+                inventory::deliver_entry(api, world, player, entry, limit - amount)
+            };
         }
     }
     if amount > 0 {

@@ -27,5 +27,25 @@
         "com/github/alexmodguy/alexscaves/server/inventory/NuclearFurnaceResultSlot"
       ]
     }
+  },
+  "machine_ports": {
+    "FURNACE": {
+      "worldly": {
+        "owner": "com/github/alexmodguy/alexscaves/server/block/blockentity/NuclearFurnaceBlockEntity",
+        "registration": [
+          "com/github/alexmodguy/alexscaves/server/block/ACBlockRegistry",
+          "NUCLEAR_FURNACE"
+        ],
+        "facing": [
+          "com/github/alexmodguy/alexscaves/server/block/NuclearFurnaceBlock",
+          "FACING"
+        ],
+        "bank": "NUCLEAR_FURNACE_SLOTS",
+        "recipe": "getRecipeFor"
+      }
+    }
+  },
+  "saved_banks": {
+    "FURNACE_SAVED_ITEMS": "NUCLEAR_FURNACE_SLOTS"
   }
 }

@@ -139,8 +139,108 @@ def declarations(methods, initializers):
                 yield registers[holder], op[1], factory, properties
 
 
+def proven_item_tag(methods, owner, field):
+    """The exact released enum member, not a name guessed from an asset path."""
+    tag_init = methods.get((owner, "<clinit>", "()V"), [])
+    field_type = f"L{owner};"
+    if not any(op == ("PUTSTATIC", owner, field, field_type)
+               and tag_init[i - 3] == ("STRING", field)
+               for i, op in enumerate(tag_init) if i >= 3):
+        return None
+    return [("INT", "1"), ("ARRAY", "net/minecraft/tags/TagKey"),
+            ("DUP",), ("INT", "0"), ("GETSTATIC", owner, field, field_type),
+            ("GETFIELD", owner, "tag", TAG), ("AASTORE",), TAGS]
+
+
+def tagged_block_item_factory(methods, entry, tag_owner, tag_field, owner, resolve_factory):
+    """An explicitly tagged block-item builder completed on its parent block registration."""
+    expected_tag = proven_item_tag(methods, tag_owner, tag_field)
+    if expected_tag is None:
+        return False
+    code = methods.get(entry, [])
+    block_item = ("INVOKEVIRTUAL", BLOCK_BUILDER, "item",
+                  f"(L{API}/util/nullness/NonNullBiFunction;)L{BUILDER};")
+    model = ("INVOKEVIRTUAL", BUILDER, "model",
+             f"(L{API}/util/nullness/NonNullBiConsumer;)L{BUILDER};")
+    complete = [("INVOKEVIRTUAL", BUILDER, "build", "()Ljava/lang/Object;"),
+                ("CHECKCAST", BLOCK_BUILDER), BLOCK_REGISTER, ("ARETURN",)]
+    for i, op in enumerate(code[1:], 1):
+        if op != block_item or BLOCK_FACTORY not in code[:i]:
+            continue
+        factory = code[i - 1]
+        if factory[:2] != ("LAMBDA", "apply") or factory[3] not in {"STATIC", "CONSTRUCTOR"}:
+            continue
+        if resolve_factory(methods, factory[4:]) != owner:
+            continue
+        j = i + 1
+        if code[j:j + 1] and code[j][0] == "LOAD" and code[j + 2:j + 3] == [model]:
+            if code[j + 1][:2] != ("LAMBDA", "accept"):
+                continue
+            j += 3
+        if code[j:] != expected_tag + complete:
+            continue
+        # A selected family callback must really be wired into an initialized
+        # collection, not merely look like a block function in the class file.
+        supplier = ("LAMBDA", "apply", "()Ljava/util/function/Function;", "STATIC", *entry)
+        for body in (body for (_, name, _), body in methods.items() if name == "<clinit>"):
+            for k, token in enumerate(body):
+                if token != supplier or k < 2 or k + 2 >= len(body):
+                    continue
+                alloc, dup = body[k - 2:k]
+                if alloc[0] != "NEW" or dup != ("DUP",):
+                    continue
+                typ = alloc[1]
+                if (body[k + 1] == ("INVOKESPECIAL", typ, "<init>", "(Ljava/util/function/Function;)V")
+                        and body[k + 2][0] == "PUTSTATIC" and body[k + 2][3] == f"L{typ};"):
+                    return True
+    return False
+
+def tagged_item_factory(methods, entry, tag_owner, tag_field, owner, resolve_factory):
+    """Recognize the declared ItemBuilder -> tag -> register path for a generated family."""
+    code = methods.get(entry, [])
+    expected_tag = proven_item_tag(methods, tag_owner, tag_field)
+    if expected_tag is None:
+        return False
+    expected = ("INVOKESTATIC", CREATE, "registrate", f"()L{REGISTRATE};")
+    candidate = False
+    for i, op in enumerate(code):
+        if op != ITEM or i < 6:
+            continue
+        holder, arg, name, path, captured, factory = code[i - 6:i]
+        if (holder != expected or arg != captured or arg[0] != "LOAD"
+                or name[0] != "INVOKEVIRTUAL" or name[2:] != (
+                    "getItemId", "()Lnet/minecraft/resources/ResourceLocation;")
+                or path != ("INVOKEVIRTUAL", "net/minecraft/resources/ResourceLocation",
+                            "getPath", "()Ljava/lang/String;")
+                or factory[:2] != ("LAMBDA", "apply") or factory[3] not in {"STATIC", "CONSTRUCTOR"}
+                or resolve_factory(methods, factory[4:]) != owner):
+            continue
+        j = i + 1
+        if code[j:j + 1] and code[j][0] == "LAMBDA" and code[j + 1:j + 2] == [PROPERTIES]:
+            j += 2
+        if code[j:j + len(expected_tag)] == expected_tag and code[-1:] == [("ARETURN",)]:
+            candidate = True
+    if not candidate:
+        return False
+    for (caller, method, _), body in methods.items():
+        if method != "<clinit>" or caller == entry[0]:
+            continue
+        for i, op in enumerate(body[:-1]):
+            if op != ("INVOKESTATIC", *entry) or body[i + 1][0] != "STORE":
+                continue
+            slot = body[i + 1][1]
+            for j in range(i + 2, min(i + 40, len(body) - 1)):
+                if body[j] == ("STORE", slot):
+                    break
+                if body[j:j + 2] == [("LOAD", slot), REGISTER]:
+                    return True
+    return False
+
+
 BLOCK_BUILDER = API + "/builders/BlockBuilder"
 BLOCK_ENTRY = "L" + API + "/util/entry/BlockEntry;"
+BLOCK_FACTORY_DESCRIPTOR = f"(Ljava/lang/String;L{API}/util/nullness/NonNullFunction;)L{BLOCK_BUILDER};"
+BLOCK_FACTORY = ("INVOKEVIRTUAL", REGISTRATE, "block", BLOCK_FACTORY_DESCRIPTOR)
 BLOCK_TRANSFORM = ("INVOKEVIRTUAL", BLOCK_BUILDER, "transform",
                    f"(L{API}/util/nullness/NonNullFunction;)L{API}/builders/Builder;")
 BLOCK_REGISTER = ("INVOKEVIRTUAL", BLOCK_BUILDER, "register", "()" + BLOCK_ENTRY)
@@ -227,7 +327,7 @@ def registered_block_chains(methods, owner, requested, *, namespace=None):
             any(not isinstance(b, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", b) for b in requested)
             or len(set(requested)) != len(requested)):
         raise ValueError("expected distinct reviewed blocks")
-    block = ("INVOKEVIRTUAL", REGISTRATE, "block", f"(Ljava/lang/String;L{API}/util/nullness/NonNullFunction;)L{BLOCK_BUILDER};")
+    block = BLOCK_FACTORY
     class_init = methods.get((owner, "<clinit>", "()V"), [])
     rows, registry_ids = {}, {}
     for i, op in enumerate(class_init):
@@ -258,6 +358,7 @@ def registered_block_chains(methods, owner, requested, *, namespace=None):
             ("INVOKEVIRTUAL", BLOCK_BUILDER, "lang", f"(Ljava/lang/String;)L{BLOCK_BUILDER};"),
             ("INVOKEVIRTUAL", BLOCK_BUILDER, "clientExtension", f"(L{API}/util/nullness/NonNullSupplier;)L{BLOCK_BUILDER};"),
             ("INVOKEVIRTUAL", BUILDER, "model", f"(L{API}/util/nullness/NonNullBiConsumer;)L{BUILDER};"),
+            ("INVOKEVIRTUAL", BLOCK_BUILDER, "loot", f"(L{API}/util/nullness/NonNullBiConsumer;)L{BLOCK_BUILDER};"),
         }
         presentation.add(("INVOKEVIRTUAL", BLOCK_BUILDER, "onRegisterAfter",
                           f"(Lnet/minecraft/resources/ResourceKey;L{API}/util/nullness/NonNullConsumer;)L{API}/builders/Builder;"))
@@ -295,6 +396,143 @@ def registered_block_chains(methods, owner, requested, *, namespace=None):
     if rows.keys() != set(requested):
         raise ValueError("missing block registrations: " + ", ".join(sorted(set(requested)-rows.keys())))
     return rows
+
+
+def block_tag_transform(methods, factory):
+    """A returned operator that adds only literal block tags to its incoming builder."""
+    builder = f"L{BLOCK_BUILDER};"
+    body = methods.get(factory[1:], [])
+    if (len(body) != 3 or body[0] != ("STATIC",) or body[-1] != ("ARETURN",)
+            or body[1][:2] != ("LAMBDA", "apply") or body[1][3] != "STATIC"
+            or body[1][-1] != f"({builder}){builder}"):
+        return False
+    applied = methods.get(body[1][4:], [])
+    if applied[:2] != [("STATIC",), ("LOAD", "0")] or applied[-1:] != [("ARETURN",)]:
+        return False
+    tags = applied[2:-1]
+    while len(tags) >= 7:
+        if (tags[:4] != [("INT", "1"), ("ARRAY", TAG[1:-1]), ("DUP",), ("INT", "0")]
+                or tags[4][:2] != ("GETSTATIC", "net/minecraft/tags/BlockTags") or tags[4][-1] != TAG
+                or tags[5:7] != [("AASTORE",), ("INVOKEVIRTUAL", BLOCK_BUILDER, "tag", f"([{TAG}){builder}")]):
+            return False
+        tags = tags[7:]
+    return not tags
+
+
+def item_model_transform(methods, factory):
+    """Confirm a data-model callback cannot replace the item builder's parent block."""
+    function = f"L{API}/util/nullness/NonNullFunction;"
+    consumer = f"L{API}/util/nullness/NonNullBiConsumer;"
+    maker = methods.get(factory[1:], [])
+    if (len(maker) != 3 or maker[0] != ("STATIC",) or maker[-1] != ("ARETURN",)
+            or maker[1][:4] != ("LAMBDA", "apply", f"(){function}", "STATIC")):
+        return False
+    callback = methods.get(maker[1][4:], [])
+    return (len(callback) == 6 and callback[:2] == [("STATIC",), ("LOAD", "0")]
+            and callback[2][:3] == ("LAMBDA", "accept", f"(){consumer}")
+            and callback[3:] == [
+                ("INVOKEVIRTUAL", BUILDER, "model", f"({consumer})L{BUILDER};"),
+                ("INVOKEVIRTUAL", BUILDER, "build", "()Ljava/lang/Object;"),
+                ("ARETURN",),
+            ])
+
+
+def tag_item_transform(methods, factory):
+    """Prove the exact map->tags->child item chain; the tracked parent never changes."""
+    owner = "com/simibubi/create/foundation/data/TagGen"
+    pair = "com/simibubi/create/foundation/data/recipe/CommonMetal$ItemLikeTag"
+    mapper = "Ljava/util/Map;"
+    fn = f"L{API}/util/nullness/NonNullFunction;"
+    desc = f"({mapper}){fn}"
+    direct = ("INVOKESTATIC", owner, "tagBlockAndItem", desc)
+    get = methods.get(factory[1:], [])
+    if factory != direct:
+        if factory != ("INVOKESTATIC", owner, "tagBlockAndItem", f"(L{pair};){fn}") or get != [
+                ("STATIC",), ("LOAD", "0"), ("INVOKEVIRTUAL", pair, "blocks", f"(){TAG}"),
+                ("LOAD", "0"), ("INVOKEVIRTUAL", pair, "items", f"(){TAG}"),
+                ("INVOKESTATIC", "java/util/Map", "of", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/Map;"),
+                direct, ("ARETURN",),
+        ]:
+            return False
+        get = methods.get(direct[1:], [])
+    if (len(get) != 4 or get[:2] != [("STATIC",), ("LOAD", "0")] or get[-1] != ("ARETURN",)
+            or get[2][:5] != ("LAMBDA", "apply", desc, "STATIC", owner)
+            or get[2][-1] != f"({mapper}L{BLOCK_BUILDER};)L{BUILDER};"):
+        return False
+
+    def iteration(collection, java_type, local, tag_local, builder_local, builder, loop, done):
+        return [
+            ("LOAD", "0"), ("INVOKEINTERFACE", "java/util/Map", collection, f"()L{java_type};"),
+            ("INVOKEINTERFACE", java_type, "iterator", "()Ljava/util/Iterator;"),
+            ("STORE", local), ("LOAD", local),
+            ("INVOKEINTERFACE", "java/util/Iterator", "hasNext", "()Z"), ("IFEQ", done),
+            ("LOAD", local), ("INVOKEINTERFACE", "java/util/Iterator", "next", "()Ljava/lang/Object;"),
+            ("CHECKCAST", TAG[1:-1]), ("STORE", tag_local), ("LOAD", builder_local),
+            ("INT", "1"), ("ARRAY", TAG[1:-1]), ("DUP",), ("INT", "0"), ("LOAD", tag_local), ("AASTORE",),
+            ("INVOKEVIRTUAL", builder, "tag", f"([{TAG})L{builder};"), ("POP",), ("GOTO", loop),
+        ]
+
+    return methods.get(get[2][4:], []) == [
+        ("STATIC",), *iteration("keySet", "java/util/Set", "2", "3", "1", BLOCK_BUILDER, "4", "21"),
+        ("LOAD", "1"), ("INVOKEVIRTUAL", BLOCK_BUILDER, "item", f"()L{BUILDER};"), ("STORE", "2"),
+        *iteration("values", "java/util/Collection", "3", "4", "2", BUILDER, "28", "45"),
+        ("LOAD", "2"), ("ARETURN",),
+    ]
+
+
+def plain_terrain_registrations(methods, owners, namespaces, *, decorations=None):
+    """Discover direct Registrate block classes independent of item class or artwork."""
+    from collections import Counter
+    from port_blocks import BASE, BLOCK, SETTINGS
+
+    constructors = {BLOCK, BASE + "GrassBlock"}
+    allowed, roots, records = set(namespaces), {}, []
+    fn = f"()L{API}/util/nullness/NonNullFunction;"
+    ctor = f"(L{SETTINGS};)V"
+    for owner in sorted(owners):
+        code = methods.get((owner, "<clinit>", "()V"), [])
+        for i, op in enumerate(code):
+            if (op != BLOCK_FACTORY or i < 3 or code[i-2][0] != "STRING" or len(code[i-2]) != 2
+                    or not re.fullmatch(r"[a-z][a-z0-9_]*", code[i-2][1])):
+                continue
+            holder, (_, name), factory = code[i-3:i]
+            if holder[:1] != ("GETSTATIC",) or holder[-1] != f"L{REGISTRATE};":
+                continue
+            if holder not in roots:
+                try:
+                    roots[holder] = registered_namespace(methods, holder)
+                except ValueError:
+                    roots[holder] = None
+            if (namespace := roots[holder]) in allowed:
+                records.append((namespace, name, owner, factory))
+    ids = Counter((namespace, name) for namespace, name, _, _ in records)
+    for namespace, name, owner, factory in records:
+        if (ids[namespace, name] != 1 or factory[:4] != ("LAMBDA", "apply", fn, "CONSTRUCTOR")
+                or factory[-2:] != ("<init>", ctor) or factory[4] not in constructors):
+            continue
+        try:
+            proven, steps = registered_block_chains(methods, owner, [name], namespace=namespace)[name]
+            if proven != factory:
+                continue
+            source = decorations or methods
+            for i, op in enumerate(steps):
+                if op[:1] == ("INVOKEVIRTUAL",) and op[1] in (BLOCK_BUILDER, BUILDER):
+                    if op[2] in {"onRegister", "onRegisterAfter"}:
+                        break
+                    if op[2] == "transform":
+                        prev = steps[i-1] if i else ()
+                        if prev[:1] != ("INVOKESTATIC",):
+                            break
+                        if op[1] == BLOCK_BUILDER:
+                            if not (block_tag_transform(source, prev) or tag_item_transform(source, prev)):
+                                break
+                        elif not item_model_transform(source, prev):
+                            break
+            else:
+                yield f"{namespace}:{name}"
+        except ValueError:
+            # An unproved namespace or a foreign replacement builder is not terrain.
+            continue
 
 
 def helper_chain(methods, key, helpers, seen=()):
@@ -671,11 +909,11 @@ def placement_profile(methods, cls):
     raise ValueError("unsupported kinetic placement override: " + cls)
 
 
-def placement_order(jar, member):
+def placement_order(jar, member, outer=None):
     """Both the enumerated face order and its upstream library are part of placement."""
     from port_items import nested_methods
     owner = "net/createmod/catnip/data/Iterate"
-    methods = nested_methods(jar, member, owner)
+    methods = nested_methods(jar, member, owner, outer=outer)
     result = f"[L{_DIR};"
     initial = methods.get((owner,"<clinit>","()V"),[])
     for field,source,method in [("directions",_DIR,"values"),("horizontalDirections",owner,"getHorizontals")]:
@@ -724,12 +962,12 @@ def stress_module(jar, policy, expected):
             dep = policy["dependency"]
             path, release_dep = material_dependency(jar,dep)
             if "placement" in policy:
-                placement_order(path,policy["direction_order"])
+                placement_order(path, policy["direction_order"], release_dep)
             with zipfile.ZipFile(path) as peer:
                 methods = material_sources(release,methods,release_dep,release_methods(release_dep,peer,mode),dep["classes"])
                 return stress_projection(methods,policy)
         if "placement" in policy:
-            placement_order(jar,policy["direction_order"])
+            placement_order(jar, policy["direction_order"], release)
         return stress_projection(methods,policy)
 
 
@@ -869,24 +1107,6 @@ def material_rows(methods, owner, requested, namespace=None, helpers=None):
                 raise ValueError("review material-changing constructor: " + key[0])
             key, supplied = code[3][1:], 1
 
-    def tags_only(transform):
-        body = methods.get(transform[1:], [])
-        if (len(body) != 3 or body[0] != ("STATIC",) or body[-1] != ("ARETURN",)
-                or body[1][:2] != ("LAMBDA","apply") or body[1][3] != "STATIC"
-                or body[1][-1] != f"({builder}){builder}"):
-            return False
-        applied = methods.get(body[1][4:], [])
-        if applied[:2] != [("STATIC",), ("LOAD","0")] or applied[-1:] != [("ARETURN",)]:
-            return False
-        tags = applied[2:-1]
-        while len(tags) >= 7:
-            if (tags[:4] != [("INT","1"),("ARRAY","net/minecraft/tags/TagKey"),("DUP",),("INT","0")]
-                    or tags[4][:2] != ("GETSTATIC","net/minecraft/tags/BlockTags") or tags[4][-1] != TAG
-                    or tags[5:7] != [("AASTORE",),("INVOKEVIRTUAL",BLOCK_BUILDER,"tag",f"([{TAG}){builder}")]):
-                return False
-            tags = tags[7:]
-        return not tags
-
     rows = {}
     for name, (factory, steps) in registered_block_chains(methods, owner, requested, namespace=namespace).items():
         forwarded(factory)
@@ -922,7 +1142,7 @@ def material_rows(methods, owner, requested, namespace=None, helpers=None):
                     if prev[2] == "setNoImpact" and methods.get(prev[1:]) != [
                             ("STATIC",),("DOUBLE","0.0"),("INVOKESTATIC",STRESS_SETTINGS,"setImpact",f"(D){operator}"),("ARETURN",)]:
                         raise ValueError("review zero stress material transform")
-                elif prev[:1] != ("INVOKESTATIC",) or not (presentation_association(methods,prev) or tags_only(prev)):
+                elif prev[:1] != ("INVOKESTATIC",) or not (presentation_association(methods,prev) or block_tag_transform(methods, prev)):
                     raise ValueError("review block-changing transform: " + name)
             elif (inst == ("INVOKEVIRTUAL", BLOCK_BUILDER, "onRegisterAfter",
                           f"(Lnet/minecraft/resources/ResourceKey;L{API}/util/nullness/NonNullConsumer;)L{API}/builders/Builder;")
@@ -943,30 +1163,36 @@ def material_rows(methods, owner, requested, namespace=None, helpers=None):
 
 def release_methods(release, archive, mode="--tables"):
     """Bounded access to the pinned registration owner and its actual method dependencies."""
-    import hashlib
-    import struct
-    from port_items import Registrations, method_groups
+    from port_factory_receivers import ClassIndex
     from port_jar import MAX_MEMBER
 
     class Methods(dict):
-        loaded = set()
+        def __init__(self):
+            super().__init__()
+            self.loaded = set()
+            self.indexes = {}
 
         def get(self, key, fallback=None):
             owner = key[0]
             if owner not in self.loaded:
                 path = owner + ".class"
-                if len(self.loaded) >= 64 or ("class",path) not in release.hashes:
+                if len(self.loaded) >= 64 or ("class", path) not in release.hashes:
                     raise ValueError("missing release-local registration class: " + owner)
                 info = archive.getinfo(path)
                 if info.file_size > MAX_MEMBER:
                     raise ValueError("oversized registration class")
-                raw = archive.read(info)
-                if hashlib.sha256(raw).hexdigest() != release.hashes["class",path]:
-                    raise ValueError("registration class changed")
-                reg = Registrations()
-                reg.classes.extend(struct.pack(">I",len(raw))+raw)
                 dialect = mode(owner) if callable(mode) else mode
-                self.update(next(method_groups([reg], dialect)) if dialect else next(method_groups([reg])))
+                options = (dialect,) if dialect else ()
+                if options not in self.indexes:
+                    marker = "<type>" if dialect in {"--tables", "--typed-tables"} else None
+                    # Use the same exact JDK/member cache and shadow refusal
+                    # as other registration passes, preserving this reader's
+                    # original maximum class size and total owner bound.
+                    self.indexes[options] = ClassIndex(
+                        archive, release.hashes, {options: marker}, max_classes=64, max_member=MAX_MEMBER)
+                index = self.indexes[options]
+                index.require([owner])
+                self.update((k, v) for k, v in index.tables[options].items() if k[0] == owner)
                 self.loaded.add(owner)
             return super().get(key, fallback)
 

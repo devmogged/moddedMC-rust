@@ -19,7 +19,10 @@ use moddedmc_api::{
 use std::{
     collections::HashMap,
     hash::{BuildHasher, RandomState},
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -155,7 +158,7 @@ impl Monitor {
     pub fn set_filter(&mut self, item: Option<&Stack>) -> bool {
         if let Some(resource) = item
             .filter(|_| self.fluid_edit)
-            .and_then(fluid_storage::from_bucket)
+            .and_then(fluid_storage::monitor_container_resource)
         {
             let changed = self.fluid.as_ref() != Some(&resource) || self.filter.is_some();
             self.filter = None;
@@ -290,7 +293,7 @@ pub fn insert_fluid(
     let config = load(ctx.world, ctx.position)?;
     let resource = config.fluid.as_ref()?;
     if !config.enabled(ctx.world, ctx.position)
-        || fluid_storage::from_bucket(item).as_ref() != Some(resource)
+        || fluid_storage::monitor_container_resource(item).as_ref() != Some(resource)
         || !security_manager::allowed(api, ctx.world, ctx.position, player, Permission::Insert)
     {
         return Some(false);
@@ -300,24 +303,23 @@ pub fn insert_fluid(
         let slot = player_storage::active_hand_slot(ctx)?;
         let net = graph(api, ctx.world, ctx.position).ok()?;
         let targets = fluid_storage::BucketTargets::network(api, ctx.world, &net, true)?;
-        Some(fluid_storage::deposit_bucket(
+        fluid_storage::deposit_monitor_container(
             api,
             ctx.world,
-            entity,
-            slot,
+            (entity, slot),
             item,
+            resource,
             &targets,
             player.name(),
-        ))
-    })()
-    .unwrap_or(false);
-    if moved {
+        )
+    })();
+    if let Some(amount) = moved {
         remember(ctx, player, item);
-        ctx.action_bar("Stored 1000 mB in fluid storage");
+        ctx.action_bar(&format!("Stored {amount} mB in fluid storage"));
     } else {
-        ctx.action_bar("Fluid storage cannot accept a whole bucket");
+        ctx.action_bar("Fluid storage cannot accept the full container amount");
     }
-    Some(moved)
+    Some(moved.is_some())
 }
 
 pub fn extract_fluid(
@@ -386,11 +388,10 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
     let key = track_key(ctx.world, ctx.position, player)?;
     let last = INSERTS.lock().ok()?.recent(&key, Instant::now())?;
     let config = load(ctx.world, ctx.position)?;
-    let fluid = config
-        .fluid
-        .as_ref()
-        .is_some_and(|resource| fluid_storage::from_bucket(&last).as_ref() == Some(resource));
-    if !fluid && !config.accepts(&last) {
+    let fluid = config.fluid.as_ref().filter(|resource| {
+        fluid_storage::monitor_container_resource(&last).as_ref() == Some(*resource)
+    });
+    if fluid.is_none() && !config.accepts(&last) {
         return None;
     }
     if !config.enabled(ctx.world, ctx.position)
@@ -401,7 +402,7 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
     let Ok(net) = graph(api, ctx.world, ctx.position) else {
         return Some(0);
     };
-    let targets = if fluid {
+    let targets = if fluid.is_some() {
         Some(fluid_storage::BucketTargets::network(
             api, ctx.world, &net, true,
         )?)
@@ -409,6 +410,7 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
         None
     };
     let mut moved = 0u32;
+    let mut fluid_amount = 0u64;
     for slot in 0..41 {
         let Some(item) = entity
             .player_inventory_stack(slot)
@@ -417,17 +419,18 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
         else {
             continue;
         };
-        if let Some(targets) = &targets {
-            if fluid_storage::deposit_bucket(
+        if let (Some(targets), Some(resource)) = (&targets, fluid) {
+            if let Some(amount) = fluid_storage::deposit_monitor_container(
                 api,
                 ctx.world,
-                entity,
-                slot,
+                (entity, slot),
                 &item,
+                resource,
                 targets,
                 player.name(),
             ) {
                 moved += 1;
+                fluid_amount += u64::from(amount);
             }
         } else if let Some(mut debit) =
             player_storage::HeldDebit::from_inventory_slot(entity, ctx.world, slot, &item)
@@ -436,11 +439,8 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
         }
     }
     if moved > 0 {
-        if fluid {
-            ctx.action_bar(&format!(
-                "Stored {} mB in fluid storage",
-                u64::from(moved) * fluid_storage::BUCKET
-            ));
+        if fluid.is_some() {
+            ctx.action_bar(&format!("Stored {fluid_amount} mB in fluid storage"));
         } else {
             ctx.action_bar(&format!("Inserted {moved} items"));
         }
@@ -452,6 +452,84 @@ pub enum Withdrawal {
     Unchanged,
     Moved(u32),
     Request(CraftResource, u64),
+}
+
+struct FluidAttack {
+    key: MonitorKey,
+    state: u32,
+    actor: i32,
+    name: String,
+    origin: [f64; 3],
+    fluid: Resource,
+    tick: u64,
+}
+
+const MAX_FLUID_ATTACKS: usize = 64;
+const ATTACK_TTL: u64 = 4;
+static PENDING_FLUID_ATTACKS: Mutex<Vec<FluidAttack>> = Mutex::new(Vec::new());
+static HAS_FLUID_ATTACKS: AtomicBool = AtomicBool::new(false);
+
+fn queue_fluid_attack(request: FluidAttack) {
+    let Ok(mut pending) = PENDING_FLUID_ATTACKS.try_lock() else {
+        return;
+    };
+    if pending.len() < MAX_FLUID_ATTACKS {
+        pending.push(request);
+        HAS_FLUID_ATTACKS.store(true, Ordering::Release);
+    }
+}
+
+/// Registered inventories lend a prospective debit only inside the owning
+/// module's serial content tick, never inside the native attack packet callback.
+pub(crate) fn tick_attacks(api: Runtime, world: World<'_>, now: u64) {
+    if !HAS_FLUID_ATTACKS.load(Ordering::Acquire) {
+        return;
+    }
+    let (Some(dimension), Ok(_guard)) = (world.dimension_id(), crate::OPERATIONS.try_lock()) else {
+        return;
+    };
+    let requests = {
+        let Ok(mut pending) = PENDING_FLUID_ATTACKS.try_lock() else {
+            return;
+        };
+        pending.retain(|request| now.saturating_sub(request.tick) <= ATTACK_TTL);
+        let requests: Vec<_> = pending
+            .extract_if(.., |request| request.key.dimension == dimension)
+            .collect();
+        HAS_FLUID_ATTACKS.store(!pending.is_empty(), Ordering::Release);
+        requests
+    };
+    for request in requests {
+        let site = request.key.site;
+        let _ = api.entities.with_entity(world, request.actor, |actor| {
+            let player = actor.as_player()?;
+            let pos = player.position();
+            let moved = (pos.x - request.origin[0]).powi(2)
+                + (pos.y - request.origin[1]).powi(2)
+                + (pos.z - request.origin[2]).powi(2);
+            if player.name() != request.name
+                || !matches!(api.mobs.game_mode(actor), Some(0 | 2))
+                || !crate::within_reach(&player, dimension, site)
+                || !moved.is_finite()
+                || moved > 1.0
+                || !world.entity_snapshot(site).is_some_and(|before| {
+                    before.incarnation == request.key.incarnation && before.state == request.state
+                })
+                || load(world, site).and_then(|config| config.fluid).as_ref()
+                    != Some(&request.fluid)
+            {
+                return None;
+            }
+            finish_attack(
+                api,
+                world,
+                site,
+                &player,
+                extract_fluid(api, world, site, &player)?,
+            );
+            Some(())
+        });
+    }
 }
 
 /// StorageMonitorBlock.attack in v3.2.1 runs only on the displayed face.
@@ -469,6 +547,32 @@ pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
     let Some(player) = ctx.player.as_player() else {
         return false;
     };
+    let Some(current) = ctx
+        .world
+        .entity_snapshot(ctx.position)
+        .filter(|before| before.state == ctx.state)
+    else {
+        return false;
+    };
+    if let Some(fluid) = load(ctx.world, ctx.position).and_then(|config| config.fluid) {
+        if let Some(dimension) = ctx.world.dimension_id() {
+            let pos = player.position();
+            queue_fluid_attack(FluidAttack {
+                key: MonitorKey {
+                    dimension,
+                    site: ctx.position,
+                    incarnation: current.incarnation,
+                },
+                state: ctx.state,
+                actor: ctx.player.id(),
+                name: player.name().into(),
+                origin: [pos.x, pos.y, pos.z],
+                fluid,
+                tick: moddedmc_api::tick_count(),
+            });
+        }
+        return false;
+    }
     let Ok(_guard) = crate::OPERATIONS.lock() else {
         return false;
     };
@@ -476,20 +580,33 @@ pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
     if !ctx
         .world
         .entity_snapshot(ctx.position)
-        .is_some_and(|snapshot| snapshot.state == ctx.state)
+        .is_some_and(|snapshot| {
+            snapshot.state == ctx.state && snapshot.incarnation == current.incarnation
+        })
+        || load(ctx.world, ctx.position).is_some_and(|config| config.fluid.is_some())
     {
         return false;
     }
-    let withdrawal = extract_fluid(api, ctx.world, ctx.position, &player)
-        .unwrap_or_else(|| extract(api, ctx.world, ctx.position, &player, !ctx.sneaking));
+    let withdrawal = extract(api, ctx.world, ctx.position, &player, !ctx.sneaking);
+    finish_attack(api, ctx.world, ctx.position, &player, withdrawal);
+    false
+}
+
+fn finish_attack(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    player: &Player<'_>,
+    withdrawal: Withdrawal,
+) {
     let moved = match withdrawal {
         Withdrawal::Unchanged => false,
         Withdrawal::Moved(_) => true,
         Withdrawal::Request(resource, amount) => {
             let _ = crate::show_view(
-                &player,
-                ctx.world,
-                ctx.position,
+                player,
+                world,
+                site,
                 0,
                 crate::Opened::AtBlock,
                 crate::ViewMode::Request(resource, amount),
@@ -499,15 +616,15 @@ pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
     };
     if moved {
         // The original pickup cue has volume .2 and triangular random pitch.
-        let bits = RandomState::new().hash_one(ctx.position);
+        let bits = RandomState::new().hash_one(site);
         let a = (bits & 0x00ff_ffff) as f32 / 16_777_216.0;
         let b = ((bits >> 24) & 0x00ff_ffff) as f32 / 16_777_216.0;
         api.effects.play_sound(
-            ctx.world,
+            world,
             [
-                f64::from(ctx.position.x) + 0.5,
-                f64::from(ctx.position.y) + 0.5,
-                f64::from(ctx.position.z) + 0.5,
+                f64::from(site.x) + 0.5,
+                f64::from(site.y) + 0.5,
+                f64::from(site.z) + 0.5,
             ],
             "minecraft:entity.item.pickup",
             SOUND_PLAYERS,
@@ -515,7 +632,6 @@ pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
             ((a - b) * 0.7 + 1.0) * 2.0,
         );
     }
-    false
 }
 
 /// Revalidate a monitor's active exact filter when opening or using its

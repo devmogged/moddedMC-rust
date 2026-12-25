@@ -6,7 +6,7 @@ cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:natural_health_regeneration false
 cmd gamerule minecraft:mob_griefing false
-cmd forceload add 1024 1024 1071 1071
+cmd forceload add 1024 1008 1071 1071
 await-cmd 45 ^Test passed$ && execute if loaded 1040 150 1040 if loaded 1040 150 1049
 cmd fill 1027 149 1027 1061 149 1061 minecraft:smooth_stone
 cmd fill 1027 150 1027 1061 164 1061 minecraft:air
@@ -40,10 +40,11 @@ await 12 \[bot\] teleported to .*1040\.5.*1046\.0
 cmd attribute defender minecraft:max_health base set 1000
 cmd attribute defender minecraft:knockback_resistance base set 1
 cmd effect give defender minecraft:instant_health 1 9 true
-# Each forward flank is in one sphere only; the rear cow is outside both.
+# Each forward flank is in one sphere only; the distant rear cow is outside
+# both and outside the now-live tail path.
 cmd summon minecraft:cow 1034.7 150 1043 {NoAI:1b,PersistenceRequired:1b,Tags:["lux_damage_control","lux_flank_right"]}
 cmd summon minecraft:cow 1046.3 150 1043 {NoAI:1b,PersistenceRequired:1b,Tags:["lux_damage_control","lux_flank_left"]}
-cmd summon minecraft:cow 1040.5 150 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["lux_damage_control","lux_rear"]}
+cmd summon minecraft:cow 1040.5 150 1018.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["lux_damage_control","lux_rear"]}
 cmd execute as @e[tag=lux_damage_control] run attribute @s minecraft:max_health base set 1000
 cmd execute as @e[tag=lux_damage_control] run attribute @s minecraft:knockback_resistance base set 1
 cmd execute as @e[tag=lux_damage_control] run data merge entity @s {Health:1000f}

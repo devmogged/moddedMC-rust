@@ -1,4 +1,15 @@
 {
+  "value_box_library": {
+    "jar": "create-1.21.1-6.0.10.jar",
+    "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a"
+  },
+  "value_box_targets": {
+    "CREATIVE_MOTOR_TARGET": {
+      "owner": "com/simibubi/create/content/kinetics/motor/CreativeMotorBlockEntity",
+      "field": "generatedSpeed",
+      "transform": "com/simibubi/create/content/kinetics/motor/CreativeMotorBlockEntity$MotorValueBox"
+    }
+  },
   "machine_ports": {
     "MILLSTONE": {
       "registration": [
@@ -63,5 +74,9 @@
         "com/simibubi/create/foundation/gui/menu/MenuBase"
       ]
     }
+  },
+  "saved_banks": {
+    "MILLSTONE_SAVED_INPUT": "MILLSTONE_INPUT_SLOTS",
+    "MILLSTONE_SAVED_OUTPUT": "MILLSTONE_OUTPUT_SLOTS"
   }
 }

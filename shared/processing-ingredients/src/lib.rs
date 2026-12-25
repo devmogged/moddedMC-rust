@@ -1,7 +1,14 @@
 //! Compile supported NeoForge item ingredients before a processing recipe can claim a catalyst.
 //! The outer map keeps simple recipes on one item-ID lookup per stack.
 mod fluid;
+mod plain;
+mod tag_order;
 pub use fluid::SizedFluidInput;
+pub use plain::{
+    append_legacy_processing, legacy_cooking_items, legacy_processing_id, ordered_plain_items,
+    strict_item_tag_union,
+};
+pub use tag_order::pack_item_tag_order;
 
 use std::collections::{HashMap, HashSet, hash_map::Entry};
 
@@ -492,6 +499,17 @@ impl RecipeInput {
         self.ids.is_empty()
     }
 
+    /// Candidate IDs for a coarse recipe index, not proof of a stack match.
+    #[must_use]
+    pub fn candidate_ids(&self) -> &[String] {
+        &self.ids
+    }
+
+    /// Ordinary item/tag alternatives, without misrepresenting component predicates.
+    pub fn ordinary_items(&self) -> Option<&[String]> {
+        self.guard.is_none().then_some(&self.ids)
+    }
+
     /// Check one physical stack without encoding it for the ordinary item/tag case.
     pub fn matches_stack(&self, id: &str, saved: impl FnOnce() -> Option<Vec<u8>>) -> bool {
         self.ids
@@ -755,7 +773,9 @@ mod tests {
     fn plain_candidates_keep_precedence_without_serializing_the_input() {
         let mut book = Candidates::default();
         let id = "minecraft:paper";
-        book.insert(RecipeInput::plain([id.into(), id.into()]), "first");
+        let first = RecipeInput::plain([id.into(), id.into()]);
+        assert_eq!(first.candidate_ids(), [id]);
+        book.insert(first, "first");
         book.insert(RecipeInput::plain([id.into()]), "second");
         let got: Vec<_> = book
             .matching(id, || panic!("plain ID compared components"))
@@ -773,6 +793,7 @@ mod tests {
         for invalid in [
             json!({"type":"neoforge:compound","children":[]}),
             json!({"type":"neoforge:components","item":"sand"}),
+            json!({"type":"neoforge:components","items":"sand","fluids":"minecraft:water","components":{"mark":1}}),
             json!({"item":"sand","tag":"example:sands"}),
             json!({"type":"neoforge:compound","children":["sand"],"ingredients":["sand"]}),
             json!({"type":"neoforge:intersection","ingredients":["sand"]}),
