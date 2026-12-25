@@ -210,10 +210,22 @@ pub(super) fn insert(
 fn insert_with_void(
     bag: &mut Bag,
     raw: &[u8],
-    mut remaining: u32,
+    remaining: u32,
     limit: u32,
     native: &impl filters::Native,
     allow_void: bool,
+) -> Option<u32> {
+    insert_with_responses(bag, raw, remaining, limit, native, allow_void, None)
+}
+
+fn insert_with_responses(
+    bag: &mut Bag,
+    raw: &[u8],
+    remaining: u32,
+    limit: u32,
+    native: &impl filters::Native,
+    allow_void: bool,
+    mut ordered: Option<(World<'_>, &mut usize)>,
 ) -> Option<u32> {
     use filters::VoidMode;
     if limit == 0 || !admissible(raw) || bag.infinity() != 0 {
@@ -221,6 +233,13 @@ fn insert_with_void(
     }
     if allow_void && processing::void_matches(bag, raw, VoidMode::Always, false, native) {
         return Some(0);
+    }
+    // Prior unrelated (including GUI) work retains its existing scheduler.
+    // Never evaluate destructive slot overflow against an unfinished response.
+    if ordered.as_ref().is_some_and(|(_, budget)| {
+        **budget == 0 || !bag.pending_compact.is_empty()
+    }) {
+        return Some(remaining);
     }
     let limit = stack_effects::limit(
         &item_id(raw)?,
@@ -232,34 +251,114 @@ fn insert_with_void(
             equal_resource(existing, raw, native) && amount(existing).is_some_and(|n| n >= limit)
         })
     };
-    let slot_void =
-        allow_void && processing::void_matches(bag, raw, VoidMode::SlotOverflow, false, native);
-    let storage_void =
-        allow_void && processing::void_matches(bag, raw, VoidMode::StorageOverflow, false, native);
+    let overflow = |bag: &Bag, mode| {
+        allow_void && processing::void_matches(bag, raw, mode, false, native)
+    };
+    let slot_void = overflow(bag, VoidMode::SlotOverflow);
+    let storage_void = overflow(bag, VoidMode::StorageOverflow);
     // InventoryHandler handles exact full-stack overflow before inserting.
     if slot_void && has_full(bag) {
         return Some(0);
     }
+    let (remaining, finished) =
+        insert_phases(bag, raw, remaining, limit, native, allow_void, &mut ordered)?;
+    if finished {
+        return Some(remaining);
+    }
+    let (slot_void, storage_void) = if ordered.is_some() {
+        (
+            overflow(bag, VoidMode::SlotOverflow),
+            overflow(bag, VoidMode::StorageOverflow),
+        )
+    } else {
+        (slot_void, storage_void)
+    };
+    Some(if (slot_void || storage_void) && has_full(bag) {
+        0
+    } else {
+        remaining
+    })
+}
+
+// Snapshot the initial partial slots and each subsequent empty-slot phase.
+// Existing callers keep their old per-phase blocker snapshot; only the
+// reentrant contact offer must recheck live membership after each response.
+fn phase_skips(
+    bag: &Bag,
+    raw: &[u8],
+    limit: u32,
+    native: &impl filters::Native,
+    empty: bool,
+    remembered: bool,
+    ordered: bool,
+) -> Vec<bool> {
+    (0..bag.items.len())
+        .map(|index| {
+            if mob_catcher::blocked(bag, index) {
+                return true;
+            }
+            if !ordered {
+                return false;
+            }
+            let stored = bag.items[index].as_deref();
+            if empty {
+                stored.is_some() || bag.settings.memory.contains_key(&index) != remembered
+            } else {
+                !stored.is_some_and(|stack| {
+                    equal_resource(stack, raw, native)
+                        && amount(stack).is_none_or(|count| count < limit)
+                })
+            }
+        })
+        .collect()
+}
+
+// The second return value means the offer is finished, including a
+// conservative partial return when bounded reentrant processing is pending.
+fn insert_phases(
+    bag: &mut Bag,
+    raw: &[u8],
+    mut remaining: u32,
+    limit: u32,
+    native: &impl filters::Native,
+    allow_void: bool,
+    ordered: &mut Option<(World<'_>, &mut usize)>,
+) -> Option<(u32, bool)> {
     // Existing stacks first, then remembered empty slots, then ordinary slots.
     for (empty, remembered) in [(false, false), (true, true), (true, false)] {
-        let blocked: Vec<_> = (0..bag.items.len())
-            .map(|i| mob_catcher::blocked(bag, i))
-            .collect();
+        let blocked = phase_skips(bag, raw, limit, native, empty, remembered, ordered.is_some());
         for (index, blocked) in blocked.into_iter().enumerate() {
             if remaining == 0 {
-                return Some(0);
+                return Some((0, true));
             }
             if blocked
+                || (ordered.is_some() && mob_catcher::blocked(bag, index))
                 || bag.items[index].is_none() != empty
                 || (empty && bag.settings.memory.contains_key(&index) != remembered)
                 || !bag.settings.accepts(index, raw, native)
             {
                 continue;
             }
-            // Recheck before each empty slot: a previous insertion in this
-            // same operation may have created the matching overflow stack.
+            // A prior response may replace or fill a formerly partial slot.
+            // Recheck live tracker membership before any per-slot Void response.
+            if ordered.is_some()
+                && !empty
+                && !bag.items[index].as_deref().is_some_and(|stack| {
+                    equal_resource(stack, raw, native)
+                        && amount(stack).is_some_and(|count| count < limit)
+                })
+            {
+                continue;
+            }
+            if ordered.is_some()
+                && processing::void_matches(bag, raw, filters::VoidMode::Always, false, native)
+            {
+                return Some((0, true));
+            }
+            // Recheck before each empty slot: the previous response may have
+            // consumed the formerly matching partial stack.
             if empty && allow_void && processing::slot_overflow_matches(bag, raw, native) {
-                return Some(0);
+                return Some((0, true));
             }
             let slot = &mut bag.items[index];
             let current = match slot.as_deref() {
@@ -271,14 +370,19 @@ fn insert_with_void(
             if moved > 0 {
                 *slot = Some(counted(slot.as_deref().unwrap_or(raw), current + moved)?);
                 remaining -= moved;
+                if let Some((world, budget)) = ordered.as_mut() {
+                    let complete =
+                        processing::ordered_pickup_insert(*world, bag, index, budget);
+                    if remaining != 0 && (!complete || **budget == 0) {
+                        // Do not destroy an unaccepted remainder on contents
+                        // that still await the bounded compactor response.
+                        return Some((remaining, true));
+                    }
+                }
             }
         }
     }
-    Some(if (slot_void || storage_void) && has_full(bag) {
-        0
-    } else {
-        remaining
-    })
+    Some((remaining, false))
 }
 
 /// Debit one candidate and return the entire held stack without voiding it.
@@ -878,6 +982,57 @@ fn machine_remote_allowed(entity: Entity<'_>) -> bool {
         || legacy_remote_marker(entity, "AllowMachineRemoteMovement")
 }
 
+fn insert_pickup_response(
+    world: World<'_>,
+    store: &mut Store,
+    (id, ids): (u64, &[u64]),
+    (raw, limit): (&[u8], u32),
+    mut remaining: u32,
+    native: &impl filters::Native,
+    (contact, budget): (bool, &mut usize),
+) -> Option<u32> {
+    for target in inception::ordered(store, id, ids, inception::inventories_enabled()) {
+        // The ordinary carried contact path can run the released per-slot
+        // reentrant responses within its same archive trial. Keep placed,
+        // remote, linked and nested routes unchanged.
+        let ordered = contact
+            && target == id
+            && store
+                .bags
+                .get(&target)
+                .is_some_and(processing::ordered_pickup_enabled)
+            && store.group_view(target, 0).is_none()
+            && !store.nested(target);
+        let bag = store.bags.get_mut(&target)?;
+        if !filters::processing_allowed(bag, target != id, raw, true, native) {
+            continue;
+        }
+        if ordered {
+            remaining = insert_with_responses(
+                bag,
+                raw,
+                remaining,
+                limit,
+                native,
+                true,
+                Some((world, &mut *budget)),
+            )?;
+        } else {
+            let previous = remaining;
+            let before_items = bag.items.clone();
+            remaining = insert_pickup(bag, raw, remaining, limit, native)?;
+            if remaining < previous {
+                processing::schedule_insert_compaction(bag, &before_items);
+                processing::automatic_compaction(world, bag);
+            }
+        }
+        if remaining == 0 {
+            break;
+        }
+    }
+    Some(remaining)
+}
+
 fn pickup_inner(
     world: World<'_>,
     player: Entity<'_>,
@@ -920,28 +1075,21 @@ fn pickup_inner(
     let info = host.stacks.info(raw)?;
     let count = amount(raw)?;
     let mut remaining = count;
+    let mut inline_budget = processing::COMPACTION_STEPS;
     for &id in &ids {
         if !inception::upgrades_enabled() && store.nested(id) {
             continue;
         }
-        let mut insert_response = |store: &mut Store, mut remaining| {
-            for target in inception::ordered(store, id, &ids, inception::inventories_enabled()) {
-                let bag = store.bags.get_mut(&target)?;
-                if !filters::processing_allowed(bag, target != id, raw, true, &host.stacks) {
-                    continue;
-                }
-                let previous = remaining;
-                let before_items = bag.items.clone();
-                remaining = insert_pickup(bag, raw, remaining, info.max_count, &host.stacks)?;
-                if remaining < previous {
-                    processing::schedule_insert_compaction(bag, &before_items);
-                    processing::automatic_compaction(world, bag);
-                }
-                if remaining == 0 {
-                    break;
-                }
-            }
-            Some(remaining)
+        let mut insert_response = |store: &mut Store, remaining| {
+            insert_pickup_response(
+                world,
+                store,
+                (id, &ids),
+                (raw, info.max_count),
+                remaining,
+                &host.stacks,
+                (remote.is_none(), &mut inline_budget),
+            )
         };
         if let Some((target, slot)) = remote {
             if target != id {

@@ -3196,6 +3196,43 @@ pub(super) fn has_insert_compaction(bag: &Bag) -> bool {
         .any(|raw| filters::kind(raw).is_some_and(|(kind, _, _)| kind == filters::Kind::Compacting))
 }
 
+pub(super) const COMPACTION_STEPS: usize = 64;
+
+pub(super) fn ordered_pickup_enabled(bag: &Bag) -> bool {
+    let (mut compacting, mut overflow) = (false, false);
+    for raw in bag.upgrades.iter().flatten() {
+        let Some((kind, _, _)) = filters::kind(raw) else {
+            continue;
+        };
+        if !matches!(kind, filters::Kind::Compacting | filters::Kind::Void) {
+            continue;
+        }
+        let Some(filter) = filters::Filter::read(raw) else {
+            continue;
+        };
+        if !filter.enabled {
+            continue;
+        }
+        compacting |= kind == filters::Kind::Compacting;
+        overflow |= kind == filters::Kind::Void && filter.void_mode == filters::VoidMode::SlotOverflow;
+        if compacting && overflow {
+            return true;
+        }
+    }
+    false
+}
+
+pub(super) fn ordered_pickup_insert(
+    world: World<'_>,
+    bag: &mut Bag,
+    slot: usize,
+    budget: &mut usize,
+) -> bool {
+    queue_compact(bag, slot, false);
+    drain_compaction(world, bag, budget);
+    bag.pending_compact.is_empty()
+}
+
 pub(super) fn schedule_insert_compaction(bag: &mut Bag, before: &[Stack]) {
     if compacting_filters(bag, false).is_empty() {
         return;
@@ -3306,6 +3343,11 @@ pub(super) fn schedule_extraction_compaction(world: World<'_>, bag: &mut Bag, be
 /// Drain only slots queued by inventory changes, including new outputs.
 /// Unrelated pre-existing contents are never scanned for compaction on open.
 pub fn automatic_compaction(world: World<'_>, bag: &mut Bag) -> bool {
+    let mut budget = COMPACTION_STEPS;
+    drain_compaction(world, bag, &mut budget)
+}
+
+fn drain_compaction(world: World<'_>, bag: &mut Bag, budget: &mut usize) -> bool {
     if bag.pending_compact.is_empty() {
         return false;
     }
@@ -3323,10 +3365,11 @@ pub fn automatic_compaction(world: World<'_>, bag: &mut Bag) -> bool {
         ))
     };
     let mut changed = false;
-    for _ in 0..64 {
+    while *budget > 0 {
         let Some((slot, gui)) = bag.pending_compact.pop_first() else {
             break;
         };
+        *budget -= 1;
         changed = true;
         if bag.infinity() != 0 {
             continue;

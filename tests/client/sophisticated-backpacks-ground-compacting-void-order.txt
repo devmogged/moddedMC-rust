@@ -1,0 +1,1231 @@
+# Stock Java: real physical carried Backpack ground contact, per-slot compact before Slot Overflow. Independent Control and Mixer carriers are isolated in a real chest while the other pays; no fake ground item creation.
+seed 981
+area 1024 96 1024 1039 106 1039
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+cmd setworldspawn 1027 100 1027
+live 120000
+client join {"timeout_ms":300000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1027.5,100,1027.5],"yaw":0,"pitch":-55}
+client wait_chunks
+cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 run say GROUND_STOCK_ARENA_LOADED
+expect \bGROUND_STOCK_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1027 100 1030 minecraft:chest
+tick 5
+cmd execute if block 1027 99 1027 minecraft:smooth_stone if block 1036 99 1027 minecraft:smooth_stone if block 1027 100 1027 minecraft:air if block 1036 100 1027 minecraft:air if block 1027 100 1024 minecraft:air if block 1036 100 1024 minecraft:air run say GROUND_STOCK_ARENA_READY
+expect \bGROUND_STOCK_ARENA_READY$
+cmd execute if block 1027 100 1030 minecraft:chest unless data block 1027 100 1030 Items[0] run say GROUND_STOCK_CHEST_EMPTY
+expect \bGROUND_STOCK_CHEST_EMPTY$
+cmd gamemode survival TestClient
+client camera {"pos":[1027.5,100,1027.5],"yaw":0,"pitch":-55}
+client wait_chunks
+
+# CONTROL: actual paid Gold Backpack with distinct marked wrapper owners.
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:gold_backpack[minecraft:custom_data={GroundOrderBag:981}]
+cmd item replace entity TestClient hotbar.6 with minecraft:honeycomb 60
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:60}] unless data entity TestClient Inventory[{Slot:8b}] run say GROUND_STOCK_CONTROL_SEED_PAYER
+expect \bGROUND_STOCK_CONTROL_SEED_PAYER$
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":-55}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/87/count","equals":60}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":87,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":60}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":60}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] unless data entity TestClient Inventory[{Slot:6b}] run say GROUND_STOCK_CONTROL_SEED_PAID
+expect \bGROUND_STOCK_CONTROL_SEED_PAID$
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:pickup_upgrade[minecraft:custom_data={GroundOrderUpgrade:982},minecraft:custom_name="Ground Control Pickup"]
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:compacting_upgrade[minecraft:custom_data={GroundOrderUpgrade:983},minecraft:custom_name="Ground Control Compacting"]
+cmd item replace entity TestClient hotbar.5 with minecraft:honeycomb
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:pickup_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:982}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:983}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] run say GROUND_STOCK_CONTROL_UPGRADE_PAYERS
+expect \bGROUND_STOCK_CONTROL_UPGRADE_PAYERS$
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":-55}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":60}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/properties/name","equals":"Ground Control Pickup"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Ground Control Pickup"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:pickup_upgrade"}] run say GROUND_STOCK_CONTROL_PICKUP_PAID
+expect \bGROUND_STOCK_CONTROL_PICKUP_PAID$
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client assert_result {"pointer":"/slots/83/properties/name","equals":"Ground Control Compacting"}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Ground Control Compacting"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/21/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] run say GROUND_STOCK_CONTROL_COMPACTOR_PAID
+expect \bGROUND_STOCK_CONTROL_COMPACTOR_PAID$
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":20,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:red_wool"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 16 slot_click {"slot":21,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:red_wool"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:bricks"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:green_wool"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:bricks"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client-step 16 slot_click {"slot":86,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":86,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":60}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:pickup_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] run say GROUND_STOCK_CONTROL_SETTINGS_PAID
+expect \bGROUND_STOCK_CONTROL_SETTINGS_PAID$
+cmd item replace entity TestClient hotbar.6 with minecraft:honeycomb 9
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:9}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:9}}] run say GROUND_STOCK_CONTROL_HONEYCOMB_PAYER
+expect \bGROUND_STOCK_CONTROL_HONEYCOMB_PAYER$
+client hotbar_select {"slot":6}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":0}
+client-step 6 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/42/count","equals":9}
+client-step 4 slot_click {"slot":42,"button":1,"mode":"throw"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client assert_result {"pointer":"/slots/42/count","equals":0}
+client close_screen
+client camera {"pos":[1027.5,100,1024.5],"yaw":0,"pitch":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:9}}] run say GROUND_STOCK_CONTROL_HONEYCOMB_THROWN
+expect \bGROUND_STOCK_CONTROL_HONEYCOMB_THROWN$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:9}}]
+expect ^Test passed\. Count: 1$
+tick 50
+cmd execute if entity @e[type=minecraft:item,nbt={PickupDelay:0s,Item:{id:"minecraft:honeycomb",count:9}}] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] run say GROUND_STOCK_CONTROL_HONEYCOMB_READY
+expect \bGROUND_STOCK_CONTROL_HONEYCOMB_READY$
+cmd tp @e[limit=1,type=minecraft:item,nbt={PickupDelay:0s,Item:{id:"minecraft:honeycomb",count:9}}] TestClient
+tick 12
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:9}}] run say GROUND_STOCK_CONTROL_HONEYCOMB_CONTACT_PAID
+expect \bGROUND_STOCK_CONTROL_HONEYCOMB_CONTACT_PAID$
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":-55}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/2/count","equals":17}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:9}}] run say GROUND_STOCK_CONTROL_COMPACTED
+expect \bGROUND_STOCK_CONTROL_COMPACTED$
+cmd clear TestClient minecraft:honeycomb 0
+expect ^Found 1 matching item
+
+# Physically isolate the paid control carrier and sample before the second contact.
+client camera {"pos":[1027.5,100,1027.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1027.5,100.45,1030.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1030]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/title","equals":"Chest"}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":54,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/59/count","equals":1}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 16 slot_click {"slot":59,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/59/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+cmd execute if data block 1027 100 1030 Items[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1027 100 1030 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:gold_backpack"}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] run say GROUND_STOCK_CONTROL_PARKED
+expect \bGROUND_STOCK_CONTROL_PARKED$
+client camera {"pos":[1036.5,100,1027.5],"yaw":0,"pitch":-55}
+
+# MIXED: actual paid Gold Backpack with distinct marked wrapper owners.
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:gold_backpack[minecraft:custom_data={GroundOrderBag:991}]
+cmd item replace entity TestClient hotbar.6 with minecraft:honeycomb 60
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:60}] unless data entity TestClient Inventory[{Slot:8b}] run say GROUND_STOCK_MIXED_SEED_PAYER
+expect \bGROUND_STOCK_MIXED_SEED_PAYER$
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":-55}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/87/count","equals":60}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":87,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":60}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":60}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] unless data entity TestClient Inventory[{Slot:6b}] run say GROUND_STOCK_MIXED_SEED_PAID
+expect \bGROUND_STOCK_MIXED_SEED_PAID$
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:pickup_upgrade[minecraft:custom_data={GroundOrderUpgrade:992},minecraft:custom_name="Ground Mixed Pickup"]
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:compacting_upgrade[minecraft:custom_data={GroundOrderUpgrade:993},minecraft:custom_name="Ground Mixed Compacting"]
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:advanced_void_upgrade[minecraft:custom_data={GroundOrderUpgrade:994},minecraft:custom_name="Ground Mixed Void"]
+cmd item replace entity TestClient hotbar.5 with minecraft:honeycomb
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:pickup_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:992}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:993}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:994}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] run say GROUND_STOCK_MIXED_UPGRADE_PAYERS
+expect \bGROUND_STOCK_MIXED_UPGRADE_PAYERS$
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":-55}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":60}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/properties/name","equals":"Ground Mixed Pickup"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Ground Mixed Pickup"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:pickup_upgrade"}] run say GROUND_STOCK_MIXED_PICKUP_PAID
+expect \bGROUND_STOCK_MIXED_PICKUP_PAID$
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client assert_result {"pointer":"/slots/83/properties/name","equals":"Ground Mixed Compacting"}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Ground Mixed Compacting"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/21/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] run say GROUND_STOCK_MIXED_COMPACTOR_PAID
+expect \bGROUND_STOCK_MIXED_COMPACTOR_PAID$
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client assert_result {"pointer":"/slots/84/properties/name","equals":"Ground Mixed Void"}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"Ground Mixed Void"}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/22/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_void_upgrade"}] run say GROUND_STOCK_MIXED_VOID_PAID
+expect \bGROUND_STOCK_MIXED_VOID_PAID$
+client-step 16 slot_click {"slot":20,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:red_wool"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 16 slot_click {"slot":21,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:red_wool"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:bricks"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:green_wool"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:bricks"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client-step 16 slot_click {"slot":86,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":86,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 16 slot_click {"slot":22,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:green_wool"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:green_wool"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client-step 16 slot_click {"slot":86,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":86,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":60}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:pickup_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_void_upgrade"}] run say GROUND_STOCK_MIXED_SETTINGS_PAID
+expect \bGROUND_STOCK_MIXED_SETTINGS_PAID$
+cmd item replace entity TestClient hotbar.6 with minecraft:honeycomb 9
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:9}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:9}}] run say GROUND_STOCK_MIXED_HONEYCOMB_PAYER
+expect \bGROUND_STOCK_MIXED_HONEYCOMB_PAYER$
+client hotbar_select {"slot":6}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":0}
+client-step 6 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/42/count","equals":9}
+client-step 4 slot_click {"slot":42,"button":1,"mode":"throw"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client assert_result {"pointer":"/slots/42/count","equals":0}
+client close_screen
+client camera {"pos":[1036.5,100,1024.5],"yaw":0,"pitch":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:9}}] run say GROUND_STOCK_MIXED_HONEYCOMB_THROWN
+expect \bGROUND_STOCK_MIXED_HONEYCOMB_THROWN$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:9}}]
+expect ^Test passed\. Count: 1$
+tick 50
+cmd execute if entity @e[type=minecraft:item,nbt={PickupDelay:0s,Item:{id:"minecraft:honeycomb",count:9}}] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] run say GROUND_STOCK_MIXED_HONEYCOMB_READY
+expect \bGROUND_STOCK_MIXED_HONEYCOMB_READY$
+cmd tp @e[limit=1,type=minecraft:item,nbt={PickupDelay:0s,Item:{id:"minecraft:honeycomb",count:9}}] TestClient
+tick 12
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:9}}] run say GROUND_STOCK_MIXED_HONEYCOMB_CONTACT_PAID
+expect \bGROUND_STOCK_MIXED_HONEYCOMB_CONTACT_PAID$
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":-55}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/1/count","equals":17}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:9}}] run say GROUND_STOCK_MIXED_CONSERVED
+expect \bGROUND_STOCK_MIXED_CONSERVED$
+cmd clear TestClient minecraft:honeycomb 0
+expect ^Found 1 matching item
+client camera {"pos":[1036.5,100,1027.5],"yaw":0,"pitch":-55}
+cmd item replace entity TestClient hotbar.6 with minecraft:emerald[minecraft:custom_data={GroundOrderDecoy:995}] 3
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{GroundOrderDecoy:995}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{GroundOrderDecoy:995}}}}] run say GROUND_STOCK_MIXED_NONMATCHING_PAYER
+expect \bGROUND_STOCK_MIXED_NONMATCHING_PAYER$
+client hotbar_select {"slot":6}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":0}
+client-step 6 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/42/count","equals":3}
+client-step 4 slot_click {"slot":42,"button":1,"mode":"throw"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client assert_result {"pointer":"/slots/42/count","equals":0}
+client close_screen
+client camera {"pos":[1036.5,100,1024.5],"yaw":0,"pitch":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{GroundOrderDecoy:995}}}}] run say GROUND_STOCK_MIXED_NONMATCHING_THROWN
+expect \bGROUND_STOCK_MIXED_NONMATCHING_THROWN$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{GroundOrderDecoy:995}}}}]
+expect ^Test passed\. Count: 1$
+tick 50
+cmd execute if entity @e[type=minecraft:item,nbt={PickupDelay:0s,Item:{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{GroundOrderDecoy:995}}}}] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] run say GROUND_STOCK_MIXED_NONMATCHING_READY
+expect \bGROUND_STOCK_MIXED_NONMATCHING_READY$
+cmd tp @e[limit=1,type=minecraft:item,nbt={PickupDelay:0s,Item:{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{GroundOrderDecoy:995}}}}] TestClient
+tick 12
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{GroundOrderDecoy:995}}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] run say GROUND_STOCK_MIXED_NONMATCHING_CONTACT_PAID
+expect \bGROUND_STOCK_MIXED_NONMATCHING_CONTACT_PAID$
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":-55}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/1/count","equals":17}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":3}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{GroundOrderDecoy:995}}}}] run say GROUND_STOCK_MIXED_DECOY_PAID
+expect \bGROUND_STOCK_MIXED_DECOY_PAID$
+client assert_no_render_errors
+client disconnect
+
+restart
+cmd forceload add 1024 1024 1039 1039
+live 120000
+client reconnect {"timeout_ms":300000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1036.5,100,1024.5],"yaw":0,"pitch":-55}
+client wait_chunks
+cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 if block 1027 99 1024 minecraft:smooth_stone if block 1036 99 1024 minecraft:smooth_stone run say GROUND_STOCK_COLD_LOADED
+expect \bGROUND_STOCK_COLD_LOADED$
+
+# Cold: isolate marked Mixer in the same real chest, then restore the control payer.
+client camera {"pos":[1027.5,100,1027.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1027.5,100.45,1030.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1030]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/title","equals":"Chest"}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":54,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/59/count","equals":1}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client-step 16 slot_click {"slot":59,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":3,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/59/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":54,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/59/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":59,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/59/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+client camera {"pos":[1027.5,100,1024.5],"yaw":0,"pitch":-55}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:pickup_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] run say GROUND_STOCK_COLD_CONTROL_SHELL
+expect \bGROUND_STOCK_COLD_CONTROL_SHELL$
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":-55}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/2/count","equals":17}
+client read_screen {}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/2/count","equals":17}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/cursor/count","equals":17}
+client-step 16 slot_click {"slot":82,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/82/count","equals":17}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":87,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/87/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{id:"minecraft:honeycomb_block",count:17}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] run say GROUND_STOCK_COLD_CONTROL_CARGO_PAID
+expect \bGROUND_STOCK_COLD_CONTROL_CARGO_PAID$
+cmd clear TestClient minecraft:honeycomb_block 0
+expect ^Found 17 matching item
+cmd clear TestClient minecraft:honeycomb 0
+expect ^Found 2 matching item
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":-55}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Ground Control Pickup"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Ground Control Compacting"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":21,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:green_wool"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:bricks"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Ground Control Pickup"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":83,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client assert_result {"pointer":"/slots/83/properties/name","equals":"Ground Control Pickup"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Ground Control Compacting"}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":84,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client assert_result {"pointer":"/slots/84/properties/name","equals":"Ground Control Compacting"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{id:"sophisticatedbackpacks:pickup_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:982}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:983}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:983}}}].components."minecraft:custom_data"."moddedmc:backpack_filter" run say GROUND_STOCK_COLD_CONTROL_WRAPPERS_PAID
+expect \bGROUND_STOCK_COLD_CONTROL_WRAPPERS_PAID$
+cmd clear TestClient sophisticatedbackpacks:gold_backpack 0
+expect ^Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:pickup_upgrade 0
+expect ^Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:compacting_upgrade 0
+expect ^Found 1 matching item
+
+# Preserve every paid control output and wrapper in distinct physical chest slots before restoring Mixer.
+client camera {"pos":[1027.5,100,1027.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1027.5,100.45,1030.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1030]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/title","equals":"Chest"}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":54,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/59/count","equals":1}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 16 slot_click {"slot":59,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/59/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/60/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/60/count","equals":1}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 16 slot_click {"slot":60,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":4,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/60/count","equals":0}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/55/count","equals":17}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client-step 16 slot_click {"slot":55,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/cursor/count","equals":17}
+client-step 16 slot_click {"slot":5,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/55/count","equals":0}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/5/count","equals":17}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client assert_result {"pointer":"/slots/56/properties/name","equals":"Ground Control Pickup"}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client-step 16 slot_click {"slot":56,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":6,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/56/count","equals":0}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client assert_result {"pointer":"/slots/6/properties/name","equals":"Ground Control Pickup"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client assert_result {"pointer":"/slots/57/properties/name","equals":"Ground Control Compacting"}
+client assert_result {"pointer":"/slots/7/count","equals":0}
+client-step 16 slot_click {"slot":57,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":7,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/57/count","equals":0}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client assert_result {"pointer":"/slots/7/properties/name","equals":"Ground Control Compacting"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":54,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/59/count","equals":0}
+client-step 16 slot_click {"slot":3,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":59,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/59/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+cmd execute if data block 1027 100 1030 Items[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1027 100 1030 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] if data block 1027 100 1030 Items[{Slot:4b,id:"minecraft:honeycomb",count:1}] if data block 1027 100 1030 Items[{Slot:5b,id:"minecraft:honeycomb_block",count:17}] if data block 1027 100 1030 Items[{Slot:6b,id:"sophisticatedbackpacks:pickup_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:982}}}] if data block 1027 100 1030 Items[{Slot:7b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:983}}}] run say GROUND_STOCK_COLD_CONTROL_PARKED
+expect \bGROUND_STOCK_COLD_CONTROL_PARKED$
+client camera {"pos":[1036.5,100,1024.5],"yaw":0,"pitch":-55}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:pickup_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_void_upgrade"}] run say GROUND_STOCK_COLD_MIXED_SHELL
+expect \bGROUND_STOCK_COLD_MIXED_SHELL$
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":-55}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/1/count","equals":17}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":3}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":87,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/87/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/1/count","equals":17}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/cursor/count","equals":17}
+client-step 16 slot_click {"slot":82,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/82/count","equals":17}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":3}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":83,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/83/count","equals":3}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{id:"minecraft:honeycomb_block",count:17}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{GroundOrderDecoy:995}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] run say GROUND_STOCK_COLD_MIXED_CARGO_PAID
+expect \bGROUND_STOCK_COLD_MIXED_CARGO_PAID$
+cmd clear TestClient minecraft:honeycomb_block 0
+expect ^Found 17 matching item
+cmd clear TestClient minecraft:honeycomb 0
+expect ^Found 2 matching item
+cmd clear TestClient minecraft:emerald 0
+expect ^Found 3 matching item
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"yaw":0,"pitch":-55}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Ground Mixed Pickup"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Ground Mixed Compacting"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"Ground Mixed Void"}
+client-step 16 slot_click {"slot":21,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:green_wool"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:bricks"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 16 slot_click {"slot":22,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:green_wool"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Ground Mixed Pickup"}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":84,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client assert_result {"pointer":"/slots/84/properties/name","equals":"Ground Mixed Pickup"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Ground Mixed Compacting"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":85,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client assert_result {"pointer":"/slots/85/properties/name","equals":"Ground Mixed Compacting"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"Ground Mixed Void"}
+client assert_result {"pointer":"/slots/88/count","equals":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":88,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/88/count","equals":1}
+client assert_result {"pointer":"/slots/88/properties/name","equals":"Ground Mixed Void"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{id:"sophisticatedbackpacks:pickup_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:992}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:993}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:993}}}].components."minecraft:custom_data"."moddedmc:backpack_filter" if data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:994}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:994}}}].components."minecraft:custom_data"."moddedmc:backpack_filter" run say GROUND_STOCK_COLD_MIXED_WRAPPERS_PAID
+expect \bGROUND_STOCK_COLD_MIXED_WRAPPERS_PAID$
+cmd clear TestClient sophisticatedbackpacks:gold_backpack 0
+expect ^Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:pickup_upgrade 0
+expect ^Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:compacting_upgrade 0
+expect ^Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:advanced_void_upgrade 0
+expect ^Found 1 matching item
+
+# Final real physical payout: retrieve the earlier control shell and every item, without merging marked identities or using console payout.
+client camera {"pos":[1027.5,100,1027.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1027.5,100.45,1030.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1030]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/title","equals":"Chest"}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/27/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":27,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":28,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/slots/29/count","equals":0}
+client-step 16 slot_click {"slot":4,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":29,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/29/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/5/count","equals":17}
+client assert_result {"pointer":"/slots/30/count","equals":0}
+client-step 16 slot_click {"slot":5,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/cursor/count","equals":17}
+client-step 16 slot_click {"slot":30,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/30/count","equals":17}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client assert_result {"pointer":"/slots/6/properties/name","equals":"Ground Control Pickup"}
+client assert_result {"pointer":"/slots/31/count","equals":0}
+client-step 16 slot_click {"slot":6,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":31,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/31/count","equals":1}
+client assert_result {"pointer":"/slots/31/properties/name","equals":"Ground Control Pickup"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client assert_result {"pointer":"/slots/7/properties/name","equals":"Ground Control Compacting"}
+client assert_result {"pointer":"/slots/32/count","equals":0}
+client-step 16 slot_click {"slot":7,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":32,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/7/count","equals":0}
+client assert_result {"pointer":"/slots/32/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/32/count","equals":1}
+client assert_result {"pointer":"/slots/32/properties/name","equals":"Ground Control Compacting"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 5 wait_ticks {"ticks":3}
+client read_screen {"expected_class":null}
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:981}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{GroundOrderBag:991}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:12b,id:"minecraft:honeycomb_block",count:17}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:honeycomb_block",count:17}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:1}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{GroundOrderDecoy:995}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:pickup_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:982}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:983}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:pickup_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:992}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:993}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{GroundOrderUpgrade:994}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:gold_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:pickup_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:compacting_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:advanced_void_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:honeycomb",count:1}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:honeycomb",count:1}] unless data block 1027 100 1030 Items[0] run say GROUND_STOCK_FINAL_NO_COPY
+expect \bGROUND_STOCK_FINAL_NO_COPY$
+cmd clear TestClient minecraft:honeycomb_block 0
+expect ^Found 34 matching item
+cmd clear TestClient minecraft:honeycomb 0
+expect ^Found 4 matching item
+cmd clear TestClient minecraft:emerald 0
+expect ^Found 3 matching item
+cmd clear TestClient sophisticatedbackpacks:gold_backpack 0
+expect ^Found 2 matching item
+cmd clear TestClient sophisticatedbackpacks:pickup_upgrade 0
+expect ^Found 2 matching item
+cmd clear TestClient sophisticatedbackpacks:compacting_upgrade 0
+expect ^Found 2 matching item
+cmd clear TestClient sophisticatedbackpacks:advanced_void_upgrade 0
+expect ^Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop
