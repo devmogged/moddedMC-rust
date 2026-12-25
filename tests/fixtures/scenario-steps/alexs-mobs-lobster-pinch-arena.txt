@@ -8,11 +8,21 @@ cmd forceload add 1028 1028 1038 1038
 await-cmd 20 ^Test passed && execute if loaded 1030 185 1030
 cmd fill 1027 184 1027 1036 184 1036 minecraft:stone
 cmd fill 1027 185 1028 1036 188 1036 minecraft:water
+# First prove that this client's chunk stream has reached the arena. A server-side
+# "if loaded" or a fixed wall-time delay does not establish player tracking.
+cmd summon minecraft:armor_stand 1030.5 185.0 1030.5 {Invisible:1b,Marker:1b,NoGravity:1b,Tags:["ArenaStreamWitness"]}
+bot expect entity-within 35 minecraft:armor_stand near 1030.5 185.0 1030.5 within 0.3 count 1
+await 40 ^\[bot\] expect entity ok minecraft:armor_stand .*\(1 visible\)
+cmd kill @e[type=minecraft:armor_stand,tag=ArenaStreamWitness]
 cmd tick freeze
+await 12 The game is frozen
 cmd summon alexsmobs:lobster 1030.5 185.0 1030.5 {NoGravity:1b,PersistenceRequired:1b,Tags:["PinchSource"],UUID:[I;778612,6,2,1],data:{"alexsmobs:lobster_variant":{variant:1b}}}
 cmd summon alexsmobs:lobster 1035.5 185.0 1035.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["Untreated"],UUID:[I;778612,6,2,2]}
 cmd summon minecraft:pig 1030.7 185.0 1030.6 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["PinchTarget"],UUID:[I;778612,6,2,3]}
 await-cmd 10 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=PinchSource] if entity @e[type=alexsmobs:lobster,tag=Untreated] if entity @e[type=minecraft:pig,tag=PinchTarget,nbt={Health:10f}]
 cmd tick step 3
-wait 1
+bot expect entity-within 20 minecraft:cod near 1030.5 185.0 1030.5 within 1.8 count 1
+await 24 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)
+bot expect entity-within 20 minecraft:cod near 1035.5 185.0 1035.5 within 1.5 count 1
+await 24 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)
 cmd damage @e[tag=PinchSource,limit=1] 1 minecraft:mob_attack by @e[tag=PinchTarget,limit=1]
