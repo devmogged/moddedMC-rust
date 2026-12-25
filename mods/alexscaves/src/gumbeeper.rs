@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) const ID: &str = "alexscaves:gumbeeper";
 pub(crate) const BALL: &str = "alexscaves:gumball";
-const DAMAGE: &str = "alexscaves:gumball";
+const DAMAGE: &str = crate::release_damage_keys::GUMBALL;
 const AMMO: u8 = 6;
 const WINDUP: f32 = 450.;
 const DISPERSION: f64 = 0.017_227_5;

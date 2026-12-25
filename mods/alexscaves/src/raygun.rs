@@ -16,6 +16,7 @@ use moddedmc_api::{
 };
 
 pub(crate) const ID: &str = "alexscaves:raygun";
+const DAMAGE: &str = crate::release_damage_keys::RAYGUN;
 const AMMO: &str = "alexscaves:uranium_rod";
 const START: &str = "alexscaves:raygun_start";
 const EMPTY: &str = "alexscaves:raygun_empty";
@@ -375,7 +376,7 @@ fn pulse(world: World<'_>, shooter: Entity<'_>, elapsed: u32, charge: &Charge) {
             }
             let kind = crate::mob_catalog::logical_entity_id(target);
             let accepted = kind == TREMORZILLA
-                || target.hurt_by(shooter.id(), ID, if charge.gamma { 2. } else { 1.5 })
+                || target.hurt_by(shooter.id(), DAMAGE, if charge.gamma { 2. } else { 1.5 })
                     == Some(true);
             if accepted
                 && target

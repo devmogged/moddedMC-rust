@@ -44,7 +44,7 @@ const SLOTS: usize = 32;
 const NO_RECIPE_TIME: f32 = 100.0;
 /// CKinetics `crushingDamage` default.
 const CRUSHING_DAMAGE: f32 = 4.0;
-const CRUSH: &str = "create:crush";
+const CRUSH: &str = crate::release_damage_keys::CRUSH;
 const CREATIVE: i32 = 1;
 
 static MOBS: OnceLock<Mobs> = OnceLock::new();
