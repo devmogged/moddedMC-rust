@@ -122,6 +122,24 @@ cmd gamerule minecraft:random_tick_speed 4096
 cmd tick sprint 240
 await 240 commands\.tick\.sprint\.report
 cmd gamerule minecraft:random_tick_speed 0
+# Capture the plant and light at the original 240-tick boundary. Growth is already
+# switched off: these read-only queries neither give it extra growth nor retry the trial.
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+cmd execute if block 1050 300 1030 farmersdelight:rice[age=0,supporting=true] run say FD_RICE_TRACE lower=0 supporting=true
+cmd execute if block 1050 300 1030 farmersdelight:rice[age=1,supporting=true] run say FD_RICE_TRACE lower=1 supporting=true
+cmd execute if block 1050 300 1030 farmersdelight:rice[age=2,supporting=true] run say FD_RICE_TRACE lower=2 supporting=true
+cmd execute if block 1050 300 1030 farmersdelight:rice[age=3,supporting=true] run say FD_RICE_TRACE lower=3 supporting=true
+cmd execute if block 1050 300 1030 farmersdelight:rice[age=0,supporting=false] run say FD_RICE_TRACE lower=0 supporting=false
+cmd execute if block 1050 300 1030 farmersdelight:rice[age=1,supporting=false] run say FD_RICE_TRACE lower=1 supporting=false
+cmd execute if block 1050 300 1030 farmersdelight:rice[age=2,supporting=false] run say FD_RICE_TRACE lower=2 supporting=false
+cmd execute if block 1050 300 1030 farmersdelight:rice[age=3,supporting=false] run say FD_RICE_TRACE lower=3 supporting=false
+cmd execute if block 1050 301 1030 minecraft:air run say FD_RICE_TRACE upper=air
+cmd execute if block 1050 301 1030 farmersdelight:rice_panicles[age=0] run say FD_RICE_TRACE upper=0
+cmd execute if block 1050 301 1030 farmersdelight:rice_panicles[age=1] run say FD_RICE_TRACE upper=1
+cmd execute if block 1050 301 1030 farmersdelight:rice_panicles[age=2] run say FD_RICE_TRACE upper=2
+cmd execute if block 1050 301 1030 farmersdelight:rice_panicles[age=3] run say FD_RICE_TRACE upper=3
+cmd say FD_RICE_TRACE_DONE
+await 10 FD_RICE_TRACE_DONE$
 cmd execute if block 1050 301 1030 farmersdelight:rice_panicles[age=3]
 wait 0.5
 expect Test passed
