@@ -468,6 +468,30 @@ struct Store {
 
 /// Retain the exact item stack, not just its storage id: the placed wrapper
 /// in the release owns the original component patch and returns it on pickup.
+// Survival Sleeping Bag deployment remembers the physical origin, not a
+// transient entity id. A normal placement or creative copy has no return slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct PickupReturn {
+    owner: [u8; 16],
+    slot: u8,
+}
+
+#[derive(Clone, Copy)]
+struct PickupRecipient {
+    uuid: [u8; 16],
+    chest_equippable: bool,
+}
+
+impl PickupReturn {
+    fn destination(self, recipient: PickupRecipient, slots: &[Vec<u8>]) -> Option<usize> {
+        let slot = usize::from(self.slot);
+        (self.owner == recipient.uuid
+            && (slot < 36 || slot == 40 || (slot == 38 && recipient.chest_equippable))
+            && slots.get(slot).is_some_and(Vec::is_empty))
+        .then_some(slot)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct PlacedCarrier {
     dimension: String,
@@ -475,6 +499,8 @@ struct PlacedCarrier {
     facing: HorizontalFacing,
     waterlogged: bool,
     stack: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pickup_return: Option<PickupReturn>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -653,8 +679,9 @@ impl Store {
         Some(root)
     }
 
-    /// Pick up only the exact observed placed wrapper into an empty main hand.
-    /// No inventory page is copied or cleared; the same storage id is returned.
+    /// Pick up only the exact observed placed wrapper with an empty main hand.
+    /// Return the same carrier to an eligible original camp slot, otherwise
+    /// to the selected hand. No inventory page is copied or cleared.
     fn plan_pickup(
         &mut self,
         expected: &PlacedCarrier,
@@ -662,6 +689,7 @@ impl Store {
         selected: usize,
         cursor: &[u8],
         admin: bool,
+        recipient: Option<PickupRecipient>,
     ) -> Option<Vec<Vec<u8>>> {
         let (id, tier) = single_bag(&expected.stack)?;
         if slots.len() != 41
@@ -685,8 +713,13 @@ impl Store {
         {
             return None;
         }
+        let destination = expected
+            .pickup_return
+            .zip(recipient)
+            .and_then(|(origin, recipient)| origin.destination(recipient, slots))
+            .unwrap_or(selected);
         let mut replacement = slots.to_vec();
-        replacement[selected] = expected.stack.clone();
+        replacement[destination] = expected.stack.clone();
         self.placed.remove(&id);
         Some(replacement)
     }
