@@ -1,0 +1,49 @@
+# -Seed 20261126
+# The same ordinary long route, real receiver samples and actual paid schedule.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+cmd forceload add 2434 2445 2489 2455
+await-cmd 45 RailwaysLongRouteLoaded$ && execute if loaded 2434 99 2445 if loaded 2434 99 2455 if loaded 2448 99 2445 if loaded 2448 99 2455 if loaded 2464 99 2445 if loaded 2464 99 2455 if loaded 2489 99 2445 if loaded 2489 99 2455 run say RailwaysLongRouteLoaded
+steps create-long-train-route
+cmd tp tester 2482.5 100 2455.5 180 35
+await 8 \[bot\] teleported to .*2482\.5.*2455\.5
+cmd setblock 2482 100 2453 create:redstone_link[facing=up,powered=false,receiver=true]
+cmd setblock 2483 100 2453 minecraft:redstone_wire
+cmd setblock 2486 100 2453 create:redstone_link[facing=up,powered=false,receiver=true]
+cmd item replace entity tester hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={PulseReceiver:51}] 2
+bot hotbar 2
+wait 0.5
+bot use 2482 100 2453 up main 0.5 1 0.656
+await-cmd 8 following block data: "minecraft:iron_ingot" && data get block 2482 100 2453 FrequencyFirst.id
+await-cmd 8 Found 2 matching item && clear tester minecraft:iron_ingot[minecraft:custom_data={PulseReceiver:51}] 0
+bot hotbar 0
+cmd item replace entity tester weapon.offhand with minecraft:iron_ingot[minecraft:custom_data={PulseEditor:52}] 3
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{PulseEditor:52}}}] if data block 2482 100 2453 {Receive:0} if data block 2486 100 2453 {Receive:0}
+bot use-item main
+await 8 \[bot\] dialog button: Station Powered
+bot click-label Station Powered
+await 8 Schedule condition saved
+cmd tp tester 2481.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2481\.5.*2451\.5
+cmd tick freeze
+await 5 The game is frozen
+bot use 2481 100 2450
+await 8 One-way schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+cmd tick sprint 2t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Waiting for redstone$ && station 2481 100 2450
+await-cmd 8 ^Test passed && execute if block 2482 100 2453 create:redstone_link[powered=false,receiver=true] if block 2486 100 2453 create:redstone_link[powered=false,receiver=true]
+cmd setblock 2482 100 2450 minecraft:redstone_block
+cmd tick sprint 2t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 5 ^Test passed && execute if data block 2482 100 2453 {Receive:0} if block 2483 100 2453 minecraft:redstone_wire[power=0] if data block 2486 100 2453 {Receive:0}
+cmd tick sprint 8t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 5 ^Test passed && execute if data block 2482 100 2453 {Receive:0} if data block 2486 100 2453 {Receive:0}
+cmd tick unfreeze
+await-cmd 35 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 8 Found 3 matching item && clear tester minecraft:iron_ingot[minecraft:custom_data={PulseEditor:52}] 0
+reject-log (?i)Power Redstone Link|Set Redstone Link frequency|Remove Redstone Link instruction|panicked|failed to register|could not save|\[bot\] error:
+bot quit
+stop

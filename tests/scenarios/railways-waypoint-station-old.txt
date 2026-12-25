@@ -1,0 +1,61 @@
+# -Seed 20261126
+# Real three-station itinerary, same physical straight rails and paid train.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+cmd forceload add 2434 2445 2489 2455
+await-cmd 45 RailwaysLongRouteLoaded$ && execute if loaded 2434 99 2445 if loaded 2434 99 2455 if loaded 2448 99 2445 if loaded 2448 99 2455 if loaded 2464 99 2445 if loaded 2464 99 2455 if loaded 2489 99 2445 if loaded 2489 99 2455 run say RailwaysLongRouteLoaded
+steps create-long-train-route
+cmd item replace entity tester hotbar.1 with create:track_station[minecraft:custom_data={WaypointStation:91}]
+bot hotbar 1
+cmd tp tester 2460.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2460\.5.*2447\.5
+wait 0.5
+bot use 2459 100 2449
+wait 0.5
+bot use 2460 99 2450
+await-cmd 8 Track Station targets 2459 100 2449 Connected && station 2460 100 2450
+await-cmd 8 No items were found && clear tester create:track_station[minecraft:custom_data={WaypointStation:91}] 0
+bot hotbar 0
+cmd tp tester 2460.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2460\.5.*2451\.5
+bot use 2460 100 2450
+await 8 Destination selected
+bot use-item main
+await 8 \[bot\] dialog button: Travel to Station
+bot click-label Travel to Station
+await 8 Use the schedule on a station to add a destination
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 Destination selected
+bot use-item main
+await 8 \[bot\] dialog button: Run itinerary once
+bot click-label Run itinerary once
+await 8 Schedule will run once
+bot use-item main
+await 8 \[bot\] dialog button: Station Powered
+bot click-label Station Powered
+await 8 Schedule condition saved
+cmd tp tester 2481.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2481\.5.*2451\.5
+cmd tick freeze
+await 5 The game is frozen
+bot use 2481 100 2450
+await 8 One-way schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+cmd tick sprint 2t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Waiting for redstone$ && station 2481 100 2450
+cmd setblock 2482 100 2450 minecraft:redstone_block
+# The old ordinary destination has no waypoint editor and legitimately waits here.
+cmd tick sprint 240t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2460 100 2450
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=2459,y=95,z=2447,dx=4,dy=15,dz=5] run say OldOrdinaryWaypointDwell
+await 8 OldOrdinaryWaypointDwell$
+cmd tick sprint 80t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Waiting for redstone$ && station 2460 100 2450
+reject-log (?i)Waypoint through Station|Restore ordinary station destination|panicked|failed to register|could not save|\[bot\] error:
+bot quit
+stop
