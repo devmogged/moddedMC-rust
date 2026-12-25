@@ -3,7 +3,6 @@ pub(crate) const ACID: &str = "alexscaves:acid";
 pub(crate) const DARK_ARROW: &str = "alexscaves:dark_arrow";
 pub(crate) const DESOLATE_DAGGER: &str = "alexscaves:desolate_dagger";
 pub(crate) const FORSAKEN_SONIC_BOOM: &str = "alexscaves:forsaken_sonic_boom";
-pub(crate) const GUMBALL: &str = "alexscaves:gumball";
 pub(crate) const NUKE: &str = "alexscaves:nuke";
 pub(crate) const RADIATION: &str = "alexscaves:radiation";
 pub(crate) const RAYGUN: &str = "alexscaves:raygun";
