@@ -265,17 +265,7 @@ impl Run<'_> {
                 }
                 Some(json!({"line":found}))
             }
-            Action::ExpectStartup(regex) => {
-                let server = self.server.as_mut().ok_or("server is not running")?;
-                let Some(line) = server.expect_startup(regex) else {
-                    return Ok((
-                        Status::Fail,
-                        None,
-                        Some(format!("current startup console did not match {regex}")),
-                    ));
-                };
-                Some(json!({"line":line}))
-            }
+            Action::ExpectStartup(regex) => return self.startup_receipt(regex),
             Action::Tick(count) => {
                 let server = self.server.as_mut().ok_or("server is not running")?;
                 advance(server, &mut self.elapsed, *count)?;
@@ -295,6 +285,21 @@ impl Run<'_> {
             }
         };
         Ok((Status::Pass, result, None))
+    }
+
+    fn startup_receipt(
+        &mut self,
+        regex: &regex::Regex,
+    ) -> Result<(Status, Option<Value>, Option<String>), String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let Some(line) = server.expect_startup(regex) else {
+            return Ok((
+                Status::Fail,
+                None,
+                Some(format!("current startup console did not match {regex}")),
+            ));
+        };
+        Ok((Status::Pass, Some(json!({"line":line})), None))
     }
 
     fn join_peer(&mut self, name: &str) -> Result<Value, String> {

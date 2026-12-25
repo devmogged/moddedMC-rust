@@ -922,7 +922,7 @@ mod tests {
         let loaded =
             "18:30:11 INFO moddedmc: loaded refinedstorage 0.1.0 from mods/refinedstorage.mmc";
         let regex = regex::Regex::new(
-            r"moddedmc: loaded refinedstorage 0\.1\.0 from mods/refinedstorage\.mmc$",
+            r"\bmoddedmc: loaded refinedstorage 0\.1\.0 from mods/refinedstorage\.mmc$",
         )
         .map_err(|error| error.to_string())?;
         let collect = |lines: &[&str]| {
