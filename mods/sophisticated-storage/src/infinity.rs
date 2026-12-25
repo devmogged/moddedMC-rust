@@ -222,8 +222,17 @@ pub(crate) fn use_storage(
     snapshot: &EntitySnapshot,
 ) -> Option<BlockUseResult> {
     if has_bytes(&snapshot.nbt) {
-        if event.with_item || !event.main_hand {
+        if !event.main_hand {
             return Some(BlockUseResult::Fail);
+        }
+        if event.with_item {
+            // The item-use hook runs even with an empty main hand. Only that
+            // physical empty hand may proceed to the default block-use hook.
+            return Some(if event.stack.count() == 0 {
+                BlockUseResult::TryEmptyHand
+            } else {
+                BlockUseResult::Fail
+            });
         }
         let opened = event
             .player

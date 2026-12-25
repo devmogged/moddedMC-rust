@@ -6471,6 +6471,40 @@ const _: () = {
     assert!(size_of::<LinkedManagedSlotEditV1>() == 3 * size_of::<usize>());
 };
 
+/// Version 2 adds one exact unchanged local guard without changing V1's arity.
+/// The changed remote cell remains the third remote participant.
+#[repr(C)]
+pub struct LinkedManagedSlotEditV2Request {
+    pub kind: u64,
+    pub inventory: u64,
+    pub control: u8,
+    pub reserved: [u8; 7],
+    pub device: PlayerSlotEdit,
+    /// Exactly three distinct, unchanged local cells.
+    pub local: *const ContentEntityEdit,
+    /// Two unchanged cells followed by one changed cell, all distinct.
+    pub remote: *const ContentEntityEdit,
+}
+
+/// Optional V2 linked managed-slot settlement table; V1 remains unchanged.
+#[repr(C)]
+pub struct LinkedManagedSlotEditV2 {
+    pub size: usize,
+    pub allow: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    pub compare: unsafe extern "C" fn(
+        PlayerRef,
+        WorldRef,
+        WorldRef,
+        *const LinkedManagedSlotEditV2Request,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(LinkedManagedSlotEditV2, compare) == 2 * size_of::<usize>());
+    assert!(size_of::<LinkedManagedSlotEditV2>() == 3 * size_of::<usize>());
+    assert!(size_of::<LinkedManagedSlotEditV2Request>() == size_of::<LinkedManagedSlotEdit>());
+};
+
 /// Before native item pickup or a survival block pick with no matching slot.
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";
 pub type ItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool;

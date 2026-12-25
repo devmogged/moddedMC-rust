@@ -12,6 +12,7 @@ use moddedmc_api::{
     multi_entity_cas::Participant,
     player_transactions::{
         BlockEntityEdit, LinkedManagedSlotEdit, SlotEdit, require_linked_managed_slot_edit,
+        require_linked_managed_slot_edit_v2,
     },
 };
 use std::{
@@ -27,6 +28,10 @@ pub const NEXT: u64 = 1453;
 pub const ITEMS_PREVIOUS: u64 = 1454;
 pub const ITEMS_NEXT: u64 = 1455;
 pub const TASKS_PER_PAGE: usize = 9;
+pub(super) const SECURED_PERMISSIONS: [super::security_manager::Permission; 2] = [
+    super::security_manager::Permission::Open,
+    super::security_manager::Permission::Autocrafting,
+];
 const ITEM_SLOTS: std::ops::Range<usize> = 9..45;
 const PREVIOUS_SLOT: usize = 45;
 const ITEMS_PREVIOUS_SLOT: usize = 46;
@@ -64,7 +69,7 @@ pub(super) fn with_receiver<R>(
     link: bridge::WiredGrid,
     visit: impl FnOnce(World<'_>, &network::Network, Pos) -> Option<R>,
 ) -> Option<R> {
-    if link.secured() || !adjacent(antenna, link.receiver_guard()) {
+    if (link.secured() && !link.secured_monitor()) || !adjacent(antenna, link.receiver_guard()) {
         return None;
     }
     bridge::with_receiver_device(
@@ -79,6 +84,14 @@ pub(super) fn with_receiver<R>(
             let [provider] = providers.as_slice() else {
                 return None;
             };
+            if link.secured_monitor() {
+                let (bound, incarnation) = link.monitor_provider()?;
+                if bound != *provider
+                    || source.entity_snapshot(*provider)?.incarnation != incarnation
+                {
+                    return None;
+                }
+            }
             // Inspect the unbudgeted root too: a shut-off Manager is not permission
             // to borrow an unguarded charged route, and no second paid card joins it.
             let raw = super::raw_graph(api, source, controller).ok()?;
@@ -425,19 +438,28 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
             .collect::<Vec<_>>()
     };
     for (id, session) in views {
-        if !super::security_manager::allowed_uuid(
-            api,
-            world,
-            session.site,
-            session.owner_uuid.as_deref(),
-            super::security_manager::Permission::Open,
-        ) || !super::security_manager::allowed_uuid(
-            api,
-            world,
-            session.site,
-            session.owner_uuid.as_deref(),
-            super::security_manager::Permission::Autocrafting,
-        ) {
+        let secured = session.wired_grid.filter(|link| link.secured_monitor());
+        let authorized = if let Some(link) = secured {
+            session.owner_uuid.as_deref().is_some_and(|uuid| {
+                link.security_witness_uuid(api, world, uuid, &SECURED_PERMISSIONS)
+                    .is_some()
+            })
+        } else {
+            super::security_manager::allowed_uuid(
+                api,
+                world,
+                session.site,
+                session.owner_uuid.as_deref(),
+                super::security_manager::Permission::Open,
+            ) && super::security_manager::allowed_uuid(
+                api,
+                world,
+                session.site,
+                session.owner_uuid.as_deref(),
+                super::security_manager::Permission::Autocrafting,
+            )
+        };
+        if !authorized && secured.is_none() {
             continue;
         }
         let Some(snapshot) = world.entity_snapshot(session.site) else {
@@ -451,38 +473,49 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
         }
         // Exhausted wireless monitors remain open, but must not expose tasks or controls.
         // Check the same exact physical opening stack that authorizes actions.
-        let active = session.opened.remote().is_none_or(|(remote, item)| {
-            api.entities.players(world).into_iter().any(|id| {
-                api.entities
-                    .with_entity(world, id, |entity| {
-                        entity.as_player().is_some_and(|player| {
-                            player.name() == session.owner
-                                && session.monitor_route_matches(api, world, &player)
-                        }) && crate::wireless_energy::charge(
-                            entity,
-                            remote,
-                            item,
-                            dimension,
-                            session.site,
-                            crate::energy::required(),
-                            None,
-                        )
-                        .is_some()
-                    })
-                    .unwrap_or(false)
-            })
-        });
+        let active = authorized
+            && session.opened.remote().is_none_or(|(remote, item)| {
+                api.entities.players(world).into_iter().any(|id| {
+                    api.entities
+                        .with_entity(world, id, |entity| {
+                            entity.as_player().is_some_and(|player| {
+                                player.name() == session.owner
+                                    && (secured.is_none()
+                                        || super::security_manager::player_uuid(&player)
+                                            == session.owner_uuid)
+                                    && session.monitor_route_matches(api, world, &player)
+                            }) && crate::wireless_energy::charge(
+                                entity,
+                                remote,
+                                item,
+                                dimension,
+                                session.site,
+                                crate::energy::required(),
+                                None,
+                            )
+                            .is_some()
+                        })
+                        .unwrap_or(false)
+                })
+            });
         let tasks = if active {
             tasks(api, world, (session.site, session.wired_grid))
         } else {
             Vec::new()
         };
-        let mut listed = session.tasks.clone();
+        // A denied or disconnected protected view must retire all previously
+        // shown task IDs and controls, not leave stale protected data visible.
+        let blank_protected = secured.is_some() && !active;
+        let mut listed = if blank_protected {
+            Vec::new()
+        } else {
+            session.tasks.clone()
+        };
         extend_list(
             &mut listed,
             tasks.iter().map(|(provider, task)| (*provider, task.id)),
         );
-        let mut page = session.page;
+        let mut page = if blank_protected { 0 } else { session.page };
         let mut slots = vec![None; MENU_SLOTS];
         if active {
             render(
@@ -504,6 +537,12 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
             && let Ok(mut sessions) = SESSIONS.lock()
             && let Some(saved) = sessions.get_mut(&id)
         {
+            if blank_protected {
+                saved.monitor_selected = None;
+                if let Ok(mut current) = CURRENT.lock() {
+                    current.remove(&session.owner);
+                }
+            }
             saved.tasks = listed;
             saved.page = page;
             saved.shown = slots;
@@ -532,54 +571,69 @@ fn cancel_plan(
     Some((before, after))
 }
 
-pub(super) fn receiver_cancel_supported() -> bool {
-    require_linked_managed_slot_edit().is_ok()
+pub(super) fn receiver_cancel_supported(link: bridge::WiredGrid) -> bool {
+    if link.secured_monitor() {
+        require_linked_managed_slot_edit_v2().is_ok()
+    } else {
+        !link.secured() && require_linked_managed_slot_edit().is_ok()
+    }
 }
 
-pub(super) fn allow_receiver_cancel(player: &Player<'_>, kind: MenuKind, inventory: u64) -> bool {
-    require_linked_managed_slot_edit().is_ok_and(|table| {
-        table.allow(
-            player,
-            kind,
-            inventory,
-            &[CANCEL_SLOT as u8, CANCEL_ALL_SLOT as u8],
-        )
-    })
+pub(super) fn allow_receiver_cancel(
+    player: &Player<'_>,
+    kind: MenuKind,
+    inventory: u64,
+    link: bridge::WiredGrid,
+) -> bool {
+    let controls = &[CANCEL_SLOT as u8, CANCEL_ALL_SLOT as u8];
+    if link.secured_monitor() {
+        require_linked_managed_slot_edit_v2()
+            .is_ok_and(|table| table.allow(player, kind, inventory, controls))
+    } else {
+        !link.secured()
+            && require_linked_managed_slot_edit()
+                .is_ok_and(|table| table.allow(player, kind, inventory, controls))
+    }
 }
 
 pub(super) fn pay_receiver_cancel(api: Runtime, ctx: &Action<'_>, session: &Session) -> bool {
-    let Ok(table) = require_linked_managed_slot_edit() else {
+    let Some(link) = session.wired_grid else {
         return false;
     };
+    if !receiver_cancel_supported(link) {
+        return false;
+    }
     let control = match ctx.tag {
         CANCEL => CANCEL_SLOT as u8,
         CANCEL_ALL => CANCEL_ALL_SLOT as u8,
         _ => return false,
     };
     plan_receiver_cancel(api, ctx, session, |remote, local, far, device| {
-        table.compare(
-            &ctx.player,
-            ctx.world,
-            remote,
-            LinkedManagedSlotEdit {
-                kind: api.matrix_kind,
-                inventory: ctx.inventory,
-                control,
-                device,
-                local: &local,
-                remote: &far,
-            },
-        )
+        let payment = LinkedManagedSlotEdit {
+            kind: api.matrix_kind,
+            inventory: ctx.inventory,
+            control,
+            device,
+            local,
+            remote: &far,
+        };
+        if link.secured_monitor() {
+            require_linked_managed_slot_edit_v2()
+                .is_ok_and(|table| table.compare(&ctx.player, ctx.world, remote, payment))
+        } else {
+            require_linked_managed_slot_edit()
+                .is_ok_and(|table| table.compare(&ctx.player, ctx.world, remote, payment))
+        }
     }) == Some(true)
 }
 
-/// Build the charged, unprotected Receiver decision. Neither the task nor
-/// the physical hand edit can be published on its own.
+/// Build the charged Receiver decision. The same exact Manager image that
+/// authorizes the protected route is included as an unchanged local guard.
 pub(super) fn plan_receiver_cancel<R>(
     api: Runtime,
     ctx: &Action<'_>,
     session: &Session,
-    submit: impl FnOnce(World<'_>, [Participant<'_>; 2], [Participant<'_>; 3], SlotEdit<'_>) -> R,
+    submit: impl FnOnce(World<'_>, &[Participant<'_>], [Participant<'_>; 3], SlotEdit<'_>) -> R,
 ) -> Option<R> {
     use crate::wireless_energy::Cost;
     if ctx.quick_move || ctx.hotbar().is_some() {
@@ -601,15 +655,41 @@ pub(super) fn plan_receiver_cancel<R>(
         if selected.is_some_and(|(original, _)| original != provider) {
             return None;
         }
+        let manager = if link.secured_monitor() {
+            Some(link.security_witness(api, ctx.world, &ctx.player, &SECURED_PERMISSIONS)?)
+        } else {
+            None
+        };
         let local = bridge::route_witnesses(ctx.world, [session.site, link.receiver_guard()])?;
         let remote = bridge::route_witnesses(source, link.source_guards())?;
+        if link.secured_monitor()
+            && (local[0].1.incarnation != session.incarnation
+                || !crate::blocks::same_view_state(api.content, session.state, local[0].1.state)
+                || !crate::same_view(session.block, &session.snapshot, &local[0].1.nbt)
+                || !link.monitor_guards_match(api, &local[1], &remote))
+        {
+            return None;
+        }
         let (before, after) = cancel_plan(source, provider, |id| {
             selected.is_none_or(|(_, target)| id == target)
         })?;
+        if let Some((bound, incarnation)) = link.monitor_provider()
+            && (bound != provider || before.incarnation != incarnation)
+        {
+            return None;
+        }
         let [sender, controller] = bridge::route_participants(&remote);
+        let mut participants = Vec::from(bridge::route_participants(&local));
+        if let Some((position, expected)) = manager.as_ref() {
+            participants.push(Participant {
+                position: *position,
+                expected,
+                replacement: &expected.nbt,
+            });
+        }
         Some(submit(
             source,
-            bridge::route_participants(&local),
+            &participants,
             [
                 sender,
                 controller,
