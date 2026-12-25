@@ -22,7 +22,7 @@ use crate::weapon_enchantments::level_in_archive;
 
 pub(crate) const ITEM: &str = "alexscaves:extinction_spear";
 pub(crate) const SPIRIT: &str = "alexscaves:dinosaur_spirit";
-pub(crate) const DAMAGE: &str = "alexscaves:spirit_dinosaur";
+pub(crate) const DAMAGE: &str = crate::release_damage_keys::SPIRIT_DINOSAUR;
 const SUMMON: &str = "alexscaves:extinction_spear_summon";
 const START_TICKS: u32 = 72_000;
 

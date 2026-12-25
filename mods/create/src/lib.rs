@@ -119,6 +119,7 @@ mod release_block_components;
 mod release_block_landings;
 mod release_catalog;
 mod release_comparators;
+mod release_damage_keys;
 mod release_drink_timing;
 mod release_factories;
 mod release_fluids;
@@ -3928,7 +3929,9 @@ fn entity_inside(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
     }
     match states.kind(state) {
         Some(Kind::Turntable) => turntable_entity_inside(world, pos, entity),
-        Some(Kind::Drill(_)) => drill::entity_inside(world, pos, entity, drill::ID),
+        Some(Kind::Drill(_)) => {
+            drill::entity_inside(world, pos, entity, release_damage_keys::DRILL)
+        }
         Some(Kind::Saw(block)) => saw_processing::entity_inside(world, pos, block, entity),
         Some(Kind::Belt(belt)) => with_world(world, |kinetics| {
             belt_movement::entity_inside(kinetics, pos, state, belt, entity);
