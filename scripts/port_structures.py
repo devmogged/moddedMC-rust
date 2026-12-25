@@ -619,6 +619,61 @@ def raw_height_provider(value):
                 raise ValueError("review unsupported structure height inner")
 
 
+def spawn_count_alias(entry, field, legacy):
+    names = [name for name in (field, legacy) if name in entry]
+    if len(names) > 1:
+        raise ValueError("ambiguous structure spawn count alias")
+    return entry[names[0]] if names else None
+
+
+def raw_structure_spawn(entry):
+    row = obj(entry)
+    key(row.get("type"))
+    weight = row.get("weight")
+    if type(weight) is not int or not 1 <= weight <= MAX_NATIVE_I32:
+        raise ValueError("invalid structure spawn weight")
+    old_low = spawn_count_alias(row, "min_count", "minCount")
+    old_high = spawn_count_alias(row, "max_count", "maxCount")
+    count = row.get("count")
+    if count is None:
+        low = 1 if old_low is None else old_low
+        high = 1 if old_high is None else old_high
+    else:
+        # Native prefers count and otherwise defaults legacy endpoints
+        # independently. Refuse ambiguous or malformed authored intent.
+        if old_low is not None or old_high is not None:
+            raise ValueError("ambiguous modern and legacy structure spawn count")
+        if type(count) is int:
+            low = high = count
+        else:
+            count = obj(count)
+            if (count.get("type") not in (None, "uniform", "minecraft:uniform")
+                    or not {"min_inclusive", "max_inclusive"} & count.keys()):
+                raise ValueError("unsupported structure spawn count provider")
+            low = count.get("min_inclusive", 1)
+            high = count.get("max_inclusive", low)
+    # The native pack loop uses signed max-min and default-to-one conversion.
+    # Keep the established port_spawns importer review bound (1..1024),
+    # without claiming this is the native codec's maximum.
+    if type(low) is not int or type(high) is not int or not 1 <= low <= high <= 1024:
+        raise ValueError("review invalid or excessive structure spawn count")
+
+
+def raw_structure_spawn_overrides(structure):
+    categories = ("monster", "creature", "ambient", "axolotls", "underground_water_creature",
+                  "water_creature", "water_ambient", "misc")
+    for category, value in obj(structure.get("spawn_overrides", {})).items():
+        if category not in categories:
+            # Native conversion drops unknown categories.
+            raise ValueError(f"unsupported structure spawn category {category}")
+        override = obj(value)
+        if override.get("bounding_box") not in ("piece", "full"):
+            # Any non-piece string currently silently becomes Full.
+            raise ValueError("unsupported structure spawn bounding box")
+        for entry in entries(override.get("spawns")):
+            raw_structure_spawn(entry)
+
+
 def raw_jigsaw_metadata(structure):
     # The registry requires step; the generation entry point also requires
     # size, and clamps out-of-range depth rather than honoring it.
@@ -666,6 +721,7 @@ def raw_jigsaw_metadata(structure):
     if (padding := structure.get("dimension_padding")) is not None:
         if type(padding) is not int or not 0 <= padding <= 4064:
             raise ValueError("review Jigsaw dimension padding outside safe admission")
+    raw_structure_spawn_overrides(structure)
 
 
 def children(kind, value, *, known_optional, aliases=None):
