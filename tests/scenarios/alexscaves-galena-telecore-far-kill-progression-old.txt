@@ -1,0 +1,416 @@
+# Old-only actual Galena Gauntlet Telecore and far-kill progression.
+# Fund real recipe materials in a native chest, transfer and craft through the
+# real Survival client, then one near and one far physical detached kill.
+# No advancement grants, direct target damage, or fabricated result.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1071 1087
+await-cmd 45 galena-progress-all-twelve-chunks-loaded$ && execute if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1024 150 1056 if loaded 1024 150 1072 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1040 150 1056 if loaded 1040 150 1072 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1056 150 1056 if loaded 1056 150 1072 run say galena-progress-all-twelve-chunks-loaded
+cmd fill 1031 149 1030 1065 149 1078 minecraft:smooth_stone
+cmd fill 1031 150 1030 1065 155 1078 minecraft:air
+cmd setblock 1037 150 1033 minecraft:chest[facing=south]
+cmd setblock 1037 150 1037 minecraft:crafting_table
+cmd item replace block 1037 150 1033 container.0 with alexscaves:packed_galena[minecraft:custom_data={GalenaProgressIngredient:890}]
+cmd item replace block 1037 150 1033 container.1 with alexscaves:packed_galena[minecraft:custom_data={GalenaProgressIngredient:891}]
+cmd item replace block 1037 150 1033 container.2 with alexscaves:packed_galena[minecraft:custom_data={GalenaProgressIngredient:892}]
+cmd item replace block 1037 150 1033 container.3 with alexscaves:packed_galena[minecraft:custom_data={GalenaProgressIngredient:893}]
+cmd item replace block 1037 150 1033 container.4 with alexscaves:telecore[minecraft:custom_data={GalenaProgressIngredient:894}]
+cmd item replace block 1037 150 1033 container.5 with alexscaves:packed_galena[minecraft:custom_data={GalenaProgressIngredient:895}]
+cmd item replace block 1037 150 1033 container.6 with alexscaves:ferrouslime_ball[minecraft:custom_data={GalenaProgressIngredient:896}]
+cmd item replace block 1037 150 1033 container.7 with alexscaves:scarlet_neodymium_ingot[minecraft:custom_data={GalenaProgressIngredient:897}]
+cmd item replace block 1037 150 1033 container.8 with alexscaves:ferrouslime_ball[minecraft:custom_data={GalenaProgressIngredient:898}]
+await-cmd 10 galena-progress-actual-nine-marked-recipe-inputs$ && execute if block 1037 150 1033 minecraft:chest[facing=south] if block 1037 150 1037 minecraft:crafting_table if data block 1037 150 1033 Items[{Slot:0b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:890}}}] if data block 1037 150 1033 Items[{Slot:1b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:891}}}] if data block 1037 150 1033 Items[{Slot:2b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:892}}}] if data block 1037 150 1033 Items[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:893}}}] if data block 1037 150 1033 Items[{Slot:4b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:894}}}] if data block 1037 150 1033 Items[{Slot:5b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:895}}}] if data block 1037 150 1033 Items[{Slot:6b,id:"alexscaves:ferrouslime_ball",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:896}}}] if data block 1037 150 1033 Items[{Slot:7b,id:"alexscaves:scarlet_neodymium_ingot",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:897}}}] if data block 1037 150 1033 Items[{Slot:8b,id:"alexscaves:ferrouslime_ball",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:898}}}] if block 1045 149 1040 minecraft:smooth_stone if block 1060 149 1072 minecraft:smooth_stone unless entity @e[type=alexscaves:magnetic_weapon] run say galena-progress-actual-nine-marked-recipe-inputs
+botstart galenaprogress
+await 25 \[bot\] joined as galenaprogress
+bot physics manual
+cmd gamemode survival galenaprogress
+cmd tp galenaprogress 1037.5 150 1035.5 180 0
+await 15 \[bot\] teleported to .*1037\.5.*1035\.5
+await-cmd 10 galena-progress-known-prior-false-and-two-unregistered$ && execute if entity @a[name=galenaprogress,gamemode=survival] if entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/neodymium_ingot=false}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=false}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] unless data entity galenaprogress Inventory[0] run say galena-progress-known-prior-false-and-two-unregistered
+cmd data get entity galenaprogress UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+bot use 1037 150 1033 south
+await 8 \[bot\] did: use 1037 150 1033 south$
+bot expect inventory-within 10 menu 63
+await 12 \[bot\] expect inventory ok menu 63$
+# Earn the prior actual inventory predicate first, by moving the real marked
+# ingot from the native paid chest. No command grants an advancement.
+bot expect inventory-within 10 slot 7 alexscaves:scarlet_neodymium_ingot 1
+await 12 \[bot\] expect inventory ok slot 7 (?:alexscaves:)?scarlet_neodymium_ingot 1$
+bot inventory-click 7 left
+await 8 \[bot\] did: inventory-click 7 left$
+bot expect inventory-within 10 cursor alexscaves:scarlet_neodymium_ingot 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?scarlet_neodymium_ingot 1$
+bot inventory-click 61 left
+await 8 \[bot\] did: inventory-click 61 left$
+bot expect inventory-within 10 slot 61 alexscaves:scarlet_neodymium_ingot 1
+await 12 \[bot\] expect inventory ok slot 61 (?:alexscaves:)?scarlet_neodymium_ingot 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await-cmd 10 galena-progress-actual-chest-transfer-7$ && execute if data entity galenaprogress Inventory[{Slot:7b,id:"alexscaves:scarlet_neodymium_ingot",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:897}}}] unless data block 1037 150 1033 Items[{Slot:7b}] run say galena-progress-actual-chest-transfer-7
+await-cmd 10 galena-progress-known-prior-ingot-earned$ && execute if entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/neodymium_ingot=true}] if data entity galenaprogress Inventory[{Slot:7b,id:"alexscaves:scarlet_neodymium_ingot",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:897}}}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=false}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] run say galena-progress-known-prior-ingot-earned
+bot expect inventory-within 10 slot 4 alexscaves:telecore 1
+await 12 \[bot\] expect inventory ok slot 4 (?:alexscaves:)?telecore 1$
+bot inventory-click 4 left
+await 8 \[bot\] did: inventory-click 4 left$
+bot expect inventory-within 10 cursor alexscaves:telecore 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?telecore 1$
+bot inventory-click 58 left
+await 8 \[bot\] did: inventory-click 58 left$
+bot expect inventory-within 10 slot 58 alexscaves:telecore 1
+await 12 \[bot\] expect inventory ok slot 58 (?:alexscaves:)?telecore 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await-cmd 10 galena-progress-actual-chest-transfer-4$ && execute if data entity galenaprogress Inventory[{Slot:4b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:894}}}] unless data block 1037 150 1033 Items[{Slot:4b}] run say galena-progress-actual-chest-transfer-4
+await-cmd 10 galena-progress-marked-telecore-picked-but-unregistered$ && execute if entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/neodymium_ingot=true}] if data entity galenaprogress Inventory[{Slot:4b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:894}}}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=false}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] run say galena-progress-marked-telecore-picked-but-unregistered
+bot expect inventory-within 10 slot 0 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 0 (?:alexscaves:)?packed_galena 1$
+bot inventory-click 0 left
+await 8 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?packed_galena 1$
+bot inventory-click 54 left
+await 8 \[bot\] did: inventory-click 54 left$
+bot expect inventory-within 10 slot 54 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 54 (?:alexscaves:)?packed_galena 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await-cmd 10 galena-progress-actual-chest-transfer-0$ && execute if data entity galenaprogress Inventory[{Slot:0b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:890}}}] unless data block 1037 150 1033 Items[{Slot:0b}] run say galena-progress-actual-chest-transfer-0
+bot expect inventory-within 10 slot 1 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 1 (?:alexscaves:)?packed_galena 1$
+bot inventory-click 1 left
+await 8 \[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 cursor alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?packed_galena 1$
+bot inventory-click 55 left
+await 8 \[bot\] did: inventory-click 55 left$
+bot expect inventory-within 10 slot 55 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 55 (?:alexscaves:)?packed_galena 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await-cmd 10 galena-progress-actual-chest-transfer-1$ && execute if data entity galenaprogress Inventory[{Slot:1b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:891}}}] unless data block 1037 150 1033 Items[{Slot:1b}] run say galena-progress-actual-chest-transfer-1
+bot expect inventory-within 10 slot 2 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 2 (?:alexscaves:)?packed_galena 1$
+bot inventory-click 2 left
+await 8 \[bot\] did: inventory-click 2 left$
+bot expect inventory-within 10 cursor alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?packed_galena 1$
+bot inventory-click 56 left
+await 8 \[bot\] did: inventory-click 56 left$
+bot expect inventory-within 10 slot 56 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 56 (?:alexscaves:)?packed_galena 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await-cmd 10 galena-progress-actual-chest-transfer-2$ && execute if data entity galenaprogress Inventory[{Slot:2b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:892}}}] unless data block 1037 150 1033 Items[{Slot:2b}] run say galena-progress-actual-chest-transfer-2
+bot expect inventory-within 10 slot 3 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 3 (?:alexscaves:)?packed_galena 1$
+bot inventory-click 3 left
+await 8 \[bot\] did: inventory-click 3 left$
+bot expect inventory-within 10 cursor alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?packed_galena 1$
+bot inventory-click 57 left
+await 8 \[bot\] did: inventory-click 57 left$
+bot expect inventory-within 10 slot 57 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 57 (?:alexscaves:)?packed_galena 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await-cmd 10 galena-progress-actual-chest-transfer-3$ && execute if data entity galenaprogress Inventory[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:893}}}] unless data block 1037 150 1033 Items[{Slot:3b}] run say galena-progress-actual-chest-transfer-3
+bot expect inventory-within 10 slot 5 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 5 (?:alexscaves:)?packed_galena 1$
+bot inventory-click 5 left
+await 8 \[bot\] did: inventory-click 5 left$
+bot expect inventory-within 10 cursor alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?packed_galena 1$
+bot inventory-click 59 left
+await 8 \[bot\] did: inventory-click 59 left$
+bot expect inventory-within 10 slot 59 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 59 (?:alexscaves:)?packed_galena 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await-cmd 10 galena-progress-actual-chest-transfer-5$ && execute if data entity galenaprogress Inventory[{Slot:5b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:895}}}] unless data block 1037 150 1033 Items[{Slot:5b}] run say galena-progress-actual-chest-transfer-5
+bot expect inventory-within 10 slot 6 alexscaves:ferrouslime_ball 1
+await 12 \[bot\] expect inventory ok slot 6 (?:alexscaves:)?ferrouslime_ball 1$
+bot inventory-click 6 left
+await 8 \[bot\] did: inventory-click 6 left$
+bot expect inventory-within 10 cursor alexscaves:ferrouslime_ball 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?ferrouslime_ball 1$
+bot inventory-click 60 left
+await 8 \[bot\] did: inventory-click 60 left$
+bot expect inventory-within 10 slot 60 alexscaves:ferrouslime_ball 1
+await 12 \[bot\] expect inventory ok slot 60 (?:alexscaves:)?ferrouslime_ball 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await-cmd 10 galena-progress-actual-chest-transfer-6$ && execute if data entity galenaprogress Inventory[{Slot:6b,id:"alexscaves:ferrouslime_ball",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:896}}}] unless data block 1037 150 1033 Items[{Slot:6b}] run say galena-progress-actual-chest-transfer-6
+bot expect inventory-within 10 slot 8 alexscaves:ferrouslime_ball 1
+await 12 \[bot\] expect inventory ok slot 8 (?:alexscaves:)?ferrouslime_ball 1$
+bot inventory-click 8 left
+await 8 \[bot\] did: inventory-click 8 left$
+bot expect inventory-within 10 cursor alexscaves:ferrouslime_ball 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?ferrouslime_ball 1$
+bot inventory-click 62 left
+await 8 \[bot\] did: inventory-click 62 left$
+bot expect inventory-within 10 slot 62 alexscaves:ferrouslime_ball 1
+await 12 \[bot\] expect inventory ok slot 62 (?:alexscaves:)?ferrouslime_ball 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await-cmd 10 galena-progress-actual-chest-transfer-8$ && execute if data entity galenaprogress Inventory[{Slot:8b,id:"alexscaves:ferrouslime_ball",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:898}}}] unless data block 1037 150 1033 Items[{Slot:8b}] run say galena-progress-actual-chest-transfer-8
+await-cmd 10 galena-progress-nine-physical-payers-in-player$ && execute unless data block 1037 150 1033 Items[0] if data entity galenaprogress Inventory[{Slot:0b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:890}}}] if data entity galenaprogress Inventory[{Slot:1b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:891}}}] if data entity galenaprogress Inventory[{Slot:2b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:892}}}] if data entity galenaprogress Inventory[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:893}}}] if data entity galenaprogress Inventory[{Slot:4b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:894}}}] if data entity galenaprogress Inventory[{Slot:5b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:895}}}] if data entity galenaprogress Inventory[{Slot:6b,id:"alexscaves:ferrouslime_ball",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:896}}}] if data entity galenaprogress Inventory[{Slot:7b,id:"alexscaves:scarlet_neodymium_ingot",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:897}}}] if data entity galenaprogress Inventory[{Slot:8b,id:"alexscaves:ferrouslime_ball",count:1,components:{"minecraft:custom_data":{GalenaProgressIngredient:898}}}] unless data entity galenaprogress Inventory[{id:"alexscaves:galena_gauntlet"}] run say galena-progress-nine-physical-payers-in-player
+bot inventory-close
+await 8 \[bot\] did: inventory-close$
+bot use 1037 150 1037 north
+await 8 \[bot\] did: use 1037 150 1037 north$
+bot expect inventory-within 10 menu 46
+await 12 \[bot\] expect inventory ok menu 46$
+bot expect inventory-within 10 slot 41 alexscaves:telecore 1
+await 12 \[bot\] expect inventory ok slot 41 (?:alexscaves:)?telecore 1$
+bot expect inventory-within 10 slot 45 alexscaves:ferrouslime_ball 1
+await 12 \[bot\] expect inventory ok slot 45 (?:alexscaves:)?ferrouslime_ball 1$
+# Exact crafting-table grid (slots1..9), not the stale base inventory.
+# All nine distinct marked materials debit through ordinary clicks.
+bot expect inventory-within 10 slot 37 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 37 (?:alexscaves:)?packed_galena 1$
+bot inventory-click 37 left
+await 8 \[bot\] did: inventory-click 37 left$
+bot expect inventory-within 10 cursor alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?packed_galena 1$
+bot inventory-click 1 left
+await 8 \[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 slot 1 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 1 (?:alexscaves:)?packed_galena 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 10 slot 38 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 38 (?:alexscaves:)?packed_galena 1$
+bot inventory-click 38 left
+await 8 \[bot\] did: inventory-click 38 left$
+bot expect inventory-within 10 cursor alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?packed_galena 1$
+bot inventory-click 2 left
+await 8 \[bot\] did: inventory-click 2 left$
+bot expect inventory-within 10 slot 2 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 2 (?:alexscaves:)?packed_galena 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 10 slot 39 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 39 (?:alexscaves:)?packed_galena 1$
+bot inventory-click 39 left
+await 8 \[bot\] did: inventory-click 39 left$
+bot expect inventory-within 10 cursor alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?packed_galena 1$
+bot inventory-click 3 left
+await 8 \[bot\] did: inventory-click 3 left$
+bot expect inventory-within 10 slot 3 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 3 (?:alexscaves:)?packed_galena 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 10 slot 40 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 40 (?:alexscaves:)?packed_galena 1$
+bot inventory-click 40 left
+await 8 \[bot\] did: inventory-click 40 left$
+bot expect inventory-within 10 cursor alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?packed_galena 1$
+bot inventory-click 4 left
+await 8 \[bot\] did: inventory-click 4 left$
+bot expect inventory-within 10 slot 4 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 4 (?:alexscaves:)?packed_galena 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 10 slot 41 alexscaves:telecore 1
+await 12 \[bot\] expect inventory ok slot 41 (?:alexscaves:)?telecore 1$
+bot inventory-click 41 left
+await 8 \[bot\] did: inventory-click 41 left$
+bot expect inventory-within 10 cursor alexscaves:telecore 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?telecore 1$
+bot inventory-click 5 left
+await 8 \[bot\] did: inventory-click 5 left$
+bot expect inventory-within 10 slot 5 alexscaves:telecore 1
+await 12 \[bot\] expect inventory ok slot 5 (?:alexscaves:)?telecore 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 10 slot 42 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 42 (?:alexscaves:)?packed_galena 1$
+bot inventory-click 42 left
+await 8 \[bot\] did: inventory-click 42 left$
+bot expect inventory-within 10 cursor alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?packed_galena 1$
+bot inventory-click 6 left
+await 8 \[bot\] did: inventory-click 6 left$
+bot expect inventory-within 10 slot 6 alexscaves:packed_galena 1
+await 12 \[bot\] expect inventory ok slot 6 (?:alexscaves:)?packed_galena 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 10 slot 43 alexscaves:ferrouslime_ball 1
+await 12 \[bot\] expect inventory ok slot 43 (?:alexscaves:)?ferrouslime_ball 1$
+bot inventory-click 43 left
+await 8 \[bot\] did: inventory-click 43 left$
+bot expect inventory-within 10 cursor alexscaves:ferrouslime_ball 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?ferrouslime_ball 1$
+bot inventory-click 7 left
+await 8 \[bot\] did: inventory-click 7 left$
+bot expect inventory-within 10 slot 7 alexscaves:ferrouslime_ball 1
+await 12 \[bot\] expect inventory ok slot 7 (?:alexscaves:)?ferrouslime_ball 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 10 slot 44 alexscaves:scarlet_neodymium_ingot 1
+await 12 \[bot\] expect inventory ok slot 44 (?:alexscaves:)?scarlet_neodymium_ingot 1$
+bot inventory-click 44 left
+await 8 \[bot\] did: inventory-click 44 left$
+bot expect inventory-within 10 cursor alexscaves:scarlet_neodymium_ingot 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?scarlet_neodymium_ingot 1$
+bot inventory-click 8 left
+await 8 \[bot\] did: inventory-click 8 left$
+bot expect inventory-within 10 slot 8 alexscaves:scarlet_neodymium_ingot 1
+await 12 \[bot\] expect inventory ok slot 8 (?:alexscaves:)?scarlet_neodymium_ingot 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 10 slot 45 alexscaves:ferrouslime_ball 1
+await 12 \[bot\] expect inventory ok slot 45 (?:alexscaves:)?ferrouslime_ball 1$
+bot inventory-click 45 left
+await 8 \[bot\] did: inventory-click 45 left$
+bot expect inventory-within 10 cursor alexscaves:ferrouslime_ball 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?ferrouslime_ball 1$
+bot inventory-click 9 left
+await 8 \[bot\] did: inventory-click 9 left$
+bot expect inventory-within 10 slot 9 alexscaves:ferrouslime_ball 1
+await 12 \[bot\] expect inventory ok slot 9 (?:alexscaves:)?ferrouslime_ball 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 10 slot 0 alexscaves:galena_gauntlet 1
+await 12 \[bot\] expect inventory ok slot 0 (?:alexscaves:)?galena_gauntlet 1$
+bot inventory-click 0 left
+await 8 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor alexscaves:galena_gauntlet 1
+await 12 \[bot\] expect inventory ok cursor (?:alexscaves:)?galena_gauntlet 1$
+bot inventory-click 37 left
+await 8 \[bot\] did: inventory-click 37 left$
+bot expect inventory-within 10 slot 37 alexscaves:galena_gauntlet 1
+await 12 \[bot\] expect inventory ok slot 37 (?:alexscaves:)?galena_gauntlet 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot inventory-close
+await 8 \[bot\] did: inventory-close$
+await-cmd 10 galena-progress-real-crafted-gauntlet-nine-consumed$ && execute if data entity galenaprogress Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:890}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:891}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:892}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:893}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:894}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:895}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:896}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:897}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:898}}}] unless data block 1037 150 1033 Items[0] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48] if entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/neodymium_ingot=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=false}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] run say galena-progress-real-crafted-gauntlet-nine-consumed
+cmd clear galenaprogress alexscaves:galena_gauntlet 0
+await 8 Found 1 matching item
+# Set up two ordinary living vanilla targets before any actual remote use.
+# Fixed UUIDs let the ordinary data command read the real dying body, because
+# the @e selector excludes dead entities. No target damage is injected.
+cmd summon minecraft:cow 1045.5 150 1040.5 {UUID:[I;0,0,0,3585],PersistenceRequired:1b,NoAI:1b,Health:5f,Fire:0s,Tags:["galena_challenge_near"]}
+cmd summon minecraft:cow 1060.5 150 1072.5 {UUID:[I;0,0,0,3586],PersistenceRequired:1b,NoAI:1b,Health:5f,Fire:0s,Tags:["galena_challenge_far"]}
+cmd attribute 00000000-0000-0000-0000-000000000e01 minecraft:knockback_resistance base set 1
+cmd attribute 00000000-0000-0000-0000-000000000e02 minecraft:knockback_resistance base set 1
+await-cmd 10 galena-progress-both-actual-living-targets-before$ && execute positioned 1045.5 150 1040.5 if entity @e[type=minecraft:cow,tag=galena_challenge_near,distance=..0.2,nbt={Health:5f,NoAI:1b,Fire:0s}] positioned 1060.5 150 1072.5 if entity @e[type=minecraft:cow,tag=galena_challenge_far,distance=..0.2,nbt={Health:5f,NoAI:1b,Fire:0s}] unless entity @e[type=alexscaves:magnetic_weapon] run say galena-progress-both-actual-living-targets-before
+cmd tick rate 10
+# Actual near Survival remote kill with the same genuinely crafted tool.
+cmd tp galenaprogress 1037.5 150 1040.5 -90 3
+await 15 \[bot\] teleported to .*1037\.5.*1040\.5
+cmd item replace entity galenaprogress weapon.offhand with minecraft:iron_sword[minecraft:damage=2,minecraft:custom_data={GalenaProgressBlade:899}]
+bot expect inventory-within 10 slot 36 alexscaves:galena_gauntlet 1
+await 12 \[bot\] expect inventory ok slot 36 (?:alexscaves:)?galena_gauntlet 1$
+bot expect inventory-within 10 slot 45 minecraft:iron_sword 1
+await 12 \[bot\] expect inventory ok slot 45 (?:minecraft:)?iron_sword 1$
+await-cmd 10 galena-progress-near-real-payer-and-actual-distance$ && execute positioned 1045.5 150 1040.5 if entity @a[name=galenaprogress,gamemode=survival,distance=7.9..8.1,nbt={equipment:{offhand:{id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{GalenaProgressBlade:899}}}}}] if entity @e[type=minecraft:cow,tag=galena_challenge_near,distance=..0.2,nbt={Health:5f,NoAI:1b,Fire:0s}] if data entity galenaprogress Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] run say galena-progress-near-real-payer-and-actual-distance
+bot hotbar 0
+await 8 \[bot\] did: hotbar 0$
+bot look -90 3
+await 8 \[bot\] did: look -90 3$
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 10 galena-progress-near-actual-detached-payer$ && execute if data entity galenaprogress Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1}}] unless entity @a[name=galenaprogress,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] if entity @e[type=alexscaves:magnetic_weapon] run say galena-progress-near-actual-detached-payer
+await-cmd 35 following entity data: 0(?:\.0)?f$ && data get entity 00000000-0000-0000-0000-000000000e01 Health
+cmd tick freeze
+await 8 (?:The game is frozen|commands\.tick\.status\.frozen)$
+cmd data get entity 00000000-0000-0000-0000-000000000e01 Health
+await 8 following entity data: 0(?:\.0)?f$
+cmd data get entity 00000000-0000-0000-0000-000000000e01 last_hurt_by_player
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity 00000000-0000-0000-0000-000000000e01 Pos
+await 8 following entity data: \[[^\]]+\]$
+cmd data get entity galenaprogress Pos
+await 8 following entity data: \[[^\]]+\]$
+await-cmd 10 galena-progress-near-actual-native-kill-no-registered-challenge$ && execute if data entity 00000000-0000-0000-0000-000000000e01 last_hurt_by_player if entity @a[name=galenaprogress,gamemode=survival] if entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/neodymium_ingot=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=false}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] if entity @e[type=alexscaves:magnetic_weapon] run say galena-progress-near-actual-native-kill-no-registered-challenge
+bot release-item
+await 8 \[bot\] did: release-item$
+wait 0.35
+cmd tick unfreeze
+await 8 (?:The game is running normally|commands\.tick\.status\.running)$
+await-cmd 28 galena-progress-near-same-paid-return$ && execute if data entity galenaprogress Inventory[{Slot:1b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{GalenaProgressBlade:899}}}] if data entity galenaprogress Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1}}] unless entity @a[name=galenaprogress,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{GalenaProgressBlade:899}}}}] run say galena-progress-near-same-paid-return
+bot expect inventory-within 10 slot 37 minecraft:iron_sword 1
+await 12 \[bot\] expect inventory ok slot 37 (?:minecraft:)?iron_sword 1$
+cmd data get entity galenaprogress Inventory[{Slot:1b}]
+await 8 following entity data: .*GalenaProgressBlade\s*:\s*899.*$
+# Actual far Survival remote kill with the same genuinely crafted tool.
+cmd tp galenaprogress 1037.5 150 1072.5 -90 3
+await 15 \[bot\] teleported to .*1037\.5.*1072\.5
+cmd item replace entity galenaprogress weapon.offhand with minecraft:iron_sword[minecraft:damage=2,minecraft:custom_data={GalenaProgressBlade:900}]
+bot expect inventory-within 10 slot 36 alexscaves:galena_gauntlet 1
+await 12 \[bot\] expect inventory ok slot 36 (?:alexscaves:)?galena_gauntlet 1$
+bot expect inventory-within 10 slot 45 minecraft:iron_sword 1
+await 12 \[bot\] expect inventory ok slot 45 (?:minecraft:)?iron_sword 1$
+await-cmd 10 galena-progress-far-real-payer-and-actual-distance$ && execute positioned 1060.5 150 1072.5 if entity @a[name=galenaprogress,gamemode=survival,distance=22.9..23.1,nbt={equipment:{offhand:{id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{GalenaProgressBlade:900}}}}}] if entity @e[type=minecraft:cow,tag=galena_challenge_far,distance=..0.2,nbt={Health:5f,NoAI:1b,Fire:0s}] if data entity galenaprogress Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1}}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] run say galena-progress-far-real-payer-and-actual-distance
+bot hotbar 0
+await 8 \[bot\] did: hotbar 0$
+bot look -90 3
+await 8 \[bot\] did: look -90 3$
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 10 galena-progress-far-actual-detached-payer$ && execute if data entity galenaprogress Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":2}}] unless entity @a[name=galenaprogress,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] if entity @e[type=alexscaves:magnetic_weapon] run say galena-progress-far-actual-detached-payer
+await-cmd 35 following entity data: 0(?:\.0)?f$ && data get entity 00000000-0000-0000-0000-000000000e02 Health
+cmd tick freeze
+await 8 (?:The game is frozen|commands\.tick\.status\.frozen)$
+cmd data get entity 00000000-0000-0000-0000-000000000e02 Health
+await 8 following entity data: 0(?:\.0)?f$
+cmd data get entity 00000000-0000-0000-0000-000000000e02 last_hurt_by_player
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity 00000000-0000-0000-0000-000000000e02 Pos
+await 8 following entity data: \[[^\]]+\]$
+cmd data get entity galenaprogress Pos
+await 8 following entity data: \[[^\]]+\]$
+await-cmd 10 galena-progress-far-actual-native-kill-no-registered-challenge$ && execute if data entity 00000000-0000-0000-0000-000000000e02 last_hurt_by_player if entity @a[name=galenaprogress,gamemode=survival] if entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/neodymium_ingot=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=false}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] if entity @e[type=alexscaves:magnetic_weapon] run say galena-progress-far-actual-native-kill-no-registered-challenge
+bot release-item
+await 8 \[bot\] did: release-item$
+wait 0.35
+cmd tick unfreeze
+await 8 (?:The game is running normally|commands\.tick\.status\.running)$
+await-cmd 28 galena-progress-far-same-paid-return$ && execute if data entity galenaprogress Inventory[{Slot:2b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{GalenaProgressBlade:900}}}] if data entity galenaprogress Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":2}}] unless entity @a[name=galenaprogress,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{GalenaProgressBlade:900}}}}] run say galena-progress-far-same-paid-return
+bot expect inventory-within 10 slot 38 minecraft:iron_sword 1
+await 12 \[bot\] expect inventory ok slot 38 (?:minecraft:)?iron_sword 1$
+cmd data get entity galenaprogress Inventory[{Slot:2b}]
+await 8 following entity data: .*GalenaProgressBlade\s*:\s*900.*$
+await-cmd 10 galena-progress-both-real-deaths-custody-and-missing-advancements$ && execute if data entity galenaprogress Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":2}}] if data entity galenaprogress Inventory[{Slot:1b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{GalenaProgressBlade:899}}}] if data entity galenaprogress Inventory[{Slot:2b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{GalenaProgressBlade:900}}}] unless entity @a[name=galenaprogress,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:cow,tag=galena_challenge_near] unless entity @e[type=minecraft:cow,tag=galena_challenge_far] if entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/neodymium_ingot=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=false}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] unless data block 1037 150 1033 Items[0] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{GalenaProgressBlade:899}}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{GalenaProgressBlade:900}}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:galena_gauntlet"}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:890}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:packed_galena",components:{"minecraft:custom_data":{GalenaProgressIngredient:890}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:891}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:packed_galena",components:{"minecraft:custom_data":{GalenaProgressIngredient:891}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:892}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:packed_galena",components:{"minecraft:custom_data":{GalenaProgressIngredient:892}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:893}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:packed_galena",components:{"minecraft:custom_data":{GalenaProgressIngredient:893}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:894}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:telecore",components:{"minecraft:custom_data":{GalenaProgressIngredient:894}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:895}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:packed_galena",components:{"minecraft:custom_data":{GalenaProgressIngredient:895}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:896}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:ferrouslime_ball",components:{"minecraft:custom_data":{GalenaProgressIngredient:896}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:897}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:scarlet_neodymium_ingot",components:{"minecraft:custom_data":{GalenaProgressIngredient:897}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:898}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:ferrouslime_ball",components:{"minecraft:custom_data":{GalenaProgressIngredient:898}}}}] run say galena-progress-both-real-deaths-custody-and-missing-advancements
+cmd clear galenaprogress minecraft:iron_sword 0
+await 8 Found 2 matching item
+cmd clear galenaprogress alexscaves:galena_gauntlet 0
+await 8 Found 1 matching item
+cmd tick rate 20
+bot quit
+stop
+start
+cmd forceload add 1024 1024 1071 1087
+await-cmd 40 galena-progress-cold-scene-chunks$ && execute if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1024 150 1056 if loaded 1024 150 1072 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1040 150 1056 if loaded 1040 150 1072 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1056 150 1056 if loaded 1056 150 1072 run say galena-progress-cold-scene-chunks
+botstart galenaprogress
+await 25 \[bot\] joined as galenaprogress
+bot physics manual
+await-cmd 10 galena-progress-cold-one-craft-two-physical-blades-known-ingot$ && execute if data entity galenaprogress Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":2}}] if data entity galenaprogress Inventory[{Slot:1b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{GalenaProgressBlade:899}}}] if data entity galenaprogress Inventory[{Slot:2b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{GalenaProgressBlade:900}}}] unless entity @a[name=galenaprogress,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:cow,tag=galena_challenge_near] unless entity @e[type=minecraft:cow,tag=galena_challenge_far] if entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/neodymium_ingot=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/telecore=false}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=true}] unless entity @a[name=galenaprogress,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] unless data block 1037 150 1033 Items[0] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{GalenaProgressBlade:899}}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{GalenaProgressBlade:900}}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:galena_gauntlet"}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:890}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:packed_galena",components:{"minecraft:custom_data":{GalenaProgressIngredient:890}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:891}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:packed_galena",components:{"minecraft:custom_data":{GalenaProgressIngredient:891}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:892}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:packed_galena",components:{"minecraft:custom_data":{GalenaProgressIngredient:892}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:893}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:packed_galena",components:{"minecraft:custom_data":{GalenaProgressIngredient:893}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:894}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:telecore",components:{"minecraft:custom_data":{GalenaProgressIngredient:894}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:895}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:packed_galena",components:{"minecraft:custom_data":{GalenaProgressIngredient:895}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:896}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:ferrouslime_ball",components:{"minecraft:custom_data":{GalenaProgressIngredient:896}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:897}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:scarlet_neodymium_ingot",components:{"minecraft:custom_data":{GalenaProgressIngredient:897}}}}] unless data entity galenaprogress Inventory[{components:{"minecraft:custom_data":{GalenaProgressIngredient:898}}}] unless entity @e[type=minecraft:item,x=1031,y=149,z=1030,dx=34,dy=6,dz=48,nbt={Item:{id:"alexscaves:ferrouslime_ball",components:{"minecraft:custom_data":{GalenaProgressIngredient:898}}}}] run say galena-progress-cold-one-craft-two-physical-blades-known-ingot
+bot expect inventory-within 10 slot 36 alexscaves:galena_gauntlet 1
+await 12 \[bot\] expect inventory ok slot 36 (?:alexscaves:)?galena_gauntlet 1$
+bot expect inventory-within 10 slot 37 minecraft:iron_sword 1
+await 12 \[bot\] expect inventory ok slot 37 (?:minecraft:)?iron_sword 1$
+bot expect inventory-within 10 slot 38 minecraft:iron_sword 1
+await 12 \[bot\] expect inventory ok slot 38 (?:minecraft:)?iron_sword 1$
+cmd data get entity galenaprogress UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity galenaprogress Inventory[{Slot:1b}]
+await 8 following entity data: .*GalenaProgressBlade\s*:\s*899.*$
+cmd data get entity galenaprogress Inventory[{Slot:2b}]
+await 8 following entity data: .*GalenaProgressBlade\s*:\s*900.*$
+cmd clear galenaprogress minecraft:iron_sword 0
+await 8 Found 2 matching item
+cmd clear galenaprogress alexscaves:galena_gauntlet 0
+await 8 Found 1 matching item
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop
