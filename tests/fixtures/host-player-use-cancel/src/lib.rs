@@ -7,9 +7,13 @@ struct Fixture;
 
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        entities::require()?;
-        stacks::require()?;
-        equipment::require()?.require_player_stack_cooldown()?;
+        moddedmc_api::content::require()?;
+        entities::require()?.require_extension(entities::EntitiesExtension::Player)?;
+        stacks::require()?.require_extension(stacks::StacksExtension::Component)?;
+        let eq = equipment::require()?;
+        eq.require_living_hands()?;
+        eq.require_living_use_details()?;
+        eq.require_player_stack_cooldown()?;
         equipment::require_player_use_cancel()?;
         Ok(())
     }

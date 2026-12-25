@@ -10,7 +10,11 @@ cmd gamemode survival eater
 # for deliberate wrong-hand/stale commands, not a race against chat scheduling.
 cmd item replace entity eater hotbar.0 with minecraft:golden_apple[minecraft:consumable={consume_seconds:6.0f,animation:"eat",sound:"minecraft:entity.generic.eat",has_consume_particles:0b,on_consume_effects:[]},minecraft:use_cooldown={seconds:1.0f,cooldown_group:"probe:gold"}] 2
 cmd item replace entity eater weapon.offhand with minecraft:golden_apple[minecraft:consumable={consume_seconds:6.0f,animation:"eat",sound:"minecraft:entity.generic.eat",has_consume_particles:0b,on_consume_effects:[]},minecraft:use_cooldown={seconds:1.0f,cooldown_group:"probe:other"}] 2
+await-cmd 8 following entity data: 2$ && data get entity eater Inventory[{Slot:0b}].count
+await-cmd 8 following entity data: 2$ && data get entity eater Inventory[{Slot:-106b}].count
 bot hotbar 0
+bot expect inventory-within 8 slot 36 minecraft:golden_apple 2
+await 12 \[bot\] expect inventory ok slot 36 golden_apple 2
 bot cmd probe_use_idle
 await 10 player use cancel probe 0: true
 bot use-item main
