@@ -179,9 +179,25 @@ struct Run<'a> {
     last: Option<Value>,
     connected: bool,
     live: Option<Instant>,
+    keep_client_alive: bool,
 }
 
 impl Run<'_> {
+    fn stop_or_disconnect_client(&mut self, metrics: &mut Metrics) -> Result<(), String> {
+        if self.keep_client_alive {
+            if self.connected {
+                if let Some(client) = self.client.as_mut() {
+                    let _ = client.wire.request("disconnect", &json!({}), 15_000);
+                }
+                self.connected = false;
+            }
+        } else if let Some(mut client) = self.client.take() {
+            client.stop(metrics)?;
+            self.connected = false;
+        }
+        Ok(())
+    }
+
     fn step(
         &mut self,
         action: &Action,
@@ -201,15 +217,14 @@ impl Run<'_> {
                 )?;
                 server.prepare(self.scenario)?;
                 self.server = Some(server);
-                self.client = Some(Client::start(self.options, self.artifacts, self.scenario)?);
+                if self.client.is_none() {
+                    self.client = Some(Client::start(self.options, self.artifacts, self.scenario)?);
+                }
                 None
             }
             Action::Stop => {
                 self.stop_peers()?;
-                if let Some(mut client) = self.client.take() {
-                    client.stop(metrics)?;
-                    self.connected = false;
-                }
+                self.stop_or_disconnect_client(metrics)?;
                 if let Some(mut server) = self.server.take() {
                     server.request_stop()?;
                     server.finish_stop()?;
@@ -702,6 +717,7 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
         last: None,
         connected: false,
         live: None,
+        keep_client_alive: false,
     };
     let skip = slot.is_err();
     if let Err(error) = &slot {
@@ -710,6 +726,157 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
     run_steps(&scenario, &source, &mut state, &mut report, skip);
     finish_run(&artifacts, &mut state, &mut report, slot.is_ok())?;
     Ok(report)
+}
+
+/// Run multiple graphical client scenarios sequentially while reusing one warm
+/// Minecraft Fabric JVM across consecutive scenarios that have no custom client
+/// config fixtures. Eliminates repeated ~25-40s JVM cold boots across a batch.
+pub fn run_batch(paths: &[PathBuf], options: &Options) -> Result<Vec<ClientReport>, String> {
+    let slot = ClientSlot::acquire();
+    let mut reports = Vec::with_capacity(paths.len());
+    let mut shared: Option<(Client, PathBuf)> = None;
+    for (index, path) in paths.iter().enumerate() {
+        let is_last = index + 1 == paths.len();
+        let report = run_batch_item(
+            path,
+            index,
+            is_last,
+            options,
+            slot.as_ref().err(),
+            &mut shared,
+        )?;
+        reports.push(report);
+    }
+    if let Some((mut remaining_client, remaining_dir)) = shared.take() {
+        let mut scratch = Metrics::default();
+        let _ = remaining_client.stop(&mut scratch);
+        let _ = fs::remove_dir_all(&remaining_dir);
+    }
+    Ok(reports)
+}
+
+fn run_batch_item(
+    path: &Path,
+    index: usize,
+    is_last: bool,
+    options: &Options,
+    slot_error: Option<&String>,
+    shared: &mut Option<(Client, PathBuf)>,
+) -> Result<ClientReport, String> {
+    let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let mut scenario = scenario::parse_client(&source)?;
+    resolve_fixtures(path, &mut scenario)?;
+    let artifacts = RunArtifacts::new(path, &options.target, &options.cache)?;
+    let mut report = ClientReport::new(path.to_path_buf(), artifacts.directory.clone());
+
+    let reusable = scenario.client_fixtures.is_empty();
+    if !reusable && let Some((mut old_client, old_dir)) = shared.take() {
+        let mut scratch = Metrics::default();
+        let _ = old_client.stop(&mut scratch);
+        let _ = fs::remove_dir_all(&old_dir);
+    }
+    let (initial_client, active_client_dir) = if reusable && let Some((c, dir)) = shared.take() {
+        (Some(c), dir)
+    } else {
+        (None, artifacts.client_directory.clone())
+    };
+    let offset_port = options
+        .port
+        .saturating_add((index as u16).saturating_mul(2));
+    let scenario_options = Options {
+        subject: options.subject.clone(),
+        mods: options.mods.clone(),
+        launcher: options.launcher.clone(),
+        bot: options.bot.clone(),
+        target: options.target.clone(),
+        cache: options.cache.clone(),
+        port: if offset_port >= 65534 {
+            options.port
+        } else {
+            offset_port
+        },
+        startup_timeout: options.startup_timeout,
+        uncapped: options.uncapped,
+    };
+    let keep_alive = reusable && !is_last;
+    let mut state = Run {
+        options: &scenario_options,
+        scenario: &scenario,
+        artifacts: &artifacts,
+        server: None,
+        client: initial_client,
+        peers: BTreeMap::new(),
+        peer_logs: Vec::new(),
+        elapsed: 0,
+        restarts: 0,
+        last: None,
+        connected: false,
+        live: None,
+        keep_client_alive: keep_alive,
+    };
+    if let Some(error) = slot_error {
+        report.error = Some(error.clone());
+    }
+    run_steps(
+        &scenario,
+        &source,
+        &mut state,
+        &mut report,
+        slot_error.is_some(),
+    );
+    finish_batch_item(
+        &artifacts,
+        &active_client_dir,
+        &mut state,
+        &mut report,
+        slot_error.is_none(),
+        keep_alive,
+        shared,
+    )?;
+    Ok(report)
+}
+
+fn finish_batch_item(
+    artifacts: &RunArtifacts,
+    active_client_dir: &Path,
+    state: &mut Run<'_>,
+    report: &mut ClientReport,
+    prune: bool,
+    keep_alive: bool,
+    shared: &mut Option<(Client, PathBuf)>,
+) -> Result<(), String> {
+    let can_keep = keep_alive
+        && report.error.is_none()
+        && !report
+            .steps
+            .iter()
+            .any(|s| matches!(s.status, Status::Fail | Status::Blocked))
+        && state
+            .client
+            .as_mut()
+            .is_some_and(|c| c.launcher.exited().ok().flatten().is_none());
+    if can_keep {
+        if state.connected {
+            if let Some(client) = state.client.as_mut() {
+                let _ = client.wire.request("disconnect", &json!({}), 15_000);
+            }
+            state.connected = false;
+        }
+        if let Some(client) = state.client.take() {
+            *shared = Some((client, active_client_dir.to_path_buf()));
+        }
+        finish_run_with_client_dir(artifacts, active_client_dir, state, report, prune, false)?;
+        let shots = active_client_dir.join("screenshots");
+        if shots.is_dir() {
+            let _ = fs::remove_dir_all(&shots);
+        }
+    } else {
+        finish_run_with_client_dir(artifacts, active_client_dir, state, report, prune, true)?;
+        if active_client_dir != artifacts.client_directory {
+            let _ = fs::remove_dir_all(active_client_dir);
+        }
+    }
+    Ok(())
 }
 
 fn run_steps(
@@ -775,6 +942,24 @@ fn finish_run(
     report: &mut ClientReport,
     prune: bool,
 ) -> Result<(), String> {
+    finish_run_with_client_dir(
+        artifacts,
+        &artifacts.client_directory,
+        state,
+        report,
+        prune,
+        true,
+    )
+}
+
+fn finish_run_with_client_dir(
+    artifacts: &RunArtifacts,
+    client_directory: &Path,
+    state: &mut Run<'_>,
+    report: &mut ClientReport,
+    prune: bool,
+    remove_client_dir: bool,
+) -> Result<(), String> {
     if state.live.take().is_some()
         && let Some(server) = state.server.as_mut()
         && let Err(error) = server.require("tick freeze", "The game is frozen")
@@ -800,10 +985,13 @@ fn finish_run(
     {
         report.error = Some(error);
     }
-    match artifacts.collect_client() {
+    match artifacts.collect_client_from(client_directory) {
         Ok(files) => {
             report.artifacts = files;
-            if client_stopped && let Err(error) = artifacts.remove_client_directory() {
+            if remove_client_dir
+                && client_stopped
+                && let Err(error) = artifacts.remove_client_directory()
+            {
                 report.error = Some(error);
             }
         }
