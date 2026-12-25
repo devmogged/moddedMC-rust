@@ -1,0 +1,46 @@
+# #4793 / engine #589: a connected Java-protocol observer must receive the reloaded
+# health field. A server-only /data match is not enough. This fixture uses no mods.
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart healthwatch
+await 15 \[bot\] joined as healthwatch
+cmd gamemode creative healthwatch
+cmd tp healthwatch 1025.5 105 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 30 ^Test passed$ && execute if loaded 1024 104 1023 if loaded 1027 104 1026
+cmd fill 1023 104 1022 1029 104 1029 minecraft:stone
+cmd fill 1023 105 1022 1029 112 1029 minecraft:air
+cmd summon minecraft:iron_golem 1025.5 105 1025.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["health_gate"]}
+await-cmd 8 following entity data: 100(?:[.]0)?f$ && data get entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] Health
+bot expect entity-within 12 minecraft:iron_golem near 1025.5 105 1025.5 within 2 tracked-health 100 count 1
+await 15 \[bot\] expect entity ok .*tracked-health 100 count 1 \(1 visible\)
+cmd damage @e[type=minecraft:iron_golem,tag=health_gate,limit=1] 6 minecraft:generic
+await-cmd 8 following entity data: 94(?:[.]0)?f$ && data get entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] Health
+bot expect entity-within 12 minecraft:iron_golem near 1025.5 105 1025.5 within 2 tracked-health 94 count 1
+await 15 \[bot\] expect entity ok .*tracked-health 94 count 1 \(1 visible\)
+cmd data merge entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] {Health:42f}
+await-cmd 8 following entity data: 42(?:[.]0)?f$ && data get entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] Health
+bot expect entity-within 12 minecraft:iron_golem near 1025.5 105 1025.5 within 2 tracked-health 42 count 1
+await 15 \[bot\] expect entity ok .*tracked-health 42 count 1 \(1 visible\)
+cmd data merge entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] {Health:250f}
+await-cmd 8 following entity data: 100(?:[.]0)?f$ && data get entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] Health
+bot expect entity-within 12 minecraft:iron_golem near 1025.5 105 1025.5 within 2 tracked-health 100 count 1
+await 15 \[bot\] expect entity ok .*tracked-health 100 count 1 \(1 visible\)
+cmd attribute @e[type=minecraft:iron_golem,tag=health_gate,limit=1] minecraft:max_health base set 190
+cmd data merge entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] {Health:141f}
+await-cmd 8 following entity data: 141(?:[.]0)?f$ && data get entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] Health
+bot expect entity-within 12 minecraft:iron_golem near 1025.5 105 1025.5 within 2 tracked-health 141 count 1
+await 15 \[bot\] expect entity ok .*tracked-health 141 count 1 \(1 visible\)
+cmd data merge entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] {Health:250f}
+await-cmd 8 following entity data: 190(?:[.]0)?f$ && data get entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] Health
+bot expect entity-within 12 minecraft:iron_golem near 1025.5 105 1025.5 within 2 tracked-health 190 count 1
+await 15 \[bot\] expect entity ok .*tracked-health 190 count 1 \(1 visible\)
+cmd data merge entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] {Health:42f}
+await-cmd 8 following entity data: 42(?:[.]0)?f$ && data get entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] Health
+bot expect entity-within 12 minecraft:iron_golem near 1025.5 105 1025.5 within 2 tracked-health 42 count 1
+await 15 \[bot\] expect entity ok .*tracked-health 42 count 1 \(1 visible\)
+cmd data remove entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] Health
+await-cmd 8 following entity data: 190(?:[.]0)?f$ && data get entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] Health
+bot expect entity-within 12 minecraft:iron_golem near 1025.5 105 1025.5 within 2 tracked-health 190 count 1
+await 15 \[bot\] expect entity ok .*tracked-health 190 count 1 \(1 visible\)
+stop
