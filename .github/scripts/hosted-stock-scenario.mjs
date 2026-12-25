@@ -12,6 +12,7 @@ const GITMODULES = ".gitmodules";
 const MODULE = "engine/pumpkin";
 const SHA = /^[0-9a-f]{40}$/;
 const WRITER = new Set(["admin", "maintain", "write"]);
+const KNOWN_PERMISSION = new Set([...WRITER, "triage", "read", "none"]);
 const DECISION = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);
 const STOCK_STEPS = new Set(["start", "stop", "cmd", "wait", "await", "await-cmd",
   "await-all", "expect", "expect-all", "reject", "reject-log", "botstart", "bot"]);
@@ -59,8 +60,19 @@ function sameLogin(left, right) {
     left.toLowerCase() === right.toLowerCase();
 }
 
+function standingObjectors(pr, reviews) {
+  const latest = new Map();
+  for (const item of reviews) {
+    const login = item.user?.login;
+    if (typeof login !== "string" || sameLogin(login, pr.user?.login) || !DECISION.has(item.state)) continue;
+    latest.set(login.toLowerCase(), item);
+  }
+  return [...latest.values()].filter((item) => item.state === "CHANGES_REQUESTED")
+    .map((item) => item.user.login);
+}
+
 export function authorize(profile, { event, repository, ref, attempt, actor, sender,
-  actorPermission, authorPermission, reviewerPermission, pr, reviews }) {
+  actorPermission, authorPermission, reviewerPermission, objectorPermissions, pr, reviews }) {
   require(profile.enabled === true && event === "workflow_dispatch" && repository === REPOSITORY &&
     ref === "refs/heads/main" && attempt === "1", "not a first manual dispatch on canonical main");
   require(sameLogin(actor, sender) && WRITER.has(actorPermission), "dispatcher is not a writer");
@@ -77,6 +89,12 @@ export function authorize(profile, { event, repository, ref, attempt, actor, sen
   const latest = reviews.filter((item) => sameLogin(item.user?.login, review.user.login) &&
     DECISION.has(item.state)).at(-1);
   require(latest?.id === review.id, "independent reviewer changed their decision");
+  for (const login of standingObjectors(pr, reviews)) {
+    const key = login.toLowerCase();
+    require(objectorPermissions && Object.hasOwn(objectorPermissions, key) &&
+      KNOWN_PERMISSION.has(objectorPermissions[key]), "unverified standing review objection");
+    require(!WRITER.has(objectorPermissions[key]), "standing maintainer objection prevents hosted proof");
+  }
 }
 
 export async function admitFromGitHub(github, context, suite, attempt) {
@@ -99,7 +117,10 @@ export async function admitFromGitHub(github, context, suite, attempt) {
     event: context.eventName, repository: `${repo.owner}/${repo.repo}`,
     ref: context.ref, attempt, actor: context.actor, sender: context.payload.sender?.login,
     actorPermission: await permission(context.actor), authorPermission: await permission(pr.user.login),
-    reviewerPermission: await permission(review.user.login), pr, reviews,
+    reviewerPermission: await permission(review.user.login),
+    objectorPermissions: Object.fromEntries(await Promise.all(
+      standingObjectors(pr, reviews).map(async (login) => [login.toLowerCase(), await permission(login)]))),
+    pr, reviews,
   });
   return profile;
 }

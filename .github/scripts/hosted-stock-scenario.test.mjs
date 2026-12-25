@@ -19,7 +19,7 @@ function request() {
   return {
     event: "workflow_dispatch", repository: REPOSITORY, ref: "refs/heads/main", attempt: "1",
     actor: "alice", sender: "alice", actorPermission: "write", authorPermission: "write",
-    reviewerPermission: "maintain",
+    reviewerPermission: "maintain", objectorPermissions: {},
     pr: {
       number: 4853, state: "open", draft: true, user: { login: "alice" },
       head: { sha: PROFILE.head, ref: PROFILE.branch, repo: { full_name: REPOSITORY } },
@@ -63,6 +63,22 @@ test("only first manual owned exact drafts with independent live approval are ad
     mutate(input);
     assert.throws(() => authorize(PROFILE, input));
   }
+});
+
+test("another standing writer objection also blocks the named review", () => {
+  const input = request();
+  input.reviews.push({ id: 10, state: "CHANGES_REQUESTED", commit_id: PROFILE.head,
+    user: { login: "second-reviewer" } });
+  assert.throws(() => authorize(PROFILE, input), /unverified standing/);
+  input.objectorPermissions["second-reviewer"] = "unknown";
+  assert.throws(() => authorize(PROFILE, input), /unverified standing/);
+  input.objectorPermissions["second-reviewer"] = "write";
+  assert.throws(() => authorize(PROFILE, input), /maintainer objection/);
+  input.objectorPermissions["second-reviewer"] = "read";
+  assert.doesNotThrow(() => authorize(PROFILE, input));
+  input.objectorPermissions["second-reviewer"] = "write";
+  input.reviews.push({ ...input.reviews[1], id: 11, state: "DISMISSED" });
+  assert.doesNotThrow(() => authorize(PROFILE, input));
 });
 
 test("the stock directive list rejects any path-bearing mod/reference/config staging", () => {
