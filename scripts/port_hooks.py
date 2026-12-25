@@ -157,14 +157,24 @@ def config(row, name, raw):
             return
         if not symbol(obj["package"]):
             raise ValueError("invalid mixin package")
+        plugin = obj.get("plugin")
+        if plugin is not None and plugin != "" and (not symbol(plugin)
+                or not all(part.replace("$", "_").isidentifier() for part in plugin.split("."))):
+            raise ValueError("invalid mixin plugin")
+        # Stage the whole config before it contributes side or plugin evidence.
+        # A later invalid side must not leave an earlier client-only declaration.
+        declared = []
         for side in ("mixins", "client", "server"):
             values = obj.get(side, [])
             if (not isinstance(values, list) or len(values) > 8192
                     or not all(symbol(value) for value in values)):
                 raise ValueError("unsupported mixin entries")
             for value in values:
-                row["sides"][class_id(obj["package"] + "." + value)].add(side)
-        if obj.get("plugin"):
+                declared.append((class_id(obj["package"] + "." + value), side))
+        for owner, side in declared:
+            row["sides"][owner].add(side)
+            row["mixin_admissions"][owner].add(bool(plugin))
+        if plugin:
             row["review"].append(f"{name}: conditional mixin plugin")
     except ValueError:
         row["review"].append(f"{name}: unreadable mixin configuration")
@@ -297,9 +307,16 @@ def record(row, path, result):
                 targets, owners = mixin_targets(mixin, signature, annotation)
                 if not targets:
                     row["review"].append(f"{owner}.{signature}: unresolved {kind} selector")
-                row["hooks"].append(dict(common, kind="mixin", operation=kind, targets=targets,
-                                         target_classes=owners, annotation=annotation, mixin=mixin,
-                                         client_only=client or bool(owners) and all(map(client_target, owners))))
+                hook = dict(common, kind="mixin", operation=kind, targets=targets,
+                            target_classes=owners, annotation=annotation, mixin=mixin,
+                            client_only=client or bool(owners) and all(map(client_target, owners)))
+                admissions = row["mixin_admissions"].get(owner, set())
+                if True in admissions:
+                    # A configured Mixin companion plugin can veto declared
+                    # targets. Do not infer the behavior of shouldApplyMixin(),
+                    # plugin loading, or additional programmatic declarations.
+                    hook["mixin_admission"] = "conditional" if admissions == {True} else "ambiguous"
+                row["hooks"].append(hook)
             elif annotation["@"].startswith((MIXIN + "injection/", EXTRAS + "injector/")):
                 row["review"].append(f"{owner}.{signature}: unsupported {kind}")
         for call, event, handle in method.get("listeners", []):
@@ -375,8 +392,8 @@ def scan(entries, trace=()):
     for index, entry in enumerate(entries):
         batch = batches[index in trace]
         port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
-        row = dict(entry, port=port, sides=defaultdict(set), hooks=[], registrations=[], review=[], raw=[],
-                   modules={}, config={}, links={}, edges=0)
+        row = dict(entry, port=port, sides=defaultdict(set), mixin_admissions=defaultdict(set),
+                   hooks=[], registrations=[], review=[], raw=[], modules={}, config={}, links={}, edges=0)
         release = Release(entry["jar"], lambda *args: batch.visit(row, *args))
         if (port, release.sha256) in seen:
             raise ValueError(f"duplicate release for {entry['port']}")
@@ -392,7 +409,7 @@ def scan(entries, trace=()):
     for row in rows:
         for path, result in sorted(row.pop("raw")):
             record(row, path, result)
-        del row["sides"], row["owners"], row["edges"]
+        del row["sides"], row["mixin_admissions"], row["owners"], row["edges"]
     return rows
 
 
@@ -471,6 +488,8 @@ def activity(row, hook):
     if hook.get("phase") == "load":
         # Zeta gates play-bus subscriptions separately from loading.
         return "load"
+    if admission := hook.get("mixin_admission"):
+        return admission
     module = row.get("modules", {}).get(hook["owner"])
     return module_default(module) if hook.get("phase") == "play" else "unknown"
 
