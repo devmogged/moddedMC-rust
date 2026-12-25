@@ -975,6 +975,16 @@ def handoff_cases(row):
 
 def render(row, *, settled=None, automatic=False):
     """Only local fixtures supply commands. Never take executable steps from release metadata."""
+    if "unattended" in row:
+        from port_unattended_recovery import unattended
+        case = dict(row)
+        options = case.pop("unattended")
+        if set(case) != {"name", "mods", "prepare", "trigger", "before", "after", "settled", "success"}:
+            raise ValueError("unattended recovery requires a plain manual transfer with settled observations")
+        cases = render(case, settled=settled, automatic=automatic)  # Validate all ordinary phases first.
+        cases[f"{case['name']}-unattended-before-transfer-commit.txt"] = encode_steps(
+            unattended(case, options, package_line(case)))
+        return cases
     manual_retry = "settled" in row
     observations = ("before", "after", "success")
     if manual_retry:

@@ -153,3 +153,11 @@ cmd forceload add 1020 1020 1036 1036
 await-cmd 30 armor-visit-finished && execute if loaded 1028 101 1026 if entity @e[tag=porter] if data block 1028 101 1026 Items[{Slot:0b,id:"minecraft:carved_pumpkin",count:1}] if data block 1028 101 1026 Items[{Slot:1b,id:"minecraft:iron_chestplate",count:1,components:{"minecraft:damage":23}}] unless data block 1028 101 1026 Items[{Slot:2b}] unless data block 1028 101 1026 Items[{Slot:3b}] run say armor-visit-finished
 await-cmd 20 has the following entity data: .*\{base: 5d, id: "minecraft:armor"\} && data get entity @e[tag=porter,limit=1] attributes
 '''
+
+# Observe the saved visit twice with nobody logged in, before checking the owner's UI.
+[unattended]
+ticks = 400
+before_marker = "armor-before"
+settled_marker = "armor-visit-finished"
+observer = "alice"
+reconnect_at = "bot cmd recruits inventory @e[tag=porter,limit=1]"
