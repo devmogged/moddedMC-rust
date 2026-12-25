@@ -26,9 +26,9 @@
     "damage_keys": {
       "path": "src/release_damage_keys.rs",
       "rules": {
-        "damage_keys-rules.json": "e1be46cabae95829df416c96976daf1d3a95f06bfd605ed9786ccac00694e31e"
+        "damage_keys-rules.json": "c0f80dc69d90b3639f194fc074a257d8235640c84309426fc4d929ae94aba35b"
       },
-      "sha256": "71851fb5542602beb84c6b61101bce3f6bc8ea09d8a98d9b0ca2eca48befa285"
+      "sha256": "2318d2821bc5431049bb07d18749d8b7e37ce3048a76b9c851025f33de9a5ff0"
     },
     "diet": {
       "path": "src/release_diets.rs",
