@@ -14,7 +14,7 @@ cmd summon minecraft:glow_squid 1030.5 290 1028.5 {NoAI:1b,PersistenceRequired:1
 await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:glow_squid,tag=GlowControl,nbt={CustomName:{text:"Glow",color:"aqua",italic:1b},CustomNameVisible:1b}]
 cmd summon minecraft:squid 1028.5 290 1028.5 {NoAI:1b,Tags:["InkSource"],CustomName:{text:"Ink",color:"gold",bold:1b},CustomNameVisible:1b}
 await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:squid,tag=InkSource,nbt={CustomName:{text:"Ink",color:"gold",bold:1b},CustomNameVisible:1b}]
-cmd summon minecraft:lightning_bolt 1028.5 290 1028.5
+cmd summon minecraft:lightning_bolt 1028.5 290 1028.5 {Tags:["NameTestBolt"]}
 cmd tick sprint 1t
 await 15 \[bot\].*commands.tick.sprint.report
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:giant_squid,x=1028.5,y=290,z=1028.5,distance=..3]
@@ -22,7 +22,7 @@ cmd tag @e[type=alexsmobs:giant_squid,x=1028.5,y=290,z=1028.5,distance=..3] add 
 await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:giant_squid,tag=InkConverted,nbt={CustomName:{text:"Ink",color:"gold",bold:1b},PersistenceRequired:1b,CustomNameVisible:1b}] unless entity @e[tag=InkSource]
 cmd summon minecraft:squid 1046.5 290 1028.5 {NoAI:1b,Tags:["LiteralSource"],CustomName:{text:"Squid",underlined:1b},CustomNameVisible:1b}
 await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:squid,tag=LiteralSource,nbt={CustomName:{text:"Squid",underlined:1b},CustomNameVisible:1b}]
-cmd summon minecraft:lightning_bolt 1046.5 290 1028.5
+cmd summon minecraft:lightning_bolt 1046.5 290 1028.5 {Tags:["NameTestBolt"]}
 cmd tick sprint 1t
 await 15 \[bot\].*commands.tick.sprint.report
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:giant_squid,x=1046.5,y=290,z=1028.5,distance=..3]
@@ -30,7 +30,7 @@ cmd tag @e[type=alexsmobs:giant_squid,x=1046.5,y=290,z=1028.5,distance=..3] add 
 await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:giant_squid,tag=LiteralConverted,nbt={CustomName:{text:"Squid",underlined:1b},PersistenceRequired:1b,CustomNameVisible:1b}] unless entity @e[tag=LiteralSource]
 cmd summon minecraft:squid 1028.5 290 1036.5 {NoAI:1b,Tags:["QuietSource"],CustomName:{text:"Quiet",color:"blue",italic:1b},CustomNameVisible:0b}
 await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:squid,tag=QuietSource,nbt={CustomName:{text:"Quiet",color:"blue",italic:1b}}]
-cmd summon minecraft:lightning_bolt 1028.5 290 1036.5
+cmd summon minecraft:lightning_bolt 1028.5 290 1036.5 {Tags:["NameTestBolt"]}
 cmd tick sprint 1t
 await 15 \[bot\].*commands.tick.sprint.report
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:giant_squid,x=1028.5,y=290,z=1036.5,distance=..3]
@@ -38,7 +38,7 @@ cmd tag @e[type=alexsmobs:giant_squid,x=1028.5,y=290,z=1036.5,distance=..3] add 
 await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:giant_squid,tag=QuietConverted,nbt={CustomName:{text:"Quiet",color:"blue",italic:1b},PersistenceRequired:1b}] unless entity @e[tag=QuietSource] unless entity @e[tag=QuietConverted,nbt={CustomNameVisible:1b}]
 cmd summon minecraft:squid 1046.5 290 1036.5 {NoAI:1b,Tags:["PlainSource"]}
 await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:squid,tag=PlainSource]
-cmd summon minecraft:lightning_bolt 1046.5 290 1036.5
+cmd summon minecraft:lightning_bolt 1046.5 290 1036.5 {Tags:["NameTestBolt"]}
 cmd tick sprint 1t
 await 15 \[bot\].*commands.tick.sprint.report
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:giant_squid,x=1046.5,y=290,z=1036.5,distance=..3]
@@ -46,9 +46,16 @@ cmd tag @e[type=alexsmobs:giant_squid,x=1046.5,y=290,z=1036.5,distance=..3] add 
 await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:giant_squid,tag=PlainConverted,nbt={PersistenceRequired:1b}] unless entity @e[tag=PlainSource] unless entity @e[tag=PlainConverted,nbt={CustomNameVisible:1b}]
 await-cmd 5 Found no elements matching && data get entity @e[tag=PlainConverted,limit=1] CustomName
 await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:glow_squid,tag=GlowControl,nbt={CustomName:{text:"Glow",color:"aqua",italic:1b},CustomNameVisible:1b}]
+# The name test is finished with the four real strikes. Do not let a restored
+# bolt produce another default hit while inspecting saved names.
+cmd kill @e[type=minecraft:lightning_bolt,tag=NameTestBolt]
+await-cmd 12 ^Test passed && execute unless entity @e[type=minecraft:lightning_bolt,tag=NameTestBolt]
+await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:glow_squid,tag=GlowControl,nbt={CustomName:{text:"Glow",color:"aqua",italic:1b},CustomNameVisible:1b}]
+cmd save-all flush
+await 25 Saved the game
 bot quit
 stop
-start
+start frozen
 cmd forceload add 1024 1024 1055 1039
 await-cmd 30 ^Test passed && execute if loaded 1028 290 1028 if loaded 1046 290 1036
 await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:giant_squid,tag=InkConverted,nbt={CustomName:{text:"Ink",color:"gold",bold:1b},PersistenceRequired:1b,CustomNameVisible:1b}] unless entity @e[tag=InkSource]
@@ -57,5 +64,6 @@ await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:giant_squid,tag
 await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:giant_squid,tag=PlainConverted,nbt={PersistenceRequired:1b}] unless entity @e[tag=PlainSource] unless entity @e[tag=PlainConverted,nbt={CustomNameVisible:1b}]
 await-cmd 5 Found no elements matching && data get entity @e[tag=PlainConverted,limit=1] CustomName
 await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:glow_squid,tag=GlowControl,nbt={CustomName:{text:"Glow",color:"aqua",italic:1b},CustomNameVisible:1b}]
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:lightning_bolt,tag=NameTestBolt]
 reject (?i)panicked|failed to register|\[bot\] error
 stop
