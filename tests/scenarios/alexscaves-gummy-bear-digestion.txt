@@ -4,23 +4,30 @@ start
 cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1024 1024 1055 1039
-await-cmd 30 ^Test passed && execute if loaded 1032 101 1032 if loaded 1040 101 1036
+await-cmd 30 digestion-arena-loaded$ && execute if loaded 1026 100 1026 if loaded 1048 107 1038 if loaded 1032 101 1032 if loaded 1040 101 1036 run say digestion-arena-loaded
 cmd fill 1026 100 1026 1048 107 1038 minecraft:stone hollow
 cmd setblock 1031 101 1032 minecraft:dispenser[facing=east]
-cmd item replace block 1031 101 1032 container.0 with alexscaves:spawn_egg_gummy_bear
+cmd item replace block 1031 101 1032 container.0 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={DigestEgg:702}]
+await-cmd 15 digestion-real-egg-payer$ && execute if block 1032 100 1032 minecraft:stone if block 1031 101 1032 minecraft:dispenser[facing=east] if data block 1031 101 1032 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{DigestEgg:702}}}] run say digestion-real-egg-payer
 cmd setblock 1031 102 1032 minecraft:redstone_block
-await-cmd 12 ^Test passed && execute positioned 1032.5 101 1032.5 if entity @e[type=minecraft:polar_bear,distance=..2,nbt={data:{moddedmc:{mob:"alexscaves:gummy_bear"}}}]
+# Don't remove power while the ordinary scheduled native dispenser has not
+# actually consumed its marked egg and spawned the exact logical Gummy.
+await-cmd 15 digestion-real-egg-paid$ && execute if entity @e[type=alexscaves:gummy_bear,x=1032,y=101,z=1032,distance=..2,limit=1] unless data block 1031 101 1032 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear"}] run say digestion-real-egg-paid
+cmd tag @e[type=alexscaves:gummy_bear,x=1032,y=101,z=1032,distance=..2,limit=1] add digesting_bear
 # Remove both spawning blocks: the adult's 1.45-wide body reaches into x=1031.
 cmd setblock 1031 102 1032 minecraft:air
 cmd setblock 1031 101 1032 minecraft:air
-cmd execute positioned 1032.5 101 1032.5 run data merge entity @e[type=minecraft:polar_bear,distance=..2,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:36f,Pos:[1032.5d,101d,1032.5d],Motion:[0d,0d,0d],Tags:["digesting_bear"]}
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=digesting_bear,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:36f,Pos:[1032.5d,101d,1032.5d],Motion:[0d,0d,0d]}
+await-cmd 10 digestion-existing-paid-bear$ && execute if entity @e[type=alexscaves:gummy_bear,tag=digesting_bear,x=1032,y=101,z=1032,dx=1,dy=1,dz=1,nbt={Health:36f,NoAI:1b},limit=1] run say digestion-existing-paid-bear
 botstart baker
 await 28 \[bot\] joined as baker
 bot physics manual
 cmd gamemode survival baker
 cmd tp baker 1032.5 101 1034.8
-# Interact only once the real bot has received the typed actor in the new chunk.
-await-all 20 \[bot\] teleported to .*1032\.5.*1034\.8 && \[bot\] entity dimensions polar_bear
+# Interact only once the real bot has received the exact carrier in the new chunk.
+await 20 \[bot\] teleported to .*1032\.5.*1034\.8
+await-cmd 20 digestion-paid-bear-ready$ && execute if entity @e[type=alexscaves:gummy_bear,tag=digesting_bear,x=1032,y=101,z=1032,dx=1,dy=1,dz=1,nbt={Health:36f,NoAI:1b},limit=1] run say digestion-paid-bear-ready
+bot-await 20 expect entity-within 15 minecraft:polar_bear near 1032.5 101 1032.5 within 1 count 1
 cmd item replace entity baker hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"}]
 bot hotbar 0
 bot use-entity minecraft:polar_bear 1032.5 101 1032.5 main
