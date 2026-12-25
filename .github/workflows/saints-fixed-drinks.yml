@@ -89,12 +89,18 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum engine/target/pack/pack-dev engine/target/pack/moddedmc-bot target/mods/{saints-dragons,counter,compasses}.mmc
+          failed=0
           for name in fixed-drinks-lifecycle tideguard-offhand fixed-drinks-mining worldroot-vanilla-double worldroot-vanilla-zero worldroot-no-subscriber worldroot-unrelated-item; do
             count=1
             if test "$name" = worldroot-unrelated-item; then count=2; fi
-            pwsh -NoProfile -File scripts/scenario.ps1 \
+            if pwsh -NoProfile -File scripts/scenario.ps1 \
               -Scenario "tests/scenarios/saints-dragons-$name.txt" \
               -RunDir "run/saints-ci-$name" -Port 25751 \
-              -RequiredMmcCount "$count" -Fresh -FailFast -NoCache
-            echo "Passed: $name" >> "$GITHUB_STEP_SUMMARY"
+              -RequiredMmcCount "$count" -Fresh -FailFast -NoCache; then
+              echo "Passed: $name" >> "$GITHUB_STEP_SUMMARY"
+            else
+              failed=1
+              echo "Failed: $name" >> "$GITHUB_STEP_SUMMARY"
+            fi
           done
+          exit "$failed"

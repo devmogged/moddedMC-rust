@@ -35,7 +35,7 @@ steps saints-worldroot-grounded-sword-hit
 await-cmd 10 following entity data: 438(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
 bot quit
 cmd datapack disable "file/worldroot-vanilla"
-await 15 Unloaded datapack 'worldroot-vanilla'
+await 15 ^Disabling data pack \[file/worldroot-vanilla\]$
 stop
 start
 botstart tester
