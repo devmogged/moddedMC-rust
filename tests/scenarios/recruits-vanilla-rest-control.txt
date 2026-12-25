@@ -30,6 +30,8 @@ await-cmd 45 Test passed && execute if entity @e[type=minecraft:villager,tag=ord
 cmd tick sprint 100t
 await 30 commands\.tick\.sprint\.report
 await-cmd 10 Test passed && execute if block 5 151 3 minecraft:red_bed[occupied=false] if block 5 151 4 minecraft:red_bed[occupied=false]
+cmd tp @e[tag=ordinary,limit=1] 5.5 151 4.0
+await-cmd 15 Test passed && execute positioned 5.5 151 3.5 if entity @e[type=minecraft:villager,tag=ordinary,distance=..1.5]
 cmd time set midnight
 await-cmd 45 Test passed && execute if block 5 151 3 minecraft:red_bed[occupied=true] if block 5 151 4 minecraft:red_bed[occupied=true] positioned 5.5 151 3.5 if entity @e[type=minecraft:villager,tag=ordinary,distance=..1.5]
 cmd time set noon

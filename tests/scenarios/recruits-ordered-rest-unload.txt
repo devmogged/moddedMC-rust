@@ -54,6 +54,9 @@ await 15 Order rest: updated 0/0
 # Healthy means the rolled max, not the 20 HP inherited from the source villager.
 cmd effect give @e[tag=tired_guard,limit=1] minecraft:instant_health 1 5 true
 await 10 Applied effect Instant Health
+# Acknowledging command acceptance need not mean the instant effect has ticked.
+cmd tick sprint 5t
+await 15 commands\.tick\.sprint\.report
 await-cmd 15 ^The value of attribute Max Health for entity Villager is [0-9.]+$ && attribute @e[tag=tired_guard,limit=1] minecraft:max_health get
 await-cmd 15 ^Villager has the following entity data: [0-9.]+f$ && data get entity @e[tag=tired_guard,limit=1] Health
 bot cmd recruits group blue rest
@@ -93,8 +96,15 @@ cmd forceload remove 1020 1020 1036 1036
 await-cmd 90 ^Test passed && execute unless loaded 1034 101 1026 unless loaded 1033 101 1026
 cmd tick freeze
 await 10 The game is frozen
+cmd scoreboard objectives add bedprobe dummy
 cmd forceload add 1020 1020 1036 1036
 await-cmd 60 ^Test passed && execute if loaded 1034 101 1026 if loaded 1033 101 1026
+cmd execute store success score head bedprobe run execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=true]
+cmd execute store success score foot bedprobe run execute if block 1033 101 1026 minecraft:blue_bed[part=foot,occupied=true]
+cmd execute store success score guard bedprobe run execute if entity @e[tag=tired_guard,limit=1]
+cmd scoreboard players get head bedprobe
+cmd scoreboard players get foot bedprobe
+cmd scoreboard players get guard bedprobe
 await-cmd 20 ^Test passed && execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=false] if block 1033 101 1026 minecraft:blue_bed[part=foot,occupied=false]
 cmd tp alice 1021.5 101 1020.5
 cmd tick unfreeze

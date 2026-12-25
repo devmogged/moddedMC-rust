@@ -54,6 +54,9 @@ await 15 Order rest: updated 0/0
 # Healthy means the rolled max, not the 20 HP inherited from the source villager.
 cmd effect give @e[tag=tired_guard,limit=1] minecraft:instant_health 1 5 true
 await 10 Applied effect Instant Health
+# Acknowledging command acceptance need not mean the instant effect has ticked.
+cmd tick sprint 5t
+await 15 commands\.tick\.sprint\.report
 await-cmd 15 ^The value of attribute Max Health for entity Villager is [0-9.]+$ && attribute @e[tag=tired_guard,limit=1] minecraft:max_health get
 await-cmd 15 ^Villager has the following entity data: [0-9.]+f$ && data get entity @e[tag=tired_guard,limit=1] Health
 bot cmd recruits group blue rest

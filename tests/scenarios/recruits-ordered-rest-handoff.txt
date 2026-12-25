@@ -54,6 +54,9 @@ await 15 Order rest: updated 0/0
 # Healthy means the rolled max, not the 20 HP inherited from the source villager.
 cmd effect give @e[tag=tired_guard,limit=1] minecraft:instant_health 1 5 true
 await 10 Applied effect Instant Health
+# Acknowledging command acceptance need not mean the instant effect has ticked.
+cmd tick sprint 5t
+await 15 commands\.tick\.sprint\.report
 await-cmd 15 ^The value of attribute Max Health for entity Villager is [0-9.]+$ && attribute @e[tag=tired_guard,limit=1] minecraft:max_health get
 await-cmd 15 ^Villager has the following entity data: [0-9.]+f$ && data get entity @e[tag=tired_guard,limit=1] Health
 bot cmd recruits group blue rest
@@ -92,7 +95,10 @@ await 30 \[bot\] joined as bob
 bot physics manual
 cmd tp bob 1033.5 101 1025.5
 cmd tp alice 1034.5 101 1024.5
+await-cmd 20 ^Test passed && execute positioned 1034.5 101 1024.5 if entity @a[name=alice,distance=..1] positioned 1033.5 101 1025.5 if entity @a[name=bob,distance=..1]
 botselect alice
+bot cmd recruits group blue status
+await 15 Your 1 loaded recruits
 bot cmd recruits transfer @e[tag=tired_guard,limit=1] bob
 await 20 Recruit transferred
 await-cmd 20 ^Test passed && execute if block 1034 101 1026 minecraft:blue_bed[occupied=false] if block 1033 101 1026 minecraft:blue_bed[occupied=false]
