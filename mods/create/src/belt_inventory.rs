@@ -1856,57 +1856,138 @@ pub fn fan_process(
 
 /// `BeltBlock.useItemOn`: an empty main hand takes every stack within reach of the clicked
 /// segment (`applyToEachWithin(index + .5, .55)`). Dyes, water, the wrench, packages, shafts and
-/// casings aren't ported. `player.mayBuild()` isn't checked.
+/// casings remain separate interactions.
 pub fn use_item_on(kinetics: &mut Kinetics, context: &mut UseBlock<'_>) -> BlockUseResult {
-    if context.sneaking {
+    if context.sneaking
+        || !context.main_hand
+        || context.stack.count() != 0
+        || context.player.is_none_or(|player| !player.may_build())
+    {
         return BlockUseResult::TryEmptyHand;
     }
-    let Some(segment) = kinetics.get(context.position) else {
-        return BlockUseResult::TryEmptyHand;
-    };
-    if !context.main_hand || context.stack.read().is_some() {
-        return BlockUseResult::TryEmptyHand;
-    }
-    let (Some(controller), index) = (segment.controller, segment.belt_index) else {
-        return BlockUseResult::TryEmptyHand;
-    };
-    let Some(inventory) = kinetics
-        .get_mut(controller)
-        .and_then(|be| be.inventory.as_mut())
-    else {
-        return BlockUseResult::TryEmptyHand;
-    };
-    let position = index as f32 + 0.5;
-    let mut taken = false;
-    inventory.items.retain(|item| {
-        if (position - item.pos).abs() >= 0.55 {
-            return true;
-        }
-        if let Some(bytes) = item.bytes() {
-            context.give(&bytes);
-        }
-        remove_display(context.world, item);
-        taken = true;
-        false
-    });
-    if taken {
-        if let Some(be) = kinetics.get_mut(controller) {
-            be.dirty = true;
-        }
-        if let Some(&effects) = EFFECTS.get() {
-            let Pos { x, y, z } = context.position;
-            let pitch = 1.0 + next_int(1 << 24) as f32 / (1 << 24) as f32;
-            effects.play_sound(
-                context.world,
-                [f64::from(x) + 0.5, f64::from(y) + 0.5, f64::from(z) + 0.5],
-                "minecraft:entity.item.pickup",
-                SOUND_PLAYERS,
-                0.2,
-                pitch,
-            );
-        }
+    if pickup_by_hand(kinetics, context) == Some(true)
+        && let Some(&effects) = EFFECTS.get()
+    {
+        let Pos { x, y, z } = context.position;
+        let pitch = 1.0 + next_int(1 << 24) as f32 / (1 << 24) as f32;
+        effects.play_sound(
+            context.world,
+            [f64::from(x) + 0.5, f64::from(y) + 0.5, f64::from(z) + 0.5],
+            "minecraft:entity.item.pickup",
+            SOUND_PLAYERS,
+            0.2,
+            pitch,
+        );
     }
     BlockUseResult::TryEmptyHand
+}
+
+fn hand_segment_guard(
+    context: &UseBlock<'_>,
+    chain: Chain,
+    index: i32,
+    kind: Kind,
+) -> Option<moddedmc_api::content::EntitySnapshot> {
+    let snapshot = context.world.entity_snapshot(context.position)?;
+    let data: crate::KineticData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    let coords = [chain.pos.x, chain.pos.y, chain.pos.z];
+    if snapshot.state != context.state
+        || crate::states()?.kind(snapshot.state) != Some(kind)
+        || data.is_controller != Some(false)
+        || data.length != Some(chain.length)
+        || data.index != Some(index)
+        || data.controller.as_deref() != Some(coords.as_slice())
+    {
+        return None;
+    }
+    Some(snapshot)
+}
+
+fn pickup_by_hand(kinetics: &mut Kinetics, context: &UseBlock<'_>) -> Option<bool> {
+    let pos = context.position;
+    let world = context.world;
+    let (chain, index) = insertion_segment(kinetics, pos)?;
+    if !(0..chain.length).contains(&index) || chain.position_for_offset(index) != pos {
+        return None;
+    }
+    let kind = kinetics.get(pos)?.kind;
+    let expected = world.entity_snapshot(chain.pos)?;
+    let states = crate::states()?;
+    if states.kind(expected.state) != Some(Kind::Belt(chain.belt)) {
+        return None;
+    }
+    let guard = if pos == chain.pos {
+        if expected.state != context.state || index != 0 {
+            return None;
+        }
+        None
+    } else {
+        Some(hand_segment_guard(context, chain, index, kind)?)
+    };
+    let Value::Compound(mut data) = fastnbt::from_bytes(&expected.nbt).ok()? else {
+        return None;
+    };
+    let saved: BeltInventory = fastnbt::from_value(data.get("Inventory")?).ok()?;
+    let be = kinetics.get_mut(chain.pos)?;
+    let live = be.inventory.as_mut()?;
+    let captured = live.captured();
+    // Motion can legitimately precede a periodic save. The actual controller
+    // inventory and every paid stack must still have the same ownership.
+    if !matches!(data.get("IsController"), Some(Value::Byte(1)))
+        || data.get("Length") != Some(&Value::Int(chain.length))
+        || saved.items.len() != captured.items.len()
+        || saved
+            .items
+            .iter()
+            .zip(&captured.items)
+            .any(|(a, b)| a.item != b.item)
+    {
+        return None;
+    }
+    let center = index as f32 + 0.5;
+    let mut next = live.clone();
+    let mut taken = Vec::new();
+    next.items.retain(|item| {
+        if (center - item.pos).abs() < 0.55 {
+            taken.push(item.clone());
+            false
+        } else {
+            true
+        }
+    });
+    if taken.is_empty() {
+        return Some(false);
+    }
+    let mut plan = crate::transport_hand::HandPlan::read(context)?;
+    if !plan.held_before().is_empty() {
+        return None;
+    }
+    for item in &taken {
+        plan.offer(item)?;
+    }
+    let captured = next.captured();
+    if fastnbt::to_bytes(&captured).ok()?.len() > MAX_INVENTORY_BYTES {
+        return None;
+    }
+    data.insert("Inventory".into(), fastnbt::to_value(&captured).ok()?);
+    let replacement = fastnbt::to_bytes(&data).ok()?;
+    plan.settle(
+        context,
+        Participant {
+            position: chain.pos,
+            expected: &expected,
+            replacement: &replacement,
+        },
+        guard.as_ref().map(|snapshot| (pos, snapshot)),
+    )?;
+    for item in &taken {
+        remove_display(world, item);
+    }
+    *live = next;
+    // Other kinetic fields can be dirty. The normal flush now owns the
+    // committed inventory, never the removed transported stack.
+    be.dirty = true;
+    Some(true)
 }
 
 #[cfg(test)]
