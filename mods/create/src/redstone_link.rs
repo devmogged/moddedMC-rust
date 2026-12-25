@@ -406,9 +406,15 @@ pub(crate) fn strengths<const N: usize>(
     actor: Pos,
     keys: &[(Frequency, Frequency); N],
 ) -> [u8; N] {
-    crate::linked_controller::with_inputs(world, |inputs| {
+    let mut result = crate::linked_controller::with_inputs(world, |inputs| {
         observed_strengths(links, inputs, actor, keys)
-    })
+    });
+    for (strength, key) in result.iter_mut().zip(keys) {
+        *strength = (*strength).max(crate::trains::schedule_signal::power_in(world, key, |position| {
+            within_range(actor, position)
+        }));
+    }
+    result
 }
 
 fn observed_strengths<const N: usize>(
@@ -447,13 +453,15 @@ static TRANSMITTING: LazyLock<Mutex<HashMap<(usize, Pos), Key>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// RedstoneLinkNetworkHandler.hasAnyLoadedPower ignores distance and dimension.
-pub(crate) fn any_loaded_power(key: &Key) -> bool {
+pub(crate) fn any_loaded_power(world: World<'_>, key: &Key) -> bool {
     let powered = TRANSMITTING
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .values()
         .any(|active| active == key);
-    powered || crate::linked_controller::any_pressed(key)
+    powered
+        || crate::linked_controller::any_pressed(key)
+        || crate::trains::schedule_signal::any(world, key)
 }
 
 /// `RedstoneLinkNetworkHandler.updateNetworkOf`, with `actor` already added or removed.
@@ -487,6 +495,9 @@ pub(crate) fn update_network(
             .unwrap_or(0)
             .min(15)
     };
+    let power = power.max(i32::from(crate::trains::schedule_signal::power_in(world, key, |position| {
+        within_range(actor, position)
+    })));
     for (&pos, link) in links.iter_mut() {
         if link.key != *key || link.data.transmitter || !within_range(actor, pos) {
             continue;
@@ -675,6 +686,9 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, links: &mut FxHashMap<Po
     let expired = crate::linked_controller::with_inputs(world, |inputs| inputs.tick());
     for entry in expired {
         update_network(world, links, entry.position, &entry.key);
+    }
+    for (position, key) in crate::trains::schedule_signal::changed(world) {
+        update_network(world, links, position, &key);
     }
     if links.is_empty() {
         return;
