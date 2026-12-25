@@ -1,0 +1,390 @@
+# Stock Survival: genuine same two physical Shulkers, both secondary stash gestures, marked compactor/Void/cargo and cold payout.
+properties save-player-data=true
+seed 971
+area 1024 96 1024 1039 106 1039
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+tick 5
+tick 4
+cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 run say STASH_ORDER_ARENA_LOADED
+expect \bSTASH_ORDER_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+tick 5
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+tick 5
+cmd setblock 1028 100 1029 minecraft:smooth_stone
+tick 5
+cmd setblock 1034 100 1029 minecraft:smooth_stone
+tick 5
+tick 4
+cmd execute if block 1028 100 1029 minecraft:smooth_stone if block 1034 100 1029 minecraft:smooth_stone if block 1028 99 1028 minecraft:smooth_stone if block 1034 99 1028 minecraft:smooth_stone if block 1028 100 1028 minecraft:air if block 1034 100 1028 minecraft:air if block 1028 100 1027 minecraft:air if block 1034 100 1027 minecraft:air run say STASH_ORDER_ARENA_READY
+expect \bSTASH_ORDER_ARENA_READY$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[1028.5,100,1025.5],"yaw":0,"pitch":25}
+client wait_chunks
+
+# Independent positive control: the same Iron Shulker capacity and actual compacting recipe with only the paid Compacting wrapper.
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:iron_shulker_box
+tick 3
+client hotbar_select {"slot":0}
+tick 4
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}] if block 1028 100 1029 minecraft:smooth_stone if block 1028 100 1028 minecraft:air run say STASH_ORDER_PLACE_1028_PAYER
+expect \bSTASH_ORDER_PLACE_1028_PAYER$
+client look_at {"pos":[1028.5,100.5,1029.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1029]}
+client-step 24 use {"ticks":1}
+tick 4
+cmd execute if block 1028 100 1028 sophisticatedstorage:iron_shulker_box[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:iron_shulker_box"}] run say STASH_ORDER_CONTROL_SHELL_PAID
+expect \bSTASH_ORDER_CONTROL_SHELL_PAID$
+cmd item replace entity TestClient hotbar.6 with minecraft:honeycomb 60
+tick 3
+client hotbar_select {"slot":8}
+tick 4
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:60}] unless data entity TestClient Inventory[{Slot:8b}] run say STASH_ORDER_CONTROL_STOCK_PAYER
+expect \bSTASH_ORDER_CONTROL_STOCK_PAYER$
+client look_at {"pos":[1028.5,100.5,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/87/count","equals":60}
+client-step 18 slot_click {"slot":87,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":60}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":60}
+tick 4
+cmd execute if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb",count:60}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] run say STASH_ORDER_CONTROL_SEED_PAID
+expect \bSTASH_ORDER_CONTROL_SEED_PAID$
+client close_screen
+tick 4
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:compacting_upgrade[minecraft:custom_data={StashOrderUpgrade:971,"sophisticatedstorage:filter_settings":{compact_non_uncraftable:1b,should_work_in_gui:0b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+tick 3
+client hotbar_select {"slot":1}
+tick 4
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:971}}}] if block 1028 100 1028 sophisticatedstorage:iron_shulker_box[facing=north] run say STASH_ORDER_CONTROL_COMPACT_PAYER
+expect \bSTASH_ORDER_CONTROL_COMPACT_PAYER$
+client look_at {"pos":[1028.5,100.5,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+tick 4
+cmd execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:971,"sophisticatedstorage:filter_settings":{compact_non_uncraftable:1b,should_work_in_gui:0b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}}}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb",count:60}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compacting_upgrade"}] unless data block 1028 100 1028 UpgradeItems[1] run say STASH_ORDER_CONTROL_COMPACT_PAID
+expect \bSTASH_ORDER_CONTROL_COMPACT_PAID$
+cmd item replace entity TestClient hotbar.7 with minecraft:netherite_pickaxe
+tick 3
+client hotbar_select {"slot":7}
+tick 4
+client look_at {"pos":[1028.5,100.5,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 70 attack {"ticks":65}
+tick 4
+cmd execute if block 1028 100 1028 minecraft:air if entity @e[type=minecraft:item,x=1028.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1}}] run say STASH_ORDER_MINED_1028
+expect \bSTASH_ORDER_MINED_1028$
+tick 4
+cmd execute if entity @e[type=minecraft:item,x=1028.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd tp @e[type=minecraft:item,x=1028.5,y=100.5,z=1028.5,distance=..3,limit=1,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1}}] TestClient
+tick 30
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:0b,id:"minecraft:honeycomb",count:60}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:971}}}] if block 1028 100 1028 minecraft:air unless entity @e[type=minecraft:item,x=1028.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1}}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] run say STASH_ORDER_CARRIED_1028
+expect \bSTASH_ORDER_CARRIED_1028$
+cmd item replace entity TestClient hotbar.1 with minecraft:honeycomb 9
+tick 3
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:0b,id:"minecraft:honeycomb",count:60}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:honeycomb",count:9}] run say STASH_ORDER_CONTROL_OFFER_PAYER
+expect \bSTASH_ORDER_CONTROL_OFFER_PAYER$
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/37/count","equals":9}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/properties/model","equals":"sophisticatedstorage:iron_shulker_box"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client-step 18 slot_click {"slot":37,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":9}
+client-step 18 slot_click {"slot":36,"button":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:0b,id:"minecraft:honeycomb_block",count:17}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:971}}}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[2] run say STASH_ORDER_CONTROL_COMPACTED
+expect \bSTASH_ORDER_CONTROL_COMPACTED$
+
+# Second physical box: identical partial60 and real Slot Overflow wrapper; pay a marked nonmatching cargo offer after the conserved mixed insertion.
+client close_screen
+tick 4
+client camera {"pos":[1034.5,100,1025.5],"yaw":0,"pitch":25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:iron_shulker_box
+tick 3
+client hotbar_select {"slot":2}
+tick 4
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:iron_shulker_box",count:1}] if block 1034 100 1029 minecraft:smooth_stone if block 1034 100 1028 minecraft:air run say STASH_ORDER_PLACE_1034_PAYER
+expect \bSTASH_ORDER_PLACE_1034_PAYER$
+client look_at {"pos":[1034.5,100.5,1029.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1029]}
+client-step 24 use {"ticks":1}
+tick 4
+cmd execute if block 1034 100 1028 sophisticatedstorage:iron_shulker_box[facing=north] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}] run say STASH_ORDER_MIXED_SHELL_PAID
+expect \bSTASH_ORDER_MIXED_SHELL_PAID$
+cmd item replace entity TestClient hotbar.6 with minecraft:honeycomb 60
+tick 3
+client hotbar_select {"slot":8}
+tick 4
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:60}] unless data entity TestClient Inventory[{Slot:8b}] run say STASH_ORDER_MIXED_STOCK_PAYER
+expect \bSTASH_ORDER_MIXED_STOCK_PAYER$
+client look_at {"pos":[1034.5,100.5,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/87/count","equals":60}
+client-step 18 slot_click {"slot":87,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":60}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":60}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":60}
+tick 4
+cmd execute if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb",count:60}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] run say STASH_ORDER_MIXED_SEED_PAID
+expect \bSTASH_ORDER_MIXED_SEED_PAID$
+client close_screen
+tick 4
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:compacting_upgrade[minecraft:custom_data={StashOrderUpgrade:972,"sophisticatedstorage:filter_settings":{compact_non_uncraftable:1b,should_work_in_gui:0b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+tick 3
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={StashOrderUpgrade:973,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_components:1b,match_durability:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+tick 3
+client hotbar_select {"slot":1}
+tick 4
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:972}}}] if block 1034 100 1028 sophisticatedstorage:iron_shulker_box[facing=north] run say STASH_ORDER_MIXED_COMPACT_PAYER
+expect \bSTASH_ORDER_MIXED_COMPACT_PAYER$
+client look_at {"pos":[1034.5,100.5,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 24 use {"ticks":1}
+tick 4
+cmd execute if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:972,"sophisticatedstorage:filter_settings":{compact_non_uncraftable:1b,should_work_in_gui:0b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}}}] unless data entity TestClient Inventory[{Slot:1b}] if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb",count:60}] run say STASH_ORDER_MIXED_COMPACT_PAID
+expect \bSTASH_ORDER_MIXED_COMPACT_PAID$
+client hotbar_select {"slot":3}
+tick 4
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:973}}}] if block 1034 100 1028 sophisticatedstorage:iron_shulker_box[facing=north] run say STASH_ORDER_MIXED_VOID_PAYER
+expect \bSTASH_ORDER_MIXED_VOID_PAYER$
+client look_at {"pos":[1034.5,100.5,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 24 use {"ticks":1}
+tick 4
+cmd execute if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:972,"sophisticatedstorage:filter_settings":{compact_non_uncraftable:1b,should_work_in_gui:0b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}}}] if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:973,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_components:1b,match_durability:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}}}] if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb",count:60}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compacting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_void_upgrade"}] unless data block 1034 100 1028 UpgradeItems[2] run say STASH_ORDER_MIXED_VOID_PAID
+expect \bSTASH_ORDER_MIXED_VOID_PAID$
+client hotbar_select {"slot":7}
+tick 4
+client look_at {"pos":[1034.5,100.5,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 70 attack {"ticks":65}
+tick 4
+cmd execute if block 1034 100 1028 minecraft:air if entity @e[type=minecraft:item,x=1034.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1}}] run say STASH_ORDER_MINED_1034
+expect \bSTASH_ORDER_MINED_1034$
+tick 4
+cmd execute if entity @e[type=minecraft:item,x=1034.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd tp @e[type=minecraft:item,x=1034.5,y=100.5,z=1028.5,distance=..3,limit=1,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1}}] TestClient
+tick 30
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:0b,id:"minecraft:honeycomb",count:60}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:972}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:973}}}] if block 1034 100 1028 minecraft:air unless entity @e[type=minecraft:item,x=1034.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1}}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] run say STASH_ORDER_CARRIED_1034
+expect \bSTASH_ORDER_CARRIED_1034$
+cmd item replace entity TestClient hotbar.2 with minecraft:honeycomb 9
+tick 3
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:0b,id:"minecraft:honeycomb",count:60}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honeycomb",count:9}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:972}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:973}}}] run say STASH_ORDER_MIXED_OFFER_PAYER
+expect \bSTASH_ORDER_MIXED_OFFER_PAYER$
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/properties/model","equals":"sophisticatedstorage:iron_shulker_box"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/38/count","equals":9}
+client-step 18 slot_click {"slot":37,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":38,"button":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/38/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":37,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:0b,id:"minecraft:honeycomb_block",count:17}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:972}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:973}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:0b,id:"minecraft:honeycomb_block",count:17}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:971}}}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[2] run say STASH_ORDER_MIXED_CONSERVED
+expect \bSTASH_ORDER_MIXED_CONSERVED$
+cmd item replace entity TestClient hotbar.2 with minecraft:emerald[minecraft:custom_data={StashOrderDecoy:974}] 3
+tick 3
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{StashOrderDecoy:974}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{id:"minecraft:honeycomb_block",count:17}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] run say STASH_ORDER_DECOY_PAYER
+expect \bSTASH_ORDER_DECOY_PAYER$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/38/count","equals":3}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/properties/model","equals":"sophisticatedstorage:iron_shulker_box"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client-step 18 slot_click {"slot":38,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 18 slot_click {"slot":37,"button":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:2b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{StashOrderDecoy:974}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:0b,id:"minecraft:honeycomb_block",count:17}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] unless data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[3] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] run say STASH_ORDER_DECOY_PAID
+expect \bSTASH_ORDER_DECOY_PAID$
+tick 4
+cmd clear TestClient sophisticatedstorage:iron_shulker_box 0
+expect Found 2 matching item
+client close_screen
+tick 4
+client disconnect
+
+restart
+cmd forceload add 1024 1024 1039 1039
+tick 5
+tick 4
+cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 if block 1028 100 1029 minecraft:smooth_stone if block 1034 100 1029 minecraft:smooth_stone if block 1028 100 1028 minecraft:air if block 1034 100 1028 minecraft:air run say STASH_ORDER_COLD_ARENA
+expect \bSTASH_ORDER_COLD_ARENA$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:0b,id:"minecraft:honeycomb_block",count:17}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:971}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:0b,id:"minecraft:honeycomb_block",count:17}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:2b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{StashOrderDecoy:974}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:972}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:973}}}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] run say STASH_ORDER_COLD_PORTABLE
+expect \bSTASH_ORDER_COLD_PORTABLE$
+client camera {"pos":[1028.5,100,1025.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":0}
+tick 4
+client look_at {"pos":[1028.5,100.5,1029.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1029]}
+client-step 24 use {"ticks":1}
+tick 4
+cmd execute if block 1028 100 1028 sophisticatedstorage:iron_shulker_box[facing=north] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:17}] if data block 1028 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:971}}}] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:iron_shulker_box",count:1}] run say STASH_ORDER_COLD_CONTROL_PLACED
+expect \bSTASH_ORDER_COLD_CONTROL_PLACED$
+client hotbar_select {"slot":8}
+tick 4
+client look_at {"pos":[1028.5,100.5,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/0/count","equals":17}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 18 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 18 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+tick 4
+cmd execute if data entity TestClient Inventory[{id:"minecraft:honeycomb_block",count:17}] if data entity TestClient Inventory[{id:"minecraft:honeycomb",count:1}] unless data block 1028 100 1028 Items[{id:"minecraft:honeycomb_block"}] unless data block 1028 100 1028 Items[{id:"minecraft:honeycomb"}] run say STASH_ORDER_COLD_CONTROL_PAID
+expect \bSTASH_ORDER_COLD_CONTROL_PAID$
+client close_screen
+tick 4
+client camera {"pos":[1034.5,100,1025.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":1}
+tick 4
+client look_at {"pos":[1034.5,100.5,1029.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1029]}
+client-step 24 use {"ticks":1}
+tick 4
+cmd execute if block 1034 100 1028 sophisticatedstorage:iron_shulker_box[facing=north] if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:17}] if data block 1034 100 1028 Items[{Slot:2b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{StashOrderDecoy:974}}}] if data block 1034 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:972}}}] if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:973}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:iron_shulker_box"}] run say STASH_ORDER_COLD_MIXED_PLACED
+expect \bSTASH_ORDER_COLD_MIXED_PLACED$
+client hotbar_select {"slot":8}
+tick 4
+client look_at {"pos":[1034.5,100.5,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/0/count","equals":17}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":3}
+client-step 18 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 18 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 18 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+tick 4
+cmd execute if data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] if data entity TestClient Inventory[{id:"minecraft:honeycomb",count:2}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{StashOrderDecoy:974}}}] unless data block 1034 100 1028 Items[{id:"minecraft:honeycomb_block"}] unless data block 1034 100 1028 Items[{id:"minecraft:emerald"}] unless data block 1034 100 1028 Items[{id:"minecraft:honeycomb"}] run say STASH_ORDER_COLD_MIXED_PAID
+expect \bSTASH_ORDER_COLD_MIXED_PAID$
+client close_screen
+tick 4
+tick 4
+cmd execute if block 1028 100 1028 sophisticatedstorage:iron_shulker_box[facing=north] if block 1034 100 1028 sophisticatedstorage:iron_shulker_box[facing=north] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:971}}}] if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:972}}}] if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{StashOrderUpgrade:973}}}] unless data block 1028 100 1028 Items[0] unless data block 1034 100 1028 Items[0] if data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] if data entity TestClient Inventory[{id:"minecraft:honeycomb",count:2}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{StashOrderDecoy:974}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:iron_shulker_box"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compacting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_void_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compacting_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_void_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say STASH_ORDER_FINAL_NO_COPY
+expect \bSTASH_ORDER_FINAL_NO_COPY$
+tick 4
+cmd clear TestClient minecraft:honeycomb_block 0
+expect Found 34 matching item
+tick 4
+cmd clear TestClient minecraft:honeycomb 0
+expect Found 2 matching item
+tick 4
+cmd clear TestClient minecraft:emerald 0
+expect Found 3 matching item
+client assert_no_render_errors
+client disconnect
+stop
