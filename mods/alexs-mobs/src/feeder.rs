@@ -141,9 +141,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         None,
     )?;
-    placement::require()
-        .map_err(missing)?
-        .set(reg, ID, player_place, |_| false, true)?;
+    register_support_placement(reg, ID, true)?;
     content.on_neighbor_shape(reg, update_shape)?;
     content.set_block_material(
         reg,
@@ -227,8 +225,23 @@ fn prefer_hanging(replacing_clicked: bool, face: u8, pitch: f32) -> bool {
     }
 }
 
+pub(crate) fn register_support_placement(
+    reg: &mut Registry<'_>,
+    block: &str,
+    schedule_water: bool,
+) -> Result<(), RegistrationError> {
+    placement::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(reg, block, player_place, |_| false, schedule_water)
+}
+
 fn player_place(ctx: placement::Context<'_>) -> Option<u32> {
     let h = ctx.hit;
+    let c = content::require().ok()?;
+    if super::pack3_peel::is_state(c, h.default_state) {
+        return super::pack3_peel::place(ctx.world, h.position, h.default_state);
+    }
+    feeder_state(c, h.default_state)?;
     choose(
         ctx.world,
         h.position,
@@ -239,6 +252,9 @@ fn player_place(ctx: placement::Context<'_>) -> Option<u32> {
 
 fn update_shape(q: content::NeighborShape<'_>) -> Option<u32> {
     let content = content::require().ok()?;
+    if super::pack3_peel::is_state(content, q.state) {
+        return super::pack3_peel::update_shape(q);
+    }
     let state = feeder_state(content, q.state)?;
     if q.direction == u8::from(state.hanging) && !support(q.world, q.position, state.hanging)? {
         // Let the engine break and drop it once. Never spawn a second drop.
@@ -274,7 +290,6 @@ fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
     super::pack6j_blocks::tick(world, events);
     super::pack6m_blocks::tick(world, events);
     super::gust::restore_maker_ticks(world, events);
-    super::pack3_peel::check_support(world, events);
     let (Some(dimension), Ok(content)) = (world.dimension_id(), content::require()) else {
         return;
     };
@@ -711,9 +726,6 @@ pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     }
     if name.split('[').next() == Some(super::sculk_boomer::ID) {
         return super::sculk_boomer::place(placement);
-    }
-    if content.state(super::pack3_peel::ID) == Some(placement.state) {
-        return super::pack3_peel::place(placement);
     }
     None
 }

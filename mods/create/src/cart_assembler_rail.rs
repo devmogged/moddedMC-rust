@@ -804,52 +804,9 @@ pub(crate) fn non_player_break(event: &NonPlayerBreak<'_>) -> Option<BreakDecisi
 fn rigid_support(world: World<'_>, pos: Pos) -> Option<bool> {
     let y = pos.y.checked_sub(1)?;
     let face = world.support_face_shape(Pos { y, ..pos }, 1)?;
-    Some(covers_rim(&face))
-}
-
-fn covers_rim(face: &[CollisionBox]) -> bool {
-    [
-        [0.0, 0.125, 0.0, 1.0],
-        [0.875, 1.0, 0.0, 1.0],
-        [0.125, 0.875, 0.0, 0.125],
-        [0.125, 0.875, 0.875, 1.0],
-    ]
-    .into_iter()
-    .all(|region| covers_region(face, region))
-}
-
-/// Break the rectangle into strips at the actual voxel boundaries. A strip
-/// is supported only when its Z intervals join across the entire required rim.
-fn covers_region(face: &[CollisionBox], [xmin, xmax, zmin, zmax]: [f64; 4]) -> bool {
-    let mut edges = vec![xmin, xmax];
-    for bounds in face {
-        if bounds.max[2] > zmin && bounds.min[2] < zmax {
-            edges.extend([
-                bounds.min[0].clamp(xmin, xmax),
-                bounds.max[0].clamp(xmin, xmax),
-            ]);
-        }
-    }
-    edges.sort_unstable_by(f64::total_cmp);
-    edges.dedup();
-    edges.windows(2).all(|strip| {
-        let mut reached = zmin;
-        while reached < zmax {
-            let next = face
-                .iter()
-                .filter(|bounds| {
-                    bounds.min[0] <= strip[0]
-                        && bounds.max[0] >= strip[1]
-                        && bounds.min[2] <= reached
-                })
-                .fold(reached, |next, bounds| next.max(bounds.max[2]));
-            if next <= reached {
-                return false;
-            }
-            reached = next;
-        }
-        true
-    })
+    Some(moddedmc_api::content::placement::covers_rigid_top_rim(
+        &face,
+    ))
 }
 
 pub(crate) fn event(world: World<'_>, event: &ContentEvent) {
@@ -927,6 +884,7 @@ mod tests {
 
     #[test]
     fn a_joined_outer_rim_supports_a_cart_assembler_without_a_center() {
+        use moddedmc_api::content::placement::covers_rigid_top_rim as covers_rim;
         let rim = [
             rail_box([0, 0, 0], [2, 16, 16], false),
             rail_box([14, 0, 0], [16, 16, 16], false),
