@@ -90,21 +90,23 @@ await 15 Applied 8 damage
 await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1034.5 101 1026.5 if entity @e[tag=tired_guard,distance=..2]
 await-cmd 30 ^Test passed$ && execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=true]
 await-cmd 50 ^Test passed && execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=true] if block 1033 101 1026 minecraft:blue_bed[part=foot,occupied=true] if entity @e[tag=tired_guard,x=1034,y=101,z=1026,distance=..2]
+# Removing the force ticket alone must not evict or wake a bed watched by nearby Alice.
+cmd forceload remove 1020 1020 1036 1036
+cmd tick sprint 10t
+await 15 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed && execute if loaded 1034 101 1026 if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=true] if block 1033 101 1026 minecraft:blue_bed[part=foot,occupied=true] if entity @a[name=alice,x=1021,y=101,z=1020,distance=..12]
+cmd forceload add 1020 1020 1036 1036
 cmd tp alice 1536.5 160 1536.5
 await-cmd 25 ^Test passed && execute if entity @a[name=alice,x=1536.5,y=160,z=1536.5,distance=..1]
 cmd forceload remove 1020 1020 1036 1036
 await-cmd 90 ^Test passed && execute unless loaded 1034 101 1026 unless loaded 1033 101 1026
 cmd tick freeze
 await 10 The game is frozen
-cmd scoreboard objectives add bedprobe dummy
 cmd forceload add 1020 1020 1036 1036
 await-cmd 60 ^Test passed && execute if loaded 1034 101 1026 if loaded 1033 101 1026
-cmd execute store success score head bedprobe run execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=true]
-cmd execute store success score foot bedprobe run execute if block 1033 101 1026 minecraft:blue_bed[part=foot,occupied=true]
-cmd execute store success score guard bedprobe run execute if entity @e[tag=tired_guard,limit=1]
-cmd scoreboard players get head bedprobe
-cmd scoreboard players get foot bedprobe
-cmd scoreboard players get guard bedprobe
+# Read each physical half while ticks are frozen, before a surviving owner can reacquire.
+await-cmd 20 ^Test passed && execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=false]
+await-cmd 20 ^Test passed && execute if block 1033 101 1026 minecraft:blue_bed[part=foot,occupied=false]
 await-cmd 20 ^Test passed && execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=false] if block 1033 101 1026 minecraft:blue_bed[part=foot,occupied=false]
 cmd tp alice 1021.5 101 1020.5
 cmd tick unfreeze
