@@ -446,7 +446,7 @@ jobs:
           for trial in bed-neighbor-witness vanilla-rest-control ordered-rest-night ordered-rest-day ordered-rest-handoff ordered-rest-replacement ordered-rest-unload ordered-rest-boundary ordered-rest-occupied-crash:pump ordinary-bed-cold-snapshot:pump ordered-rest-occupied-crash:anvil ordinary-bed-cold-snapshot:anvil; do
             scenario="${trial%%:*}"
             format="${trial#*:}"
-            root="$PWD/run/paired-recruits-${trial//:/-}"
+            root="run/paired-recruits-${trial//:/-}"
             keep=()
             if [[ "$trial" == *:* ]]; then
               # Force the format and retain only the crash controls to verify real disk output.
