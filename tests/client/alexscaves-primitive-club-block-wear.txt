@@ -1,0 +1,91 @@
+# Real stock Java 26.3 Survival and Creative break, exact paid Club wear
+# 7 -> 9 only from the actual ordinary nonzero-hardness Dirt break. The
+# native logical item uses existing authored model; original art is separate.
+seed 12345
+area 4 148 3 13 157 12
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 0 15 15
+cmd fill 5 149 4 12 149 11 minecraft:smooth_stone
+cmd fill 5 150 4 12 156 11 minecraft:smooth_stone
+cmd fill 5 150 4 12 156 11 minecraft:air
+cmd setblock 8 150 6 minecraft:dirt
+cmd setblock 9 150 6 minecraft:torch
+cmd setblock 10 150 6 minecraft:bedrock
+cmd execute if block 8 150 6 minecraft:dirt
+expect Test passed(?:\. Count: 1)?\.?$
+cmd execute if block 9 150 6 minecraft:torch
+expect Test passed(?:\. Count: 1)?\.?$
+cmd execute if block 10 150 6 minecraft:bedrock
+expect Test passed(?:\. Count: 1)?\.?$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 8.5 150 8.5
+client wait_position {"pos":[8.5,150,8.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival]
+expect Test passed(?:\. Count: 1)?\.?$
+cmd item replace entity TestClient hotbar.0 with alexscaves:primitive_club[minecraft:damage=7,minecraft:custom_data={ClubMiningProof:20490}]
+client hotbar_select {"slot":0}
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{ClubMiningProof:20490}}}]
+expect Test passed(?:\. Count: 1)?\.?$
+client look_at {"pos":[8.5,150.5,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,6]}
+client-step 60 attack {"ticks":48,"timeout_ms":45000}
+tick 12
+cmd execute if block 8 150 6 minecraft:air
+expect Test passed(?:\. Count: 1)?\.?$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect entity data: 9$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{ClubMiningProof:20490}}}]
+expect Test passed(?:\. Count: 1)?\.?$
+client look_at {"pos":[9.5,150.35,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,6]}
+client-step 10 attack {"ticks":4}
+tick 4
+cmd execute if block 9 150 6 minecraft:air
+expect Test passed(?:\. Count: 1)?\.?$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{ClubMiningProof:20490}}}]
+expect Test passed(?:\. Count: 1)?\.?$
+client look_at {"pos":[10.5,150.5,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,6]}
+client-step 25 attack {"ticks":20}
+tick 4
+cmd execute if block 10 150 6 minecraft:bedrock
+expect Test passed(?:\. Count: 1)?\.?$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{ClubMiningProof:20490}}}]
+expect Test passed(?:\. Count: 1)?\.?$
+cmd setblock 10 150 6 minecraft:dirt
+cmd execute if block 10 150 6 minecraft:dirt
+expect Test passed(?:\. Count: 1)?\.?$
+cmd gamemode creative TestClient
+cmd execute if entity @a[name=TestClient,gamemode=creative]
+expect Test passed(?:\. Count: 1)?\.?$
+tick 5
+client look_at {"pos":[10.5,150.5,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,6]}
+client-step 10 attack {"ticks":4}
+tick 4
+cmd execute if block 10 150 6 minecraft:air
+expect Test passed(?:\. Count: 1)?\.?$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{ClubMiningProof:20490}}}]
+expect Test passed(?:\. Count: 1)?\.?$
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival]
+expect Test passed(?:\. Count: 1)?\.?$
+client screenshot {"name":"primitive-club-paid-mining-wear"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{ClubMiningProof:20490}}}]
+expect Test passed(?:\. Count: 1)?\.?$
+client assert_no_render_errors
+client disconnect
+stop

@@ -220,6 +220,17 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             // Vanilla successful-hit wear keeps Creative, Unbreaking and break handling.
             components.insert("minecraft:weapon", nbt!({"item_damage_per_attack": wear}));
         }
+        if item.path == "primitive_club" {
+            // PrimitiveClubItem.mineBlock wears the actual club twice on a
+            // completed nonzero-hardness break, but has no mining bonuses
+            // or special harvest tags. Keep native zero-hardness, Creative,
+            // Unbreaking and break handling on the ordinary tool path.
+            components.insert(
+                "minecraft:tool",
+                nbt!({"rules": [], "default_mining_speed": 1.0f32,
+                    "damage_per_block": 2, "can_destroy_blocks_in_creative": 1i8}),
+            );
+        }
         if crate::spears::Kind::of(&id).is_some() {
             // The controller releases the throw; reaching the long held-use
             // deadline does not consume or launch anything.

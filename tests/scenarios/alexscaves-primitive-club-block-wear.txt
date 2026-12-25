@@ -1,0 +1,62 @@
+# Alex's Caves 2.0.2 PrimitiveClubItem.mineBlock, actual normal
+# dig start/finish, nonzero hardness cost 2, zero-hardness and Creative
+# controls, no special harvest rules or fabricated item damage.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 0 15 15
+await-cmd 40 Test passed(?:\. Count: 1)?\.?$ && execute if loaded 5 149 4 if loaded 12 156 11
+cmd fill 5 149 4 12 149 11 minecraft:smooth_stone
+cmd fill 5 150 4 12 156 11 minecraft:smooth_stone
+cmd fill 5 150 4 12 156 11 minecraft:air
+cmd setblock 8 150 6 minecraft:dirt
+cmd setblock 9 150 6 minecraft:torch
+cmd setblock 10 150 6 minecraft:bedrock
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 8 150 6 minecraft:dirt
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 9 150 6 minecraft:torch
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 10 150 6 minecraft:bedrock
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 8.5 150 8.5
+await 10 \[bot\] teleported to .*8\.5.*150\.0.*8\.5
+cmd item replace entity keeper hotbar.0 with alexscaves:primitive_club[minecraft:damage=7,minecraft:custom_data={ClubMiningProof:20490}]
+bot hotbar 0
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{ClubMiningProof:20490}}}]
+# Real ordinary positive-hardness break, not a setblock or Creative shortcut.
+bot dig start 8 150 6 south
+wait 3
+bot dig finish
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 8 150 6 minecraft:air
+cmd data get entity keeper Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{ClubMiningProof:20490}}}]
+# Torch's zero hardness does not debit the actual club.
+bot dig start 9 150 6 south
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 9 150 6 minecraft:air
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{ClubMiningProof:20490}}}]
+# Real rejected ordinary attempt against unbreakable Bedrock.
+bot dig start 10 150 6 south
+wait 1
+bot dig abort
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 10 150 6 minecraft:bedrock
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{ClubMiningProof:20490}}}]
+cmd setblock 10 150 6 minecraft:dirt
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 10 150 6 minecraft:dirt
+cmd gamemode creative keeper
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if entity @a[name=keeper,gamemode=creative]
+bot break 10 150 6
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 10 150 6 minecraft:air
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{ClubMiningProof:20490}}}]
+cmd gamemode survival keeper
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if entity @a[name=keeper,gamemode=survival]
+bot quit
+stop
+start
+botstart keeper
+await 30 \[bot\] joined as keeper
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{ClubMiningProof:20490}}}]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop
