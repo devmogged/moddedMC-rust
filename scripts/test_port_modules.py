@@ -2811,8 +2811,15 @@ class BatchRegistrationProcessProof(JavaFixture):
             (grouped, ("--index-views", "--tables", "--factory-receivers",
                        "--settings-facades")),
         ]
-        expected = [port_classfile.read_classes("ReadRegistrations", frames, *options)
-                    for frames, options in requests]
+        prefix = ["java", "-Xmx256m", "-Xlog:os+container=off:stdout",
+                  "-Xlog:os+container=warning:stderr"]
+        with patch.object(port_classfile.subprocess, "run",
+                          wraps=port_classfile.subprocess.run) as cold_launches:
+            expected = [port_classfile.read_classes("ReadRegistrations", frames, *options)
+                        for frames, options in requests]
+            java_commands = [call.args[0] for call in cold_launches.call_args_list
+                             if call.args[0][0] == "java"]
+            self.assertEqual([cmd[:4] for cmd in java_commands], [prefix] * len(requests))
         # The standalone baseline already compiled exactly this local helper.
         # Count actual OS process starts, not mocked reader results.
         with patch.object(port_classfile.subprocess, "Popen",
@@ -2829,6 +2836,7 @@ class BatchRegistrationProcessProof(JavaFixture):
                 again = port_classfile.read_classes("ReadRegistrations", first, "--tables")
                 self.assertIs(scope["worker"].child, child)
                 self.assertEqual(launches.call_count, 1)
+                self.assertEqual(launches.call_args.args[0][:4], prefix)
                 self.assertEqual([first_rows, *rest], expected)
                 self.assertEqual(again, expected[0])
                 self.assertIsNone(child.poll())

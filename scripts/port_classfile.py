@@ -476,6 +476,14 @@ def _compiled_reader(reader, source):
     return str(root)
 
 
+def _reader_command(reader, source, *options):
+    # HotSpot container diagnostics are useful on stderr, not in the reader's
+    # strict TSV or framed stdout protocol. Do not disable other logging.
+    return ["java", "-Xmx256m", "-Xlog:os+container=off:stdout",
+            "-Xlog:os+container=warning:stderr",
+            "--class-path", _compiled_reader(reader, source), reader, *options]
+
+
 # A synchronous importer batch can dynamically discover many more exact
 # owners after earlier reads. Keep a single bounded helper JVM for those
 # requests; standalone readers and unrelated class readers keep their old path.
@@ -521,8 +529,7 @@ class RegistrationProcess:
         self.errors = tempfile.TemporaryFile()
         self.error_at = 0
         try:
-            cmd = ["java", "-Xmx256m", "--class-path", _compiled_reader("ReadRegistrations", source),
-                   "ReadRegistrations", "--request-stream"]
+            cmd = _reader_command("ReadRegistrations", source, "--request-stream")
             self.child = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                           stderr=self.errors)
         except BaseException:
@@ -547,7 +554,7 @@ class RegistrationProcess:
             # Previous successful requests may have JVM startup diagnostics.
             # Seek only after exit; don't move the child's live stderr offset.
             self.errors.seek(self.error_at)
-            return self.errors.read(4096).decode(errors="replace")[:400]
+            return self.errors.read(4096).decode(errors="replace")
         finally:
             with suppress(OSError):
                 child.stdin.close()
@@ -673,14 +680,15 @@ def read_classes(reader, frames, *options):
             frames = frames.contiguous()
         frames.extend(_REGISTRATION_END)
         try:
-            cmd = ["java", "-Xmx256m", "--class-path", _compiled_reader(reader, source), reader, *options]
+            cmd = _reader_command(reader, source, *options)
             process = subprocess.run(cmd, input=frames, capture_output=True, timeout=_READER_TIMEOUT)
         finally:
             del frames[-4:]
     except subprocess.TimeoutExpired as error:
         raise ValueError(f"{reader} exceeded 90 seconds") from error
     if process.returncode:
-        raise ValueError(f"JDK 25+ {reader} failed: " + process.stderr.decode(errors="replace")[:400])
+        # Preserve the actual Java exception after JVM startup diagnostics.
+        raise ValueError(f"JDK 25+ {reader} failed: " + process.stderr[:4096].decode(errors="replace"))
     return process.stdout.decode("ascii").splitlines()
 
 
