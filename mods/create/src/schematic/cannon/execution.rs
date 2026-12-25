@@ -24,6 +24,20 @@ struct Debit {
 }
 
 impl Debit {
+    fn wear(
+        &self, world: World<'_>, cannon: Pos, machine: &Machine,
+        saved: &mut SavedFeed, next: Feed,
+    ) -> Option<bool> {
+        saved.set(next);
+        let bytes = saved.bytes()?;
+        let committed = containers::require_guarded_archive_wear().ok()?.compare(
+            world, (self.position, self.face, self.slot, self.state), &self.expected,
+            (cannon, &machine.before), saved.edit(&bytes),
+        );
+        if committed { saved.advance(bytes); }
+        Some(committed)
+    }
+
     fn compare(
         &self,
         world: World<'_>,
@@ -169,6 +183,27 @@ fn attached(world: World<'_>, cannon: Pos, item: &str, mut remaining: u32) -> Op
     None
 }
 
+fn glue_tool(world: World<'_>, cannon: Pos) -> Option<Debit> {
+    let wear = containers::require_guarded_archive_wear().ok()?;
+    for Source { position, face, state, container } in sources(world, cannon) {
+        let mut start = 0;
+        while let Some(page) = container.page(start, 27) {
+            for (slot, expected) in page.stacks {
+                let Ok(candidate) = fastnbt::from_bytes::<Value>(&expected) else { continue; };
+                if item_id(&candidate) != Some(crate::glue::ID) || count(&candidate) != 1
+                    || !wear.can_wear(&expected)
+                { continue; }
+                let Some(moved) = container.extract(slot, 1, true) else { continue; };
+                if !wear.can_wear(&moved) { continue; }
+                return Some(Debit { position, face, slot, state, expected, moved });
+            }
+            if page.next <= start { break; }
+            start = page.next;
+        }
+    }
+    None
+}
+
 fn creative(world: World<'_>, p: Pos) -> bool {
     let Some(states) = crate::states() else {
         return false;
@@ -279,6 +314,21 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
     };
     let machine = Machine::read(world, pos)?;
     let shot = feed.flights.remove(index);
+    if let Some(glue) = shot.glue {
+        let (from, to) = glue.bounds();
+        let glue = crate::glue::GlueBox::checked(from, to)?;
+        let data = fastnbt::to_bytes(&glue).ok()?;
+        saved.set(feed);
+        let bytes = saved.bytes()?;
+        // The worn tool and fuel already paid the immutable flight. One
+        // unchanged cannon guard + its exact archive retires it with one
+        // new physical marker, rather than spawning then separately saving.
+        let committed = block_output::require_archive_marker().ok()?.spawn(
+            world, glue.center(), crate::glue::ID, &data,
+            saved.edit(&bytes), (pos, &machine.before),
+        );
+        return Some(!committed || !saved.feed().flights.is_empty());
+    }
     let content = crate::CONTENT.get()?;
     let at = shot.position();
     let before = world.block_state(at)?;
@@ -447,6 +497,53 @@ fn pay_supplies(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
+fn run_glue(
+    world: World<'_>, pos: Pos, now: i64, machine: &Machine,
+    saved: &mut SavedFeed, mut feed: Feed, glue: crate::glue::GlueBox, creative: bool,
+) -> Option<()> {
+    let flight = Flight::entity(pos, glue, now)?;
+    let at = flight.position();
+    feed.aim_at(at);
+    if !feed.pending.is_empty() {
+        refund(world, pos, machine, saved, feed)?;
+        return Some(());
+    }
+    // No charge before a loaded target and the paid publication capability.
+    block_output::require_archive_marker().ok()?;
+    if world.block_state(at).is_none() {
+        commit_progress(world, pos, machine, saved, feed)?;
+        return Some(());
+    }
+    let debit = if creative { None } else {
+        containers::require_guarded_archive_wear().ok()?;
+        let Some(tool) = glue_tool(world, pos) else {
+            if machine.data.skip_missing {
+                let index = usize::try_from(feed.index).ok()?;
+                next_cell(&mut feed, index)?;
+            }
+            commit_progress(world, pos, machine, saved, feed)?;
+            return Some(());
+        };
+        Some(tool)
+    };
+    let index = usize::try_from(feed.index).ok()?;
+    next_cell(&mut feed, index)?;
+    feed.flights.push(flight);
+    feed.fuel = if creative { 0 } else { feed.fuel.checked_sub(1)? };
+    let committed = if let Some(debit) = debit {
+        debit.wear(world, pos, machine, saved, feed)?
+    } else {
+        commit_progress(world, pos, machine, saved, feed)?
+    };
+    if committed {
+        super::watch_flight(world, pos, true);
+        super::visual::draw(world, pos, now, &saved.feed());
+        sound(world, pos, "minecraft:entity.generic.explode", 0.1, 1.1);
+    }
+    Some(())
+}
+
 fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
     let mut machine = Machine::read(world, pos)?;
     if !machine.data.running && machine.data.powder.is_none() {
@@ -494,7 +591,14 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
     let content = *crate::CONTENT.get()?;
     let tags = moddedmc_api::tags::require().ok()?;
     let start = usize::try_from(feed.index).ok()?;
-    let end = plan.size().min(start.saturating_add(SEARCH_LIMIT));
+    if feed.printing_entities {
+        if start < plan.template.glue.len() {
+            return run_glue(world, pos, now, &machine, &mut saved, feed, plan.glue(start)?, creative);
+        }
+        if start != plan.template.glue.len() { return None; }
+    }
+    let end = if feed.printing_entities { start }
+        else { plan.size().min(start.saturating_add(SEARCH_LIMIT)) };
     for index in start..end {
         let shot = plan.shot_in_phase(content, index, tags, feed.finishing);
         let choice = shot.as_ref().map_or(Choice::Skip, |shot| {
@@ -566,11 +670,16 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
         }
         return None;
     }
-    if end != plan.size() {
+    if !feed.printing_entities && end != plan.size() {
         commit_progress(world, pos, &machine, &mut saved, feed)?;
-    } else if !feed.finishing && plan.has_finishing_blocks(tags) {
+    } else if !feed.printing_entities && !feed.finishing && plan.has_finishing_blocks(tags) {
         feed.start_finishing();
         commit_progress(world, pos, &machine, &mut saved, feed)?;
+    } else if !feed.printing_entities && !plan.template.glue.is_empty() {
+        if feed.flights.is_empty() {
+            feed.start_entities();
+            commit_progress(world, pos, &machine, &mut saved, feed)?;
+        }
     } else if feed.flights.is_empty() && machine.data.empty_schematics < 64 {
         feed.finish();
         machine.data.empty_schematics += 1;

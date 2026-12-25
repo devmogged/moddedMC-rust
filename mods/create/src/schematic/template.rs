@@ -4,6 +4,8 @@ use fastnbt::Value;
 use moddedmc_api::{Pos, content::World};
 use serde::{Deserialize, Serialize};
 
+use crate::glue::GlueBox;
+
 /// Leave room for the schematic's own typed item data within MAX_STACK_DATA.
 const MAX_TEMPLATE_BYTES: usize = 120 * 1024;
 const MAX_CELLS: usize = 65_536;
@@ -44,11 +46,71 @@ struct SourceTemplate {
     entities: Vec<fastnbt::Value>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Template {
     pub size: [i32; 3],
     pub palette: Vec<PaletteBlock>,
     pub cells: Vec<Cell>,
+    pub glue: Vec<GlueBox>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct GlueEntity {
+    pos: [f64; 3],
+    #[serde(rename = "blockPos")]
+    block: [i32; 3],
+    nbt: BTreeMap<String, Value>,
+}
+
+fn glue_entity(box_: GlueBox) -> Option<Value> {
+    let pos = box_.center();
+    let (from, to) = box_.bounds();
+    let relative = |point: [f64; 3]| {
+        Value::List((0..3).map(|i| Value::Double(point[i] - pos[i])).collect())
+    };
+    fastnbt::to_value(&GlueEntity {
+        pos,
+        block: pos.map(|v| v.floor() as i32),
+        nbt: BTreeMap::from([
+            ("id".into(), Value::String(crate::glue::ID.into())),
+            ("From".into(), relative(from)),
+            ("To".into(), relative(to)),
+        ]),
+    }).ok()
+}
+
+fn checked_glue(value: Value, size: [i32; 3]) -> Option<GlueBox> {
+    let mut entity: GlueEntity = fastnbt::from_value(&value).ok()?;
+    if entity.nbt.remove("id") != Some(Value::String(crate::glue::ID.into()))
+        || !entity.pos.into_iter().all(f64::is_finite)
+        || entity.block != entity.pos.map(|v| v.floor() as i32)
+        || entity.pos.into_iter().zip(size).any(|(v, side)| v < 0.0 || v >= f64::from(side))
+    {
+        return None;
+    }
+    let point = |tag: Value| -> Option<[f64; 3]> {
+        let relative: [f64; 3] = fastnbt::from_value(&tag).ok()?;
+        Some(std::array::from_fn(|i| relative[i] + entity.pos[i]))
+    };
+    let box_ = GlueBox::checked(
+        point(entity.nbt.remove("From")?)?, point(entity.nbt.remove("To")?)?,
+    )?;
+    // Entity.save includes ordinary vanilla base fields. They have no place
+    // in the newly created marker; import only the exact bounding box.
+    // Unknown fields, passengers, arbitrary opaque mod data and other entity
+    // types still refuse. Never copy the exported entity identity.
+    if !entity.nbt.keys().all(|key| matches!(key.as_str(),
+        "Pos" | "Motion" | "Rotation" | "FallDistance" | "Fire" | "Air"
+        | "OnGround" | "Invulnerable" | "PortalCooldown" | "UUID" | "Silent"
+        | "NoGravity" | "Glowing" | "CustomName" | "CustomNameVisible"
+        | "HasVisualFire" | "TicksFrozen" | "Tags"
+    )) || !box_.within(size) || !box_.is_multi()
+        || box_.center().into_iter().zip(entity.pos).any(|(a, b)| (a - b).abs() > 1.0e-7)
+    {
+        return None;
+    }
+    Some(box_)
 }
 
 fn word(s: &str, extras: &[u8]) -> bool {
@@ -139,8 +201,8 @@ impl Template {
         ])
     }
 
-    /// Add only supported block data to a freshly captured host palette.
-    /// Other entities still refuse the whole capture.
+    /// Add supported block data and actual cropped Glue to the freshly
+    /// captured palette; other entities still refuse the whole capture.
     pub(super) fn from_world(
         mut data: Vec<u8>,
         world: World<'_>,
@@ -177,7 +239,8 @@ impl Template {
             .palette
             .iter()
             .any(|block| block.id == "minecraft:structure_void");
-        if additions.is_empty() && !explicit_air {
+        let glue = crate::glue::schematic_boxes(world, min, template.size)?;
+        if additions.is_empty() && !explicit_air && glue.is_empty() {
             return Some((template, data));
         }
         let mut source: SourceTemplate = fastnbt::from_bytes(&data).ok()?;
@@ -192,9 +255,10 @@ impl Template {
         for cell in &mut source.blocks {
             cell.nbt = additions.remove(&cell.pos);
         }
-        if !additions.is_empty() {
+        if !additions.is_empty() || !source.entities.is_empty() {
             return None;
         }
+        source.entities = glue.into_iter().map(glue_entity).collect::<Option<Vec<_>>>()?;
         data = fastnbt::to_bytes(&source).ok()?;
         Some((Self::read(&data)?, data))
     }
@@ -210,7 +274,7 @@ impl Template {
                 .filter(|n| (1..=MAX_CELLS).contains(n))
         })?;
         if src.version <= 0
-            || !src.entities.is_empty()
+            || src.entities.len() > 256
             || src.blocks.len() > volume
             || src.blocks.is_empty() != src.palette.is_empty()
             || src.palette.len() > volume
@@ -218,6 +282,8 @@ impl Template {
         {
             return None;
         }
+        let glue = src.entities.into_iter().map(|entity| checked_glue(entity, src.size))
+            .collect::<Option<Vec<_>>>()?;
         let mut seen = HashSet::with_capacity(src.blocks.len());
         let mut cells = Vec::with_capacity(src.blocks.len());
         for cell in src.blocks {
@@ -266,6 +332,7 @@ impl Template {
             size: src.size,
             palette: src.palette,
             cells,
+            glue,
         })
     }
 }
@@ -320,6 +387,7 @@ mod tests {
         ]);
         let expected = Template {
             size: [3, 2, 1],
+            glue: vec![],
             palette: vec![
                 PaletteBlock {
                     id: "minecraft:stone".into(),
@@ -374,11 +442,28 @@ mod tests {
     fn deployed_position_centers_x_and_z_and_keeps_the_selected_floor_height() {
         let plan = Template {
             size: [3, 7, 4],
+            glue: vec![],
             palette: vec![],
             cells: vec![],
         };
         assert_eq!(plan.anchor_for([68, 115, -25]), Some([67, 115, -27]));
         assert_eq!(plan.anchor_for([i32::MIN, 115, -25]), None);
+    }
+
+    #[test]
+    fn glue_keeps_only_the_actual_typed_relative_box_and_rejects_foreign_entities() {
+        let palette = nbt!([{"Name": "minecraft:stone"}]);
+        let blocks = nbt!([{"pos": [0_i32, 0_i32, 0_i32], "state": 0}]);
+        let glue = GlueBox::checked([0.0, 0.0, 0.0], [2.0, 1.0, 1.0]).unwrap();
+        let valid = glue_entity(glue).unwrap();
+        let raw = pack(palette.clone(), blocks.clone(), Value::List(vec![valid]));
+        assert_eq!(Template::read(&raw).unwrap().glue, [glue]);
+        let foreign = nbt!({"pos":[1.0_f64, 0.0, 0.5], "blockPos":[1_i32,0,0],
+            "nbt":{"id":"minecraft:marker", "From":[-1.0_f64,0.0,-0.5],"To":[1.0_f64,1.0,0.5]}});
+        assert!(Template::read(&pack(palette.clone(), blocks.clone(), Value::List(vec![foreign]))).is_none());
+        let outside = GlueBox::checked([0.0, 0.0, 0.0], [4.0, 1.0, 1.0]).unwrap();
+        assert!(Template::read(&pack(palette, blocks,
+            Value::List(vec![glue_entity(outside).unwrap()]))).is_none());
     }
 
     #[test]

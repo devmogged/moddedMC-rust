@@ -17,10 +17,13 @@ use moddedmc_api::abi::{self, Str, WorldRef};
 use pumpkin_core::entity::{
     EntityBase, decoration::item_frame::ItemFrameEntity, vehicle::minecart::AbstractMinecart,
 };
-use pumpkin_core::world::{BlockCellSnapshot, World};
-use pumpkin_data::BlockStateId;
+use pumpkin_core::world::{
+    BlockCellSnapshot, DURABLE_ENTITY_MARKER, DURABLE_OWNED_MARKER_KEY, World,
+    is_durable_owned_marker_record,
+};
+use pumpkin_data::{BlockStateId, entity::EntityType};
 use pumpkin_data::{data_component_impl::CustomNameImpl, item::Item, item_stack::ItemStack};
-use pumpkin_nbt::Nbt;
+use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use std::sync::atomic::Ordering;
 use uuid::Uuid;
@@ -51,6 +54,76 @@ pub static TABLE_V3: abi::ArchiveDropsV3 = abi::ArchiveDropsV3 {
     },
     spawn_with_held,
 };
+
+pub static TABLE_V4: abi::ArchiveDropsV4 = abi::ArchiveDropsV4 {
+    base: abi::ArchiveDropsV3 {
+        base: abi::ArchiveDropsV2 {
+            base: abi::ArchiveDropsV1 {
+                size: size_of::<abi::ArchiveDropsV4>(),
+                spawn,
+            },
+            discard: crate::entities::discard_archive_drops,
+        },
+        spawn_with_held,
+    },
+    spawn_marker,
+};
+
+/// Publishes one passive native marker under an exact owner guard.
+///
+/// Its namespace is bound to the unchanged placed source and its already
+/// persisted archive. Uses the existing deferred publication worker and UUID
+/// absence witness for native item outputs.
+unsafe extern "C" fn spawn_marker(
+    raw: WorldRef, position: abi::Vec3, key: Str, data: Str,
+    archive: *const abi::OutputArchiveEdit, guard: *const abi::OutputCellGuard,
+) -> bool {
+    // SAFETY: the caller lends all exact descriptors through this call.
+    let (Some(world), Some(archive), Some(guard)) = (
+        unsafe { content::world(raw) }, unsafe { archive.as_ref() }, unsafe { guard.as_ref() }
+    ) else { return false; };
+    if saved_data::external_checkpoint().is_some() || key.ptr.is_null()
+        || data.ptr.is_null() || data.len == 0 || data.len > abi::MAX_ENTITY_DATA_BYTES
+    { return false; }
+    let (Some(key_name), Some(cell), Some(guard_image)) = (
+        crate::entities::data_key(key),
+        crate::menu_checkpoint::transfer::block::decode_guard(guard),
+        source(guard),
+    ) else { return false; };
+    let Some(owner) = content::owner(cell.expected.state).and_then(crate::module) else {
+        return false;
+    };
+    if key_name.split_once(':').is_none_or(|(namespace, path)|
+        namespace != owner.id || path.is_empty())
+    { return false; }
+    let Some(archive) = super::owned_guarded_archive(raw, &[cell], archive) else { return false; };
+    let [x, y, z] = position.0;
+    if ![x, y, z].into_iter().all(f64::is_finite) { return false; }
+    let pos = Vector3::new(x, y, z);
+    if !crate::machine_fireworks::can_stage_at(world, pos) { return false; }
+    let (Some(shared), Some(dimension), Some(server), Some(gate)) = (
+        content::shared(world), dimension_key(world), world.server.upgrade(),
+        world.try_entity_checkpoint(),
+    ) else { return false; };
+    let actor = pumpkin_core::entity::r#type::from_type(
+        &EntityType::MARKER, pos, &shared, Uuid::new_v4(),
+    );
+    // SAFETY: the host constructs the native carrier and lends only validated
+    // caller-owned compound bytes to the normal exact marker data writer.
+    if !unsafe { crate::entities::store_data(actor.get_entity(), key, data) } { return false; }
+    let mut record = NbtCompound::new();
+    actor.write_nbt(&mut record);
+    record.put_bool(DURABLE_ENTITY_MARKER, true);
+    record.put(DURABLE_OWNED_MARKER_KEY, NbtTag::String(key_name.into()));
+    if !is_durable_owned_marker_record(&record) { return false; }
+    let plan = DropPlan { dimension, record };
+    let (Some(id), Some(transfer)) = (plan.id(), transfer(archive, &[plan])) else {
+        return false;
+    };
+    commit_guarded_publications(
+        world, &server, &gate, &transfer, &[id], Some(guard_image),
+    ).is_some()
+}
 
 unsafe extern "C" fn spawn_with_held(
     raw: WorldRef,
@@ -332,15 +405,19 @@ fn commit(
         }
         return Some(());
     }
+    commit_guarded_publications(world, &server, &gate, &transfer, &ids, guard)
+}
+
+fn commit_guarded_publications(
+    world: &World, server: &pumpkin_core::server::Server,
+    gate: &tokio::sync::MutexGuard<'_, ()>, transfer: &Transfer, ids: &[Uuid],
+    guard: Option<(BlockPos, BlockCellSnapshot)>,
+) -> Option<()> {
     let decide = || {
-        let mut storage = OutputAbsence {
-            server: &server,
-            world,
-            ids: &ids,
-        };
+        let mut storage = OutputAbsence { server, world, ids };
         match saved_data::commit_persisted_archive_transfer(
             &saved_data::world_save_path(world),
-            &transfer,
+            transfer,
             &mut storage,
         ) {
             TransferOutcome::Rejected(_) => None,
@@ -351,12 +428,12 @@ fn commit(
         }
     };
     if let Some((position, expected)) = guard {
-        world.with_block_checkpoint(&gate, position, |checkpoint| {
+        world.with_block_checkpoint(gate, position, |checkpoint| {
             if checkpoint.snapshot().as_ref() != Some(&expected) {
                 return None;
             }
             // The claim depends on this source's identity even though it is read-only.
-            wait(&server, checkpoint.flush()).ok()?;
+            wait(server, checkpoint.flush()).ok()?;
             decide()
         })?;
         return Some(());

@@ -260,6 +260,16 @@ fn requirements(
             _ => (),
         }
     }
+    if !plan.template.glue.is_empty() {
+        // Released MaterialChecklist separately sums raw tool wear, rounds
+        // to whole new tubes using max durability, then counts actual tools
+        // in touching inventories (not their remaining durability).
+        let wear = u32::try_from(plan.template.glue.len()).ok()?;
+        let maximum = u32::from(crate::release_tool_properties::SUPER_GLUE);
+        let tools = wear.div_ceil(maximum);
+        let total = required.entry(crate::glue::ID.into()).or_default();
+        *total = total.checked_add(tools)?;
+    }
     if required.len() > MAX_ROWS {
         return None;
     }

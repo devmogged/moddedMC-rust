@@ -80,6 +80,12 @@ impl Plan {
         };
         let bytes: Vec<u8> = raw.iter().copied().map(i8::cast_unsigned).collect();
         let template = Template::read(&bytes)?;
+        if !template.glue.is_empty()
+            && (moddedmc_api::block_output::require_archive_marker().is_err()
+                || moddedmc_api::containers::require_guarded_archive_wear().is_err())
+        {
+            return None;
+        }
         let anchor = Pos {
             x: *x,
             y: *y,
@@ -109,6 +115,10 @@ impl Plan {
 
     pub(super) fn size(&self) -> usize {
         self.placement.len()
+    }
+
+    pub(super) fn glue(&self, index: usize) -> Option<crate::glue::GlueBox> {
+        self.placement.glue(*self.template.glue.get(index)?)
     }
 
     // Cells absent from the captured palette are real air inside the footprint,
@@ -465,6 +475,7 @@ mod tests {
             .unwrap(),
             template: Template {
                 size: [2, 2, 2],
+                glue: vec![],
                 palette: vec![block("minecraft:oak_planks", &[])],
                 cells: vec![Cell {
                     at: [0, 0, 1],

@@ -174,6 +174,10 @@ fn show(player: &Player<'_>, entity: Entity<'_>, world: World<'_>, pos: Pos, mac
         "Idle"
     };
     let body = match plan {
+        Some(plan) if feed.printing_entities => format!(
+            "{} · {status}\nGlue: {}/{} · Shots: {}",
+            plan.name, feed.index, plan.template.glue.len(), feed.fuel
+        ),
         Some(plan) => format!(
             "{} · {status}\nPosition: {}/{} · Shots: {}",
             plan.name,

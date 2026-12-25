@@ -8204,6 +8204,24 @@ const _: () = {
     assert!(size_of::<GuardedArchiveTransferV2>() == 3 * size_of::<usize>());
 };
 
+/// V3 adds an exact raw single use of an owned damageable tool in the guarded
+/// native slot. No random Unbreaking roll, no arbitrary replacement image.
+#[repr(C)]
+pub struct GuardedArchiveTransferV3 {
+    pub base: GuardedArchiveTransferV2,
+    pub can_wear: unsafe extern "C" fn(Str) -> bool,
+    pub wear: unsafe extern "C" fn(
+        WorldRef, *const LinkedItemSlot, *const OutputCellGuard, *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(GuardedArchiveTransferV3, base) == 0);
+    assert!(std::mem::offset_of!(GuardedArchiveTransferV3, can_wear)
+        == size_of::<GuardedArchiveTransferV2>());
+    assert!(size_of::<GuardedArchiveTransferV3>() == 5 * size_of::<usize>());
+};
+
 pub const GUARDED_ITEM_DEBIT: &str = "moddedmc:guarded_item_debit";
 
 /// Present canonical archive image used only to authorize a native debit.
@@ -9129,6 +9147,22 @@ pub struct ArchiveDropsV3 {
         *const OutputHeldEdit,
     ) -> bool,
 }
+
+/// V4 publishes a fresh native Marker with one owned data key and retires
+/// one exact archive image under its unchanged placed owner cell.
+#[repr(C)]
+pub struct ArchiveDropsV4 {
+    pub base: ArchiveDropsV3,
+    pub spawn_marker: unsafe extern "C" fn(
+        WorldRef, Vec3, Str, Str, *const OutputArchiveEdit, *const OutputCellGuard,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(ArchiveDropsV4, base) == 0);
+    assert!(std::mem::offset_of!(ArchiveDropsV4, spawn_marker) == size_of::<ArchiveDropsV3>());
+    assert!(size_of::<ArchiveDropsV4>() == 5 * size_of::<usize>());
+};
 
 pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";
 

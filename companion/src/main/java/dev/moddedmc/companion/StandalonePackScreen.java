@@ -423,8 +423,15 @@ final class StandalonePackScreen extends Screen {
             String localDone = upload ? string(row, "local_done") : action;
             String typed = upload ? string(row, list.inputActionField()) : "";
             if (localDone.isEmpty() || (upload && typed.isEmpty())) return;
+            var glue = state.get("local_glue");
+            if (glue != null && !glue.isJsonArray()) {
+                if (minecraft.player != null) minecraft.player.sendSystemMessage(
+                        Component.literal("Could not capture the selected glue."));
+                return;
+            }
             var file = SchematicFiles.saveQuill(minecraft,
-                    region != null && region.isJsonArray() ? region.getAsJsonArray() : null, label);
+                    region != null && region.isJsonArray() ? region.getAsJsonArray() : null,
+                    glue == null ? null : glue.getAsJsonArray(), label);
             if (file == null) {
                 if (minecraft.player != null) minecraft.player.sendSystemMessage(Component.literal("Could not save the local schematic."));
                 return;

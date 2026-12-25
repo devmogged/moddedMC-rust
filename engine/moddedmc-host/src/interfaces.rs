@@ -412,6 +412,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NATIVE_CONTAINER_WITHDRAW, 4) => {
             ptr::from_ref(&crate::containers::NATIVE_CONTAINER_WITHDRAW_V4).cast()
         }
+        (abi::GUARDED_ARCHIVE_TRANSFER, 3) => {
+            ptr::from_ref(&crate::containers::mixed::GUARDED_ARCHIVE_TRANSFER_V3).cast()
+        }
         (abi::GUARDED_ARCHIVE_TRANSFER, 2) => {
             ptr::from_ref(&crate::containers::mixed::GUARDED_ARCHIVE_TRANSFER_V2).cast()
         }
@@ -938,6 +941,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
         (abi::ARCHIVE_DROPS, 2) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V2).cast(),
         (abi::ARCHIVE_DROPS, 3) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V3).cast(),
+        (abi::ARCHIVE_DROPS, 4) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V4).cast(),
         (abi::PLAYER_BREAK_SPLIT, 1) => {
             ptr::from_ref(&crate::block_output::player_split::TABLE).cast()
         }

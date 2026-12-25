@@ -384,6 +384,34 @@ pub fn require_held_archive_drops() -> Result<HeldArchiveDrops, InterfaceUnavail
     unsafe { crate::require_interface(abi::ARCHIVE_DROPS, 3) }.map(HeldArchiveDrops)
 }
 
+/// Owned native marker publication under the current archive decision.
+#[derive(Clone, Copy)]
+pub struct ArchiveMarker(&'static abi::ArchiveDropsV4);
+
+/// Require the append-only owned Marker publication operation.
+pub fn require_archive_marker() -> Result<ArchiveMarker, InterfaceUnavailable> {
+    // SAFETY: require the complete named v4 marker extension.
+    unsafe { crate::require_interface(abi::ARCHIVE_DROPS, 4) }.map(ArchiveMarker)
+}
+
+impl ArchiveMarker {
+    /// Publish one fresh native passive Marker with a single own namespaced
+    /// compound under the exact guarded carrier and archive decision.
+    /// A true return owns publication; do not independently spawn or debit.
+    pub fn spawn(
+        self, world: World<'_>, position: [f64; 3], key: &str, data: &[u8],
+        archive: ArchiveEdit<'_>, source: (Pos, &crate::content::EntitySnapshot),
+    ) -> bool {
+        let archive = raw_archive(archive);
+        let source = raw_source(source);
+        // SAFETY: all handles and bytes remain borrowed through the call.
+        unsafe { (self.0.spawn_marker)(
+            world.raw(), abi::Vec3(position), abi::Str::from(key),
+            abi::Str::new(data), &raw const archive, &raw const source,
+        ) }
+    }
+}
+
 pub struct HeldEdit<'a, 'stack> {
     pub player: crate::entities::Entity<'a>,
     pub stack: &'a mut crate::interaction::Stack<'stack>,

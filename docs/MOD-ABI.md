@@ -1790,13 +1790,23 @@ In a serial world tick, a single ordinary Barrel, Chest or Trapped Chest accepts
 
 Use `containers::require_paired_mixed_item_batch()` for v2. It also accepts either side of one real reciprocal ordinary or trapped double chest as a single 54-slot receiver, with the native right half followed by the left. A full incoming vector uses one decision and all 54 slots must pass an Empty lock. Both halves stay pinned; a broken, unloaded or unopened peer refuses without paying either half. Version 1 and the separate transfer/debit contracts are unchanged.
 
-### Guarded native archive transfers (`moddedmc:guarded_archive_transfer` v1 / v2)
+### Guarded native archive transfers (`moddedmc:guarded_archive_transfer` v1 / v2 / v3)
 
 Use `containers::require_guarded_archive_transfer()` for a placed inventory whose contents live in saved data. `compare_at` journals one exact native slot change and one changed archive together. The loaded carrier must match its state, incarnation and complete NBT and stays unchanged. The caller accounts for the moved stack in the archive and supplies the complete slot preimage (empty bytes for an empty slot). Set `insert` to credit the native slot, or clear it to debit the slot. Native inventory and side rules match mixed item transfer v3.
 
 Use the journaled hopper callback for hopper and dropper requests. A successful call settles both ends. Stale, unavailable or duplicate participants, invalid stacks, unchanged archives and nested external checkpoints reject before either end changes. Recovery replays the slot and archive together.
 
 The optional v2 `compare_carrier_at` additionally accepts a reciprocal right/left pair of the same registered content block. Supply its canonical right half first and the physical left second, including each full before-image and incarnation. Both cells must still be loaded, have the same profile and facing, and belong to the module holding the existing archive key. Their waterlogged properties may differ. The native inventory still accounts for one ordinary stack delta, the archive changes once, and neither guard is written. A v1 Host refuses the two-guard case; it remains valid for ordinary one-cell transfers. This is not a generic write to two blocks or an item-destruction operation.
+
+Version 3 adds the optional `containers::require_guarded_archive_wear()` rule.
+`can_wear` checks a count-one native damageable tool; `compare` validates a
+touching exact non-ticking native inventory slot, the complete unchanged owned
+cell, its already present archive, and tool ownership by the dispatching mod.
+The actual slot must extract and accept the worn tool through its own sided
+rules. Raw deterministic wear increments by one, retains the exact stack at
+maximum damage and consumes it only above maximum; Unbreaking is not rolled.
+The complete other components are preserved. No generic stack replacement,
+no player durability-policy change, and no new custody archive.
 
 ### Guarded native item consumption (`moddedmc:guarded_item_debit` v1)
 
@@ -5301,6 +5311,16 @@ flushed without changing it. The host journals the player inventory,
 archive and one or more deferred item outputs together. The host also
 updates the borrowed stack after the durable decision so that the outer
 callback cannot overwrite the committed inventory.
+
+Version 4 adds `block_output::require_archive_marker()` (40-byte table).
+A mod's ordinary serial tick may publish one fresh native passive Marker with
+a single bounded own namespaced compound. The loaded, unchanged source cell
+and its exact present archive must belong to that mod. The Host constructs the
+native record and UUID, checks loaded placement and native publication
+admission, and uses the same guarded archive and deferred publication decision
+as ordinary drops. This cannot import arbitrary entities, reuse another
+actor's identity or write a foreign mod's data. No separate spawn or archive
+write is allowed after an accepted decision.
 
 Native deferred container conversion on the engine revision supporting
 single-slot sources additionally admits unopened decorated pots and untouched

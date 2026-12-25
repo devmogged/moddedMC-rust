@@ -16,6 +16,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Blocks;
@@ -32,7 +35,7 @@ final class SchematicFiles {
 
     record SavedQuill(String name, int bytes) {}
 
-    static SavedQuill saveQuill(Minecraft client, JsonArray bounds, String name) {
+    static SavedQuill saveQuill(Minecraft client, JsonArray bounds, JsonArray glue, String name) {
         var level = client.level;
         var player = client.player;
         if (level == null || player == null || !Companion.negotiated() || bounds == null || bounds.size() != 6
@@ -63,6 +66,7 @@ final class SchematicFiles {
                     tag.remove("Properties");
                 }
             }
+            if (glue != null && !writeGlue(exported, glue, new int[] {width, height, depth})) return null;
             var bytes = new ByteArrayOutputStream();
             NbtIo.writeCompressed(exported, bytes);
             String file = writeNewFile(client.gameDirectory.toPath().resolve("schematics"), name, bytes.toByteArray());
@@ -70,6 +74,49 @@ final class SchematicFiles {
         } catch (IOException | RuntimeException ignored) {
             return null;
         }
+    }
+
+    // The real owned menu supplied exact relative geometry; it cannot name
+    // any files, choose an entity identity or supply arbitrary entity NBT.
+    private static boolean writeGlue(CompoundTag exported, JsonArray glue, int[] size) {
+        if (glue.size() > 256) return false;
+        var entities = new ListTag();
+        for (var raw : glue) {
+            if (!raw.isJsonArray() || raw.getAsJsonArray().size() != 2) return false;
+            var bounds = raw.getAsJsonArray();
+            if (!bounds.get(0).isJsonArray() || !bounds.get(1).isJsonArray()) return false;
+            var from = bounds.get(0).getAsJsonArray();
+            var to = bounds.get(1).getAsJsonArray();
+            if (from.size() != 3 || to.size() != 3) return false;
+            var pos = new ListTag();
+            var block = new ListTag();
+            var low = new ListTag();
+            var high = new ListTag();
+            for (int i = 0; i < 3; i++) {
+                double a = from.get(i).getAsDouble(), b = to.get(i).getAsDouble();
+                if (!Double.isFinite(a) || !Double.isFinite(b) || a < 0
+                        || b > size[i] || b <= a || b - a > 25) return false;
+                double center = i == 1 ? a : (a + b) * 0.5;
+                pos.add(DoubleTag.valueOf(center));
+                block.add(IntTag.valueOf((int) Math.floor(center)));
+                low.add(DoubleTag.valueOf(a - center));
+                high.add(DoubleTag.valueOf(b - center));
+            }
+            var data = new CompoundTag();
+            data.putString("id", "create:super_glue");
+            data.put("From", low);
+            data.put("To", high);
+            var entity = new CompoundTag();
+            entity.put("pos", pos);
+            entity.put("blockPos", block);
+            entity.put("nbt", data);
+            entities.add(entity);
+        }
+        // The native passive Glue carrier is absent from the stock client's
+        // entity set. Never replace an unrelated entity returned by vanilla capture.
+        if (!exported.getListOrEmpty("entities").isEmpty()) return false;
+        exported.put("entities", entities);
+        return true;
     }
 
     private static BlockPos block(JsonArray values, int offset) {

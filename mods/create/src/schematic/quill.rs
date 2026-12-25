@@ -190,7 +190,7 @@ fn choose(world: World<'_>, player: Entity<'_>, slot: u32, sneaking: bool, targe
         drop(all);
         if let Some(player) = player.as_player() {
             let (a, b) = bounds(first, second);
-            show(&player, nonce, a, b);
+            show(world, &player, nonce, a, b);
         }
         return;
     }
@@ -407,13 +407,24 @@ fn resize(
     Some((position(min), position(max)))
 }
 
-fn show(player: &Player<'_>, nonce: u64, a: Pos, b: Pos) {
+fn show(world: World<'_>, player: &Player<'_>, nonce: u64, a: Pos, b: Pos) {
     let save = format!("{ACTION}{nonce}/save");
     let edit = format!("{ACTION}{nonce}/name");
     let local = format!("{ACTION}{nonce}/local");
     let title = "Schematic Name:";
     let (min, max) = bounds(a, b);
     let local_bounds = [coords(min), coords(max)].concat();
+    let dimensions = std::array::from_fn(|i| {
+        coords(max)[i].saturating_sub(coords(min)[i]).saturating_add(1)
+    });
+    // Vanilla marker carriers are not exposed as client-side glue entities.
+    // Lend only the bounded crop for this actual selected rectangle and menu;
+    // the file is still written solely on the player's Save button click.
+    let local_glue = crate::glue::schematic_boxes(world, min, dimensions)
+        .map(|boxes| boxes.into_iter().map(|box_| {
+            let (from, to) = box_.bounds();
+            [from, to]
+        }).collect::<Vec<_>>());
     let size = format!(
         "Schematic Size: {}x{}x{}",
         i64::from(b.x) - i64::from(a.x) + 1,
@@ -441,6 +452,7 @@ fn show(player: &Player<'_>, nonce: u64, a: Pos, b: Pos) {
                         "hint": "Enter: Save and Upload Immediately",
                         "keyboard_rows": true,
                         "local_bounds": local_bounds,
+                        "local_glue": local_glue,
                         "rows": [
                             {
                                 "label": "Save and Upload Immediately", "action": save,
@@ -548,15 +560,14 @@ fn print(
     entities
         .require_extension(EntitiesExtension::Carriers)
         .ok()?;
-    if !entities
-        .entities_matching(
-            world,
-            [min.x, min.y, min.z].map(f64::from),
-            [max.x, max.y, max.z].map(|n| f64::from(n) + 1.0),
-            entity.id(),
-            ENTITY_IS_PLAYER,
-        )
-        .is_empty()
+    if entities.entities_matching(
+        world,
+        [min.x, min.y, min.z].map(f64::from),
+        [max.x, max.y, max.z].map(|n| f64::from(n) + 1.0),
+        entity.id(),
+        ENTITY_IS_PLAYER,
+    ).into_iter().any(|id| entities.with_entity(world, id, crate::glue::GlueBox::from_marker)
+        .flatten().is_none())
     {
         return None;
     }

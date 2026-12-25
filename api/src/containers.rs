@@ -2703,6 +2703,46 @@ pub fn require_guarded_archive_transfer() -> Result<GuardedArchiveTransfer, Inte
         .map(GuardedArchiveTransfer)
 }
 
+/// Deterministic owned tool wear plus exact guarded archive transition.
+#[derive(Clone, Copy)]
+pub struct GuardedArchiveWear(&'static abi::GuardedArchiveTransferV3);
+
+/// Opt into raw owned tool damage for devices with a released deterministic
+/// wear rule: a tool at maximum damage survives until the following use.
+pub fn require_guarded_archive_wear() -> Result<GuardedArchiveWear, InterfaceUnavailable> {
+    // SAFETY: the complete v3 table is size-checked.
+    unsafe { crate::require_interface(abi::GUARDED_ARCHIVE_TRANSFER, 3) }.map(GuardedArchiveWear)
+}
+
+impl GuardedArchiveWear {
+    /// Pure query against the exact native count-one stack.
+    pub fn can_wear(self, stack: &[u8]) -> bool {
+        // SAFETY: the image is borrowed synchronously.
+        unsafe { (self.0.can_wear)(abi::Str::new(stack)) }
+    }
+
+    /// Charge one raw use in the actually selected native slot and settle the
+    /// archive under an unchanged owner cell. Refuses foreign item ownership,
+    /// stale slots, denied sided return and unsupported native inventories.
+    pub fn compare(
+        self, world: World<'_>, slot: (Pos, u8, u32, u32), expected: &[u8],
+        carrier: (Pos, &crate::content::EntitySnapshot),
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let native = abi::LinkedItemSlot {
+            position: slot.0, face: slot.1, slot: slot.2,
+            state: slot.3, expected: abi::Str::new(expected),
+        };
+        let guard = abi::OutputCellGuard {
+            position: carrier.0, state: carrier.1.state,
+            incarnation: carrier.1.incarnation, expected: abi::Str::new(&carrier.1.nbt),
+        };
+        let archive = crate::block_output::raw_archive(archive);
+        // SAFETY: the live descriptors and both exact saved images are borrowed.
+        unsafe { (self.0.wear)(world.raw(), &raw const native, &raw const guard, &raw const archive) }
+    }
+}
+
 impl GuardedArchiveTransfer {
     /// Journal the native slot and archive together. The placed carrier must
     /// still match its full snapshot and stays unchanged. The archive edit

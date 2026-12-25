@@ -25,6 +25,8 @@ pub(super) struct Flight {
     pub other: Option<FlightCell>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assembler_mode: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glue: Option<crate::glue::GlueBox>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -72,6 +74,25 @@ impl Flight {
             materials,
             other,
             assembler_mode: shot.assembler_mode,
+            glue: None,
+        })
+    }
+
+    pub(super) fn entity(cannon: Pos, glue: crate::glue::GlueBox, now: i64) -> Option<Self> {
+        let (from, to) = glue.bounds();
+        let glue = crate::glue::GlueBox::checked(from, to)?;
+        let [x, y, z] = glue.center().map(|axis| axis.floor() as i32);
+        let target = Pos { x, y, z };
+        Some(Self {
+            target: [x, y, z],
+            before: String::new(),
+            after: String::new(),
+            launched: now,
+            arrives: now.saturating_add(i64::from(duration(cannon, target)) + 1),
+            materials: vec![],
+            other: None,
+            assembler_mode: None,
+            glue: Some(glue),
         })
     }
 
@@ -144,11 +165,41 @@ fn duration(cannon: Pos, target: Pos) -> u32 {
     (length(delta).sqrt() * 4.0).max(10.0) as u32
 }
 
+#[derive(Default)]
+struct EntityFlights(HashMap<i64, crate::display_model::ModelDisplay>);
+type EntityModels = HashMap<(usize, Pos), EntityFlights>;
+static ENTITY_MODELS: LazyLock<Mutex<EntityModels>> = LazyLock::new(Mutex::default);
+
+fn draw_entities(world: World<'_>, cannon: Pos, time: i64, shots: &[Flight]) {
+    let key = (world.id(), cannon);
+    let mut models = ENTITY_MODELS.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut previous = models.remove(&key).unwrap_or_default().0;
+    let mut next = HashMap::new();
+    for shot in shots.iter().filter(|shot| shot.glue.is_some()) {
+        let Some(display) = shot.display(cannon, time) else { continue; };
+        let pose = moddedmc_api::stacks::ItemDisplay {
+            position: std::array::from_fn(|i| display.position[i] + f64::from(display.translation[i])),
+            rotation: display.rotation,
+            scale: 1.2, context: 7, interpolation: 1,
+        };
+        let mut model = previous.remove(&shot.launched).unwrap_or_default();
+        model.show_item(world, crate::glue::ID, &pose, None, || {
+            fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": crate::glue::ID, "count": 1_i32, "components": {},
+            })).ok()
+        });
+        next.insert(shot.launched, model);
+    }
+    for mut old in previous.into_values() { old.clear(world); }
+    if !next.is_empty() { models.insert(key, EntityFlights(next)); }
+}
+
 type ModelIds = HashMap<i64, i32>;
 type Models = HashMap<(usize, Pos), ModelIds>;
 static MODELS: LazyLock<Mutex<Models>> = LazyLock::new(Mutex::default);
 
 pub(super) fn draw(world: World<'_>, cannon: Pos, time: i64, shots: &[Flight]) {
+    draw_entities(world, cannon, time, shots);
     let (Some(displays), Some(content)) = (crate::BLOCK_DISPLAYS.get(), crate::CONTENT.get())
     else {
         return;
@@ -158,7 +209,7 @@ pub(super) fn draw(world: World<'_>, cannon: Pos, time: i64, shots: &[Flight]) {
     let mut previous = models.remove(&key).unwrap_or_default();
     let mut next = HashMap::new();
     for shot in shots {
-        if shot.after == "minecraft:air" {
+        if shot.glue.is_some() || shot.after == "minecraft:air" {
             continue;
         }
         let Some(display) = shot.display(cannon, time) else {

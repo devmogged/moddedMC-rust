@@ -39,14 +39,60 @@ fn coords(pos: Pos) -> [i32; 3] {
     [pos.x, pos.y, pos.z]
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "PascalCase")]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "PascalCase", deny_unknown_fields)]
 pub struct GlueBox {
     from: [f64; 3],
     to: [f64; 3],
 }
 
 impl GlueBox {
+    /// Canonical native or released-template glue geometry, never arbitrary entity data.
+    pub(crate) fn checked(from: [f64; 3], to: [f64; 3]) -> Option<Self> {
+        from.into_iter().zip(to).all(|(a, b)| {
+            a.is_finite() && b.is_finite() && a.abs() <= 30_000_001.0
+                && b.abs() <= 30_000_001.0 && a < b
+                && b - a <= MAX_SELECTION_DISTANCE as f64
+        }).then_some(Self { from, to })
+    }
+
+    pub(crate) fn center(self) -> [f64; 3] {
+        [f64::midpoint(self.from[0], self.to[0]), self.from[1],
+         f64::midpoint(self.from[2], self.to[2])]
+    }
+
+    pub(crate) fn bounds(self) -> ([f64; 3], [f64; 3]) {
+        (self.from, self.to)
+    }
+
+    pub(crate) fn within(self, size: [i32; 3]) -> bool {
+        (0..3).all(|i| self.from[i] >= 0.0 && self.to[i] <= f64::from(size[i]))
+    }
+
+    pub(crate) fn is_multi(self) -> bool {
+        let average = (0..3).map(|i| self.to[i] - self.from[i]).sum::<f64>() / 3.0;
+        (average - 1.0).abs() >= 1.0e-5
+    }
+
+    fn crop(self, from: [f64; 3], to: [f64; 3]) -> Option<Self> {
+        let intersection = Self::checked(
+            std::array::from_fn(|i| self.from[i].max(from[i])),
+            std::array::from_fn(|i| self.to[i].min(to[i])),
+        )?;
+        // SuperGlueEntity.collectCropped rejects zero thickness and a
+        // single-block average extent (vanilla AABB.getSize).
+        intersection.is_multi().then_some(intersection)
+    }
+
+    pub(crate) fn from_marker(entity: moddedmc_api::entities::Entity<'_>) -> Option<Self> {
+        if entity.type_id() != "marker" { return None; }
+        let saved = fastnbt::from_bytes::<Self>(&entity.data(ID)?).ok()?;
+        let box_ = Self::checked(saved.from, saved.to)?;
+        let position = entity.view()?.position;
+        box_.center().into_iter().zip(position)
+            .all(|(a, b)| (a - b).abs() <= 1.0e-7).then_some(box_)
+    }
+
     fn span(a: Pos, b: Pos) -> Self {
         let (a, b) = (coords(a), coords(b));
         Self {
@@ -78,11 +124,7 @@ impl GlueBox {
     }
 
     fn spawn(self, world: World<'_>) -> Option<i32> {
-        let position = [
-            f64::midpoint(self.from[0], self.to[0]),
-            self.from[1],
-            f64::midpoint(self.from[2], self.to[2]),
-        ];
+        let position = self.center();
         let data = fastnbt::to_bytes(&self).ok()?;
         ENTITIES
             .get()?
@@ -98,6 +140,42 @@ impl GlueBox {
     pub fn place(self, world: World<'_>, transform: StructureTransform) -> Option<i32> {
         self.transformed(transform).spawn(world)
     }
+}
+
+/// Capture only actual loaded native glue markers intersecting the chosen rectangle.
+/// The marker point may be outside the source volume, so search the released reach.
+pub(crate) fn schematic_boxes(world: World<'_>, min: Pos, size: [i32; 3]) -> Option<Vec<GlueBox>> {
+    if size.into_iter().any(|n| !(1..=151).contains(&n))
+        || size.into_iter().map(i64::from).product::<i64>() > 65_536
+    {
+        return None;
+    }
+    let entities = ENTITIES.get()?;
+    entities.require_extension(moddedmc_api::entities::EntitiesExtension::Carriers).ok()?;
+    let from = coords(min).map(f64::from);
+    let to = std::array::from_fn(|i| from[i] + f64::from(size[i]));
+    let distance = MAX_SELECTION_DISTANCE as f64;
+    let mut result = Vec::new();
+    for id in entities.entities_matching(
+        world, from.map(|n| n - distance), to.map(|n| n + distance), -1, 0,
+    ) {
+        if let Some(cropped) = entities.with_entity(world, id, GlueBox::from_marker)
+            .flatten().and_then(|box_| box_.crop(from, to))
+        {
+            // Bounded typed authoring payload, not silently truncated.
+            if result.len() >= 256 {
+                return None;
+            }
+            result.push(cropped.local(min));
+        }
+    }
+    result.sort_by(|a, b| {
+        a.from.into_iter().chain(a.to).zip(b.from.into_iter().chain(b.to))
+            .map(|(one, two)| one.total_cmp(&two))
+            .find(|comparison| !comparison.is_eq())
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    Some(result)
 }
 
 #[derive(Default)]

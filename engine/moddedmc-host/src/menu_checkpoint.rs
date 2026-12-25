@@ -1003,6 +1003,7 @@ impl DropPlan {
             || pumpkin_core::world::is_durable_native_projectile(&self.record)
             || pumpkin_core::entity::projectile::firework_rocket::FireworkRocketEntity::is_durable_machine_record(&self.record)
             || pumpkin_core::entity::projectile::mounted_payload::is_durable_mounted_record(&self.record)
+            || pumpkin_core::world::is_durable_owned_marker_record(&self.record)
         {
             return expected.is_none();
         }

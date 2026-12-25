@@ -63,6 +63,22 @@ impl Transform {
         }
     }
 
+    /// Vanilla structure entity transformation around the center of block (0,0,0).
+    pub(super) fn entity_point(self, mut at: [f64; 3]) -> [f64; 3] {
+        match self.mirror {
+            Mirror::None => (),
+            Mirror::LeftRight => at[2] = 1.0 - at[2],
+            Mirror::FrontBack => at[0] = 1.0 - at[0],
+        }
+        let [x, y, z] = at;
+        match self.rotation {
+            Rotation::None => at,
+            Rotation::Clockwise90 => [1.0 - z, y, x],
+            Rotation::Rotate180 => [1.0 - x, y, 1.0 - z],
+            Rotation::CounterClockwise90 => [z, y, 1.0 - x],
+        }
+    }
+
     pub fn inverse(self, [x, y, z]: [i32; 3]) -> [i32; 3] {
         self.mirror(match self.rotation {
             Rotation::None => [x, y, z],
@@ -117,6 +133,17 @@ impl Placement {
 
     pub fn len(self) -> usize {
         self.size.into_iter().product()
+    }
+
+    pub(super) fn glue(self, box_: crate::glue::GlueBox) -> Option<crate::glue::GlueBox> {
+        let (from, to) = box_.bounds();
+        let offset = [self.anchor.x, self.anchor.y, self.anchor.z].map(f64::from);
+        let a = self.transform.entity_point(from);
+        let b = self.transform.entity_point(to);
+        crate::glue::GlueBox::checked(
+            std::array::from_fn(|i| a[i].min(b[i]) + offset[i]),
+            std::array::from_fn(|i| a[i].max(b[i]) + offset[i]),
+        )
     }
 
     /// The printer enumerates actual world cells x, then z, then y.
@@ -187,6 +214,16 @@ impl Placement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn glue_box_turn_uses_the_continuous_block_center_and_preserves_extent() {
+        let placement = Placement::new(Pos { x: 10, y: 20, z: 30 },
+            Transform::new(2, 1).unwrap(), [4, 2, 3]).unwrap();
+        let original = crate::glue::GlueBox::checked([0.0, 0.0, 0.0], [2.0, 1.0, 1.0]).unwrap();
+        let turned = placement.glue(original).unwrap();
+        assert_eq!(turned.bounds(), ([10.0, 20.0, 29.0], [11.0, 21.0, 31.0]));
+        assert_eq!(turned.center(), [10.5, 20.0, 30.0]);
+    }
 
     #[test]
     fn rectangular_signed_placement_uses_mirror_before_turn_and_world_order() {

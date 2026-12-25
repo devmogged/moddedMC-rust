@@ -168,6 +168,8 @@ pub(super) struct Feed {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub aim: Option<[i32; 3]>,
     pub finishing: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub printing_entities: bool,
     pub fuel: u32,
     pub pending: Vec<ByteArray>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -176,7 +178,13 @@ pub(super) struct Feed {
 
 impl Feed {
     pub(super) fn in_progress(&self) -> bool {
-        self.finishing || self.index != 0
+        self.finishing || self.printing_entities || self.index != 0
+    }
+
+    pub(super) fn start_entities(&mut self) {
+        self.index = 0;
+        self.finishing = false;
+        self.printing_entities = true;
     }
 
     pub(super) fn start_finishing(&mut self) {
@@ -187,6 +195,7 @@ impl Feed {
     pub(super) fn finish(&mut self) {
         self.index = 0;
         self.finishing = false;
+        self.printing_entities = false;
         self.aim = None;
     }
 

@@ -1,0 +1,193 @@
+# Real stock local clipped Glue file -> paid Table -> actual turned and mirrored paid print and cold bearing.
+# Supply exact released Frogport, Display Link and Icons GUI art as local-only staged resources.
+seed 9914
+area 0 148 0 24 156 32
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add 0 0 24 32
+tick 20
+cmd execute if loaded 0 150 0 if loaded 0 150 16 if loaded 0 150 32 if loaded 24 150 0 if loaded 24 150 16 if loaded 24 150 32 run say CreateGlueStockArenaReady
+expect CreateGlueStockArenaReady$
+cmd fill 0 151 0 24 155 32 minecraft:air
+cmd fill 0 150 0 24 150 32 minecraft:smooth_stone
+cmd setblock 4 151 6 minecraft:stone
+cmd setblock 5 151 6 minecraft:stone
+cmd setblock 6 151 6 minecraft:cobblestone
+cmd setblock 7 151 6 minecraft:andesite
+cmd setblock 8 151 6 minecraft:oak_planks
+cmd setblock 11 151 6 create:schematic_table[facing=north]
+cmd setblock 14 151 12 create:schematicannon
+cmd setblock 15 151 12 minecraft:barrel[facing=north,open=false]
+cmd item replace block 15 151 12 container.0 with minecraft:gunpowder[minecraft:custom_data={GlueFuel:23}] 5
+cmd item replace block 15 151 12 container.1 with minecraft:stone[minecraft:custom_data={GlueBuild:21}] 2
+cmd item replace block 15 151 12 container.2 with minecraft:cobblestone 2
+cmd item replace block 15 151 12 container.3 with minecraft:andesite 2
+cmd item replace block 15 151 12 container.4 with minecraft:oak_planks 2
+live 120000
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:super_glue[minecraft:custom_data={GlueSourceTube:71b}]
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueSourceTube:71b}}}]
+expect ^Test passed$
+client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":15}
+client look_at {"pos":[4.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[6.5,151,3.5],"yaw":0,"pitch":15}
+client look_at {"pos":[6.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,6]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=5.5,y=151,z=6.5,distance=..0.2] if data entity TestClient Inventory[{Slot:0b,id:"create:super_glue",components:{"minecraft:damage":1,"minecraft:custom_data":{GlueSourceTube:71b}}}]
+expect ^Test passed$
+client camera {"pos":[7.5,151,3.5],"yaw":0,"pitch":15}
+client look_at {"pos":[7.5,151.5,6.03]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[8.5,151,3.5],"yaw":0,"pitch":15}
+client look_at {"pos":[8.5,151.5,6.03]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=8,y=151,z=6.5,distance=..0.2] if data entity TestClient Inventory[{Slot:0b,id:"create:super_glue",components:{"minecraft:damage":2,"minecraft:custom_data":{GlueSourceTube:71b}}}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill[minecraft:custom_data={GlueFileQuill:81}]
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{GlueFileQuill:81}}}]
+expect ^Test passed$
+client camera {"pos":[5.5,151,3.5],"yaw":0,"pitch":15}
+client look_at {"pos":[5.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,6]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"First position set."}
+client camera {"pos":[8.5,151,3.5],"yaw":0,"pitch":15}
+client look_at {"pos":[8.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,151,6]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Second position set."}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Glue Crop"}
+client screen_key {"key":"key.keyboard.down"}
+client-step 10 screen_key {"key":"enter"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{GlueFileQuill:81}}}] unless data entity TestClient Inventory[{id:"create:schematic"}]
+expect ^Test passed$
+# Change a source cell; the physical Table must use that actual local file, not recapture.
+cmd setblock 5 151 6 minecraft:gold_block
+cmd item replace entity TestClient hotbar.1 with create:empty_schematic[minecraft:custom_data={GlueBlank:82}] 2
+client hotbar_select {"slot":1}
+client camera {"pos":[11.5,151,3.5],"yaw":0,"pitch":15}
+client look_at {"pos":[11.5,151.58,6.24]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,151,6]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Table"}
+client-step 10 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 10 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Choose a Schematic"}
+client-step 25 screen_key {"key":"enter"}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Upload Finished!"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"glue_crop",Bounds:[4,1,1],Deployed:0b}}}}] if data entity TestClient Inventory[{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{GlueBlank:82}}}]
+expect ^Test passed$
+client hotbar_select {"slot":2}
+client camera {"pos":[12.5,151,22.5],"yaw":0,"pitch":25}
+client look_at {"pos":[12.5,150.99,25.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,25]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[10,151,25]}}}}]
+expect ^Test passed$
+# Apply actual released mirror-before-turn. The two clipped regions must
+# move with their transformed block cells, not their old world marker points.
+client-step 10 use {"ticks":1,"sneaking":true}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Placement"}
+client scroll {"amount":1,"screen_offset":[-60,24]}
+client scroll {"amount":1,"screen_offset":[25,24]}
+client scroll {"amount":1,"screen_offset":[25,24]}
+client screen_key {"key":"enter"}
+client-step 12 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[10,151,25],Rotation:1b,Mirror:2b}}}}]
+expect ^Test passed$
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.5,12.12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematicannon"}
+client-step 8 screen_click {"label":"Load Held Schematic"}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute unless data entity TestClient Inventory[{id:"create:schematic"}] if data block 14 151 12 Schematicannon.Schematic.components."minecraft:custom_data"."create:schematic"{Anchor:[10,151,25],Rotation:1b,Mirror:2b}
+expect ^Test passed$
+client read_screen {"button_label":"Play"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 8 screen_click {"label":"Play"}
+client-step 8 close_screen
+client-step 60 wait_ticks {"ticks":56}
+cmd execute if block 10 151 25 minecraft:stone if block 10 151 24 minecraft:cobblestone if block 10 151 23 minecraft:andesite if block 10 151 22 minecraft:oak_planks if data block 15 151 12 Items[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{GlueBuild:21}}}] if data block 14 151 12 Schematicannon{Finished:0b,EmptySchematics:0} unless entity @e[type=minecraft:marker,x=10.5,y=151,z=24,distance=..4]
+expect ^Test passed$
+cmd item replace block 15 151 12 container.5 with create:super_glue[minecraft:damage=98,minecraft:custom_data={PaidTube:77}]
+client-step 4 wait_ticks {"ticks":4}
+cmd execute if data block 15 151 12 Items[{Slot:5b,id:"create:super_glue",count:1,components:{"minecraft:damage":99,"minecraft:custom_data":{PaidTube:77}}}] unless entity @e[type=minecraft:marker,x=10.5,y=151,z=25,distance=..0.2]
+expect ^Test passed$
+client assert_item_displays {"pos":[14,152,12],"display_radius":8,"model":"create:super_glue","count":1,"pose":true}
+client assert_result {"pointer":"/poses/0/context","equals":"ground"}
+client assert_result {"pointer":"/poses/0/scale","equals":[1.2,1.2,1.2]}
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd forceload add 0 0 24 32
+tick 10
+cmd execute if loaded 0 150 0 if loaded 0 150 16 if loaded 0 150 32 if loaded 24 150 0 if loaded 24 150 16 if loaded 24 150 32 run say CreateGlueStockCold1ArenaReady
+expect CreateGlueStockCold1ArenaReady$
+client-step 64 wait_ticks {"ticks":60}
+cmd execute if data block 14 151 12 Schematicannon{Finished:1b,EmptySchematics:1} unless data block 15 151 12 Items[{Slot:5b}] if entity @e[type=minecraft:marker,x=10.5,y=151,z=25,distance=..0.2] if entity @e[type=minecraft:marker,x=10.5,y=151,z=23,distance=..0.2] if block 5 151 6 minecraft:gold_block
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:marker,x=10.5,y=151,z=24,distance=..3]
+expect ^Test passed\. Count: 2$
+cmd setblock 10 151 26 minecraft:emerald_block
+cmd setblock 10 149 25 create:creative_motor[facing=up]
+cmd kinetics 10 149 25 0
+cmd setblock 10 150 25 create:mechanical_bearing[facing=up]
+client-step 8 wait_ticks {"ticks":6}
+cmd kinetics 10 149 25 15
+client-step 19 wait_ticks {"ticks":19}
+cmd kinetics 10 149 25 0
+client-step 15 wait_ticks {"ticks":13}
+cmd execute if block 9 151 25 minecraft:cobblestone if block 10 151 24 minecraft:air if block 10 151 26 minecraft:emerald_block if block 10 151 23 minecraft:andesite if block 10 151 22 minecraft:oak_planks
+expect ^Test passed$
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.5,12.12]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Take Empty Schematic"}
+cmd execute if data entity TestClient Inventory[{id:"create:empty_schematic",count:1}] if data block 14 151 12 Schematicannon{EmptySchematics:0}
+expect ^Test passed$
+cmd clear TestClient create:empty_schematic 0
+expect Found 2 matching items
+client-step 8 close_screen
+client assert_no_render_errors
+stop
