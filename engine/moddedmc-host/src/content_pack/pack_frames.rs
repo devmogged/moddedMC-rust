@@ -57,6 +57,8 @@ impl Request {
     // The engine grants disk time only for previously unseen content. A
     // fixed archive slice has an immutable identity independent of request ID.
     pub(super) fn object_identity(self) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+
         let (tag, index) = match self.kind {
             Kind::ArchiveSlice(index) => (b"moddedmc-game-pack-archive-slice-v1".as_slice(), index),
             Kind::WholeZipSlice(index) => {
@@ -64,7 +66,6 @@ impl Request {
             }
             _ => return self.digest,
         };
-        use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
         hash.update(tag);
         hash.update(self.digest);

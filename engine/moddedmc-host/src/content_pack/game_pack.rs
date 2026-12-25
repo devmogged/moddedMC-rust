@@ -254,16 +254,24 @@ pub(super) fn configure_whole_zip(zip: &Path, resource: &Archive) {
         tracing::info!(%error, "moddedmc: whole ZIP game transport not offered");
         return;
     }
-    let _ = SOURCE.set(Arc::new(Source {
-        catalog: None,
-        zip: zip.to_owned(),
-        archive: Some(ArchiveWitness {
-            digest: resource.sha256,
-            size: resource.size,
-        }),
-        resident: Arc::new(Semaphore::new(RESIDENT_KIB)),
-        state: Arc::new(Mutex::new(Reader::default())),
-    }));
+    if SOURCE
+        .set(Arc::new(Source {
+            catalog: None,
+            zip: zip.to_owned(),
+            archive: Some(ArchiveWitness {
+                digest: resource.sha256,
+                size: resource.size,
+            }),
+            resident: Arc::new(Semaphore::new(RESIDENT_KIB)),
+            state: Arc::new(Mutex::new(Reader::default())),
+        }))
+        .is_ok()
+    {
+        tracing::info!(
+            bytes = resource.size,
+            "moddedmc: whole ZIP game transport available"
+        );
+    }
 }
 
 pub fn whole_zip() -> Option<([u8; 32], u32)> {

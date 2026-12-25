@@ -82,8 +82,9 @@ mod tests {
                 .map_err(io::Error::other)?;
             zip.write_all(b"{}")?;
             zip.start_file(name, options).map_err(io::Error::other)?;
+            let zeros = vec![0; 64 * 1024];
             for _ in 0..128 {
-                zip.write_all(&[0; 64 * 1024])?;
+                zip.write_all(&zeros)?;
             }
             zip.write_all(&[1])?;
             drop(zip.finish().map_err(io::Error::other)?);

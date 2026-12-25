@@ -1,0 +1,34 @@
+# Build the dedicated native witness with pack-mod.ps1 -Release -ManifestPath
+# tests/fixtures/host-whole-zip/Cargo.toml and stage it using scripts/stage-whole-zip-witness.py.
+# The generated 33 additional synthetic locale assets are 8 MiB each. The host must report
+# catalog limits exceeded; the real offered ZIP stays inside the archive-only bounds.
+# Use only the staged fixture, a fresh isolated English client, and a matching host/Companion.
+# The explicit one-tunnel-pack directive ensures the offered HTTP endpoint does not respond.
+# Keep the cache between joins; verify server per-session counters independently (exact slice count, then zero).
+seed 4123
+one-tunnel-pack
+area -4 148 -4 4 154 4
+properties gamemode=survival
+gamerules deterministic
+start
+client join {"timeout_ms":150000}
+client wait_resource_pack {"required":true,"fixture_dead_http_offer":true,"timeout_ms":150000}
+client wait_chunks
+cmd tellraw TestClient {"text":"Cold witness: ","extra":[{"translate":"advancements.whole_zip_probe.witness.title"}]}
+client wait_ticks {"ticks":10}
+client assert_chat {"text":"Cold witness: Whole ZIP OK"}
+client assert_no_render_errors
+live 90000
+client disconnect
+client wait_ticks {"ticks":1000,"timeout_ms":75000}
+expect TestClient left the game
+freeze
+client reconnect {"timeout_ms":150000}
+client wait_resource_pack {"required":true,"fixture_dead_http_offer":true,"timeout_ms":150000}
+client wait_chunks
+cmd tellraw TestClient {"text":"Warm witness: ","extra":[{"translate":"advancements.whole_zip_probe.witness.title"}]}
+client wait_ticks {"ticks":10}
+client assert_chat {"text":"Warm witness: Whole ZIP OK"}
+client assert_no_render_errors
+stop
+
