@@ -189,38 +189,6 @@ jobs:
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
-      # Temporary draft-only proof for engine #589; this does not change the app gitlink.
-      - name: Check restored health as received by a connected Java client
-        if: github.event_name == 'pull_request' && github.event.pull_request.number == 3790 && github.event.pull_request.head.repo.full_name == github.repository
-        timeout-minutes: 18
-        shell: bash
-        env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          ENGINE_CANDIDATE: 0a867facca66444773a20279dbc22d37818d0549
-        run: |
-          set -euo pipefail
-          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
-          merge_head=$(git rev-parse HEAD)
-          old_engine=$(git -C engine/pumpkin rev-parse HEAD)
-          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD"
-          test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
-          git checkout --detach "$PR_HEAD"
-          trap 'git -C engine/pumpkin checkout --detach "$old_engine"; git checkout --detach "$merge_head"' EXIT
-          test "$(git rev-parse HEAD)" = "$PR_HEAD"
-          test "$(git rev-parse HEAD:engine/pumpkin)" = "$old_engine"
-          git -C engine/pumpkin fetch --no-tags --no-recurse-submodules --depth=1 https://github.com/devmogged/mmc-engine.git "$ENGINE_CANDIDATE"
-          test "$(git -C engine/pumpkin rev-parse FETCH_HEAD)" = "$ENGINE_CANDIDATE"
-          git -C engine/pumpkin checkout --detach "$ENGINE_CANDIDATE"
-          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$ENGINE_CANDIDATE"
-          echo "Paired app=$PR_HEAD app_pin=$old_engine engine_candidate=$ENGINE_CANDIDATE"
-          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
-          host="$PWD/engine/target/debug/pack-dev"
-          bot="$PWD/engine/target/debug/moddedmc-bot"
-          sha256sum "$host" "$bot"
-          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/host-restored-tracked-health.txt -RunDir run/ci-restored-tracked-health -Port 30329 -Seed 42 -NoCache -FailFast -Keep -Exe "$host" -BotExe "$bot" || {
-            grep -Ei 'expect entity|Health|healthwatch|unknown.*command|error|Exception' run/ci-restored-tracked-health/scenario.log | tail -32 || true
-            exit 1
-          }
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
         working-directory: engine
