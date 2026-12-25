@@ -63,6 +63,37 @@ def data():
     }
 
 
+def direct_alias(alias, target):
+    return dict(type="minecraft:direct", alias=alias, target=target)
+
+
+def direct_alias_data():
+    rows = data()
+    town = rows["worldgen/structure/town.json"]
+    town["start_pool"] = "demo:start_alias"
+    town["pool_aliases"] = [
+        direct_alias("demo:start_alias", "demo:square"),
+        direct_alias("demo:connector", "demo:middle"),
+        direct_alias("demo:middle", "demo:target_a"),
+    ]
+    rows["worldgen/structure/city.json"] = dict(town, pool_aliases=[
+        direct_alias("demo:start_alias", "demo:square"),
+        direct_alias("demo:connector", "demo:target_b"),
+    ])
+    town_set = rows["worldgen/structure_set/town.json"]
+    rows["worldgen/structure_set/city.json"] = dict(
+        town_set, placement=dict(town_set["placement"]),
+        structures=[dict(structure="demo:city", weight=1)])
+    # The same literal connector appears in a shared template and fallback.
+    rows["worldgen/template_pool/square.json"]["fallback"] = "demo:connector"
+    rows["structures/square.nbt"] = template("demo:connector")
+    for suffix in ("a", "b"):
+        rows[f"worldgen/template_pool/target_{suffix}.json"] = pool(f"demo:leaf_{suffix}")
+        # A valid jigsaw graph cycle goes back to the aliased start pool.
+        rows[f"structure/leaf_{suffix}.nbt"] = template("demo:start_alias")
+    return rows
+
+
 class TestStructures(unittest.TestCase):
     def setUp(self):
         require_jdk()
@@ -277,6 +308,120 @@ class TestStructures(unittest.TestCase):
                 self.assertIn("invalid random-spread " + field, row["review"][town])
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "blocked-spacing.zip", release, report, files)
+
+    def test_direct_alias_closures_keep_shared_templates_contextual(self):
+        rows = direct_alias_data()
+        town = "demo/worldgen/structure_set/town.json"
+        city = "demo/worldgen/structure_set/city.json"
+        shared = "demo/structure/square.nbt"
+        external = "minecraft/worldgen/template_pool/alias_fixture.json"
+        builtin = self.root / external
+        builtin.parent.mkdir(parents=True)
+        builtin.write_bytes(b"{}")
+        # Even an unused declared terminal target must be captured, because
+        # a hashed engine pool could contain a connector we do not inspect.
+        rows["worldgen/structure/town.json"]["pool_aliases"].append(
+            direct_alias("unused", "minecraft:alias_fixture"))
+        release = self.jar("direct-alias.jar", rows)
+        with patch.object(structures, "read_templates", wraps=structures.read_templates) as reader:
+            report, files = structures.inspect(release)
+        by_root = {row["root"]: row for row in report["sets"]}
+        for root, suffix, other in ((town, "a", "b"), (city, "b", "a")):
+            row = by_root[root]
+            self.assertNotIn("review", row)
+            self.assertIn(shared, row["templates"])
+            self.assertIn(f"demo/structure/leaf_{suffix}.nbt", row["templates"])
+            self.assertNotIn(f"demo/structure/leaf_{other}.nbt", row["templates"])
+            self.assertIn(f"demo/worldgen/template_pool/target_{suffix}.json", row["resources"])
+            self.assertNotIn(f"demo/worldgen/template_pool/target_{other}.json", row["resources"])
+            self.assertNotIn("demo/worldgen/template_pool/connector.json", row["resources"])
+        reads = [target for call in reader.call_args_list for target in call.args[3]]
+        self.assertEqual(reads.count(shared), 1)
+        self.assertIn(external, by_root[town]["engine"])
+        self.assertNotIn(external, by_root[city]["engine"])
+        output = self.root / "direct-alias.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertNotIn("data/" + external, archive.namelist())
+            for suffix in ("a", "b"):
+                self.assertIn(f"data/demo/structure/leaf_{suffix}.nbt", archive.namelist())
+            staged = json.loads(archive.read("data/demo/worldgen/structure/town.json"))
+            self.assertEqual(staged["pool_aliases"], rows["worldgen/structure/town.json"]["pool_aliases"])
+
+        # A set with two differently mapped structures needs both actual
+        # target trees, while still parsing each raw template once.
+        rows["worldgen/structure_set/town.json"]["structures"].append(
+            dict(structure="demo:city", weight=1))
+        release = self.jar("alias-combined.jar", rows)
+        report, _ = structures.inspect(release, patterns=(town,))
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        self.assertIn("demo/structure/leaf_a.nbt", row["templates"])
+        self.assertIn("demo/structure/leaf_b.nbt", row["templates"])
+
+    def test_direct_alias_does_not_resolve_another_structures_unmapped_connector(self):
+        rows = direct_alias_data()
+        town = "demo/worldgen/structure_set/town.json"
+        plain = "demo/worldgen/structure_set/plain.json"
+        base = rows["worldgen/structure/town.json"]
+        rows["worldgen/structure/plain.json"] = dict(
+            type=base["type"], start_pool="demo:square", biomes=base["biomes"])
+        rows["worldgen/structure_set/plain.json"] = dict(
+            rows["worldgen/structure_set/town.json"],
+            structures=[dict(structure="demo:plain", weight=1)])
+        release = self.jar("unmapped-alias.jar", rows)
+        report, files = structures.inspect(release, patterns=(town, plain))
+        by_root = {row["root"]: row for row in report["sets"]}
+        self.assertNotIn("review", by_root[town])
+        self.assertEqual(by_root[plain]["review"]["demo/worldgen/template_pool/connector.json"],
+                         "missing definition")
+        self.assertNotIn("demo/structure/leaf_a.nbt", by_root[plain]["templates"])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "blocked-alias.zip", release, report, files)
+
+    def test_direct_alias_refuses_cycles_duplicate_spellings_and_dynamic_bindings(self):
+        root = "demo/worldgen/structure/town.json"
+        cases = [
+            ([direct_alias("demo:a", "demo:a")], "cyclic direct pool alias"),
+            ([direct_alias("demo:a", "demo:b"), direct_alias("demo:b", "demo:a")],
+             "cyclic direct pool alias"),
+            ([direct_alias("alias", "demo:a"), direct_alias("minecraft:alias", "demo:b")],
+             "duplicate direct pool alias"),
+            ([dict(type="minecraft:random", alias="demo:a", targets=[])], "review dynamic pool alias"),
+            ([dict(type="minecraft:random_group", groups=[])], "review dynamic pool alias"),
+            ([dict(type="minecraft:direct", alias="demo:a")], "invalid direct pool alias binding"),
+            ([direct_alias("demo:a", "bad id")], "invalid direct pool alias ID"),
+            (None, "expected a list"),
+        ]
+        for aliases, message in cases:
+            with self.subTest(aliases=aliases):
+                rows = data()
+                rows["worldgen/structure/town.json"]["pool_aliases"] = aliases
+                release = self.jar("bad-alias.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(message, row["review"][root])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "bad-alias.zip", release, report, files)
+
+    def test_direct_alias_terminal_targets_and_context_budget_fail_closed(self):
+        rows = data()
+        rows["worldgen/structure/town.json"]["pool_aliases"] = [
+            direct_alias("demo:unused", "demo:missing")]
+        release = self.jar("missing-alias-target.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertEqual(row["review"]["demo/worldgen/template_pool/missing.json"], "missing definition")
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "missing-target.zip", release, report, files)
+
+        release = self.jar("context-budget.jar", direct_alias_data())
+        with patch.object(structures, "MAX_ALIAS_CONTEXT_NODES", 1):
+            report, files = structures.inspect(release)
+        self.assertTrue(any("direct pool alias closure exceeds context limit" in message
+                            for row in report["sets"] for message in row["review"].values()))
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "context-limit.zip", release, report, files)
 
     def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
         self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])
