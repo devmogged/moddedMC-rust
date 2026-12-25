@@ -12,7 +12,7 @@ use super::{
     open_asset_archive,
 };
 use crate::content_pack::pack_frames::{
-    ARCHIVE_SLICE_SIZE, CHUNK_SIZE, Kind, MAX_ARCHIVE_SIZE, Request, frame,
+    ARCHIVE_SLICE_SIZE, CHUNK_SIZE, Kind, MAX_ARCHIVE_SIZE, MAX_WHOLE_ZIP_SIZE, Request, frame,
 };
 use std::{
     fs::File,
@@ -26,10 +26,14 @@ static SOURCE: OnceLock<Arc<Source>> = OnceLock::new();
 // Four maximum-sized assets can reside on the heap, shared by all active joins.
 const RESIDENT_KIB: usize = 32 * 1024;
 
-struct Source {
+struct CatalogWitness {
     manifest: PathBuf,
     manifest_hash: [u8; 32],
     index: PathBuf,
+}
+
+struct Source {
+    catalog: Option<CatalogWitness>,
     zip: PathBuf,
     archive: Option<ArchiveWitness>,
     resident: Arc<Semaphore>,
@@ -58,8 +62,13 @@ impl Source {
         }
         let folder = self.zip.parent().unwrap_or_else(|| Path::new("."));
         let body = match r.kind {
-            Kind::Manifest if r.digest == self.manifest_hash => {
-                let file = File::open(&self.manifest)?;
+            Kind::Manifest => {
+                let catalog = self
+                    .catalog
+                    .as_ref()
+                    .filter(|catalog| r.digest == catalog.manifest_hash)
+                    .ok_or(io::ErrorKind::NotFound)?;
+                let file = File::open(&catalog.manifest)?;
                 let size = file.metadata()?.len();
                 Object::read(
                     file,
@@ -69,10 +78,10 @@ impl Source {
                     folder,
                 )?
             }
-            Kind::Manifest => return Err(io::ErrorKind::NotFound.into()),
             Kind::Asset => {
+                let catalog = self.catalog.as_ref().ok_or(io::ErrorKind::NotFound)?;
                 if reader.index.is_none() {
-                    reader.index = Some(BlobIndex::load(&self.index)?);
+                    reader.index = Some(BlobIndex::load(&catalog.index)?);
                 }
                 let entry = reader
                     .index
@@ -91,7 +100,13 @@ impl Source {
                 let size = file.size();
                 Object::read(file, size, MAX_ASSET, &self.resident, folder)?
             }
-            Kind::ArchiveSlice(index) => {
+            Kind::ArchiveSlice(index) | Kind::WholeZipSlice(index) => {
+                // Kind 2 remains the catalog-bound cold optimization. Kind 3 is
+                // available only from an explicitly archive-only source.
+                let whole = matches!(r.kind, Kind::WholeZipSlice(_));
+                if whole == self.catalog.is_some() {
+                    return Err(io::ErrorKind::NotFound.into());
+                }
                 let archive = self
                     .archive
                     .filter(|archive| archive.digest == r.digest)
@@ -195,9 +210,11 @@ pub(super) fn configure(catalog: &CatalogFiles, zip: &Path, resource: &Archive) 
         return;
     }
     let _ = SOURCE.set(Arc::new(Source {
-        manifest: catalog.manifest_path.clone(),
-        manifest_hash: catalog.manifest_hash,
-        index: catalog.blob_index_path.clone(),
+        catalog: Some(CatalogWitness {
+            manifest: catalog.manifest_path.clone(),
+            manifest_hash: catalog.manifest_hash,
+            index: catalog.blob_index_path.clone(),
+        }),
         zip: zip.to_owned(),
         archive: (resource.size > 0 && resource.size <= MAX_ARCHIVE_SIZE).then_some(
             ArchiveWitness {
@@ -215,8 +232,47 @@ pub fn available() -> bool {
 }
 
 pub fn archive_bytes() -> Option<u32> {
-    let archive = SOURCE.get()?.archive?;
-    u32::try_from(archive.size).ok()
+    let source = SOURCE.get()?;
+    source.catalog.as_ref()?;
+    u32::try_from(source.archive?.size).ok()
+}
+
+// If a hashed catalog cannot be produced, matched clients may still request the
+// exact generated ZIP over the game connection. Check the immutable archive's
+// ordinary ZIP directory bounds before enabling the new offer.
+pub(super) fn configure_whole_zip(zip: &Path, resource: &Archive) {
+    let mode = std::env::var("MODDEDMC_PACK_TRANSPORT").ok();
+    if !use_game_transport(
+        mode.as_deref(),
+        std::env::var_os("MODDEDMC_PACK_URL").is_some(),
+    ) || resource.size == 0
+        || resource.size > MAX_WHOLE_ZIP_SIZE
+    {
+        return;
+    }
+    if let Err(error) = super::whole_zip::validate_metadata(zip, resource.size) {
+        tracing::info!(%error, "moddedmc: whole ZIP game transport not offered");
+        return;
+    }
+    let _ = SOURCE.set(Arc::new(Source {
+        catalog: None,
+        zip: zip.to_owned(),
+        archive: Some(ArchiveWitness {
+            digest: resource.sha256,
+            size: resource.size,
+        }),
+        resident: Arc::new(Semaphore::new(RESIDENT_KIB)),
+        state: Arc::new(Mutex::new(Reader::default())),
+    }));
+}
+
+pub fn whole_zip() -> Option<([u8; 32], u32)> {
+    let source = SOURCE.get()?;
+    if source.catalog.is_some() {
+        return None;
+    }
+    let witness = source.archive?;
+    Some((witness.digest, u32::try_from(witness.size).ok()?))
 }
 
 struct ObjectFrames {
@@ -354,8 +410,8 @@ mod tests {
     fn concurrent_senders_do_not_own_the_archive_reader_or_exceed_the_heap_budget()
     -> std::io::Result<()> {
         use super::{
-            Arc, BlobIndex, CHUNK_SIZE, File, Kind, Mutex, Object, Reader, Request, Semaphore,
-            Source,
+            Arc, BlobIndex, CHUNK_SIZE, CatalogWitness, File, Kind, Mutex, Object, Reader, Request,
+            Semaphore, Source,
         };
         use std::{fs, io::Write as _};
         use zip::{ZipWriter, write::SimpleFileOptions};
@@ -378,9 +434,11 @@ mod tests {
         let manifest = dir.path().join("manifest");
         fs::write(&manifest, [1; 1024])?;
         let source = Source {
-            manifest,
-            manifest_hash: [1; 32],
-            index,
+            catalog: Some(CatalogWitness {
+                manifest,
+                manifest_hash: [1; 32],
+                index,
+            }),
             zip,
             archive: None,
             resident: Arc::new(Semaphore::new(1)),
@@ -430,8 +488,8 @@ mod tests {
     #[test]
     fn archive_slices_serve_only_current_exact_bounded_zip_ranges() -> std::io::Result<()> {
         use super::{
-            ARCHIVE_SLICE_SIZE, Arc, ArchiveWitness, File, Kind, Mutex, Reader, Request, Semaphore,
-            Source,
+            ARCHIVE_SLICE_SIZE, Arc, ArchiveWitness, CatalogWitness, File, Kind, Mutex, Reader,
+            Request, Semaphore, Source,
         };
         use sha2::{Digest, Sha256};
         use std::{fs, io::Write as _};
@@ -450,9 +508,11 @@ mod tests {
         let bytes = fs::read(&zip)?;
         let digest = Sha256::digest(&bytes).into();
         let source = Source {
-            manifest: dir.path().join("manifest"),
-            manifest_hash: [1; 32],
-            index: dir.path().join("index"),
+            catalog: Some(CatalogWitness {
+                manifest: dir.path().join("manifest"),
+                manifest_hash: [1; 32],
+                index: dir.path().join("index"),
+            }),
             zip,
             archive: Some(ArchiveWitness {
                 digest,
@@ -484,6 +544,58 @@ mod tests {
             .open(&source.zip)?
             .set_len(1)?;
         assert!(source.prepare(request(6, 0, digest), &mut state).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn whole_zip_source_has_no_catalog_and_serves_only_its_exact_ranges() -> std::io::Result<()> {
+        use super::{
+            ARCHIVE_SLICE_SIZE, Arc, ArchiveWitness, Kind, Mutex, Reader, Request, Semaphore,
+            Source,
+        };
+        use sha2::{Digest, Sha256};
+        use std::fs;
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("whole.zip");
+        let bytes = vec![3; ARCHIVE_SLICE_SIZE as usize + 11];
+        fs::write(&path, &bytes)?;
+        let digest = Sha256::digest(&bytes).into();
+        let source = Source {
+            catalog: None,
+            zip: path,
+            archive: Some(ArchiveWitness {
+                digest,
+                size: bytes.len() as u64,
+            }),
+            resident: Arc::new(Semaphore::new(1)),
+            state: Arc::new(Mutex::new(Reader::default())),
+        };
+        let mut state = Reader::default();
+        let request = |kind, digest| Request {
+            id: 1,
+            kind,
+            digest,
+        };
+        for kind in [
+            Kind::Manifest,
+            Kind::Asset,
+            Kind::ArchiveSlice(0),
+            Kind::WholeZipSlice(2),
+        ] {
+            assert!(source.prepare(request(kind, digest), &mut state).is_err());
+        }
+        assert!(
+            source
+                .prepare(request(Kind::WholeZipSlice(0), [0; 32]), &mut state)
+                .is_err()
+        );
+        for index in 0..2 {
+            let frames = source.prepare(request(Kind::WholeZipSlice(index), digest), &mut state)?;
+            let received: Vec<_> = frames.flat_map(|f| f.data.into_iter().skip(12)).collect();
+            let start = index as usize * ARCHIVE_SLICE_SIZE as usize;
+            let end = (start + ARCHIVE_SLICE_SIZE as usize).min(bytes.len());
+            assert_eq!(received, bytes[start..end]);
+        }
         Ok(())
     }
 

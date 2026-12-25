@@ -121,6 +121,98 @@ public final class PackCache {
         }
     }
 
+    // Archive-only fallback: there is no per-asset manifest to assemble.
+    static synchronized Path materializeWhole(Path cache, Path downloads, WholePackZip.Offer offer,
+            int vanillaMax, long deadline, WholePackZip.Slices slices) throws IOException {
+        try {
+            return materializeWholePack(cache, downloads, offer, vanillaMax, deadline, slices);
+        } finally {
+            slices.close();
+        }
+    }
+
+    private static Path materializeWholePack(Path cache, Path downloads, WholePackZip.Offer offer,
+            int vanillaMax, long deadline, WholePackZip.Slices slices) throws IOException {
+        if (!validHash(offer.sha256()) || offer.sha1() == null || !offer.sha1().matches("[0-9a-f]{40}")
+                || offer.bytes() <= 0 || offer.bytes() > WholePackZip.LIMITS.zip() || offer.bytes() > vanillaMax)
+            throw new IOException("Invalid whole resource ZIP size or digest");
+        WholePackZip.checkDeadline(deadline);
+        Files.createDirectories(cache);
+        Files.createDirectories(downloads);
+        boolean managed = !cache.toAbsolutePath().normalize().equals(downloads.toAbsolutePath().normalize());
+        if (managed) {
+            for (Path path : retired) releaseDownload(path);
+            long active = downloaded.values().stream().mapToLong(Long::longValue).sum();
+            if (active + offer.bytes() > MAX_CACHE) throw new IOException("Too many active moddedMC resource packs");
+        }
+        Path assembled = cache.resolve("pack-" + offer.sha256() + ".zip");
+        Path zip = downloads.resolve("pack-" + offer.sha256() + (managed ? "-" + UUID.randomUUID() : "") + ".zip");
+        Path temporary = Files.createTempFile(downloads, "pack-", ".tmp");
+        boolean published = false;
+        try {
+            boolean warm = false;
+            if (Files.isRegularFile(assembled, LinkOption.NOFOLLOW_LINKS)
+                    && Files.size(assembled) == offer.bytes()) {
+                try (var input = Files.newInputStream(assembled);
+                        var out = new BufferedOutputStream(Files.newOutputStream(temporary))) {
+                    transferExact(input, out, offer.bytes(), deadline);
+                    warm = true;
+                } catch (IOException invalidCache) {
+                    WholePackZip.checkDeadline(deadline);
+                }
+                if (warm) {
+                    try {
+                        WholePackZip.verify(temporary, offer, WholePackZip.LIMITS, vanillaMax, deadline);
+                        Files.setLastModifiedTime(assembled, FileTime.fromMillis(System.currentTimeMillis()));
+                    } catch (IOException invalidCache) {
+                        WholePackZip.checkDeadline(deadline);
+                        warm = false;
+                    }
+                }
+            }
+            if (!warm) {
+                try (var out = new BufferedOutputStream(Files.newOutputStream(temporary))) {
+                    int remaining = offer.bytes();
+                    for (int index = 0; remaining > 0; index++) {
+                        int expected = Math.min(PackFrames.ARCHIVE_SLICE_BYTES, remaining);
+                        try (var input = slices.open(offer.sha256(), index, expected)) {
+                            transferExact(input, out, expected, deadline);
+                        }
+                        remaining -= expected;
+                    }
+                }
+                WholePackZip.verify(temporary, offer, WholePackZip.LIMITS, vanillaMax, deadline);
+            }
+            Files.move(temporary, zip, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            published = true;
+            if (managed && !warm) rememberAssembly(cache, assembled, zip, MAX_CACHE);
+            prune(cache, managed ? assembled : zip, MAX_CACHE);
+            if (managed) downloaded.put(zip.toAbsolutePath().normalize(), (long) offer.bytes());
+            return zip;
+        } catch (IOException | RuntimeException error) {
+            if (published && managed) {
+                try { Files.deleteIfExists(zip); }
+                catch (IOException cleanup) { error.addSuppressed(cleanup); }
+            }
+            throw error;
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    private static void transferExact(InputStream input, OutputStream out, int expected, long deadline)
+            throws IOException {
+        byte[] buffer = new byte[64 * 1024];
+        for (int remaining = expected; remaining > 0;) {
+            WholePackZip.checkDeadline(deadline);
+            int n = input.read(buffer, 0, Math.min(remaining, buffer.length));
+            if (n <= 0) throw new IOException("Short whole resource ZIP slice");
+            out.write(buffer, 0, n);
+            remaining -= n;
+        }
+        if (input.read() != -1) throw new IOException("Extra whole resource ZIP bytes");
+    }
+
     /** Called only when Minecraft no longer references a downloaded pack. */
     public static void releaseDownload(Path path) {
         if (path == null) return;

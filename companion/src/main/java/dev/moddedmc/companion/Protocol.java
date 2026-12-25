@@ -27,12 +27,14 @@ final class Protocol {
     static final int MACHINE_RECIPES = 0x40000;
     static final int TYPED_MACHINE_RECIPES = 0x80000;
     static final int GAME_PACK_ARCHIVE_SLICES = 0x100000;
+    static final int GAME_PACK_WHOLE_ZIP = 0x200000;
     static final int FLAGS = HASHED_ASSETS | PLAYER_ACTIONS | BLOCK_DISPLAY_USE | ZIP_ASSETS
             | PRE_USE_RAY | LOGICAL_SHAPES | CUSTOM_EFFECTS | LOGICAL_SHAPE_RUNS
             | DISPLAY_VISIBILITY_TAGS | EXTENDED_ENTITY_LEASES
             | COMPACT_CHUNKS | STREAM_COMPRESSION | COMPACT_ENTITY_ANIMATION
             | LOGICAL_BLOCK_MODELS | MOB_IDENTITY | DISTANT_TERRAIN_LOD | COMPACT_CHUNKS_V5
-            | GAME_PACK_ASSETS | MACHINE_RECIPES | TYPED_MACHINE_RECIPES | GAME_PACK_ARCHIVE_SLICES;
+            | GAME_PACK_ASSETS | MACHINE_RECIPES | TYPED_MACHINE_RECIPES | GAME_PACK_ARCHIVE_SLICES
+            | GAME_PACK_WHOLE_ZIP;
     static final int HEADER_SIZE = Short.BYTES + Integer.BYTES;
 
     static byte[] hello() {
@@ -47,10 +49,14 @@ final class Protocol {
         boolean hashed = (flags & HASHED_ASSETS) != 0;
         boolean zipOnly = (flags & ZIP_ASSETS) != 0;
         boolean archiveSlices = (flags & GAME_PACK_ARCHIVE_SLICES) != 0;
-        if ((hashed && zipOnly) || ((flags & GAME_PACK_ASSETS) != 0 && !hashed)
-                || (archiveSlices && (flags & GAME_PACK_ASSETS) == 0)) return null;
-        if (!hashed && !zipOnly) return new Answer(flags, null, 0);
-        if (data.remaining() < (hashed ? 32 + 20 : 20) + (archiveSlices ? Integer.BYTES : 0)) return null;
+        boolean game = (flags & GAME_PACK_ASSETS) != 0;
+        boolean wholeZip = (flags & GAME_PACK_WHOLE_ZIP) != 0;
+        if ((hashed && zipOnly) || (game && !hashed && !wholeZip)
+                || (archiveSlices && (!game || !hashed))
+                || (wholeZip && (!game || !zipOnly || hashed || archiveSlices))) return null;
+        if (!hashed && !zipOnly) return new Answer(flags, null, 0, null);
+        if (data.remaining() < (hashed ? 32 + 20 : 20) + (archiveSlices ? Integer.BYTES : 0)
+                + (wholeZip ? 32 + Integer.BYTES : 0)) return null;
         byte[] manifest = hashed ? new byte[32] : null;
         byte[] zip = new byte[20];
         if (hashed) data.get(manifest);
@@ -58,7 +64,15 @@ final class Protocol {
         int archiveBytes = archiveSlices ? data.getInt() : 0;
         if (archiveSlices && (archiveBytes <= 0 || archiveBytes > PackFrames.MAX_ARCHIVE_BYTES)) return null;
         var hex = HexFormat.of();
-        return new Answer(flags, new Offer(hashed ? hex.formatHex(manifest) : null, hex.formatHex(zip)), archiveBytes);
+        WholeZipOffer whole = null;
+        if (wholeZip) {
+            byte[] wholeDigest = new byte[32];
+            data.get(wholeDigest);
+            int size = data.getInt();
+            if (size <= 0 || size > PackFrames.MAX_WHOLE_ZIP_BYTES || data.hasRemaining()) return null;
+            whole = new WholeZipOffer(hex.formatHex(wholeDigest), size);
+        }
+        return new Answer(flags, new Offer(hashed ? hex.formatHex(manifest) : null, hex.formatHex(zip)), archiveBytes, whole);
     }
 
     static byte[] rigBone(int entity, String bone, double x, double y, double z) {
@@ -70,6 +84,7 @@ final class Protocol {
                 .put(name).putDouble(x).putDouble(y).putDouble(z).array();
     }
 
-    record Answer(int flags, Offer offer, int archiveBytes) {}
+    record Answer(int flags, Offer offer, int archiveBytes, WholeZipOffer wholeZip) {}
+    record WholeZipOffer(String sha256, int bytes) {}
     record Offer(String manifest, String zipSha1) {}
 }

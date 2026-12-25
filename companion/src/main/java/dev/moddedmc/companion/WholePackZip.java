@@ -24,6 +24,11 @@ final class WholePackZip {
 
     private WholePackZip() {}
 
+    interface Slices {
+        java.io.InputStream open(String digest, int index, int bytes) throws IOException;
+        void close();
+    }
+
     static void checkDeadline(long deadline) throws IOException {
         if (deadline - System.nanoTime() <= 0 || Thread.currentThread().isInterrupted())
             throw new IOException("Whole ZIP validation deadline elapsed");

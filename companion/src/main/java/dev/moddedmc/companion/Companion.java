@@ -57,6 +57,7 @@ public final class Companion implements ClientModInitializer {
         private final Protocol.Offer offer;
         private final GamePackFetch gamePack;
         private final PackCache.ArchiveOffer archive;
+        private final WholePackZip.Offer wholeZip;
         private volatile boolean fallbackZip;
         private volatile byte[] creativeCatalog;
         private volatile Map<BlockState, ScaffoldingCatalog.Entry> scaffolding = Map.of();
@@ -83,10 +84,11 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<Identifier, ItemGauges.Gauge> itemGauges = Map.of();
         private volatile Map<Identifier, MeasurementTools.Tool> measurementTools = Map.of();
 
-        private Session(Protocol.Offer offer, GamePackFetch gamePack, int archiveBytes) {
+        private Session(Protocol.Offer offer, GamePackFetch gamePack, int archiveBytes, Protocol.WholeZipOffer whole) {
             this.offer = offer;
             this.gamePack = gamePack;
             this.archive = archiveBytes == 0 ? null : new PackCache.ArchiveOffer(archiveBytes, offer.zipSha1());
+            this.wholeZip = whole == null ? null : new WholePackZip.Offer(whole.bytes(), whole.sha256(), offer.zipSha1());
         }
     }
 
@@ -180,7 +182,7 @@ public final class Companion implements ClientModInitializer {
                         : new GamePackFetch(listener, bytes -> listener.send(
                                 new ServerboundCustomPayloadPacket(new PackPayload(bytes))));
                 var previous = session;
-                session = answer.offer() == null ? null : new Session(answer.offer(), fetch, answer.archiveBytes());
+                session = answer.offer() == null ? null : new Session(answer.offer(), fetch, answer.archiveBytes(), answer.wholeZip());
                 if (previous != null && previous.gamePack != null) previous.gamePack.close();
                 PlayerActions.negotiated((answer.flags() & Protocol.PLAYER_ACTIONS) != 0);
                 LOGGER.info("moddedMC companion protocol {}, active capabilities {}", Protocol.VERSION, answer.flags());
@@ -437,10 +439,24 @@ public final class Companion implements ClientModInitializer {
         return TrapdoorCatalog.connects(state, neighbor, direction);
     }
 
-    public static Path materialize(Path downloads, URL url, String zipSha1, Proxy proxy) throws IOException {
+    public static Path materialize(Path downloads, URL url, String zipSha1, Proxy proxy, int maxSize) throws IOException {
         var current = session;
-        if (current == null || current.offer.manifest() == null || !current.offer.zipSha1().equals(zipSha1)) return null;
+        if (current == null || !current.offer.zipSha1().equals(zipSha1)) return null;
         Path cache = FabricLoader.getInstance().getGameDir().resolve("moddedmc");
+        if (current.wholeZip != null) {
+            if (current.gamePack == null) throw new IOException("Whole resource ZIP was not negotiated");
+            long deadline = System.nanoTime() + GamePackFetch.SESSION_NANOS;
+            Path local = PackCache.materializeWhole(cache, downloads, current.wholeZip, maxSize, deadline,
+                    current.gamePack.wholeWindow(deadline, current.wholeZip));
+            if (session != current) {
+                PackCache.releaseDownload(local);
+                throw new IOException("Disconnected during resource ZIP delivery");
+            }
+            loadCatalogs(current, local);
+            LOGGER.info("Loaded verified whole moddedMC resource ZIP over the game connection {}", current.wholeZip.sha256());
+            return local;
+        }
+        if (current.offer.manifest() == null) return null;
         // Vanilla creates this download job only after accepting the resource-pack offer.
         if (current.gamePack != null) {
             long deadline = System.nanoTime() + GamePackFetch.SESSION_NANOS;

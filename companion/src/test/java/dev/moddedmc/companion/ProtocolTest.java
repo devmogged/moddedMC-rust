@@ -63,6 +63,33 @@ class ProtocolTest {
         assertNotNull(negotiated.offer().manifest());
     }
 
+    @Test void wholeZipRequiresZipOnlyAndDoesNotChangeLegacyOffer() {
+        int old = Protocol.ZIP_ASSETS;
+        int game = Protocol.GAME_PACK_ASSETS;
+        int whole = Protocol.GAME_PACK_WHOLE_ZIP;
+        var legacy = Protocol.answer(ByteBuffer.allocate(26).putShort(Protocol.VERSION).putInt(old)
+                .put(new byte[20]).array());
+        assertNotNull(legacy);
+        assertNull(legacy.wholeZip());
+        var exact = ByteBuffer.allocate(62).putShort(Protocol.VERSION).putInt(old | game | whole)
+                .put(new byte[20]).put(new byte[32]).putInt(PackFrames.MAX_WHOLE_ZIP_BYTES);
+        var negotiated = Protocol.answer(exact.array());
+        assertNotNull(negotiated);
+        assertNull(negotiated.offer().manifest());
+        assertEquals(0, negotiated.archiveBytes());
+        assertEquals(PackFrames.MAX_WHOLE_ZIP_BYTES, negotiated.wholeZip().bytes());
+        assertEquals("00".repeat(32), negotiated.wholeZip().sha256());
+        for (int invalid : new int[]{whole, old | whole, game | whole, old | game | whole | Protocol.GAME_PACK_ARCHIVE_SLICES}) {
+            assertNull(Protocol.answer(ByteBuffer.allocate(62).putShort(Protocol.VERSION).putInt(invalid)
+                    .put(new byte[20]).put(new byte[32]).putInt(1).array()));
+        }
+        for (int invalid : new int[]{0, -1, PackFrames.MAX_WHOLE_ZIP_BYTES + 1}) {
+            assertNull(Protocol.answer(ByteBuffer.allocate(62).putShort(Protocol.VERSION).putInt(old | game | whole)
+                    .put(new byte[20]).put(new byte[32]).putInt(invalid).array()));
+        }
+        assertNull(Protocol.answer(java.util.Arrays.copyOf(exact.array(), 61)));
+    }
+
     @Test void helloAdvertisesExtendedEntityLeasesAndAnswerMasksIt() {
         var hello = ByteBuffer.wrap(Protocol.hello());
         assertEquals(Protocol.VERSION, hello.getShort());

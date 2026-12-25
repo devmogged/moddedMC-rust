@@ -15,6 +15,7 @@ final class PackFrames {
     static final int ASSET_BYTES = 8 * 1024 * 1024;
     static final int ARCHIVE_SLICE_BYTES = 4 * 1024 * 1024;
     static final int MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
+    static final int MAX_WHOLE_ZIP_BYTES = 128 * 1024 * 1024;
     private static final HexFormat HEX = HexFormat.of();
 
     private PackFrames() {}
@@ -23,13 +24,13 @@ final class PackFrames {
         Request(int id, int kind, byte[] hash) { this(id, kind, hash, -1); }
 
         int limit() {
-            return kind == 0 ? MANIFEST_BYTES : kind == 2 ? ARCHIVE_SLICE_BYTES : ASSET_BYTES;
+            return kind == 0 ? MANIFEST_BYTES : (kind == 2 || kind == 3) ? ARCHIVE_SLICE_BYTES : ASSET_BYTES;
         }
 
         byte[] encode() {
-            var data = ByteBuffer.allocate(kind == 2 ? SLICE_REQUEST_BYTES : REQUEST_BYTES)
+            var data = ByteBuffer.allocate((kind == 2 || kind == 3) ? SLICE_REQUEST_BYTES : REQUEST_BYTES)
                     .putInt(id).put((byte) kind).put(hash);
-            if (kind == 2) data.putInt(slice);
+            if (kind == 2 || kind == 3) data.putInt(slice);
             return data.array();
         }
     }
@@ -54,6 +55,15 @@ final class PackFrames {
             slice = Integer.parseInt(parts[2]);
             if (slice >= MAX_ARCHIVE_BYTES / ARCHIVE_SLICE_BYTES)
                 throw new IOException("Invalid pack archive slice");
+        } else if (key.startsWith("whole/")) {
+            kind = 3;
+            String[] parts = key.split("/", -1);
+            if (parts.length != 3 || !parts[2].matches("0|[1-9][0-9]?"))
+                throw new IOException("Invalid whole pack ZIP slice");
+            sha = parts[1];
+            slice = Integer.parseInt(parts[2]);
+            if (slice >= MAX_WHOLE_ZIP_BYTES / ARCHIVE_SLICE_BYTES)
+                throw new IOException("Invalid whole pack ZIP slice");
         } else throw new IOException("Unknown pack object");
         if (!sha.matches("[0-9a-f]{64}")) throw new IOException("Invalid pack object digest");
         return new Request(id, kind, HEX.parseHex(sha), slice);

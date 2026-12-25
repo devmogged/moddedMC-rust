@@ -26,6 +26,18 @@ final class PackFramesTest {
     }
 
     @Test
+    void wholeZipSlicesUseTheirOwnBoundedRequestKind() throws IOException {
+        var r = PackFrames.request(9, "whole/" + SHA + "/31");
+        assertEquals(3, r.kind());
+        assertEquals(31, r.slice());
+        assertEquals(41, r.encode().length);
+        assertEquals(PackFrames.ARCHIVE_SLICE_BYTES, r.limit());
+        assertThrows(IOException.class, () -> PackFrames.request(9, "whole/" + SHA + "/32"));
+        assertThrows(IOException.class, () -> PackFrames.request(9, "whole/" + SHA + "/00"));
+        assertThrows(IOException.class, () -> PackFrames.request(9, "archive/" + SHA + "/16"));
+    }
+
+    @Test
     void archiveSliceRequestHasFixedIndexAndNormalFrames() throws IOException {
         var request = PackFrames.request(9, "archive/" + SHA + "/15");
         var wire = ByteBuffer.wrap(request.encode());
