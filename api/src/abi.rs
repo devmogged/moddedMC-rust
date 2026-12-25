@@ -11430,8 +11430,10 @@ pub struct MobStorageV2 {
 /// Optional per-species opt-out from a fish carrier's dry-ground impulse.
 pub const FISH_GROUND_FLOP: &str = "moddedmc:fish_ground_flop";
 
+/// Registration-only overrides of an owned species' inherited dry-land fish behavior.
 #[repr(C)]
 pub struct FishGroundFlopV1 {
+    /// Number of bytes in this interface table.
     pub size: usize,
     /// During registration only. The named fish-carried mob must belong to the caller.
     pub disable_carrier_flop: unsafe extern "C" fn(Reg, Str) -> i32,
