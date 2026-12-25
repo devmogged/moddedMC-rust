@@ -1,4 +1,5 @@
 # -Seed 7526. Custom-spawner ELIGIBILITY, not appearance or natural odds.
+# Keep the real player strictly inside block Y=80, not on its floor: the protocol bot may report Y-0.1.
 # The whole layout and two controls are identical except for the two quart contents. No spawn command.
 mods target/mods/saints-dragons.mmc
 config-file ../fixtures/saints-spawner-edge/spawning.toml saints-dragons/server/spawning.toml
@@ -39,9 +40,11 @@ cmd fillbiome 1028 80 1028 1031 83 1031 minecraft:lush_caves
 await 30 biome entry/entries set|biomes set|biome entries set
 cmd fillbiome 1024 80 1028 1027 83 1031 minecraft:plains
 await 30 biome entry/entries set|biomes set|biome entries set
-cmd tp gateqa 1028.5 80 1028.5
+cmd setblock 1028 80 1028 minecraft:smooth_stone_slab[type=bottom]
+await-cmd 15 ^Test passed && execute if block 1028 80 1028 minecraft:smooth_stone_slab[type=bottom]
+cmd tp gateqa 1028.5 80.5 1028.5
 await 20 Teleported gateqa
-await-cmd 20 ^Test passed && execute if entity @a[name=gateqa,x=1028.5,y=80,z=1028.5,distance=..0.25]
+await-cmd 20 ^Test passed && execute if entity @a[name=gateqa,x=1028.5,y=80.5,z=1028.5,distance=..0.24]
 await-cmd 10 ^Test passed && execute if biome 1028 80 1028 minecraft:lush_caves if biome 1024 80 1028 minecraft:plains
 await-cmd 20 ^Test passed && execute unless entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1028,y=80,z=1028,distance=..96]
 cmd scoreboard players set #escaped sd_edge_ticks 0
@@ -49,7 +52,7 @@ cmd scoreboard players set #seen sd_edge_ticks 0
 cmd scoreboard players operation #until sd_edge_ticks = #ticks sd_edge_ticks
 cmd scoreboard players add #until sd_edge_ticks 1200
 cmd gamemode creative gateqa
-await-cmd 20 ^Test passed && execute if entity @a[name=gateqa,gamemode=creative,x=1028.5,y=80,z=1028.5,distance=..0.25]
+await-cmd 20 ^Test passed && execute if entity @a[name=gateqa,gamemode=creative,x=1028.5,y=80.5,z=1028.5,distance=..0.24]
 await-cmd 130 ^Test passed && execute if score #ticks sd_edge_ticks >= #until sd_edge_ticks
 cmd data get entity gateqa Pos
 await 10 has the following entity data
@@ -68,7 +71,7 @@ await-cmd 10 ^Test passed && execute if biome 1028 80 1028 minecraft:plains if b
 cmd scoreboard players set #escaped sd_edge_ticks 0
 cmd scoreboard players set #seen sd_edge_ticks 0
 cmd gamemode creative gateqa
-await-cmd 20 ^Test passed && execute if entity @a[name=gateqa,gamemode=creative,x=1028.5,y=80,z=1028.5,distance=..0.25]
+await-cmd 20 ^Test passed && execute if entity @a[name=gateqa,gamemode=creative,x=1028.5,y=80.5,z=1028.5,distance=..0.24]
 await-cmd 130 ^Test passed && execute if score #seen sd_edge_ticks matches 1
 await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1028,y=80,z=1028,distance=..96]
 cmd gamemode spectator gateqa
@@ -84,7 +87,7 @@ cmd scoreboard players set #seen sd_edge_ticks 0
 cmd scoreboard players operation #until sd_edge_ticks = #ticks sd_edge_ticks
 cmd scoreboard players add #until sd_edge_ticks 1200
 cmd gamemode creative gateqa
-await-cmd 20 ^Test passed && execute if entity @a[name=gateqa,gamemode=creative,x=1028.5,y=80,z=1028.5,distance=..0.25]
+await-cmd 20 ^Test passed && execute if entity @a[name=gateqa,gamemode=creative,x=1028.5,y=80.5,z=1028.5,distance=..0.24]
 await-cmd 130 ^Test passed && execute if score #ticks sd_edge_ticks >= #until sd_edge_ticks
 cmd data get entity gateqa Pos
 await 10 has the following entity data
