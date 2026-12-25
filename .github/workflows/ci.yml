@@ -189,7 +189,7 @@ jobs:
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
-      - name: Test Alex fish movement, Lobster claws, and Hawk sting on the exact draft host
+      - name: Test fish movement, Lobster claws, Hawk sting, and squid conversions on the exact draft host
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 3778 && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 24
         shell: bash
@@ -219,7 +219,7 @@ jobs:
           sha256sum "$host" "$bot" "$mods/alexs-mobs.mmc"
           port=30771
           failed=0
-          for case in lobster-health-order lobster-ground-flop-{cod,pupfish,restart,bucket} hawk-sting-{cod,lobster} sting-creature-type; do
+          for case in lobster-health-order lobster-ground-flop-{cod,pupfish,restart,bucket} hawk-sting-{cod,lobster} sting-creature-type squid-{lightning,styled-names}; do
             pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/alexs-mobs-$case.txt" -RunDir "run/ci-alex-$case" -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods" || failed=1
             port=$((port + 2))
           done

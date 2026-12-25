@@ -137,9 +137,10 @@
     "rust": "src/giant_squid.rs",
     "native_operation": "moddedmc:lightning.on_first_strike",
     "scenarios": [
-      "alexs-mobs-squid-lightning"
+      "alexs-mobs-squid-lightning",
+      "alexs-mobs-squid-styled-names"
     ],
-    "review": "Ordinary squid in the first strike become persistent blue giants. The named squid survives the original bolt unharmed, takes normal damage on the next one and keeps its identity across restart. Also check an unnamed animal, glow squid, other carriers and range. No claim about later lightning flashes, styled text or name visibility.",
+    "review": "The first real strike converts only an ordinary vanilla squid to a persistent blue Giant Squid. The original first-strike, later independent bolt, and restart controls remain. The additional matching-host scenario compares two forced-visible styles, a normally displayed styled name, an unnamed squid and an unchanged glow squid over restart. The previous host loses formatting/visibility and treats the literal name Squid as unnamed; it fails that new acceptance. Neither scenario qualifies later flashes of the same bolt or on-screen nameplate rendering.",
     "mechanic": [
       "Alex's Mobs",
       "Aquatic species"

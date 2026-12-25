@@ -10558,6 +10558,17 @@ pub struct BlockDisplaysV1Offset {
 
 pub const MOBS: &str = "moddedmc:mobs";
 
+/// Optional: create a registered conversion target while preserving the source's authored name.
+pub const NAMED_MOB_CONVERSIONS: &str = "moddedmc:named_mob_conversions";
+
+#[repr(C)]
+pub struct NamedMobConversionsV1 {
+    pub size: usize,
+    /// The source must be a live non-player mob in the supplied world. The fresh
+    /// registered mob is created at its actual position. Nothing removes the source.
+    pub spawn_with_source_name: unsafe extern "C" fn(WorldRef, Str, EntityRef) -> i32,
+}
+
 /// A base attribute value for a mod mob, such as `minecraft:max_health` 40.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]

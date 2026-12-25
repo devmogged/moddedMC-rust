@@ -696,6 +696,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLD_MESH, 1) => ptr::from_ref(&crate::world_mesh::TABLE).cast(),
         (abi::WORLD_MESH, 2) => ptr::from_ref(&crate::world_mesh::TABLE_V2).cast(),
         (abi::LIGHTNING, 1) => ptr::from_ref(&crate::effects::LIGHTNING).cast(),
+        (abi::NAMED_MOB_CONVERSIONS, 1) => {
+            ptr::from_ref(&crate::mobs::NAMED_MOB_CONVERSIONS).cast()
+        }
         (abi::MOBS, 1) => ptr::from_ref(&crate::mobs::MOBS).cast(),
         (abi::VANILLA_MOB_ADVANCEMENTS, 1) => {
             native::request_pre_world();

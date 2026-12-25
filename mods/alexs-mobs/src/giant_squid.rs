@@ -85,13 +85,22 @@ fn lightning_strike(world: World<'_>, [x, y, z]: [f64; 3], _: Option<u64>) {
             let Some(view) = source.view() else {
                 return;
             };
-            // Only a plain display string is exposed. Do not name an ordinary
-            // squid after its carrier. Name style and forced visibility remain gaps.
-            let name = source
-                .display_name()
-                .filter(|name| !matches!(name.as_str(), "" | "Squid" | "entity.minecraft.squid"));
-            let Some(new_id) = mobs.spawn_conversion(world, KIND, view.position) else {
-                return;
+            let (new_id, legacy_name) = if let Ok(named) = mobs::require_named_conversions() {
+                // An explicit refusal must not be retried through the older, less exact path.
+                let Some(id) = named.spawn_with_source_name(world, KIND, source) else {
+                    return;
+                };
+                (id, None)
+            } else {
+                // Older hosts offered only plain display text. Preserve the former behavior,
+                // including not naming an ordinary squid after its vanilla carrier.
+                let name = source.display_name().filter(|name| {
+                    !matches!(name.as_str(), "" | "Squid" | "entity.minecraft.squid")
+                });
+                let Some(id) = mobs.spawn_conversion(world, KIND, view.position) else {
+                    return;
+                };
+                (id, name)
             };
             es.with_entity(world, new_id, |giant| {
                 let blue = BlueSquid {
@@ -109,7 +118,7 @@ fn lightning_strike(world: World<'_>, [x, y, z]: [f64; 3], _: Option<u64>) {
                     || !mobs.make_persistent(giant)
                     || !giant.change(&rotation)
                     || !giant.set_pitch(view.pitch)
-                    || name.as_ref().is_some_and(|name| {
+                    || legacy_name.as_ref().is_some_and(|name| {
                         giant.set_custom_name(&serde_json::json!({"text":name}).to_string())
                             != Some(true)
                     })
