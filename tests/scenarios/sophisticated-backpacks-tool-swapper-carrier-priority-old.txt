@@ -134,8 +134,13 @@ bot hotbar 4
 await-cmd 10 \bTOOL_PRIORITY_BOTH_READY$ && execute if data entity tester {SelectedItemSlot:4} if data entity tester Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:701}}}] if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:702}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:wooden_axe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:740}}}] unless data entity tester Inventory[{id:"sophisticatedbackpacks:tool_swapper_upgrade"}] unless data entity tester Inventory[{id:"minecraft:diamond_pickaxe"}] unless data entity tester Inventory[{id:"minecraft:diamond_sword"}] unless data entity tester Inventory[{id:"minecraft:iron_pickaxe"}] unless data entity tester Inventory[{id:"minecraft:iron_sword"}] run say TOOL_PRIORITY_BOTH_READY
 bot break 1025 101 1026
 await-cmd 10 \bTOOL_PRIORITY_OLD_MAIN_MINING$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:731}}}] unless data entity tester Inventory[{id:"minecraft:wooden_axe"}] unless data entity tester Inventory[{id:"minecraft:diamond_pickaxe"}] run say TOOL_PRIORITY_OLD_MAIN_MINING
-cmd summon minecraft:cow 1026.5 100 1027.4 {NoAI:1b}
+await-cmd 10 \bTOOL_PRIORITY_SECOND_COW_CLEAR$ && execute unless entity @e[type=minecraft:cow,tag=ToolPriorityContestCow] unless entity @e[type=minecraft:cow,x=1026.5,y=100,z=1027.4,distance=..0.4] run say TOOL_PRIORITY_SECOND_COW_CLEAR
+bot-await 12 expect entity-within 10 minecraft:cow near 1026.5 100 1027.4 within 0.4 count 0
+cmd summon minecraft:cow 1026.5 100 1027.4 {NoAI:1b,Tags:["ToolPriorityContestCow"]}
+await-cmd 10 \bTOOL_PRIORITY_SECOND_COW_SPAWNED$ && execute if entity @e[type=minecraft:cow,tag=ToolPriorityContestCow,x=1026.5,y=100,z=1027.4,distance=..0.4] run say TOOL_PRIORITY_SECOND_COW_SPAWNED
+bot-await 12 expect entity-within 10 minecraft:cow near 1026.5 100 1027.4 within 0.4 count 1
 bot attack minecraft:cow 1026.5 100 1027.4
+await 10 \[bot\] did: attack minecraft:cow 1026\.5 100 1027\.4$
 await-cmd 10 \bTOOL_PRIORITY_OLD_MAIN_ATTACK$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:732}}}] unless data entity tester Inventory[{id:"minecraft:iron_pickaxe"}] unless data entity tester Inventory[{id:"minecraft:diamond_sword"}] run say TOOL_PRIORITY_OLD_MAIN_ATTACK
 bot quit
 stop
