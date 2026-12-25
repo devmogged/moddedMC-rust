@@ -1,0 +1,186 @@
+# Old-only placed Refill: a separate real visitor's live cargo view must not stop a nearby player's paid refill.
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 25 sophisticated_backpacks ready
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 \bREFILLVIEW_LOADED$ && execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 run say REFILLVIEW_LOADED
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 105 1039 minecraft:air
+await-cmd 12 \bREFILLVIEW_ARENA_READY$ && execute if block 1028 99 1028 minecraft:smooth_stone if block 1031 99 1028 minecraft:smooth_stone if block 1031 99 1030 minecraft:smooth_stone if block 1028 100 1028 minecraft:air if block 1031 100 1028 minecraft:air if block 1031 100 1030 minecraft:air run say REFILLVIEW_ARENA_READY
+botstart Viewer
+await 25 \[bot\] joined as Viewer
+cmd gamemode survival Viewer
+cmd tp Viewer 1028.5 100 1030.5 180 35
+await 10 \[bot\] teleported to .*1028\.5.*1030\.5
+cmd item replace entity Viewer hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={RefillViewBag:916}]
+cmd item replace entity Viewer hotbar.1 with sophisticatedbackpacks:refill_upgrade[minecraft:custom_data={RefillViewUpgrade:917}]
+cmd item replace entity Viewer hotbar.2 with minecraft:stone[minecraft:custom_data={RefillViewStone:918}] 64
+cmd item replace entity Viewer hotbar.3 with minecraft:stone[minecraft:custom_data={RefillViewStone:918}] 8
+bot hotbar 0
+await-cmd 12 \bREFILLVIEW_REAL_FUNDING$ && execute if data entity Viewer {playerGameType:0,SelectedItemSlot:0} if data entity Viewer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RefillViewBag:916}}}] if data entity Viewer Inventory[{Slot:1b,id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{RefillViewUpgrade:917}}}] if data entity Viewer Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity Viewer Inventory[{Slot:3b,id:"minecraft:stone",count:8,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_REAL_FUNDING
+bot use-item main
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 12 expect inventory ok slot 49 smithing_table 1
+bot expect inventory-within 10 slot 84 minecraft:stone 8
+await 12 expect inventory ok slot 84 stone 8
+bot inventory-click 84 shift-left
+bot expect inventory-within 10 slot 0 minecraft:stone 8
+await 12 expect inventory ok slot 0 stone 8
+await-cmd 12 \bREFILLVIEW_CARGO_PAID$ && execute unless data entity Viewer Inventory[{Slot:3b}] if data entity Viewer Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_CARGO_PAID
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+await 12 expect inventory ok slot 45 arrow 1
+bot expect inventory-within 10 slot 82 sophisticatedbackpacks:refill_upgrade 1
+await 12 expect inventory ok slot 82 .*refill_upgrade 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 0 sophisticatedbackpacks:refill_upgrade 1
+await 12 expect inventory ok slot 0 .*refill_upgrade 1
+bot expect inventory-within 10 slot 20 minecraft:comparator 1
+await 12 expect inventory ok slot 20 comparator 1
+await-cmd 12 \bREFILLVIEW_UPGRADE_PAID$ && execute unless data entity Viewer Inventory[{Slot:1b}] unless data entity Viewer Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] run say REFILLVIEW_UPGRADE_PAID
+bot inventory-click 20 left
+bot expect inventory-within 10 slot 46 minecraft:lime_dye 1
+await 12 expect inventory ok slot 46 lime_dye 1
+bot expect inventory-within 10 slot 83 minecraft:stone 64
+await 12 expect inventory ok slot 83 stone 64
+bot inventory-click 83 left
+bot expect inventory-within 10 cursor minecraft:stone 64
+await 12 expect inventory ok cursor stone 64
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:stone 1
+await 12 expect inventory ok slot 0 stone 1
+bot expect inventory-within 10 cursor minecraft:stone 64
+await 12 expect inventory ok cursor stone 64
+bot inventory-click 83 left
+await-cmd 12 \bREFILLVIEW_GHOST_UNSPENT$ && execute if data entity Viewer Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] unless data entity Viewer Inventory[{Slot:3b}] run say REFILLVIEW_GHOST_UNSPENT
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot hotbar 0
+await-cmd 12 \bREFILLVIEW_SHELL_PAYER$ && execute if data entity Viewer {SelectedItemSlot:0} if data entity Viewer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RefillViewBag:916}}}] if block 1028 99 1028 minecraft:smooth_stone if block 1028 100 1028 minecraft:air run say REFILLVIEW_SHELL_PAYER
+wait 1
+bot input sneak
+await 10 \[bot\] did: input sneak$
+bot place 1028 99 1028 up
+await 10 \[bot\] did: place 1028 99 1028 up$
+bot input none
+await 10 \[bot\] did: input none$
+await-cmd 15 \bREFILLVIEW_PLACED_PAID$ && execute if block 1028 100 1028 sophisticatedbackpacks:netherite_backpack_block unless data entity Viewer Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] if data entity Viewer Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_PLACED_PAID
+
+# The separately joined recipient begins far away with a real full marked stack.
+botstart Recipient
+await 25 \[bot\] joined as Recipient
+cmd gamemode survival Recipient
+cmd tp Recipient 1036.5 100 1036.5 0 0
+await 10 \[bot\] teleported to .*1036\.5.*1036\.5
+cmd item replace entity Recipient hotbar.1 with minecraft:stone[minecraft:custom_data={RefillViewStone:918}] 64
+bot hotbar 1
+await-cmd 12 \bREFILLVIEW_RECIPIENT_FUNDED$ && execute if data entity Recipient {playerGameType:0,SelectedItemSlot:1} if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity Viewer Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_RECIPIENT_FUNDED
+cmd tp Recipient 1029.5 100 1028.5 -90 35
+await 10 \[bot\] teleported to .*1029\.5.*1028\.5
+await-cmd 12 \bREFILLVIEW_CLOSED_PAYER$ && execute if block 1031 99 1028 minecraft:smooth_stone if block 1031 100 1028 minecraft:air if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_CLOSED_PAYER
+bot place 1031 99 1028 up
+await 10 \[bot\] did: place 1031 99 1028 up$
+await-cmd 15 \bREFILLVIEW_CLOSED_REFILLED$ && execute if block 1031 100 1028 minecraft:stone if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_CLOSED_REFILLED
+
+# A different player opens the same paid placed bag and leaves the cargo view live.
+botselect Viewer
+bot hotbar 8
+await-cmd 12 \bREFILLVIEW_EMPTY_VIEWER_HAND$ && execute if data entity Viewer {SelectedItemSlot:8} unless data entity Viewer Inventory[{Slot:8b}] run say REFILLVIEW_EMPTY_VIEWER_HAND
+bot use 1028 100 1028 south
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:stone 7
+await 12 expect inventory ok slot 0 stone 7
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 12 expect inventory ok slot 49 smithing_table 1
+await-cmd 12 \bREFILLVIEW_CLOSED_RESERVE_RECEIPT$ && execute if block 1031 100 1028 minecraft:stone if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity Viewer Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_CLOSED_RESERVE_RECEIPT
+botselect Recipient
+cmd tp Recipient 1029.5 100 1030.5 -90 35
+await 10 \[bot\] teleported to .*1029\.5.*1030\.5
+await-cmd 12 \bREFILLVIEW_OPEN_PAYER$ && execute if block 1031 99 1030 minecraft:smooth_stone if block 1031 100 1030 minecraft:air if data entity Recipient {SelectedItemSlot:1} if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_OPEN_PAYER
+bot place 1031 99 1030 up
+await 10 \[bot\] did: place 1031 99 1030 up$
+await-cmd 12 \bREFILLVIEW_OPEN_REAL_PLACEMENT$ && execute if block 1031 100 1030 minecraft:stone run say REFILLVIEW_OPEN_REAL_PLACEMENT
+# More than the released five-tick refill cooldown, not a UI readiness sleep.
+wait 1
+await-cmd 12 \bREFILLVIEW_OLD_OPEN_STALLED$ && execute if block 1031 100 1028 minecraft:stone if block 1031 100 1030 minecraft:stone if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:63,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity Viewer Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_OLD_OPEN_STALLED
+botselect Viewer
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:stone 7
+await 12 expect inventory ok slot 0 stone 7
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 12 expect inventory ok slot 49 smithing_table 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 15 \bREFILLVIEW_OLD_CLOSE_RESUMED$ && execute if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity Viewer Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if block 1031 100 1028 minecraft:stone if block 1031 100 1030 minecraft:stone run say REFILLVIEW_OLD_CLOSE_RESUMED
+botselect Recipient
+bot quit
+botselect Viewer
+bot quit
+reject-log (?i)panicked|failed to register|failed.*recovery|\[bot\] error:|clicked invalid slot
+stop
+
+start
+await 25 sophisticated_backpacks ready
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 \bREFILLVIEW_COLD_LOADED$ && execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 run say REFILLVIEW_COLD_LOADED
+botstart Viewer
+await 25 \[bot\] joined as Viewer
+botstart Recipient
+await 25 \[bot\] joined as Recipient
+await-cmd 12 \bREFILLVIEW_COLD_CUSTODY$ && execute if block 1028 100 1028 sophisticatedbackpacks:netherite_backpack_block if block 1031 100 1028 minecraft:stone if block 1031 100 1030 minecraft:stone if data entity Viewer Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] unless data entity Viewer Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity Recipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] run say REFILLVIEW_COLD_CUSTODY
+botselect Viewer
+cmd tp Viewer 1028.5 100 1030.5 180 35
+await 10 \[bot\] teleported to .*1028\.5.*1030\.5
+bot hotbar 8
+await-cmd 12 \bREFILLVIEW_COLD_EMPTY_HAND$ && execute if data entity Viewer {SelectedItemSlot:8} unless data entity Viewer Inventory[{Slot:8b}] run say REFILLVIEW_COLD_EMPTY_HAND
+bot use 1028 100 1028 south
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:stone 6
+await 12 expect inventory ok slot 0 stone 6
+bot expect inventory-within 10 slot 84 minecraft:air 0
+await 12 expect inventory ok slot 84 air 0
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:stone 6
+await 12 expect inventory ok cursor stone 6
+bot inventory-click 84 left
+await-cmd 12 \bREFILLVIEW_COLD_RESERVE_PAID$ && execute if data entity Viewer Inventory[{Slot:3b,id:"minecraft:stone",count:6,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity Viewer Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_COLD_RESERVE_PAID
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 12 expect inventory ok slot 49 smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+await 12 expect inventory ok slot 45 arrow 1
+bot expect inventory-within 10 slot 0 sophisticatedbackpacks:refill_upgrade 1
+await 12 expect inventory ok slot 0 .*refill_upgrade 1
+bot inventory-click 0 shift-left
+await-cmd 12 \bREFILLVIEW_COLD_UPGRADE_PAID$ && execute if data entity Viewer Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{RefillViewUpgrade:917}}}] run say REFILLVIEW_COLD_UPGRADE_PAID
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+wait 1
+bot input sneak
+await 10 \[bot\] did: input sneak$
+bot use 1028 100 1028 south
+await 10 \[bot\] did: use 1028 100 1028 south$
+bot input none
+await 10 \[bot\] did: input none$
+await-cmd 15 \bREFILLVIEW_COLD_SHELL_PAID$ && execute if block 1028 100 1028 minecraft:air if data entity Viewer Inventory[{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RefillViewBag:916}}}] run say REFILLVIEW_COLD_SHELL_PAID
+await-cmd 12 \bREFILLVIEW_COLD_NO_COPY$ && execute if block 1031 100 1028 minecraft:stone if block 1031 100 1030 minecraft:stone if block 1028 100 1028 minecraft:air if data entity Viewer Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity Viewer Inventory[{Slot:3b,id:"minecraft:stone",count:6,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity Viewer Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{RefillViewUpgrade:917}}}] if data entity Viewer Inventory[{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RefillViewBag:916}}}] unless data entity Recipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity Recipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:refill_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] run say REFILLVIEW_COLD_NO_COPY
+await-cmd 10 Found 70 matching item && clear Viewer minecraft:stone 0
+await-cmd 10 Found 64 matching item && clear Recipient minecraft:stone 0
+await-cmd 10 Found 1 matching item && clear Viewer sophisticatedbackpacks:refill_upgrade 0
+await-cmd 10 Found 1 matching item && clear Viewer sophisticatedbackpacks:netherite_backpack 0
+botselect Recipient
+bot quit
+botselect Viewer
+bot quit
+reject-log (?i)panicked|failed to register|failed.*recovery|\[bot\] error:|clicked invalid slot
+stop
