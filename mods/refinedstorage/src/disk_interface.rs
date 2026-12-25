@@ -10,7 +10,7 @@ use crate::{
     settings::{self, Compound, Settings},
     stack::Stack,
     storage_policy::{self, Access, Target},
-    transfer::{self, Endpoint, External, FILTER_SLOTS, Port, Upgrade},
+    transfer::{self, Endpoint, External, FILTER_SLOTS, Port, Provider, Upgrade},
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -478,9 +478,16 @@ fn classify<'w>(
     Some(InputResult::Blocked)
 }
 
-/// The released StorageTransferNetworkNode uses RootStorage in both
-/// directions. Start with a sole vanilla barrel: no hidden competing sources
-/// or unrepresentable priority tier. Leave other external topologies pending.
+fn is_barrel(api: Runtime, world: World<'_>, endpoint: Endpoint) -> bool {
+    let mut block = [moddedmc_api::content::UNLOADED_STATE];
+    world.read(&[endpoint.pos], &mut block)
+        && api
+            .content
+            .describe_state(block[0])
+            .is_some_and(|name| name.split('[').next() == Some("minecraft:barrel"))
+}
+
+/// An ordinary local native Barrel uses the actual sided slot journal.
 fn classify_barrel<'w>(
     api: Runtime,
     world: World<'w>,
@@ -496,16 +503,20 @@ fn classify_barrel<'w>(
     if disk.tier.fluid() {
         return Some(InputResult::Pending);
     }
-    let mut block = [moddedmc_api::content::UNLOADED_STATE];
-    if !world.read(&[endpoint.pos], &mut block)
-        || !api
-            .content
-            .describe_state(block[0])
-            .is_some_and(|name| name.split('[').next() == Some("minecraft:barrel"))
-    {
+    if !is_barrel(api, world, endpoint) {
         return Some(InputResult::Pending);
     }
     let slots = ExternalSlots::open(api, world, endpoint)?;
+    classify_barrel_slots(&slots, external, stack, disk, state)
+}
+
+fn classify_barrel_slots<'w>(
+    slots: &ExternalSlots<'w>,
+    external: &External,
+    stack: &Stack,
+    disk: &disk::Disk,
+    state: &Interface,
+) -> Option<InputResult<TargetEdit<'w>>> {
     let quota = transfer_quota(disk, &state.policy);
     let mut available = false;
     for slot in 0..slots.size {
@@ -559,6 +570,51 @@ fn classify_barrel<'w>(
         InputResult::Ready
     } else {
         InputResult::Blocked
+    })
+}
+
+/// Order a local item cartridge's digital banks and one native Barrel as
+/// normal root providers. Refusal is distinct from emptiness; only the
+/// existing exact pair journal can publish a transfer.
+fn classify_mixed<'w>(
+    api: Runtime,
+    world: World<'w>,
+    stack: &Stack,
+    disk: &disk::Disk,
+    state: &Interface,
+    targets: &[Target],
+    external: &[(Endpoint, External)],
+) -> Option<InputResult<TargetEdit<'w>>> {
+    if cartridge_ready(disk, state) {
+        return Some(InputResult::Ready);
+    }
+    let [(endpoint, _)] = external else {
+        return Some(InputResult::Pending);
+    };
+    if disk.tier.fluid() || !is_barrel(api, world, *endpoint) {
+        return Some(InputResult::Pending);
+    }
+    let slots = ExternalSlots::open_readonly(api, world, *endpoint)?;
+    let mut blocked = false;
+    for provider in transfer::providers(external, targets, !state.extract) {
+        let result = match provider {
+            Provider::Physical(_, policy) => {
+                classify_barrel_slots(&slots, policy, stack, disk, state)?
+            }
+            Provider::Digital(target) => {
+                classify(world, stack, disk, state, std::slice::from_ref(target), false)?
+            }
+        };
+        match result {
+            result @ (InputResult::Transfer(..) | InputResult::Pending) => return Some(result),
+            InputResult::Blocked => blocked = true,
+            InputResult::Ready => {}
+        }
+    }
+    Some(if blocked || !state.extract {
+        InputResult::Blocked
+    } else {
+        InputResult::Ready
     })
 }
 
@@ -661,7 +717,7 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
                 return None;
             }
             let targets = storage_policy::targets(api, world, net, !state.extract)?;
-            let external = if targets.is_empty() && net.external.len() == 1 {
+            let external = if net.external.len() == 1 {
                 transfer::external_connections(world, net, !state.extract)
             } else {
                 Vec::new()
@@ -672,12 +728,18 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
             };
             state.prepare_work(|stack, disk, state| {
                 if let Some((endpoint, policy)) = sole_external {
-                    let planned = if disk.tier.fluid() {
-                        classify_external_fluid(world, stack, disk, state, endpoint, policy)
-                    } else {
-                        classify_barrel(api, world, endpoint, policy, stack, disk, state)
-                    };
-                    return planned.unwrap_or(InputResult::Pending);
+                    if targets.is_empty() {
+                        let planned = if disk.tier.fluid() {
+                            classify_external_fluid(world, stack, disk, state, endpoint, policy)
+                        } else {
+                            classify_barrel(api, world, endpoint, policy, stack, disk, state)
+                        };
+                        return planned.unwrap_or(InputResult::Pending);
+                    }
+                    if !disk.tier.fluid() && net.bridges.is_empty() {
+                        return classify_mixed(api, world, stack, disk, state, &targets, &external)
+                            .unwrap_or(InputResult::Pending);
+                    }
                 }
                 classify(
                     world,
