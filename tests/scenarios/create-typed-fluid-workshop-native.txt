@@ -190,6 +190,10 @@ bot look-at 4.5 152.5 4.5
 await 8 ^\[bot\] did: look-at
 bot use 4 152 4 up main 0.5 0.5 0.5
 await 8 ^\[bot\] did: use
+await-cmd 8 TypedWorkshopSpoutNativePickup$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:amethyst_shard",count:1}]} run say TypedWorkshopSpoutNativePickup
+# The native Depot clears its dirty saved block entity on the next real game tick.
+cmd tick step 2
+await 8 Stepping 2 tick\(s\)
 await-cmd 15 TypedWorkshopSpoutOutputCollected$ && execute if data entity tester Inventory[{id:"minecraft:amethyst_shard",count:1}] unless data block 4 152 4 HeldItem.Item if data block 4 154 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} run say TypedWorkshopSpoutOutputCollected
 await-cmd 8 Found 1 matching item && clear tester minecraft:amethyst_shard 0
 cmd tp tester 4.5 152 8.5 0 35
