@@ -1,0 +1,101 @@
+# Exact 2.0.2 Tripodfish WanderGoal rejects a magma seafloor.
+# Two real shallow tanks, same water geometry, live actual logical actors.
+# AABB discriminator: feet y<=200.599, top at 201.2 can only be tall pose.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1071 1039
+await-cmd 45 Test passed(?:\. Count: 1)?\.?$ && execute if loaded 1025 199 1025 if loaded 1039 205 1039 if loaded 1057 199 1025 if loaded 1071 205 1039
+cmd fill 1025 199 1025 1039 205 1039 minecraft:glass hollow
+cmd fill 1026 200 1026 1038 204 1038 minecraft:air
+cmd fill 1026 199 1026 1038 199 1038 minecraft:stone
+cmd fill 1026 200 1026 1038 200 1038 minecraft:water
+cmd fill 1057 199 1025 1071 205 1039 minecraft:glass hollow
+cmd fill 1058 200 1026 1070 204 1038 minecraft:air
+cmd fill 1058 199 1026 1070 199 1038 minecraft:magma_block
+cmd fill 1058 200 1026 1070 200 1038 minecraft:water
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 1032 199 1032 minecraft:stone if block 1064 199 1032 minecraft:magma_block
+botstart diver
+await 25 \[bot\] joined as diver
+bot physics manual
+cmd gamemode spectator diver
+cmd tp diver 1048.5 202 1039.5
+await 10 \[bot\] teleported to .*1048\.5.*202\.0.*1039\.5
+cmd tick freeze
+cmd summon alexscaves:tripodfish 1032.5 200.05 1032.5 {UUID:[I;0,0,0,7312],NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["tripod_stone_floor"]}
+cmd summon alexscaves:tripodfish 1064.5 200.05 1032.5 {UUID:[I;0,0,0,7313],NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["tripod_magma_floor"]}
+# Same increased max Health is only an environmental survival control.
+# No marker changes standing, path target, body size, or random selection.
+cmd attribute @e[tag=tripod_stone_floor,limit=1] minecraft:max_health base set 100
+cmd attribute @e[tag=tripod_magma_floor,limit=1] minecraft:max_health base set 100
+cmd data merge entity @e[tag=tripod_stone_floor,limit=1] {Health:100f}
+cmd data merge entity @e[tag=tripod_magma_floor,limit=1] {Health:100f}
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if entity @e[type=alexscaves:tripodfish,tag=tripod_stone_floor,x=1026,y=200,z=1026,dx=12,dy=0,dz=12] if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=200,z=1026,dx=12,dy=0,dz=12]
+await-cmd 8 (?:entity data: )200(?:\.[0-5][0-9]*)?d$ && data get entity @e[tag=tripod_stone_floor,limit=1] Pos[1]
+await-cmd 8 (?:entity data: )200(?:\.[0-5][0-9]*)?d$ && data get entity @e[tag=tripod_magma_floor,limit=1] Pos[1]
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute unless entity @e[type=alexscaves:tripodfish,tag=tripod_stone_floor,x=1026,y=201.2,z=1026,dx=12,dy=0,dz=12] unless entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12]
+cmd data merge entity @e[tag=tripod_stone_floor,limit=1] {NoAI:0b}
+cmd data merge entity @e[tag=tripod_magma_floor,limit=1] {NoAI:0b}
+cmd tick sprint 190t
+await 40 commands.tick.sprint.report
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if entity @e[type=alexscaves:tripodfish,tag=tripod_stone_floor,x=1026,y=200,z=1026,dx=12,dy=0,dz=12]
+await-cmd 8 (?:entity data: )200(?:\.[0-5][0-9]*)?d$ && data get entity @e[tag=tripod_stone_floor,limit=1] Pos[1]
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if entity @e[type=alexscaves:tripodfish,tag=tripod_stone_floor,x=1026,y=201.2,z=1026,dx=12,dy=0,dz=12]
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 1064 199 1032 minecraft:magma_block if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=200,z=1026,dx=12,dy=0,dz=12]
+await-cmd 8 (?:entity data: )200(?:\.[0-5][0-9]*)?d$ && data get entity @e[tag=tripod_magma_floor,limit=1] Pos[1]
+cmd execute if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12] run say actual-magma-tall-body
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute unless entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12]
+cmd tick sprint 40t
+await 12 commands.tick.sprint.report
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 1064 199 1032 minecraft:magma_block if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=200,z=1026,dx=12,dy=0,dz=12]
+await-cmd 8 (?:entity data: )200(?:\.[0-5][0-9]*)?d$ && data get entity @e[tag=tripod_magma_floor,limit=1] Pos[1]
+cmd execute if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12] run say actual-magma-tall-body
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute unless entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12]
+cmd tick sprint 40t
+await 12 commands.tick.sprint.report
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 1064 199 1032 minecraft:magma_block if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=200,z=1026,dx=12,dy=0,dz=12]
+await-cmd 8 (?:entity data: )200(?:\.[0-5][0-9]*)?d$ && data get entity @e[tag=tripod_magma_floor,limit=1] Pos[1]
+cmd execute if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12] run say actual-magma-tall-body
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute unless entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12]
+cmd tick sprint 40t
+await 12 commands.tick.sprint.report
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 1064 199 1032 minecraft:magma_block if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=200,z=1026,dx=12,dy=0,dz=12]
+await-cmd 8 (?:entity data: )200(?:\.[0-5][0-9]*)?d$ && data get entity @e[tag=tripod_magma_floor,limit=1] Pos[1]
+cmd execute if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12] run say actual-magma-tall-body
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute unless entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12]
+cmd tick sprint 40t
+await 12 commands.tick.sprint.report
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 1064 199 1032 minecraft:magma_block if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=200,z=1026,dx=12,dy=0,dz=12]
+await-cmd 8 (?:entity data: )200(?:\.[0-5][0-9]*)?d$ && data get entity @e[tag=tripod_magma_floor,limit=1] Pos[1]
+cmd execute if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12] run say actual-magma-tall-body
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute unless entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12]
+cmd tick sprint 40t
+await 12 commands.tick.sprint.report
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 1064 199 1032 minecraft:magma_block if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=200,z=1026,dx=12,dy=0,dz=12]
+await-cmd 8 (?:entity data: )200(?:\.[0-5][0-9]*)?d$ && data get entity @e[tag=tripod_magma_floor,limit=1] Pos[1]
+cmd execute if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12] run say actual-magma-tall-body
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute unless entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12]
+cmd tick sprint 40t
+await 12 commands.tick.sprint.report
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 1064 199 1032 minecraft:magma_block if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=200,z=1026,dx=12,dy=0,dz=12]
+await-cmd 8 (?:entity data: )200(?:\.[0-5][0-9]*)?d$ && data get entity @e[tag=tripod_magma_floor,limit=1] Pos[1]
+cmd execute if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12] run say actual-magma-tall-body
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute unless entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12]
+cmd tick sprint 40t
+await 12 commands.tick.sprint.report
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 1064 199 1032 minecraft:magma_block if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=200,z=1026,dx=12,dy=0,dz=12]
+await-cmd 8 (?:entity data: )200(?:\.[0-5][0-9]*)?d$ && data get entity @e[tag=tripod_magma_floor,limit=1] Pos[1]
+cmd execute if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12] run say actual-magma-tall-body
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute unless entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12]
+cmd tick sprint 40t
+await 12 commands.tick.sprint.report
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 1064 199 1032 minecraft:magma_block if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=200,z=1026,dx=12,dy=0,dz=12]
+await-cmd 8 (?:entity data: )200(?:\.[0-5][0-9]*)?d$ && data get entity @e[tag=tripod_magma_floor,limit=1] Pos[1]
+cmd execute if entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12] run say actual-magma-tall-body
+await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute unless entity @e[type=alexscaves:tripodfish,tag=tripod_magma_floor,x=1058,y=201.2,z=1026,dx=12,dy=0,dz=12]
+cmd tick unfreeze
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop
