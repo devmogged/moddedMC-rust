@@ -230,6 +230,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details`, `on_blocking_hit`, `attack_strength`, `damage_after_absorb`, `on_blocking_hurt`, `on_causing_weapon_hurt`, `blocking_use_duration`, `player_attack_aimed`, `player_stack_cooldown`, `damage_active_shield`, `on_death_drop`, `regional_difficulty`, `on_blocking_hit_with_damage`, `on_equipment_drop`, `on_equipment_conversion`, `inherit_max_health`, `disable_active_shield`, `record_held_item_use`, `powder_snow_boot_marker`, `on_player_equipment_admission`, `living_slot_stack`, `wear_armor_slot` |
 | `moddedmc:equipped_archive_transaction` | v1 | `compare`, `compare_item_use` |
 | [moddedmc:fish_buckets](#fish-buckets-moddedmcfish_buckets-v1) | v1, v2 | `bind_native`, `air_supply` |
+| [moddedmc:fish_ground_flop](#fish-on-dry-ground-moddedmcfish_ground_flop-v1) | v1 | `disable_carrier_flop` |
 | [moddedmc:fluid_reactions](#resident-fluid-reactions-moddedmcfluid_reactions-v1) | v1, v2 | `register_by_state` |
 | [moddedmc:fluid_stock_view](#exact-loaded-fluid-stock-moddedmcfluid_stock_view-v1) | v1, v2 | `variants` |
 | `moddedmc:fluid_world` | v1 | `inspect`, `schedule_tick`, `would_regenerate_source`, `water_evaporates` |
@@ -3227,6 +3228,10 @@ One unit of the actual selected or offhand stack pays for the whole change. Crea
 The caller chooses the pattern and handles only successful uses as completed. No arbitrary slot,
 block entity, archive, drop, or new save record is accepted; rollback uses the existing block and
 player checkpoint. Older hosts do not expose this optional operation.
+
+## Fish on dry ground (`moddedmc:fish_ground_flop` v1)
+
+A mod registering a species with a vanilla fish carrier can call `disable_carrier_flop` for that species during registration. On dry ground, the carrier no longer supplies the involuntary upward impulse or plays its flop sound. The host reapplies the policy on load and bucket release. It does not change gravity, unrelated knockback, water travel, breathing, ordinary fish or another mod’s species. A missing interface means the host still uses ordinary carrier behavior.
 
 ## Fish buckets (`moddedmc:fish_buckets` v1)
 
