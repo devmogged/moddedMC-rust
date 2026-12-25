@@ -1,0 +1,60 @@
+# Actual rendered world frames for #4797; use the matching Companion/testkit and the
+# privately packed 2.2.4 rigs. Do not accept a stock iron-golem carrier as a visual pass.
+# These three actors are restored with known UUIDs. The separate bot scenario tests real eggs.
+# Camera is north of the actors. At tick 12, inspect both Golems' backs versus the
+# Guardian's front in the fixed-camera capture; number checks alone are not pixel parity.
+seed 12345
+area -16 94 -16 16 126 16
+properties gamemode=creative
+gamerules deterministic
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -12 100 -12 12 100 12 minecraft:glowstone
+cmd fill -12 101 -12 12 117 12 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,102,-9.5],"yaw":0,"pitch":2}
+client wait_chunks
+cmd summon minecraft:iron_golem -3.5 101 3.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Rotation:[180f,0f],UUID:[I;0,0,0,47971],data:{moddedmc:{mob:"legendary_monsters:frostbitten_golem"}}}
+cmd summon minecraft:iron_golem 0.5 101 3.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Rotation:[90f,15f],UUID:[I;0,0,0,47972],data:{moddedmc:{mob:"legendary_monsters:frostbitten_golem"}}}
+cmd summon minecraft:iron_golem 4.5 101 3.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Rotation:[180f,0f],UUID:[I;0,0,0,47973],data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}}
+tick 12
+probe data get entity 00000000-0000-0000-0000-00000000bb63 Rotation
+expect following entity data: \[-?180(?:[.]0)?f, -?0(?:[.]0)?f\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb63","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem"},"ranges":{"model_pass.base.part_count":[1,65535],"render_body_from_south_deg":[178,180]}}
+probe data get entity 00000000-0000-0000-0000-00000000bb64 Rotation
+expect following entity data: \[90(?:[.]0)?f, 15(?:[.]0)?f\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb64","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem"},"ranges":{"model_pass.base.part_count":[1,65535],"render_body_from_south_deg":[88,92]}}
+probe data get entity 00000000-0000-0000-0000-00000000bb65 Rotation
+expect following entity data: \[-?180(?:[.]0)?f, -?0(?:[.]0)?f\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb65","expected":{"custom":true,"renderer":"legendary_monsters:ancient_guardian"},"ranges":{"model_pass.base.part_count":[1,65535],"render_body_from_south_deg":[178,180]}}
+client screenshot {"name":"legendary-facing-alive","hide_hud":true}
+cmd damage 00000000-0000-0000-0000-00000000bb63 10000 minecraft:out_of_world
+probe data get entity 00000000-0000-0000-0000-00000000bb63 Health
+expect following entity data: 0(?:[.]0)?f$
+cmd damage 00000000-0000-0000-0000-00000000bb64 10000 minecraft:out_of_world
+probe data get entity 00000000-0000-0000-0000-00000000bb64 Health
+expect following entity data: 0(?:[.]0)?f$
+cmd damage 00000000-0000-0000-0000-00000000bb65 10000 minecraft:out_of_world
+probe data get entity 00000000-0000-0000-0000-00000000bb65 Health
+expect following entity data: 0(?:[.]0)?f$
+tick 1
+client screenshot {"name":"legendary-facing-death-tick-1","hide_hud":true}
+tick 4
+client screenshot {"name":"legendary-facing-death-tick-5","hide_hud":true}
+tick 7
+probe data get entity 00000000-0000-0000-0000-00000000bb63 Rotation
+expect following entity data: \[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb63","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem"},"ranges":{"model_pass.base.part_count":[1,65535],"render_body_from_south_deg":[0,2],"render_head_relative_yaw_deg":[-2,2],"render_head_pitch_deg":[-2,2]}}
+probe data get entity 00000000-0000-0000-0000-00000000bb64 Rotation
+expect following entity data: \[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb64","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem"},"ranges":{"model_pass.base.part_count":[1,65535],"render_body_from_south_deg":[0,2],"render_head_relative_yaw_deg":[-2,2],"render_head_pitch_deg":[-2,2]}}
+probe data get entity 00000000-0000-0000-0000-00000000bb65 Rotation
+expect following entity data: \[-?180(?:[.]0)?f, -?0(?:[.]0)?f\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb65","expected":{"custom":true,"renderer":"legendary_monsters:ancient_guardian"},"ranges":{"model_pass.base.part_count":[1,65535],"render_body_from_south_deg":[178,180]}}
+client screenshot {"name":"legendary-facing-death-tick-12","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
