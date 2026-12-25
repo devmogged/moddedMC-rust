@@ -270,7 +270,19 @@ impl Detector {
 
     pub fn set_filter(&mut self, item: &Stack) -> bool {
         if self.fluid_edit
-            && let Some(fluid) = fluid_storage::from_bucket(item)
+            && let Some(fluid) = fluid_storage::from_bucket(item).or_else(|| {
+                if item.count != 1 {
+                    return None;
+                }
+                // Copy only the first extractable resource of the actual
+                // container. Ghost authoring never applies the proposed debit.
+                fluid_storage::ContainerMove::inspect(
+                    &item.raw,
+                    None,
+                    fluid_storage::FluidClick::InsertEntire,
+                )
+                .map(|movement| movement.resource)
+            })
         {
             let changed = self.fluid.as_ref() != Some(&fluid);
             self.fluid = Some(fluid);
