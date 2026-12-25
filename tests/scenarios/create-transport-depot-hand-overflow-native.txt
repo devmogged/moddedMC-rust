@@ -1,0 +1,108 @@
+# Direct Depot swap on a full physical Survival inventory.
+# The actual released return happens before the original held stack is placed.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd forceload add 2120 2104 2128 2112
+await-cmd 30 DepotOverflowArenaLoaded$ && execute if loaded 2120 100 2104 if loaded 2128 100 2104 if loaded 2120 100 2112 if loaded 2128 100 2112 run say DepotOverflowArenaLoaded
+cmd fill 2120 99 2104 2128 99 2112 minecraft:stone
+cmd fill 2120 100 2104 2128 105 2112 minecraft:air
+cmd tp tester 2124.5 100 2106.5 0 20
+await 8 \[bot\] teleported to .*2124\.5.*2106\.5
+cmd item replace entity tester hotbar.0 with create:depot
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar
+await-cmd 8 DepotOverflowPhysicalPayer$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:depot",count:1}]} if block 2124 99 2108 minecraft:stone if block 2124 100 2108 minecraft:air run say DepotOverflowPhysicalPayer
+bot look-at 2124.5 99.99 2108.5
+await 8 ^\[bot\] did: look-at
+bot place 2124 99 2108
+await-cmd 12 DepotOverflowPhysicalPaid$ && execute if block 2124 100 2108 create:depot unless data entity tester Inventory[{id:"create:depot"}] unless data block 2124 100 2108 HeldItem run say DepotOverflowPhysicalPaid
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd item replace entity tester hotbar.0 with minecraft:copper_ingot[minecraft:custom_data={FrozenFullReturn:86}] 2
+await-cmd 8 DepotOverflowSourcePayer$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{FrozenFullReturn:86}}}]} unless data block 2124 100 2108 HeldItem unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{FrozenFullReturn:86}}}}] run say DepotOverflowSourcePayer
+bot look-at 2124.5 100.8125 2108.5
+await 8 ^\[bot\] did: look-at
+bot use 2124 100 2108 up
+await 8 ^\[bot\] did: use 
+await-cmd 12 DepotOverflowSourcePaid$ && execute if data block 2124 100 2108 HeldItem.Item{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{FrozenFullReturn:86}}} unless data entity tester Inventory[{id:"minecraft:copper_ingot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{FrozenFullReturn:86}}}}] run say DepotOverflowSourcePaid
+# All competing slots are physically full. No original paid source is overwritten.
+cmd item replace entity tester hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={FrozenFullSwap:87}] 4
+cmd item replace entity tester hotbar.1 with minecraft:cobblestone 64
+cmd item replace entity tester hotbar.2 with minecraft:cobblestone 64
+cmd item replace entity tester hotbar.3 with minecraft:cobblestone 64
+cmd item replace entity tester hotbar.4 with minecraft:cobblestone 64
+cmd item replace entity tester hotbar.5 with minecraft:cobblestone 64
+cmd item replace entity tester hotbar.6 with minecraft:cobblestone 64
+cmd item replace entity tester hotbar.7 with minecraft:cobblestone 64
+cmd item replace entity tester hotbar.8 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.0 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.1 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.2 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.3 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.4 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.5 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.6 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.7 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.8 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.9 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.10 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.11 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.12 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.13 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.14 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.15 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.16 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.17 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.18 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.19 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.20 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.21 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.22 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.23 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.24 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.25 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.26 with minecraft:cobblestone 64
+cmd item replace entity tester weapon.offhand with minecraft:cobblestone 64
+await-cmd 8 Found 2304 matching item && clear tester minecraft:cobblestone 0
+await-cmd 10 DepotOverflowFullSwapPreimage$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{FrozenFullSwap:87}}},{Slot:35b,id:"minecraft:cobblestone",count:64},{Slot:-106b,id:"minecraft:cobblestone",count:64}]} if data block 2124 100 2108 HeldItem.Item{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{FrozenFullReturn:86}}} unless data entity tester Inventory[{id:"minecraft:copper_ingot"}] run say DepotOverflowFullSwapPreimage
+bot expect inventory-within 10 slot 36 minecraft:gold_ingot 4
+await 15 ^\[bot\] expect inventory ok slot 36
+bot use 2124 100 2108 up
+await 8 ^\[bot\] did: use 
+await-cmd 12 DepotOverflowFullSwapPaid$ && execute if data block 2124 100 2108 HeldItem.Item{id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{FrozenFullSwap:87}}} unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{id:"minecraft:copper_ingot"}] if entity @e[type=minecraft:item,x=2124.5,y=101.32,z=2106.5,distance=..0.8,nbt={Item:{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{FrozenFullReturn:86}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{FrozenFullSwap:87}}}}] run say DepotOverflowFullSwapPaid
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{FrozenFullReturn:86}}}}]
+await-cmd 8 Found 2304 matching item && clear tester minecraft:cobblestone 0
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot quit
+stop
+
+start frozen
+cmd forceload add 2120 2104 2128 2112
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2124.5 100 2106.5 0 20
+await 8 \[bot\] teleported to .*2124\.5.*2106\.5
+await-cmd 30 DepotOverflowColdLoaded$ && execute if loaded 2120 100 2104 if loaded 2128 100 2104 if loaded 2120 100 2112 if loaded 2128 100 2112 run say DepotOverflowColdLoaded
+await-cmd 12 DepotOverflowColdSourceAndDrop$ && execute if data block 2124 100 2108 HeldItem.Item{id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{FrozenFullSwap:87}}} unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{id:"minecraft:copper_ingot"}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{FrozenFullReturn:86}}}}] run say DepotOverflowColdSourceAndDrop
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{FrozenFullReturn:86}}}}]
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar
+bot look-at 2124.5 100.8125 2108.5
+await 8 ^\[bot\] did: look-at
+bot use 2124 100 2108 up
+await 8 ^\[bot\] did: use 
+await-cmd 12 DepotOverflowColdReturnPaid$ && execute unless data block 2124 100 2108 HeldItem if data entity tester Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{FrozenFullSwap:87}}}] unless data entity tester Inventory[{id:"minecraft:copper_ingot"}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{FrozenFullReturn:86}}}}] run say DepotOverflowColdReturnPaid
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{FrozenFullReturn:86}}}}]
+await-cmd 8 Found 2304 matching item && clear tester minecraft:cobblestone 0
+await-cmd 8 Found 4 matching item && clear tester minecraft:gold_ingot 0
+await-cmd 8 No items were found && clear tester minecraft:copper_ingot 0
+reject-log (?i)panicked|trapped|could not save|failed to register|\[bot\] error
+bot quit
+stop
