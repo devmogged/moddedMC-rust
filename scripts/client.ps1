@@ -304,13 +304,35 @@ function Invoke-StockJava([string[]]$Arguments) {
         return $process.ExitCode
     } finally { Close-StockProcess $process }
 }
-$base = @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain', '--no-daemon', '--console=plain') + $offlineGradleArgs
+function Test-CompanionJarFresh([string]$CompanionDir, [string]$JarPath) {
+    if ($env:MMC_CLIENT_REBUILD_COMPANION -eq '1') { return $false }
+    if (-not (Test-Path -LiteralPath $JarPath -PathType Leaf)) { return $false }
+    $jarMtime = (Get-Item -LiteralPath $JarPath).LastWriteTimeUtc
+    foreach ($file in @('build.gradle', 'settings.gradle', 'gradle.properties')) {
+        $inputPath = Join-Path $CompanionDir $file
+        if ((Test-Path -LiteralPath $inputPath -PathType Leaf) -and (Get-Item -LiteralPath $inputPath).LastWriteTimeUtc -gt $jarMtime) {
+            return $false
+        }
+    }
+    $srcDir = Join-Path $CompanionDir 'src'
+    if (Test-Path -LiteralPath $srcDir -PathType Container) {
+        foreach ($item in (Get-ChildItem -LiteralPath $srcDir -File -Recurse)) {
+            if ($item.LastWriteTimeUtc -gt $jarMtime) { return $false }
+        }
+    }
+    return $true
+}
+
+$daemonFlag = if ($env:MMC_CLIENT_GRADLE_DAEMON -eq '1') { @('--daemon') } else { @('--no-daemon') }
+$base = @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain') + $daemonFlag + @('--console=plain') + $offlineGradleArgs
 $windowManager = $null
 try {
     if ($IsLinux) { $windowManager = Start-StockWindowManager }
-    $code = Invoke-StockJava ($base + @('-p', $companion, 'jar'))
-    if ($code -ne 0) { exit $code }
     $jar = Join-Path $companion 'build/libs/moddedmc-companion-0.1.0.jar'
+    if (-not (Test-CompanionJarFresh $companion $jar)) {
+        $code = Invoke-StockJava ($base + @('-p', $companion, 'jar'))
+        if ($code -ne 0) { exit $code }
+    }
     if (-not (Test-Path -LiteralPath $jar)) { throw 'Companion build did not produce the expected jar.' }
     $env:MODDEDMC_TESTKIT_COMPANION_JAR = $jar
     exit (Invoke-StockJava ($base + @('-p', (Join-Path $root 'client-testkit'), 'runClientGameTest')))
