@@ -1,0 +1,91 @@
+name: Exact Saints owned melee check
+
+# Temporary, draft-only acceptance for #4876. No writes, secrets, or published builds.
+on:
+  push:
+    branches: [dot/saints-owned-melee-rules]
+    paths: [.github/workflows/saints-owned-melee-check.yml]
+
+permissions:
+  contents: read
+jobs:
+  stock:
+    if: github.repository == 'devmogged/moddedMC-rust' && github.ref == 'refs/heads/dot/saints-owned-melee-rules'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+      - name: Verify the draft, host inputs, and the eight-file candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "2885643d6eb7f7f12609fcfd0e451caa1d58739d"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/saints-owned-melee-check.yml"
+          test "$(git rev-parse HEAD~6)" = "ba149ddd7d9fbfe1bd707daf1c34782aba34301c"
+          test "$(git ls-tree HEAD -- engine api Cargo.toml Cargo.lock rust-toolchain.toml scripts)" = "$(git ls-tree HEAD~6 -- engine api Cargo.toml Cargo.lock rust-toolchain.toml scripts)"
+          test "$(git rev-parse HEAD:engine)" = "eeb663fa1db8ba58810a52a2771bd08a2f095025"
+          test "$(git rev-parse HEAD:engine/pumpkin)" = "e680293227c8947d5982c937e45f0176b8b6abc6"
+          test "$(git rev-parse HEAD:api)" = "664a138a659a68e985698c1a5fc159b9c95042d0"
+          test "$(git rev-parse HEAD:scripts)" = "7c10ac5f164c3d2ba603fa7d8a533329c90d9694"
+          curl --fail --silent --show-error --retry 2 'https://api.github.com/repos/devmogged/moddedMC-rust/pulls/4876' |
+            jq -e --arg sha "$GITHUB_SHA" '.draft == true and .state == "open" and .head.sha == $sha and .head.repo.full_name == "devmogged/moddedMC-rust"'
+      - name: Verify the matching official host and bot
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_sha=a3afda0d42875cb2adde1e12fc284912c7da2272
+          release='https://api.github.com/repos/devmogged/moddedMC-rust/releases/tags/linux-binaries'
+          check_receipt() {
+            curl --fail --silent --show-error --connect-timeout 10 --max-time 40 "$release" |
+              jq -e --arg name "linux-x86_64-$source_sha.tar.gz" --arg digest 'sha256:14f44da5f507184ae2fabdee6b8b405b59deaa47e2753f342658b6fae08fd471' \
+                '[.assets[] | select(.name == $name)] | length == 1 and .[0].id == 943220466 and .[0].state == "uploaded" and .[0].digest == $digest'
+          }
+          check_receipt
+          # The repo's existing downloader checks the archive digest, exact host inputs,
+          # member type/size, embedded commit, and executable modes before installation.
+          bash scripts/vm-binaries.sh HEAD "$RUNNER_TEMP/verified-host"
+          check_receipt
+          test "$(cat "$RUNNER_TEMP/verified-host/commit.txt")" = "$source_sha"
+          sha256sum "$RUNNER_TEMP/verified-host/"{pack-dev,moddedmc-bot}
+      - name: Package the stock candidate
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p saints-dragons --lib
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          git diff --quiet -- Cargo.lock
+          sha256sum target/mods/saints-dragons.mmc
+      - name: Test owned-item tag removal and restoration across three boots
+        shell: bash
+        run: |
+          set -euo pipefail
+          pwsh -NoProfile -File scripts/scenario.ps1 \
+            -Scenario tests/scenarios/saints-owned-worldroot-tag-reload.txt \
+            -Exe "$RUNNER_TEMP/verified-host/pack-dev" -BotExe "$RUNNER_TEMP/verified-host/moddedmc-bot" \
+            -RunDir run/saints-owned-tag -Port 25754 -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep
+          cmp tests/fixtures/saints-owner-worldroot/tools_and_armor.toml run/saints-owned-tag/config/saints-dragons/server/tools_and_armor.toml
+      - name: Test both named weapons and an ordinary target on a stock player
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x "$RUNNER_TEMP/verified-host/pack-dev" && test -f target/mods/saints-dragons.mmc
+          pwsh -NoProfile -File scripts/scenario.ps1 \
+            -Scenario tests/scenarios/saints-owned-dragon-weapon-multipliers.txt \
+            -Exe "$RUNNER_TEMP/verified-host/pack-dev" -BotExe "$RUNNER_TEMP/verified-host/moddedmc-bot" \
+            -RunDir run/saints-owned-weapons -Port 25755 -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep
+          cmp tests/fixtures/saints-owner-worldroot/tools_and_armor.toml run/saints-owned-weapons/config/saints-dragons/server/tools_and_armor.toml
+      - name: Show private test actor receipts only on failure
+        if: failure()
+        shell: bash
+        run: |
+          for path in run/saints-owned-{tag,weapons}/scenario.log; do
+            if test -f "$path"; then
+              grep -E 'following entity data|Replaced a slot|No items were found|matching item|failed|panicked|Test passed|Unknown command' "$path" | tail -n 45 || :
+            fi
+          done
