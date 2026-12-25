@@ -3,15 +3,17 @@ mods target/mods/legendary-monsters.mmc
 start
 expect-all registered content block legendary_monsters:polished_diorite_pillar \(3 states\) && registered content block legendary_monsters:chiseled_diorite \(3 states\) && registered content block legendary_monsters:chiseled_enderstone_pillar \(3 states\) && registered content block legendary_monsters:enderstone_pillar \(3 states\) && registered content block legendary_monsters:enderstone \(3 states\) && registered content block legendary_monsters:ancient_dripstone_brick_pillar \(1 states\) && registered content block legendary_monsters:cloud_block \(1 states\) && registered content block legendary_monsters:cloud_bricks \(1 states\) && registered content block legendary_monsters:enderstone_bricks \(1 states\) && registered content block legendary_monsters:chiseled_enderstone_bricks \(1 states\) && registered content block legendary_monsters:cobbled_enderstone \(1 states\) && registered content block legendary_monsters:smooth_enderstone \(1 states\) && registered content block legendary_monsters:annihilation_lantern \(1 states\)
 botstart tester
-await 10 \[bot\] joined as tester
+await 30 \[bot\] joined as tester
+bot physics manual
 cmd difficulty peaceful
 cmd gamemode creative tester
 cmd tp tester 1029.5 105 1029.5
-await 10 \[bot\] teleported to .*1029\.5.*1029\.5
-wait 2
+await 25 \[bot\] teleported to .*1029\.5.*105\.0.*1029\.5
 cmd forceload add 1024 1024 1040 1040
+await-cmd 45 ^Test passed$ && execute if loaded 1024 104 1024 if loaded 1040 104 1040
 cmd fill 1024 105 1024 1040 110 1040 minecraft:air
 cmd fill 1024 104 1024 1040 104 1040 minecraft:stone
+await-cmd 15 ^Test passed$ && execute if block 1027 104 1026 minecraft:stone if block 1027 105 1026 minecraft:air
 cmd gamemode survival tester
 cmd clear tester
 wait 0.5
@@ -203,8 +205,10 @@ bot quit
 stop
 start
 botstart tester
-await 10 \[bot\] joined as tester
-wait 2
+await 30 \[bot\] joined as tester
+bot physics manual
+cmd forceload add 1024 1024 1040 1040
+await-cmd 45 ^Test passed$ && execute if loaded 1024 104 1024 if loaded 1040 104 1040
 cmd execute if block 1027 105 1026 legendary_monsters:polished_diorite_pillar[axis=y] if block 1028 105 1026 legendary_monsters:polished_diorite_pillar[axis=x] if block 1027 105 1027 legendary_monsters:polished_diorite_pillar[axis=z]
 await 5 Test passed
 cmd execute if block 1027 105 1028 legendary_monsters:chiseled_diorite[axis=y] if block 1028 105 1028 legendary_monsters:chiseled_diorite[axis=x] if block 1027 105 1029 legendary_monsters:chiseled_diorite[axis=z]
@@ -232,6 +236,6 @@ await 5 Test passed
 cmd execute if block 1033 105 1032 legendary_monsters:annihilation_lantern
 await 5 Test passed
 await-cmd 5 block data: "legendary_monsters:smooth_enderstone" && data get block 1030 105 1030 Items[{Slot:2b}].id
-reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+reject-log (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
 bot quit
 stop

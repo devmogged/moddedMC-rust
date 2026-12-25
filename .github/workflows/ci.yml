@@ -190,7 +190,7 @@ jobs:
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
       # Temporary draft-only proof for issue #4781; this does not change the app gitlink.
-      - name: Check runtime stonecutting synchronization and Survival output
+      - name: Observe an actual incremental stonecutter unlock, removal and re-unlock
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 3790 && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 22
         shell: bash
@@ -221,12 +221,22 @@ jobs:
           pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate legendary-monsters
           sha256sum target/mods/legendary-monsters.mmc
           failed=0
+          python3 mods/legendary-monsters/tools/test_recipe_book_capture.py
+          case=legendary-monsters-stonecutting-book-packets
+          test ! -e "run/ci-$case"
+          test ! -e bot-crafter.packets
+          if MODDEDMC_BOT_CAPTURE=1 pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/$case.txt" -RunDir "run/ci-$case" -Port 30349 -Seed 42 -NoCache -FailFast -Keep -Exe "$host" -BotExe "$bot"; then
+            python3 mods/legendary-monsters/tools/recipe_book_capture.py bot-crafter.packets engine/pumpkin/assets/packets.json || failed=1
+          else
+            tail -55 "run/ci-$case/scenario.log" || true
+            failed=1
+          fi
           port=30329
-          for case in legendary-monsters-stonecutting-book legendary-monsters-decorative legendary-monsters-slabs legendary-monsters-stairs-walls; do
+          for case in legendary-monsters-decorative legendary-monsters-slabs legendary-monsters-stairs-walls; do
             echo "::group::$case"
             test ! -e "run/ci-$case"
             pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/$case.txt" -RunDir "run/ci-$case" -Port "$port" -Seed 42 -NoCache -FailFast -Keep -Exe "$host" -BotExe "$bot" || {
-              grep -Ei 'recipe|stonecut|unhandled|unknown|error|exception|timed out' "run/ci-$case/scenario.log" | tail -30 || true
+              tail -55 "run/ci-$case/scenario.log" || true
               failed=1
             }
             echo "::endgroup::"

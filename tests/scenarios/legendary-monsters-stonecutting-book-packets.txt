@@ -1,0 +1,24 @@
+# #4781: actual incremental book frames received by a Java-protocol bot.
+# Set MODDEDMC_BOT_CAPTURE=1 and check bot-crafter.packets with recipe_book_capture.py.
+mods target/mods/legendary-monsters.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 40 \[bot\] joined as crafter
+bot physics manual
+cmd gamemode survival crafter
+cmd tellraw crafter {"text":"moddedmc_harness_packet_fence_1"}
+await 8 \[bot\] moddedmc_harness_packet_fence_1
+cmd recipe give crafter legendary_monsters:stonecutter_enderstone_enderstone_brick_pillar
+await 8 Unlocked 1 recipe
+cmd recipe take crafter legendary_monsters:stonecutter_enderstone_enderstone_brick_pillar
+await 8 Took 1 recipe
+cmd recipe give crafter legendary_monsters:stonecutter_enderstone_enderstone_brick_pillar
+await 8 Unlocked 1 recipe
+cmd recipe give crafter legendary_monsters:missing_stonecutter_control
+await 8 Unknown recipe: legendary_monsters:missing_stonecutter_control
+cmd tellraw crafter {"text":"moddedmc_harness_packet_fence_2"}
+await 8 \[bot\] moddedmc_harness_packet_fence_2
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
