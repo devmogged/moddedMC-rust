@@ -1,0 +1,325 @@
+# Actual old-only: released default full-outline Caves, Create and Refined Storage block items are real donors, not a palette or caller tag.
+# Initial paid vanilla control and exact nonfull Caves slab refusal; five independent real numbered donor previews and one mixed grid.
+# Both old donor reserves, the physically painted vanilla shell and actual paid seven-diamond cargo must retain exact cold custody.
+mods target/mods/sophisticated-storage.mmc target/mods/alexscaves.mmc target/mods/create.mmc target/mods/refinedstorage.mmc
+start
+await-all 45 moddedmc: loaded sophisticated-storage && moddedmc: loaded alexscaves && moddedmc: loaded create && moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 \bMATERIAL_MODDED_ARENA_LOADED$ && execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 run say MATERIAL_MODDED_ARENA_LOADED
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 105 1039 minecraft:air
+cmd setblock 1025 100 1025 minecraft:crafting_table
+botstart Tester
+await 30 \[bot\] joined as Tester
+cmd gamemode survival Tester
+cmd tp Tester 1025.5 100 1024.5 0 25
+await 15 \[bot\] teleported to .*1025\.5.*100\.0.*1024\.5
+await-cmd 15 \bMATERIAL_MODDED_ARENA_READY$ && execute if loaded 1025 100 1024 if block 1025 99 1024 minecraft:smooth_stone if block 1025 100 1024 minecraft:air if block 1025 101 1024 minecraft:air if entity @a[name=Tester,x=1025.5,y=100,z=1024.5,distance=..0.5] if block 1025 100 1025 minecraft:crafting_table if block 1034 99 1028 minecraft:smooth_stone if block 1034 100 1028 minecraft:air run say MATERIAL_MODDED_ARENA_READY
+cmd item replace entity Tester hotbar.0 with alexscaves:smooth_bone_slab[minecraft:custom_data={MaterialDonor:1600}] 1
+cmd item replace entity Tester hotbar.1 with sophisticatedstorage:barrel[minecraft:custom_data={MaterialBarrel:1601,"sophisticatedstorage:decoration_tints":[I;11546150,3949738]}] 1
+cmd item replace entity Tester hotbar.2 with alexscaves:block_of_pearl[minecraft:custom_data={MaterialDonor:1602}] 2
+cmd item replace entity Tester hotbar.3 with create:raw_zinc_block[minecraft:custom_data={MaterialDonor:1603}] 2
+cmd item replace entity Tester hotbar.4 with create:zinc_block[minecraft:custom_data={MaterialDonor:1604}] 2
+cmd item replace entity Tester hotbar.5 with create:brass_block[minecraft:custom_data={MaterialDonor:1605}] 2
+cmd item replace entity Tester hotbar.6 with refinedstorage:machine_casing[minecraft:custom_data={MaterialDonor:1606}] 2
+cmd item replace entity Tester hotbar.7 with minecraft:obsidian[minecraft:custom_data={MaterialDonor:1607}] 1
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 15 \bMATERIAL_MODDED_PHYSICAL_FUNDING$ && execute if data entity Tester {SelectedItemSlot:8} unless data entity Tester Inventory[{Slot:8b}] if data entity Tester Inventory[{Slot:0b,id:"alexscaves:smooth_bone_slab",count:1,components:{"minecraft:custom_data":{MaterialDonor:1600}}}] if data entity Tester Inventory[{Slot:1b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{MaterialBarrel:1601}}}] if data entity Tester Inventory[{Slot:2b,id:"alexscaves:block_of_pearl",count:2,components:{"minecraft:custom_data":{MaterialDonor:1602}}}] if data entity Tester Inventory[{Slot:3b,id:"create:raw_zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1603}}}] if data entity Tester Inventory[{Slot:4b,id:"create:zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1604}}}] if data entity Tester Inventory[{Slot:5b,id:"create:brass_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1605}}}] if data entity Tester Inventory[{Slot:6b,id:"refinedstorage:machine_casing",count:2,components:{"minecraft:custom_data":{MaterialDonor:1606}}}] if data entity Tester Inventory[{Slot:7b,id:"minecraft:obsidian",count:1,components:{"minecraft:custom_data":{MaterialDonor:1607}}}] run say MATERIAL_MODDED_PHYSICAL_FUNDING
+bot use 1025 100 1025 north
+await 12 ^\[bot\] did: use 1025 100 1025 north$
+bot expect inventory-within 10 menu 46
+await 12 ^\[bot\] did: expect inventory-within 10 menu 46$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 38 sophisticatedstorage:barrel 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 38 sophisticatedstorage:barrel 1$
+bot inventory-click 5 swap-1
+await 12 ^\[bot\] did: inventory-click 5 swap-1$
+bot expect inventory-within 10 slot 5 sophisticatedstorage:barrel 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 5 sophisticatedstorage:barrel 1$
+bot expect inventory-within 10 slot 37 alexscaves:smooth_bone_slab 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 37 alexscaves:smooth_bone_slab 1$
+bot inventory-click 4 swap-0
+await 12 ^\[bot\] did: inventory-click 4 swap-0$
+bot expect inventory-within 10 slot 4 alexscaves:smooth_bone_slab 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 alexscaves:smooth_bone_slab 1$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-click 4 swap-0
+await 12 ^\[bot\] did: inventory-click 4 swap-0$
+bot expect inventory-within 10 slot 37 alexscaves:smooth_bone_slab 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 37 alexscaves:smooth_bone_slab 1$
+bot expect inventory-within 10 slot 4 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:air 0$
+await-cmd 15 \bMATERIAL_MODDED_NONFULL_SLAB_REFUSED$ && execute if data entity Tester Inventory[{Slot:0b,id:"alexscaves:smooth_bone_slab",count:1,components:{"minecraft:custom_data":{MaterialDonor:1600}}}] if data entity Tester Inventory[{Slot:2b,id:"alexscaves:block_of_pearl",count:2,components:{"minecraft:custom_data":{MaterialDonor:1602}}}] if data entity Tester Inventory[{Slot:3b,id:"create:raw_zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1603}}}] if data entity Tester Inventory[{Slot:4b,id:"create:zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1604}}}] if data entity Tester Inventory[{Slot:5b,id:"create:brass_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1605}}}] if data entity Tester Inventory[{Slot:6b,id:"refinedstorage:machine_casing",count:2,components:{"minecraft:custom_data":{MaterialDonor:1606}}}] if data entity Tester Inventory[{Slot:7b,id:"minecraft:obsidian",count:1,components:{"minecraft:custom_data":{MaterialDonor:1607}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:smooth_bone_slab"}}] run say MATERIAL_MODDED_NONFULL_SLAB_REFUSED
+# A real vanilla donor succeeds in the very same paid crafting grid before the independent modded previews.
+bot expect inventory-within 10 slot 44 minecraft:obsidian 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 44 minecraft:obsidian 1$
+bot inventory-click 4 swap-7
+await 12 ^\[bot\] did: inventory-click 4 swap-7$
+bot expect inventory-within 10 slot 4 minecraft:obsidian 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:obsidian 1$
+bot expect inventory-within 10 slot 0 sophisticatedstorage:barrel 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 sophisticatedstorage:barrel 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor sophisticatedstorage:barrel 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor sophisticatedstorage:barrel 1$
+bot inventory-click 38 left
+await 12 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 38 sophisticatedstorage:barrel 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 38 sophisticatedstorage:barrel 1$
+await-cmd 15 \bMATERIAL_MODDED_VANILLA_CONTROL_PAID$ && execute if data entity Tester Inventory[{Slot:1b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{MaterialBarrel:1601,"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]}}}] unless data entity Tester Inventory[{Slot:7b}] if data entity Tester Inventory[{Slot:2b,id:"alexscaves:block_of_pearl",count:2,components:{"minecraft:custom_data":{MaterialDonor:1602}}}] if data entity Tester Inventory[{Slot:3b,id:"create:raw_zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1603}}}] if data entity Tester Inventory[{Slot:4b,id:"create:zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1604}}}] if data entity Tester Inventory[{Slot:5b,id:"create:brass_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1605}}}] if data entity Tester Inventory[{Slot:6b,id:"refinedstorage:machine_casing",count:2,components:{"minecraft:custom_data":{MaterialDonor:1606}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:obsidian"}}] run say MATERIAL_MODDED_VANILLA_CONTROL_PAID
+await-cmd 8 No items were found on player Tester && clear Tester minecraft:obsidian 0
+bot inventory-click 5 swap-1
+await 12 ^\[bot\] did: inventory-click 5 swap-1$
+bot expect inventory-within 10 slot 5 sophisticatedstorage:barrel 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 5 sophisticatedstorage:barrel 1$
+# Real independent preview: alexscaves:block_of_pearl is a paid physical block, not a caller-supplied shape tag.
+bot expect inventory-within 10 slot 39 alexscaves:block_of_pearl 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 39 alexscaves:block_of_pearl 2$
+bot inventory-click 1 swap-2
+await 12 ^\[bot\] did: inventory-click 1 swap-2$
+bot expect inventory-within 10 slot 1 alexscaves:block_of_pearl 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 alexscaves:block_of_pearl 2$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-click 1 swap-2
+await 12 ^\[bot\] did: inventory-click 1 swap-2$
+bot expect inventory-within 10 slot 39 alexscaves:block_of_pearl 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 39 alexscaves:block_of_pearl 2$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+await-cmd 15 \bMATERIAL_MODDED_OLD_PREVIEW_1602_REFUSED$ && execute if data entity Tester Inventory[{Slot:2b,id:"alexscaves:block_of_pearl",count:2,components:{"minecraft:custom_data":{MaterialDonor:1602}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:block_of_pearl"}}] run say MATERIAL_MODDED_OLD_PREVIEW_1602_REFUSED
+# Real independent preview: create:raw_zinc_block is a paid physical block, not a caller-supplied shape tag.
+bot expect inventory-within 10 slot 40 create:raw_zinc_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 40 create:raw_zinc_block 2$
+bot inventory-click 2 swap-3
+await 12 ^\[bot\] did: inventory-click 2 swap-3$
+bot expect inventory-within 10 slot 2 create:raw_zinc_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 create:raw_zinc_block 2$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-click 2 swap-3
+await 12 ^\[bot\] did: inventory-click 2 swap-3$
+bot expect inventory-within 10 slot 40 create:raw_zinc_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 40 create:raw_zinc_block 2$
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:air 0$
+await-cmd 15 \bMATERIAL_MODDED_OLD_PREVIEW_1603_REFUSED$ && execute if data entity Tester Inventory[{Slot:3b,id:"create:raw_zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1603}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:raw_zinc_block"}}] run say MATERIAL_MODDED_OLD_PREVIEW_1603_REFUSED
+# Real independent preview: create:zinc_block is a paid physical block, not a caller-supplied shape tag.
+bot expect inventory-within 10 slot 41 create:zinc_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 41 create:zinc_block 2$
+bot inventory-click 3 swap-4
+await 12 ^\[bot\] did: inventory-click 3 swap-4$
+bot expect inventory-within 10 slot 3 create:zinc_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 create:zinc_block 2$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-click 3 swap-4
+await 12 ^\[bot\] did: inventory-click 3 swap-4$
+bot expect inventory-within 10 slot 41 create:zinc_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 41 create:zinc_block 2$
+bot expect inventory-within 10 slot 3 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:air 0$
+await-cmd 15 \bMATERIAL_MODDED_OLD_PREVIEW_1604_REFUSED$ && execute if data entity Tester Inventory[{Slot:4b,id:"create:zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1604}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:zinc_block"}}] run say MATERIAL_MODDED_OLD_PREVIEW_1604_REFUSED
+# Real independent preview: create:brass_block is a paid physical block, not a caller-supplied shape tag.
+bot expect inventory-within 10 slot 42 create:brass_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 42 create:brass_block 2$
+bot inventory-click 4 swap-5
+await 12 ^\[bot\] did: inventory-click 4 swap-5$
+bot expect inventory-within 10 slot 4 create:brass_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 create:brass_block 2$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-click 4 swap-5
+await 12 ^\[bot\] did: inventory-click 4 swap-5$
+bot expect inventory-within 10 slot 42 create:brass_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 42 create:brass_block 2$
+bot expect inventory-within 10 slot 4 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:air 0$
+await-cmd 15 \bMATERIAL_MODDED_OLD_PREVIEW_1605_REFUSED$ && execute if data entity Tester Inventory[{Slot:5b,id:"create:brass_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1605}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brass_block"}}] run say MATERIAL_MODDED_OLD_PREVIEW_1605_REFUSED
+# Real independent preview: refinedstorage:machine_casing is a paid physical block, not a caller-supplied shape tag.
+bot expect inventory-within 10 slot 43 refinedstorage:machine_casing 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 43 refinedstorage:machine_casing 2$
+bot inventory-click 6 swap-6
+await 12 ^\[bot\] did: inventory-click 6 swap-6$
+bot expect inventory-within 10 slot 6 refinedstorage:machine_casing 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 6 refinedstorage:machine_casing 2$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-click 6 swap-6
+await 12 ^\[bot\] did: inventory-click 6 swap-6$
+bot expect inventory-within 10 slot 43 refinedstorage:machine_casing 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 43 refinedstorage:machine_casing 2$
+bot expect inventory-within 10 slot 6 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 6 minecraft:air 0$
+await-cmd 15 \bMATERIAL_MODDED_OLD_PREVIEW_1606_REFUSED$ && execute if data entity Tester Inventory[{Slot:6b,id:"refinedstorage:machine_casing",count:2,components:{"minecraft:custom_data":{MaterialDonor:1606}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:machine_casing"}}] run say MATERIAL_MODDED_OLD_PREVIEW_1606_REFUSED
+# The genuine combined layout contains five exact marked full-outline donors around the same original barrel.
+bot inventory-click 1 swap-2
+await 12 ^\[bot\] did: inventory-click 1 swap-2$
+bot expect inventory-within 10 slot 1 alexscaves:block_of_pearl 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 alexscaves:block_of_pearl 2$
+bot inventory-click 2 swap-3
+await 12 ^\[bot\] did: inventory-click 2 swap-3$
+bot expect inventory-within 10 slot 2 create:raw_zinc_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 create:raw_zinc_block 2$
+bot inventory-click 3 swap-4
+await 12 ^\[bot\] did: inventory-click 3 swap-4$
+bot expect inventory-within 10 slot 3 create:zinc_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 create:zinc_block 2$
+bot inventory-click 4 swap-5
+await 12 ^\[bot\] did: inventory-click 4 swap-5$
+bot expect inventory-within 10 slot 4 create:brass_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 create:brass_block 2$
+bot inventory-click 6 swap-6
+await 12 ^\[bot\] did: inventory-click 6 swap-6$
+bot expect inventory-within 10 slot 6 refinedstorage:machine_casing 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 6 refinedstorage:machine_casing 2$
+bot expect inventory-within 10 slot 5 sophisticatedstorage:barrel 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 5 sophisticatedstorage:barrel 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-click 1 swap-2
+await 12 ^\[bot\] did: inventory-click 1 swap-2$
+bot expect inventory-within 10 slot 39 alexscaves:block_of_pearl 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 39 alexscaves:block_of_pearl 2$
+bot inventory-click 2 swap-3
+await 12 ^\[bot\] did: inventory-click 2 swap-3$
+bot expect inventory-within 10 slot 40 create:raw_zinc_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 40 create:raw_zinc_block 2$
+bot inventory-click 3 swap-4
+await 12 ^\[bot\] did: inventory-click 3 swap-4$
+bot expect inventory-within 10 slot 41 create:zinc_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 41 create:zinc_block 2$
+bot inventory-click 4 swap-5
+await 12 ^\[bot\] did: inventory-click 4 swap-5$
+bot expect inventory-within 10 slot 42 create:brass_block 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 42 create:brass_block 2$
+bot inventory-click 6 swap-6
+await 12 ^\[bot\] did: inventory-click 6 swap-6$
+bot expect inventory-within 10 slot 43 refinedstorage:machine_casing 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 43 refinedstorage:machine_casing 2$
+bot inventory-click 5 swap-1
+await 12 ^\[bot\] did: inventory-click 5 swap-1$
+bot expect inventory-within 10 slot 38 sophisticatedstorage:barrel 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 38 sophisticatedstorage:barrel 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 15 \bMATERIAL_MODDED_OLD_COMBINED_REFUSED$ && execute if data entity Tester Inventory[{Slot:1b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{MaterialBarrel:1601,"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]}}}] if data entity Tester Inventory[{Slot:2b,id:"alexscaves:block_of_pearl",count:2,components:{"minecraft:custom_data":{MaterialDonor:1602}}}] if data entity Tester Inventory[{Slot:3b,id:"create:raw_zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1603}}}] if data entity Tester Inventory[{Slot:4b,id:"create:zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1604}}}] if data entity Tester Inventory[{Slot:5b,id:"create:brass_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1605}}}] if data entity Tester Inventory[{Slot:6b,id:"refinedstorage:machine_casing",count:2,components:{"minecraft:custom_data":{MaterialDonor:1606}}}] if data entity Tester Inventory[{Slot:0b,id:"alexscaves:smooth_bone_slab",count:1,components:{"minecraft:custom_data":{MaterialDonor:1600}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:block_of_pearl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:raw_zinc_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:zinc_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brass_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:machine_casing"}}] run say MATERIAL_MODDED_OLD_COMBINED_REFUSED
+await-cmd 8 Found 1 matching item\(s\) && clear Tester sophisticatedstorage:barrel 0
+# Place the actual painted barrel and pay the marked cargo through its ordinary real menu before the cold restart.
+cmd tp Tester 1034.5 100 1025.5 0 25
+await 15 \[bot\] teleported to .*1034\.5.*100\.0.*1025\.5
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+await-cmd 15 \bMATERIAL_MODDED_OLD_SHELL_PAYER$ && execute if data entity Tester {SelectedItemSlot:1} if data entity Tester Inventory[{Slot:1b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{MaterialBarrel:1601,"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]}}}] if block 1034 100 1028 minecraft:air if block 1034 99 1028 minecraft:smooth_stone run say MATERIAL_MODDED_OLD_SHELL_PAYER
+bot use 1034 99 1028 up main
+await 12 ^\[bot\] did: use 1034 99 1028 up main$
+await-cmd 15 \bMATERIAL_MODDED_OLD_PLACED$ && execute if block 1034 100 1028 sophisticatedstorage:barrel if data block 1034 100 1028 {"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]} unless data entity Tester Inventory[{id:"sophisticatedstorage:barrel"}] run say MATERIAL_MODDED_OLD_PLACED
+cmd item replace entity Tester hotbar.7 with minecraft:diamond[minecraft:custom_data={MaterialCargo:1610}] 7
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1034 100 1028 north
+await 12 ^\[bot\] did: use 1034 100 1028 north$
+bot expect inventory-within 10 menu 72
+await 12 ^\[bot\] did: expect inventory-within 10 menu 72$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot expect inventory-within 10 slot 70 minecraft:diamond 7
+await 12 ^\[bot\] did: expect inventory-within 10 slot 70 minecraft:diamond 7$
+await-cmd 15 \bMATERIAL_MODDED_CARGO_PAYER$ && execute if data entity Tester Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{MaterialCargo:1610}}}] if block 1034 100 1028 sophisticatedstorage:barrel unless data block 1034 100 1028 Items[0] run say MATERIAL_MODDED_CARGO_PAYER
+bot inventory-click 70 left
+await 12 ^\[bot\] did: inventory-click 70 left$
+bot expect inventory-within 10 cursor minecraft:diamond 7
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 7$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 7$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 15 \bMATERIAL_MODDED_CARGO_PAID$ && execute if data block 1034 100 1028 {"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]} if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{MaterialCargo:1610}}}] unless data entity Tester Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] if data entity Tester Inventory[{Slot:2b,id:"alexscaves:block_of_pearl",count:2,components:{"minecraft:custom_data":{MaterialDonor:1602}}}] if data entity Tester Inventory[{Slot:3b,id:"create:raw_zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1603}}}] if data entity Tester Inventory[{Slot:4b,id:"create:zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1604}}}] if data entity Tester Inventory[{Slot:5b,id:"create:brass_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1605}}}] if data entity Tester Inventory[{Slot:6b,id:"refinedstorage:machine_casing",count:2,components:{"minecraft:custom_data":{MaterialDonor:1606}}}] run say MATERIAL_MODDED_CARGO_PAID
+bot quit
+stop
+
+start
+await-all 45 moddedmc: loaded sophisticated-storage && moddedmc: loaded alexscaves && moddedmc: loaded create && moddedmc: loaded refinedstorage
+cmd forceload add 1024 1024 1039 1039
+botstart Tester
+await 30 \[bot\] joined as Tester
+cmd gamemode survival Tester
+cmd tp Tester 1034.5 100 1025.5 0 25
+await 15 \[bot\] teleported to .*1034\.5.*100\.0.*1025\.5
+await-cmd 30 \bMATERIAL_MODDED_OLD_COLD_CUSTODY$ && execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 if block 1034 100 1028 sophisticatedstorage:barrel if data block 1034 100 1028 {"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]} if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{MaterialCargo:1610}}}] if data entity Tester Inventory[{Slot:2b,id:"alexscaves:block_of_pearl",count:2,components:{"minecraft:custom_data":{MaterialDonor:1602}}}] if data entity Tester Inventory[{Slot:3b,id:"create:raw_zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1603}}}] if data entity Tester Inventory[{Slot:4b,id:"create:zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1604}}}] if data entity Tester Inventory[{Slot:5b,id:"create:brass_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1605}}}] if data entity Tester Inventory[{Slot:6b,id:"refinedstorage:machine_casing",count:2,components:{"minecraft:custom_data":{MaterialDonor:1606}}}] if data entity Tester Inventory[{Slot:0b,id:"alexscaves:smooth_bone_slab",count:1,components:{"minecraft:custom_data":{MaterialDonor:1600}}}] unless data entity Tester Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say MATERIAL_MODDED_OLD_COLD_CUSTODY
+cmd item replace entity Tester hotbar.7 with sophisticatedstorage:packing_tape[minecraft:custom_data={MaterialTape:1611}] 1
+cmd item replace entity Tester hotbar.1 with minecraft:iron_axe[minecraft:custom_data={MaterialAxe:1612}] 1
+bot hotbar 7
+await 12 ^\[bot\] did: hotbar 7$
+await-cmd 15 \bMATERIAL_MODDED_TAPE_PAYER$ && execute if data entity Tester {SelectedItemSlot:7} if data entity Tester Inventory[{Slot:7b,id:"sophisticatedstorage:packing_tape",count:1,components:{"minecraft:custom_data":{MaterialTape:1611}}}] if data block 1034 100 1028 {"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]} if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{MaterialCargo:1610}}}] run say MATERIAL_MODDED_TAPE_PAYER
+bot use 1034 100 1028 north
+await 12 ^\[bot\] did: use 1034 100 1028 north$
+await-cmd 15 \bMATERIAL_MODDED_OLD_PACKED$ && execute if data block 1034 100 1028 {packed:1b} if data block 1034 100 1028 {"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]} if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{MaterialCargo:1610}}}] if data entity Tester Inventory[{Slot:7b,id:"sophisticatedstorage:packing_tape",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{MaterialTape:1611}}}] run say MATERIAL_MODDED_OLD_PACKED
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+bot dig start 1034 100 1028 north
+await 12 ^\[bot\] did: dig start 1034 100 1028 north$
+wait 3
+bot dig finish
+await 12 ^\[bot\] did: dig finish$
+await-cmd 15 \bMATERIAL_MODDED_PHYSICAL_BREAK$ && execute if block 1034 100 1028 minecraft:air run say MATERIAL_MODDED_PHYSICAL_BREAK
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 15 \bMATERIAL_MODDED_EMPTY_PICKER$ && execute if data entity Tester {SelectedItemSlot:8} unless data entity Tester Inventory[{Slot:8b}] run say MATERIAL_MODDED_EMPTY_PICKER
+cmd tp Tester 1034.5 100 1028.5
+await 15 \[bot\] teleported to .*1034\.5.*100\.0.*1028\.5
+await-cmd 15 \bMATERIAL_MODDED_OLD_PACKED_SHELL_PAID$ && execute if data entity Tester Inventory[{Slot:8b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738],"pumpkin:portable_block_entity":{Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{MaterialCargo:1610}}}]}}}}] if block 1034 100 1028 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}] unless data entity Tester Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say MATERIAL_MODDED_OLD_PACKED_SHELL_PAID
+await-cmd 8 Found 1 matching item\(s\) && clear Tester sophisticatedstorage:barrel 0
+cmd tp Tester 1034.5 100 1025.5 0 25
+await 15 \[bot\] teleported to .*1034\.5.*100\.0.*1025\.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1034 99 1028 up main
+await 12 ^\[bot\] did: use 1034 99 1028 up main$
+await-cmd 15 \bMATERIAL_MODDED_OLD_RESTORED$ && execute if block 1034 100 1028 sophisticatedstorage:barrel if data block 1034 100 1028 {"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]} if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{MaterialCargo:1610}}}] unless data entity Tester Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say MATERIAL_MODDED_OLD_RESTORED
+bot use 1034 100 1028 north
+await 12 ^\[bot\] did: use 1034 100 1028 north$
+bot expect inventory-within 10 menu 72
+await 12 ^\[bot\] did: expect inventory-within 10 menu 72$
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 7$
+bot expect inventory-within 10 slot 71 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 71 minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:diamond 7
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 7$
+bot inventory-click 71 left
+await 12 ^\[bot\] did: inventory-click 71 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 15 \bMATERIAL_MODDED_OLD_FINAL_NO_COPY$ && execute if data block 1034 100 1028 {"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]} unless data block 1034 100 1028 Items[0] if data entity Tester Inventory[{Slot:8b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{MaterialCargo:1610}}}] if data entity Tester Inventory[{Slot:2b,id:"alexscaves:block_of_pearl",count:2,components:{"minecraft:custom_data":{MaterialDonor:1602}}}] if data entity Tester Inventory[{Slot:3b,id:"create:raw_zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1603}}}] if data entity Tester Inventory[{Slot:4b,id:"create:zinc_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1604}}}] if data entity Tester Inventory[{Slot:5b,id:"create:brass_block",count:2,components:{"minecraft:custom_data":{MaterialDonor:1605}}}] if data entity Tester Inventory[{Slot:6b,id:"refinedstorage:machine_casing",count:2,components:{"minecraft:custom_data":{MaterialDonor:1606}}}] if data entity Tester Inventory[{Slot:0b,id:"alexscaves:smooth_bone_slab",count:1,components:{"minecraft:custom_data":{MaterialDonor:1600}}}] unless data entity Tester Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:block_of_pearl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:raw_zinc_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:zinc_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brass_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:machine_casing"}}] run say MATERIAL_MODDED_OLD_FINAL_NO_COPY
+await-cmd 8 Found 7 matching item\(s\) && clear Tester minecraft:diamond 0
+await-cmd 8 No items were found on player Tester && clear Tester sophisticatedstorage:barrel 0
+await-cmd 8 Found 2 matching item\(s\) && clear Tester alexscaves:block_of_pearl 0
+await-cmd 8 Found 2 matching item\(s\) && clear Tester create:raw_zinc_block 0
+await-cmd 8 Found 2 matching item\(s\) && clear Tester create:zinc_block 0
+await-cmd 8 Found 2 matching item\(s\) && clear Tester create:brass_block 0
+await-cmd 8 Found 2 matching item\(s\) && clear Tester refinedstorage:machine_casing 0
+await-cmd 8 Found 1 matching item\(s\) && clear Tester alexscaves:smooth_bone_slab 0
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop
