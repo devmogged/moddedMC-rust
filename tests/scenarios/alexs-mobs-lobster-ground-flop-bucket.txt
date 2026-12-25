@@ -5,7 +5,7 @@ datapack tests/fixtures/alexs-mobs-dry-fish-observer fish-flop-controls
 start
 steps alexs-mobs-lobster-bucket-arena
 cmd setblock 1025 105 1027 minecraft:water
-cmd summon minecraft:cod 1025.5 105 1027.5 {PersistenceRequired:1b,Health:4f,CustomName:{text:"Pearl"},data:{moddedmc:{mob:"alexsmobs:lobster"},"alexsmobs:lobster_variant":{variant:5b}}}
+cmd summon alexsmobs:lobster 1025.5 105 1027.5 {PersistenceRequired:1b,Health:4f,CustomName:{text:"Pearl"},data:{"alexsmobs:lobster_variant":{variant:5b}}}
 steps alexs-mobs-lobster-fill-bucket
 reject (?i)panic|panicked|\[bot\] error
 bot quit

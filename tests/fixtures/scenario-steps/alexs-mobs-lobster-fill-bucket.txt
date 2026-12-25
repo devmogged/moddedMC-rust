@@ -1,10 +1,13 @@
 await 20 \[bot\] entity dimensions cod .*: 0\.7000 0\.4000 0\.3400
 await-cmd 10 following entity data: 5b$ && data get entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:lobster"}}},limit=1] data."alexsmobs:lobster_variant".variant
+await-cmd 6 is 5(?:\.0+)?$ && attribute @e[nbt={data:{moddedmc:{mob:"alexsmobs:lobster"}}},limit=1] minecraft:max_health get
+await-cmd 5 following entity data: 4(\.0)?f$ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:lobster"}}},limit=1] Health
 cmd gamemode survival tester
 bot hotbar 0
 cmd item replace entity tester hotbar.0 with minecraft:water_bucket
 await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity tester Inventory[{Slot:0b}].id
 bot use-entity cod 1025.5 105 1027.5 main
 await-cmd 10 following entity data: "alexsmobs:lobster_bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 following entity data: 4(\.0)?f$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data".Health
 await-cmd 5 following entity data: 5b$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".variant
 await-cmd 5 ^Test passed && execute unless entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:lobster"}}}]
