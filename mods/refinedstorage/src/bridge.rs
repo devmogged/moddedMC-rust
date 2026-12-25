@@ -981,9 +981,8 @@ pub(crate) fn receiver_wireless(
             };
             candidates.extend(nodes.into_iter().filter_map(|(at, node)| {
                 (node.role == Role::Wireless
-                    && crate::wireless::load(local, at).is_some_and(|antenna| {
-                        crate::wireless::in_range(player, at, antenna.range())
-                    }))
+                    && crate::wireless::load(local, at)
+                        .is_some_and(|antenna| antenna.allows_player(local, at, player)))
                 .then_some((at, leaf))
             }));
         }
