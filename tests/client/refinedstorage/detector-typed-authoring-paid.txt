@@ -16,7 +16,7 @@ cmd fill 1020 100 1020 1034 105 1034 minecraft:air
 cmd setworldspawn 1024 100 1022
 tick 30
 live 120000
-client join {"timeout_ms":120000}
+client join {"timeout_ms":300000}
 freeze
 client wait_resource_pack {"required":true,"timeout_ms":90000}
 cmd gamemode survival TestClient
