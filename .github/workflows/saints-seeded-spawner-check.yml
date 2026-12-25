@@ -1,0 +1,70 @@
+name: Exact Saints natural-spawner check
+
+# Temporary, draft-only acceptance for #4866. No writes, secrets, or published builds.
+on:
+  push:
+    branches: [dot/saints-seeded-natural-spawns]
+    paths: [.github/workflows/saints-seeded-spawner-check.yml]
+
+permissions:
+  contents: read
+jobs:
+  stock:
+    if: github.repository == 'devmogged/moddedMC-rust' && github.ref == 'refs/heads/dot/saints-seeded-natural-spawns'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 24
+          persist-credentials: false
+      - name: Verify the draft, host inputs, and the eight-file candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "3315315c6ca961c8f2f7f80a4c0854edff544680"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/saints-seeded-spawner-check.yml"
+          test "$(git rev-parse HEAD^^)" = "f77d4429559274eaf6017db07854fd7289890b91"
+          test "$(git ls-tree HEAD -- engine api Cargo.toml Cargo.lock rust-toolchain.toml scripts)" = "$(git ls-tree HEAD^^ -- engine api Cargo.toml Cargo.lock rust-toolchain.toml scripts)"
+          test "$(git rev-parse HEAD:engine)" = "b07ce8447bf99704bb32a38844c07909cc13224a"
+          test "$(git rev-parse HEAD:engine/pumpkin)" = "e680293227c8947d5982c937e45f0176b8b6abc6"
+          test "$(git rev-parse HEAD:api)" = "664a138a659a68e985698c1a5fc159b9c95042d0"
+          test "$(git ls-tree HEAD -- engine api Cargo.toml Cargo.lock rust-toolchain.toml scripts/scenario.ps1 scripts/pack-mod.ps1 scripts/vm-binaries.sh)" = "$(git ls-tree 88442346538434aa1430d8ebd953a84b19a18b1c -- engine api Cargo.toml Cargo.lock rust-toolchain.toml scripts/scenario.ps1 scripts/pack-mod.ps1 scripts/vm-binaries.sh)"
+          curl --fail --silent --show-error --retry 2 'https://api.github.com/repos/devmogged/moddedMC-rust/pulls/4866' |
+            jq -e --arg sha "$GITHUB_SHA" '.draft == true and .state == "open" and .head.sha == $sha and .head.repo.full_name == "devmogged/moddedMC-rust"'
+      - name: Verify the matching official host and bot
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_sha=88442346538434aa1430d8ebd953a84b19a18b1c
+          release='https://api.github.com/repos/devmogged/moddedMC-rust/releases/tags/linux-binaries'
+          check_receipt() {
+            curl --fail --silent --show-error --connect-timeout 10 --max-time 40 "$release" |
+              jq -e --arg name "linux-x86_64-$source_sha.tar.gz" --arg digest 'sha256:f1c3f4aa68f25e1f35d34a52c9d8ddd5470a1d2fc3ef459c383136339fc6f903' \
+                '[.assets[] | select(.name == $name)] | length == 1 and .[0].id == 943001274 and .[0].state == "uploaded" and .[0].digest == $digest'
+          }
+          check_receipt
+          # The repo's existing downloader checks the archive digest, exact host inputs,
+          # member type/size, embedded commit, and executable modes before installation.
+          bash scripts/vm-binaries.sh HEAD "$RUNNER_TEMP/verified-host"
+          check_receipt
+          test "$(cat "$RUNNER_TEMP/verified-host/commit.txt")" = "$source_sha"
+          (cd "$RUNNER_TEMP/verified-host" && printf '%s\n' '5e1bbfa91e93ab2b540a5e27ffc2f369eebf93094401d11252ca0c453db63cac  pack-dev' '1430bcf0d3510d839f8a401db6630e98034eed0a4b60d3d4daba1425cb2a98e1  moddedmc-bot' | sha256sum -c -)
+      - name: Package the stock candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p saints-dragons --lib
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          git diff --quiet -- Cargo.lock
+          sha256sum target/mods/saints-dragons.mmc
+      - name: Run the stock custom spawner with reversed biome boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          pwsh -NoProfile -File scripts/scenario.ps1 \
+            -Scenario tests/scenarios/saints-dragons-seeded-custom-spawner.txt \
+            -Exe "$RUNNER_TEMP/verified-host/pack-dev" -BotExe "$RUNNER_TEMP/verified-host/moddedmc-bot" \
+            -RunDir run/seeded-natural -Port 25753 -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache
+          cmp tests/fixtures/saints-spawner-edge/spawning.toml run/seeded-natural/config/saints-dragons/server/spawning.toml
