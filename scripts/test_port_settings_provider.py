@@ -152,6 +152,65 @@ class LibrarySettingsTest(JavaFixture):
         proof = provider.capture(lib, report["owners"]["demo/Client"], policy["provider"])
         return report, policy, proof
 
+    def test_fresh_list_constructor_is_empty_without_promoting_the_example(self):
+        owner = "example/InventoryConfig"
+        get = ("LAMBDA", "get", "()" + provider.SUPPLIER)
+        sample = get + ("STATIC", owner, "sample", "()" + provider.STRING)
+        valid = ("LAMBDA", "test", "()" + provider.PREDICATE, "STATIC", owner, "valid",
+                 "(Ljava/lang/Object;)Z")
+        empty = get + ("CONSTRUCTOR", "java/util/ArrayList", "<init>", "()V")
+        methods = {sample[4:]: [("STATIC",), ("STRING", "minecraft:stone"), ("ARETURN",)]}
+        self.assertEqual(provider.supplied_strings(methods, owner, empty, sample, valid), [])
+        with self.assertRaises(ValueError):
+            provider.supplied_strings(methods, owner, empty[:-1] + ("(I)V",), sample, valid)
+
+    def test_direct_configs_generate_ids_and_tags_from_actual_default(self):
+        spec = SPEC.replace("public BooleanValue define(", """
+          public <T> ConfigValue<T> defineList(String key, java.util.List<String> defaults,
+                                              java.util.function.Predicate<Object> validator) {
+              throw new AssertionError();
+          }
+          public <T> ConfigValue<T> defineListAllowEmpty(String key,
+                                              java.util.function.Supplier<java.util.List<? extends String>> defaults,
+                                              java.util.function.Supplier<String> sample,
+                                              java.util.function.Predicate<Object> validator) {
+              throw new AssertionError();
+          }
+          public BooleanValue define(
+        """)
+        source = """
+          import net.neoforged.neoforge.common.ModConfigSpec.*;
+          import java.util.*;
+          class InventoryConfig {
+              final ConfigValue<List<String>> blockedItems;
+              final ConfigValue<List<String>> blockedCrops;
+              InventoryConfig(Builder builder) {
+                  blockedItems = builder.comment("ignored example label").defineListAllowEmpty(
+                      "blockedItems", ArrayList::new, () -> "minecraft:hopper", v -> v instanceof String);
+                  blockedCrops = builder.defineList("farmer.crop_blacklist",
+                      Arrays.asList("minecraft:wheat", "#demo:protected_crop"), Objects::nonNull);
+              }
+          }
+        """
+        self.compile_fixture({"net/neoforged/neoforge/common/ModConfigSpec": spec,
+                              "demo/InventoryConfig": source})
+        with zipfile.ZipFile(self.root / "direct.jar", "w") as jar:
+            for p in self.root.rglob("*.class"):
+                jar.write(p, p.relative_to(self.root).as_posix())
+        policy = {"owner": "demo/InventoryConfig", "startup_id_lists": {
+            "blocked_items": {"field": "blockedItems", "key": "blockedItems", "kind": "id"},
+            "blocked_crops": {"field": "blockedCrops", "key": "farmer.crop_blacklist", "kind": "id_or_tag"},
+        }}
+        chosen = port_settings.select(port_settings.scan(self.root / "direct.jar"), policy)
+        self.assertEqual(chosen["blocked_items"]["defaults"], [[]])
+        self.assertEqual(chosen["blocked_crops"]["defaults"], [["minecraft:wheat", "#demo:protected_crop"]])
+        self.assertIn(b'BLOCKED_CROPS: &[&str] = &["minecraft:wheat", "#demo:protected_crop"];',
+                      port_settings.module(chosen))
+        mismatch = deepcopy(policy)
+        mismatch["startup_id_lists"]["blocked_crops"]["kind"] = "id"
+        with self.assertRaises(ValueError):
+            port_settings.select(port_settings.scan(self.root / "direct.jar"), mismatch)
+
     def test_typed_list_suppliers_preserve_case_and_do_not_import_examples(self):
         report, policy, proof = self.lists()
         selected = port_settings.select(report, policy, proof=proof)

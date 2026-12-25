@@ -47,6 +47,20 @@ pub(super) fn deferred(block: &PaletteBlock, brittle: impl FnOnce(&str) -> bool)
     brittle(id)
 }
 
+pub(super) fn plain_lower_half(block: &PaletteBlock) -> bool {
+    block
+        .properties
+        .get("half")
+        .is_some_and(|half| half == "lower")
+        && block.id.strip_prefix("minecraft:").is_some_and(|id| {
+            id.ends_with("_door")
+                || matches!(
+                    id,
+                    "sunflower" | "lilac" | "rose_bush" | "peony" | "tall_grass" | "large_fern"
+                )
+        })
+}
+
 pub(super) fn normalize(block: &PaletteBlock) -> PaletteBlock {
     let mut placed = block.clone();
     for (property, new) in [
@@ -78,6 +92,8 @@ pub(super) fn item_alias(id: &str) -> Option<&'static str> {
         "minecraft:wall_torch" => Some("minecraft:torch"),
         "minecraft:soul_wall_torch" => Some("minecraft:soul_torch"),
         "minecraft:redstone_wall_torch" => Some("minecraft:redstone_torch"),
+        "minecraft:tall_grass" => Some("minecraft:short_grass"),
+        "minecraft:large_fern" => Some("minecraft:fern"),
         _ => None,
     }
 }

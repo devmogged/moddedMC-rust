@@ -7,6 +7,7 @@
 #                           a same-name .mmc from -ModsDirectory takes precedence
 #   datapack <path> <name>   copy an existing fixture directory into world/datapacks before start
 #   config-file <path> <dest> copy a fixture under tests/ into config/ before the first start
+#   config-update <path> <dest> atomically replace that staged file while the server runs
 #   start [frozen]           start the server, optionally freezing pack-dev before its first tick
 #   start-crash <boundary>   start with an opt-in host crash injection point
 #   recover-crash <boundary> start and require a crash during startup recovery
@@ -202,7 +203,11 @@ function Get-StagedModFiles {
 }
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 # A worktree's cache/ has no release jars, so point the host at the main checkout's (#59).
-$mainCache = Join-Path (Split-Path (git -C $root rev-parse --path-format=absolute --git-common-dir) -Parent) 'cache'
+$useScenarioCache = $startsEmpty -and -not $Benchmark -and -not $NoCache -and $env:MMC_SCENARIO_CACHE -ne 'off'
+$mainCache = $null
+if (-not $env:MODDEDMC_ASSET_JARS -or $useScenarioCache) {
+    $mainCache = Join-Path (Split-Path (git -C $root rev-parse --path-format=absolute --git-common-dir) -Parent) 'cache'
+}
 if (-not $env:MODDEDMC_ASSET_JARS) {
     $jars = @(Get-ChildItem $mainCache -Filter '*.jar' -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
     if ($jars) { $env:MODDEDMC_ASSET_JARS = $jars -join [IO.Path]::PathSeparator }
@@ -233,10 +238,10 @@ function Get-ScenarioKey {
     foreach ($line in $script:scenarioLines) {
         $words = -split $line
         if ($words.Count -lt 2) { continue }
-        if ($words[0] -eq 'config-file') {
-            if ($words.Count -ne 3) { throw 'config-file requires a fixture path and destination' }
+        if ($words[0] -in 'config-file', 'config-update') {
+            if ($words.Count -ne 3) { throw "$($words[0]) requires a fixture path and destination" }
             $fixture = Resolve-ScenarioFixture $words[1]
-            $parts.Add("config-file $($words[2]) $(& $fileHash $fixture)")
+            $parts.Add("$($words[0]) $($words[2]) $(& $fileHash $fixture)")
             continue
         }
         if ($words[0] -notin 'mods', 'datapack') { continue }
@@ -269,7 +274,7 @@ function Get-ScenarioKey {
 }
 $cacheFile = $null
 $packageHashes = [Collections.Generic.List[string]]::new()
-if ($startsEmpty -and -not $Benchmark -and -not $NoCache -and $env:MMC_SCENARIO_CACHE -ne 'off') {
+if ($useScenarioCache) {
     $cacheKey = Get-ScenarioKey
     $cacheFile = Join-Path $mainCache "scenario-results\$cacheKey.json"
     if (Test-Path -LiteralPath $cacheFile) {
@@ -591,6 +596,9 @@ allowed_permissions = ["fs.read.data", "fs.write.data"]
 }
 $script:bot = $null
 $bots = @{}
+# Keep quit processes available for output draining and final expectation checks.
+# The same bot name can refer to a new process after a restart.
+$quitBots = [Collections.Generic.HashSet[Diagnostics.Process]]::new()
 $timers = @{}
 
 # Cleanup and the log also run when a step throws, so a failed run leaves no processes behind.
@@ -642,6 +650,35 @@ try {
                 New-Item -ItemType Directory -Force (Split-Path $destinationPath -Parent) | Out-Null
                 Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Force
             }
+            'config-update' {
+                if (-not $script:p -or $script:p.HasExited) { throw 'config-update requires a running server' }
+                $source, $destination = $arg -split '\s+', 2
+                if (-not $source -or -not $destination) { throw 'config-update requires a fixture path and destination' }
+                $sourcePath = Resolve-ScenarioFixture $source
+                $destinationPath = Resolve-ConfigDestination $destination
+                if (-not $script:configDestinations.Contains($destinationPath)) {
+                    throw "config-update destination was not staged: $destination"
+                }
+                if (-not (Test-Path -LiteralPath $destinationPath -PathType Leaf)) {
+                    throw "config-update target is missing: $destination"
+                }
+                $current = $destinationPath
+                while ($current.StartsWith($script:configRoot.TrimEnd($sep), $pathCmp)) {
+                    if ((Get-Item -LiteralPath $current -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                        throw "config-update cannot follow a redirected target: $destination"
+                    }
+                    $current = Split-Path $current -Parent
+                }
+                $sourceFile = Get-Item -LiteralPath $sourcePath
+                if ($sourceFile.Length -gt 64MB) { throw "config-update fixture exceeds 64 MiB: $source" }
+                $temporary = "$destinationPath.$([guid]::NewGuid()).staging"
+                try {
+                    [IO.File]::Copy($sourcePath, $temporary, $false)
+                    [IO.File]::Replace($temporary, $destinationPath, [NullString]::Value)
+                } finally {
+                    [IO.File]::Delete($temporary)
+                }
+            }
             'start' {
                 if ($arg -and $arg -ne 'frozen') { throw "unknown start mode: $arg" }
                 if ($Vanilla -and $arg) { throw 'start frozen requires pack-dev' }
@@ -660,7 +697,10 @@ try {
                 if ($bots.ContainsKey($arg) -and -not $bots[$arg].HasExited) {
                     throw "bot $arg is already running"
                 }
-                if ($bots.ContainsKey($arg)) { $bots[$arg].WaitForExit() }
+                if ($bots.ContainsKey($arg)) {
+                    $bots[$arg].WaitForExit()
+                    $null = $quitBots.Remove($bots[$arg])
+                }
                 $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-RepoPath $BotExe), "127.0.0.1:${Port} $arg")
                 $psi.UseShellExecute = $false
                 $psi.RedirectStandardInput = $true
@@ -688,6 +728,7 @@ try {
             }
             'bot' {
                 $script:bot.StandardInput.WriteLine($arg)
+                if ($arg -ceq 'quit') { $null = $quitBots.Add($script:bot) }
                 if ($arg -cmatch '^expect(?:\s|$)') { $botExpects.Add($arg) }
             }
             'timer-start' {
@@ -795,7 +836,9 @@ try {
                         if ($ready) { break }
                         $script:p.Refresh()
                         if ($script:p.HasExited) { break }
-                        if ($Benchmark -and ($bots.Values | Where-Object HasExited)) { throw 'A bot exited before the expected acknowledgement' }
+                        if ($Benchmark -and ($bots.Values | Where-Object {
+                            $_.HasExited -and ($_.ExitCode -ne 0 -or -not $quitBots.Contains($_))
+                        })) { throw 'A bot exited before the expected acknowledgement' }
                         Start-Sleep -Milliseconds 25
                     } while ($deadline.Elapsed.TotalSeconds -lt [double]$seconds)
                 } else {
@@ -851,6 +894,7 @@ try {
                     $bot.WaitForExit() # drain asynchronous output before dropping the bot
                 }
                 $bots.Clear()
+                $quitBots.Clear()
                 $script:bot = $null
                 Get-NewLines | Out-Null
             }

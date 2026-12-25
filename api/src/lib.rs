@@ -71,9 +71,11 @@ pub mod native_block_rules;
 pub mod native_entity;
 pub mod native_item_use;
 pub mod native_minecarts;
+pub mod native_mobs;
 pub mod native_screen;
 pub mod placement_presentation;
 pub mod player_actions;
+pub mod player_block_mining;
 pub mod player_block_placements;
 pub mod player_damage;
 pub mod player_death;
@@ -112,6 +114,7 @@ pub mod worldgen_piece_chests;
 pub mod worldgen_procedural_structures;
 pub mod worldgen_sampling;
 pub mod worldgen_structure_replacements;
+pub mod worn_armor;
 
 use std::{
     collections::HashMap,

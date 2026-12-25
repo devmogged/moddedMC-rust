@@ -1,7 +1,7 @@
 //! The Drawer has no stock of its own. Show its saved ghost and the amount currently
 //! visible through its live network, without writing these transient displays to NBT.
 
-use crate::{Runtime, blocks, filter, graph, inventory, live, stack::Stack, topology::neighbor};
+use crate::{Runtime, blocks, filter, inventory, live, stack::Stack, topology::neighbor};
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
     abi::{BlockDisplay, ItemDisplay, TextDisplay, TextDisplayHandle},
@@ -126,13 +126,16 @@ pub(super) fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentE
     for (site, mut previous) in due {
         if let Some((face, ghost, crosses_chunk)) = read(api, world, site) {
             let index = components.get(&site).copied().or_else(|| {
-                let net = graph(api, world, site).ok()?;
+                // This is the actual owner tick: discover the remote advertised
+                // links and ask only their exact snapshot views for saved stock.
+                let net = crate::receiver::graph(api, world, site, true).ok()?;
                 // A refresh uses one live count snapshot per root even when several
                 // Drawers ask for different items or point in different directions.
                 let index = *roots.entry(net.root.clone()).or_insert_with(|| {
                     let index = counts.len();
                     let mut by_item = HashMap::<String, i32>::new();
-                    for entry in inventory::linked_list(&live(api, world), &net).unwrap_or_default()
+                    for entry in
+                        inventory::terminal_list(&live(api, world), &net).unwrap_or_default()
                     {
                         let count = by_item.entry(entry.item.id).or_default();
                         *count = count.wrapping_add(entry.available as i32);

@@ -289,7 +289,16 @@ fn unpack_position(bits: u64) -> Pos {
     }
 }
 
-type WorldRequests = HashMap<usize, HashMap<String, (u64, u64, bool)>>;
+struct PendingAction {
+    tag: u64,
+    menu: u64,
+    quick: bool,
+    // V13 may deliver the actual offhand (40) through the same physical slot planner.
+    hotbar: Option<(u8, Vec<u8>, Option<inventory_menu::HotbarDebitTicket>)>,
+    cursor_debit: Option<inventory_menu::CursorDebitTicket>,
+}
+
+type WorldRequests = HashMap<usize, HashMap<String, PendingAction>>;
 static REQUESTS: LazyLock<Mutex<WorldRequests>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_REQUESTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 type Refreshes = HashMap<usize, HashSet<Pos>>;
@@ -393,7 +402,19 @@ pub(crate) fn action(action: Action<'_>) {
     if let Ok(mut requests) = REQUESTS.lock() {
         requests.entry(action.world.id()).or_default().insert(
             action.player.name().to_owned(),
-            (action.tag, action.inventory, action.quick_move),
+            PendingAction {
+                tag: action.tag,
+                menu: action.inventory,
+                quick: action.quick_move,
+                cursor_debit: action.cursor_debit_ticket(),
+                hotbar: action.hotbar().or_else(|| action.offhand()).map(|press| {
+                    (
+                        press.slot,
+                        press.stack.to_vec(),
+                        action.hotbar_debit_ticket(),
+                    )
+                }),
+            },
         );
         HAS_REQUESTS.store(true, std::sync::atomic::Ordering::Relaxed);
     }
@@ -440,9 +461,35 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             let Some(player) = entity.as_player() else {
                 return;
             };
-            let Some((tag, current_id, quick)) = pending.remove(player.name()) else {
+            let Some(PendingAction {
+                tag,
+                menu: current_id,
+                quick,
+                hotbar,
+                cursor_debit,
+            }) = pending.remove(player.name())
+            else {
                 return;
             };
+            if let Some((slot, stack, ticket)) = hotbar {
+                if entity.flags() & ENTITY_ALIVE != 0 {
+                    apply_compression_action(
+                        world,
+                        &player,
+                        entity,
+                        current_id,
+                        tag,
+                        crate::compression::Gesture::Hotbar {
+                            press: inventory_menu::HotbarPress {
+                                slot,
+                                stack: &stack,
+                            },
+                            ticket,
+                        },
+                    );
+                }
+                return;
+            }
             if crate::decoration::is_menu(current_id) {
                 if entity.flags() & ENTITY_ALIVE != 0 {
                     let _ =
@@ -500,23 +547,15 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 return;
             }
             let Some((container, page, action)) = target(world, tag, current_id) else {
-                for slot in 0..MAX_MENU_SLOTS {
-                    let pos = unpack_position(tag ^ crate::compression::action_mask(slot));
-                    if !crate::within_storage_reach(&player, pos) {
-                        continue;
-                    }
-                    if let Some(container) = Container::load(world, pos)
-                        && let Some(page) = container.page((current_id % PAIR_PAGE_OFFSET) as u8)
-                        && container.view(page).compression
-                        && container.view(page).menu_id() == current_id
-                    {
-                        if !quick {
-                            let _ = crate::compression::exchange_cursor(
-                                world, &player, entity, &container, page, slot,
-                            );
-                        }
-                        return;
-                    }
+                if !quick {
+                    apply_compression_action(
+                        world,
+                        &player,
+                        entity,
+                        current_id,
+                        tag,
+                        crate::compression::Gesture::Cursor(cursor_debit),
+                    );
                 }
                 return;
             };
@@ -556,6 +595,31 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
         });
         if pending.is_empty() {
             break;
+        }
+    }
+}
+
+fn apply_compression_action(
+    world: World<'_>,
+    player: &moddedmc_api::Player<'_>,
+    actor: moddedmc_api::entities::Entity<'_>,
+    id: u64,
+    tag: u64,
+    gesture: crate::compression::Gesture<'_>,
+) {
+    for slot in 0..MAX_MENU_SLOTS {
+        let pos = unpack_position(tag ^ crate::compression::action_mask(slot));
+        if !crate::within_storage_reach(player, pos) {
+            continue;
+        }
+        if let Some(container) = Container::load(world, pos)
+            && let Some(page) = container.page((id % PAIR_PAGE_OFFSET) as u8)
+            && container.view(page).compression
+            && container.view(page).menu_id() == id
+        {
+            let _ =
+                crate::compression::exchange(world, player, actor, &container, page, slot, gesture);
+            return;
         }
     }
 }

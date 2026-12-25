@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "#moddedmc:golden_dyes",
+    "#moddedmc:golden_dyes_reversed",
+    "#moddedmc:golden_dyes",
+    "#moddedmc:golden_dyes_reversed"
+  ],
+  "result": {
+    "id": "minecraft:ochre_froglight"
+  }
+}

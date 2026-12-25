@@ -406,6 +406,75 @@ pub fn search_input(
     }
 }
 
+/// Search text for the exact currently usable physical view. The host passes
+/// an immutable copy of the menu context and the live authenticated viewer.
+pub trait PhysicalSearch {
+    fn submit(world: crate::content::World<'_>, viewer: &Player<'_>, context: &[u8], phrase: &str);
+}
+
+/// Add client-only visibility filtering to declared physical cargo slots.
+/// This cannot change server slot identity, values, policies, or click handlers.
+pub fn physical_search_input<T: PhysicalSearch>(
+    player: &Player<'_>,
+    kind: MenuKind,
+    inventory: u64,
+    slots: u64,
+    limit: u16,
+    initial: &str,
+) -> bool {
+    unsafe extern "C" fn dispatch<T: PhysicalSearch>(
+        world: abi::WorldRef,
+        player: abi::PlayerRef,
+        context: abi::Str,
+        phrase: abi::Str,
+    ) {
+        crate::guard("native physical inventory search", (), || {
+            let (Some(world), Some(player)) =
+                (crate::content::World::borrowed(world), Player::new(player))
+            else {
+                return;
+            };
+            // SAFETY: the host lends the context and checked UTF-8 for this callback.
+            let (context, phrase) = unsafe { (context.bytes(), phrase.str()) };
+            T::submit(world, &player, context, phrase);
+        });
+    }
+    // SAFETY: the published V5 table checks the current view and copies initial
+    // text; the callback code and the player's borrowed reference are valid here.
+    unsafe {
+        crate::require_interface::<abi::NativeScreenSearchV5>(abi::NATIVE_SCREEN_SEARCH, 5)
+            .is_ok_and(|api| {
+                (api.attach_physical)(
+                    player.raw,
+                    kind.0,
+                    inventory,
+                    slots,
+                    limit,
+                    abi::Str::new(initial.as_bytes()),
+                    dispatch::<T>,
+                )
+            })
+    }
+}
+
+/// Enable projected slot styling on this already open, authorized read-only view.
+/// A gesture can only use its existing physical GhostClick route; this API
+/// supplies no actions or inventory authority.
+pub fn projected_slot_style(
+    player: &Player<'_>,
+    kind: MenuKind,
+    inventory: u64,
+    samples: u64,
+    native_gestures: u64,
+) -> bool {
+    // SAFETY: the published V1 table checks both masks against the current
+    // view and borrows the player handle only while writing the style packet.
+    unsafe {
+        crate::require_interface::<abi::NativeScreenSlotStyleV1>(abi::NATIVE_SCREEN_SLOT_STYLE, 1)
+            .is_ok_and(|api| (api.attach)(player.raw, kind.0, inventory, samples, native_gestures))
+    }
+}
+
 pub type TextSubmit = fn(crate::content::World<'_>, &[u8], &str);
 
 /// A complete, server-computed tree for the current view; only vanilla item

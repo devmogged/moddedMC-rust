@@ -74,5 +74,9 @@
         "com/simibubi/create/foundation/gui/menu/MenuBase"
       ]
     }
+  },
+  "saved_banks": {
+    "MILLSTONE_SAVED_INPUT": "MILLSTONE_INPUT_SLOTS",
+    "MILLSTONE_SAVED_OUTPUT": "MILLSTONE_OUTPUT_SLOTS"
   }
 }

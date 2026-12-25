@@ -14,6 +14,7 @@ use moddedmc_api::{
     containers::{self, Containers, MixedItemTransfer},
     content::{self, Content, ContentEvent, World},
 };
+use moddedmc_block_components::stack_images::native_image_from_bytes as native_stack;
 
 use crate::{
     API, automation,
@@ -24,6 +25,8 @@ use crate::{
     inventory::{Compound, Inventory, stack_limit},
     limited, release_settings as release, shulkers, stack_upgrades,
 };
+
+mod batch_push;
 
 const BASIC: &str = "sophisticatedstorage:hopper_upgrade";
 const ADVANCED: &str = "sophisticatedstorage:advanced_hopper_upgrade";
@@ -161,20 +164,51 @@ pub(crate) const PUSH_FACES: &str = "push_directions";
 pub(crate) const INPUT_FILTER: &str = "input_filter";
 pub(crate) const OUTPUT_FILTER: &str = "output_filter";
 
-pub(crate) fn faces(settings: &Compound, key: &str, default: u8) -> Vec<u8> {
-    match settings.get(key) {
-        Some(Value::List(directions)) => directions
-            .iter()
-            .take(6)
-            .filter_map(|direction| {
-                let Value::Byte(face) = direction else {
-                    return None;
-                };
-                u8::try_from(*face).ok().filter(|face| *face < 6)
-            })
-            .collect(),
-        _ => vec![default],
+fn directions_initialized(settings: &Compound) -> bool {
+    settings.contains_key(PULL_FACES) || settings.contains_key(PUSH_FACES)
+}
+
+pub(crate) fn write_faces(settings: &mut Compound, key: &str, faces: Vec<u8>) {
+    settings.insert(
+        key.into(),
+        Value::List(
+            faces
+                .into_iter()
+                .map(|face| Value::Byte(face as i8))
+                .collect(),
+        ),
+    );
+}
+
+/// The released wrapper fixes its absolute directions on its first tick.
+fn initialize_faces(settings: &mut Compound, bottom: u8, top: u8) -> bool {
+    if directions_initialized(settings) {
+        return false;
     }
+    write_faces(settings, PUSH_FACES, vec![bottom]);
+    write_faces(settings, PULL_FACES, vec![top]);
+    true
+}
+
+pub(crate) fn faces(settings: &Compound, key: &str, default: u8) -> Vec<u8> {
+    if !directions_initialized(settings) {
+        return vec![default];
+    }
+    let Some(Value::List(directions)) = settings.get(key) else {
+        // A saved empty/absent direction set must not turn into a new default.
+        return Vec::new();
+    };
+    let mut faces = Vec::new();
+    for direction in directions.iter().take(6) {
+        if let Value::Byte(face) = direction
+            && let Ok(face) = u8::try_from(*face)
+            && face < 6
+            && !faces.contains(&face)
+        {
+            faces.push(face);
+        }
+    }
+    faces
 }
 
 struct Capabilities {
@@ -339,36 +373,46 @@ fn run(world: World<'_>, position: Pos, upgrade: UpgradeTick) -> bool {
     if !container.ticks_hopper_upgrade() {
         return false;
     }
-    let Some(inventory) = container.inventory() else {
+    let Some(mut inventory) = container.inventory() else {
         return false;
     };
-    let Some(stack) = stack_upgrades::read_slots(
+    let Some(mut upgrades) = stack_upgrades::read_slots(
         inventory.entity_data(),
         crate::upgrade_slots::count(container.storage, inventory.entity_data()),
-    )
-    .and_then(|slots| slots.into_iter().nth(upgrade.slot).flatten()) else {
+    ) else {
         return false;
     };
-    if installed(&stack) != Some(upgrade.hopper) {
+    let Some(stack) = upgrades.get_mut(upgrade.slot).and_then(Option::as_mut) else {
+        return false;
+    };
+    if installed(stack) != Some(upgrade.hopper) {
         return false;
     }
     let Some(direction) = limited::Direction::read(container.snapshot.state) else {
         return false;
     };
     let (bottom, top) = direction.bottom_top();
-    let default = Compound::new();
-    let settings = filters::settings(&stack).unwrap_or(&default);
+    let Some(settings) = filters::settings_mut(stack) else {
+        return false;
+    };
+    let initialized = initialize_faces(settings, bottom, top);
+    let settings = settings.clone();
+    if initialized {
+        // Pay no stock here. Persist the real installed wrapper against the
+        // exact owning snapshot/archive before using the new directions.
+        stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
+        if !container.commit(world, inventory) {
+            return false;
+        }
+        crate::pages::schedule_refresh(world, container.position);
+    }
     let positions = std::iter::once(position).chain(container.other.as_ref().map(|(pos, _)| *pos));
     for (push, sides, default_face, filter) in [
         (true, PUSH_FACES, bottom, OUTPUT_FILTER),
         (false, PULL_FACES, top, INPUT_FILTER),
     ] {
-        let sides = if upgrade.hopper.is_advanced() {
-            faces(settings, sides, default_face)
-        } else {
-            vec![default_face]
-        };
-        let config = filters::compound(settings, filter);
+        let sides = faces(&settings, sides, default_face);
+        let config = filters::compound(&settings, filter);
         for face in sides {
             if positions.clone().any(|position_on_side| {
                 adjacent(position_on_side, face).is_some_and(|target| {
@@ -434,6 +478,20 @@ fn transfer(
     if !world.read(&[vanilla], &mut state) || state[0] == content::UNLOADED_STATE {
         return false;
     }
+    if push
+        && container.shared_bank_id().is_none()
+        && !compression::has_mode(inventory.entity_data())
+        && let Some(result) = batch_push::try_push(
+            world,
+            &container,
+            &inventory,
+            (vanilla, face, state[0]),
+            hopper,
+            config,
+        )
+    {
+        return result;
+    }
     let target = if let Some(block) = api.containers.at(world, vanilla, face) {
         // A full/empty block handler still wins over an intersecting vehicle.
         Endpoint::Block(block)
@@ -490,6 +548,14 @@ fn transfer(
                     moved: &transfer.moved,
                     insert: push,
                 };
+                if transfer.voided {
+                    return match &target {
+                        Endpoint::Block(_) => bank.commit_native_debit(world, &container, movement),
+                        Endpoint::Vehicle(vehicle) => {
+                            bank.commit_adjacent_debit(&container, vehicle, movement)
+                        }
+                    };
+                }
                 return match &target {
                     Endpoint::Block(_) => {
                         container.commit_shared_native(world, inventory, movement)
@@ -502,6 +568,19 @@ fn transfer(
                 };
             }
             container.commit_with(inventory, |participants| match &target {
+                Endpoint::Block(block) if transfer.voided => {
+                    containers::require_guarded_item_debit().is_ok_and(|debit| {
+                        debit.compare(
+                            block,
+                            transfer.native_slot,
+                            state[0],
+                            &transfer.expected,
+                            &transfer.moved,
+                            false,
+                            participants,
+                        )
+                    })
+                }
                 Endpoint::Block(block) => api.transfer.compare(
                     block,
                     transfer.native_slot,
@@ -511,13 +590,16 @@ fn transfer(
                     push,
                     participants,
                 ),
-                Endpoint::Vehicle(vehicle) => vehicle.compare(
-                    transfer.native_slot,
-                    &transfer.expected,
-                    &transfer.moved,
-                    push,
-                    participants,
-                ),
+                Endpoint::Vehicle(vehicle) => {
+                    !transfer.voided
+                        && vehicle.compare(
+                            transfer.native_slot,
+                            &transfer.expected,
+                            &transfer.moved,
+                            push,
+                            participants,
+                        )
+                }
             })
         },
     ) == Some(true)
@@ -575,18 +657,43 @@ struct Transfer {
     expected: Vec<u8>,
     moved: Vec<u8>,
     inventory: Inventory,
+    voided: bool,
+}
+
+fn push_matches(
+    target: &Endpoint<'_>,
+    slots: u32,
+    inventory: &Inventory,
+    hopper: Hopper,
+    config: Option<&Compound>,
+    template: &[u8],
+) -> Option<bool> {
+    let Some(config) = config else {
+        return Some(true);
+    };
+    let stack = crate::inventory::decode_stack(template)?;
+    let id = filters::item_id(&stack)?;
+    let policy = filters::FilterKind::Contents.resolve(config);
+    Some(if policy.list == filters::ListMode::Storage {
+        (0..slots).any(|slot| {
+            target
+                .stack(slot)
+                .and_then(|item| crate::inventory::decode_stack(&item))
+                .is_some_and(|sample| filters::matches_sample(config, &stack, id, &sample))
+        })
+    } else {
+        policy.matches_filter(
+            hopper.effective_filter_slots(true, config),
+            config,
+            inventory,
+            &stack,
+            id,
+        )
+    })
 }
 
 /// Native vehicle quotes and payment both require the exact stack encoding;
 /// digital inventory and recipe projections omit an empty component patch.
-fn native_stack(bytes: &[u8]) -> Option<Vec<u8>> {
-    let mut native: Compound = fastnbt::from_bytes(bytes).ok()?;
-    native
-        .entry("components".into())
-        .or_insert_with(|| Value::Compound(Compound::new()));
-    fastnbt::to_bytes(&native).ok()
-}
-
 fn plan_push(
     world: World<'_>,
     target: &Endpoint<'_>,
@@ -623,29 +730,8 @@ fn plan_push(
                 batch
             }
         };
-        if let Some(config) = config {
-            let stack = crate::inventory::decode_stack(&template)?;
-            let id = filters::item_id(&stack)?;
-            let policy = filters::FilterKind::Contents.resolve(config);
-            let allowed = if policy.list == filters::ListMode::Storage {
-                (0..slots).any(|slot| {
-                    target
-                        .stack(slot)
-                        .and_then(|item| crate::inventory::decode_stack(&item))
-                        .is_some_and(|sample| filters::matches_sample(config, &stack, id, &sample))
-                })
-            } else {
-                policy.matches_filter(
-                    hopper.effective_filter_slots(true, config),
-                    config,
-                    inventory,
-                    &stack,
-                    id,
-                )
-            };
-            if !allowed {
-                continue;
-            }
+        if !push_matches(target, slots, inventory, hopper, config, &template)? {
+            continue;
         }
         let offered = count.min(hopper.limit);
         let bytes = native_stack(&limited::remainder(&template, offered as i32)?)?;
@@ -680,6 +766,7 @@ fn plan_push(
                     expected: target.stack(slot).unwrap_or_default(),
                     moved,
                     inventory: shadow,
+                    voided: false,
                 });
             }
         }
@@ -728,6 +815,32 @@ fn plan_pull(
             }
         }
         let limit = info.count.min(hopper.limit);
+        if compressed && crate::voiding::installed(inventory) {
+            let mut shadow = inventory.clone();
+            let bounded = limited::remainder(&offered, limit as i32)?;
+            let Some(quote) =
+                compression::offer_processed(world, storage, &mut shadow, &bounded, |_| true)
+            else {
+                continue;
+            };
+            let remaining = if quote.remainder.is_empty() {
+                0
+            } else {
+                stack_api.info(&quote.remainder)?.count
+            };
+            let moved = limit.checked_sub(remaining)?;
+            if moved == 0 {
+                continue;
+            }
+            return Some(Transfer {
+                native_slot: slot,
+                storage_slot: quote.stored.unwrap_or(0),
+                expected,
+                moved: limited::remainder(&offered, moved as i32)?,
+                inventory: shadow,
+                voided: quote.stored.is_none(),
+            });
+        }
         if compressed {
             let mut shadow = inventory.clone();
             let bounded = limited::remainder(&offered, limit as i32)?;
@@ -743,6 +856,7 @@ fn plan_pull(
                     expected,
                     moved: limited::remainder(&offered, count as i32)?,
                     inventory: shadow,
+                    voided: false,
                 });
             }
         }
@@ -750,21 +864,51 @@ fn plan_pull(
         for count in (1..=limit).rev() {
             let moved = limited::remainder(&offered, count as i32)?;
             let mut shadow = inventory.clone();
-            let storage_slot = if compressed {
+            let insertion = if compressed {
                 compression::insert_ordinary(&mut shadow, &moved, max)
+                    .map(crate::voiding::Insertion::Stored)
             } else {
-                crate::voiding::insert(&mut shadow, storage, &moved, max).map(|edit| edit.slot())
+                crate::voiding::insert(&mut shadow, storage, &moved, max)
             };
-            if let Some(storage_slot) = storage_slot {
+            if let Some(insertion) = insertion {
                 return Some(Transfer {
                     native_slot: slot,
-                    storage_slot,
+                    storage_slot: insertion.slot(),
                     expected,
                     moved,
                     inventory: shadow,
+                    voided: matches!(insertion, crate::voiding::Insertion::Voided),
                 });
             }
         }
     }
     None
+}
+
+#[cfg(test)]
+mod direction_tests {
+    use super::*;
+
+    #[test]
+    fn first_physical_orientation_persists_and_partial_saved_sets_do_not_default() {
+        let mut settings = Compound::new();
+        settings.insert("enabled".into(), Value::Byte(1));
+        assert_eq!(faces(&settings, PULL_FACES, 1), [1]);
+        assert!(initialize_faces(&mut settings, 0, 1));
+        assert!(!initialize_faces(&mut settings, 2, 3));
+        assert_eq!(faces(&settings, PULL_FACES, 3), [1]);
+        assert_eq!(faces(&settings, PUSH_FACES, 2), [0]);
+        assert_eq!(settings.get("enabled"), Some(&Value::Byte(1)));
+
+        let mut saved = Compound::new();
+        saved.insert(
+            PUSH_FACES.into(),
+            Value::List(vec![Value::Byte(5), Value::Byte(5), Value::Byte(-1)]),
+        );
+        let before = saved.clone();
+        assert!(!initialize_faces(&mut saved, 0, 1));
+        assert_eq!(saved, before);
+        assert_eq!(faces(&saved, PUSH_FACES, 0), [5]);
+        assert!(faces(&saved, PULL_FACES, 1).is_empty());
+    }
 }

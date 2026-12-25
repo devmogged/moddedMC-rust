@@ -141,24 +141,26 @@ impl ManagedScreen {
         let save = player.prepare_menu_save(&cursor);
         let mut effects = Vec::new();
         after.record_equipment_changes(&before, &self.player_inventory, &mut effects);
-        let committed = after.commit(&self.player_inventory, &before, |after| {
-            (self.persist)(
-                player,
-                &MenuTransfer {
-                    before_container: &state.stacks,
-                    after_container: &next,
-                    overflow: &[],
-                    before_player: &before,
-                    after_player: after,
-                    before_cursor: &cursor,
-                    after_cursor: &cursor,
-                    drops: &[],
-                    player_save: save.as_ref(),
-                },
-                None,
-                super::Operation::Edit { converted: None },
-            )
-        });
+        let committed =
+            after.commit_with_inventory_event(&self.player_inventory, &before, player, |after| {
+                (self.persist)(
+                    player,
+                    &MenuTransfer {
+                        before_container: &state.stacks,
+                        after_container: &next,
+                        overflow: &[],
+                        before_player: &before,
+                        after_player: after,
+                        before_cursor: &cursor,
+                        after_cursor: &cursor,
+                        drops: &[],
+                        player_save: save.as_ref(),
+                    },
+                    None,
+                    super::Operation::Edit { converted: None },
+                    &mut None,
+                )
+            });
         if committed {
             state.stacks = next;
             self.inner.wide_drag = None;

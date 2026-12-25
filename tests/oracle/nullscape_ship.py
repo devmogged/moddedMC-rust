@@ -124,7 +124,7 @@ def predict(pack, hull, turn, rng):
     return expected, tuple(boxes), children
 
 
-def check_loot(children, stands, frames, *, java=False):
+def check_loot(children, stands, frames):
     pos, _, bottom, _ = children["brewing_stand"]
     if len(stands) != 1 or tuple(stands[0][k] for k in "xyz") != pos:
         raise ValueError("missing, duplicate or misplaced brewing stand")
@@ -132,7 +132,7 @@ def check_loot(children, stands, frames, *, java=False):
         if stands[0].get(key) != bottom["nbt"][key]:
             raise ValueError(f"incorrect brewing stand {key}")
 
-    pos, piece, _, rotation = children["elytra"]
+    pos, piece, _, _ = children["elytra"]
     if len(frames) != 1 or len(piece["entities"]) != 1:
         raise ValueError("missing or duplicate frame")
     frame = frames[0]
@@ -145,9 +145,9 @@ def check_loot(children, stands, frames, *, java=False):
         if frame.get(key) != original[key]:
             raise ValueError(f"incorrect frame {key}")
     yaw, pitch = frame["Rotation"]
-    # Java ItemFrame.setDirection resets yaw for the upward-facing frame.
-    expected_yaw = 0 if java and original["Facing"] == 1 else original["Rotation"][0] + 90 * rotation
-    if yaw % 360 != expected_yaw % 360 or pitch != original["Rotation"][1]:
+    # The up-facing loot frame gets its body angles from its mounting face,
+    # not the rotated template. Keep ItemRotation independent (checked above).
+    if original["Facing"] != 1 or (yaw % 360, pitch) != (0, -90):
         raise ValueError("incorrect frame rotation")
 
 
@@ -241,7 +241,7 @@ def check(native, java=None):
             check_java_start(starts.get(SHIP), coords, bounds)
             java_stands, java_frames = read_site(folder, area, bounds, expected, java=True)
             if present:
-                check_loot(children, java_stands, java_frames, java=True)
+                check_loot(children, java_stands, java_frames)
                 print(f"{name}: {len(expected)} Java states, piece bounds, loot and both counts matched. "
                       f"Body yaw: native={frames[0]['Rotation'][0]}, Java={java_frames[0]['Rotation'][0]}")
             elif java_stands or java_frames:

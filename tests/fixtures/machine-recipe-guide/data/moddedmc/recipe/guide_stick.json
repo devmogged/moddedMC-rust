@@ -1,0 +1,6 @@
+{
+  "type": "create:milling",
+  "ingredients": [{"item": "minecraft:stick"}],
+  "processing_time": 73,
+  "results": [{"id": "minecraft:paper", "count": 2}]
+}

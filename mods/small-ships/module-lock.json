@@ -4,6 +4,13 @@
     "smallships"
   ],
   "modules": {
+    "entity_traits": {
+      "path": "src/release_entity_traits.rs",
+      "rules": {
+        "entity_traits-rules.json": "da3b9757d0cad1f297922d56082c3bd2637b15cb7c3f5f6f366385132aa6df5f"
+      },
+      "sha256": "a826d953fe5c2fbc0b0fac2c2eb7d025933f861ea42525c3662abfd891abba3b"
+    },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {

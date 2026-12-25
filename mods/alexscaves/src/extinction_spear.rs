@@ -1,7 +1,6 @@
 //! Native charged and melee spirits from the released Extinction Spear.
 use std::num::NonZeroU32;
 
-use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable,
     abi::{
@@ -10,7 +9,7 @@ use moddedmc_api::{
     },
     content::{World, WorldExtension},
     effects,
-    entities::{self, Entity},
+    entities::{self, EntitiesExtension, Entity},
     equipment,
     interaction::{ItemUse, ItemUseControl, ItemUseStagePhase},
     mobs,
@@ -19,42 +18,20 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::weapon_enchantments::level_in_archive;
+
 pub(crate) const ITEM: &str = "alexscaves:extinction_spear";
 pub(crate) const SPIRIT: &str = "alexscaves:dinosaur_spirit";
-pub(crate) const DAMAGE: &str = "alexscaves:spirit_dinosaur";
+pub(crate) const DAMAGE: &str = crate::release_damage_keys::SPIRIT_DINOSAUR;
 const SUMMON: &str = "alexscaves:extinction_spear_summon";
 const START_TICKS: u32 = 72_000;
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_living_use_details()?;
+    entities::require()?.require_extension(EntitiesExtension::Movement)?;
     moddedmc_api::content::require()?.require_extension(WorldExtension::GameTime)?;
     projectile_world::require_named_commands()?;
     Ok(())
-}
-
-fn enchantment(stack: &[u8], id: &str) -> i32 {
-    let value = || {
-        let Value::Compound(stack) = fastnbt::from_bytes(stack).ok()? else {
-            return None;
-        };
-        let Value::Compound(components) = stack.get("components")? else {
-            return None;
-        };
-        let Value::Compound(enchants) = components.get("minecraft:enchantments")? else {
-            return None;
-        };
-        let levels = match enchants.get("levels") {
-            Some(Value::Compound(levels)) => levels,
-            _ => enchants,
-        };
-        match levels.get(id)? {
-            Value::Byte(v) => Some(i32::from(*v)),
-            Value::Short(v) => Some(i32::from(*v)),
-            Value::Int(v) => Some(*v),
-            _ => None,
-        }
-    };
-    value().unwrap_or(0).clamp(0, 255)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -147,7 +124,7 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -
                 (ctx.player, ctx.stack.read(), mobs::require())
                 && let (Some(view), Some(owner)) = (player.view(), mobs.uuid(player))
             {
-                let count = 3 + enchantment(&stack, "alexscaves:herd_phalanx");
+                let count = 3 + level_in_archive(&stack, "alexscaves:herd_phalanx");
                 summon_sound(ctx.world, view.position, SOUND_PLAYERS);
                 for index in 0..count {
                     let phase = index as f32 * (360. / count as f32);
@@ -178,9 +155,9 @@ pub(crate) fn melee(world: World<'_>, attacker: Entity<'_>, target: Entity<'_>) 
     let (Some(owner), Some(target)) = (mobs.uuid(attacker), mobs.uuid(target)) else {
         return;
     };
-    let level = gear
-        .living_held_stack(attacker, true)
-        .map_or(0, |stack| enchantment(&stack, "alexscaves:chomping_spirit"));
+    let level = gear.living_held_stack(attacker, true).map_or(0, |stack| {
+        level_in_archive(&stack, "alexscaves:chomping_spirit")
+    });
     let position = [
         (attacker_view.position[0] + target_view.position[0]) * 0.5,
         attacker_view.position[1] + 1.,
@@ -217,7 +194,7 @@ pub(crate) fn ferry(world: World<'_>, attacker: Entity<'_>, target: Entity<'_>, 
             Some(owner),
             Ability::Ferry {
                 target: target.map(u8::cast_signed),
-                level: enchantment(stack, "alexscaves:plummeting_flight"),
+                level: level_in_archive(stack, "alexscaves:plummeting_flight"),
                 since: 0,
             },
         ),
@@ -306,9 +283,14 @@ fn actively_holding(player: Entity<'_>) -> bool {
         == Some(ITEM)
 }
 
-fn orbit_point(center: [f64; 3], offset: f32, time: i64) -> [f64; 3] {
-    let (s, c) = f64::from((offset + time.rem_euclid(72) as f32 * 5.).to_radians()).sin_cos();
-    [center[0] - s * 2., center[1] + 1., center[2] + c * 2.]
+fn orbit_point(center: [f64; 3], offset: f32, owner_ticks: i32) -> [f64; 3] {
+    let angle = f64::from(offset + owner_ticks.wrapping_mul(5) as f32).to_radians() as f32;
+    let (s, c) = angle.sin_cos();
+    [
+        center[0] - f64::from(s) * 2.,
+        center[1] + 1.,
+        center[2] + f64::from(c) * 2.,
+    ]
 }
 
 fn length(v: [f64; 3]) -> f64 {
@@ -335,13 +317,14 @@ fn tick(event: &Event<'_>, spirit: &mut Spirit) -> bool {
     }
     match &mut spirit.ability {
         Ability::Orbit { offset } => {
-            let Some((center, active)) = owner
+            let Some((center, active, age)) = owner
                 .and_then(|id| {
                     entities.with_entity(world, id, |player| {
                         player.view().map(|view| {
                             (
                                 view.position,
                                 player.flags() & ENTITY_ALIVE != 0 && actively_holding(player),
+                                player.age().unwrap_or(0),
                             )
                         })
                     })
@@ -353,7 +336,8 @@ fn tick(event: &Event<'_>, spirit: &mut Spirit) -> bool {
             if !active {
                 spirit.fading = true;
             }
-            let next = orbit_point(center, *offset, world.game_time().unwrap_or(0));
+            // The owner, not the saved world's clock, determines the phase.
+            let next = orbit_point(center, *offset, age);
             let motion = std::array::from_fn(|i| (next[i] - position[i]) * 0.25);
             actor.set_position(std::array::from_fn(|i| position[i] + motion[i]));
             spirit.motion = motion;
@@ -505,6 +489,12 @@ mod tests {
         let b = orbit_point([0.; 3], 0., 1);
         assert_eq!(a, [0., 1., 2.]);
         assert!(b[0] < 0. && b[2] < 2.);
-        assert_eq!(a, orbit_point([0.; 3], 0., 72));
+        let end = orbit_point([0.; 3], 0., 72);
+        assert!(
+            a.into_iter()
+                .zip(end)
+                .all(|(a, b)| (a - b).abs() < 0.000_001)
+        );
+        assert!(orbit_point([10., 30., 40.], 60., 0)[0] < 9.);
     }
 }

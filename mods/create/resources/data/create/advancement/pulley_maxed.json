@@ -1,0 +1,30 @@
+{
+  "parent": "create:ejector_maxed",
+  "criteria": {
+    "0": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "description": {
+      "color": "#DBA213",
+      "translate": "advancement.create.pulley_maxed.desc",
+      "fallback": "Extend a Rope Pulley over 200 blocks deep"
+    },
+    "frame": "goal",
+    "icon": {
+      "count": 1,
+      "id": "create:rope_pulley"
+    },
+    "title": {
+      "translate": "advancement.create.pulley_maxed",
+      "fallback": "Rope to Nowhere"
+    }
+  },
+  "requirements": [
+    [
+      "0"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

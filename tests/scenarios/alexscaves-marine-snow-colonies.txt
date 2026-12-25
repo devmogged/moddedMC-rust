@@ -1,0 +1,118 @@
+# Alex's Caves 2.0.2: paid live-coral duplication and autonomous backed colonies.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1031 201 1026
+cmd fill 1028 199 1023 1034 205 1030 minecraft:smooth_stone
+cmd fill 1029 200 1024 1033 204 1029 minecraft:air
+cmd setblock 1031 201 1025 minecraft:water
+cmd setblock 1031 201 1026 minecraft:tube_coral_block
+botstart tester
+await 25 \[bot\] joined as tester
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 1031.5 200 1028.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1028\.5
+cmd item replace entity tester hotbar.0 with alexscaves:marine_snow[minecraft:custom_data={MarinePaid:81}] 2
+cmd item replace entity tester weapon.offhand with alexscaves:marine_snow[minecraft:custom_data={MarinePaid:82}] 2
+bot hotbar 0
+await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:2,components:{"minecraft:custom_data":{MarinePaid:81}}}] if block 1031 201 1025 minecraft:water if block 1031 201 1026 minecraft:tube_coral_block
+# Either original 1-in-2 drop result charges the hand; the still living block is never replaced.
+bot use 1031 201 1026 south main 0.5 0.62 1.0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:81}}}] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:2,components:{"minecraft:custom_data":{MarinePaid:82}}}] if block 1031 201 1026 minecraft:tube_coral_block
+# Inspect each original release roll while its drop is still at the clipped hit.
+# Move observed drops to a sealed cold-check bin before another sample can merge.
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:tube_coral_block"}}]
+cmd fill 1035 199 1026 1038 203 1029 minecraft:smooth_stone
+cmd fill 1036 200 1027 1037 202 1028 minecraft:air
+cmd scoreboard objectives add marine dummy
+cmd scoreboard players set harvest marine 0
+cmd item replace entity tester hotbar.0 with minecraft:stick 1
+cmd item replace entity tester weapon.offhand with alexscaves:marine_snow[minecraft:custom_data={MarinePaid:82}] 17
+cmd tp tester 1031.5 200 1029.4 180 0
+await 10 \[bot\] teleported to .*1031\.5.*1029\.4
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:16,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:15,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:14,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:13,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:12,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:11,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:10,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:9,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:8,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:7,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:6,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:5,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:4,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:3,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:2,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+cmd execute positioned 1031.5 201.5 1027 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block",count:1}}] run scoreboard players add harvest marine 1
+cmd execute positioned 1031.5 201.5 1027 run tp @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}] 1036.5 200.5 1027.5
+await-cmd 5 ^harvest has (?:[1-9]|1[0-5]) marine$ && scoreboard players get harvest marine
+# Creative may duplicate too, but cannot spend the original exact hand.
+cmd gamemode creative tester
+bot use 1031 201 1026 south off 0.5 0.62 1.0
+await-cmd 6 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:82}}}] if block 1031 201 1026 minecraft:tube_coral_block
+cmd gamemode survival tester
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1031 201 1026 if block 1031 201 1026 minecraft:tube_coral_block
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute positioned 1036.5 200.5 1027.5 if entity @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_block"}}]
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:82}}}]
+bot quit
+reject-log (?i)panicked|failed to register|failed to commit|\[bot\] error
+stop

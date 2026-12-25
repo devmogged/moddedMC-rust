@@ -43,6 +43,98 @@ class ImportTest(unittest.TestCase):
         self.invoke(path, "--port", self.crate, "--select", "demo/recipe/*", "--write", "--init")
         return self.crate / "resources" / RECIPE
 
+    def test_member_receipt_reuses_complete_archive_without_decoded_data_or_shared_mutation(self):
+        files = {
+            "fabric.mod.json": '{"id":"demo"}',
+            "data/demo/recipes/widget.json": dict(SHAPED, result={"item": "demo:widget"}),
+            RECIPE: SHAPED,
+            "data/demo/worldgen/biome/broken.json": '{"bad":',
+            "assets/demo/models/block/widget.json": '{"parent":"minecraft:block/block"}',
+            "demo/Owner.class": b"class witness",
+        }
+        source = self.jar(files)
+        cold = port_jar.Release(source, normalize=False)
+        expected = list(cold.hashes.items())
+
+        def image(receipt):
+            self.assertFalse(hasattr(receipt, "data"))
+            return list(receipt.hashes.items())
+
+        self.assertEqual(image(port_jar.Release.members(source)), expected)
+        with port_jar.reuse_release_metadata():
+            # A real recipe/plan reader starts with the normalized variant.
+            # Its verified raw tier can answer a later selected-owner query
+            # before an unnormalized decoded snapshot has even been made.
+            port_jar.Release(source)
+            cache = port_jar._RELEASE_REUSE.get()
+            raw_key = (cold.sha256,)
+            variant_key = (cold.sha256, None, False, False)
+            self.assertIn(raw_key, cache)
+            self.assertNotIn(variant_key, cache)
+            with (patch.object(port_jar, "deepcopy", side_effect=AssertionError("decoded clone")),
+                  patch.object(port_jar, "_restore_raw_release", side_effect=AssertionError("data replay")),
+                  patch.object(zipfile.ZipFile, "read", side_effect=AssertionError("member inflation")),
+                  patch.object(port_jar.hashlib, "file_digest", wraps=port_jar.hashlib.file_digest) as digest):
+                selected = port_jar.Release.members(source)
+                self.assertEqual(selected.source_path, Path(source))
+                self.assertEqual(selected.sha256, cold.sha256)
+                self.assertEqual(image(selected), expected)
+                selected.hashes.clear()
+                again = port_jar.Release.members(source)
+                self.assertEqual(image(again), expected)
+                self.assertEqual(digest.call_count, 2)
+            self.assertNotIn(variant_key, cache)
+            full = port_jar.Release(source, normalize=False)
+            self.assertEqual(list(full.hashes.items()), expected)
+            self.assertEqual(full.data, cold.data)
+            self.assertEqual(full.issues, cold.issues)
+            self.assertIn(variant_key, cache)
+            # The retained exact variant alone is also complete authority.
+            cache.pop(raw_key)
+            with (patch.object(port_jar, "deepcopy", side_effect=AssertionError("decoded clone")),
+                  patch.object(port_jar, "_restore_raw_release", side_effect=AssertionError("data replay")),
+                  patch.object(zipfile.ZipFile, "read", side_effect=AssertionError("member inflation"))):
+                self.assertEqual(image(port_jar.Release.members(source)), expected)
+            # A changed source path cannot borrow either old receipt.
+            changed = self.jar({**files, "demo/Owner.class": b"new class witness"})
+            fresh = port_jar.Release.members(changed)
+            self.assertNotEqual(fresh.sha256, cold.sha256)
+            self.assertNotEqual(fresh.hashes["class", "demo/Owner.class"],
+                                cold.hashes["class", "demo/Owner.class"])
+            self.assertEqual(image(fresh), list(port_jar.Release(changed, normalize=False).hashes.items()))
+
+    def test_imports_legacy_and_modern_random_loot_without_widening_choices(self):
+        legacy = {"pools": [{"entries": [
+            {"type": "minecraft:item", "name": "minecraft:leather_boots",
+             "functions": [{"function": "minecraft:enchant_randomly",
+                            "enchantments": ["minecraft:depth_strider"]}]},
+            {"type": "minecraft:item", "name": "minecraft:book",
+             "functions": [{"function": "minecraft:enchant_randomly", "enchantments": []}]},
+        ]}]}
+        modern_functions = [
+            {"function": "minecraft:set_damage", "damage": {"min": 0.15, "max": 0.8}},
+            {"function": "minecraft:enchant_randomly", "options": "#minecraft:on_random_loot"},
+        ]
+        modern = {"pools": [{"entries": [{"type": "minecraft:item", "name": "demo:knife",
+                                         "functions": modern_functions}]}]}
+        implicit = {"pools": [{"entries": [{"type": "minecraft:item", "name": "minecraft:book",
+                                           "functions": [{"function": "minecraft:enchant_randomly"}]}]}]}
+        source = self.jar({"data/demo/loot_tables/barter.json": legacy,
+                           "data/demo/loot_table/chest.json": modern,
+                           "data/demo/loot_table/monster_box.json": implicit})
+        release = port_jar.Release(source)
+        table, _ = release.data["demo/loot_table/barter.json"]
+        first, second = table["pools"][0]["entries"]
+        self.assertEqual(first["functions"], [{"function": "minecraft:enchant_randomly",
+                                             "options": ["minecraft:depth_strider"],
+                                             "only_compatible": False}])
+        self.assertEqual(second["functions"], [{"function": "minecraft:enchant_randomly"}])
+        self.assertEqual(release.data["demo/loot_table/chest.json"][0], modern)
+        self.assertEqual(release.data["demo/loot_table/monster_box.json"][0], implicit)
+        legacy["pools"][0]["entries"][0]["functions"][0]["options"] = "minecraft:unbreaking"
+        conflict = self.jar({"data/demo/loot_tables/barter.json": legacy}, "conflict.jar")
+        self.assertIn("demo/loot_table/barter.json", port_jar.Release(conflict).issues)
+
     def test_reviewed_data_map_update_keeps_tag_priority_and_protects_local_changes(self):
         name = "demo/data_maps/item/prices.json"
         values = {"demo:fruit": {"cost": {"buy": 3}}, "#other:food": {"cost": {"buy": 1.5}}}

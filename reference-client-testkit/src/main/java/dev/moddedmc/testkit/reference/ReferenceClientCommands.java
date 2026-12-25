@@ -43,10 +43,13 @@ import org.joml.Quaternionf;
  * The protocol transport owns authentication, request framing and socket deadlines.
  */
 final class ReferenceClientCommands {
-    static final List<String> CAPABILITIES = List.of("ping", "join", "disconnect", "reconnect", "wait_resource_pack",
+    private static final List<String> COMMON = List.of("ping", "join", "disconnect", "reconnect", "wait_resource_pack",
             "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move", "jump", "sneak", "use", "attack",
             "hotbar_select", "key_press", "open_screen", "close_screen", "read_screen", "slot_click",
-            "screenshot", "assert_model", "assert_render_state_changes", "frame_stats", "jvm_stats", "shutdown");
+            "screenshot", "frame_stats", "jvm_stats", "shutdown");
+    static final List<String> CAPABILITIES = ReferenceProfile.KINETICS == null ? COMMON
+            : java.util.stream.Stream.concat(COMMON.stream(),
+                    java.util.stream.Stream.of("assert_model", "assert_render_state_changes")).toList();
     private static final Gson GSON = new Gson();
     private final Minecraft client;
     private final Path runDir;
@@ -199,7 +202,7 @@ final class ReferenceClientCommands {
                 defer(future, deadline, false, true, () -> {
                     requirePlayer();
                     try {
-                        JsonObject result = ResourcePacks.observe(client, expected, required);
+                        JsonObject result = ResourcePacks.observe(client, expected, required, false, client.getOverlay() == null);
                         return result.remove("satisfied").getAsBoolean() ? result : null;
                     } catch (ReflectiveOperationException failure) {
                         throw blocked("UNSUPPORTED", "Pinned pack-manager observation unavailable");
@@ -348,7 +351,7 @@ final class ReferenceClientCommands {
                 if (!"rotation".equals(string(a, "property"))) throw blocked("UNSUPPORTED", "Only kinetic rotation is observed");
                 int duration = integer(a, "ticks", 1, 6000);
                 long[] start = {-1};
-                CreateRenderProbe.Sample[] first = {null}, changed = {null};
+                KineticSample[] first = {null}, changed = {null};
                 defer(future, deadline, true, true, () -> {
                     var sample = kineticSample(pos);
                     if (sample == null) return null;
@@ -391,9 +394,10 @@ final class ReferenceClientCommands {
         }
     }
 
-    private CreateRenderProbe.Sample kineticSample(BlockPos pos) {
+    private KineticSample kineticSample(BlockPos pos) {
         requirePlayer();
-        try { return CreateRenderProbe.sample(client, pos); }
+        if (ReferenceProfile.KINETICS == null) throw blocked("UNSUPPORTED", "This release has no kinetic probe");
+        try { return ReferenceProfile.KINETICS.apply(client, pos); }
         catch (IllegalStateException failure) { throw failed("ASSERTION", failure.getMessage()); }
     }
 

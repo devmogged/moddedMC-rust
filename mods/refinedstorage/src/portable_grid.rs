@@ -429,13 +429,13 @@ impl Grid {
         ctx: &GhostClick<'_>,
         entity: Entity<'_>,
     ) -> Option<()> {
-        let action = Action {
-            player: ctx.player,
-            world: ctx.world,
-            inventory: ctx.inventory,
-            tag: 0,
-            quick_move: ctx.kind == GhostClickKind::QuickMove,
-        };
+        let action = Action::click(
+            ctx.player,
+            ctx.world,
+            ctx.inventory,
+            0,
+            ctx.kind == GhostClickKind::QuickMove,
+        );
         let carrier = self.carrier.live(api, ctx.world, entity, &ctx.player)?;
         let mut state = carrier.state()?;
         let creative = carrier.creative(api);
@@ -599,13 +599,7 @@ impl Grid {
         let Some(source) = ContainerSource::shift(ctx) else {
             return;
         };
-        let action = Action {
-            player: ctx.player,
-            world: ctx.world,
-            inventory: ctx.inventory,
-            tag: 0,
-            quick_move: true,
-        };
+        let action = Action::click(ctx.player, ctx.world, ctx.inventory, 0, true);
         let _ = ctx.player.with_entity_context(|_, entity| {
             self.container_click(api, &action, entity, source, None, FluidClick::Entire)
         });
@@ -874,10 +868,13 @@ impl Grid {
         slot: usize,
         mode: FluidClick,
     ) {
-        let action = Action {
-            tag: CONTENT + slot as u64,
-            ..*ctx
-        };
+        let action = Action::click(
+            ctx.player,
+            ctx.world,
+            ctx.inventory,
+            CONTENT + slot as u64,
+            ctx.quick_move,
+        );
         let _ = ctx
             .player
             .with_entity_context(|_, entity| self.handle(api, &action, entity, page, mode));
@@ -902,8 +899,7 @@ impl Grid {
             return None;
         }
         if self.container_fluid() && !cursor.is_empty() {
-            if !ctx.quick_move
-                && let Some(index) = ctx.tag.checked_sub(CONTENT).map(|index| index as usize)
+            if let Some(index) = ctx.tag.checked_sub(CONTENT).map(|index| index as usize)
                 && index < catalogue::CAPACITY
             {
                 let record = match self.entries.get(index) {

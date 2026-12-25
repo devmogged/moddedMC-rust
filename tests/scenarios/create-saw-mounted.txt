@@ -1,35 +1,7 @@
 # A mounted saw pauses at a tree, fills its attached chest, and continues after restart.
 mods target\mods\create.mmc
 start
-expect registered content block create:mechanical_saw
-botstart tester
-wait 3
-expect \[bot\] joined as tester
-cmd tp tester 2582.5 100 2582.5
-wait 2
-cmd fill 2575 98 2575 2588 98 2588 minecraft:stone
-cmd fill 2575 99 2575 2588 106 2588 minecraft:air
-cmd setblock 2580 100 2580 create:creative_motor[facing=up]
-wait 0.5
-cmd kinetics 2580 100 2580 0
-cmd item replace entity tester hotbar.0 with create:sticky_mechanical_piston
-bot look 90 0
-wait 0.3
-bot place 2580 100 2580 up
-await-cmd 6 create:sticky_mechanical_piston\[axis_along_first=true,facing=east,state=retracted\] at 2580 101 2580 && kinetics 2580 101 2580
-cmd fill 2577 101 2580 2579 101 2580 create:piston_extension_pole[facing=east,waterlogged=false]
-cmd setblock 2581 101 2580 minecraft:slime_block
-cmd setblock 2581 102 2580 create:mechanical_saw[facing=east]
-cmd setblock 2581 101 2581 minecraft:chest
-cmd setblock 2581 101 2579 create:mechanical_saw[facing=up]
-cmd item replace entity tester hotbar.0 with create:shaft
-wait 0.5
-bot use 2581 101 2579 up main 0.5 0.75 0.6875
-await 8 Filter: create:shaft
-cmd fill 2582 102 2580 2582 104 2580 minecraft:oak_log
-cmd setblock 2582 104 2581 minecraft:oak_leaves[distance=1,persistent=true]
-wait 0.5
-cmd kinetics 2580 100 2580 -128
+steps create-mounted-output-saw-setup
 await-cmd 5 ^Test passed && execute positioned 2580.5 101.5 2580.5 if entity @e[type=minecraft:block_display,distance=..0.05]
 wait 0.2
 bot expect block 2582 102 2580 minecraft:oak_log

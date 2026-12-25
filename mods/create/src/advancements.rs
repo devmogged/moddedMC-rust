@@ -80,8 +80,27 @@ pub(crate) fn uses_machine_owner(kind: crate::kinetics::Kind) -> bool {
     use crate::kinetics::Kind;
     matches!(
         kind,
-        Kind::Arm(_) | Kind::Crafter(_) | Kind::Deployer { .. } | Kind::SpeedController(_)
+        Kind::Arm(_)
+            | Kind::Crafter(_)
+            | Kind::Deployer { .. }
+            | Kind::SpeedController(_)
+            | Kind::Windmill(_)
+            | Kind::Pulley(_)
     )
+}
+
+pub(crate) fn award_kinetic_placer(
+    kinetics: &mut crate::kinetics::Kinetics,
+    world: World<'_>,
+    pos: Pos,
+    advancement: &'static str,
+) {
+    if let Some(owner) = kinetics
+        .get_mut(pos)
+        .and_then(|be| be.advancement_owner.as_deref_mut())
+    {
+        owner.award(world, advancement);
+    }
 }
 
 impl MachineOwner {

@@ -1,6 +1,9 @@
 //! Storage .137 barrel material recipe and item/block metadata handoff.
-//! The pinned vanilla outline table proves the whitelist. Crafting callbacks
-//! have no outline-world context, so unfamiliar item/shape pairs are refused.
+//! Crafting callbacks have no outline-world context. Use the 26.3 vanilla
+//! registry's item-backed, unshifted default outline volumes, not collision
+//! shape, opacity, tags or the handful of pre-baked fallback textures.
+use std::sync::LazyLock;
+
 use fastnbt::Value;
 use moddedmc_api::{
     crafting::{Finished, NativeRecipe},
@@ -16,7 +19,7 @@ use crate::{
 
 pub(crate) const SERIALIZER: &str = "sophisticated-storage:barrel_material";
 pub(crate) const MATERIALS: &str = "sophisticatedstorage:barrel_materials";
-const CUBES: &[&str] = &[
+pub(crate) const BAKED_MATERIALS: &[&str] = &[
     "minecraft:stone",
     "minecraft:cobblestone",
     "minecraft:stone_bricks",
@@ -25,6 +28,21 @@ const CUBES: &[&str] = &[
     "minecraft:deepslate_bricks",
     "minecraft:oak_planks",
 ];
+static VANILLA_MATERIALS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    include_str!("../vanilla-26.3-full-outline-materials.txt")
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+});
+
+pub(crate) fn material_index(id: &str) -> Option<usize> {
+    VANILLA_MATERIALS.binary_search(&id).ok()
+}
+
+pub(crate) fn material_name(index: usize) -> Option<&'static str> {
+    VANILLA_MATERIALS.get(index).copied()
+}
+
 const LEAVES: [&str; 7] = [
     "side",
     "side_trim",
@@ -62,7 +80,7 @@ pub(crate) fn inflate(materials: &Compound) -> Option<Leaves<'_>> {
         let Value::String(id) = value else {
             return None;
         };
-        if !CUBES.contains(&id.as_str()) {
+        if !approved(id) {
             return None;
         }
         if let Some(index) = LEAVES.iter().position(|leaf| *leaf == part.as_str()) {
@@ -175,13 +193,13 @@ fn item_tints(item: &mut Compound, materials: &Compound) -> Option<()> {
 }
 
 pub(crate) fn approved(id: &str) -> bool {
-    CUBES.contains(&id)
+    material_index(id).is_some()
 }
 
 pub(crate) fn sample(raw: &[u8]) -> Option<&'static str> {
     let item = decode_stack(raw)?;
     let id = filters::item_id(&item)?;
-    let material = *CUBES.iter().find(|&&candidate| candidate == id)?;
+    let material = material_name(material_index(id)?)?;
     API.get()?.stacks.info(raw)?.block.then_some(material)
 }
 

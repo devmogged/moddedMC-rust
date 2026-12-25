@@ -27,7 +27,7 @@ pub(crate) use outlet::wrench as wrench_outlet;
 mod visual;
 pub(crate) use visual::Visuals;
 
-pub const ID: &str = "create:basin";
+pub const ID: &str = crate::release_machine_owners::BASIN[0];
 pub const FACINGS: [&str; 5] = ["down", "north", "south", "west", "east"];
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -242,8 +242,8 @@ impl Basin {
         true
     }
 
-    pub fn consume(&mut self, matches: impl Fn(&str) -> bool) -> bool {
-        self.take_ingredient(matches).is_some()
+    pub(crate) fn consume(&mut self, matches: impl Fn(&BasinStack) -> bool) -> bool {
+        self.take_matching_stack(matches).is_some()
     }
 
     pub(crate) fn take_ingredient(&mut self, matches: impl Fn(&str) -> bool) -> Option<BasinStack> {

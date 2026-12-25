@@ -254,11 +254,9 @@ pub(crate) fn finish_upgrade(
     let mut payload = Payload::decode(&item)?;
     // Group recipes do not yet resize the separate canonical bank. Never
     // make a linked shell appear upgraded without moving its real contents.
-    if payload
-        .data
-        .iter()
-        .any(crate::linked_storage::is_pair_primary)
-    {
+    if payload.data.iter().any(|cell| {
+        crate::linked_storage::is_pair_primary(cell) || tanks::linked_marker_shell(cell)
+    }) {
         return None;
     }
     let result = decode_stack(recipe.result)?;

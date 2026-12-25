@@ -50,16 +50,16 @@ class NullscapeShipTests(TestCase):
         children = {"brewing_stand": ((-4, 3, 9), {}, {"nbt": stand}, 0),
                     "elytra": ((-1, 4, 5), piece, {}, 2)}
         actual = deepcopy(stand) | {"x": -4, "y": 3, "z": 9}
-        placed = deepcopy(frame) | {"Pos": [-0.5, 4.03125, 5.5], "Rotation": [-180, -90]}
+        placed = deepcopy(frame) | {"Pos": [-0.5, 4.03125, 5.5], "Rotation": [0, -90]}
         ship.check_loot(children, [actual], [placed])
-        java_frame = placed | {"Rotation": [0, -90]}
-        ship.check_loot(children, [actual], [java_frame], java=True)
-        with self.assertRaisesRegex(ValueError, "frame rotation"):
-            ship.check_loot(children, [actual], [placed], java=True)
-        with self.assertRaisesRegex(ValueError, "frame Item"):
-            ship.check_loot(children, [actual], [java_frame | {"Item": {}}], java=True)
+        ship.check_loot(children, [actual], [placed | {"Rotation": [360, -90]}])
+        # The old native frame kept the rotated template yaw. It must not
+        # qualify just because its item, location and visible item turns match.
+        for rotation in ([180, -90], [-180, -90], [0, 90], [0, 0]):
+            with self.subTest(rotation=rotation), self.assertRaisesRegex(ValueError, "frame rotation"):
+                ship.check_loot(children, [actual], [placed | {"Rotation": rotation}])
         for frames in ([], [placed, placed], [placed | {"Item": {}}], [placed | {"ItemRotation": 2}],
-                       [placed | {"Pos": [0.5, 4.03125, 5.5]}], [placed | {"Rotation": [0, -90]}]):
+                       [placed | {"Pos": [0.5, 4.03125, 5.5]}], [placed | {"Facing": 0}]):
             with self.assertRaises(ValueError):
                 ship.check_loot(children, [actual], frames)
         actual["Items"][0]["Slot"] = 1

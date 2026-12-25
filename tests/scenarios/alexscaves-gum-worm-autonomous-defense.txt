@@ -1,0 +1,70 @@
+# Original Gum Worm defends against an actual attacker, not any nearby player.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 96 96 127 127
+await-cmd 50 ^Test passed$ && execute if loaded 112 150 112
+cmd fill 96 149 96 126 149 126 minecraft:stone
+cmd fill 96 150 96 126 159 126 minecraft:air
+botstart tester
+await 25 \[bot\] joined as tester
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 108.5 150 112.5 -90 0
+await 20 \[bot\] teleported to .*108\.5.*112\.5
+cmd summon alexscaves:gum_worm 112.5 150 112.5 {PersistenceRequired:1b,Tags:["unprovoked_worm"]}
+await-cmd 10 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm,tag=unprovoked_worm] if entity @e[type=alexscaves:gum_worm_segment]
+wait 2.4
+await-cmd 4 unprovoked-player-unhurt$ && execute if data entity tester {Health:20f} run say unprovoked-player-unhurt
+# A second stationary witness is only staged for a physical ordinary hit.
+cmd kill @e[tag=unprovoked_worm]
+cmd summon alexscaves:gum_worm 120.5 150 112.5 {PersistenceRequired:1b,NoAI:1b,Tags:["paid_worm"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=paid_worm,nbt={Health:150f}]
+cmd tp tester 117.8 150 112.5 -90 0
+await 12 \[bot\] teleported to .*117\.8.*112\.5
+cmd item replace entity tester hotbar.0 with minecraft:iron_sword
+bot hotbar 0
+bot look-at 120.5 151.0 112.5
+wait 0.8
+cmd data merge entity @e[tag=paid_worm,limit=1] {NoAI:0b}
+bot attack minecraft:ravager 120.5 150 112.5
+await-cmd 8 true-paid-hit$ && execute if data entity tester Inventory[{id:"minecraft:iron_sword",components:{"minecraft:damage":1}}] unless entity @e[tag=paid_worm,nbt={Health:150f}] run say true-paid-hit
+await-cmd 7 following entity data: 11f$ && data get entity tester Health
+# The positively heard original attack event originates from the true paid defense.
+await 8 \[bot\] sound: alexscaves:gum_worm_attack$
+# Now test an idle buried creature, with no attacker or hook, in real Candy
+# material. It must move and make a surface breach without mining a passage.
+cmd gamemode creative tester
+cmd forceload add 112 80 175 143
+await-cmd 40 ^Test passed$ && execute if loaded 128 135 96 if loaded 159 135 96 if loaded 128 135 127 if loaded 159 135 127
+cmd fill 128 116 96 159 142 127 alexscaves:block_of_polished_chocolate
+cmd fill 128 143 96 159 168 127 minecraft:air
+await-cmd 8 exact-chocolate-terrace$ && execute if block 144 135 112 alexscaves:block_of_polished_chocolate if block 144 142 112 alexscaves:block_of_polished_chocolate if block 144 143 112 minecraft:air run say exact-chocolate-terrace
+cmd tp tester 146.5 146 112.5
+await 20 \[bot\] teleported to .*146\.5.*112\.5
+cmd summon alexscaves:gum_worm 144.5 135.5 112.5 {PersistenceRequired:1b,Tags:["wild_breacher"]}
+await-cmd 22 native-worm-breach$ && execute if entity @e[tag=wild_breacher,x=113,y=144,z=81,dx=60,dy=24,dz=60] if block 144 135 112 alexscaves:block_of_polished_chocolate if block 144 142 112 alexscaves:block_of_polished_chocolate run say native-worm-breach
+# A paid shot, not proximity or an administrator's target assignment, makes
+# another buried Worm breach toward its actual shooter from over 13 blocks.
+cmd kill @e[tag=paid_worm]
+cmd kill @e[tag=wild_breacher]
+cmd summon alexscaves:gum_worm 154.5 141.8 120.5 {PersistenceRequired:1b,NoAI:1b,NoGravity:1b,Tags:["far_paid_worm"]}
+await-cmd 8 far-worm-ready$ && execute if entity @e[tag=far_paid_worm,nbt={Health:150f}] if block 154 142 120 alexscaves:block_of_polished_chocolate run say far-worm-ready
+cmd tp tester 133.5 143 120.5 -90 0
+await 18 \[bot\] teleported to .*133\.5.*120\.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:bow
+cmd item replace entity tester inventory.0 with minecraft:arrow[minecraft:custom_data={WormDefense:7}]
+bot hotbar 0
+bot look-at 154.5 144.05 120.5
+bot use-item main
+wait 1.15
+cmd data merge entity @e[tag=far_paid_worm,limit=1] {NoAI:0b}
+bot release-item
+await-cmd 12 true-ranged-provocation$ && execute if data entity tester Inventory[{id:"minecraft:bow",components:{"minecraft:damage":1}}] unless data entity tester Inventory[{id:"minecraft:arrow"}] if entity @e[tag=far_paid_worm] unless entity @e[tag=far_paid_worm,nbt={Health:150f}] run say true-ranged-provocation
+await-cmd 8 real-far-defense-breach$ && execute if entity @e[tag=far_paid_worm,x=131,y=144,z=117,dx=21,dy=21,dz=6] if block 145 142 120 alexscaves:block_of_polished_chocolate run say real-far-defense-breach
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

@@ -67,9 +67,7 @@ bot expect slot 14 minecraft:iron_ingot 2
 bot inventory-click 14 shift-left
 wait 1
 bot expect slot 14 minecraft:air 0
-bot inventory-click 23 left
-wait 1
-await-cmd 5 alice has 1 experience points && experience query alice points
+await-cmd 8 alice has [12] experience points && experience query alice points
 await-cmd 5 Found 2 matching item && clear alice minecraft:iron_ingot 0
 bot inventory-close
 reject (?i)panicked|trapped|failed to register|\[bot\] error

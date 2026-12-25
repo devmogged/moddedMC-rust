@@ -73,6 +73,12 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::gumbeeper::actor_event(&event) {
             return false;
         }
+        if crate::gum_worm::actor_event(&event) {
+            return false;
+        }
+        if crate::candy_cane_hook::actor_event(&event) {
+            return false;
+        }
         if crate::sugar_staff::actor_event(&event) {
             return false;
         }
@@ -91,11 +97,16 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::extinction_spear::actor_event(&event) {
             return false;
         }
+        if crate::relicheirus::actor_event(&event) || crate::atlatitan::stomp::actor_event(&event) {
+            return false;
+        }
         crate::mine_guardian::actor_event(&event);
         crate::abyssal_waves::actor_event(&event);
         crate::abyssal_water_bolt::actor_event(&event)
     })?;
     crate::submarine::register_kind(kind)?;
+    crate::relicheirus::register_kind(kind)?;
+    crate::atlatitan::stomp::register_kind(kind)?;
     crate::spears::register_kind(kind)?;
     crate::galena_gauntlet::register_kind(kind)?;
     crate::quarry::register(registry, kind)?;
@@ -144,6 +155,24 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 )?;
             continue;
         }
+        if definition.id == crate::relicheirus::FALLING_TREE {
+            types.register::<crate::relicheirus::TreeFactory>(
+                registry,
+                &definition.id,
+                definition.width,
+                definition.height,
+            )?;
+            continue;
+        }
+        if definition.id == crate::atlatitan::stomp::ID {
+            types.register::<crate::atlatitan::stomp::Factory>(
+                registry,
+                &definition.id,
+                definition.width,
+                definition.height,
+            )?;
+            continue;
+        }
         if definition.id == crate::mine_guardian::ANCHOR {
             physical.register_physical::<Spawn>(
                 registry,
@@ -182,6 +211,24 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         }
         if definition.id == crate::gumbeeper::BALL {
             crate::gumbeeper::register_actor(registry, definition.width, definition.height)?;
+            continue;
+        }
+        if definition.id == crate::gum_worm::SEGMENT {
+            physical.register_physical::<crate::gum_worm::SegmentFactory>(
+                registry,
+                &definition.id,
+                definition.width,
+                definition.height,
+            )?;
+            continue;
+        }
+        if definition.id == crate::candy_cane_hook::ID {
+            types.register::<crate::candy_cane_hook::Factory>(
+                registry,
+                &definition.id,
+                definition.width,
+                definition.height,
+            )?;
             continue;
         }
         if definition.id == crate::melted_caramel::ID {

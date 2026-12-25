@@ -1,0 +1,113 @@
+# SSN 1.13.2: two actual ghost rows per phase, one real furnace and
+# physically paid stock. Each redstone opening exposes only one work update.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add -7 -7 7 7
+tick 40
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setworldspawn 0 150 -3
+cmd setblock -1 150 0 storagenetwork:master
+cmd setblock -2 150 0 storagenetwork:storage_kabel[west=inventory,east=cable]
+cmd setblock -3 150 0 sophisticatedstorage:barrel
+cmd data merge block -3 150 0 {Items:[{Slot:4b,id:"minecraft:iron_ore",count:1}]}
+cmd setblock -1 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable]
+cmd setblock -1 150 -2 minecraft:barrel
+cmd setblock 0 150 0 storagenetwork:process_kabel[west=cable,south=inventory]
+cmd data merge block 0 150 0 {storagenetwork_filter:{allowlist:0b,nbt:0b,needsRedstone:1b,patterns:[]}}
+cmd setblock 0 150 1 minecraft:furnace[facing=east]
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ore
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":8,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":31,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":39,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ore"}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:iron_ore"}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:iron_ingot"}
+client-step 12 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data block -3 150 0 Items[{id:"minecraft:iron_ore",count:1}] unless data block 0 150 1 Items[0] if data block 0 150 0 storagenetwork_filter.process{phase:"exporting",index:0,pending:1} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ore",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1}]
+expect ^Test passed$
+cmd setblock 0 151 0 minecraft:redstone_block
+tick 4
+cmd execute unless data block -3 150 0 Items[0] if data block 0 150 1 Items[{Slot:0b,id:"minecraft:iron_ore",count:1}] if data block 0 150 0 storagenetwork_filter.process{phase:"exporting",index:1,progress:0,pending:1} unless data block 0 150 0 storagenetwork_filter.process.escrow
+expect ^Test passed$
+cmd setblock 0 151 0 minecraft:air
+client disconnect
+client wait_ticks {"ticks":20,"timeout_ms":60000}
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add -7 -7 7 7
+tick 40
+cmd execute if data block 0 150 1 Items[{Slot:0b,id:"minecraft:iron_ore",count:1}] if data block 0 150 0 storagenetwork_filter.process{phase:"exporting",index:1,progress:0,pending:1}
+expect ^Test passed$
+client camera {"pos":[-0.5,150,-4.5],"yaw":0,"pitch":24}
+client look_at {"pos":[-0.5,150.5,-1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,-2]}
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_ore
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:iron_ore"}
+client-step 12 slot_click {"slot":56,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ore"}] if data block -1 150 -2 Items[{id:"minecraft:iron_ore",count:1}]
+expect ^Test passed$
+cmd setblock 0 151 0 minecraft:redstone_block
+tick 4
+cmd execute if data block 0 150 1 Items[{Slot:0b,id:"minecraft:iron_ore",count:2}] unless data block -1 150 -2 Items[0] if data block 0 150 0 storagenetwork_filter.process{phase:"importing",index:0,progress:0,pending:1}
+expect ^Test passed$
+cmd setblock 0 151 0 minecraft:air
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":24}
+client look_at {"pos":[0.5,150.52,1.7]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+cmd item replace entity TestClient hotbar.3 with minecraft:coal
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:coal"}
+client-step 12 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+client close_screen
+tick 455
+cmd execute unless data entity TestClient Inventory[{Slot:3b,id:"minecraft:coal"}] if data block 0 150 1 Items[{Slot:2b,id:"minecraft:iron_ingot",count:2}] unless data block -3 150 0 Items[0]
+expect ^Test passed$
+cmd setblock 0 151 0 minecraft:redstone_block
+tick 4
+cmd execute if data block -3 150 0 Items[{id:"minecraft:iron_ingot",count:2}] unless data block 0 150 1 Items[{Slot:2b}] if data block 0 150 0 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:0} unless data block 0 150 0 storagenetwork_filter.process.escrow
+expect ^Test passed$
+client camera {"pos":[-2.5,150,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[-2.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,150,0]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd clear TestClient minecraft:iron_ingot 0
+expect Found 3 matching item
+cmd execute unless data block -3 150 0 Items[0] if data block 0 150 0 storagenetwork_filter.process{pending:0}
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

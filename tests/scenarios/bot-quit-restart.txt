@@ -1,0 +1,18 @@
+# Run with -Benchmark. A deliberate disconnect must not abort server-only
+# probes or mask a subsequently started bot with the same name.
+start
+botstart quitter
+await 30 \[bot\] joined as quitter
+bot quit
+wait 1
+await-cmd 10 Test passed && execute unless entity @a[name=quitter]
+stop
+start
+await-cmd 10 Test passed && execute unless entity @a[name=quitter]
+botstart quitter
+await 30 \[bot\] joined as quitter
+await-cmd 10 Test passed && execute if entity @a[name=quitter]
+bot quit
+await-cmd 10 Test passed && execute unless entity @a[name=quitter]
+reject-log (?i)panicked|\[bot\] error:
+stop

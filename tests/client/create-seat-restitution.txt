@@ -1,0 +1,62 @@
+# Player restitution is predicted on all three logical blocks, without changing a vanilla slab or Slime Block.
+seed 20261221
+area -8 149 -7 14 159 8
+gamerules deterministic
+properties gamemode=survival
+start
+bot join Builder
+cmd difficulty peaceful
+cmd weather clear
+cmd tp Builder 4.5 151 4.5
+bot Builder await-teleport
+cmd execute if loaded -8 150 -7 if loaded 14 150 -7 if loaded -8 150 8 if loaded 14 150 8 run say seat_rebound_area_loaded
+expect seat_rebound_area_loaded$
+cmd fill -8 151 -7 14 159 8 minecraft:air
+cmd fill -8 150 -7 14 150 8 minecraft:smooth_stone
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+
+# Land on three independently shipped supports with the same real player.
+cmd setblock 4 151 0 minecraft:slime_block
+cmd setblock 7 151 0 minecraft:stone_slab[type=bottom]
+cmd setblock 9 151 0 quark:red_stool[big=false,sat_in=false,waterlogged=false]
+cmd setblock 12 151 0 farmersdelight:safety_net[waterlogged=false]
+# Stock slime still rebounds. An otherwise similar ordinary slab still settles.
+cmd tp TestClient 4.5 155 0.5 0 0
+client wait_position {"pos":[4.5,152.1,0.5],"tolerance":0.30}
+client wait_position {"pos":[4.5,153.4,0.5],"tolerance":0.28}
+cmd tp TestClient 7.5 155 0.5 0 0
+client-step 47 wait_ticks {"ticks":44}
+cmd data get entity TestClient Pos[1]
+expect following entity data: 151\.5d$
+# Pay for a Create Seat and compare unmodified normal and crouch landings.
+cmd item replace entity TestClient hotbar.0 with create:red_seat 1
+client camera {"pos":[0.5,151,-2.5],"yaw":0,"pitch":30}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.999,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 5 use {"ticks":1}
+cmd execute if block 0 151 0 create:red_seat unless data entity TestClient Inventory[{id:"create:red_seat"}]
+expect ^Test passed$
+client key_press {"mapping":"key.sneak","phase":"hold"}
+cmd tp TestClient 0.5 155 0.5 0 0
+client-step 48 wait_ticks {"ticks":46}
+cmd data get entity TestClient Pos[1]
+expect following entity data: 151\.1875d$
+client key_press {"mapping":"key.sneak","phase":"release"}
+cmd tp TestClient 0.5 155 0.5 0 0
+client wait_position {"pos":[0.5,151.34,0.5],"tolerance":0.24}
+client wait_position {"pos":[0.5,152.18,0.5],"tolerance":0.32}
+# Real counterpart modules reuse the rule without changing their runtime or assets.
+cmd tp TestClient 9.5 155 0.5 0 0
+client wait_position {"pos":[9.5,151.42,0.5],"tolerance":0.31}
+client wait_position {"pos":[9.5,152.28,0.5],"tolerance":0.28}
+cmd tp TestClient 12.5 156 0.5 0 0
+client wait_position {"pos":[12.5,151.61,0.5],"tolerance":0.31}
+client wait_position {"pos":[12.5,152.35,0.5],"tolerance":0.28}
+client assert_no_render_errors
+stop

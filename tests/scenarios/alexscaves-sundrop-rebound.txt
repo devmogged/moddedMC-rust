@@ -1,0 +1,59 @@
+# Original 2.0.2 Sundrop: the living and nonliving rebounds differ; sneaking loses both.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 130 149 130 141 149 132 minecraft:stone
+cmd fill 130 150 130 141 163 132 minecraft:air
+cmd setblock 132 150 131 alexscaves:sundrop[facing=up]
+cmd setblock 135 150 131 alexscaves:sundrop[facing=up]
+cmd setblock 138 150 131 minecraft:stone
+botstart tester
+await 25 \[bot\] joined as tester
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 132.5 151 130.5
+await-cmd 8 ^Test passed$ && execute if block 132 150 131 alexscaves:sundrop[facing=up] if block 135 150 131 alexscaves:sundrop[facing=up]
+cmd summon minecraft:pig 132.5 159.5 131.5 {PersistenceRequired:1b,Motion:[0.0d,-0.2d,0.0d],Tags:["living_sundrop"]}
+await-cmd 4 following entity data: -0\.[0-9]+d$ && data get entity @e[tag=living_sundrop,limit=1] Motion[1]
+await-cmd 10 following entity data: [01]\.[0-9]+d$ && data get entity @e[tag=living_sundrop,limit=1] Motion[1]
+await-cmd 10 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=living_sundrop,limit=1] Health
+cmd summon minecraft:item 135.5 159.5 131.5 {Item:{id:"minecraft:emerald",count:1},PickupDelay:32767s,Tags:["item_sundrop"]}
+await-cmd 10 following entity data: 0\.[1-9][0-9]+d$ && data get entity @e[tag=item_sundrop,limit=1] Motion[1]
+cmd summon minecraft:pig 138.5 159.5 131.5 {PersistenceRequired:1b,Motion:[0.0d,-0.2d,0.0d],Tags:["stone_control"]}
+await-cmd 10 following entity data: [1-9](?:\.0)?f$ && data get entity @e[tag=stone_control,limit=1] Health
+# A real crouching Survival player on the same material does not inherit the cushion.
+bot physics on
+bot input sneak
+cmd tp tester 135.5 159.5 131.5
+await 15 \[bot\] teleported to .*135\.5.*159\.5.*131\.5
+await-cmd 15 sundrop-sneak-paid-normal-fall$ && execute if entity @a[name=tester,x=135,y=150,z=131,dx=1,dy=1.5,dz=1] unless data entity tester {Health:20f} run say sundrop-sneak-paid-normal-fall
+bot input none
+# All other directional poses must adopt the same unconditioned release behavior.
+cmd fill 130 149 134 140 149 141 minecraft:stone
+cmd fill 130 150 134 140 163 141 minecraft:air
+cmd setblock 132 150 135 alexscaves:sundrop[facing=down]
+cmd summon minecraft:pig 132.5 159.5 135.5 {PersistenceRequired:1b,Motion:[0.0d,-0.2d,0.0d],Tags:["sundrop_down"]}
+await-cmd 10 following entity data: [01]\.[0-9]+d$ && data get entity @e[tag=sundrop_down,limit=1] Motion[1]
+await-cmd 5 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=sundrop_down,limit=1] Health
+cmd setblock 135 150 135 alexscaves:sundrop[facing=north]
+cmd summon minecraft:pig 135.5 159.5 135.5 {PersistenceRequired:1b,Motion:[0.0d,-0.2d,0.0d],Tags:["sundrop_north"]}
+await-cmd 10 following entity data: [01]\.[0-9]+d$ && data get entity @e[tag=sundrop_north,limit=1] Motion[1]
+await-cmd 5 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=sundrop_north,limit=1] Health
+cmd setblock 138 150 135 alexscaves:sundrop[facing=south]
+cmd summon minecraft:pig 138.5 159.5 135.5 {PersistenceRequired:1b,Motion:[0.0d,-0.2d,0.0d],Tags:["sundrop_south"]}
+await-cmd 10 following entity data: [01]\.[0-9]+d$ && data get entity @e[tag=sundrop_south,limit=1] Motion[1]
+await-cmd 5 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=sundrop_south,limit=1] Health
+cmd setblock 132 150 139 alexscaves:sundrop[facing=west]
+cmd summon minecraft:pig 132.5 159.5 139.5 {PersistenceRequired:1b,Motion:[0.0d,-0.2d,0.0d],Tags:["sundrop_west"]}
+await-cmd 10 following entity data: [01]\.[0-9]+d$ && data get entity @e[tag=sundrop_west,limit=1] Motion[1]
+await-cmd 5 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=sundrop_west,limit=1] Health
+cmd setblock 135 150 139 alexscaves:sundrop[facing=east]
+cmd summon minecraft:pig 135.5 159.5 139.5 {PersistenceRequired:1b,Motion:[0.0d,-0.2d,0.0d],Tags:["sundrop_east"]}
+await-cmd 10 following entity data: [01]\.[0-9]+d$ && data get entity @e[tag=sundrop_east,limit=1] Motion[1]
+await-cmd 5 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=sundrop_east,limit=1] Health
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

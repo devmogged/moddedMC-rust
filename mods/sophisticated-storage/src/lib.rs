@@ -3,6 +3,7 @@ mod auto_cooking;
 mod automation;
 mod barrel_material;
 mod barrel_material_brush;
+mod barrel_visual;
 mod blocks;
 mod compacting;
 mod compression;
@@ -28,6 +29,8 @@ mod limited;
 mod limited_config;
 mod limited_visual;
 mod linked_storage;
+#[path = "../../../shared/sophisticated-linker-presentation.rs"]
+mod linker_presentation;
 mod links;
 mod lock_visual;
 mod locking;
@@ -43,8 +46,11 @@ mod release_comparators;
 mod release_conditions;
 mod release_finishers;
 mod release_item_conditions;
+mod release_machine_owners;
 mod release_placement;
+mod release_scalar_components;
 mod release_settings;
+mod release_startup_id_lists;
 mod release_tool_properties;
 mod shulkers;
 mod sort_order;
@@ -61,6 +67,9 @@ mod upgrade_menu;
 mod upgrade_slots;
 mod upgrade_visual;
 mod voiding;
+mod wash_paint;
+#[path = "../../../shared/sophisticated-water-wash.rs"]
+mod water_wash;
 mod wood;
 mod workstation;
 mod xp_pump;
@@ -218,6 +227,7 @@ impl Mod for SophisticatedStorage {
             tanks::placed(event);
             decoration::placed(event);
             barrel_material::placed(event);
+            barrel_visual::refresh(event.world, event.position);
             barrel_material_brush::placed_holder(event);
             controller::automatic::placed(event.world, event.position);
         })?;
@@ -294,6 +304,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     lock_visual::tick(world, events);
     upgrade_visual::tick(world, events);
     tier_visual::tick(world, events);
+    barrel_visual::tick(world, events);
     tanks::tick(world, time, events);
     xp_pump::tick(world, time, events);
     compacting::tick(world);
@@ -737,10 +748,30 @@ fn open_view(
         load,
     );
     if view.compression {
-        return opened
+        if opened
+            && mask != 0
+            && let Ok(actions) = inventory_menu::require_hotbar_actions()
+        {
+            actions.allow(player, menu, view.menu_id(), mask);
+        }
+        if opened
+            && mask != 0
+            && let Ok(actions) = moddedmc_api::multi_entity_cas::require_menu_offhand_debit()
+        {
+            actions.allow(player, menu, view.menu_id(), mask);
+        }
+        let ready = opened
             && (mask == 0
                 || inventory_menu::require_result_actions()
                     .is_ok_and(|actions| actions.allow(player, menu, view.menu_id(), mask)));
+        if ready
+            && mask != 0
+            && container.shared_bank().is_some()
+            && let Ok(debit) = moddedmc_api::multi_entity_cas::require_menu_cursor_debit()
+        {
+            debit.allow(player, menu, view.menu_id(), mask);
+        }
+        return ready;
     }
     if opened
         && let Some(slot) = page.filter_slot()
@@ -748,7 +779,49 @@ fn open_view(
     {
         actions.allow(player, menu, view.menu_id(), 1 << slot);
     }
-    opened && (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id()))
+    let opened =
+        opened && (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id()));
+    if opened && !storage.is_limited() && page.item_count() > 0 {
+        let search = memory::search_settings(inventory.entity_data());
+        moddedmc_api::native_screen::physical_search_input::<StorageSearch>(
+            player,
+            menu,
+            view.menu_id(),
+            (1u64 << page.item_count()) - 1,
+            sophisticated_template_data::SearchSettings::MAX_UNITS,
+            search.initial_phrase(|| templates::remember_for(player)),
+        );
+    }
+    opened
+}
+
+struct StorageSearch;
+impl moddedmc_api::native_screen::PhysicalSearch for StorageSearch {
+    fn submit(world: World<'_>, player: &Player<'_>, context: &[u8], phrase: &str) {
+        let update = || {
+            if !sophisticated_template_data::SearchSettings::valid(phrase) {
+                return None;
+            }
+            let view = View::decode(context)?;
+            if view.compression || view.is_tank() || !view.reachable(player) {
+                return None;
+            }
+            let container = Container::load(world, view.position)?;
+            let page = container.page(view.page)?;
+            if container.storage.is_limited() || container.view(page) != view {
+                return None;
+            }
+            let mut inventory = container.inventory()?;
+            let mut search = memory::search_settings(inventory.entity_data());
+            if search.remembers(|| templates::remember_for(player)) && search.phrase != phrase {
+                search.phrase = phrase.to_owned();
+                memory::set_search_settings(inventory.entity_data_mut(), search);
+                container.commit(world, inventory).then_some(())?;
+            }
+            Some(())
+        };
+        let _ = update();
+    }
 }
 
 fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
@@ -852,8 +925,14 @@ fn change_inventory(mut event: ManagedChange<'_>) {
             if change.hopper {
                 hopper_upgrades::changed(world, container.position);
             }
+            if change.cooking {
+                cooking::changed(world, container.position);
+            }
             if change.view {
                 pages::schedule_view_mode(world, event.change.player_uuid, view);
+            }
+            if change.voided {
+                pages::schedule_refresh(world, container.position);
             }
             upgrade_visual::refresh(world, container.position);
             container.update_comparators(world);

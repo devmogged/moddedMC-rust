@@ -1,0 +1,78 @@
+# Stock Survival drops the actually upgraded Backpack, sees it float over lava, and recovers it cold.
+seed 901
+area -6 145 -6 12 162 10
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -6 149 -6 12 149 10 minecraft:smooth_stone
+cmd fill -6 150 -6 12 158 10 minecraft:air
+cmd fill 2 150 0 4 153 2 minecraft:stone
+cmd fill 3 150 1 3 153 1 minecraft:lava
+cmd setworldspawn 0 150 4
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:diamond_backpack[minecraft:custom_name="Cold salvage",minecraft:custom_data={EverlastingCase:905}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:everlasting_upgrade[minecraft:custom_data={EverlastingCase:906}]
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={EverlastingCase:907}] 3
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:diamond_backpack[minecraft:custom_data={EverlastingCase:908}]
+client hotbar_select {"slot":0}
+client-step 18 use {"ticks":1}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 16 slot_click {"slot":49,"button":0}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:everlasting_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}]
+expect ^Test passed$
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tag @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",components:{"minecraft:custom_data":{EverlastingCase:905}}}}] add honest_salvage
+expect Added tag.*honest_salvage
+client hotbar_select {"slot":3}
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tag @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",components:{"minecraft:custom_data":{EverlastingCase:908}}}}] add honest_plain
+expect Added tag.*honest_plain
+# Center both real thrown entities without carrying their old sideways throw into the lava shaft.
+cmd data merge entity @e[tag=honest_plain,limit=1] {Motion:[0d,0d,0d]}
+cmd data merge entity @e[tag=honest_salvage,limit=1] {Motion:[0d,0d,0d]}
+cmd tp @e[tag=honest_plain,limit=1] 3.5 150.3 1.5
+cmd tp @e[tag=honest_salvage,limit=1] 3.5 150.3 1.5
+tick 180
+cmd execute positioned 3.5 154.3 1.5 if entity @e[tag=honest_salvage,distance=..0.4,nbt={NoGravity:1b}] unless entity @e[tag=honest_plain] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}]
+expect ^Test passed$
+cmd setblock 3 153 1 minecraft:glass
+client disconnect
+
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+cmd execute positioned 3.5 154.3 1.5 if entity @e[tag=honest_salvage,distance=..0.4,nbt={NoGravity:1b}] unless entity @e[tag=honest_plain]
+expect ^Test passed$
+cmd tp TestClient 3.5 154 1.5
+client wait_position {"pos":[3.5,154,1.5],"tolerance":0.2}
+tick 50
+cmd execute unless entity @e[tag=honest_salvage] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingCase:905},"minecraft:custom_name":"Cold salvage"}}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen
+# Stock sees the custom item's vanilla carrier. Its exact logical item and mark are checked after withdrawal.
+client assert_result {"pointer":"/title","equals":"Diamond Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:everlasting_upgrade",count:1,components:{"minecraft:custom_data":{EverlastingCase:906}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EverlastingCase:907}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{EverlastingCase:905}}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

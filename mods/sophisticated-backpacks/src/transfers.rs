@@ -7,6 +7,11 @@ use moddedmc_api::player_transactions::{
     InventorySnapshot, StackEdit,
 };
 
+use moddedmc_api::stack_interactions::{
+    ArchiveCommitObserver, ArchiveCommitted, ArchiveDecision, ArchiveInteraction, ArchivePress,
+    WorldArchiveInteraction,
+};
+
 pub(super) fn amount(raw: &[u8]) -> Option<u32> {
     u32::try_from(stack_count(raw)?).ok()
 }
@@ -39,23 +44,74 @@ fn admissible(raw: &[u8]) -> bool {
 /// stack to the upgrade-processing inventory of the actual carried wrapper.
 pub(super) struct QuickStash;
 
-impl moddedmc_api::stack_interactions::ArchiveInteraction for QuickStash {
-    fn secondary(
-        press: moddedmc_api::stack_interactions::ArchivePress<'_>,
-    ) -> moddedmc_api::stack_interactions::ArchiveDecision {
-        use moddedmc_api::stack_interactions::ArchiveDecision::{Commit, Pass, Refuse};
+impl ArchiveInteraction for QuickStash {
+    fn secondary(press: ArchivePress<'_>) -> ArchiveDecision {
+        Self::offer(None, press)
+    }
+}
+
+impl WorldArchiveInteraction for QuickStash {
+    fn secondary(world: World<'_>, press: ArchivePress<'_>) -> ArchiveDecision {
+        Self::offer(Some(world), press)
+    }
+}
+
+impl ArchiveCommitObserver for QuickStash {
+    fn committed(event: ArchiveCommitted<'_>) {
+        if !ACTIVE.has_entries() {
+            return;
+        }
+        let (Some((id, _)), Some(store), Some(host)) = (
+            single_bag(event.registered_after),
+            read_shared(event.world),
+            HOST.get(),
+        ) else {
+            return;
+        };
+        // The physical alias authorizes only its currently shared cargo. Do
+        // not change another screen until the exact paid press has committed.
+        for ctx in changed_cargo_views(&store, store.canonical(id)) {
+            host.entities
+                .with_entity_uuid(event.world, ctx.owner.uuid, |world, viewer| {
+                    if ctx.owner.matches(viewer) {
+                        queue_capability_refresh(world, ctx);
+                    }
+                });
+        }
+    }
+}
+
+impl QuickStash {
+    fn offer(world: Option<World<'_>>, press: ArchivePress<'_>) -> ArchiveDecision {
+        let offered = if press.registered_on_cursor {
+            press.slot
+        } else {
+            press.cursor
+        };
+        let linker = item_id(offered).as_deref() == Some(linked::LINKER);
+        if linker && !press.registered_on_cursor {
+            return linked::inventory_secondary(&press);
+        }
+        match Self::stash(world, &press) {
+            ArchiveDecision::Pass if linker => linked::inventory_secondary(&press),
+            result => result,
+        }
+    }
+
+    pub(super) fn yields_to_linker(press: &ArchivePress<'_>) -> bool {
+        // The cursor Backpack tries its own stash before a Linker in the
+        // clicked slot. Admission is pure and identical with or without World;
+        // live compaction only runs after the insertion accepts something.
+        !press.registered_on_cursor || matches!(Self::stash(None, press), ArchiveDecision::Pass)
+    }
+
+    fn stash(world: Option<World<'_>>, press: &ArchivePress<'_>) -> ArchiveDecision {
+        use ArchiveDecision::{Commit, Pass, Refuse};
         let (bag_raw, cargo) = if press.registered_on_cursor {
             (press.cursor, press.slot)
         } else {
             (press.slot, press.cursor)
         };
-        // The actual carried item gets the first secondary-click override in
-        // AbstractContainerMenu. A Linker on the cursor therefore handles a
-        // slot Backpack before that Backpack's ordinary quick stash can run.
-        // With the Backpack on the cursor its own released stash still goes first.
-        if !press.registered_on_cursor && item_id(cargo).as_deref() == Some(linked::LINKER) {
-            return linked::inventory_secondary(&press);
-        }
         let Some((tier, identity)) = carrier(bag_raw) else {
             return Pass;
         };
@@ -104,11 +160,18 @@ impl moddedmc_api::stack_interactions::ArchiveInteraction for QuickStash {
         let Some(bag) = store.bags.get_mut(&canonical) else {
             return Refuse;
         };
+        let before = world
+            .filter(|_| processing::has_insert_compaction(bag))
+            .map(|_| bag.items.clone());
         let Some(left) = insert(bag, cargo, offered, limit, native) else {
             return Refuse;
         };
         if left == offered {
             return Pass;
+        }
+        if let (Some(world), Some(before)) = (world, before) {
+            processing::schedule_insert_compaction(bag, &before);
+            processing::automatic_compaction(world, bag);
         }
         if matches!(identity, Identity::Existing(_)) {
             // A configured Void Upgrade can pay the cursor even when storage
@@ -521,17 +584,22 @@ fn candidate_ids(
         if canonical != id || store.bags[&canonical].tier != tier {
             continue;
         }
-        for child_id in inception::held_members(store, id, snapshot)
-            .into_iter()
-            .skip(1)
-        {
-            if !active_roots.contains(&child_id)
-                && !result.contains(&child_id)
-                && !accessories()
-                    .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == child_id))
-                && foreign_clear(child_id)
-            {
-                result.push(child_id);
+        let available = |child| {
+            !active_roots.contains(&child)
+                && !accessories().any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == child))
+                && foreign_clear(child)
+        };
+        let children = if matches!(mode, CandidateMode::Magnet) {
+            inception::held_passive_members(store, id, snapshot, available)
+        } else {
+            inception::held_members(store, id, snapshot)
+                .into_iter()
+                .filter(|&child| child == id || available(child))
+                .collect()
+        };
+        for bank in children.into_iter().skip(1) {
+            if !active_roots.contains(&bank) && !result.contains(&bank) {
+                result.push(bank);
             }
         }
     }
@@ -711,28 +779,24 @@ pub(super) fn initialize_slot(
     initialize(world, player, raw, tier, |_| Some(slot))
 }
 
+fn pickup_response_filter(bag: &Bag, slot: usize) -> Option<filters::Filter> {
+    let upgrade = bag.upgrades.get(slot)?.as_deref()?;
+    let (kind, _, _) = filters::kind(upgrade)?;
+    if !matches!(kind, filters::Kind::Pickup | filters::Kind::Magnet) {
+        return None;
+    }
+    let filter = filters::Filter::read(upgrade)?;
+    (filter.enabled && (kind != filters::Kind::Magnet || filter.magnet.items)).then_some(filter)
+}
+
 fn pickup_response_allowed(
     bag: &Bag,
     slot: usize,
     raw: &[u8],
     native: &impl filters::Native,
 ) -> bool {
-    bag.upgrades
-        .get(slot)
-        .and_then(Option::as_deref)
-        .is_some_and(|upgrade| {
-            let Some((kind, _, _)) = filters::kind(upgrade) else {
-                return false;
-            };
-            if !matches!(kind, filters::Kind::Pickup | filters::Kind::Magnet) {
-                return false;
-            }
-            filters::Filter::read(upgrade).is_some_and(|filter| {
-                filter.enabled
-                    && (kind != filters::Kind::Magnet || filter.magnet.items)
-                    && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
-            })
-        })
+    pickup_response_filter(bag, slot)
+        .is_some_and(|filter| filter.matches(raw, &bag.items, &bag.settings, native) == Some(true))
 }
 
 fn pickup_responses(
@@ -1259,6 +1323,56 @@ fn placed_primary_tier(store: &Store, root: u64) -> Option<u8> {
     .then_some(tier)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WatchedRefill {
+    Current,
+    Stale,
+}
+
+// A public, finite, ordinary placed cargo menu may observe a payment to a
+// different player. Keep all other active roots excluded (including linked,
+// nested, processing and the recipient's own view).
+fn watched_placed_refill(
+    store: &Store,
+    root: u64,
+    tier: u8,
+    session: placed_transfer::Session,
+    recipient: Owner,
+    view: &ActiveView,
+) -> Option<WatchedRefill> {
+    let ctx = view.context;
+    let bag = store.bags.get(&root)?;
+    if ctx.bag != root
+        || ctx.root() != (root, tier)
+        || ctx.placed != Some(session)
+        || ctx.page >= UPGRADES
+        || ctx.infinity != 0
+        || ctx.parent.is_some()
+        || ctx.link.is_some()
+        || ctx.guest_holder.is_some()
+        || ctx.owner.entity == recipient.entity
+        || ctx.owner.uuid == recipient.uuid
+        || bag.infinity() != 0
+        || bag.has_inception()
+        || bag.has_children()
+        || !store.valid_context(ctx)
+    {
+        return None;
+    }
+    let current = bag.page(ctx.storage_page())?;
+    let shown = view.bag.as_ref()?.page(ctx.storage_page())?;
+    if current.len() != ctx.slots || shown.len() != current.len() {
+        return None;
+    }
+    Some(
+        if current.iter().zip(shown).all(|(a, b)| same_stack(a, b)) {
+            WatchedRefill::Current
+        } else {
+            WatchedRefill::Stale
+        },
+    )
+}
+
 fn placed_refill_candidates(
     store: &Store,
     root: u64,
@@ -1300,11 +1414,12 @@ fn refill(
     placed: Option<u64>,
     before: &[u8],
     mut store: Store,
+    refreshes: &mut BTreeMap<u64, Store>,
 ) -> Option<bool> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
     let snapshot = host.transfers.snapshot(player)?;
-    let (ids, cell) = if let Some(id) = placed {
+    let (ids, cell, watched) = if let Some(id) = placed {
         let placement = store.placed.get(&id)?;
         let (_, tier) = single_bag(&placement.stack)?;
         if !placed_refill_in_range(&player.body()?, placement.position) {
@@ -1312,12 +1427,35 @@ fn refill(
         }
         let cell =
             placed_transfer::live_carrier_snapshot(world, &store, id, tier, placement.position)?;
-        let active: Vec<_> = ACTIVE.try_lock().ok()?.keys().copied().collect();
+        let session = placed_transfer::Session {
+            position: placement.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+        };
+        let views = ACTIVE.try_lock().ok()?;
+        let state = views.get(&id).and_then(|view| {
+            Owner::capture(player).and_then(|recipient| {
+                watched_placed_refill(&store, id, tier, session, recipient, view)
+            })
+        });
+        let watched = state == Some(WatchedRefill::Current);
+        let active: Vec<_> = views
+            .keys()
+            .copied()
+            .filter(|&root| !watched || root != id)
+            .collect();
+        drop(views);
+        if state == Some(WatchedRefill::Stale) {
+            // A prior refresh may have lost a native menu or archive race.
+            // Retry its current saved cargo image without paying again.
+            refreshes.insert(id, store);
+            return Some(false);
+        }
         let ids = placed_refill_candidates(&store, id, &snapshot, &active, |id| {
             no_foreign_carrier(world, None, id)
         })?;
         let [x, y, z] = placement.position;
-        (ids, Some((Pos { x, y, z }, cell)))
+        (ids, Some((Pos { x, y, z }, cell)), watched.then_some(id))
     } else {
         (
             candidates(
@@ -1327,6 +1465,7 @@ fn refill(
                 &snapshot,
                 CandidateMode::ActivePrimary,
             )?,
+            None,
             None,
         )
     };
@@ -1372,7 +1511,7 @@ fn refill(
     if !changed {
         return Some(false);
     }
-    commit_using(
+    let committed = commit_using(
         world,
         player,
         host,
@@ -1393,7 +1532,13 @@ fn refill(
                 replacement: Some(&cell.nbt),
             })
         }),
-    )
+    )?;
+    if committed && let Some(source) = watched {
+        // Move the already committed image; do not acquire a native menu
+        // lock or queue a viewer refresh under STORE_LOCK.
+        refreshes.insert(source, store);
+    }
+    Some(committed)
 }
 
 pub(super) fn tick(world: World<'_>, host: &Host) {
@@ -1404,6 +1549,8 @@ pub(super) fn tick(world: World<'_>, host: &Host) {
     let (Some(&key), Some(dimension)) = (KEY.get(), world.dimension_id()) else {
         return;
     };
+    // At most one latest observed afterimage per watched root for this tick.
+    let mut refreshes = BTreeMap::new();
     for player in host.entities.players(world) {
         host.entities.with_entity(world, player, |entity| {
             let _lock = STORE_LOCK.try_lock().ok()?;
@@ -1426,14 +1573,21 @@ pub(super) fn tick(world: World<'_>, host: &Host) {
                     }
                 }
             }
-            refill(world, entity, None, &before, store);
+            refill(world, entity, None, &before, store, &mut refreshes);
             for id in nearby {
-                let before = host.transfers.read(world, key)??;
-                let store = Store::decode(&before)?;
-                refill(world, entity, Some(id), &before, store);
+                let Some(Some(before)) = host.transfers.read(world, key) else {
+                    break;
+                };
+                let Some(store) = Store::decode(&before) else {
+                    break;
+                };
+                refill(world, entity, Some(id), &before, store, &mut refreshes);
             }
             Some(())
         });
+    }
+    for (source, after) in refreshes {
+        queue_cargo_refresh(world, &after, source);
     }
 }
 
@@ -1647,17 +1801,18 @@ fn placed_magnet_members(
     if !no_foreign_carrier(world, None, root) {
         return None;
     }
-    let mut members = inception::members(store, root);
+    let members = inception::placed_passive_members(store, root, tier, |child| {
+        no_foreign_carrier(world, None, child)
+    });
     let views = ACTIVE.lock().ok()?;
     if views.iter().any(|(&id, view)| {
         let ctx = view.context;
-        (store.canonical(id) == root || members.contains(&id))
+        members.contains(&store.canonical(id))
             && (id != root || ctx.placed.is_none() || !store.valid_context(ctx))
     }) {
         return None;
     }
     drop(views);
-    members.retain(|&id| id == root || no_foreign_carrier(world, None, id));
     let [x, y, z] = placement.position;
     Some((members, Pos { x, y, z }, cell))
 }
@@ -1780,81 +1935,155 @@ fn magnet_xp_take(
     })
 }
 
-fn placed_magnet_take(
+#[derive(Clone, Copy)]
+enum PlacedPickup {
+    Magnet { bag: u64, slot: usize },
+    Contact,
+}
+
+fn contact_bounds(position: [i32; 3]) -> ([f64; 3], [f64; 3]) {
+    let min = position.map(f64::from);
+    let max = [min[0] + 1.0, min[1] + 1.000_1, min[2] + 1.0];
+    (min, max)
+}
+
+fn placed_pickup_take(
     world: World<'_>,
     host: &Host,
     entity: Entity<'_>,
     root: u64,
-    target: (u64, usize),
+    route: PlacedPickup,
 ) -> Option<bool> {
-    let (id, slot) = target;
+    if entity.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0 {
+        return Some(false);
+    }
     let _lock = STORE_LOCK.try_lock().ok()?;
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let (members, position, cell) = placed_magnet_members(world, &store, root)?;
-    if !inception::upgrade_bags(&members).any(|member| member == id)
-        || entity.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
-        || host.ground.pickup_delay(entity)? == i32::from(i16::MAX)
-        || !machine_remote_allowed(entity)
-    {
-        return Some(false);
-    }
-    let bag = store.bags.get(&id)?;
-    let range = magnet_range(bag, slot)?;
-    let (min, max) = magnet_bounds(store.placed.get(&root)?.position.map(f64::from), range);
+    let (min, max) = match route {
+        PlacedPickup::Magnet { bag, slot } => {
+            if !inception::upgrade_bags(&members).any(|member| member == bag)
+                || host.ground.pickup_delay(entity)? == i32::from(i16::MAX)
+                || !machine_remote_allowed(entity)
+            {
+                return Some(false);
+            }
+            let range = magnet_range(store.bags.get(&bag)?, slot)?;
+            magnet_bounds(store.placed.get(&root)?.position.map(f64::from), range)
+        }
+        PlacedPickup::Contact => contact_bounds([position.x, position.y, position.z]),
+    };
     let body = entity.body()?;
     if !(0..3).all(|i| body.max[i] > min[i] && body.min[i] < max[i]) {
         return Some(false);
     }
     let raw = host.stacks.entity_stack(entity)?;
-    if !admissible(&raw) || !pickup_response_allowed(bag, slot, &raw, &host.stacks) {
+    if !admissible(&raw) {
         return Some(false);
     }
     let count = amount(&raw)?;
     let limit = host.stacks.info(&raw)?.max_count;
-    let mut remaining = count;
-    for target in inception::ordered(&store, id, &members, inception::inventories_enabled()) {
-        let bag = store.bags.get_mut(&target)?;
-        if !filters::processing_allowed(bag, target != id, &raw, true, &host.stacks) {
-            continue;
+    let mut changed = false;
+    let mut insert_response = |store: &mut Store, id, mut remaining| {
+        for target in inception::ordered(store, id, &members, inception::inventories_enabled()) {
+            let bag = store.bags.get_mut(&target)?;
+            if !filters::processing_allowed(bag, target != id, &raw, true, &host.stacks) {
+                continue;
+            }
+            let before_items = bag.items.clone();
+            remaining = insert_pickup(bag, &raw, remaining, limit, &host.stacks)?;
+            if bag.items != before_items {
+                changed = true;
+                processing::schedule_insert_compaction(bag, &before_items);
+                processing::automatic_compaction(world, bag);
+            }
+            if remaining == 0 {
+                break;
+            }
         }
-        let previous = remaining;
-        let before_items = bag.items.clone();
-        remaining = insert_pickup(bag, &raw, remaining, limit, &host.stacks)?;
-        if remaining < previous {
-            processing::schedule_insert_compaction(bag, &before_items);
-            processing::automatic_compaction(world, bag);
+        Some(remaining)
+    };
+    let remaining = match route {
+        PlacedPickup::Magnet { bag, slot } => {
+            if !pickup_response_allowed(store.bags.get(&bag)?, slot, &raw, &host.stacks) {
+                return Some(false);
+            }
+            insert_response(&mut store, bag, count)?
         }
-        if remaining == 0 {
-            break;
+        PlacedPickup::Contact => {
+            let mut remaining = count;
+            for id in inception::upgrade_bags(&members) {
+                remaining = pickup_responses(
+                    &mut store,
+                    id,
+                    &raw,
+                    remaining,
+                    &host.stacks,
+                    |store, remaining| insert_response(store, id, remaining),
+                )?;
+                if remaining == 0 {
+                    break;
+                }
+            }
+            remaining
         }
-    }
-    if count == remaining {
+    };
+    let moved = count.checked_sub(remaining)?;
+    if moved == 0 {
         return Some(false);
     }
+    let member = moddedmc_api::multi_entity_cas::Participant {
+        position,
+        expected: &cell,
+        replacement: &cell.nbt,
+    };
+    if !changed {
+        let witness = match route {
+            PlacedPickup::Magnet { .. } => moddedmc_api::stacks::require_ground_archive_debit(),
+            PlacedPickup::Contact => moddedmc_api::stacks::require_ground_contact_archive_debit(),
+        }
+        .ok()?;
+        return Some(witness.compare(
+            world,
+            entity,
+            &member,
+            &raw,
+            moved,
+            moddedmc_api::containers::ArchiveWitness {
+                key,
+                expected: &before,
+            },
+        ));
+    }
     let after = store.encode()?;
-    Some(host.ground_placed.compare_item(
-        world,
-        entity,
-        BlockEntityEdit {
-            position,
-            expected: &cell,
-            replacement: &cell.nbt,
-        },
-        key,
-        &raw,
-        count - remaining,
-        &before,
-        &after,
-    ))
+    Some(match route {
+        PlacedPickup::Magnet { .. } => host.ground_placed.compare_item(
+            world,
+            entity,
+            BlockEntityEdit {
+                position,
+                expected: &cell,
+                replacement: &cell.nbt,
+            },
+            key,
+            &raw,
+            moved,
+            &before,
+            &after,
+        ),
+        PlacedPickup::Contact => moddedmc_api::stacks::require_ground_item_contact()
+            .ok()?
+            .compare(world, entity, &[member], key, &raw, moved, &before, &after),
+    })
 }
 
 type MagnetCooldownKey = (usize, u64, u64, usize);
 static PLACED_MAGNET_COOLDOWNS: LazyLock<Mutex<HashMap<MagnetCooldownKey, u64>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
+pub(super) fn tick_placed_pickups(world: World<'_>, host: &Host, now: u64) {
     let Some(store) = read_shared(world) else {
         return;
     };
@@ -1871,6 +2100,24 @@ pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
             continue;
         };
         let mut changed = false;
+        // The released BackpackBlock resolves a primary and runs the normal
+        // pickup responders on physical contact, not the finite Magnet scan.
+        if inception::upgrade_bags(&members).any(|id| {
+            store.bags.get(&id).is_some_and(|bag| {
+                (0..bag.upgrades.len()).any(|slot| pickup_response_filter(bag, slot).is_some())
+            })
+        }) {
+            let (min, max) = contact_bounds(placement.position);
+            for item in host.ground.query(world, min, max, false) {
+                changed |= host
+                    .entities
+                    .with_entity(world, item, |entity| {
+                        placed_pickup_take(world, host, entity, root, PlacedPickup::Contact)
+                            == Some(true)
+                    })
+                    .unwrap_or(false);
+            }
+        }
         for id in inception::upgrade_bags(&members) {
             let Some(bag) = store.bags.get(&id) else {
                 continue;
@@ -1896,8 +2143,13 @@ pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
                         collected |= host
                             .entities
                             .with_entity(world, entity, |entity| {
-                                placed_magnet_take(world, host, entity, root, (id, slot))
-                                    == Some(true)
+                                placed_pickup_take(
+                                    world,
+                                    host,
+                                    entity,
+                                    root,
+                                    PlacedPickup::Magnet { bag: id, slot },
+                                ) == Some(true)
                             })
                             .unwrap_or(false);
                     }

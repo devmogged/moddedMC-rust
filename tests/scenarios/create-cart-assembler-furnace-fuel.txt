@@ -1,0 +1,40 @@
+# A real furnace minecart enters a paid regular shell. Its moving Barrel
+# supplies exactly coal/charcoal when the ordinary native reservoir is low.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+cmd item replace block 2571 103 2570 container.1 with minecraft:charcoal[minecraft:custom_data={CarrierFuel:39}] 3
+cmd item replace block 2571 103 2570 container.2 with minecraft:oak_planks[minecraft:custom_data={NotCarrierFuel:40}] 4
+cmd setblock 2581 101 2570 create:cart_assembler[rail_type=regular,shape=east_west,powered=false,backwards=true]
+cmd setblock 2571 101 2576 create:cart_assembler[rail_type=regular,shape=east_west,powered=false,backwards=true]
+cmd setblock 2571 102 2576 minecraft:slime_block
+cmd setblock 2571 103 2576 minecraft:barrel[facing=up,open=false]
+cmd item replace block 2571 103 2576 container.0 with minecraft:coal[minecraft:custom_data={ExcludedCarrier:41}] 2
+cmd setblock 2571 101 2577 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2571 101 2576 create:cart_assembler[rail_type=regular,shape=east_west,powered=true]
+cmd tick freeze
+await 5 The game is frozen
+cmd summon minecraft:furnace_minecart 2569.5 101.1 2570.5 {Tags:["funded_furnace_cart"],Fuel:0s,Motion:[0.4d,0.0d,0.0d]}
+cmd summon minecraft:hopper_minecart 2569.5 101.1 2576.5 {Tags:["excluded_hopper_cart"],Motion:[0.4d,0.0d,0.0d]}
+cmd tick step 24
+wait 1.6
+await-cmd 8 \bfurnace_cart_passed_the_shell$ && execute if entity @e[type=minecraft:furnace_minecart,tag=funded_furnace_cart,x=2573,y=101,z=2570,dx=12,dy=2,dz=1] run say furnace_cart_passed_the_shell
+await-cmd 10 \bfurnace_cart_mounted_paid_cargo$ && execute if block 2571 103 2570 minecraft:air if entity @e[type=minecraft:furnace_minecart,tag=funded_furnace_cart] if entity @e[type=minecraft:block_display,x=2571,y=102,z=2570,dx=14,dy=2,dz=1] run say furnace_cart_mounted_paid_cargo
+await-cmd 8 following entity data: 3[4-6]\d{2}s$ && data get entity @e[type=minecraft:furnace_minecart,tag=funded_furnace_cart,limit=1] Fuel
+await-cmd 8 ^Test passed$ && execute if entity @e[type=minecraft:hopper_minecart,tag=excluded_hopper_cart,x=2573,y=101,z=2576,dx=12,dy=2,dz=1] if block 2571 103 2576 minecraft:barrel if data block 2571 103 2576 Items[{Slot:0b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{ExcludedCarrier:41}}}] unless entity @e[type=minecraft:block_display,x=2571,y=102,z=2576,dx=14,dy=2,dz=1]
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 8 following entity data: (?:[123]\d{3}|[1-9]\d{2})s$ && data get entity @e[type=minecraft:furnace_minecart,tag=funded_furnace_cart,limit=1] Fuel
+# Remove the braking portion of the route and provide the original eastbound
+# movement if the cart stopped there. Its fuel must already be from storage.
+cmd setblock 2575 101 2571 minecraft:redstone_block
+cmd data merge entity @e[type=minecraft:furnace_minecart,tag=funded_furnace_cart,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+cmd tick unfreeze
+await-cmd 12 ^Test passed$ && execute if block 2581 103 2570 minecraft:barrel if data block 2581 103 2570 Items[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] if data block 2581 103 2570 Items[{Slot:1b,id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{CarrierFuel:39}}}] if data block 2581 103 2570 Items[{Slot:2b,id:"minecraft:oak_planks",count:4,components:{"minecraft:custom_data":{NotCarrierFuel:40}}}] if block 2571 103 2570 minecraft:air unless entity @e[type=minecraft:block_display,x=2571,y=102,z=2570,dx=14,dy=2,dz=1]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, HashSet};
 
-use serde::Deserialize;
+use fastnbt::Value;
+use moddedmc_api::{Pos, content::World};
+use serde::{Deserialize, Serialize};
 
 /// Leave room for the schematic's own typed item data within MAX_STACK_DATA.
 const MAX_TEMPLATE_BYTES: usize = 120 * 1024;
 const MAX_CELLS: usize = 65_536;
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct PaletteBlock {
     #[serde(rename = "Name", alias = "id")]
@@ -19,16 +21,19 @@ pub(super) struct PaletteBlock {
 pub(super) struct Cell {
     pub at: [i32; 3],
     pub state: usize,
+    pub assembler_mode: Option<i32>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct SourceCell {
     pos: [i32; 3],
     state: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    nbt: Option<Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct SourceTemplate {
     #[serde(rename = "DataVersion")]
@@ -54,6 +59,51 @@ fn word(s: &str, extras: &[u8]) -> bool {
 }
 
 impl PaletteBlock {
+    pub(super) fn is_bed(&self) -> bool {
+        let Some(color) = self
+            .id
+            .strip_prefix("minecraft:")
+            .and_then(|name| name.strip_suffix("_bed"))
+        else {
+            return false;
+        };
+        matches!(
+            color,
+            "white"
+                | "orange"
+                | "magenta"
+                | "light_blue"
+                | "yellow"
+                | "lime"
+                | "pink"
+                | "gray"
+                | "light_gray"
+                | "cyan"
+                | "purple"
+                | "blue"
+                | "brown"
+                | "green"
+                | "red"
+                | "black"
+        ) && matches!(
+            self.properties.get("part").map(String::as_str),
+            Some("foot" | "head")
+        )
+    }
+
+    pub(super) fn bed_foot_offset(&self) -> Option<[i32; 3]> {
+        if !self.is_bed() || self.properties.get("part").map(String::as_str) != Some("foot") {
+            return None;
+        }
+        Some(match self.properties.get("facing")?.as_str() {
+            "north" => [0, 0, -1],
+            "east" => [1, 0, 0],
+            "south" => [0, 0, 1],
+            "west" => [-1, 0, 0],
+            _ => return None,
+        })
+    }
+
     fn valid(&self) -> bool {
         self.id
             .split_once(':')
@@ -66,6 +116,19 @@ impl PaletteBlock {
     }
 }
 
+// Java's modern Bed is entirely palette state. Native legacy actors on
+// normally placed Beds may expose position/identity only; never copy their NBT.
+fn plain_bed_actor(bytes: &[u8], pos: Pos) -> bool {
+    let Ok(Value::Compound(fields)) = fastnbt::from_bytes::<Value>(bytes) else {
+        return false;
+    };
+    fields.len() == 4
+        && matches!(fields.get("id"), Some(Value::String(id)) if id == "minecraft:bed")
+        && [("x", pos.x), ("y", pos.y), ("z", pos.z)]
+            .into_iter()
+            .all(|(key, value)| fields.get(key) == Some(&Value::Int(value)))
+}
+
 impl Template {
     /// Ground point used by the release's Deploy tool for an unturned template.
     pub(super) fn anchor_for(&self, selected: [i32; 3]) -> Option<[i32; 3]> {
@@ -76,8 +139,67 @@ impl Template {
         ])
     }
 
-    /// Read one ordinary block palette. A payload we cannot faithfully preserve
-    /// refuses the whole plan rather than erasing entities or inventory data.
+    /// Add only supported block data to a freshly captured host palette.
+    /// Other entities still refuse the whole capture.
+    pub(super) fn from_world(
+        mut data: Vec<u8>,
+        world: World<'_>,
+        min: Pos,
+    ) -> Option<(Self, Vec<u8>)> {
+        let template = Self::read(&data)?;
+        let mut additions = BTreeMap::new();
+        for cell in &template.cells {
+            let pos = crate::offset(min, cell.at);
+            let Some(native) = world.block_entity(pos) else {
+                continue;
+            };
+            let block = template.palette.get(cell.state)?;
+            if block.is_bed() && plain_bed_actor(&native, pos) {
+                continue;
+            }
+            let id = &block.id;
+            if id != crate::cart_assembler_rail::ID {
+                return None;
+            }
+            let snapshot = world.entity_snapshot(pos)?;
+            let fields: BTreeMap<String, Value> = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+            let mode = match fields.get("ScrollValue") {
+                None => 0,
+                Some(Value::Int(value @ 0..=2)) => *value,
+                _ => return None,
+            };
+            additions.insert(
+                cell.at,
+                fastnbt::nbt!({"id": id.as_str(), "ScrollValue": mode}),
+            );
+        }
+        let explicit_air = template
+            .palette
+            .iter()
+            .any(|block| block.id == "minecraft:structure_void");
+        if additions.is_empty() && !explicit_air {
+            return Some((template, data));
+        }
+        let mut source: SourceTemplate = fastnbt::from_bytes(&data).ok()?;
+        // SchematicExport ignores ordinary air but keeps Structure Void
+        // positions, converting precisely those exported palette entries to air.
+        for block in &mut source.palette {
+            if block.id == "minecraft:structure_void" {
+                block.id = "minecraft:air".into();
+                block.properties.clear();
+            }
+        }
+        for cell in &mut source.blocks {
+            cell.nbt = additions.remove(&cell.pos);
+        }
+        if !additions.is_empty() {
+            return None;
+        }
+        data = fastnbt::to_bytes(&source).ok()?;
+        Some((Self::read(&data)?, data))
+    }
+
+    /// Read a supported palette without erasing entities or inventory data.
     pub(super) fn read(bytes: &[u8]) -> Option<Self> {
         if bytes.is_empty() || bytes.len() > MAX_TEMPLATE_BYTES {
             return None;
@@ -89,9 +211,8 @@ impl Template {
         })?;
         if src.version <= 0
             || !src.entities.is_empty()
-            || src.blocks.is_empty()
             || src.blocks.len() > volume
-            || src.palette.is_empty()
+            || src.blocks.is_empty() != src.palette.is_empty()
             || src.palette.len() > volume
             || !src.palette.iter().all(PaletteBlock::valid)
         {
@@ -111,9 +232,33 @@ impl Template {
             {
                 return None;
             }
+            let assembler_mode = if let Some(nbt) = cell.nbt {
+                if src.palette[state].id != crate::cart_assembler_rail::ID {
+                    return None;
+                }
+                let Value::Compound(mut fields) = nbt else {
+                    return None;
+                };
+                if !matches!(fields.remove("id"), Some(Value::String(id)) if id == crate::cart_assembler_rail::ID)
+                {
+                    return None;
+                }
+                let mode = match fields.remove("ScrollValue") {
+                    None => 0,
+                    Some(Value::Int(value @ 0..=2)) => value,
+                    _ => return None,
+                };
+                if !fields.is_empty() {
+                    return None;
+                }
+                Some(mode)
+            } else {
+                None
+            };
             cells.push(Cell {
                 at: cell.pos,
                 state,
+                assembler_mode,
             });
         }
         cells.sort_unstable_by_key(|cell| [cell.at[1], cell.at[2], cell.at[0]]);
@@ -139,6 +284,24 @@ mod tests {
             "entities": entities,
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn only_a_plain_current_native_bed_actor_can_be_omitted_from_capture() {
+        let position = Pos {
+            x: 7,
+            y: 100,
+            z: -3,
+        };
+        let exact =
+            fastnbt::to_bytes(&nbt!({"id": "minecraft:bed", "x": 7, "y": 100, "z": -3})).unwrap();
+        let altered = fastnbt::to_bytes(
+            &nbt!({"id": "minecraft:bed", "x": 7, "y": 100, "z": -3, "future_field": 1}),
+        )
+        .unwrap();
+        assert!(plain_bed_actor(&exact, position));
+        assert!(!plain_bed_actor(&altered, position));
+        assert!(!plain_bed_actor(&exact, Pos { x: 8, ..position }));
     }
 
     #[test]
@@ -174,10 +337,12 @@ mod tests {
                 Cell {
                     at: [0, 0, 0],
                     state: 0,
+                    assembler_mode: None,
                 },
                 Cell {
                     at: [1, 1, 0],
                     state: 1,
+                    assembler_mode: None,
                 },
             ],
         };
@@ -190,6 +355,22 @@ mod tests {
     }
 
     #[test]
+    fn accepts_only_typed_cart_assembler_configuration() {
+        let palette = nbt!([{"Name": "create:cart_assembler"}]);
+        let blocks = nbt!([
+            {"state": 0, "pos": [0_i32, 0_i32, 0_i32],
+             "nbt": {"id": "create:cart_assembler", "ScrollValue": 2}}
+        ]);
+        let template = Template::read(&pack(palette.clone(), blocks, nbt!([]))).unwrap();
+        assert_eq!(template.cells[0].assembler_mode, Some(2));
+        let foreign = nbt!([
+            {"state": 0, "pos": [0_i32, 0_i32, 0_i32],
+             "nbt": {"id": "minecraft:chest", "ScrollValue": 2}}
+        ]);
+        assert!(Template::read(&pack(palette, foreign, nbt!([]))).is_none());
+    }
+
+    #[test]
     fn deployed_position_centers_x_and_z_and_keeps_the_selected_floor_height() {
         let plan = Template {
             size: [3, 7, 4],
@@ -198,6 +379,19 @@ mod tests {
         };
         assert_eq!(plan.anchor_for([68, 115, -25]), Some([67, 115, -27]));
         assert_eq!(plan.anchor_for([i32::MIN, 115, -25]), None);
+    }
+
+    #[test]
+    fn structurally_empty_export_does_not_hide_an_explicit_air_cell() {
+        let empty = Template::read(&pack(nbt!([]), nbt!([]), nbt!([]))).unwrap();
+        assert!(empty.cells.is_empty());
+        assert!(empty.palette.is_empty());
+        let palette = nbt!([{"Name": "minecraft:air"}]);
+        let cells = nbt!([{"pos": [0_i32, 0_i32, 0_i32], "state": 0}]);
+        let stencil = Template::read(&pack(palette.clone(), cells, nbt!([]))).unwrap();
+        assert_eq!(stencil.cells.len(), 1);
+        assert_eq!(stencil.palette[stencil.cells[0].state].id, "minecraft:air");
+        assert!(Template::read(&pack(palette, nbt!([]), nbt!([]))).is_none());
     }
 
     #[test]

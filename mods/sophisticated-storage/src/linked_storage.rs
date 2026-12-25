@@ -9,7 +9,8 @@ use moddedmc_api::{
     entities::{self, Entity},
     interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
     item_input::HopperTransfer,
-    mobs, multi_entity_cas,
+    mobs,
+    multi_entity_cas::{self, Participant},
     player_transactions::{self, ArchiveEdit, CellEdit, SlotEdit},
     saved_data::{self, Key, SavedData},
 };
@@ -40,6 +41,23 @@ pub(crate) use fluid::{
     remove_player as remove_tank_member, secondary_segment as is_secondary_tank_segment,
     split_secondary_column, tier_tank, use_tank, valid_column_shells as valid_fluid_column_shells,
 };
+
+pub(crate) enum MenuDebitOffer<'a> {
+    Hotbar {
+        ticket: moddedmc_api::inventory_menu::HotbarDebitTicket,
+        payer: SlotEdit<'a>,
+        selected_stack: &'a [u8],
+    },
+    Cursor {
+        ticket: moddedmc_api::inventory_menu::CursorDebitTicket,
+        selected_stack: &'a [u8],
+    },
+}
+
+enum BankSettlement<'a> {
+    Edit(OutputArchive<'a>),
+    Unchanged(containers::ArchiveWitness<'a>),
+}
 
 const ITEM: &str = "sophisticatedcore:ender_linker";
 const WIRE: &[u8; 4] = b"SSB1";
@@ -162,6 +180,7 @@ struct Request {
     gesture: Gesture,
     column: Vec<(Pos, u64)>,
     linked_targets: Vec<TierTarget>,
+    prior_tier_refusals: Vec<String>,
     uuid: [u8; 16],
     position: Pos,
     state: u32,
@@ -1018,6 +1037,87 @@ impl SharedBank {
         })
     }
 
+    /// A fully disposed offer pays its exact native source while the linked
+    /// member and its actual saved filter/cargo revision are only witnesses.
+    pub(crate) fn commit_native_debit(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        native: NativeMove<'_>,
+    ) -> bool {
+        self.commit_guarded_native_debit(world, native, &container.unchanged_participants())
+    }
+
+    pub(crate) fn commit_routed_native_debit(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        controller: (Pos, &EntitySnapshot),
+        native: NativeMove<'_>,
+    ) -> bool {
+        let mut guards = container.unchanged_participants();
+        guards.push(Participant {
+            position: controller.0,
+            expected: controller.1,
+            replacement: &controller.1.nbt,
+        });
+        self.commit_guarded_native_debit(world, native, &guards)
+    }
+
+    fn commit_guarded_native_debit(
+        &self,
+        world: World<'_>,
+        native: NativeMove<'_>,
+        guards: &[Participant<'_>],
+    ) -> bool {
+        let (Some(&key), Ok(debit)) = (KEY.get(), containers::require_guarded_archive_debit())
+        else {
+            return false;
+        };
+        !native.insert
+            && debit.compare_at(
+                world,
+                native.position,
+                native.face,
+                native.slot,
+                native.state,
+                native.expected,
+                native.moved,
+                guards,
+                containers::ArchiveWitness {
+                    key,
+                    expected: &self.before,
+                },
+            )
+    }
+
+    /// The paid adjacent vehicle can discard a full matching offer without
+    /// manufacturing a different bank image or relaxing the owner's guards.
+    pub(crate) fn commit_adjacent_debit(
+        &self,
+        container: &Container,
+        vehicle: &containers::AdjacentInventory<'_>,
+        movement: NativeMove<'_>,
+    ) -> bool {
+        let (Some(&key), Ok(debit)) = (KEY.get(), containers::require_adjacent_archive_debit())
+        else {
+            return false;
+        };
+        self.is_primary()
+            && !movement.insert
+            && debit.compare(
+                vehicle,
+                movement.slot,
+                movement.expected,
+                movement.moved,
+                &container.unchanged_participants(),
+                containers::ArchiveWitness {
+                    key,
+                    expected: &self.before,
+                },
+            )
+    }
+
     /// The chosen adjacent vehicle slot and canonical bank pay together. The
     /// actual primary cells are only guards, including the far half of a pair.
     pub(crate) fn commit_adjacent_inventory(
@@ -1054,18 +1154,67 @@ impl SharedBank {
         container: &Container,
         inventory: Inventory,
         edit: multi_entity_cas::MenuEdit<'_>,
+        debit: Option<MenuDebitOffer<'_>>,
     ) -> Option<bool> {
-        self.commit_using(world, container.position, inventory, |archive| {
+        self.commit_using_or(world, container.position, inventory, |settlement| {
             let cells = container.unchanged_participants();
-            Some(multi_entity_cas::require_menu().ok()?.compare(
-                world,
-                actor,
-                multi_entity_cas::MenuEdit {
-                    cells: &cells,
-                    archive: Some(archive),
-                    ..edit
-                },
-            ))
+            match settlement {
+                BankSettlement::Edit(archive) => {
+                    Some(multi_entity_cas::require_menu().ok()?.compare(
+                        world,
+                        actor,
+                        multi_entity_cas::MenuEdit {
+                            cells: &cells,
+                            archive: Some(archive),
+                            ..edit
+                        },
+                    ))
+                }
+                BankSettlement::Unchanged(archive) => Some(match debit {
+                    Some(MenuDebitOffer::Hotbar {
+                        ticket,
+                        payer,
+                        selected_stack,
+                    }) => {
+                        let offhand = payer.slot == u32::from(moddedmc_api::abi::MENU_SWAP_OFFHAND);
+                        let request = multi_entity_cas::MenuHotbarDebitRequest {
+                            menu: edit.menu,
+                            ticket,
+                            payer,
+                            selected: edit.selected,
+                            selected_stack,
+                            members: &cells,
+                            archive,
+                        };
+                        if offhand {
+                            multi_entity_cas::require_menu_offhand_debit()
+                                .ok()?
+                                .compare(world, actor, request)
+                        } else {
+                            multi_entity_cas::require_menu_hotbar_debit()
+                                .ok()?
+                                .compare(world, actor, request)
+                        }
+                    }
+                    Some(MenuDebitOffer::Cursor {
+                        ticket,
+                        selected_stack,
+                    }) => multi_entity_cas::require_menu_cursor_debit().ok()?.compare(
+                        world,
+                        actor,
+                        multi_entity_cas::MenuCursorDebitRequest {
+                            menu: edit.menu,
+                            ticket,
+                            cursor: edit.cursor,
+                            selected: edit.selected,
+                            selected_stack,
+                            members: &cells,
+                            archive,
+                        },
+                    ),
+                    None => false,
+                }),
+            }
         })
     }
 
@@ -1118,6 +1267,37 @@ impl SharedBank {
             ))
         })
     }
+    /// An entirely discarded ground offer has no inventory change. Check
+    /// the exact still-owned physical primary and the existing canonical
+    /// image as witnesses, instead of creating a fake archive replacement.
+    pub(crate) fn commit_ground_void(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        debit: moddedmc_api::stacks::GroundArchiveDebit,
+        offered: (Entity<'_>, &[u8], u32),
+    ) -> Option<bool> {
+        if !self.is_primary() {
+            return None;
+        }
+        let cells = container.unchanged_participants();
+        let [member] = cells.as_slice() else {
+            return None;
+        };
+        let (entity, bytes, count) = offered;
+        Some(debit.compare(
+            world,
+            entity,
+            member,
+            bytes,
+            count,
+            containers::ArchiveWitness {
+                key: *KEY.get()?,
+                expected: &self.before,
+            },
+        ))
+    }
+
     /// Controller deposits can name any real player slot. Pay it and edit
     /// the canonical bank under the same guarded physical member snapshot.
     pub(crate) fn commit_controller_deposit(
@@ -1199,12 +1379,45 @@ impl SharedBank {
         })
     }
 
+    pub(crate) fn commit_workshop_experience(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        inventory: Inventory,
+        capability: moddedmc_api::inventory_menu::ManagedContentExperience,
+        change: &mut moddedmc_api::inventory_menu::ManagedChange<'_>,
+        amount: u32,
+    ) -> bool {
+        self.commit_using(world, container.position, inventory, |edit| {
+            Some(capability.commit(
+                change,
+                &container.unchanged_participants(),
+                Some(edit),
+                amount,
+            ))
+        })
+        .unwrap_or(false)
+    }
+
     fn commit_using(
         &self,
         world: World<'_>,
         pos: Pos,
-        mut inventory: Inventory,
+        inventory: Inventory,
         persist: impl FnOnce(OutputArchive<'_>) -> Option<bool>,
+    ) -> Option<bool> {
+        self.commit_using_or(world, pos, inventory, |settlement| match settlement {
+            BankSettlement::Edit(archive) => persist(archive),
+            BankSettlement::Unchanged(_) => Some(false),
+        })
+    }
+
+    fn commit_using_or(
+        &self,
+        world: World<'_>,
+        pos: Pos,
+        mut inventory: Inventory,
+        persist: impl FnOnce(BankSettlement<'_>) -> Option<bool>,
     ) -> Option<bool> {
         let current = self.inventory()?;
         if inventory.capacity() != current.capacity() {
@@ -1219,15 +1432,18 @@ impl SharedBank {
         if fastnbt::from_bytes::<Compound>(crate::inventory::bank_payload(&bank.data).0).ok()?
             == fastnbt::from_bytes::<Compound>(crate::inventory::bank_payload(&saved).0).ok()?
         {
-            return Some(false);
+            return persist(BankSettlement::Unchanged(containers::ArchiveWitness {
+                key: *KEY.get()?,
+                expected: &self.before,
+            }));
         }
         bank.data = saved;
         let replacement = archive.encode()?;
-        let committed = persist(OutputArchive {
+        let committed = persist(BankSettlement::Edit(OutputArchive {
             key: *KEY.get()?,
             expected: Some(&self.before),
             replacement: &replacement,
-        })?;
+        }))?;
         if committed {
             if upgrades_changed && self.is_primary() {
                 crate::hopper_upgrades::changed(world, pos);
@@ -1313,7 +1529,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .register(registry, "linked_storage_banks")?;
     let _ = KEY.set(key);
     item::register(registry, key)?;
-    fluid::register(registry)
+    let fluid = fluid::register(registry)?;
+    item::register_crafting(registry, key, fluid)?;
+    fluid::crafting::register_tiers(registry, fluid)
 }
 
 fn linker(stack: &Compound) -> Option<Linker> {
@@ -1403,6 +1621,52 @@ fn pay(raw: &Compound, kind: Linker, id: u64, wire: &[u8; 4]) -> Option<HeldPaym
     }
 }
 
+// Core's placed-use cues are presentation of the already paid decision,
+// never part of choosing/claiming a linked bank or dispatching another use.
+enum FieldLinkFeedback<'a> {
+    Committed(Pos),
+    Refused(&'a str),
+}
+
+fn field_link_feedback(
+    world: World<'_>,
+    player: moddedmc_api::Player<'_>,
+    outcome: FieldLinkFeedback<'_>,
+) {
+    let effects = moddedmc_api::effects::require().ok();
+    let source = moddedmc_api::effects::SOUND_PLAYERS;
+    match outcome {
+        FieldLinkFeedback::Committed(pos) => {
+            if let Some(effects) = effects {
+                let center = [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5);
+                effects.play_sound(
+                    world,
+                    center,
+                    "minecraft:entity.enderman.teleport",
+                    source,
+                    0.5,
+                    1.15,
+                );
+                effects.particles(world, "minecraft:witch", center, [0.2, 0.25, 0.2], 0.01, 8);
+            }
+        }
+        FieldLinkFeedback::Refused(reason) => {
+            if let Some(effects) = effects {
+                let p = player.position();
+                effects.play_sound(
+                    world,
+                    [p.x, p.y, p.z],
+                    "minecraft:block.note_block.bass",
+                    source,
+                    1.0,
+                    0.7,
+                );
+            }
+            player.action_bar(reason);
+        }
+    }
+}
+
 fn in_reach(actor: Entity<'_>, position: Pos) -> bool {
     actor
         .as_player()
@@ -1435,7 +1699,13 @@ pub(crate) fn use_tool(
         let player = actor.as_player()?;
         if matches!(gesture, Gesture::Linker) && (linker(&item).is_none() || count(&item).is_none())
         {
-            player.action_bar("That Ender Linker belongs to a different storage family.");
+            field_link_feedback(
+                event.world,
+                player,
+                FieldLinkFeedback::Refused(
+                    "That Ender Linker belongs to a different storage family.",
+                ),
+            );
             return None;
         }
         enqueue(event, snapshot, gesture, raw)
@@ -1472,7 +1742,7 @@ fn enqueue(
     } else {
         Vec::new()
     };
-    queue(event, snapshot, gesture, raw, targets)
+    queue(event, snapshot, gesture, raw, (targets, Vec::new()))
 }
 
 pub(crate) fn queue_controller(
@@ -1480,8 +1750,15 @@ pub(crate) fn queue_controller(
     clicked: &EntitySnapshot,
     raw: Vec<u8>,
     linked_targets: Vec<TierTarget>,
+    refusals: Vec<String>,
 ) -> Option<()> {
-    queue(event, clicked, Gesture::ControllerTier, raw, linked_targets)
+    queue(
+        event,
+        clicked,
+        Gesture::ControllerTier,
+        raw,
+        (linked_targets, refusals),
+    )
 }
 
 fn queue(
@@ -1489,7 +1766,7 @@ fn queue(
     snapshot: &EntitySnapshot,
     gesture: Gesture,
     raw: Vec<u8>,
-    linked_targets: Vec<TierTarget>,
+    tier: (Vec<TierTarget>, Vec<String>),
 ) -> Option<()> {
     queue_at(
         (event.world, event.player?, event.main_hand),
@@ -1497,7 +1774,7 @@ fn queue(
         snapshot,
         gesture,
         raw,
-        linked_targets,
+        tier,
     )
 }
 
@@ -1507,7 +1784,7 @@ fn queue_at(
     snapshot: &EntitySnapshot,
     gesture: Gesture,
     raw: Vec<u8>,
-    linked_targets: Vec<TierTarget>,
+    (linked_targets, prior_tier_refusals): (Vec<TierTarget>, Vec<String>),
 ) -> Option<()> {
     if !actor.may_build() || !in_reach(actor, position) {
         return None;
@@ -1532,6 +1809,7 @@ fn queue_at(
         gesture,
         column,
         linked_targets,
+        prior_tier_refusals,
         uuid: mobs::require().ok()?.uuid(actor)?,
         position,
         state: snapshot.state,
@@ -1590,7 +1868,11 @@ pub(crate) fn tick(world: World<'_>) {
             for request in requests {
                 let gesture = request.gesture;
                 let clicked = request.position;
-                let completed = establish(world, actor, request).is_some();
+                let Some((selected, hand)) = live_request_hand(actor, &request) else {
+                    continue;
+                };
+                let refusal = field_refusal_if_live(world, &request, &hand);
+                let completed = establish(world, actor, request, selected, hand).is_some();
                 if completed
                     && matches!(gesture, Gesture::Linker)
                     && let Some(source) = Container::load(world, clicked)
@@ -1602,32 +1884,19 @@ pub(crate) fn tick(world: World<'_>) {
                 if completed && matches!(gesture, Gesture::Linker) {
                     crate::magnets::changed(world, clicked);
                 }
-                let message = match (gesture, completed) {
-                    (
-                        Gesture::Limited(_)
-                        | Gesture::ControllerTier
-                        | Gesture::FluidUpgrade
-                        | Gesture::FluidContainer
-                        | Gesture::CarriedFluid
-                        | Gesture::CarriedProvider(_),
-                        _,
-                    ) => {
-                        continue;
+                match (gesture, completed) {
+                    (Gesture::Linker | Gesture::FluidLink, true) => {
+                        field_link_feedback(world, player, FieldLinkFeedback::Committed(clicked));
                     }
-                    (Gesture::FluidLink, true) => "Tank link updated.",
-                    (Gesture::FluidLink, false) => {
-                        "Could not link this tank. Check its contents and the Linker."
+                    (Gesture::Linker | Gesture::FluidLink, false) => {
+                        if let Some(reason) = refusal {
+                            field_link_feedback(world, player, FieldLinkFeedback::Refused(reason));
+                        }
                     }
-                    (Gesture::Linker, true) => "Storage link updated.",
-                    (Gesture::Linker, false) => {
-                        "Could not link this storage. Check the type, contents and your inventory."
-                    }
-                    (Gesture::Tier, true) => "Linked storage tier upgraded.",
-                    (Gesture::Tier, false) => {
-                        "Use the matching tier upgrade on the linked primary."
-                    }
-                };
-                player.action_bar(message);
+                    (Gesture::Tier, true) => player.action_bar("Linked storage tier upgraded."),
+                    // Tier refusals and other managed gestures give their own feedback.
+                    _ => {}
+                }
             }
         });
     }
@@ -1689,29 +1958,57 @@ fn compatible(left: &Storage, right: &Storage) -> bool {
     compatibility(left).is_some_and(|key| Some(key) == compatibility(right))
 }
 
-fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()> {
+fn live_request_hand(actor: Entity<'_>, request: &Request) -> Option<(u8, Vec<u8>)> {
+    let selected = u8::try_from(actor.player_selected_slot()?).ok()?;
+    if (request.slot != 40 && request.slot != selected)
+        || !actor.may_build()
+        || !in_reach(actor, request.position)
+        || mobs::require().ok()?.uuid(actor)? != request.uuid
+    {
+        return None;
+    }
+    let hand = actor
+        .player_inventory_stack(u32::from(request.slot))
+        .unwrap_or_default();
+    Some((selected, hand))
+}
+
+fn field_refusal_if_live(world: World<'_>, request: &Request, hand: &[u8]) -> Option<&'static str> {
+    let reason = match request.gesture {
+        Gesture::FluidLink => "Could not link this tank. Check its contents and the Linker.",
+        Gesture::Linker => {
+            "Could not link this storage. Check the type, contents and your inventory."
+        }
+        _ => return None,
+    };
+    // A switched hand or replaced block is a lost observation, not a
+    // refusal by the same endpoint. Do not announce it to the player.
+    let cell = world.entity_snapshot(request.position)?;
+    (cell.state == request.state
+        && cell.incarnation == request.incarnation
+        && decode_stack(hand)? == decode_stack(&request.raw)?)
+    .then_some(reason)
+}
+
+fn establish(
+    world: World<'_>,
+    actor: Entity<'_>,
+    request: Request,
+    selected: u8,
+    hand_now: Vec<u8>,
+) -> Option<()> {
     let Request {
         gesture,
         column,
         linked_targets,
-        uuid,
+        prior_tier_refusals,
         position,
         state,
         incarnation,
         slot,
         raw,
+        ..
     } = request;
-    let selected = u8::try_from(actor.player_selected_slot()?).ok()?;
-    if (slot != 40 && slot != selected)
-        || !actor.may_build()
-        || !in_reach(actor, position)
-        || mobs::require().ok()?.uuid(actor)? != uuid
-    {
-        return None;
-    }
-    let hand_now = actor
-        .player_inventory_stack(u32::from(slot))
-        .unwrap_or_default();
     if matches!(
         gesture,
         Gesture::FluidLink
@@ -1749,9 +2046,14 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             return None;
         }
         let reachable = crate::controller::network(world, position, &clicked.nbt);
+        let mut failures = prior_tier_refusals;
         for target in linked_targets {
             let pos = target.position;
-            if !reachable.contains(&pos) {
+            if !reachable.contains(&pos)
+                && !target
+                    .other
+                    .is_some_and(|(other, _)| reachable.contains(&other))
+            {
                 continue;
             }
             let Some(container) = Container::load(world, pos) else {
@@ -1759,7 +2061,6 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             };
             if TierTarget::from(&container).as_ref() != Some(&target)
                 || !container.shared_bank().is_some_and(SharedBank::is_primary)
-                || tiers::has_viewer(world, &container)
             {
                 continue;
             }
@@ -1769,17 +2070,23 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             let Some(stack) = decode_stack(&raw) else {
                 break;
             };
-            grow(
-                world,
-                actor,
-                &container,
-                HeldTier {
-                    slot,
-                    selected,
-                    raw: &raw,
-                    stack,
-                },
+            tiers::record_refusal(
+                &mut failures,
+                grow(
+                    world,
+                    actor,
+                    &container,
+                    HeldTier {
+                        slot,
+                        selected,
+                        raw: &raw,
+                        stack,
+                    },
+                ),
             );
+        }
+        if !failures.is_empty() {
+            tiers::feedback_to(actor, &failures.join("; "));
         }
         return Some(());
     }
@@ -1825,7 +2132,7 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
         if linked_targets.first() != Some(&TierTarget::from(&container)?) {
             return None;
         }
-        return grow(
+        return match grow(
             world,
             actor,
             &container,
@@ -1835,7 +2142,14 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
                 raw: &hand_now,
                 stack: original,
             },
-        );
+        ) {
+            tiers::Attempt::Applied => Some(()),
+            tiers::Attempt::Refused(reason) => {
+                tiers::feedback_to(actor, &reason);
+                None
+            }
+            tiers::Attempt::NotApplied => None,
+        };
     }
     let kind = linker(&original)?;
     let data = SAVED.get()?;
@@ -2006,33 +2320,66 @@ fn grow(
     actor: Entity<'_>,
     container: &Container,
     hand: HeldTier<'_>,
-) -> Option<()> {
+) -> tiers::Attempt {
+    use tiers::Attempt::{Applied, NotApplied, Refused};
+
+    let Some(current) = crate::storage(container.snapshot.state) else {
+        return NotApplied;
+    };
+    let Some(next) = tiers::target(current, &hand.stack) else {
+        return NotApplied;
+    };
+    let Some(bank) = container.shared_bank() else {
+        return NotApplied;
+    };
+    if !bank.is_primary() {
+        return Refused(tiers::LINKED_PRIMARY_ONLY.into());
+    }
+    if current.id != bank.profile().id
+        || next.slots <= current.slots && next.multiplier <= current.multiplier
+    {
+        return NotApplied;
+    }
+    let Some(mode @ (0 | 1)) = mobs::require().ok().and_then(|api| api.game_mode(actor)) else {
+        return NotApplied;
+    };
+    if tiers::has_viewer(world, container) {
+        return Refused(tiers::OPEN_STORAGE.into());
+    }
+    let cost = if container.other.is_some() { 2 } else { 1 };
+    let Some(next_hand) = tiers::paid_hand(hand.raw, hand.stack.clone(), cost, mode == 1) else {
+        return tiers::insufficient(&hand.stack, cost);
+    };
+    let Some(plan) = grown_bank(world, container, (current, next)) else {
+        return Refused(tiers::DOES_NOT_FIT.into());
+    };
+    if settle_growth(world, actor, container, hand, &next_hand, plan).is_some() {
+        Applied
+    } else {
+        NotApplied
+    }
+}
+
+struct GrownBank {
+    current: &'static Storage,
+    next: &'static Storage,
+    archive: Vec<u8>,
+}
+
+fn grown_bank(
+    world: World<'_>,
+    container: &Container,
+    (current, next): (&'static Storage, &'static Storage),
+) -> Option<GrownBank> {
     let bank = container.shared_bank()?;
-    let cell = &container.snapshot;
     let position = container.position;
-    let current = crate::storage(cell.state)?;
-    if !bank.is_primary() || current.id != bank.profile().id {
-        return None;
-    }
-    let next = tiers::target(current, &hand.stack)?;
-    if next.slots <= current.slots && next.multiplier <= current.multiplier {
-        return None;
-    }
-    let mode = mobs::require().ok()?.game_mode(actor)?;
-    if !matches!(mode, 0 | 1) {
-        return None;
-    }
-    let paired = container.other.is_some();
-    if paired != crate::double_chests::is_double(cell.state)
+    let cells = 1 + usize::from(container.other.is_some());
+    if (cells == 2) != crate::double_chests::is_double(container.snapshot.state)
         || bank.bank().endpoints.get(&bank.member)?
             != &Endpoint::at(world, position)?.paired(container.other.as_ref().map(|(pos, _)| *pos))
-        || tiers::has_viewer(world, container)
     {
         return None;
     }
-    let cells = 1 + usize::from(paired);
-    let next_hand = tiers::paid_hand(hand.raw, hand.stack, cells as i32, mode == 1)?;
-    let destination = tiers::upgrade_state(cell.state, current, next)?;
 
     // The shared inventory grows separately from the empty physical shell.
     // Both receive the new profile, but only the bank ever owns the cargo.
@@ -2066,8 +2413,29 @@ fn grow(
     stored.profile = next;
     canonical.set_location(next.id, position);
     stored.data = canonical.encode_bank(next)?;
-    let replacement = archive.encode()?;
+    Some(GrownBank {
+        current,
+        next,
+        archive: archive.encode()?,
+    })
+}
 
+fn settle_growth(
+    world: World<'_>,
+    actor: Entity<'_>,
+    container: &Container,
+    hand: HeldTier<'_>,
+    next_hand: &[u8],
+    GrownBank {
+        current,
+        next,
+        archive: replacement,
+    }: GrownBank,
+) -> Option<()> {
+    let bank = container.shared_bank()?;
+    let cell = &container.snapshot;
+    let position = container.position;
+    let destination = tiers::upgrade_state(cell.state, current, next)?;
     let shell = |position, snapshot: &EntitySnapshot| -> Option<Vec<u8>> {
         let mut physical = Inventory::read_storage(&snapshot.nbt, current)?;
         if physical.occupied().next().is_some()
@@ -2082,7 +2450,7 @@ fn grow(
     let slots = [SlotEdit {
         slot: u32::from(hand.slot),
         expected: hand.raw,
-        replacement: &next_hand,
+        replacement: next_hand,
     }];
     let key = *KEY.get()?;
     if let Some((other, side)) = &container.other {

@@ -8,7 +8,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos,
     abi::{
         PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD, PLAYER_INPUT_JUMP, PLAYER_INPUT_LEFT,
-        PLAYER_INPUT_RIGHT,
+        PLAYER_INPUT_RIGHT, PLAYER_INPUT_SPRINT,
     },
     content::{self, Content, ContentEvent, World},
     entities::Entity,
@@ -129,6 +129,8 @@ struct Horn {
     end: &'static str,
     pitch: f32,
     until: i64,
+    // Only the occupied player cab emits the released HonkPacket resonance.
+    pulse_at: Option<i64>,
 }
 
 const REMOTE_LEASE_TICKS: i64 = 6;
@@ -248,16 +250,30 @@ impl Driver {
         })
     }
 
-    fn update_horn(&mut self, world: World<'_>, train: &Train) {
-        let Some((low, semitones)) = self
-            .remote
-            .filter(|remote| remote.input.horn)
-            .and_then(|_| train.horn())
-        else {
+    fn update_horn(
+        &mut self,
+        world: World<'_>,
+        train: &Train,
+        head: Option<&CarriageDisplays>,
+        keys: i32,
+    ) {
+        let manual = self.remote.is_none() && keys & PLAYER_INPUT_SPRINT != 0;
+        if !manual && !self.remote.is_some_and(|remote| remote.input.horn) {
+            if self
+                .horn
+                .as_ref()
+                .is_some_and(|horn| horn.pulse_at.is_some())
+            {
+                self.honk_pulse(world, head, false);
+            }
             self.stop_horn(world);
             return;
-        };
+        }
         let (Some(effects), Some(time)) = (crate::EFFECTS.get(), world.game_time()) else {
+            return;
+        };
+        let Some((low, semitones)) = train.horn() else {
+            self.stop_horn(world);
             return;
         };
         let (sound, end) = if low {
@@ -272,12 +288,18 @@ impl Driver {
             )
         };
         let pitch = 2.0_f32.powf(semitones as f32 / 12.0);
-        if self.horn.as_ref().is_some_and(|horn| {
+        // The previous wireless path also rechecks the carried whistle.
+        // Do not keep a stale sound if a different pitch or carriage wins.
+        if let Some(horn) = self.horn.as_mut().filter(|horn| {
             horn.actor == self.seat
                 && horn.sound == sound
                 && horn.pitch == pitch
                 && time < horn.until
         }) {
+            if horn.pulse_at.is_some_and(|next| time >= next) {
+                horn.pulse_at = Some(time.saturating_add(5));
+                self.honk_pulse(world, head, false);
+            }
             return;
         }
         self.stop_horn(world);
@@ -298,8 +320,54 @@ impl Driver {
                 end,
                 pitch,
                 until: time.saturating_add(i64::from(DURATION) - 1),
+                pulse_at: manual.then(|| time.saturating_add(5)),
             });
+            if manual {
+                // The release plays the punctuation sample softly when the
+                // held voice first starts, then at full gain on release.
+                effects.start_entity_audio(
+                    world,
+                    self.seat,
+                    end,
+                    moddedmc_api::effects::SOUND_NEUTRAL,
+                    0.5,
+                    pitch,
+                    20,
+                    false,
+                );
+                self.honk_pulse(world, head, true);
+            }
         }
+    }
+
+    fn honk_pulse(&self, world: World<'_>, head: Option<&CarriageDisplays>, award: bool) {
+        let (Some(actor), Some(entities), Some(input)) = (self.player, ENTITIES.get(), INPUT.get())
+        else {
+            return;
+        };
+        entities.with_entity(world, actor, |player| {
+            let Some(view) = player
+                .view()
+                .filter(|view| view.kind & moddedmc_api::entities::ENTITY_PLAYER != 0)
+            else {
+                return;
+            };
+            if player.vehicle() == Some(self.seat) {
+                // HonkPacket.Serverbound uses the first carriage as emitter, but the
+                // listener position is always the actual driver's location.
+                let source = head
+                    .and_then(CarriageDisplays::event_source)
+                    .unwrap_or(actor);
+                if !world.emit_game_event("minecraft:resonate_15", view.position, Some(source))
+                    && source != actor
+                {
+                    world.emit_game_event("minecraft:resonate_15", view.position, Some(actor));
+                }
+                if award {
+                    input.award_advancement(player, "create:train_whistle", "0");
+                }
+            }
+        });
     }
 
     fn stop_horn(&mut self, world: World<'_>) {
@@ -734,6 +802,43 @@ impl TrainRuntime {
             return couplers::poll(world, content, &mut self.coupler_signals);
         }
         Vec::new()
+    }
+
+    /// A held map repaints continually. Read the same small station views
+    /// already loaded for the train tick, not the train archives each time.
+    pub(super) fn map_station_source(
+        &self,
+        world: World<'_>,
+        content: Content,
+        source: Pos,
+    ) -> moddedmc_api::interaction::MapWaypointSourceView {
+        use moddedmc_api::interaction::MapWaypointSourceView::{Missing, Present, Unavailable};
+
+        if self.trains.is_none() {
+            // The next tick refreshes the views after load, placement or rename.
+            return Unavailable;
+        }
+        let Some((selection, _)) = self.stations.iter().find(|(_, at)| **at == source) else {
+            return Missing;
+        };
+        let Some(state) = world.block_state(super::targeting::pos(selection.target)) else {
+            return Unavailable;
+        };
+        if super::runtime::track_state(content, state).is_none()
+            || self.network.as_ref().is_some_and(|(revision, data)| {
+                *revision == railway::revision()
+                    && super::targeting::directed_edge(data, world, content, selection).is_none()
+            })
+        {
+            return Missing;
+        }
+        let Some(caption) = self.station_names.get(selection) else {
+            return Unavailable;
+        };
+        Present {
+            anchor: station::map_anchor(world, selection),
+            caption: caption.clone(),
+        }
     }
 
     pub(super) fn has_driver(&self, world: World<'_>, id: i32) -> bool {
@@ -1291,6 +1396,7 @@ impl TrainRuntime {
         }
         let mut occupancy_changed = reload;
         let mut changed_blocks = Vec::new();
+        let mut schedule_pulses = Vec::new();
         let mut crash_effects = Vec::new();
         let mut crash_players = Vec::new();
         let mut cab_uses = Vec::new();
@@ -1433,14 +1539,17 @@ impl TrainRuntime {
                     }
                     dirty.push(*id);
                 }
-                if keys.is_none() {
+                if let Some(keys) = keys {
+                    let head = self.shown.get(id).and_then(|shown| shown.first());
+                    driver.update_horn(world, train, head, keys);
+                    if driver.remote.is_none()
+                        && let Some(instruments) = &mut driver.instruments
+                        && instruments.apply(train)
+                    {
+                        dirty.push(*id);
+                    }
+                } else {
                     driver.stop_driving(world);
-                } else if driver.remote.is_some() {
-                    driver.update_horn(world, train);
-                } else if let Some(instruments) = &mut driver.instruments
-                    && instruments.apply(train)
-                {
-                    dirty.push(*id);
                 }
                 let fuel_before = train.fuel_ticks;
                 let impact_step = if driver.speed != 0.0
@@ -1587,6 +1696,7 @@ impl TrainRuntime {
                         station,
                         &traffic,
                     );
+                    schedule_pulses.extend(runner.take_signal());
                     changed |= runner.checkpoint_motion(train);
                     // Apply a due cross-signal instruction on this tick rather
                     // than losing it if the server stops before the next one.
@@ -1786,6 +1896,13 @@ impl TrainRuntime {
             self.drivers.clear();
             self.schedules.clear();
             return false;
+        }
+        // The transient instruction's effect follows the saved cursor, never
+        // a failed archive update. The live position continues to follow the
+        // first carriage until the release's eight ticks expire.
+        super::schedule_signal::commit(world, schedule_pulses);
+        if let Some((_, network)) = &self.network {
+            super::schedule_signal::move_anchors(world, trains, network);
         }
         // An actor may offer material only after the actual arriving train is
         // saved. Every paid receiver/ejection commits with that archive, not with

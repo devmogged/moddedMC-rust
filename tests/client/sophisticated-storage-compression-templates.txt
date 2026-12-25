@@ -1,0 +1,106 @@
+# Paid Compression partition with both an authored pack template and a saved personal copy.
+properties save-player-data=true
+seed 633
+area -6 145 -6 6 157 6
+gamerules deterministic
+world-file ../fixtures/sophisticated-storage-compression-templates/pack.mcmeta datapacks/storage_template/pack.mcmeta
+world-file ../fixtures/sophisticated-storage-compression-templates/data/storage_template/sophisticated_settingstemplates/funded_parts.snbt datapacks/storage_template/data/storage_template/sophisticated_settingstemplates/funded_parts.snbt
+start
+cmd datapack enable "file/storage_template" last
+expect Enabling data pack|already enabled
+cmd difficulty peaceful
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd setblock 0 149 0 sophisticatedstorage:copper_barrel[facing=north]
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={TemplateBank:1}]
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":22}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.02]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {"sophisticatedstorage:compression_bank_size":5b} if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{TemplateBank:1}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
+expect ^Test passed$
+cmd setblock 0 150 0 minecraft:hopper[facing=down]
+cmd item replace block 0 150 0 container.0 with minecraft:iron_ingot 18
+tick 190
+cmd execute if data block 0 149 0 Items[{id:"minecraft:iron_block",count:2}] unless data block 0 150 0 Items[0]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.5 with minecraft:gold_ingot[minecraft:custom_data={TemplateBank:51}] 4
+client hotbar_select {"slot":8}
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":86,"button":0}
+client-step 12 slot_click {"slot":5,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/5/count","equals":4}
+client-step 12 slot_click {"slot":51,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bookshelf"}
+client-step 12 slot_click {"slot":47,"button":0}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:enchanted_book"}
+client-step 12 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:diamond"}
+client-step 12 slot_click {"slot":49,"button":0}
+cmd execute if data block 0 149 0 {"sophisticatedstorage:memoryExact":1b,"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot"},"2":{id:"minecraft:iron_nugget"},"6":{id:"minecraft:diamond",components:{"minecraft:custom_data":{TemplateBank:61}}}}} unless data block 0 149 0 "sophisticatedstorage:memorySlots"."0" unless data block 0 149 0 "sophisticatedstorage:memorySlots"."3" unless data block 0 149 0 "sophisticatedstorage:memorySlots"."5" if data block 0 149 0 Items[{id:"minecraft:iron_block",count:2}] if data block 0 149 0 Items[{Slot:5b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{TemplateBank:51}}}]
+expect ^Test passed$
+# Save the paid partition's settings, clear the live memory, and put back only settings.
+client-step 12 slot_click {"slot":47,"button":0}
+client-step 12 slot_click {"slot":18,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:enchanted_book"}
+client-step 12 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":50,"button":0}
+cmd execute unless data block 0 149 0 "sophisticatedstorage:memorySlots"."1" if data block 0 149 0 Items[{id:"minecraft:iron_block",count:2}]
+expect ^Test passed$
+client-step 12 slot_click {"slot":47,"button":0}
+client-step 12 slot_click {"slot":9,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:diamond"}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":53,"button":0}
+cmd item replace entity TestClient hotbar.6 with minecraft:diamond[minecraft:custom_data={TemplateBank:60}] 3
+cmd item replace entity TestClient hotbar.7 with minecraft:diamond[minecraft:custom_data={TemplateBank:61}] 2
+client-step 12 slot_click {"slot":87,"button":0}
+client-step 12 slot_click {"slot":6,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 12 slot_click {"slot":87,"button":0}
+client-step 12 slot_click {"slot":88,"button":0}
+client-step 12 slot_click {"slot":6,"button":0}
+cmd execute if data block 0 149 0 Items[{Slot:6b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{TemplateBank:61}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{TemplateBank:60}}}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":22}
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,149.5,0.02]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":18}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":81,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:18}] if data block 0 149 0 Items[{Slot:5b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{TemplateBank:51}}}] if data block 0 149 0 Items[{Slot:6b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{TemplateBank:61}}}] unless data block 0 149 0 Items[{id:"minecraft:iron_block"}] unless data block 0 149 0 Items[{id:"minecraft:iron_ingot"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

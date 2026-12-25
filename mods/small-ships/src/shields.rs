@@ -13,8 +13,11 @@ use moddedmc_api::{
 use std::{collections::HashMap, sync::OnceLock};
 
 pub(crate) const KEY: &str = "smallships:shields";
-pub(crate) const DRAKKAR: usize = 4;
 pub(crate) const CAPACITY: usize = 10;
+
+pub(crate) fn supports(kind: usize) -> bool {
+    crate::released_hull_trait(kind, "shield_mounts")
+}
 
 type Stack = HashMap<String, fastnbt::Value>;
 
@@ -132,7 +135,7 @@ impl LiveShields {
         ship: &crate::Ship,
         position: [f64; 3],
     ) {
-        if ship.kind != DRAKKAR {
+        if !supports(ship.kind) {
             return;
         }
         let saved = actor.data(KEY);
@@ -215,7 +218,7 @@ fn factor(count: usize, reduction: f64) -> f32 {
 }
 
 pub(crate) fn damage_factor(actor: Entity<'_>, kind: usize) -> f32 {
-    if kind != DRAKKAR {
+    if !supports(kind) {
         return 1.;
     }
     load(actor).map_or(1., |shields| {
@@ -247,7 +250,7 @@ pub(crate) fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
         .lock()
         .unwrap()
         .get(&actor.id())
-        .is_some_and(|live| live.uuid == uuid && live.kind == DRAKKAR)
+        .is_some_and(|live| live.uuid == uuid && supports(live.kind))
         || dockyard::working(ctx.world, actor)
     {
         return UseResult::Pass;
@@ -335,7 +338,7 @@ pub(crate) fn finish_mount(api: &Interfaces, world: World<'_>, actor: Entity<'_>
         .lock()
         .unwrap()
         .get_mut(&actor.id())
-        .filter(|entry| entry.uuid == uuid && entry.kind == DRAKKAR)
+        .filter(|entry| entry.uuid == uuid && supports(entry.kind))
         .and_then(|entry| entry.shield_mount.take());
     let Some(request) = request else { return };
     if dockyard::working(world, actor) {

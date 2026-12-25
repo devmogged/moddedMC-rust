@@ -1,0 +1,80 @@
+# Stock Survival watches a real placed primary while a different player pays through its carried linked alias.
+seed 1842
+area 1 148 2 10 157 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 2 10 149 12 minecraft:smooth_stone
+cmd fill 1 150 2 10 156 12 minecraft:air
+cmd setworldspawn 5 150 10
+bot join Banker
+cmd tp Banker 5.5 150 8.5 180 25
+bot Banker await-teleport
+cmd gamemode survival Banker
+cmd item replace entity Banker hotbar.0 with sophisticatedbackpacks:copper_backpack[minecraft:custom_name="Camp bank"]
+cmd item replace entity Banker hotbar.1 with sophisticatedbackpacks:advanced_compacting_upgrade[minecraft:custom_data={PaidBankPress:841}]
+cmd item replace entity Banker hotbar.2 with sophisticatedbackpacks:backpack[minecraft:custom_name="Camp alias"]
+cmd item replace entity Banker hotbar.3 with sophisticatedcore:ender_linker
+bot Banker hotbar 0
+bot Banker use-item main
+tick 20
+bot Banker inventory-click 49 left
+tick 14
+bot Banker expect slot 45 minecraft:arrow 1
+bot Banker inventory-click 82 shift-left
+tick 14
+bot Banker expect slot 20 minecraft:comparator 1
+cmd execute unless data entity Banker Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}]
+expect ^Test passed$
+bot Banker inventory-close
+tick 15
+bot Banker input sneak
+bot Banker place 5 149 6 up
+tick 12
+bot Banker input none
+cmd execute if block 5 150 6 sophisticatedbackpacks:copper_backpack_block unless data entity Banker Inventory[{Slot:0b}]
+expect ^Test passed$
+bot Banker hotbar 3
+bot Banker use 5 150 6 south
+tick 10
+cmd execute if data entity Banker Inventory[{Slot:3b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+bot Banker inventory-click 39 left
+tick 12
+bot Banker inventory-click 38 right
+tick 14
+cmd execute if data entity Banker Inventory[{Slot:2b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_name":"Camp alias"}}].components."minecraft:custom_data"."moddedmc:data" unless data entity Banker Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 150 3.5 0 24
+client wait_position {"pos":[5.5,150,3.5],"tolerance":0.15}
+client look_at {"pos":[5.5,150.3,6.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+
+cmd item replace entity Banker hotbar.4 with minecraft:copper_ingot 9
+tick 8
+bot Banker inventory-click 40 left
+tick 12
+bot Banker inventory-click 38 right
+tick 14
+tick 16
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:copper_block"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:copper_block",count:1}] unless data entity Banker Inventory[{id:"minecraft:copper_ingot"}] unless data entity Banker Inventory[{id:"minecraft:copper_block"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

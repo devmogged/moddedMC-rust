@@ -12,7 +12,6 @@ use moddedmc_api::{
 use crate::abyssal_waves::{is_deep_one, new_uuid, read_uuid, uuid_words};
 
 pub(crate) const ID: &str = "alexscaves:water_bolt";
-const BUBBLED: &str = "alexscaves:bubbled";
 const SEEK: f32 = 0.3;
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -260,7 +259,7 @@ fn do_splash(
             let accepted =
                 mobs.hurt_from(target, actor, owner, "minecraft:mob_projectile", 3.) == Some(true);
             if accepted && bolt.bubbling {
-                target.add_effect(BUBBLED, 200, 0, false, true);
+                target.add_effect(crate::bubbled::ID, 200, 0, false, true);
             }
             ricochet_from = Some(id);
         });

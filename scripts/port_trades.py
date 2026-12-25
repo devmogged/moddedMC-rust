@@ -8,7 +8,7 @@ import tomllib
 from pathlib import Path
 
 import port_wanderer
-from port_classfile import factory_inputs
+from port_classfile import class_members, factory_inputs
 from port_crafting import item
 from port_hooks import aliases
 from port_items import Registrations, method_groups
@@ -85,16 +85,8 @@ def survey(methods):
 def scan(jar, *, expected=None):
     reader = Registrations()
     reader.markers = tuple(event.encode() for event in events())
-    versioned = set()
-
-    def visit(kind, name, raw):
-        if kind == "class" and name.startswith("META-INF/versions/"):
-            match = re.fullmatch(r"META-INF/versions/[0-9]+/(.+)\.class", name)
-            if match:
-                versioned.add(match[1])
-        reader(kind, name, raw)
-
-    release = Release(jar, visit, normalize=False)
+    release = Release(jar, reader, normalize=False)
+    versioned = class_members(release.hashes).numeric_shadows
     if expected and release.sha256 != expected:
         raise ValueError("release changed during trade analysis")
     methods = next(method_groups([reader], "--tables"))

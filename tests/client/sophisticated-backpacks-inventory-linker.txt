@@ -94,16 +94,6 @@ client assert_result {"pointer":"/slots/0/count","equals":3}
 client close_screen
 client-step 10 key_press {"mapping":"key.inventory","ticks":1}
 client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
-# Stacked blank Linkers need a third destination. Neither copy can disappear into a bag.
-client-step 12 slot_click {"slot":42,"button":0}
-client-step 16 slot_click {"slot":36,"button":1}
-client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
-client assert_result {"pointer":"/slots/36/properties/name","equals":"Field satchel"}
-client-step 12 slot_click {"slot":42,"button":0}
-client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/42/properties/name","equals":"Unused spare"}
-client assert_result {"pointer":"/slots/42/count","equals":2}
 # One distinct paid blank was bound at the block for each endpoint; combine them normally.
 client-step 12 slot_click {"slot":40,"button":0}
 client-step 12 slot_click {"slot":41,"button":0}

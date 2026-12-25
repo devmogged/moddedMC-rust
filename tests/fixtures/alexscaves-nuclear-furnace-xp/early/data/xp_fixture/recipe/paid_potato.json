@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:blasting",
+  "ingredient": "minecraft:potato",
+  "result": {
+    "id": "minecraft:gold_ingot"
+  },
+  "cookingtime": 10,
+  "experience": 1.0
+}

@@ -497,13 +497,7 @@ pub(super) fn catalogue_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
                 && ctx.cursor.is_none()
                 && let (Target::Fluid(grid), Some(slot)) = (&view.target, ctx.slot)
             {
-                let action = Action {
-                    player: ctx.player,
-                    world: ctx.world,
-                    inventory: ctx.inventory,
-                    tag: 0,
-                    quick_move: false,
-                };
+                let action = Action::click(ctx.player, ctx.world, ctx.inventory, 0, false);
                 grid.preview_row(api, &action, slot);
             }
         } else if view.typed_fluids
@@ -511,13 +505,13 @@ pub(super) fn catalogue_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
             && let Some(slot) = ctx.slot.filter(|&s| s < CAPACITY)
             && let Some(gesture) = fluid_storage::FluidClick::from_catalogue(ctx)
         {
-            let action = Action {
-                player: ctx.player,
-                world: ctx.world,
-                inventory: ctx.inventory,
-                tag: 0,
-                quick_move: ctx.kind == GhostClickKind::QuickMove,
-            };
+            let action = Action::click(
+                ctx.player,
+                ctx.world,
+                ctx.inventory,
+                0,
+                ctx.kind == GhostClickKind::QuickMove,
+            );
             match &view.target {
                 Target::Fluid(grid) => {
                     grid.catalogue_action(api, &action, &view.page, &view.dimension, slot, gesture)

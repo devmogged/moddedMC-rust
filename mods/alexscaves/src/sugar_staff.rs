@@ -158,16 +158,8 @@ fn read_enchantments(archive: &[u8]) -> Enchanted {
     let Ok(root) = fastnbt::from_bytes::<HashMap<String, Value>>(archive) else {
         return Enchanted::default();
     };
-    let Some(Value::Compound(components)) = root.get("components") else {
-        return Enchanted::default();
-    };
-    let Some(Value::Compound(levels)) = components.get("minecraft:enchantments") else {
-        return Enchanted::default();
-    };
-    let level = |id: &str, max: u8| match levels.get(id) {
-        Some(Value::Int(n)) => (*n).clamp(0, i32::from(max)) as u8,
-        _ => 0,
-    };
+    let levels = crate::weapon_enchantments::Levels::from_stack(&root);
+    let level = |id, max| levels.level(id, max);
     Enchanted {
         extra: level("alexscaves:multiple_mint", 2),
         straight: level("alexscaves:peppermint_punting", 1) != 0,
