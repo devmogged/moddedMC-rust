@@ -387,9 +387,9 @@ jobs:
     permissions:
       contents: read
     env:
-      PAIR_HEAD: 'c009d8b5ab021dbfa468e9286ed3e2646b491163'
-      PAIR_TREE: 'e76d0e88ae7dfe750592a7583554412aab5c3c25'
-      PAIR_ENGINE: '590a98f4325eee4ce16f08e5085212c2ef9f1912'
+      PAIR_HEAD: 'b036348b75fc06f9c6cc7a83ffbaba3378df1537'
+      PAIR_TREE: '06de3be5e5491dd72ed211d20f97ee78ca219e11'
+      PAIR_ENGINE: 'd7b1308cfc2ddbb50352e453ff077b33359b5a2d'
       CARGO_INCREMENTAL: '0'
     steps:
       - name: Read only the immutable acceptance subject
@@ -443,11 +443,11 @@ jobs:
           set -euo pipefail
           status=0
           port=30420
-          for scenario in bed-neighbor-witness vanilla-rest-control ordered-rest-night ordered-rest-day ordered-rest-handoff ordered-rest-replacement ordered-rest-unload ordered-rest-boundary; do
+          for scenario in bed-neighbor-witness vanilla-rest-control ordered-rest-night ordered-rest-day ordered-rest-handoff ordered-rest-replacement ordered-rest-unload ordered-rest-boundary ordered-rest-occupied-crash; do
             root="run/paired-recruits-$scenario"
             if pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/recruits-$scenario.txt" -RunDir "$root" -Port "$port" -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$PWD/engine/target/debug/pack-dev" -BotExe "$PWD/engine/target/debug/moddedmc-bot" -ModsDirectory "$RUNNER_TEMP/recruits-ordered-bed-mods" | tee "$RUNNER_TEMP/$scenario.log"; then
               case "$scenario" in
-                ordered-rest-night|ordered-rest-day|ordered-rest-handoff|ordered-rest-replacement|ordered-rest-unload)
+                ordered-rest-night|ordered-rest-day|ordered-rest-handoff|ordered-rest-replacement|ordered-rest-unload|ordered-rest-occupied-crash)
                   if ! python3 scripts/check_recruits_rest_subject.py "$RUNNER_TEMP/$scenario.log"; then
                     printf '%s: health gate failed\n' "$scenario" >> "$GITHUB_STEP_SUMMARY"
                     status=1
