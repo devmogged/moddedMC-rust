@@ -1,0 +1,5 @@
+await-cmd 10 following entity data: 8(?:\.0)?f$ && data get entity @e[tag=custody_capuchin,limit=1] Health
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=capuchin_stack,x=1054.5,y=185,z=1034.5,distance=..2,nbt={Item:{id:"minecraft:egg",count:2,components:{"minecraft:custom_data":{CapuchinEgg:77,nested:{sequence:[4,1,9]}}}}}]
+# Count every egg drop, not just those still carrying our marker.
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=31,dy=6,dz=15,nbt={Item:{id:"minecraft:egg"}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=capuchin_control,nbt={Item:{id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{CapuchinControl:44}}}}]
