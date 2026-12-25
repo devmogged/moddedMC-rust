@@ -20,7 +20,7 @@ use crate::{
     processing_recipes::{BasinProcess, BoundBasinRecipe, ProcessingResult, RecipeBook},
 };
 
-pub const ID: &str = "create:mechanical_press";
+pub const ID: &str = crate::release_machine_owners::MECHANICAL_PRESS[0];
 const CYCLE: i32 = 240;
 const STROKE: i32 = CYCLE / 2;
 const ENTITY_SCAN: u8 = 10;
@@ -144,19 +144,13 @@ pub fn add_states(content: Content, ids: &mut StateIds) {
 pub fn placed_state(args: Placement<'_>, states: &StateIds) -> Option<u32> {
     let positions = HORIZONTAL.map(|face| offset(args.position, FACES[usize::from(face)]));
     let mut found = [content::UNLOADED_STATE; 4];
-    args.world.read(&positions, &mut found);
-    let mut candidates = HORIZONTAL
-        .into_iter()
-        .zip(found)
-        .filter(|(face, block)| {
-            states
-                .kind(*block)
-                .is_some_and(|kind| kind.has_shaft_towards(face ^ 1))
-        })
-        .map(|(face, _)| face);
-    let first = candidates.next();
-    let preferred =
-        first.filter(|&face| candidates.all(|other| face_axis(face) == face_axis(other)));
+    if !args.world.read(&positions, &mut found) {
+        return None;
+    }
+    let kinds = crate::addon_kinetics::loaded_kinds(args.world, states, positions, found);
+    let preferred = moddedmc_api::services::create_kinetics::preferred_horizontal_shaft(|face| {
+        kinds[usize::from(face - 2)].is_some_and(|kind| kind.has_shaft_towards(face ^ 1))
+    });
     let facing = preferred.unwrap_or_else(|| {
         let horizontal = [3, 4, 2, 5][((args.yaw / 90.0 + 0.5).floor() as i32 & 3) as usize];
         horizontal ^ 1

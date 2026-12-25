@@ -18,6 +18,13 @@
       },
       "sha256": "08332fc52ac1428a73e4777a554c1d42de1e9e3015ce97f205204627696311c2"
     },
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "2c34b26849d14fd9af5177a6a35229745a8922d56ae51b6ca0f6b3775b9e10d1"
+      },
+      "sha256": "220778f638c79a782ee36102ef2cb0a4415c90a74275a90ab5fab0af81a7166f"
+    },
     "models": {
       "path": "src/release_models.rs",
       "resources": {
@@ -55,9 +62,23 @@
         "resources/assets/refinedstorage/moddedmc/item_definitions/yellow_creative_controller.json": "ead4e58c3461fe981f0419365a126d679fa89c339cff54008a9b90c5efd581fb"
       },
       "rules": {
-        "models-rules.json": "56b513d2e33f0b717a75f84c0a0b08f758182dceb596477f3afdc1b7879db5ae"
+        "models-rules.json": "54401a1529e9730ed0484be7dca6de483a4134afdad1f5b1281d29b9e16b6784"
       },
-      "sha256": "78ae5547fb8908adfb8b3b9ca6c7bd428d8cc77159362e08810fe7e5e4dbf6bf"
+      "sha256": "8ea3455300ddf8c2ee5cf583c8f6348e9416df6f6a7bc36e87345414be898f7d"
+    },
+    "persisted": {
+      "path": "src/release_saved_fields.rs",
+      "rules": {
+        "persisted-rules.json": "bb4e536ec23cb171f9295114dc5947f4c2d8c9ec7bc1eb9015c08ded65b1c122"
+      },
+      "sha256": "3c900549b5c5778fa824a36159602918a62afb13c3af4e03483ebcf873505da6"
+    },
+    "scalar_components": {
+      "path": "src/release_scalar_components.rs",
+      "rules": {
+        "scalar_components-rules.json": "c0ecfdac8a3816d2b648be9e3b4b27a7a543aa6a64784688548cbcbcdd2d5840"
+      },
+      "sha256": "3e733e97610c8d04006a28f707de6d9b281c15ed0bda2b908ca335091c5c1cf3"
     }
   },
   "package": "refinedstorage",

@@ -713,6 +713,59 @@ impl Equipment {
             .then_some(data)
     }
 
+    /// Require both the canonical living-slot reader and native guarded armor wear.
+    pub fn require_living_slot_wear(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, wear_armor_slot))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.wear_armor_slot",
+                version: 1,
+            })
+    }
+
+    /// Canonical bytes of the actual occupied slot; no inference from a visual carrier.
+    /// An empty, unsupported, or absent slot returns None.
+    pub fn living_slot_stack(self, entity: Entity<'_>, slot: Slot) -> Option<Vec<u8>> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_slot_stack))?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the size-checked table and synchronous sink borrow regular live inputs.
+        unsafe { ((&raw const (*api).living_slot_stack).read())(entity.raw(), slot as i32, sink) }
+            .then_some(data)
+    }
+
+    /// Attempt normal durability once on a head, chest, legs, or feet stack.
+    /// A false result (including Unbreaking/Creative or a changed slot) must not be retried.
+    pub fn wear_armor_slot(
+        self,
+        entity: Entity<'_>,
+        slot: Slot,
+        expected: &[u8],
+        amount: u32,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, wear_armor_slot))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the exact stack is borrowed for this call.
+        unsafe {
+            ((&raw const (*api).wear_armor_slot).read())(
+                entity.raw(),
+                slot as i32,
+                abi::Str::new(expected),
+                amount,
+            )
+        }
+    }
+
     /// Require non-player equipment writes, item use and swing operations.
     pub fn require_living_actions(self) -> Result<(), InterfaceUnavailable> {
         self.0

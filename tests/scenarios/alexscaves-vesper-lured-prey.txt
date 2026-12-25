@@ -1,0 +1,55 @@
+# A real Vesper only stays grounded after a kill if its Gloomoth had reached a real lamp.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1039
+await-cmd 45 ^Test passed$ && execute if loaded 1041 216 1031
+cmd fill 1037 215 1028 1045 215 1034 minecraft:smooth_stone
+cmd fill 1037 216 1028 1045 221 1034 minecraft:air
+cmd fill 1037 220 1028 1045 221 1034 minecraft:smooth_stone
+cmd fill 1037 216 1028 1037 219 1034 minecraft:smooth_stone
+cmd fill 1045 216 1028 1045 219 1034 minecraft:smooth_stone
+cmd fill 1037 216 1028 1045 219 1028 minecraft:smooth_stone
+cmd fill 1037 216 1034 1045 219 1034 minecraft:smooth_stone
+botstart delver
+await 25 \[bot\] joined as delver
+bot physics manual
+cmd gamemode spectator delver
+cmd tp delver 1043.5 216 1032.5
+await 16 \[bot\] teleported to .*1043\.5.*1032\.5
+# A wounded dark prey is real quarry, but it has no acquired light.
+cmd summon alexscaves:gloomoth 1042.5 216 1031.5 {Health:3f,NoAI:1b,PersistenceRequired:1b,Tags:["dark_quarry"]}
+cmd summon alexscaves:vesper 1039.5 216 1031.5 {PersistenceRequired:1b,Tags:["dark_hunter"]}
+await-cmd 6 data: 3(?:\.0)?f$ && data get entity @e[tag=dark_quarry,limit=1] Health
+await-cmd 20 ^Test passed$ && execute unless entity @e[tag=dark_quarry]
+cmd gamemode survival delver
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=dark_hunter,nbt={NoGravity:1b}]
+cmd kill @e[tag=dark_hunter]
+cmd gamemode spectator delver
+# This different living prey reaches and circles the exact lit block before the hunt.
+cmd setblock 1041 216 1031 minecraft:campfire[lit=true]
+cmd summon alexscaves:gloomoth 1043.5 216 1031.5 {Health:3f,PersistenceRequired:1b,Tags:["lit_quarry"]}
+await-cmd 18 ^Test passed\. Count: 1$ && execute positioned 1041.5 216.5 1031.5 if entity @e[tag=lit_quarry,nbt={NoGravity:1b},distance=..1.95]
+await-cmd 18 ^Test passed\. Count: 1$ && execute positioned 1041.5 216.5 1031.5 if entity @e[tag=lit_quarry,nbt={NoGravity:1b},distance=3..5.5]
+cmd summon alexscaves:vesper 1039.5 216 1032.5 {PersistenceRequired:1b,Tags:["lit_hunter"]}
+await-cmd 22 ^Test passed$ && execute unless entity @e[tag=lit_quarry] if block 1041 216 1031 minecraft:campfire[lit=true]
+cmd gamemode survival delver
+cmd effect give delver minecraft:instant_health 1 6 true
+wait 2
+await-cmd 3 ^Test passed$ && execute if entity @e[tag=lit_hunter] unless entity @e[tag=lit_hunter,nbt={NoGravity:1b}]
+await-cmd 9 ^Test passed\. Count: 1$ && execute if entity @e[tag=lit_hunter,nbt={NoGravity:1b}]
+# A nearby lit block is not enough if the victim never chose it.
+cmd kill @e[tag=lit_hunter]
+cmd gamemode spectator delver
+cmd summon alexscaves:gloomoth 1042.5 216 1031.5 {Health:3f,NoAI:1b,PersistenceRequired:1b,Tags:["bystander_quarry"]}
+cmd summon alexscaves:vesper 1039.5 216 1032.5 {PersistenceRequired:1b,Tags:["bystander_hunter"]}
+await-cmd 20 ^Test passed$ && execute unless entity @e[tag=bystander_quarry] if block 1041 216 1031 minecraft:campfire[lit=true]
+cmd gamemode survival delver
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=bystander_hunter,nbt={NoGravity:1b}]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

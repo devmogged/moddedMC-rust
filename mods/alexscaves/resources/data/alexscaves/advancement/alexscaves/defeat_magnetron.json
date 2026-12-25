@@ -1,0 +1,27 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:heart_of_iron"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.defeat_magnetron.title",
+      "fallback": "Magnetron No More"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.defeat_magnetron.desc",
+      "fallback": "Defeat a Magnetron and obtain the Heart of Iron"
+    },
+    "frame": "goal"
+  },
+  "parent": "alexscaves:alexscaves/neodymium_ingot",
+  "criteria": {
+    "killed": {
+      "trigger": "minecraft:player_killed_entity",
+      "conditions": {
+        "entity": {
+          "type": "alexscaves:magnetron"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,115 @@
+# One ordinary native Wand plane pays each admitted copy once. An occupied destination and an out-of-range origin pay only the original.
+mods target/mods/create.mmc
+config-file ../fixtures/create-wand-mirrored-building/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 578.5 102 580.5 -90 19
+await-cmd 20 ^Test passed$ && execute if loaded 567 99 576 if loaded 594 105 590
+cmd fill 567 100 576 594 105 590 minecraft:air
+cmd fill 567 99 576 594 99 590 minecraft:smooth_stone
+cmd setblock 576 100 581 minecraft:obsidian
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.1 with create:wand_of_symmetry[minecraft:custom_data={WandOwner:74}]
+cmd item replace entity tester hotbar.0 with minecraft:polished_andesite[minecraft:custom_data={PaidMirror:33}] 3
+cmd item replace entity tester hotbar.2 with minecraft:polished_andesite[minecraft:custom_data={PaidMirror:99}] 2
+bot hotbar 1
+bot look-at 580.5 99.99 580.5
+wait 0.6
+bot use 580 99 580 up
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:wand_of_symmetry",count:1,components:{"minecraft:custom_data":{WandOwner:74,"create:wand_of_symmetry":{Kind:1b,Alignment:1b,Enabled:1b,Origin:[580,100,580]}}}}]
+bot hotbar 0
+cmd tp tester 582.5 100 582.5 180 29
+await 8 \[bot\] teleported to .*582\.5.*582\.5
+bot look-at 583.5 99.99 580.5
+wait 0.4
+bot use 583 99 580 up
+await-cmd 14 ^Test passed$ && execute if block 583 100 580 minecraft:polished_andesite if block 577 100 580 minecraft:polished_andesite if data entity tester Inventory[{Slot:0b,id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{PaidMirror:33}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:polished_andesite",count:2,components:{"minecraft:custom_data":{PaidMirror:99}}}]
+bot look-at 584.5 99.99 581.5
+wait 0.4
+bot use 584 99 581 up
+await-cmd 12 ^Test passed$ && execute if block 584 100 581 minecraft:polished_andesite if block 576 100 581 minecraft:obsidian unless data entity tester Inventory[{Slot:0b,id:"minecraft:polished_andesite"}] if data entity tester Inventory[{Slot:2b,id:"minecraft:polished_andesite",count:2,components:{"minecraft:custom_data":{PaidMirror:99}}}]
+cmd item replace entity tester hotbar.0 with minecraft:andesite[minecraft:custom_data={PaidMirror:18}]
+bot look-at 585.5 99.99 582.5
+wait 0.4
+bot use 585 99 582 up
+await-cmd 12 ^Test passed$ && execute if block 585 100 582 minecraft:andesite if block 575 100 582 minecraft:air unless data entity tester Inventory[{Slot:0b,id:"minecraft:andesite"}]
+cmd item replace entity tester hotbar.0 with minecraft:stone[minecraft:custom_data={PaidMirror:51}] 2
+bot look-at 580.5 99.99 583.5
+wait 0.4
+bot use 580 99 583 up
+await-cmd 12 ^Test passed$ && execute if block 580 100 583 minecraft:stone if data entity tester Inventory[{Slot:0b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidMirror:51}}}]
+# A living, tracked collider fills the otherwise air destination; the original alone costs one.
+cmd summon minecraft:pig 574.5 100 582.5 {Tags:["wand_collision"],NoAI:1b,NoGravity:1b}
+await-cmd 8 ^Test passed$ && execute if entity @e[type=minecraft:pig,tag=wand_collision] if block 574 100 582 minecraft:air
+cmd item replace entity tester hotbar.0 with minecraft:smooth_basalt[minecraft:custom_data={PaidMirror:58}] 3
+cmd tp tester 584.5 100 584.5 180 27
+await 8 \[bot\] teleported to .*584\.5.*584\.5
+bot look-at 586.5 99.99 582.5
+wait 0.4
+bot use 586 99 582 up
+await-cmd 12 ^Test passed$ && execute if block 586 100 582 minecraft:smooth_basalt if block 574 100 582 minecraft:air if entity @e[type=minecraft:pig,tag=wand_collision] if data entity tester Inventory[{Slot:0b,id:"minecraft:smooth_basalt",count:2,components:{"minecraft:custom_data":{PaidMirror:58}}}]
+# The new mirror destination is clear but beyond the actual native world border.
+cmd worldborder center 585 580
+await 5 Set the center of the world border
+cmd worldborder set 16
+await 5 Set the world border to 16\.0 block
+bot look-at 586.5 99.99 583.5
+wait 0.4
+bot use 586 99 583 up
+await-cmd 12 ^Test passed$ && execute if block 586 100 583 minecraft:smooth_basalt if block 574 100 583 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:smooth_basalt",count:1,components:{"minecraft:custom_data":{PaidMirror:58}}}]
+cmd worldborder set 59999968
+cmd worldborder center 0 0
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ^Test passed$ && execute if block 583 100 580 minecraft:polished_andesite if block 577 100 580 minecraft:polished_andesite if data entity tester Inventory[{Slot:1b,id:"create:wand_of_symmetry",count:1,components:{"minecraft:custom_data":{WandOwner:74,"create:wand_of_symmetry":{Kind:1b,Enabled:1b,Origin:[580,100,580]}}}}]
+cmd item replace entity tester hotbar.0 with minecraft:bricks[minecraft:custom_data={PaidMirror:89}] 4
+bot hotbar 0
+cmd tp tester 589.5 100 582.5 180 27
+await 8 \[bot\] teleported to .*589\.5.*582\.5
+bot look-at 590.5 99.99 580.5
+wait 0.4
+bot use 590 99 580 up
+await-cmd 12 ^Test passed$ && execute if block 590 100 580 minecraft:bricks if block 570 100 580 minecraft:bricks if data entity tester Inventory[{Slot:0b,id:"minecraft:bricks",count:2,components:{"minecraft:custom_data":{PaidMirror:89}}}]
+bot look-at 591.5 99.99 581.5
+wait 0.4
+bot use 591 99 581 up
+await-cmd 12 ^Test passed$ && execute if block 591 100 581 minecraft:bricks if block 569 100 581 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:bricks",count:1,components:{"minecraft:custom_data":{PaidMirror:89}}}]
+bot hotbar 1
+bot look-at 589.5 110 583.5
+wait 0.5
+bot use-item main
+await-cmd 10 ^tester has the following entity data: 0b$ && data get entity tester Inventory[{Slot:1b,id:"create:wand_of_symmetry"}].components."minecraft:custom_data"."create:wand_of_symmetry".Enabled
+bot hotbar 0
+cmd tp tester 583.5 100 584.5 180 27
+await 8 \[bot\] teleported to .*583\.5.*584\.5
+bot look-at 584.5 99.99 582.5
+wait 0.4
+bot use 584 99 582 up
+await-cmd 12 ^Test passed$ && execute if block 584 100 582 minecraft:bricks if block 576 100 582 minecraft:air unless data entity tester Inventory[{Slot:0b,id:"minecraft:bricks"}]
+# Creative still checks the actual Wand and native placeable destination, but never debits the supplied block.
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.0 with minecraft:andesite[minecraft:custom_data={CreativeMirror:19}]
+bot hotbar 1
+cmd tp tester 578.5 100 580.5 -90 28
+await 8 \[bot\] teleported to .*578\.5.*580\.5
+bot look-at 580.5 99.99 580.5
+wait 0.5
+bot use 580 99 580 up
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:wand_of_symmetry",components:{"minecraft:custom_data":{"create:wand_of_symmetry":{Enabled:1b,Origin:[580,100,580]}}}}]
+bot hotbar 0
+cmd tp tester 582.5 100 584.5 180 27
+await 8 \[bot\] teleported to .*582\.5.*584\.5
+bot look-at 582.5 99.99 582.5
+wait 0.4
+bot use 582 99 582 up
+await-cmd 8 ^Test passed$ && execute if block 582 100 582 minecraft:andesite
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:andesite",count:1,components:{"minecraft:custom_data":{CreativeMirror:19}}}]
+await-cmd 8 ^Test passed$ && execute if block 578 100 582 minecraft:andesite
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

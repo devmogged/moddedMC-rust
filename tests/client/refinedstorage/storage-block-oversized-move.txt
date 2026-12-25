@@ -1,0 +1,110 @@
+# A physical 1k Storage Block contains 200 KiB of data across four individually valid stacks.
+# The player mines, pays for an upgrade, and relocates it with the ordinary graphical client.
+seed 46
+area -8 145 -8 8 158 8
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd time set noon
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:1k_storage_block
+cmd data merge block 0 150 0 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{Marker:315}}},amount:1L},{item:{id:"minecraft:book",count:1,components:{"minecraft:custom_data":{Marker:316}}},amount:1L},{item:{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{Marker:317}}},amount:1L},{item:{id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{Marker:318}}},amount:1L}]}}
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload set value ["pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload set value ["qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[1].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload set value ["rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[2].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload set value ["ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload[]
+cmd data modify block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload append from block 0 150 0 refinedstorage_storage_block.items[3].item.components."minecraft:custom_data".Payload[]
+cmd setblock 1 150 0 minecraft:crafting_table
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 150 3.5
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 80 attack {"ticks":60}
+cmd execute if block 0 150 0 minecraft:air positioned 0.5 150.5 0.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"refinedstorage:1k_storage_block",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute at TestClient run tp @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_block"}},distance=..6,limit=1] TestClient
+client-step 35 wait_ticks {"ticks":35}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:1k_storage_block",count:1}].components."minecraft:custom_data"."refinedstorage:storage_block_archive"
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 0 150 0 minecraft:air if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:1k_storage_block",count:1}].components."minecraft:custom_data"."refinedstorage:storage_block_archive"
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.2 with refinedstorage:4k_storage_part
+cmd tp TestClient 1.5 150 3.5
+client-step 6 wait_ticks {"ticks":6}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 8 use {"ticks":1}
+client-step 4 slot_click {"slot":38,"button":0}
+client-step 4 slot_click {"slot":5,"button":0}
+client-step 4 slot_click {"slot":39,"button":0}
+client-step 4 slot_click {"slot":1,"button":0}
+client-step 4 slot_click {"slot":0,"button":0}
+client-step 4 slot_click {"slot":38,"button":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:4k_storage_block",count:1}].components."minecraft:custom_data"."refinedstorage:storage_block_archive" if data entity TestClient Inventory[{id:"refinedstorage:1k_storage_part",count:1}] unless data entity TestClient Inventory[{id:"refinedstorage:4k_storage_part"}] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_block"}]
+expect ^Test passed$
+cmd tp TestClient 4.5 150 3.5
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,0]}
+client-step 6 use {"ticks":1}
+client-step 15 wait_ticks {"ticks":15}
+cmd execute if block 4 150 0 refinedstorage:4k_storage_block if data block 4 150 0 refinedstorage_storage_block{tier:"4k"} if data block 4 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:paper"},amount:1L}].item.components."minecraft:custom_data".Payload[511] if data block 4 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:book"},amount:1L}].item.components."minecraft:custom_data".Payload[511] if data block 4 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:1L}].item.components."minecraft:custom_data".Payload[511] if data block 4 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_planks"},amount:1L}].item.components."minecraft:custom_data".Payload[511] unless data entity TestClient Inventory[{id:"refinedstorage:4k_storage_block"}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 0 150 0 minecraft:air if block 4 150 0 refinedstorage:4k_storage_block if data block 4 150 0 refinedstorage_storage_block{tier:"4k"} if data block 4 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:paper"},amount:1L}].item.components."minecraft:custom_data".Payload[511] if data block 4 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:book"},amount:1L}].item.components."minecraft:custom_data".Payload[511] if data block 4 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:1L}].item.components."minecraft:custom_data".Payload[511] if data block 4 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_planks"},amount:1L}].item.components."minecraft:custom_data".Payload[511]
+expect ^Test passed$
+client disconnect
+stop

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addedLineNumbers, checkAbi, checkAttribution, checkDropIn, checkFnAddrEq, checkTitle, checkTrackedFiles, checkUnsafe } from './repo-rules.mjs';
+import { addedLineNumbers, checkAbi, checkAttribution, checkDropIn, checkFnAddrEq, checkProgressUtf8, checkTitle, checkTrackedFiles, checkUnsafe } from './repo-rules.mjs';
 
 const abi = fields => `#[repr(C)]\npub struct HostApi {\n${fields}\n}\npub const SCORE: &str = "moddedmc:scoreboard";\n`;
 
@@ -69,4 +69,23 @@ test('new fn_addr_eq checks are banned in api/src', () => {
   const text = 'fn ok() {}\nfn bad() { let _ = std::ptr::fn_addr_eq(a, b); }\n// fn_addr_eq in comment\n';
   assert.deepEqual(checkFnAddrEq('api/src/x.rs', text, [1, 3]), []);
   assert.match(checkFnAddrEq('api/src/x.rs', text, [2]).join(), /x\.rs:2: do not use fn_addr_eq/);
+});
+
+test('strict progress UTF-8 only inspects changed chart inputs', () => {
+  const mechanics = 'docs/MECHANICS.md';
+  const backlog = 'docs/BACKLOG.md';
+  const coverage = 'docs/private-coverage.json';
+  const read = [];
+  const content = path => {
+    read.push(path);
+    return path === mechanics || path === coverage ? Buffer.from([0x92]) : Buffer.from('Café — 材料', 'utf8');
+  };
+  assert.deepEqual(checkProgressUtf8(['README.md'], content), []);
+  assert.deepEqual(read, []);
+  assert.deepEqual(checkProgressUtf8([backlog], content), []);
+  assert.deepEqual(read, [backlog]);
+  assert.deepEqual(checkProgressUtf8([mechanics, coverage], content), [
+    `${mechanics}: progress chart input is not valid UTF-8`,
+    `${coverage}: progress chart input is not valid UTF-8`,
+  ]);
 });

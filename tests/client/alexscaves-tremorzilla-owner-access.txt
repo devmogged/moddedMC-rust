@@ -1,0 +1,84 @@
+# Stock 26.3: an actual paid Waste Drum and a distinct recovered owner's ride.
+# Mounted movement, original model and the stochastic first tame are separate.
+seed 12345
+area 3 186 -8 31 208 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd forceload add 0 -8 31 8
+cmd fill 3 188 -5 29 188 5 minecraft:smooth_quartz
+cmd fill 3 189 -5 29 205 5 minecraft:air
+cmd fill 3 189 -5 29 189 5 minecraft:white_concrete
+cmd fill 4 189 -4 28 189 4 minecraft:light_gray_concrete
+cmd fill 5 189 -1 28 189 1 minecraft:smooth_quartz
+cmd summon alexscaves:tremorzilla 15.5 190 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_wild_tremorzilla"]}
+cmd summon alexscaves:tremorzilla 24.5 190 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_owned_tremorzilla"]}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data modify entity @e[tag=stock_owned_tremorzilla,limit=1] "moddedmc:PetOwner" set from entity TestClient UUID
+cmd tp TestClient 12.5 190 0.5 -90 0
+client wait_position {"pos":[12.5,190,0.5],"tolerance":0.2}
+client wait_chunks
+tick 25
+cmd item replace entity TestClient hotbar.0 with alexscaves:waste_drum 3
+client hotbar_select {"slot":0}
+client look_at {"pos":[15.5,191.55,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client screenshot {"name":"tremorzilla-wild-waste-drum"}
+live 15000
+client use {"ticks":1}
+client wait_ticks {"ticks":45}
+freeze
+cmd clear TestClient alexscaves:waste_drum 0
+expect ^Found 2 matching item
+cmd data get entity @e[tag=stock_wild_tremorzilla,limit=1] data."alexscaves:tremorzilla_tame"
+expect entity data: \[B; 1b, 0b, 0b, 0b\]$
+cmd execute as @e[tag=stock_wild_tremorzilla,limit=1] unless data entity @s "moddedmc:PetOwner"
+expect ^Test passed$
+cmd tp TestClient 21.5 190 0.5 -90 0
+client wait_position {"pos":[21.5,190,0.5],"tolerance":0.2}
+client hotbar_select {"slot":1}
+tick 7
+client look_at {"pos":[24.5,191.55,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+live 15000
+client use {"ticks":1}
+client wait_ticks {"ticks":7}
+freeze
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorzilla,tag=stock_owned_tremorzilla]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 24.5 201 0.5 if entity @a[name=TestClient,gamemode=survival,distance=..1]
+expect ^Test passed\. Count: 1$
+client look_at {"yaw":90,"pitch":35}
+client screenshot {"name":"tremorzilla-survival-riding-height"}
+live 15000
+client key_press {"mapping":"key.sneak","ticks":5}
+client wait_ticks {"ticks":5}
+freeze
+cmd execute unless data entity @e[tag=stock_owned_tremorzilla,limit=1] Passengers
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 21.5 190 0.5 -90 0
+client wait_position {"pos":[21.5,190,0.5],"tolerance":0.2}
+client wait_chunks
+tick 14
+client look_at {"pos":[24.5,191.55,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+live 15000
+client use {"ticks":1}
+client wait_ticks {"ticks":7}
+freeze
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorzilla,tag=stock_owned_tremorzilla]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=stock_wild_tremorzilla,limit=1] data."alexscaves:tremorzilla_tame"
+expect entity data: \[B; 1b, 0b, 0b, 0b\]$
+client assert_no_render_errors
+stop

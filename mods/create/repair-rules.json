@@ -1,0 +1,17 @@
+{
+  "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+  "sources": [
+    {
+      "kind": "armor",
+      "symbol": "CARDBOARD",
+      "owner": "com/simibubi/create/content/equipment/armor/AllArmorMaterials",
+      "field": "CARDBOARD"
+    },
+    {
+      "kind": "armor",
+      "symbol": "COPPER",
+      "owner": "com/simibubi/create/content/equipment/armor/AllArmorMaterials",
+      "field": "COPPER"
+    }
+  ]
+}

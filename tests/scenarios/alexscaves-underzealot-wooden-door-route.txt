@@ -1,0 +1,68 @@
+# A real released Underzealot opens the closed wooden door on its ongoing route.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1039
+await-cmd 45 ^Test passed$ && execute if loaded 1039 150 1031
+cmd fill 1028 149 1028 1050 149 1034 minecraft:smooth_stone
+cmd fill 1028 150 1028 1050 154 1034 minecraft:air
+cmd fill 1030 150 1029 1047 153 1029 minecraft:smooth_stone
+cmd fill 1030 150 1032 1047 153 1032 minecraft:smooth_stone
+cmd fill 1030 152 1029 1047 153 1032 minecraft:smooth_stone
+cmd fill 1030 150 1030 1030 151 1031 minecraft:smooth_stone
+cmd fill 1047 150 1030 1047 151 1031 minecraft:smooth_stone
+cmd fill 1039 150 1030 1039 151 1030 minecraft:smooth_stone
+cmd setblock 1039 150 1031 minecraft:oak_door[facing=east,half=lower,hinge=left,open=false,powered=false]
+cmd setblock 1039 151 1031 minecraft:oak_door[facing=east,half=upper,hinge=left,open=false,powered=false]
+await-cmd 6 ^Test passed$ && execute if block 1039 150 1031 minecraft:oak_door[half=lower,open=false] if block 1039 151 1031 minecraft:oak_door[half=upper,open=false]
+botstart delver
+await 25 \[bot\] joined as delver
+bot physics manual
+cmd gamemode survival delver
+cmd tp delver 1031.5 150 1031.5 270 0
+await 16 \[bot\] teleported to .*1031\.5.*1031\.5
+cmd summon alexscaves:underzealot 1036.0 150 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["route_delver_hunter"]}
+cmd data merge entity @e[tag=route_delver_hunter,limit=1] {NoAI:0b}
+await-cmd 8 data: 103[0-4](?:\.[0-9]+)?d$ && data get entity @e[tag=route_delver_hunter,limit=1] Pos[0]
+await-cmd 5 data: 20(?:\.0)?f$ && data get entity delver Health
+cmd tp delver 1043.5 150 1031.5 90 0
+await 16 \[bot\] teleported to .*1043\.5.*1031\.5
+# No player operates the door. The original state changes only from the actor.
+await-cmd 18 ^Test passed$ && execute if block 1039 150 1031 minecraft:oak_door[half=lower,open=true] if block 1039 151 1031 minecraft:oak_door[half=upper,open=true]
+await-cmd 6 ^Test passed\. Count: 1$ && execute positioned 1039.5 150 1031.5 if entity @e[tag=route_delver_hunter,distance=..2.25]
+cmd kill @e[tag=route_delver_hunter]
+await-cmd 8 ^Test passed$ && execute if block 1039 150 1031 minecraft:oak_door[half=lower,open=true] if block 1039 151 1031 minecraft:oak_door[half=upper,open=true]
+# The same physical pursuit does not turn an unpowered iron door into wood.
+cmd fill 1028 149 1034 1050 149 1038 minecraft:smooth_stone
+cmd fill 1028 150 1034 1050 153 1038 minecraft:air
+cmd fill 1030 150 1034 1047 153 1034 minecraft:smooth_stone
+cmd fill 1030 150 1037 1047 153 1037 minecraft:smooth_stone
+cmd fill 1030 152 1034 1047 153 1037 minecraft:smooth_stone
+cmd fill 1030 150 1035 1030 151 1036 minecraft:smooth_stone
+cmd fill 1047 150 1035 1047 151 1036 minecraft:smooth_stone
+cmd fill 1039 150 1035 1039 151 1035 minecraft:smooth_stone
+cmd setblock 1039 150 1036 minecraft:iron_door[facing=east,half=lower,hinge=left,open=false,powered=false]
+cmd setblock 1039 151 1036 minecraft:iron_door[facing=east,half=upper,hinge=left,open=false,powered=false]
+cmd tp delver 1031.5 150 1036.5 270 0
+await 16 \[bot\] teleported to .*1031\.5.*1036\.5
+cmd effect give delver minecraft:instant_health 1 6 true
+await-cmd 5 data: 20(?:\.0)?f$ && data get entity delver Health
+cmd summon alexscaves:underzealot 1036.0 150 1036.5 {NoAI:1b,PersistenceRequired:1b,Tags:["route_iron_control"]}
+cmd data merge entity @e[tag=route_iron_control,limit=1] {NoAI:0b}
+await-cmd 8 data: 103[0-4](?:\.[0-9]+)?d$ && data get entity @e[tag=route_iron_control,limit=1] Pos[0]
+await-cmd 5 data: 20(?:\.0)?f$ && data get entity delver Health
+cmd tp delver 1043.5 150 1036.5 90 0
+await 16 \[bot\] teleported to .*1043\.5.*1036\.5
+wait 4
+await-cmd 5 ^Test passed$ && execute if block 1039 150 1036 minecraft:iron_door[half=lower,open=false,powered=false] if block 1039 151 1036 minecraft:iron_door[half=upper,open=false,powered=false]
+cmd kill @e[tag=route_iron_control]
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1039 150 1031 if block 1039 150 1031 minecraft:oak_door[half=lower,open=true] if block 1039 151 1031 minecraft:oak_door[half=upper,open=true] if block 1039 150 1036 minecraft:iron_door[open=false] if block 1039 151 1036 minecraft:iron_door[open=false]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+stop

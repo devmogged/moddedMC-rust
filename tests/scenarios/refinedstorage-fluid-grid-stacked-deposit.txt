@@ -1,0 +1,60 @@
+# Released Grid sell-back of a stackable filled provider. The item patch admits two existing
+# Railways Pitchers in one physical slot; provider accepts actual one-unit typed transitions.
+mods target/mods/create.mmc target/mods/railways.mmc target/mods/refinedstorage.mmc
+start
+cmd forceload add 0 0
+await-cmd 20 ^Test passed && execute if loaded 0 150 0
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 1 refinedstorage:grid
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:61000L}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with railways:red_paint_pitcher[minecraft:max_stack_size=16,minecraft:custom_data={FillLevel:4,Marker:91}] 2
+cmd item replace entity tester hotbar.1 with railways:blue_paint_pitcher[minecraft:max_stack_size=16,minecraft:custom_data={FillLevel:2,Marker:92}] 2
+cmd item replace entity tester hotbar.5 with railways:empty_paint_pitcher[minecraft:custom_data={Marker:91}] 2
+cmd item replace entity tester hotbar.6 with minecraft:bucket 2
+bot hotbar 8
+bot use 0 150 1 south
+bot expect inventory-within 10 slot 48 minecraft:water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 10 slot 0 minecraft:lava_bucket 1
+bot expect inventory-within 8 slot 81 railways:red_paint_pitcher 2
+bot expect inventory-within 8 slot 82 railways:blue_paint_pitcher 2
+bot inventory-click 81 shift-left
+await-cmd 8 \bRS_STACKED_PHYSICAL_PAID$ && execute if data entity tester Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,Marker:91}}}] if data entity tester Inventory[{Slot:5b,id:"railways:empty_paint_pitcher",count:3,components:{"minecraft:custom_data":{Marker:91}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:500L}] run say RS_STACKED_PHYSICAL_PAID
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor railways:blue_paint_pitcher 2
+bot inventory-click 4 left
+bot expect inventory-within 8 cursor railways:blue_paint_pitcher 1
+await 10 \[bot\] expect inventory ok cursor (?:railways:)?blue_paint_pitcher 1
+bot inventory-click 84 left
+await-cmd 8 \bRS_STACKED_CURSOR_PAID$ && execute if data entity tester Inventory[{Slot:3b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,Marker:92}}}] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:92}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] run say RS_STACKED_CURSOR_PAID
+# A different transformed item cannot replace an occupied cursor; extraction must still refuse.
+bot inventory-click 87 left
+bot expect inventory-within 8 cursor minecraft:bucket 2
+await 10 \[bot\] expect inventory ok cursor bucket 2
+bot expect inventory-within 8 slot 2 minecraft:lava_bucket 1
+await 10 \[bot\] expect inventory ok slot 2 lava_bucket 1
+bot inventory-click 2 left
+wait 0.5
+bot expect inventory-within 8 cursor minecraft:bucket 2
+await 10 \[bot\] expect inventory ok cursor bucket 2
+bot inventory-click 87 left
+wait 0.5
+await-cmd 8 \bRS_STACKED_WITHDRAW_REFUSED$ && execute if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:2}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:61000L}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}] run say RS_STACKED_WITHDRAW_REFUSED
+bot inventory-close
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 \bRS_STACKED_COLD$ && execute if data entity tester Inventory[{Slot:5b,id:"railways:empty_paint_pitcher",count:3,components:{"minecraft:custom_data":{Marker:91}}}] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:92}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:500L}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher"}}] run say RS_STACKED_COLD
+bot quit
+stop

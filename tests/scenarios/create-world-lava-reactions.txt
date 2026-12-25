@@ -1,0 +1,89 @@
+# World contacts from Create 6.0.10 AllFluids.registerFluidInteractions.
+# The flowing donor pits keep the other test cell empty until the real click.
+mods target/mods/create.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty peaceful
+botstart mason
+await 25 \[bot\] joined as mason
+bot physics manual
+cmd gamemode survival mason
+cmd forceload add 1024 1024 1039 1080
+await-cmd 45 ^Test passed$ && execute if loaded 1030 105 1030 if loaded 1030 105 1062
+
+cmd fill 1026 102 1028 1033 108 1035 minecraft:smooth_stone
+cmd fill 1027 105 1029 1032 107 1034 minecraft:air
+cmd fill 1029 103 1030 1029 104 1030 minecraft:air
+cmd setblock 1029 105 1030 create:honey
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1030 create:honey[level=0] if block 1030 105 1030 minecraft:air
+cmd tp mason 1030.5 105 1032.5 180 35
+await 10 \[bot\] teleported
+cmd item replace entity mason weapon.mainhand with minecraft:lava_bucket
+await 10 Replaced a slot on mason
+bot look 180 35
+bot use-item main
+await-cmd 8 Found 1 matching item && clear mason minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1030 create:honey[level=0] if block 1030 105 1030 minecraft:obsidian
+
+cmd fill 1026 102 1036 1033 108 1043 minecraft:smooth_stone
+cmd fill 1027 105 1037 1032 107 1042 minecraft:air
+cmd fill 1029 103 1038 1029 104 1038 minecraft:air
+cmd setblock 1029 105 1038 minecraft:lava
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1038 minecraft:lava[level=0] if block 1030 105 1038 minecraft:air
+cmd tp mason 1030.5 105 1040.5 180 35
+await 10 \[bot\] teleported
+cmd item replace entity mason weapon.mainhand with create:honey_bucket
+await 10 Replaced a slot on mason
+bot look 180 35
+bot use-item main
+await-cmd 8 Found 1 matching item && clear mason minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1038 minecraft:obsidian if block 1030 105 1038 create:honey[level=0]
+
+cmd fill 1026 102 1044 1033 108 1051 minecraft:smooth_stone
+cmd fill 1027 105 1045 1032 107 1050 minecraft:air
+cmd fill 1029 103 1046 1029 104 1046 minecraft:air
+cmd setblock 1029 105 1046 create:chocolate
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1046 create:chocolate[level=0] if block 1030 105 1046 minecraft:air
+cmd tp mason 1030.5 105 1048.5 180 35
+await 10 \[bot\] teleported
+cmd item replace entity mason weapon.mainhand with minecraft:lava_bucket
+await 10 Replaced a slot on mason
+bot look 180 35
+bot use-item main
+await-cmd 8 Found 1 matching item && clear mason minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1046 create:chocolate[level=0] if block 1030 105 1046 minecraft:obsidian
+
+cmd fill 1026 102 1052 1033 108 1059 minecraft:smooth_stone
+cmd fill 1027 105 1053 1032 107 1058 minecraft:air
+cmd fill 1029 103 1054 1029 104 1054 minecraft:air
+cmd setblock 1029 105 1054 minecraft:lava
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1054 minecraft:lava[level=0] if block 1030 105 1054 minecraft:air
+cmd tp mason 1030.5 105 1056.5 180 35
+await 10 \[bot\] teleported
+cmd item replace entity mason weapon.mainhand with create:chocolate_bucket
+await 10 Replaced a slot on mason
+bot look 180 35
+bot use-item main
+await-cmd 8 Found 1 matching item && clear mason minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1054 minecraft:obsidian if block 1030 105 1054 create:chocolate[level=0]
+
+cmd tick freeze
+cmd fill 1026 102 1060 1033 108 1073 minecraft:smooth_stone
+cmd setblock 1029 105 1062 create:honey[level=3]
+cmd setblock 1030 105 1062 minecraft:lava[level=3]
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1062 create:honey[level=3] if block 1030 105 1062 create:limestone
+cmd setblock 1030 105 1070 minecraft:lava[level=3]
+cmd setblock 1029 105 1070 create:chocolate[level=3]
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1070 create:chocolate[level=3] if block 1030 105 1070 create:scoria
+cmd tick unfreeze
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024 1039 1080
+await-cmd 45 ^Test passed$ && execute if loaded 1030 105 1030 if loaded 1030 105 1070
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1030 create:honey[level=0] if block 1030 105 1030 minecraft:obsidian if block 1029 105 1038 minecraft:obsidian if block 1030 105 1038 create:honey[level=0]
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1046 create:chocolate[level=0] if block 1030 105 1046 minecraft:obsidian if block 1029 105 1054 minecraft:obsidian if block 1030 105 1054 create:chocolate[level=0]
+await-cmd 8 ^Test passed$ && execute if block 1030 105 1062 create:limestone if block 1030 105 1070 create:scoria
+reject-log (?i)panicked|failed to register
+stop

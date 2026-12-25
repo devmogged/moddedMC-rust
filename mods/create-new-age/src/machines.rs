@@ -19,8 +19,8 @@ use moddedmc_api::{
 
 use crate::generator_coil::{Axis, GeneratorCoil, magnet_offsets, stress_with_magnets};
 
-pub const COIL: &str = "create_new_age:generator_coil";
-pub const BRUSH: &str = "create_new_age:carbon_brushes";
+pub const COIL: &str = crate::release_machine_owners::GENERATOR_COIL[0];
+pub const BRUSH: &str = crate::release_machine_owners::CARBON_BRUSHES[0];
 use crate::release_stress::GENERATOR_COIL_IMPACT as BASE_STRESS;
 const AXES: [&str; 3] = ["x", "y", "z"];
 pub(crate) const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
@@ -48,14 +48,18 @@ enum Kind {
 }
 
 impl Kind {
-    fn axis(self) -> u8 {
+    fn shaft(self) -> (u8, u8) {
         match self {
-            Self::Coil(axis) => axis,
-            Self::Brush(face) => face_axis(face),
+            Self::Coil(axis) => crate::release_stress::GENERATOR_COIL_SHAFT[usize::from(axis)],
+            Self::Brush(face) => crate::release_stress::CARBON_BRUSHES_SHAFT[usize::from(face)],
         }
     }
+    fn axis(self) -> u8 {
+        self.shaft().0
+    }
     fn drive(self, stress: f32) -> Drive {
-        Drive::consumer(self.axis(), shaft_mask(self.axis()), stress)
+        let (axis, mask) = self.shaft();
+        Drive::consumer(axis, mask, stress)
     }
 }
 
@@ -64,14 +68,6 @@ pub(crate) fn face_axis(face: u8) -> u8 {
         0 | 1 => 1,
         2 | 3 => 2,
         _ => 0,
-    }
-}
-
-fn shaft_mask(axis: u8) -> u8 {
-    match axis {
-        0 => 0b110000,
-        1 => 0b000011,
-        _ => 0b001100,
     }
 }
 
@@ -377,11 +373,14 @@ pub fn register(
     )
 }
 
+pub(crate) fn incoming_shaft(context: &Placement<'_>, kinetics: Kinetics, face: u8) -> bool {
+    kinetics.shaft_faces(context.world, relative(context.position, face)) & (1 << (face ^ 1)) != 0
+}
+
 pub(crate) fn preferred(context: &Placement<'_>, kinetics: Kinetics) -> Option<u8> {
     let mut found = None;
     for face in 0..6 {
-        let neighbor = relative(context.position, face);
-        if kinetics.shaft_faces(context.world, neighbor) & (1 << (face ^ 1)) == 0 {
+        if !incoming_shaft(context, kinetics, face) {
             continue;
         }
         if found.is_some_and(|f| face_axis(f) != face_axis(face)) {
@@ -411,11 +410,11 @@ pub(crate) fn look_face(yaw: f32, pitch: f32) -> u8 {
 }
 
 pub fn place(content: Content, context: Placement<'_>) -> Option<u32> {
-    let preferred = preferred(&context, *KINETICS.get()?);
+    let kinetics = *KINETICS.get()?;
     let look = look_face(context.yaw, context.pitch);
     match kind(content, context.state)? {
         Kind::Coil(_) => {
-            let axis = match (preferred, context.sneak) {
+            let axis = match (preferred(&context, kinetics), context.sneak) {
                 (Some(face), false) => face_axis(face),
                 (Some(_), true) => face_axis(context.face),
                 _ => face_axis(look),
@@ -423,11 +422,11 @@ pub fn place(content: Content, context: Placement<'_>) -> Option<u32> {
             content.state(&format!("{COIL}[axis={}]", AXES[usize::from(axis)]))
         }
         Kind::Brush(_) => {
-            let face = if context.sneak {
-                look
-            } else {
-                preferred.unwrap_or(look) ^ 1
-            };
+            let face = crate::release_stress::CARBON_BRUSHES_PLACEMENT.facing(
+                look,
+                context.sneak,
+                |face| incoming_shaft(&context, kinetics, face),
+            );
             content.state(&format!("{BRUSH}[facing={}]", FACES[usize::from(face)]))
         }
     }

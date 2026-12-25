@@ -27,7 +27,7 @@ pub const MELEE: u64 = 66192;
 pub const ITEMS: u64 = 66193;
 const BIOMES: &str = "minecraft:jungle,minecraft:sparse_jungle,terralith:amethyst_canyon,terralith:amethyst_rainforest,terralith:jungle_mountains,terralith:rocky_jungle,terralith:tropical_jungle,terralith:skylands_summer";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     anger: u32,
@@ -48,10 +48,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
     fn advance(&mut self, roll: u64) -> bool {
         self.anger = self.anger.saturating_sub(1);

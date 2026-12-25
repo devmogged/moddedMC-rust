@@ -14,41 +14,9 @@ pub(crate) fn current(resources: Resources) -> Option<Arc<RecipeBook>> {
     Some(book)
 }
 
-pub(crate) fn canonical_item_id(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
-}
-
-pub(crate) fn append_ingredient(
-    value: &serde_json::Value,
-    tags: &mut impl FnMut(&str) -> Vec<String>,
-    items: &mut std::collections::HashSet<String>,
-) {
-    if let Some(id) = value.as_str() {
-        if let Some(tag) = id.strip_prefix('#') {
-            items.extend(tags(tag));
-        } else {
-            items.insert(canonical_item_id(id));
-        }
-        return;
-    }
-    if let Some(list) = value.as_array() {
-        for entry in list {
-            append_ingredient(entry, tags, items);
-        }
-        return;
-    }
-    if let Some(item) = value.get("item").and_then(serde_json::Value::as_str) {
-        items.insert(canonical_item_id(item));
-        return;
-    }
-    if let Some(tag) = value.get("tag").and_then(serde_json::Value::as_str) {
-        items.extend(tags(tag));
-    }
-}
+pub(crate) use moddedmc_processing_ingredients::{
+    append_legacy_processing as append_ingredient, legacy_processing_id as canonical_item_id,
+};
 
 #[derive(Clone, serde::Deserialize)]
 #[serde(from = "RawResultStack")]
@@ -165,6 +133,10 @@ impl RawRecipe {
     }
 }
 
+pub(crate) use moddedmc_processing_results::{
+    item_template as result_template, roll_processing_count,
+};
+
 pub(crate) fn recipe_input(
     raw: &serde_json::Value,
     tags: &mut impl FnMut(&str) -> Vec<String>,
@@ -178,30 +150,10 @@ pub(crate) fn recipe_input(
             Some(ids.into_iter().collect())
         },
         |source, stacks| {
-            let mut stack = result_template(source.get("id")?.as_str()?, source.get("components"))?;
-            stack.insert("count".into(), fastnbt::Value::Int(1));
-            let bytes = fastnbt::to_bytes(&stack).ok()?;
-            (stacks.info(&bytes)?.count == 1).then_some(bytes)
+            moddedmc_processing_results::predicate_stack(source, |bytes| {
+                Some(stacks.info(bytes)?.count)
+            })
         },
         moddedmc_processing_results::predicate_component,
     )
-}
-
-pub(crate) fn result_template(
-    id: &str,
-    components: Option<&serde_json::Value>,
-) -> Option<moddedmc_processing_results::ItemTemplate> {
-    moddedmc_processing_results::item_template(id, components)
-}
-
-// Create ProcessingOutput rolls each nominal result unit, before any machine batch multiplier.
-pub(crate) fn roll_processing_count(
-    count: i32,
-    chance: f32,
-    mut next_float: impl FnMut() -> f32,
-) -> i32 {
-    if chance >= 1.0 {
-        return count;
-    }
-    (0..count).filter(|_| next_float() <= chance).count() as i32
 }

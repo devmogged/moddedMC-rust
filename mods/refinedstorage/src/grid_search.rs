@@ -1,18 +1,61 @@
 //! Refined Storage 3.2.1 Grid queries over a viewer's exact resource list.
 pub(super) mod catalogue;
 mod clicks;
+pub(super) mod deferred;
 pub(super) use clicks::click;
 mod query;
 
 use super::{
     Control, NEXT, Network, OPERATIONS, PREVIOUS, Player, REQUEST, RUNTIME, Request, Runtime,
     SESSIONS, Stack, World, blocks, craftable, current_block, decorated, disk, fluid_storage,
-    graph, grid_preferences::Preferences, indicator, matrix, matrix_menu, monitor, same_view,
+    grid_preferences::Preferences, indicator, matrix, matrix_menu, monitor, same_view,
     security_manager, stack, storage_policy, visible_stacks,
 };
 use moddedmc_api::native_screen;
 use query::{Field, Query};
 use std::{collections::HashMap, sync::Arc};
+
+/// Extra digital providers on the remote wire of an ordinary block Grid.
+#[derive(Clone, Copy)]
+pub(super) enum StockScope {
+    Local,
+    Source,
+    Receiver(crate::bridge::WiredGrid),
+    PaidWireless(crate::bridge::WiredGrid),
+    Relayed(crate::bridge::relayed::Route),
+}
+
+impl StockScope {
+    fn targets(
+        self,
+        api: Runtime,
+        world: World<'_>,
+        net: &Network,
+        insert: bool,
+    ) -> Option<crate::bridge::OutboundStock> {
+        match self {
+            Self::Local | Self::Relayed(_) => Some(crate::bridge::OutboundStock::default()),
+            Self::PaidWireless(link) => {
+                // Older hosts can only debit Controller-side owned cells.
+                let digital =
+                    if moddedmc_api::containers::require_linked_catalogue_device_split().is_ok() {
+                        link.receiver_targets(api)?
+                    } else {
+                        Vec::new()
+                    };
+                Some(crate::bridge::OutboundStock {
+                    digital,
+                    external: Vec::new(),
+                })
+            }
+            Self::Source => crate::bridge::outbound_grid_stock(api, world, net, insert),
+            Self::Receiver(link) => Some(crate::bridge::OutboundStock {
+                digital: link.receiver_targets(api)?,
+                external: Vec::new(),
+            }),
+        }
+    }
+}
 
 #[derive(Clone)]
 pub(super) struct Grid {
@@ -20,7 +63,9 @@ pub(super) struct Grid {
     visible: Arc<[Request]>,
     start: usize,
     capacity: usize,
+    scope: StockScope,
     pub query: String,
+    pub(crate) serial: bool,
 }
 
 impl Grid {
@@ -28,6 +73,7 @@ impl Grid {
         preferences: Preferences,
         start: usize,
         capacity: usize,
+        scope: StockScope,
         controls: &mut Vec<Control>,
     ) -> Self {
         // Managed controls stay installed through edits, even across an empty result.
@@ -48,7 +94,16 @@ impl Grid {
             visible: Arc::from([]),
             start,
             capacity,
+            scope,
             query: String::new(),
+            serial: false,
+        }
+    }
+
+    pub(super) fn relay(&self) -> Option<crate::bridge::relayed::Route> {
+        match self.scope {
+            StockScope::Relayed(route) => Some(route),
+            _ => None,
         }
     }
 
@@ -68,7 +123,10 @@ impl Grid {
         page: &mut usize,
         slots: &mut [Option<Vec<u8>>],
     ) {
-        if let Some(requests) = resources(api, world, net, self.preferences, &self.query) {
+        if let Some((requests, serial)) =
+            resources(api, world, net, self.preferences, &self.query, self.scope)
+        {
+            self.serial = serial;
             let query = std::mem::take(&mut self.query);
             self.draw(requests, &query, page, slots);
         }
@@ -119,11 +177,86 @@ pub(super) fn resources(
     net: &Network,
     preferences: Preferences,
     input: &str,
-) -> Option<Vec<Request>> {
-    let stacks = visible_stacks(api, world, net)?;
+    scope: StockScope,
+) -> Option<(Vec<Request>, bool)> {
+    let owned_only = matches!(scope, StockScope::PaidWireless(_) | StockScope::Relayed(_));
+    let mut stacks = if owned_only {
+        // These guarded catalogue routes advertise only their own digital stock.
+        // Do not borrow a foreign handler even to advertise a stock row.
+        let mut entries = Vec::new();
+        for target in storage_policy::targets(api, world, net, false)? {
+            if target.is_interface() {
+                continue;
+            }
+            for record in target.records(world)? {
+                if entries.len() >= 5000 {
+                    return None;
+                }
+                entries.push((record.sample, record.count));
+            }
+        }
+        entries
+    } else {
+        visible_stacks(api, world, net)?
+    };
+    if let StockScope::Receiver(link) = scope {
+        link.observe_receiver(|local| {
+            let external = link.receiver_external(api, local, false)?;
+            let mut complete = true;
+            super::visit_external_stock(api, local, &external, |sample, count| {
+                if stacks.len() >= 5000 {
+                    complete = false;
+                    return false;
+                }
+                stacks.push((sample.clone(), count));
+                true
+            })?;
+            complete.then_some(())
+        })??;
+    }
+    let other = scope.targets(api, world, net, false)?;
+    let serial = (matches!(scope, StockScope::Source) && deferred::local_registered(world, net))
+        || (moddedmc_api::containers::require_snapshot_item_plans().is_ok()
+            && other.needs_registered_view());
+    let mut history = Vec::new();
+    for remote in other.external {
+        remote.link.observe(|source| {
+            super::item_exchange::foreign_stock(
+                api,
+                source,
+                remote.endpoint,
+                &remote.policy,
+                |item| {
+                    if stacks.len() >= 5000 {
+                        return None;
+                    }
+                    stacks.push((item.clone(), u64::from(item.count)));
+                    Some(())
+                },
+            )
+        })??;
+    }
+    for remote in other.digital {
+        remote.link.observe(|source| {
+            for record in remote.target.records(source)? {
+                if stacks.len() >= 5000 {
+                    return None;
+                }
+                stacks.push((record.sample, record.count));
+            }
+            if preferences.sort == stack::Sort::LastModified {
+                history.extend(remote.target.tracked(source)?);
+            }
+            Some(())
+        })??;
+    }
     let mut requests = stack::aggregate_counts(stacks);
     // The Grid also lists what the network's patterns make, stored or not.
-    let craftable = craftable(api, world, net);
+    let craftable = if owned_only {
+        Vec::new()
+    } else {
+        craftable(api, world, net)
+    };
     for output in &craftable {
         if !requests
             .iter()
@@ -146,14 +279,13 @@ pub(super) fn resources(
         )
     });
     filter_items(api, &mut requests, input);
-    let mut history = Vec::new();
     if preferences.sort == stack::Sort::LastModified {
         for target in storage_policy::targets(api, world, net, true)? {
             history.extend(target.tracked(world)?);
         }
     }
     sort_items(api, &mut requests, preferences, &history);
-    Some(requests)
+    Some((requests, serial))
 }
 
 pub(super) fn sort_items(
@@ -307,6 +439,12 @@ fn submit(world: World<'_>, player: &Player<'_>, id: u64, text: &str) {
     let (Some(api), Ok(_guard)) = (RUNTIME.get().copied(), OPERATIONS.lock()) else {
         return;
     };
+    if let Some(session) = SESSIONS.lock().ok().and_then(|all| all.get(&id).cloned())
+        && session.grid.as_ref().is_some_and(|grid| grid.serial)
+    {
+        deferred::search(player, world, session.site, id, text);
+        return;
+    }
     refresh(api, world, player, id, text);
 }
 
@@ -342,13 +480,32 @@ pub(super) fn refresh(api: Runtime, world: World<'_>, player: &Player<'_>, id: u
     let Some(grid) = session.grid.as_mut() else {
         return;
     };
-    let Ok(net) = graph(api, world, session.site) else {
-        return;
-    };
-    let Some(requests) = resources(api, world, &net, grid.preferences, text) else {
+    let relay = grid.relay();
+    let Some((requests, serial)) = crate::with_item_grid_network(
+        api,
+        world,
+        session.site,
+        session.wired_grid,
+        relay,
+        |source, net| {
+            if (session.wired_grid.is_some() || relay.is_some())
+                && !security_manager::allowed(
+                    api,
+                    source,
+                    net.controller,
+                    player,
+                    security_manager::Permission::Open,
+                )
+            {
+                return None;
+            }
+            resources(api, source, net, grid.preferences, text, grid.scope)
+        },
+    ) else {
         return;
     };
     session.page = 0;
+    grid.serial = serial;
     grid.draw(requests, text, &mut session.page, &mut session.shown);
     publish(api, world, id, session);
 }

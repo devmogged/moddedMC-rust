@@ -1,0 +1,26 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:gumball_pile"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.defeat_gumbeeper.title",
+      "fallback": "I Found the Coin Slot"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.defeat_gumbeeper.desc",
+      "fallback": "Slay a Gumbeeper before it explodes into bouncing gumballs"
+    }
+  },
+  "parent": "alexscaves:alexscaves/defeat_caniac",
+  "criteria": {
+    "killed": {
+      "trigger": "minecraft:player_killed_entity",
+      "conditions": {
+        "entity": {
+          "type": "alexscaves:gumbeeper"
+        }
+      }
+    }
+  }
+}

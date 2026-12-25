@@ -1,0 +1,47 @@
+# 6.0.10: a worn helmet spends the marked tank only while the player actually needs air.
+mods target/mods/create.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 60 ^Test passed$ && execute if loaded 1030 202 1030
+cmd fill 1025 200 1025 1036 200 1036 minecraft:glass
+cmd fill 1025 201 1025 1036 205 1036 minecraft:air
+cmd fill 1026 200 1026 1032 205 1032 minecraft:glass hollow
+cmd fill 1027 201 1027 1031 203 1031 minecraft:water
+botstart diver
+await 20 \[bot\] joined as diver
+bot physics manual
+cmd gamemode survival diver
+cmd tp diver 1034.5 201 1030.5
+await 15 \[bot\] teleported to .*1034\.5.*1030\.5
+cmd item replace entity diver hotbar.0 with create:copper_diving_helmet
+cmd item replace entity diver armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":4,DiveSerial:87},minecraft:enchantments={"create:capacity":1}]
+# Carrying a helmet is not enough even when the tank itself is worn.
+cmd tp diver 1029.5 201 1029.5
+await 15 \[bot\] teleported to .*1029\.5.*1029\.5
+wait 2
+await-cmd 6 following entity data: 4$ && data get entity diver equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+# Equip by the ordinary survival use action, not by replacing the head armor.
+bot use-item main
+await-cmd 8 following entity data: "create:copper_diving_helmet"$ && data get entity diver equipment.head.id
+await-cmd 6 following entity data: [0123]$ && data get entity diver equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+await-cmd 3 following entity data: 300s$ && data get entity diver Air
+await-cmd 6 following entity data: 87$ && data get entity diver equipment.chest.components."minecraft:custom_data".DiveSerial
+await-cmd 6 following entity data: 1$ && data get entity diver equipment.chest.components."minecraft:enchantments"."create:capacity"
+await-cmd 8 following entity data: 0$ && data get entity diver equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+wait 2
+await-cmd 6 following entity data: 2[0-8][0-9]s$ && data get entity diver Air
+cmd tp diver 1034.5 201 1030.5
+await 15 \[bot\] teleported to .*1034\.5.*1030\.5
+bot quit
+stop
+
+start
+botstart diver
+await 20 \[bot\] joined as diver
+await-cmd 6 following entity data: 0$ && data get entity diver equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+await-cmd 6 following entity data: 87$ && data get entity diver equipment.chest.components."minecraft:custom_data".DiveSerial
+reject-log (?i)panicked|failed to register
+bot quit
+stop

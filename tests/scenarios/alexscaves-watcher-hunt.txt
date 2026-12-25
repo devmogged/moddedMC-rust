@@ -1,0 +1,49 @@
+# Alex's Caves 2.0.2: exposed ordinary Survival player, real wind-up/recoil;
+# a second Watcher needs the flying navigator to reach a tall keeper platform.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+await-cmd 45 ^Test passed$ && execute if loaded 1032 150 1032 if loaded 1044 166 1044
+cmd fill 1025 149 1025 1054 149 1054 minecraft:smooth_stone
+cmd fill 1026 150 1026 1053 173 1053 minecraft:air
+botstart delver
+await 25 \[bot\] joined as delver
+bot physics manual
+cmd tp delver 1032.5 150 1030.5 90 0
+cmd gamemode survival delver
+await 16 \[bot\] teleported to .*1032\.5.*1030\.5
+cmd summon alexscaves:watcher 1034.3 150 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ordinary_watcher"]}
+cmd data merge entity @e[tag=ordinary_watcher,limit=1] {NoAI:0b}
+await-cmd 10 following entity data: 16f$ && data get entity delver Health
+# A real noisy carrier doesn't get an extra attack. The Watcher retreats
+# on the first accepted strike and leaves its original attack-size circle.
+await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 1032.5 150 1030.5 if entity @e[tag=ordinary_watcher,distance=3.5..14]
+cmd kill @e[tag=ordinary_watcher]
+cmd gamemode creative delver
+cmd effect give delver minecraft:instant_health 1 6 true
+cmd fill 1042 165 1042 1045 165 1045 minecraft:stone
+cmd tp delver 1044.5 166 1045.75 90 0
+await 16 \[bot\] teleported to .*1044\.5.*1045\.75
+cmd summon alexscaves:watcher 1044.5 150 1051.5 {PersistenceRequired:1b,Tags:["upward_watcher"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1044.5 150 1051.5 if entity @e[tag=upward_watcher,distance=..0.8]
+wait 2
+await-cmd 8 following entity data: 20f$ && data get entity delver Health
+# Reset only the idle drift from the separate Creative control. Initiate
+# Survival pursuit from the visible front lip with no connecting stairs.
+cmd tp @e[tag=upward_watcher,limit=1] 1044.5 150 1051.5
+cmd gamemode survival delver
+await-cmd 17 ^Test passed\. Count: 1$ && execute if entity @e[tag=upward_watcher,x=1040,y=155,z=1038,dx=10,dy=20,dz=14]
+# Removing the active Survival quarry returns the same Watcher to ordinary
+# gravity. Its fall has no health cost; unrelated vanilla damage still works.
+cmd gamemode creative delver
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[tag=upward_watcher,x=1026,y=149,z=1026,dx=26,dy=1,dz=26]
+await-cmd 8 following entity data: 30f$ && data get entity @e[tag=upward_watcher,limit=1] Health
+cmd damage @e[tag=upward_watcher,limit=1] 1 minecraft:generic
+await-cmd 8 following entity data: 29f$ && data get entity @e[tag=upward_watcher,limit=1] Health
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

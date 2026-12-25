@@ -1,0 +1,59 @@
+# Ordinary Hoppers feed the two release mills but cannot pull their unprocessed inputs.
+# The same release reader recognizes the tagged *shared* bank in New Age: that Hopper can reclaim its marked fuel.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 7.5 151 7.5
+await-cmd 16 \bh_room$ && execute if loaded 4 150 4 if loaded 14 151 4 run say h_room
+cmd difficulty peaceful
+cmd fill 1 148 1 15 155 9 minecraft:air
+cmd fill 1 148 1 15 148 9 minecraft:stone
+cmd setblock 4 150 4 create:millstone
+cmd setblock 10 150 4 createaddition:rolling_mill[facing=east]
+cmd setblock 14 150 4 create_new_age:reactor_fuel_acceptor[facing=east]
+cmd setblock 4 149 5 minecraft:chest
+cmd setblock 4 149 4 minecraft:hopper[facing=south]
+cmd setblock 10 149 5 minecraft:chest
+cmd setblock 10 149 4 minecraft:hopper[facing=south]
+cmd setblock 4 151 4 minecraft:hopper[facing=down]
+cmd setblock 10 151 4 minecraft:hopper[facing=down]
+cmd setblock 14 151 4 minecraft:hopper[facing=down]
+cmd item replace block 4 151 4 container.0 with minecraft:bedrock 1
+cmd item replace block 10 151 4 container.0 with minecraft:bedrock 1
+cmd item replace block 14 151 4 container.0 with minecraft:bedrock 1
+cmd item replace block 10 151 4 container.1 with minecraft:copper_ingot[minecraft:custom_data={lot:10}] 1
+cmd item replace block 14 151 4 container.1 with create_new_age:nuclear_fuel[minecraft:custom_data={lot:14}] 1
+cmd item replace block 4 151 4 container.1 with minecraft:clay[minecraft:custom_data={lot:4}] 2
+await-cmd 18 \bh_stopped_0$ && execute if data block 4 150 4 {InputInventory:{Items:[{id:"minecraft:clay",count:2,components:{"minecraft:custom_data":{lot:4}}}]}} unless data block 4 149 4 Items[0] unless data block 4 149 5 Items[0] run say h_stopped_0
+await-cmd 18 \bh_stopped_1$ && execute if data block 10 150 4 {InputInventory:{Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{lot:10}}}]}} unless data block 10 149 5 Items[0] run say h_stopped_1
+await-cmd 18 \bh_stopped_2$ && execute if data block 14 150 4 {contents:[{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{lot:14}}}]} run say h_stopped_2
+await-cmd 18 \bh_stopped_3$ && execute if data block 4 151 4 {Items:[{id:"minecraft:bedrock",count:1}]} unless data block 4 151 4 Items[1] run say h_stopped_3
+await-cmd 18 \bh_stopped_4$ && execute if data block 10 151 4 {Items:[{id:"minecraft:bedrock",count:1}]} unless data block 10 151 4 Items[1] run say h_stopped_4
+await-cmd 18 \bh_stopped_5$ && execute if data block 14 151 4 {Items:[{id:"minecraft:bedrock",count:1}]} unless data block 14 151 4 Items[1] run say h_stopped_5
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 7.5 151 7.5
+await-cmd 16 \bh_room$ && execute if loaded 4 150 4 if loaded 14 151 4 run say h_room
+await-cmd 18 \bh_cold_0$ && execute if data block 4 150 4 {InputInventory:{Items:[{id:"minecraft:clay",count:2,components:{"minecraft:custom_data":{lot:4}}}]}} unless data block 4 149 4 Items[0] unless data block 4 149 5 Items[0] run say h_cold_0
+await-cmd 18 \bh_cold_1$ && execute if data block 10 150 4 {InputInventory:{Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{lot:10}}}]}} unless data block 10 149 5 Items[0] run say h_cold_1
+await-cmd 18 \bh_cold_2$ && execute if data block 14 150 4 {contents:[{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{lot:14}}}]} run say h_cold_2
+await-cmd 18 \bh_cold_3$ && execute if data block 4 151 4 {Items:[{id:"minecraft:bedrock",count:1}]} unless data block 4 151 4 Items[1] run say h_cold_3
+await-cmd 18 \bh_cold_4$ && execute if data block 10 151 4 {Items:[{id:"minecraft:bedrock",count:1}]} unless data block 10 151 4 Items[1] run say h_cold_4
+await-cmd 18 \bh_cold_5$ && execute if data block 14 151 4 {Items:[{id:"minecraft:bedrock",count:1}]} unless data block 14 151 4 Items[1] run say h_cold_5
+cmd setblock 3 150 4 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 3 149 4 create:creative_motor[facing=up]
+cmd setblock 9 150 4 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor.*Speed=128 && kinetics 3 149 4 128
+await-cmd 12 ^create:creative_motor.*Speed=128 && kinetics 9 150 4 128
+cmd setblock 14 149 5 minecraft:chest
+cmd setblock 14 149 4 minecraft:hopper[facing=south]
+await-cmd 35 \bh_paid_0$ && execute if data block 4 149 5 {Items:[{id:"minecraft:clay_ball",count:8}]} unless data block 4 149 5 Items[1] unless data block 4 149 4 Items[0] run say h_paid_0
+await-cmd 35 \bh_paid_1$ && execute if data block 10 149 5 {Items:[{id:"createaddition:copper_rod",count:2}]} unless data block 10 149 5 Items[1] unless data block 10 149 4 Items[0] run say h_paid_1
+await-cmd 35 \bh_paid_2$ && execute if data block 14 149 5 {Items:[{id:"create_new_age:nuclear_fuel",count:1,components:{"minecraft:custom_data":{lot:14}}}]} unless data block 14 149 5 Items[1] unless data block 14 149 4 Items[0] run say h_paid_2
+await-cmd 35 \bh_paid_3$ && execute unless data block 4 150 4 InputInventory.Items[0] unless data block 4 150 4 OutputInventory.Items[0] unless data block 10 150 4 InputInventory.Items[0] unless data block 10 150 4 OutputInventory.Items[0] run say h_paid_3
+await-cmd 35 \bh_paid_4$ && execute unless data block 14 150 4 contents[{id:"create_new_age:nuclear_fuel"}] run say h_paid_4
+reject-log (?i)panicked|trapped|failed to register|failed to save
+stop

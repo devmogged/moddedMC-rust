@@ -1,0 +1,13 @@
+# Same originally protected paid load, with the real per-block and Survival switches.
+mods target/mods/create.mmc
+config-file ../fixtures/create-cart-assembler-wrench/server.toml create/server.toml
+start
+steps create-cart-assembler-paid-barrel
+steps create-cart-assembler-wrench-amethyst
+cmd gamemode creative tester
+bot use-entity minecraft:minecart 2575.5 101.0625 2570.5 main
+await-cmd 8 Found 1 matching item && clear tester create:minecart_contraption 0
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"create:wrench",count:1}] unless entity @e[tag=amethyst_cart] unless entity @e[type=minecraft:block_display,x=2573,y=102,z=2568,dx=9,dy=3,dz=4] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_contraption"}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

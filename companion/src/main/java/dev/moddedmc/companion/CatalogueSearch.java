@@ -9,7 +9,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 /** Debounced server search shared by the chest fallback and the catalogue panel. */
-final class CatalogueSearch extends EditBox {
+public final class CatalogueSearch extends EditBox {
     private static Supplier<String> viewerText;
     private static Consumer<String> updateViewer;
     private static boolean shareViewerText;
@@ -62,14 +62,14 @@ final class CatalogueSearch extends EditBox {
         linked = enabled;
     }
 
-    void submit() {
+    public void submit() {
         delay = 0;
         if (sent.equals(getValue())) return;
         sent = getValue();
         NativeScreens.submit(token, ++sequence, sent);
     }
 
-    void clearSearch() {
+    public void clearSearch() {
         setValue("");
         submit();
     }
@@ -78,7 +78,7 @@ final class CatalogueSearch extends EditBox {
         if (delay > 0 && --delay == 0) submit();
     }
 
-    boolean capture(KeyEvent event) {
+    public boolean capture(KeyEvent event) {
         if (!isFocused() || event.isEscape()) return false;
         // Typing an inventory binding or a hotbar number must never click the slot under the pointer.
         if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {

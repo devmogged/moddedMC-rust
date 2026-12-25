@@ -137,8 +137,8 @@ await 10 expect inventory ok slot 0 (?:minecraft:)?blue_ice 64
 bot inventory-close
 cmd tp tester 1030.5 100 1023.5
 await 10 \[bot\] teleported to .*1030\.5.*1023\.5
-cmd setblock 1030 100 1025 sophisticatedstorage:iron_barrel[facing=north]
-await-cmd 10 ^Test passed$ && execute if block 1030 100 1025 sophisticatedstorage:iron_barrel[facing=north]
+cmd setblock 1030 100 1025 sophisticatedstorage:gold_barrel[facing=north]
+await-cmd 10 ^Test passed$ && execute if block 1030 100 1025 sophisticatedstorage:gold_barrel[facing=north]
 cmd item replace entity tester hotbar.0 with sophisticatedstorage:stack_upgrade_tier_1[minecraft:custom_data={StackCompression:66}]
 cmd item replace entity tester hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={StackCompression:67}]
 bot hotbar 0
@@ -147,9 +147,12 @@ await-cmd 10 \[Server\] Paid front Stack$ && execute if data block 1030 100 1025
 bot hotbar 1
 bot use 1030 100 1025 north
 await-cmd 10 \[Server\] Paid front Compression$ && execute if data block 1030 100 1025 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{StackCompression:67}}}] if data block 1030 100 1025 {"sophisticatedstorage:compression_bank_size":5b} unless data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade"}] run say Paid front Compression
+cmd item replace entity tester hotbar.1 with sophisticatedstorage:compacting_upgrade[minecraft:custom_data={StackCompression:69}]
+bot use 1030 100 1025 north
+await-cmd 10 \[Server\] Conflicting Compacting still in hand$ && execute unless data block 1030 100 1025 UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade"}] if data block 1030 100 1025 {"sophisticatedstorage:compression_bank_size":5b} if data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{StackCompression:69}}}] run say Conflicting Compacting still in hand
 cmd item replace entity tester hotbar.1 with sophisticatedstorage:filter_upgrade[minecraft:custom_data={StackCompression:68}]
 bot use 1030 100 1025 north
-await-cmd 10 \[Server\] Unsupported Filter still in hand$ && execute unless data block 1030 100 1025 UpgradeItems[{id:"sophisticatedstorage:filter_upgrade"}] if data block 1030 100 1025 {"sophisticatedstorage:compression_bank_size":5b} if data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{StackCompression:68}}}] run say Unsupported Filter still in hand
+await-cmd 10 \[Server\] Paid front Filter$ && execute if data block 1030 100 1025 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{StackCompression:68}}}] if data block 1030 100 1025 {"sophisticatedstorage:compression_bank_size":5b} unless data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:filter_upgrade"}] run say Paid front Filter
 reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
 bot quit
 stop

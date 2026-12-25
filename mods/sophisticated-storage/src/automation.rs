@@ -82,6 +82,12 @@ pub(crate) fn register(
     if let Ok(extract) = moddedmc_api::containers::require_journaled_extract() {
         extract.register(registry, &storage_blocks, plan_extract)?;
     }
+    if let Ok(snapshots) = containers::require_snapshot_item_plans() {
+        snapshots.register_view(registry, &storage_blocks, snapshot_view)?;
+    }
+    if let Ok(capacity) = containers::require_snapshot_item_capacity() {
+        capacity.register_capacity(registry, &storage_blocks, snapshot_capacity)?;
+    }
     Ok(())
 }
 
@@ -111,6 +117,62 @@ fn plan_inventory(
         return None;
     }
     Some((storage, inventory))
+}
+
+fn snapshot_view(
+    query: containers::ItemSnapshotQuery<'_>,
+    emit: &mut dyn FnMut(u32, &[u8]),
+) -> Option<u32> {
+    let (_, inventory) = plan_inventory(query.state, query.entity)?;
+    let slots = inventory.capacity();
+    for (index, stack) in inventory.page_stacks(0..slots)?.into_iter().enumerate() {
+        if let Some(stack) =
+            stack.filter(|stack| filters::allows(&inventory, stack, Transfer::Output))
+        {
+            emit(u32::try_from(index).ok()?, &stack);
+        }
+    }
+    u32::try_from(slots).ok()
+}
+
+/// Report physical fullness only after ordinary sided owner admission.
+fn snapshot_capacity(
+    query: containers::ItemSnapshotQuery<'_>,
+    stack: &[u8],
+) -> containers::SnapshotCapacity {
+    use containers::SnapshotCapacity;
+
+    let quote = || {
+        // Keep paired/linked, compressed or packed providers unknown, as well
+        // as deliberate memory, locking or Void policies: not accepting a new
+        // stack there does not prove that an ordinary free slot is absent.
+        let (storage, mut inventory) = plan_inventory(query.state, query.entity)?;
+        let data = inventory.entity_data();
+        if storage.is_limited()
+            || crate::memory::configured(data)
+            || crate::locking::is_locked(data)
+            || crate::stack_upgrades::installed(data).iter().any(|entry| {
+                matches!(entry, fastnbt::Value::Compound(upgrade) if filters::item_id(upgrade)
+                    .is_some_and(|id| voiding::label(id).is_some()))
+            })
+            || !shulkers::accepts(storage, stack)
+            || !filters::allows(&inventory, stack, Transfer::Input)
+        {
+            return None;
+        }
+        let info = API.get()?.stacks.info(stack)?;
+        if info.count != 1 || info.max_count == 0 {
+            return None;
+        }
+        let base = crate::stack_upgrades::base_limit(storage, data);
+        let limit = stack_limit(base, stack, info.max_count);
+        match voiding::offer(&mut inventory, storage, stack, limit)? {
+            (Some(_), 0) => Some(SnapshotCapacity::AcceptsOne),
+            (None, 1) => Some(SnapshotCapacity::Full),
+            _ => None,
+        }
+    };
+    quote().unwrap_or(SnapshotCapacity::Unknown)
 }
 
 fn plan_insert(plan: moddedmc_api::containers::InsertPlan<'_>) -> Option<Vec<u8>> {
@@ -176,9 +238,39 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
             return None;
         }
         let mut inventory = container.inventory()?;
-        if compression::blocks_fallback(&container.snapshot.nbt) {
-            if !compression::active(storage, inventory.entity_data()) {
+        if !filters::allows(&inventory, offer.stack, Transfer::Input) {
+            return None;
+        }
+        if compression::has_mode(inventory.entity_data()) {
+            if !compression::active_for_capacity(
+                storage,
+                inventory.entity_data(),
+                inventory.capacity(),
+            ) {
                 return None;
+            }
+            if voiding::installed(&inventory) {
+                let insertion = compression::insert_processed(
+                    offer.world,
+                    storage,
+                    &mut inventory,
+                    offer.stack,
+                )?;
+                if !admit_direct_void(&container, insertion, offer.simulate, hopper) {
+                    return None;
+                }
+                return Some(
+                    offer.simulate
+                        || hopper.is_some()
+                            && persist_insert(
+                                offer.world,
+                                &container,
+                                inventory,
+                                insertion,
+                                offer.stack,
+                                hopper,
+                            )?,
+                );
             }
             let base = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
             let slot = compression::quote_offer(offer.world, &mut inventory, base, offer.stack)
@@ -197,12 +289,12 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
                         && persist(offer.world, &container, inventory, slot, hopper, false)?,
             );
         }
-        if !filters::allows(&inventory, offer.stack, Transfer::Input) {
-            return None;
-        }
         let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
         let limit = stack_limit(base_limit, offer.stack, info.max_count);
         let insertion = voiding::insert(&mut inventory, storage, offer.stack, limit)?;
+        if !admit_direct_void(&container, insertion, offer.simulate, hopper) {
+            return None;
+        }
         Some(
             offer.simulate
                 || persist_insert(
@@ -226,8 +318,12 @@ fn extract(take: Take<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<Vec<u8
         (container(take.world, take.position, take.state)?, slot)
     };
     let mut inventory = container.inventory()?;
-    if compression::blocks_fallback(&container.snapshot.nbt) {
-        if !compression::active(container.storage, inventory.entity_data()) {
+    if compression::has_mode(inventory.entity_data()) {
+        if !compression::active_for_capacity(
+            container.storage,
+            inventory.entity_data(),
+            inventory.capacity(),
+        ) {
             return None;
         }
         if compression::protected(inventory.entity_data(), slot) {
@@ -248,6 +344,9 @@ fn extract(take: Take<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<Vec<u8
                     &preview
                 }
             };
+            if !filters::allows(&inventory, expected, Transfer::Output) {
+                return None;
+            }
             let item = compression::quote_take(take.world, &mut inventory, base, slot, expected)?;
             return (take.expected.is_none()
                 || hopper.is_some()
@@ -284,11 +383,29 @@ fn candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32)) {
         let mut base = 0;
         for container in controller_containers(query.world, query.position, query.state) {
             if let Some(inventory) = container.inventory() {
-                for slot in inventory.occupied() {
+                let mut output = |slot| {
                     let relative = base + slot;
                     if relative < MAX_SPARSE_ITEM_OUTPUT_SLOTS {
                         emit(relative);
                     }
+                };
+                if compression::has_mode(inventory.entity_data()) {
+                    if let Some(stacks) = projected_output(
+                        query.world,
+                        &container,
+                        &inventory,
+                        0..inventory.capacity(),
+                    ) {
+                        for (i, _) in stacks
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, stack)| stack.is_some())
+                        {
+                            output(i as u32);
+                        }
+                    }
+                } else {
+                    inventory.occupied().for_each(output);
                 }
             }
             base += container.slots() as u32;
@@ -305,7 +422,11 @@ fn candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32)) {
         return;
     };
     if compression::has_mode(inventory.entity_data()) {
-        if !compression::active(container.storage, inventory.entity_data()) {
+        if !compression::active_for_capacity(
+            container.storage,
+            inventory.entity_data(),
+            inventory.capacity(),
+        ) {
             return;
         }
         let base = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
@@ -342,7 +463,11 @@ fn output_page(
         let inventory = container.inventory()?;
         let mut stacks = inventory.page_stacks(start as usize..end as usize)?;
         if compression::has_mode(inventory.entity_data()) {
-            if !compression::active(container.storage, inventory.entity_data()) {
+            if !compression::active_for_capacity(
+                container.storage,
+                inventory.entity_data(),
+                inventory.capacity(),
+            ) {
                 return Some(slots);
             }
             let base =
@@ -389,16 +514,25 @@ fn controller_containers(
     pos: Pos,
     state: u32,
 ) -> impl Iterator<Item = Container> {
-    let positions = storage_io::root(world, pos, state)
-        .map_or_else(Vec::new, |(controller_pos, root)| {
-            controller::network(world, controller_pos, &root.nbt)
-        });
+    controller_members(world, storage_io::root(world, pos, state))
+}
+
+fn controller_members(
+    world: World<'_>,
+    root: Option<(Pos, EntitySnapshot)>,
+) -> impl Iterator<Item = Container> {
+    let positions = root.map_or_else(Vec::new, |(controller_pos, root)| {
+        controller::network(world, controller_pos, &root.nbt)
+    });
     let mut shared_banks = std::collections::BTreeSet::new();
     positions
         .into_iter()
         .filter_map(move |position| Container::load(world, position))
         .filter(move |container| {
-            !compression::blocks_fallback(&container.snapshot.nbt)
+            (!compression::blocks_fallback(container.data())
+                || container
+                    .inventory()
+                    .is_some_and(|inventory| compression::admits_view(container, &inventory)))
                 && container
                     .shared_bank_id()
                     .is_none_or(|id| shared_banks.insert(id))
@@ -420,6 +554,23 @@ fn controller_slot(
     None
 }
 
+fn projected_output(
+    world: World<'_>,
+    container: &Container,
+    inventory: &Inventory,
+    range: std::ops::Range<usize>,
+) -> Option<Vec<Option<Vec<u8>>>> {
+    if compression::has_mode(inventory.entity_data()) {
+        if !compression::admits_view(container, inventory) {
+            return None;
+        }
+        let base = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
+        compression::projection(world, inventory, base, range, false)
+    } else {
+        inventory.page_stacks(range)
+    }
+}
+
 fn controller_page(
     query: OutputQuery<'_>,
     start: u32,
@@ -433,11 +584,14 @@ fn controller_page(
         let from = start.max(base);
         let to = end.min(upper);
         if from < to {
-            for (slot, stack) in (from..to).zip(
-                container
-                    .inventory()?
-                    .page_stacks((from - base) as usize..(to - base) as usize)?,
-            ) {
+            let inventory = container.inventory()?;
+            let range = (from - base) as usize..(to - base) as usize;
+            for (slot, stack) in (from..to).zip(projected_output(
+                query.world,
+                &container,
+                &inventory,
+                range,
+            )?) {
                 if let Some(stack) = stack {
                     emit(slot, &stack);
                 }
@@ -461,28 +615,63 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
         if info.count != 1 {
             return None;
         }
+        let root = storage_io::root(offer.world, offer.position, offer.state)?;
+        let origin = root.0;
         let mut best: Option<(controller::Route, Container, Inventory, Insertion)> = None;
-        for container in controller_containers(offer.world, offer.position, offer.state) {
+        for container in controller_members(offer.world, Some(root)) {
             if !shulkers::accepts(container.storage, offer.stack) {
                 continue;
             }
             let Some(mut inventory) = container.inventory() else {
                 continue;
             };
-            if !filters::allows(&inventory, offer.stack, Transfer::Input) {
-                continue;
-            }
-            let priority = controller::rank(&inventory, offer.stack, &stack, id);
-            if best
-                .as_ref()
-                .is_some_and(|(chosen, ..)| priority >= *chosen)
-            {
+            let admission = filters::admission(&inventory, offer.stack, Transfer::Input);
+            if admission == filters::Admission::Refused {
                 continue;
             }
             let base_limit =
                 crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
+            let compressed = compression::has_mode(inventory.entity_data());
+            let mut priority = controller::rank(&inventory, offer.stack, &stack, id);
+            if compressed
+                && priority != controller::Route::ExactStock
+                && compression::has_projected_stock(
+                    offer.world,
+                    &inventory,
+                    base_limit,
+                    offer.stack,
+                )
+            {
+                priority = controller::Route::ExactStock;
+            }
+            if priority == controller::Route::Any && admission == filters::Admission::Filtered {
+                if !controller::has_empty_slot(&inventory) {
+                    continue;
+                }
+                priority = controller::Route::InputFilter;
+            }
+            if best.as_ref().is_some_and(|(chosen, current, ..)| {
+                priority.sort_key(origin, container.position)
+                    >= chosen.sort_key(origin, current.position)
+            }) {
+                continue;
+            }
             let limit = stack_limit(base_limit, offer.stack, info.max_count);
             let insertion = match priority {
+                _ if compressed && voiding::installed(&inventory) => compression::insert_processed(
+                    offer.world,
+                    container.storage,
+                    &mut inventory,
+                    offer.stack,
+                ),
+                _ if compressed => {
+                    compression::quote_offer(offer.world, &mut inventory, base_limit, offer.stack)
+                        .map(|(slot, _)| Insertion::Stored(slot))
+                        .or_else(|| {
+                            compression::insert_ordinary(&mut inventory, offer.stack, limit)
+                                .map(Insertion::Stored)
+                        })
+                }
                 controller::Route::ExactMemory | controller::Route::ItemMemory => {
                     crate::memory::preferred_slot(
                         &inventory,
@@ -508,6 +697,13 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
                 _ => voiding::insert(&mut inventory, container.storage, offer.stack, limit),
             };
             let Some(insertion) = insertion else { continue };
+            if compressed
+                && matches!(insertion, Insertion::Voided)
+                && container.shared_bank_id().is_some()
+                && controller_void_guard(&offer, &container, hopper).is_none()
+            {
+                continue;
+            }
             if offer.simulate {
                 return Some(());
             }
@@ -517,17 +713,88 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             }
         }
         let (_, container, inventory, insertion) = best?;
-        persist_insert(
-            offer.world,
-            &container,
-            inventory,
-            insertion,
-            offer.stack,
-            hopper,
-        )?
-        .then_some(())
+        persist_controller_insert(&offer, &container, inventory, insertion, hopper)?.then_some(())
     };
     u32::from(insert().is_some())
+}
+
+fn controller_void_guard(
+    offer: &Offer<'_>,
+    container: &Container,
+    hopper: Option<&HopperTransfer<'_>>,
+) -> Option<EntitySnapshot> {
+    let native = hopper.map_or(offer.simulate, |request| {
+        request.position == offer.position
+            && request.state == offer.state
+            && request.output_slot.is_none()
+    });
+    // Only the actual touched Controller and its immediately attached
+    // single member are witnessed. Ports and indirect routes retain refusal.
+    if !native
+        || !controller::is_controller(offer.state)
+        || container.other.is_some()
+        || !(0..6).any(|face| controller::relative(offer.position, face) == container.position)
+        || controller::automatic::owner(offer.world, &container.snapshot.nbt)
+            != Some(offer.position)
+    {
+        return None;
+    }
+    containers::require_guarded_archive_debit().ok()?;
+    let snapshot = offer.world.entity_snapshot(offer.position)?;
+    (snapshot.state == offer.state).then_some(snapshot)
+}
+
+fn persist_controller_insert(
+    offer: &Offer<'_>,
+    container: &Container,
+    inventory: Inventory,
+    insertion: Insertion,
+    hopper: Option<&HopperTransfer<'_>>,
+) -> Option<bool> {
+    if matches!(insertion, Insertion::Voided)
+        && compression::has_mode(inventory.entity_data())
+        && let Some(bank) = container.shared_bank()
+    {
+        let request = hopper?;
+        let witness = controller_void_guard(offer, container, Some(request))?;
+        return persist_inventory(offer.world, container, inventory, insertion.slot(), |_| {
+            bank.commit_routed_native_debit(
+                offer.world,
+                container,
+                (offer.position, &witness),
+                request.into(),
+            )
+        });
+    }
+    persist_insert(
+        offer.world,
+        container,
+        inventory,
+        insertion,
+        offer.stack,
+        hopper,
+    )
+}
+
+fn direct_member(container: &Container, request: &HopperTransfer<'_>) -> bool {
+    !is_routed(request.state)
+        && container.state_at(request.position) == Some(request.state)
+        && request.output_slot.is_none()
+}
+
+fn admit_direct_void(
+    container: &Container,
+    insertion: Insertion,
+    simulate: bool,
+    hopper: Option<&HopperTransfer<'_>>,
+) -> bool {
+    // Native Hoppers preflight the receiver with no donor descriptor before
+    // invoking its hooked transfer. A quote is read-only: any actual debit
+    // must still carry the exact direct-member transfer and saved bank witness.
+    !matches!(insertion, Insertion::Voided)
+        || container.shared_bank().is_none()
+        || (hopper.map_or(simulate, |request| direct_member(container, request))
+            && containers::require_guarded_archive_debit().is_ok())
 }
 
 fn persist_insert(
@@ -581,11 +848,12 @@ fn compare_transfer(
     let Some(request) = hopper else {
         return container.commit(world, inventory);
     };
-    if container.shared_bank_id().is_some() {
-        // The ordinary native move settles the exact receiver and the
-        // canonical archive, using the physical member as an unchanged guard.
-        // Destructive Void transfers need a separate explicit archive edit.
-        return !voided && container.commit_shared_native(world, inventory, request.into());
+    if let Some(bank) = container.shared_bank() {
+        if voided {
+            return direct_member(container, request)
+                && bank.commit_native_debit(world, container, request.into());
+        }
+        return container.commit_shared_native(world, inventory, request.into());
     }
     let api = if voided {
         containers::require_guarded_item_debit()

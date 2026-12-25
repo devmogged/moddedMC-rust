@@ -14,7 +14,7 @@ use moddedmc_api::{
     content::World,
     services::{
         self, Services,
-        create_kinetics::{Drive, NAME, Reading, Table, VERSION},
+        create_kinetics::{Drive, NAME, Reading, STRESS_RULES, StressRules, Table, VERSION},
     },
 };
 
@@ -50,8 +50,21 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 
 pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
-    // SAFETY: TABLE is immutable static storage with the advertised C layout.
-    unsafe { host.publish(registry, NAME, VERSION, (&raw const TABLE).cast::<c_void>()) }
+    static POLICY: OnceLock<StressRules> = OnceLock::new();
+    let policy = POLICY.get_or_init(|| StressRules {
+        size: size_of::<StressRules>(),
+        enabled: crate::server_settings::stress_enabled(),
+    });
+    // SAFETY: both immutable C tables remain at the published addresses for process life.
+    unsafe {
+        host.publish(registry, NAME, VERSION, (&raw const TABLE).cast::<c_void>())?;
+        host.publish(
+            registry,
+            STRESS_RULES,
+            VERSION,
+            std::ptr::from_ref(policy).cast(),
+        )
+    }
 }
 
 fn kind(drive: Drive) -> Option<Kind> {
@@ -96,7 +109,7 @@ fn restore(be: &mut Be, saved: KineticData) {
         be.network_size = network.size;
         be.last_stress_applied = network.added_stress;
         be.last_capacity_provided = network.added_capacity;
-        be.overstressed = be.stress > be.capacity;
+        be.overstressed = crate::server_settings::overstressed(be.capacity, be.stress);
     }
 }
 
@@ -206,6 +219,47 @@ unsafe extern "C" fn read(raw: abi::WorldRef, pos: Pos, out: *mut Reading) -> bo
     })
 }
 
+/// Resolve the same native/add-on IRotate implementations for observation and
+/// for placement. An unloaded or replaced neighbor must not steer a new block.
+/// Cache the tiny number of candidates once; no host call holds the world lock.
+pub(crate) fn loaded_kinds<const N: usize>(
+    world: World<'_>,
+    states: &crate::StateIds,
+    positions: [Pos; N],
+    ids: [u32; N],
+) -> [Option<Kind>; N] {
+    let mut kinds = ids.map(|id| states.kind(id));
+    if kinds.iter().all(Option::is_some) {
+        return kinds;
+    }
+    let world_id = world.id();
+    let pending: [_; N] = {
+        let worlds = crate::WORLDS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(kinetics) = worlds.as_ref().and_then(|ws| ws.get(&world_id)) else {
+            return kinds;
+        };
+        std::array::from_fn(|i| {
+            if kinds[i].is_some() {
+                return None;
+            }
+            let be = kinetics.get(positions[i])?;
+            Some((be.kind, be.addon?.incarnation))
+        })
+    };
+    for (i, candidate) in pending.into_iter().enumerate() {
+        if let Some((kind, incarnation)) = candidate
+            && world
+                .entity_snapshot(positions[i])
+                .is_some_and(|s| s.state == ids[i] && s.incarnation == incarnation)
+        {
+            kinds[i] = Some(kind);
+        }
+    }
+    kinds
+}
+
 unsafe extern "C" fn shaft_faces(raw: abi::WorldRef, pos: Pos) -> u8 {
     let mut result = 0;
     guarded(raw, |world| {
@@ -216,15 +270,7 @@ unsafe extern "C" fn shaft_faces(raw: abi::WorldRef, pos: Pos) -> u8 {
         if !world.read(&[pos], &mut state) {
             return false;
         }
-        let kind = states.kind(state[0]).or_else(|| {
-            crate::with_world(world, |kinetics| {
-                kinetics.get(pos).and_then(|be| {
-                    let node = be.addon?;
-                    let snapshot = world.entity_snapshot(pos)?;
-                    (snapshot.incarnation == node.incarnation).then_some(be.kind)
-                })
-            })
-        });
+        let [kind] = loaded_kinds(world, states, [pos], state);
         if let Some(kind) = kind {
             for face in 0..6 {
                 if kind.has_shaft_towards(face) {

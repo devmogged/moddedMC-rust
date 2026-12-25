@@ -25,7 +25,7 @@ await-cmd 8 \bnamed_train_distinct_power_preimage$ && execute if loaded 2481 99 
 cmd tp tester 2481.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2481\.5.*2451\.5
 bot use 2481 100 2450
-await 8 Named destination schedule
+await-all 10 Named destination schedule && ^\[bot\] chat: (?=.*create\.train\.status\.no_match)(?=.*Ore \*).*
 await-cmd 8 No items were found && clear tester create:schedule 0
 # With no matching name, let native retry for at least one configured cycle.
 # The train must not silently send the selected physical legacy route.
@@ -40,7 +40,7 @@ await 8 \[bot\] dialog button: Rename station -> create:train_name/1/open_statio
 bot click create:train_name/1/open_station
 await 8 \[bot\] dialog button: Save station name -> create:train_name/1/set_station$
 bot click create:train_name/1/set_station/Ore West
-await 8 Station name saved
+await-all 12 Station name saved && create\.train\.status\.navigation_success
 cmd item replace entity tester weapon.mainhand with minecraft:air
 cmd traindisplay 2481 100 2450
 await-cmd 18 Train display: .*"destination":"Ore West".*"ticks":[1-9][0-9]*.*"present":null,"station":"Ore West" && traindisplay 2440 100 2450

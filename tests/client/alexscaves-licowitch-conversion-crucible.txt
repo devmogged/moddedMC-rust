@@ -1,0 +1,49 @@
+# Real stock Java places the physical Crucible, then an actual idle Licowitch
+# remembers the registered position, walks there and cooks the essence it throws.
+# The fixture restores only the prior vanilla-style remembered position. Mode,
+# real moving item, fill and expiry must come from gameplay.
+seed 12345
+area 3 145 -9 31 161 9
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 -8 31 8
+cmd fill 3 149 -7 29 149 7 minecraft:smooth_stone
+cmd fill 3 150 -7 29 160 7 minecraft:air
+cmd fill 21 150 -3 21 154 3 minecraft:glass
+cmd setblock 10 150 0 alexscaves:conversion_crucible
+cmd data merge block 10 150 0 {FilledLevel:1,ConvertingToBiome:"alexscaves:candy_cavity"}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 20.5 150 0.5 90 39
+client wait_position {"pos":[20.5,150,0.5],"tolerance":0.3}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:conversion_crucible
+client hotbar_select {"slot":0}
+client look_at {"pos":[18.5,149.99,0.5]}
+live 10000
+client use {"ticks":1}
+client wait_ticks {"ticks":6}
+freeze
+cmd execute if block 18 150 0 alexscaves:conversion_crucible unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:conversion_crucible"}]
+expect ^Test passed$
+cmd tp TestClient 22.5 150 0.5 90 10
+client wait_position {"pos":[22.5,150,0.5],"tolerance":0.3}
+client look_at {"pos":[18.50,150.85,0.5]}
+cmd summon alexscaves:licowitch 13.5 150 0.5 {PersistenceRequired:1b,Tags:["stock_crucible_cook"],data:{"alexscaves:licowitch_crucible":[B;18b,0b,0b,0b,-106b,0b,0b,0b,0b,0b,0b,0b]}}
+live 55000
+client wait_ticks {"ticks":150}
+client wait_ticks {"ticks":150}
+client wait_ticks {"ticks":150}
+freeze
+cmd data get block 18 150 0 FilledLevel
+expect block data: [1-6]$
+cmd execute if data block 18 150 0 WitchModeDuration if data block 10 150 0 ConvertingToBiome unless data block 10 150 0 WitchModeDuration
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:conversion_crucible_add","since_tick":0}
+client screenshot {"name":"licowitch-at-the-paid-crucible"}
+client assert_no_render_errors
+stop

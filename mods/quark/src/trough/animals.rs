@@ -128,7 +128,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
                 kind,
                 key: index as u64,
                 priority,
-                controls: goal_control::MOVE | goal_control::LOOK,
+                controls: goal_control::MOVE | goal_control::LOOK | goal_control::CHECK_DORMANT,
             },
         )?;
     }
@@ -257,6 +257,9 @@ fn eligible(host: &Host, animal: Entity<'_>) -> bool {
 }
 
 pub(crate) fn goal(phase: u32, key: u64, world: World<'_>, animal: Entity<'_>) -> bool {
+    if phase == goal_phase::IS_DORMANT {
+        return INDEX.get().is_none();
+    }
     if INDEX.get().is_none() {
         return false;
     }

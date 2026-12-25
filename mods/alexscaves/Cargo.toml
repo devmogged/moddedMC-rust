@@ -10,10 +10,14 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+moddedmc-block-components = { path = "../../shared/block-components" }
+moddedmc-processing-ingredients = { path = "../../shared/processing-ingredients" }
+moddedmc-processing-results = { path = "../../shared/processing-results" }
 moddedmc-startup-settings = { path = "../../shared/startup-settings" }
 fastnbt = "2.6.3"
 flate2 = "1.1"
 moddedmc-api.workspace = true
+rand = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"

@@ -166,12 +166,13 @@ try {
     if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }
     Remove-Item Env:MODDEDMC_RUNTIME_MANIFEST, Env:MODDEDMC_HOME -ErrorAction SilentlyContinue
     if ($listener) { Stop-Job $listener; Remove-Job $listener -Force }
-    if (Test-Path "$root\app\uninstall.exe") {
-        Check 'Uninstaller runs silently' {
-            $p = Start-Process "$root\app\uninstall.exe" -ArgumentList '/S' -PassThru -Wait
-            Wait-Until { -not (Test-Path "$root\app\moddedMC.exe") } 30 'files to go'
-            "exit code $($p.ExitCode)"
-        }
+    Check 'Uninstaller runs silently' {
+        $uninstaller = "$root\app\uninstall.exe"
+        if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw 'uninstall.exe not installed' }
+        $p = Start-Process $uninstaller -ArgumentList '/S' -PassThru -Wait
+        if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
+        Wait-Until { -not (Test-Path "$root\app\moddedMC.exe") } 30 'files to go'
+        "exit code $($p.ExitCode)"
     }
     Remove-Item -Recurse -Force $appData -ErrorAction SilentlyContinue
     if (Test-Path $backup) { Rename-Item $backup $appData }

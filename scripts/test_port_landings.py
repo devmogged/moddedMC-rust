@@ -89,6 +89,42 @@ class BlockLandingTest(unittest.TestCase):
         self.assertIn("Rebound is separate", row["review"])
         self.assertNotIn("operation", row)
 
+    def test_exact_rebound_resolves_only_the_declared_private_helper(self):
+        vec = "net/minecraft/world/phys/Vec3"
+        living = "net/minecraft/world/entity/LivingEntity"
+        helper = "(Lnet/minecraft/world/entity/Entity;)V"
+        rebound = [("INSTANCE",), ("LOAD", "2"),
+                   ("INVOKEVIRTUAL", land.ENTITY, "isSuppressingBounce", "()Z"),
+                   ("IFEQ", "8"), ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"),
+                   ("INVOKESPECIAL", BASE, "updateEntityAfterFallOn", land.REBOUND),
+                   ("GOTO", "11"), ("LOAD", "0"), ("LOAD", "2"),
+                   ("INVOKEVIRTUAL", OWNER, "bounce", helper), ("RETURN",)]
+        velocity = [("INSTANCE",), ("LOAD", "1"),
+                    ("INVOKEVIRTUAL", land.ENTITY, "getDeltaMovement", f"()L{vec};"),
+                    ("STORE", "2"), ("LOAD", "2"), ("GETFIELD", vec, "y", "D"),
+                    ("DOUBLE", "0.0"), ("DCMPG",), ("IFGE", "28"),
+                    ("LOAD", "1"), ("INSTANCEOF", living), ("IFEQ", "13"),
+                    ("DOUBLE", "1.0"), ("GOTO", "14"), ("DOUBLE", "0.8"),
+                    ("STORE", "3"), ("LOAD", "1"), ("LOAD", "2"),
+                    ("GETFIELD", vec, "x", "D"), ("LOAD", "2"),
+                    ("GETFIELD", vec, "y", "D"), ("DNEG",), ("DOUBLE", "0.6600000262260437"),
+                    ("DMUL",), ("LOAD", "3"), ("DMUL",), ("LOAD", "2"),
+                    ("GETFIELD", vec, "z", "D"),
+                    ("INVOKEVIRTUAL", land.ENTITY, "setDeltaMovement", "(DDD)V"), ("RETURN",)]
+        decl = {(OWNER, "<private>", "bounce" + helper): [], (OWNER, "bounce", helper): velocity}
+        base = 0.6600000262260437
+        self.assertEqual(land.prove_rebound(OWNER, BASE, rebound, decl),
+                         dict(living=base, nonliving=base * 0.8, fallback_only=False))
+        for i, wrong in ((10, ("INSTANCEOF", "net/minecraft/world/entity/item/ItemEntity")),
+                         (11, ("IFEQ", "12")),
+                         (18, ("GETFIELD", vec, "z", "D")),
+                         (21, ("FNEG",))):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                changed = [*velocity[:i], wrong, *velocity[i + 1:]]
+                land.prove_rebound(OWNER, BASE, rebound, {**decl, (OWNER, "bounce", helper): changed})
+        with self.assertRaises(ValueError):
+            land.prove_rebound(OWNER, BASE, rebound, {(OWNER, "bounce", helper): velocity})
+
     def test_source_only_links_and_disabled_client_ambiguous_unobserved(self):
         decl = dict(owner=OWNER, method="fallOn" + land.FALL, kind="override")
         triage = dict(activity="unknown", evidence="unobserved", targets=[TARGET], kinds=["override"])

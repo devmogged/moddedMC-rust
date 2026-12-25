@@ -1,0 +1,151 @@
+# Refined Storage 3.2.1: choose a real provider before consuming either of two distinct recipes.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add -5 -5 5 5
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
+cmd difficulty peaceful
+cmd fill -5 149 -5 5 149 5 minecraft:bedrock
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock -1 150 0 refinedstorage:autocrafter[facing=west]
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 0 150 -1 refinedstorage:grid
+cmd setblock 1 150 -1 refinedstorage:1k_storage_block
+cmd data merge block 1 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:oak_planks",count:1},amount:2L},{item:{id:"minecraft:bamboo",count:1},amount:2L}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 2.5
+await 10 \[bot\] teleported to
+bot hotbar 0
+cmd data merge block 0 150 1 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:oak_planks",count:1},{},{},{id:"minecraft:oak_planks",count:1},{},{},{},{},{}]}}
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+await Replaced a slot on tester
+bot use 0 150 1
+wait 0.5
+await 6 Pattern encoded with actual recipe identity and output
+bot use -1 150 0
+wait 0.5
+await 6 Autocrafter Pattern installed
+cmd data merge block 0 150 1 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:bamboo",count:1},{},{},{id:"minecraft:bamboo",count:1},{},{},{},{},{}]}}
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+await Replaced a slot on tester
+bot use 0 150 1
+wait 0.5
+await 6 Pattern encoded with actual recipe identity and output
+bot use 1 150 0
+wait 0.5
+await 6 Autocrafter Pattern installed
+# Adjust both signed settings, abandon a draft without overwriting a setting, and save.
+bot use -1 150 0
+wait 0.5
+bot expect inventory-within 6 slot 49 minecraft:comparator 1
+bot inventory-click 49 left
+wait 0.45
+bot expect inventory-within 6 slot 10 minecraft:red_stained_glass_pane 1
+bot inventory-click 10 left
+wait 0.45
+bot inventory-click 49 left
+wait 0.45
+await-cmd 7 ^Test passed$ && execute if data block -1 150 0 refinedstorage_autocrafting{pri:-5}
+bot inventory-close
+bot use 1 150 0
+wait 0.5
+bot expect inventory-within 6 slot 49 minecraft:comparator 1
+bot inventory-click 49 left
+wait 0.45
+bot expect inventory-within 6 slot 2 minecraft:lime_stained_glass_pane 1
+bot inventory-click 2 left
+wait 0.45
+bot inventory-click 49 left
+wait 0.45
+await-cmd 7 ^Test passed$ && execute if data block 1 150 0 refinedstorage_autocrafting{pri:10}
+bot inventory-close
+bot use 1 150 0
+wait 0.5
+bot inventory-click 49 left
+wait 0.45
+bot inventory-click 11 left
+wait 0.45
+bot inventory-click 45 left
+wait 0.45
+await-cmd 7 ^Test passed$ && execute if data block 1 150 0 refinedstorage_autocrafting{pri:10}
+bot inventory-close
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 0.5 150 -3.5
+await 10 \[bot\] teleported to
+await-cmd 10 ^Test passed$ && execute if data block -1 150 0 refinedstorage_autocrafting{pri:-5} if data block 1 150 0 refinedstorage_autocrafting{pri:10}
+bot use 0 150 -1
+wait 0.5
+bot expect inventory-within 6 slot 50 minecraft:chest 1
+bot inventory-click 50 left
+wait 0.45
+bot expect inventory-within 6 slot 0 minecraft:stick 1
+bot inventory-click 0 left
+wait 0.45
+bot expect inventory-within 6 slot 4 minecraft:stick 1
+bot expect slot 10 minecraft:bamboo 2
+bot expect slot 49 minecraft:lime_dye 1
+bot inventory-click 49 left
+wait 0.45
+await 6 Autocrafting task started
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute if data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick"},amount:1L}] unless data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:bamboo"}}] if data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_planks"},amount:2L}]
+bot use 0 150 -1
+wait 0.5
+bot expect inventory-within 6 slot 50 minecraft:crafting_table 1
+bot expect inventory-within 6 slot 0 minecraft:stick 1
+bot inventory-click 0 left
+wait 0.45
+bot expect inventory-within 6 slot 4 minecraft:stick 1
+bot expect slot 10 minecraft:oak_planks 2
+bot expect slot 49 minecraft:lime_dye 1
+bot inventory-click 49 left
+wait 0.45
+await 6 Autocrafting task started
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute if data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:stick"},amount:5L}] unless data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:bamboo"}}] unless data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_planks"}}]
+# Two players use the same machine: the first draft may not overwrite a later
+# signed setting copied through an actual configuration card. Neither template
+# copies, ejects, or rewrites an installed Pattern.
+cmd tp tester 0.5 150 2.5
+await 10 \[bot\] teleported to
+bot use -1 150 0
+bot expect inventory-within 6 slot 49 minecraft:comparator 1
+bot inventory-click 49 left
+bot expect inventory-within 6 slot 2 minecraft:lime_stained_glass_pane 1
+bot inventory-click 2 left
+wait 0.5
+botstart guest
+await 30 \[bot\] joined as guest
+cmd gamemode survival guest
+cmd tp guest 1.5 150 2.5
+await 10 \[bot\] teleported to
+cmd item replace entity guest hotbar.0 with refinedstorage:configuration_card
+await Replaced a slot on guest
+botselect guest
+bot hotbar 0
+bot use 1 150 0
+await 8 Copied configuration: Autocrafter
+bot use -1 150 0
+await 8 Applied configuration
+await-cmd 8 ^Test passed$ && execute if data block -1 150 0 refinedstorage_autocrafting{pri:10} if data block -1 150 0 refinedstorage_autocrafting.patterns[0] unless data block -1 150 0 refinedstorage_autocrafting.patterns[1]
+botselect tester
+bot inventory-click 49 left
+wait 0.6
+await-cmd 8 ^Test passed$ && execute if data block -1 150 0 refinedstorage_autocrafting{pri:10} if data block 1 150 0 refinedstorage_autocrafting{pri:10}
+bot inventory-close
+botselect guest
+bot quit
+botselect tester
+reject (?i)panicked|Autocrafter task progress could not be saved|\[bot\] error:
+bot quit
+stop

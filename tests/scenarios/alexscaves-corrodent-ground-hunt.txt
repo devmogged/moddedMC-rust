@@ -1,0 +1,44 @@
+# Corrodent 2.0.2: ordinary surface bite and a real block-light refusal.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd forceload add 1024 1024 1055 1055
+await-cmd 45 ^Test passed$ && execute if loaded 1032 216 1030 if loaded 1044 216 1044
+cmd fill 1025 215 1025 1054 215 1054 minecraft:smooth_stone
+cmd fill 1026 216 1026 1053 238 1053 minecraft:air
+botstart delver
+await 25 \[bot\] joined as delver
+bot physics manual
+cmd gamemode survival delver
+cmd tp delver 1032.5 216 1030.5 90 0
+await 16 \[bot\] teleported to .*1032\.5.*1030\.5
+# The day sky is not the original BLOCK light channel.
+cmd summon alexscaves:corrodent 1034.3 216 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["day_corrodent"]}
+cmd data merge entity @e[tag=day_corrodent,limit=1] {NoAI:0b}
+await-cmd 10 following entity data: 15\.5f$ && data get entity delver Health
+cmd kill @e[tag=day_corrodent]
+cmd gamemode creative delver
+cmd effect give delver minecraft:instant_health 1 6 true
+cmd tp delver 1040.5 216 1040.5 90 0
+await 16 \[bot\] teleported to .*1040\.5.*1040\.5
+cmd setblock 1040 215 1040 minecraft:sea_lantern
+wait 2
+cmd summon alexscaves:corrodent 1040.5 216 1042.3 {NoAI:1b,PersistenceRequired:1b,Tags:["lit_corrodent"]}
+cmd gamemode survival delver
+cmd data merge entity @e[tag=lit_corrodent,limit=1] {NoAI:0b}
+# Block light falls per cell, not by a 7.5-block Euclidean radius: a
+# diagonal exit can reach shadow sooner. Verify real displacement instead.
+await-cmd 14 ^Test passed\. Count: 1$ && execute positioned 1040.5 216 1040.5 if entity @e[tag=lit_corrodent,distance=4.2..18]
+await-cmd 8 following entity data: 20f$ && data get entity delver Health
+await-cmd 8 ^Test passed$ && execute if block 1040 215 1040 minecraft:sea_lantern
+# Removing the real lamp removes this safe approach. The current actor can
+# pursue again after the release's residual fear window.
+cmd setblock 1040 215 1040 minecraft:smooth_stone
+await-cmd 20 following entity data: 15\.5f$ && data get entity delver Health
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

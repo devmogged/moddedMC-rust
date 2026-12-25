@@ -24,6 +24,7 @@ cmd item replace entity tester weapon.mainhand with minecraft:air
 bot use 1025 100 1025 north main
 await-cmd 8 block data: 1b$ && data get block 1025 100 1025 Running
 await-cmd 8 Test passed && execute if block 1025 101 1025 minecraft:air if block 1027 101 1025 minecraft:air
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=1028.5,y=101.5,z=1025.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
 wait 5
 cmd setblock 1030 101 1025 minecraft:air
 cmd save-all flush
@@ -39,5 +40,6 @@ await-cmd 8 block data: 0b$ && data get block 1025 100 1025 Running
 await-cmd 8 block data: 2000000$ && data get block 1025 101 1025 EnergyContent.energy
 await-cmd 8 block data: 2000000$ && data get block 1025 101 1025 EnergyCapacity
 await-cmd 8 Test passed && execute if block 1027 101 1025 createaddition:portable_energy_interface[facing=east] if block 1029 101 1025 createaddition:portable_energy_interface[facing=west]
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=1028.5,y=101.5,z=1025.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
 reject (?i)panicked|trapped|failed to register|dependencies missing|accumulator rollback failed
 stop

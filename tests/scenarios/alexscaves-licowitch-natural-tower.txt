@@ -1,0 +1,84 @@
+# Seed 12345. Encounter the logical Licowitch in the generated Tower, not a
+# summoned mob or Vanilla witch lookalike. Only the visitor's balcony outside
+# the piece is staged; the two populations are natural spawner results.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing false
+cmd execute positioned -2260 -30 -1464 run locate structure alexscaves:licowitch_tower
+await 30 alexscaves:licowitch_tower is at \[-2640, ~, -1280\]
+cmd forceload add -2672 -1296 -2609 -1249
+await-cmd 75 ^Test passed$ && execute if block -2651 9 -1263 minecraft:barrel[facing=east] if block -2648 20 -1265 minecraft:chest[facing=east]
+cmd fill -2625 13 -1271 -2618 19 -1262 minecraft:glass hollow
+botstart visitor
+await 30 \[bot\] joined as visitor
+bot physics manual
+cmd gamemode survival visitor
+cmd tp visitor -2621.5 14 -1266.5 90 0
+await 20 \[bot\] teleported to .*-2621\.5.*-1266\.5
+cmd effect give visitor minecraft:resistance 900 3 true
+cmd tick rate 100
+cmd gamerule minecraft:spawn_mobs true
+await-cmd 95 following entity data: \[ && data get entity @e[type=minecraft:witch,x=-2662,y=3,z=-1280,dx=22,dy=17,dz=27,nbt={data:{moddedmc:{mob:"alexscaves:licowitch"}}},limit=1] Pos
+cmd gamerule minecraft:spawn_mobs false
+cmd tick rate 20
+# Keep the actual Tower; isolate a bright chamber only after the first
+# untouched encounter. Fill the disposable Tower for this controlled cap
+# phase so an ordinary birth on a lower dark floor cannot use the last slot.
+# The bright ceiling is too close for vanilla dark admission; the intact
+# placement index, not this artificial chamber, supplies tower membership.
+cmd kill @e[type=alexscaves:licowitch]
+cmd fill -2662 -4 -1280 -2640 26 -1253 minecraft:stone
+cmd fill -2661 14 -1279 -2645 18 -1261 minecraft:glass hollow
+cmd fill -2660 14 -1278 -2646 14 -1262 minecraft:stone
+cmd fill -2660 18 -1278 -2646 18 -1262 minecraft:glowstone
+cmd fill -2655 23 -1274 -2649 28 -1267 minecraft:glass hollow
+await-cmd 12 ^Test passed$ && execute if block -2655 18 -1271 minecraft:glowstone if block -2655 14 -1271 minecraft:stone unless entity @e[type=alexscaves:licowitch]
+# All four actual residents are nearby even though none is in the lit room.
+cmd summon alexscaves:licowitch -2653.5 24 -1272.5 {NoAI:1b,PersistenceRequired:1b,Tags:["tower_resident"]}
+cmd summon alexscaves:licowitch -2652.5 24 -1272.5 {NoAI:1b,PersistenceRequired:1b,Tags:["tower_resident"]}
+cmd summon alexscaves:licowitch -2653.5 24 -1269.5 {NoAI:1b,PersistenceRequired:1b,Tags:["tower_resident"]}
+cmd summon alexscaves:licowitch -2652.5 24 -1269.5 {NoAI:1b,PersistenceRequired:1b,Tags:["tower_resident","release_resident"]}
+await-cmd 12 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:licowitch,tag=tower_resident]
+cmd tick rate 100
+cmd gamerule minecraft:spawn_mobs true
+wait 16
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=alexscaves:licowitch,tag=!tower_resident,x=-2660,y=15,z=-1278,dx=14,dy=2,dz=16]
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=alexscaves:licowitch,tag=release_resident]
+await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:licowitch,tag=tower_resident]
+# A vanilla Witch in the fourth place must not count as a Licowitch.
+cmd summon minecraft:witch -2651.5 24 -1270.5 {NoAI:1b,PersistenceRequired:1b,Tags:["vanilla_resident"]}
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:witch,tag=vanilla_resident]
+cmd gamerule minecraft:spawn_mobs true
+await-cmd 95 following entity data: \[ && data get entity @e[type=alexscaves:licowitch,tag=!tower_resident,x=-2660,y=15,z=-1278,dx=14,dy=2,dz=16,limit=1] Pos
+cmd gamerule minecraft:spawn_mobs false
+cmd tick rate 20
+cmd kill @e[type=alexscaves:licowitch,tag=!tower_resident]
+bot quit
+cmd save-all flush
+await 22 Saved the game
+stop
+
+start
+cmd forceload add -2672 -1296 -2609 -1249
+await-cmd 75 ^Test passed$ && execute if entity @e[type=minecraft:witch,tag=vanilla_resident] if block -2655 18 -1271 minecraft:glowstone if block -2648 20 -1265 minecraft:stone
+await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:licowitch,tag=tower_resident]
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=alexscaves:licowitch,tag=!tower_resident]
+botstart visitor
+await 30 \[bot\] joined as visitor
+bot physics manual
+cmd tp visitor -2621.5 14 -1266.5 90 0
+await 20 \[bot\] teleported to .*-2621\.5.*-1266\.5
+cmd tick rate 100
+cmd gamerule minecraft:spawn_mobs true
+await-cmd 95 following entity data: \[ && data get entity @e[type=alexscaves:licowitch,tag=!tower_resident,x=-2660,y=15,z=-1278,dx=14,dy=2,dz=16,limit=1] Pos
+cmd gamerule minecraft:spawn_mobs false
+cmd tick rate 20
+reject-log (?i)panicked|skipping structure alexscaves:licowitch_tower|\[bot\] error
+bot quit
+stop

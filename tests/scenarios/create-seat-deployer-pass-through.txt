@@ -1,0 +1,53 @@
+# An actual powered Deployer's fake Player must not dye, board or reserve a stationary Seat.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 2610 2610
+await-cmd 25 ^Test passed && execute if loaded 2610 100 2610
+cmd fill 2606 99 2606 2615 99 2615 minecraft:stone
+cmd fill 2606 100 2606 2615 107 2615 minecraft:air
+cmd setblock 2609 102 2610 create:creative_motor[facing=east]
+cmd setblock 2610 102 2610 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 2610 103 2610 minecraft:redstone_block
+cmd setblock 2610 100 2610 create:red_seat
+cmd kinetics 2609 102 2610 128
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2610.5 100 2608.5 0 25
+cmd item replace entity tester hotbar.0 with minecraft:blue_dye 2
+wait 0.8
+bot use 2610 102 2610 down
+await-cmd 8 following block data: "minecraft:blue_dye"$ && data get block 2610 102 2610 Deployer.HeldItem.id
+await-cmd 8 following block data: 2$ && data get block 2610 102 2610 Deployer.HeldItem.count
+cmd setblock 2610 103 2610 minecraft:air
+wait 3
+await-cmd 5 ^Test passed && execute if block 2610 100 2610 create:red_seat[waterlogged=false] unless entity @e[type=minecraft:item_display,x=2610.5,y=100.0625,z=2610.5,distance=..0.1,nbt={data:{"create:seat":{}}}]
+await-cmd 5 following block data: 2$ && data get block 2610 102 2610 Deployer.HeldItem.count
+# The same funded machine must still act on an ordinary held stack and target.
+cmd setblock 2610 103 2610 minecraft:redstone_block
+wait 1.5
+cmd item replace entity tester hotbar.0 with minecraft:oak_planks 2
+wait 0.5
+bot use 2610 102 2610 down
+await-cmd 8 following block data: "minecraft:oak_planks"$ && data get block 2610 102 2610 Deployer.HeldItem.id
+cmd setblock 2610 100 2610 minecraft:air
+cmd setblock 2610 103 2610 minecraft:air
+await-cmd 10 ^Test passed && execute if block 2610 100 2610 minecraft:oak_planks
+await-cmd 8 following block data: 1$ && data get block 2610 102 2610 Deployer.HeldItem.count
+cmd setblock 2610 103 2610 minecraft:redstone_block
+# A real survival player can dye that seat without consuming dye, then ride it.
+cmd setblock 2610 100 2610 create:red_seat
+cmd item replace entity tester hotbar.0 with minecraft:blue_dye 2
+wait 0.6
+bot use 2610 100 2610 north
+await-cmd 8 ^Test passed && execute if block 2610 100 2610 create:blue_seat
+await-cmd 8 following entity data: 2$ && data get entity tester Inventory[{Slot:0b,id:"minecraft:blue_dye"}].count
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.6
+bot use 2610 100 2610 north
+await-cmd 8 ^Test passed\. Count: 1$ && execute as tester on vehicle if entity @s[type=minecraft:item_display,x=2610.5,y=100.0625,z=2610.5,distance=..0.05,nbt={data:{"create:seat":{}}}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

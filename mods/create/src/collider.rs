@@ -23,13 +23,13 @@ fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Rotation {
+struct AxisTurn {
     axis: usize,
     sin: f64,
     cos: f64,
 }
 
-impl Rotation {
+impl AxisTurn {
     const IDENTITY: Self = Self {
         axis: 1,
         sin: 0.0,
@@ -60,6 +60,50 @@ impl Rotation {
         position[v] = first * self.sin + second * self.cos;
         position
     }
+}
+
+/// Keep the common single-axis bearing/cart path; only an inclined carriage
+/// composes a local pitch and a world heading. The inverse reverses both turns.
+#[derive(Clone, Copy, Debug)]
+enum Rotation {
+    Single(AxisTurn),
+    Pair(AxisTurn, AxisTurn),
+}
+
+impl Rotation {
+    const IDENTITY: Self = Self::Single(AxisTurn::IDENTITY);
+
+    fn new(axis: u8, angle: f32) -> Self {
+        Self::Single(AxisTurn::new(axis, angle))
+    }
+
+    fn before_yaw(axis: u8, angle: f32, yaw: f32) -> Self {
+        if angle == 0.0 {
+            return Self::new(1, yaw);
+        }
+        if yaw == 0.0 {
+            return Self::new(axis, angle);
+        }
+        Self::Pair(AxisTurn::new(axis, angle), AxisTurn::new(1, yaw))
+    }
+
+    fn inverse(self) -> Self {
+        match self {
+            Self::Single(a) => Self::Single(a.inverse()),
+            Self::Pair(a, b) => Self::Pair(b.inverse(), a.inverse()),
+        }
+    }
+
+    fn transform(self, point: [f64; 3]) -> [f64; 3] {
+        match self {
+            Self::Single(a) => a.transform(point),
+            Self::Pair(a, b) => b.transform(a.transform(point)),
+        }
+    }
+
+    fn identity(self) -> bool {
+        matches!(self, Self::Single(turn) if turn.sin == 0.0 && turn.cos == 1.0)
+    }
 
     fn project_extents(self, extents: [f64; 3]) -> [f64; 3] {
         std::array::from_fn(|i| {
@@ -71,7 +115,10 @@ impl Rotation {
     }
 
     fn vertical(self) -> bool {
-        self.axis != 1 && (self.sin != 0.0 || self.cos != 1.0)
+        match self {
+            Self::Single(a) => a.axis != 1 && (a.sin != 0.0 || a.cos != 1.0),
+            Self::Pair(_, _) => true,
+        }
     }
 }
 
@@ -96,6 +143,10 @@ impl Frame {
 
     pub fn rotating(anchor: Pos, axis: u8, angle: f32) -> Self {
         Self::new(anchor, [0.0; 3], Rotation::new(axis, angle))
+    }
+
+    pub(crate) fn inclined(anchor: Pos, axis: u8, pitch: f32, yaw: f32) -> Self {
+        Self::new(anchor, [0.0; 3], Rotation::before_yaw(axis, pitch, yaw))
     }
 
     pub fn with_offset(mut self, offset: [f64; 3]) -> Self {
@@ -582,8 +633,7 @@ fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
                 && movement != [0.0; 3]
                 && movement[1] == 0.0
                 && view.motion[1] <= 0.0
-                && before.rotation.sin == 0.0
-                && before.rotation.cos == 1.0
+                && before.rotation.identity()
             {
                 // The separation slop leaves a resting body just above the previous top face.
                 response.surface = supported_in_frame(body, before, &colliders);

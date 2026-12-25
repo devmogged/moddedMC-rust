@@ -29,14 +29,32 @@ pub(crate) fn is_dispensing_storage(id: &str) -> bool {
     matches!(id, "minecraft:dispenser" | "minecraft:dropper")
 }
 
-/// The nine private slots are not part of GetAllItems. Refuse a still-powered
-/// native block rather than transferring a pending stationary dispenser tick.
+/// The nine private slots are not part of GetAllItems. The scheduled native
+/// pulse belongs to the old world cell; the carried machine only responds to
+/// its movement visits, even if the last stationary blockstate was triggered.
 pub(crate) fn capture(world: World<'_>, pos: Pos, entry: &PaletteEntry) -> Option<Tag> {
-    if entry.properties.get("triggered").map(String::as_str) != Some("false") {
+    if !matches!(
+        entry.properties.get("triggered").map(String::as_str),
+        Some("false" | "true")
+    ) {
         return None;
     }
     let mut tag: Tag = fastnbt::from_bytes(&world.block_entity(pos)?).ok()?;
-    if !matches!(tag.get("id"), Some(Value::String(id)) if id == &entry.name)
+    valid_private_inventory(&entry.name, &tag)?;
+    for key in ["x", "y", "z"] {
+        tag.remove(key);
+    }
+    Some(tag)
+}
+
+pub(crate) fn native_cart_inventory(id: &str, tag: &Tag) -> bool {
+    is_dispensing_storage(id)
+        && !tag.contains_key("lock")
+        && valid_private_inventory(id, tag).is_some()
+}
+
+fn valid_private_inventory(id: &str, tag: &Tag) -> Option<()> {
+    if !matches!(tag.get("id"), Some(Value::String(actual)) if actual == id)
         || [
             "LootTable",
             "LootTableSeed",
@@ -60,10 +78,7 @@ pub(crate) fn capture(world: World<'_>, pos: Pos, entry: &PaletteEntry) -> Optio
             }
         }
     }
-    for key in ["x", "y", "z"] {
-        tag.remove(key);
-    }
-    Some(tag)
+    Some(())
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -81,31 +96,37 @@ impl Actor {
         }
     }
 
+    pub(crate) fn block_index(&self) -> usize {
+        self.index as usize
+    }
+
     pub(crate) fn tick(
         &mut self,
         world: World<'_>,
         body: &mut Blocks,
         before: Frame,
         after: Frame,
-    ) {
+    ) -> bool {
+        let Some((index, dropper, outlet)) = self.arrival(body, before, after) else {
+            return false;
+        };
+        let mut changed = self.first_movement;
+        self.first_movement = false;
+        let _ = visit(world, body, index, dropper, outlet, &mut changed);
+        changed
+    }
+
+    fn arrival(&self, body: &Blocks, before: Frame, after: Frame) -> Option<(usize, bool, Outlet)> {
         let index = self.index as usize;
-        let Some(block) = body.block_list.get(index) else {
-            return;
-        };
-        let Some(entry) = body.palette.get(block.palette_index()) else {
-            return;
-        };
+        let block = body.block_list.get(index)?;
+        let entry = body.palette.get(block.palette_index())?;
         if !is_dispensing_storage(&entry.name) || body.disabled_actors.disables(&entry.name) {
-            return;
+            return None;
         }
-        let dropper = entry.name == "minecraft:dropper";
-        let Some(face) = entry.properties.get("facing").and_then(|name| {
-            DIRECTIONS
-                .iter()
-                .position(|direction| name.as_str() == *direction)
-        }) else {
-            return;
-        };
+        let facing = entry.properties.get("facing")?;
+        let face = DIRECTIONS
+            .iter()
+            .position(|direction| *direction == facing)?;
         let local = block.local_pos().map(|n| f64::from(n) + 0.5);
         let old = before.to_world(local);
         let new = after.to_world(local);
@@ -114,13 +135,19 @@ impl Actor {
         if old.map(|n| n.floor() as i32) == at
             && !(self.first_movement && motion.iter().any(|n| n.abs() > 1.0e-9))
         {
-            return;
+            return None;
         }
-        self.first_movement = false;
         let [x, y, z] = at;
-        let origin = Pos { x, y, z };
         let normal = after.to_world_direction(FACES[face].map(f64::from));
-        let _ = visit(world, body, index, dropper, origin, normal, motion);
+        Some((
+            index,
+            entry.name == "minecraft:dropper",
+            Outlet {
+                origin: Pos { x, y, z },
+                normal,
+                motion,
+            },
+        ))
     }
 }
 
@@ -179,6 +206,9 @@ fn closest_face(normal: [f64; 3]) -> usize {
 
 enum Action {
     Ordinary,
+    Firework,
+    NativeDispense,
+    SpawnEgg,
     EmptyBucket,
     Bottle,
     FilledBucket(String),
@@ -188,11 +218,21 @@ impl Action {
     fn dispenser(item: &Value) -> Option<Self> {
         let id = item_id(item)?;
         Some(match id {
+            "minecraft:firework_rocket" => Self::Firework,
+            "minecraft:splash_potion"
+            | "minecraft:lingering_potion"
+            | "minecraft:fire_charge"
+            | "minecraft:tnt" => Self::NativeDispense,
             "minecraft:bucket" => Self::EmptyBucket,
             "minecraft:glass_bottle" => Self::Bottle,
             "minecraft:water_bucket" => Self::FilledBucket("minecraft:water".into()),
             "minecraft:lava_bucket" => Self::FilledBucket("minecraft:lava".into()),
             _ => {
+                if moddedmc_api::projectile_world::require_mounted_spawn_eggs()
+                    .is_ok_and(|eggs| eggs.recognizes(id))
+                {
+                    return Some(Self::SpawnEgg);
+                }
                 if let Some(identity) = fluid_world::require_registration()
                     .ok()
                     .and_then(|api| api.by_bucket(id))
@@ -203,13 +243,14 @@ impl Action {
                 {
                     return Some(Self::FilledBucket(identity.source));
                 }
-                // A registered vanilla-special item must not silently eject
-                // through the ordinary path merely because it is unsupported.
-                if !id.strip_prefix("minecraft:").is_some_and(|path| {
-                    ["_hoe", "_pickaxe", "_axe", "_shovel"]
-                        .iter()
-                        .any(|suffix| path.ends_with(suffix))
-                }) {
+                // DispenserMovementBehaviour uses the same default as a
+                // mounted Dropper for vanilla items without a registered mounted
+                // action. Keep the remaining typed families out of loose output;
+                // an external mod may also contribute its own mounted behavior.
+                if !id
+                    .strip_prefix("minecraft:")
+                    .is_some_and(|path| !path.ends_with("_spawn_egg") && !path.ends_with("_bucket"))
+                {
                     return None;
                 }
                 Self::Ordinary
@@ -257,9 +298,16 @@ fn return_container(
     outlet: Outlet,
     item: Value,
 ) -> Option<()> {
+    if keep_container(body, index, &item)? {
+        return Some(());
+    }
+    outlet.eject(world, &item)
+}
+
+fn keep_container(body: &mut Blocks, index: usize, item: &Value) -> Option<bool> {
     let max = STACKS
         .get()?
-        .info(&fastnbt::to_bytes(&item).ok()?)?
+        .info(&fastnbt::to_bytes(item).ok()?)?
         .max_count as i32;
     let private = private_items_mut(body, index)?;
     for position in 0..9 {
@@ -267,21 +315,18 @@ fn return_container(
             .iter_mut()
             .find(|stack| slot(stack) == Some(position))
         {
-            Some(stack) if same_item(stack, &item, true) && count(stack) < max => {
+            Some(stack) if same_item(stack, item, true) && count(stack) < max => {
                 *stack = with_count(stack, count(stack) + 1);
-                return Some(());
+                return Some(true);
             }
             None => {
-                private.push(with_slot(item, position));
-                return Some(());
+                private.push(with_slot(item.clone(), position));
+                return Some(true);
             }
             _ => {}
         }
     }
-    if body.insert_mounted_items(&item, max, false) == 0 {
-        return Some(());
-    }
-    outlet.eject(world, &item)
+    Some(body.insert_mounted_items(item, max, false) == 0)
 }
 
 fn pickup_bucket(
@@ -349,6 +394,52 @@ fn pickup_bucket(
 }
 
 fn bottle_water(world: World<'_>, body: &mut Blocks, index: usize, outlet: Outlet) -> Option<()> {
+    return_container(world, body, index, outlet, water_potion(world, outlet)?)
+}
+
+fn full_hive(world: World<'_>, outlet: Outlet) -> Option<(Pos, u32)> {
+    let target = outlet.target();
+    let expected = world.block_state(target)?;
+    let state = PaletteEntry::parse(&CONTENT.get()?.describe_state(expected)?);
+    (matches!(
+        state.name.as_str(),
+        "minecraft:beehive" | "minecraft:bee_nest"
+    ) && state
+        .properties
+        .get("honey_level")
+        .is_some_and(|level| level == "5"))
+    .then_some((target, expected))
+}
+
+fn bottle_hive(
+    world: World<'_>,
+    body: &mut Blocks,
+    index: usize,
+    outlet: Outlet,
+    selection: (usize, &Value),
+    target: (Pos, u32),
+) -> bool {
+    let (position, expected) = target;
+    let (slot, raw) = selection;
+    // Work on a staged cargo image. An unavailable outlet, return or stale hive
+    // must leave the paid bottle in the live contraption and its occupants untouched.
+    world.bottle_full_beehive(position, expected, || {
+        let mut staged = body.clone();
+        let result = plain_stack("minecraft:honey_bottle");
+        let Some(retained) = keep_container(&mut staged, index, &result) else {
+            return false;
+        };
+        if debit(&mut staged, index, slot, raw).is_none()
+            || (!retained && outlet.eject(world, &result).is_none())
+        {
+            return false;
+        }
+        *body = staged;
+        true
+    })
+}
+
+fn water_potion(world: World<'_>, outlet: Outlet) -> Option<Value> {
     let cell = fluid_world::require()
         .ok()?
         .inspect(world, outlet.target())?;
@@ -358,12 +449,11 @@ fn bottle_water(world: World<'_>, body: &mut Blocks, index: usize, outlet: Outle
     {
         return None;
     }
-    let potion = potion_container::brewing_input(&FluidStack {
+    potion_container::brewing_input(&FluidStack {
         id: "minecraft:water".into(),
         amount: 250,
         components: None,
-    })?;
-    return_container(world, body, index, outlet, potion)
+    })
 }
 
 // FluidWorld's appended placement call is intentionally for registered
@@ -457,65 +547,24 @@ fn visit(
     body: &mut Blocks,
     index: usize,
     dropper: bool,
-    origin: Pos,
-    normal: [f64; 3],
-    motion: [f64; 3],
+    outlet: Outlet,
+    changed: &mut bool,
 ) -> Option<()> {
-    let stacks = STACKS.get()?;
-    let mut private: Vec<(usize, Value)> = private_items(body, index)
-        .into_iter()
-        .flatten()
-        .filter_map(|item| Some((slot(item)?, item.clone())))
-        .collect();
-    private.sort_unstable_by_key(|(slot, _)| *slot);
-    let mut candidates = Vec::with_capacity(private.len());
-    for (slot_id, mut raw) in private {
-        let amount = count(&raw);
-        let sample = stack_without_slot(&raw, 1);
-        let Some(action) = (if dropper {
-            Some(Action::Ordinary)
-        } else {
-            Action::dispenser(&sample)
-        }) else {
-            continue;
-        };
-        if amount <= 0 || (matches!(action, Action::FilledBucket(_)) && amount != 1) {
-            continue;
-        }
-        let info = stacks.info(&fastnbt::to_bytes(&sample).ok()?)?;
-        if amount == 1 && info.max_count > 1 {
-            // The last stackable item is a filter/exemplar. Top up with only
-            // precisely matching components, from real accessible body cargo.
-            let Some(refill) = portable_storage::extract_mounted(
-                body,
-                info.max_count as i32 - 1,
-                false,
-                Some(&|item: &Value| same_item(&sample, item, true)),
-            ) else {
-                continue;
-            };
-            raw = with_count(&raw, 1 + count(&refill));
-            let items = private_items_mut(body, index)?;
-            let item = items.iter_mut().find(|item| slot(item) == Some(slot_id))?;
-            *item = raw.clone();
-        }
-        candidates.push((slot_id, raw, action));
-    }
-    let (slot_id, raw, action) = match candidates.len() {
-        0 => {
-            sound(world, origin, "minecraft:block.dispenser.fail");
-            return Some(());
-        }
-        1 => candidates.pop()?,
-        n => candidates.swap_remove(usize::try_from(world.random_int(n as i32)?).ok()?),
-    };
-    let outlet = Outlet {
+    let Outlet {
         origin,
         normal,
         motion,
+    } = outlet;
+    let Some((slot_id, raw, action)) = select_stack(world, body, index, dropper, false, changed)
+    else {
+        sound(world, origin, "minecraft:block.dispenser.fail");
+        return Some(());
     };
     let paid = stack_without_slot(&raw, 1);
     match action {
+        // Non-rail actors do not yet have native projectile settlement. They
+        // must not turn fireworks into loose items or debit an unpaid slot.
+        Action::Firework | Action::NativeDispense | Action::SpawnEgg => return Some(()),
         Action::Ordinary => {
             let item = fastnbt::to_bytes(&paid).ok()?;
             if !deliver(world, origin, normal, motion, &item) {
@@ -526,6 +575,15 @@ fn visit(
             pickup_bucket(world, body, index, outlet, &paid)?;
         }
         Action::Bottle => {
+            if let Some(target) = full_hive(world, outlet) {
+                if bottle_hive(world, body, index, outlet, (slot_id, &raw), target) {
+                    *changed = true;
+                    dispense_cue(world, origin, normal);
+                } else {
+                    sound(world, origin, "minecraft:block.dispenser.fail");
+                }
+                return Some(());
+            }
             if bottle_water(world, body, index, outlet).is_none() {
                 sound(world, origin, "minecraft:block.dispenser.fail");
                 return Some(());
@@ -545,23 +603,93 @@ fn visit(
                     .iter_mut()
                     .find(|item| slot(item) == Some(slot_id))?;
                 *selected = with_slot(plain_stack("minecraft:bucket"), slot_id);
+                *changed = true;
                 dispense_cue(world, origin, normal);
                 return Some(());
             }
             outlet.eject(world, &paid)?;
         }
     }
+    debit(body, index, slot_id, &raw)?;
+    *changed = true;
+    Some(())
+}
+
+fn debit(body: &mut Blocks, index: usize, slot_id: usize, raw: &Value) -> Option<()> {
     let private = private_items_mut(body, index)?;
     let i = private
         .iter()
         .position(|item| slot(item) == Some(slot_id))?;
-    let remaining = count(&raw) - 1;
+    let remaining = count(raw) - 1;
     if remaining == 0 {
         private.remove(i);
     } else {
-        private[i] = with_count(&raw, remaining);
+        private[i] = with_count(raw, remaining);
     }
     Some(())
+}
+
+fn select_stack(
+    world: World<'_>,
+    body: &mut Blocks,
+    index: usize,
+    dropper: bool,
+    archive_outputs: bool,
+    changed: &mut bool,
+) -> Option<(usize, Value, Action)> {
+    let stacks = STACKS.get()?;
+    let mut private: Vec<(usize, Value)> = private_items(body, index)
+        .into_iter()
+        .flatten()
+        .filter_map(|item| Some((slot(item)?, item.clone())))
+        .collect();
+    private.sort_unstable_by_key(|(slot, _)| *slot);
+    let mut candidates = Vec::with_capacity(private.len());
+    for (slot_id, mut raw) in private {
+        let amount = count(&raw);
+        let sample = stack_without_slot(&raw, 1);
+        let Some(action) = (if dropper {
+            Some(Action::Ordinary)
+        } else {
+            Action::dispenser(&sample)
+        }) else {
+            continue;
+        };
+        if amount <= 0
+            || (!archive_outputs
+                && matches!(
+                    action,
+                    Action::Firework | Action::NativeDispense | Action::SpawnEgg
+                ))
+            || (matches!(action, Action::FilledBucket(_)) && amount != 1)
+        {
+            continue;
+        }
+        let info = stacks.info(&fastnbt::to_bytes(&sample).ok()?)?;
+        if amount == 1 && info.max_count > 1 {
+            // The last stackable item is a filter/exemplar. Top up with only
+            // precisely matching components, from real accessible body cargo.
+            let Some(refill) = portable_storage::extract_mounted(
+                body,
+                info.max_count as i32 - 1,
+                false,
+                Some(&|item: &Value| same_item(&sample, item, true)),
+            ) else {
+                continue;
+            };
+            *changed = true;
+            raw = with_count(&raw, 1 + count(&refill));
+            let items = private_items_mut(body, index)?;
+            let item = items.iter_mut().find(|item| slot(item) == Some(slot_id))?;
+            *item = raw.clone();
+        }
+        candidates.push((slot_id, raw, action));
+    }
+    match candidates.len() {
+        0 => None,
+        1 => candidates.pop(),
+        n => Some(candidates.swap_remove(usize::try_from(world.random_int(n as i32)?).ok()?)),
+    }
 }
 
 fn deliver(world: World<'_>, pos: Pos, normal: [f64; 3], motion: [f64; 3], stack: &[u8]) -> bool {
@@ -586,15 +714,7 @@ fn deliver(world: World<'_>, pos: Pos, normal: [f64; 3], motion: [f64; 3], stack
 }
 
 fn eject(world: World<'_>, pos: Pos, normal: [f64; 3], motion: [f64; 3], stack: &[u8]) -> bool {
-    let face = closest_face(normal);
-    let center = [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5);
-    let mouth = std::array::from_fn(|i| center[i] + normal[i]);
-    let mut at = mouth;
-    at[1] -= if face < 2 { 0.125 } else { 0.15625 };
-    let speed = 0.2 + 0.1 * world.random_double().unwrap_or(0.5);
-    let velocity = std::array::from_fn(|i| {
-        normal[i] * speed + motion[i] + 0.045 * world.random_gaussian().unwrap_or(0.0)
-    });
+    let (at, velocity) = ejection(world, pos, normal, motion);
     if !STACKS
         .get()
         .is_some_and(|api| api.spawn(world, at, velocity, stack).is_some())
@@ -605,8 +725,30 @@ fn eject(world: World<'_>, pos: Pos, normal: [f64; 3], motion: [f64; 3], stack: 
     true
 }
 
+fn ejection(
+    world: World<'_>,
+    pos: Pos,
+    normal: [f64; 3],
+    motion: [f64; 3],
+) -> ([f64; 3], [f64; 3]) {
+    let face = closest_face(normal);
+    let center = [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5);
+    let mouth = std::array::from_fn(|i| center[i] + normal[i]);
+    let mut at = mouth;
+    at[1] -= if face < 2 { 0.125 } else { 0.15625 };
+    let speed = 0.2 + 0.1 * world.random_double().unwrap_or(0.5);
+    let velocity = std::array::from_fn(|i| {
+        normal[i] * speed + motion[i] + 0.045 * world.random_gaussian().unwrap_or(0.0)
+    });
+    (at, velocity)
+}
+
 fn dispense_cue(world: World<'_>, pos: Pos, normal: [f64; 3]) {
     sound(world, pos, "minecraft:block.dispenser.dispense");
+    dispense_particles(world, pos, normal);
+}
+
+fn dispense_particles(world: World<'_>, pos: Pos, normal: [f64; 3]) {
     if let Some(effects) = EFFECTS.get() {
         let center = [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5);
         let mouth = std::array::from_fn(|i| center[i] + normal[i]);
@@ -626,3 +768,6 @@ fn sound(world: World<'_>, pos: Pos, sound: &str) {
         );
     }
 }
+
+mod carriage;
+pub(crate) use carriage::Visit;

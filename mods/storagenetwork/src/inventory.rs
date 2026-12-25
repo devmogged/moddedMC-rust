@@ -19,6 +19,7 @@ use moddedmc_api::{
 };
 
 mod machines;
+pub(crate) mod registered;
 
 pub const MAX_SLOTS: usize = 65_536;
 
@@ -27,10 +28,15 @@ pub struct SlotCheckpoint<'a> {
     pub expected_filter: &'a Filter,
     pub replacement_filter: &'a Filter,
     pub endpoint: Endpoint,
-    pub slot: u32,
-    pub expected: &'a [u8],
+    pub slot: CheckpointSlot<'a>,
     pub moved: &'a [u8],
     pub insert: bool,
+}
+
+pub enum CheckpointSlot<'a> {
+    Exact { index: u32, expected: &'a [u8] },
+    Registered(Participant<'a>),
+    LinkedRegistered(Participant<'a>),
 }
 
 pub struct Live<'a> {
@@ -52,8 +58,60 @@ impl Live<'_> {
         }
     }
 
-    fn container(&self, endpoint: Endpoint) -> Option<Container<'_>> {
+    pub(crate) fn container(&self, endpoint: Endpoint) -> Option<Container<'_>> {
         self.api.at(self.world, endpoint.target, endpoint.face)
+    }
+
+    pub(crate) fn registered_snapshot(&self, endpoint: Endpoint) -> Option<EntitySnapshot> {
+        (!endpoint.is_cradle())
+            .then(|| self.world.entity_snapshot(endpoint.target))
+            .flatten()
+    }
+
+    pub(crate) fn quote_take(
+        &self,
+        endpoint: Endpoint,
+        slot: u32,
+        item: &Stack,
+        limit: u32,
+    ) -> u32 {
+        if limit == 0 {
+            return 0;
+        }
+        if endpoint.is_cradle() {
+            return cradle::plan(self.world, endpoint.target, item, limit, false)
+                .map_or(0, |edit| edit.moved);
+        }
+        if let Some(before) = self.registered_snapshot(endpoint) {
+            return registered::take_slot(self, endpoint, slot, item, before, limit)
+                .map_or(0, |(_, paid)| paid.count);
+        }
+        self.container(endpoint)
+            .and_then(|side| side.extract(slot, limit, true))
+            .and_then(|raw| Stack::parse(&raw))
+            .filter(|paid| paid.same_item(item) && paid.count <= limit)
+            .map_or(0, |paid| paid.count)
+    }
+
+    pub(crate) fn quote_put(&self, target: Endpoint, item: &Stack, limit: u32) -> u32 {
+        if let Some(before) = self.registered_snapshot(target) {
+            return self
+                .container(target)
+                .and_then(|side| registered::put(&side, target.target, before, item, limit))
+                .map_or(0, |(_, accepted)| accepted);
+        }
+        let Some(raw) = item.with_count(limit) else {
+            return 0;
+        };
+        self.insert(target, &raw, true).map_or(0, |remainder| {
+            if remainder.is_empty() {
+                limit
+            } else {
+                Stack::parse(&remainder)
+                    .filter(|rest| rest.same_item(item) && rest.count <= limit)
+                    .map_or(0, |rest| limit - rest.count)
+            }
+        })
     }
 
     fn portable(&self, endpoint: Endpoint) -> Option<cradle::View> {
@@ -74,7 +132,12 @@ impl Live<'_> {
         }
         self.container(endpoint)?.stack(slot)
     }
-    fn insert(&self, endpoint: Endpoint, stack: &[u8], simulate: bool) -> Option<Vec<u8>> {
+    pub(crate) fn insert(
+        &self,
+        endpoint: Endpoint,
+        stack: &[u8],
+        simulate: bool,
+    ) -> Option<Vec<u8>> {
         if endpoint.is_cradle() {
             let item = Stack::parse(stack)?;
             let Some(edit) = cradle::plan(self.world, endpoint.target, &item, item.count, true)
@@ -133,6 +196,27 @@ pub(crate) fn deliver_entry(
     entry: &Entry<'_>,
     wanted: u32,
 ) -> u32 {
+    deliver_entry_scoped(api, world, player, entry, wanted, false)
+}
+
+pub(crate) fn deliver_terminal_entry(
+    api: crate::Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    entry: &Entry<'_>,
+    wanted: u32,
+) -> u32 {
+    deliver_entry_scoped(api, world, player, entry, wanted, true)
+}
+
+fn deliver_entry_scoped(
+    api: crate::Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    entry: &Entry<'_>,
+    wanted: u32,
+    serial: bool,
+) -> u32 {
     with_storage(world, entry.dimension, |source| {
         if entry.endpoint.is_cradle() {
             let edit = cradle::plan(source, entry.endpoint.target, &entry.item, wanted, false)?;
@@ -146,6 +230,18 @@ pub(crate) fn deliver_entry(
                 )
                 .then_some(edit.moved);
         }
+        if let Some(before) = source.entity_snapshot(entry.endpoint.target) {
+            let (edit, paid) = if serial && entry.dimension.is_some() {
+                registered::take_snapshot(source, entry, before, u8::try_from(wanted).ok()?)
+            } else {
+                registered::take(&crate::live(api, source), entry, before, wanted)
+            }?;
+            return api
+                .linked
+                .content
+                .to_inventory(source, player, edit.at(), &paid.raw)
+                .then_some(paid.count);
+        }
         let debit = native_debit(source, entry, wanted)?;
         let count = u32::from(debit.count);
         containers::require_native_container_deliveries()
@@ -157,12 +253,65 @@ pub(crate) fn deliver_entry(
     .unwrap_or_default()
 }
 
+/// Settle one ingredient from the registered provider's actual sided plan
+/// into the crafting archive. A virtual slot is never a native slot.
+pub(crate) fn take_registered_to_archive(
+    store: &Live<'_>,
+    entry: &Entry<'_>,
+    before: moddedmc_api::content::EntitySnapshot,
+    archive: moddedmc_api::block_output::ArchiveEdit<'_>,
+) -> bool {
+    let planned = if entry.dimension.is_some() {
+        // The crafting request runs in the root owner's serial callback;
+        // do not borrow the other world's live inventory provider.
+        registered::take_snapshot(store.world, entry, before, 1)
+    } else {
+        registered::take(store, entry, before, 1)
+    };
+    let Some((edit, paid)) = planned else {
+        return false;
+    };
+    paid.count == 1
+        && moddedmc_api::multi_entity_cas::require_archive()
+            .is_ok_and(|cas| cas.compare_archive(store.world, &[edit.at()], archive))
+}
+
 pub fn linked_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
+    linked_entries(store, net, RemoteView::Legacy)
+}
+
+pub fn terminal_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
+    linked_entries(store, net, RemoteView::Terminal)
+}
+
+pub fn processing_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
+    linked_entries(store, net, RemoteView::Processing)
+}
+
+#[derive(Clone, Copy)]
+enum RemoteView {
+    Legacy,
+    Terminal,
+    Automation,
+    Processing,
+}
+
+fn linked_entries<'a>(
+    store: &Live<'_>,
+    net: &'a Network,
+    remote_view: RemoteView,
+) -> Option<Vec<Entry<'a>>> {
     let mut entries = Vec::new();
     let mut visited = 0usize;
     for link in net.links(store.world) {
         with_storage(store.world, link.dimension, |world| {
-            list_link(&store.in_world(world), link, &mut visited, &mut entries)
+            list_link(
+                &store.in_world(world),
+                link,
+                &mut visited,
+                &mut entries,
+                remote_view,
+            )
         })??;
     }
     Some(entries)
@@ -177,6 +326,7 @@ fn list_link<'a>(
     }: Link<'a>,
     visited: &mut usize,
     entries: &mut Vec<Entry<'a>>,
+    remote_view: RemoteView,
 ) -> Option<()> {
     if endpoint.is_cradle() {
         let Some(view) = store.portable(endpoint) else {
@@ -199,6 +349,38 @@ fn list_link<'a>(
                 }),
         );
         return Some(());
+    }
+    if !matches!(remote_view, RemoteView::Legacy)
+        && dimension.is_some()
+        && let Some(view) = registered::view_snapshot(store.world, endpoint)
+    {
+        *visited = visited.checked_add(view.slots as usize)?;
+        if *visited > MAX_SLOTS {
+            return None;
+        }
+        for (slot, raw) in view.occupied {
+            let item = Stack::parse(&raw)?;
+            if filter.is_none_or(|filter| filter.allows(&item)) {
+                entries.push(Entry {
+                    dimension,
+                    endpoint,
+                    slot,
+                    available: u64::from(item.count),
+                    item,
+                });
+            }
+        }
+        return Some(());
+    }
+    if dimension.is_some() && store.registered_snapshot(endpoint).is_some() {
+        match remote_view {
+            // A refused provider is unknown, not zero for an Operation threshold.
+            RemoteView::Automation => return None,
+            // Known payable stock may still satisfy the whole processing row.
+            // Never use the unknown foreign provider's legacy callback.
+            RemoteView::Processing => return Some(()),
+            _ => (),
+        }
     }
     let Some(count) = store.slots(endpoint) else {
         return Some(());
@@ -321,15 +503,57 @@ pub fn insert_links_except(
     Some(remainder)
 }
 
+/// Exchange's native push simulation checks the same pure admission as the
+/// actual one-item transaction. This call does not release any item.
+pub(crate) fn terminal_accepts_one(
+    store: &Live<'_>,
+    net: &Network,
+    item: &Stack,
+    exclude: Option<moddedmc_api::Pos>,
+) -> bool {
+    net.links(store.world).into_iter().any(|link| {
+        if (link.dimension.is_none() && Some(link.endpoint.target) == exclude)
+            || link.filter.is_some_and(|filter| !filter.allows(item))
+        {
+            return false;
+        }
+        with_storage(store.world, link.dimension, |world| {
+            let target = store.in_world(world);
+            if link.dimension.is_some()
+                && let Some(before) = target.registered_snapshot(link.endpoint)
+            {
+                return registered::put_snapshot(world, link.endpoint, before, item, 1)
+                    .is_some_and(|(_, count)| count == 1);
+            }
+            target
+                .insert(link.endpoint, &item.raw, true)
+                .is_some_and(|remainder| remainder.is_empty())
+        }) == Some(true)
+    })
+}
+
 pub enum Credit<'a> {
     Native(NativeSlotCredit<'a>),
-    Cradle(&'a cradle::Edit),
+    Content { cell: Participant<'a>, count: u32 },
 }
-impl Credit<'_> {
+impl<'a> Credit<'a> {
     pub fn count(&self) -> u32 {
         match self {
             Self::Native(slot) => u32::from(slot.count),
-            Self::Cradle(edit) => edit.moved,
+            Self::Content { count, .. } => *count,
+        }
+    }
+
+    pub fn destination(self) -> containers::LinkedItemEnd<'a> {
+        match self {
+            Self::Content { cell, .. } => containers::LinkedItemEnd::Content(cell),
+            Self::Native(slot) => containers::LinkedItemEnd::Native {
+                position: slot.position,
+                state: slot.state,
+                face: slot.face,
+                slot: slot.slot,
+                expected: slot.expected,
+            },
         }
     }
 }
@@ -341,6 +565,55 @@ pub fn deposit(
     net: &Network,
     item: &Stack,
     limit: u32,
+    commit: impl FnMut(World<'_>, Credit<'_>, &[u8], u32) -> bool,
+) -> u32 {
+    deposit_inventories(store, net, item, limit, DepositScope::Ordinary, commit)
+}
+
+pub fn terminal_deposit(
+    store: &Live<'_>,
+    net: &Network,
+    item: &Stack,
+    limit: u32,
+    commit: impl FnMut(World<'_>, Credit<'_>, &[u8], u32) -> bool,
+) -> u32 {
+    deposit_inventories(store, net, item, limit, DepositScope::Terminal, commit)
+}
+
+type RegisteredPickup<'a> = dyn FnMut(World<'_>, Link<'_>, EntitySnapshot, u32, u32) -> u32 + 'a;
+
+enum DepositScope<'a> {
+    Ordinary,
+    Terminal,
+    Pickup(&'a mut RegisteredPickup<'a>),
+}
+
+/// Keep the original ordered Links, native slots, and Cradles. A genuine
+/// pickup may additionally pay an opted-in far registered owner without
+/// calling its foreign live callback.
+pub(crate) fn pickup_deposit(
+    store: &Live<'_>,
+    net: &Network,
+    item: &Stack,
+    mut registered: impl FnMut(World<'_>, Link<'_>, EntitySnapshot, u32, u32) -> u32,
+    commit: impl FnMut(World<'_>, Credit<'_>, &[u8], u32) -> bool,
+) -> u32 {
+    deposit_inventories(
+        store,
+        net,
+        item,
+        item.count,
+        DepositScope::Pickup(&mut registered),
+        commit,
+    )
+}
+
+fn deposit_inventories(
+    store: &Live<'_>,
+    net: &Network,
+    item: &Stack,
+    limit: u32,
+    mut scope: DepositScope<'_>,
     mut commit: impl FnMut(World<'_>, Credit<'_>, &[u8], u32) -> bool,
 ) -> u32 {
     let mut moved = 0;
@@ -362,10 +635,46 @@ pub fn deposit(
                     && let Some(part) = item.with_count(edit.moved)
                     && edit.settle(
                         store.world,
-                        commit(world, Credit::Cradle(&edit), &part, item.count - moved),
+                        commit(
+                            world,
+                            Credit::Content {
+                                cell: edit.participant(),
+                                count: edit.moved,
+                            },
+                            &part,
+                            item.count - moved,
+                        ),
                     )
                 {
                     moved += edit.moved;
+                }
+                return Some(());
+            }
+            if let Some(before) = store.world.entity_snapshot(endpoint.target) {
+                if let (Some(_), DepositScope::Pickup(pay)) = (link.dimension, &mut scope) {
+                    moved += pay(world, link, before, limit - moved, item.count - moved);
+                    return Some(());
+                }
+                let quote = if matches!(scope, DepositScope::Terminal) && link.dimension.is_some() {
+                    registered::put_snapshot(world, endpoint, before, item, limit - moved)
+                } else {
+                    store.container(endpoint).and_then(|target| {
+                        registered::put(&target, endpoint.target, before, item, limit - moved)
+                    })
+                };
+                if let Some((edit, count)) = quote
+                    && let Some(part) = item.with_count(count)
+                    && commit(
+                        world,
+                        Credit::Content {
+                            cell: edit.at(),
+                            count,
+                        },
+                        &part,
+                        item.count - moved,
+                    )
+                {
+                    moved += count;
                 }
                 return Some(());
             }
@@ -464,7 +773,7 @@ pub fn withdraw(
     stack_limit: u32,
     delivery: Delivery<'_>,
 ) -> u32 {
-    let Some(mut entries) = linked_list(store, net) else {
+    let Some(mut entries) = terminal_list(store, net) else {
         return 0;
     };
     entries.retain(|entry| entry.item.same_item(expected));
@@ -496,49 +805,52 @@ pub fn withdraw(
         let Some(count) = u8::try_from(count).ok().filter(|count| *count > 0) else {
             continue;
         };
-        let next = if delivery.into_inventory {
-            None
-        } else {
-            let Some(next) = expected.with_count(held + delivered + u32::from(count)) else {
-                break;
-            };
-            Some(next)
+        let view = containers::CatalogueView {
+            player: &delivery.player,
+            menu: delivery.menu,
+            cursor: &cursor,
         };
-        let committed = with_storage(store.world, entry.dimension, |world| {
+        let paid = with_storage(store.world, entry.dimension, |world| {
             if entry.endpoint.is_cradle() {
-                let Some(edit) = cradle::plan(
+                let edit = cradle::plan(
                     world,
                     entry.endpoint.target,
                     expected,
                     u32::from(count),
                     false,
-                )
-                .filter(|edit| edit.moved == u32::from(count)) else {
-                    return false;
-                };
-                let Some(moved) = expected.with_count(edit.moved) else {
-                    return false;
-                };
-                let view = moddedmc_api::containers::CatalogueView {
-                    player: &delivery.player,
-                    menu: delivery.menu,
-                    cursor: &cursor,
-                };
-                edit.settle(
-                    world,
-                    delivery.transfer.content.withdraw(
+                )?;
+                let moved = expected.with_count(edit.moved)?;
+                return edit
+                    .settle(
                         world,
-                        view,
-                        edit.participant(),
-                        &moved,
-                        delivery.into_inventory,
-                    ),
-                )
-            } else {
-                let Some(debit) = native_debit(world, &entry, u32::from(count)) else {
-                    return false;
-                };
-                delivery.transfer.withdraw.withdraw(
+                        delivery.transfer.content.withdraw(
+                            world,
+                            view,
+                            edit.participant(),
+                            &moved,
+                            delivery.into_inventory,
+                        ),
+                    )
+                    .then_some(edit.moved);
+            }
+            if let Some(before) = world.entity_snapshot(entry.endpoint.target) {
+                let (edit, paid) = if entry.dimension.is_some() {
+                    registered::take_snapshot(world, &entry, before, count)
+                } else {
+                    registered::take(&store.in_world(world), &entry, before, u32::from(count))
+                }?;
+                return delivery
+                    .transfer
+                    .content
+                    .withdraw(world, view, edit.at(), &paid.raw, delivery.into_inventory)
+                    .then_some(paid.count);
+            }
+            let debit = native_debit(world, &entry, u32::from(count))?;
+            let amount = u32::from(debit.count);
+            delivery
+                .transfer
+                .withdraw
+                .withdraw(
                     world,
                     &delivery.player,
                     delivery.menu,
@@ -546,16 +858,17 @@ pub fn withdraw(
                     &cursor,
                     delivery.into_inventory,
                 )
-            }
+                .then_some(amount)
         })
-        .unwrap_or(false);
-        if !committed {
-            continue;
-        }
-        if let Some(next) = next {
+        .flatten();
+        let Some(paid) = paid else { continue };
+        delivered += paid;
+        if !delivery.into_inventory {
+            let Some(next) = expected.with_count(held + delivered) else {
+                break;
+            };
             cursor = next;
         }
-        delivered += u32::from(count);
     }
     delivered
 }
@@ -616,13 +929,26 @@ fn count_matching(
 /// OP upgrade evaluates the entire linked network rather than only one container
 /// slot. Filtering and deduplicated link views match what the request terminal sees.
 pub fn operation_allows(store: &Live<'_>, net: &Network, policy: &Filter) -> bool {
+    operation_allows_in(store, net, policy, RemoteView::Legacy)
+}
+
+pub fn linked_operation_allows(store: &Live<'_>, net: &Network, policy: &Filter) -> bool {
+    operation_allows_in(store, net, policy, RemoteView::Automation)
+}
+
+fn operation_allows_in(
+    store: &Live<'_>,
+    net: &Network,
+    policy: &Filter,
+    remote_view: RemoteView,
+) -> bool {
     if !policy.has_upgrade(Upgrade::Operation) {
         return true;
     }
     let Some(sample) = policy.operation.item.as_ref() else {
         return true;
     };
-    let Some(entries) = linked_list(store, net) else {
+    let Some(entries) = linked_entries(store, net, remote_view) else {
         return false;
     };
     let mut count = 0u64;
@@ -657,28 +983,53 @@ fn move_slots(
     {
         return 0;
     }
-    let Some(slots) = destination.slots(target) else {
-        return 0;
-    };
-    if slots as usize > MAX_SLOTS {
+    let same_world = store.world.dimension_id() == destination.world.dimension_id();
+    let registered_source = store.registered_snapshot(source).is_some();
+    let registered_target = destination.registered_snapshot(target).is_some();
+    let use_plans =
+        !source.is_cradle() && !target.is_cradle() && (registered_source || registered_target);
+    let foreign_source = !same_world && registered_source && source.role != Role::Import;
+    let foreign_target = !same_world && registered_target && target.role != Role::Export;
+    if (foreign_source || foreign_target) && !use_plans {
         return 0;
     }
-    let Some(initial) = store
-        .stack(source, source_slot)
-        .and_then(|bytes| Stack::parse(&bytes))
-    else {
+    let source_stack = || {
+        if foreign_source {
+            registered::view_snapshot(store.world, source)?
+                .occupied
+                .into_iter()
+                .find_map(|(slot, raw)| (slot == source_slot).then_some(raw))
+        } else {
+            store.stack(source, source_slot)
+        }
+    };
+    // An opted-in foreign provider chooses the destination slot from its full
+    // exact plan. Never ask its foreign live slot view, even for enumeration.
+    let slots = if foreign_target {
+        1
+    } else {
+        let Some(slots) = destination.slots(target) else {
+            return 0;
+        };
+        if slots as usize > MAX_SLOTS {
+            return 0;
+        }
+        slots
+    };
+    let Some(initial) = source_stack().and_then(|bytes| Stack::parse(&bytes)) else {
         return 0;
     };
     if !initial.same_item(expected_item) {
         return 0;
     }
     let mut moved = 0u32;
-    for target_slot in 0..if target.is_cradle() { 1 } else { slots } {
+    let combined_target = target.is_cradle() || (use_plans && registered_target);
+    for target_slot in 0..if combined_target { 1 } else { slots } {
         let remaining = requested - moved;
         if remaining == 0 {
             break;
         }
-        let Some(preimage) = store.stack(source, source_slot) else {
+        let Some(preimage) = source_stack() else {
             break;
         };
         let Some(original) = Stack::parse(&preimage) else {
@@ -691,15 +1042,24 @@ fn move_slots(
         if amount == 0 {
             break;
         }
-        let count = store
-            .transfer(
+        let count = if use_plans {
+            store.transfer_registered(
                 (source, source_slot),
                 &original,
                 destination,
                 (target, target_slot),
                 amount,
             )
-            .unwrap_or(0);
+        } else {
+            store.transfer(
+                (source, source_slot),
+                &original,
+                destination,
+                (target, target_slot),
+                amount,
+            )
+        }
+        .unwrap_or(0);
         if count > amount {
             moddedmc_api::error("storagenetwork: invalid host transfer count");
             break;
@@ -761,11 +1121,36 @@ fn void_surplus(
     {
         return None;
     }
-    let offered = item.with_count(surplus)?;
-    let left = insert_links_except(store, net, &offered, true, Some(source.target))?;
-    let remaining = Stack::parse(&left)?;
-    if remaining.count != surplus || !item.same_item(&remaining) {
+    let eligible: Vec<_> = net
+        .links(store.world)
+        .into_iter()
+        .filter(|link| {
+            !(link.dimension.is_none() && link.endpoint.target == source.target)
+                && link.filter.is_none_or(|filter| filter.allows(item))
+        })
+        .collect();
+    // Do not interpret a collapsed Receiver path as a full or intentionally
+    // empty network while an importer has an active paid Void Upgrade.
+    if eligible.is_empty() && !net.remote.is_empty() {
         return None;
+    }
+    let foreign = eligible.iter().any(|link| {
+        link.dimension.is_some()
+            && with_storage(store.world, link.dimension, |world| {
+                store
+                    .in_world(world)
+                    .registered_snapshot(link.endpoint)
+                    .is_some()
+            })
+            .unwrap_or(true)
+    });
+    let offered = item.with_count(surplus)?;
+    if !foreign {
+        let left = insert_links_except(store, net, &offered, true, Some(source.target))?;
+        let remaining = Stack::parse(&left)?;
+        if remaining.count != surplus || !item.same_item(&remaining) {
+            return None;
+        }
     }
     let mut state = [crate::content::UNLOADED_STATE];
     if !store.world.read(&[source.target], &mut state) || state[0] == crate::content::UNLOADED_STATE
@@ -782,6 +1167,32 @@ fn void_surplus(
             < surplus
     {
         return None;
+    }
+    if foreign {
+        // Only the one exact opted-in far Link may authorize this debit. A
+        // missing owner or another compatible receiver can never fund the Void.
+        let [link] = eligible.as_slice() else {
+            return None;
+        };
+        if store.registered_snapshot(source).is_some()
+            || (policy.has_upgrade(Upgrade::Stock)
+                && current.count.saturating_sub(policy.stock_target(item)) < surplus)
+        {
+            return None;
+        }
+        return registered::void_far(
+            store,
+            net,
+            *link,
+            (source, cable),
+            containers::LinkedItemDebit {
+                container: &container,
+                slot,
+                expected_state: state[0],
+                expected: &current.raw,
+                removed: &offered,
+            },
+        );
     }
     Some(containers::require_guarded_item_debit().ok()?.compare(
         &container,
@@ -879,34 +1290,45 @@ fn transfer_one(
     if link.dimension.is_none() && source.target == target.target {
         return false;
     }
-    let Some(count) = store.slots(source) else {
-        return false;
-    };
-    for slot in 0..count.min(256) {
-        let Some(raw) = store.stack(source, slot) else {
-            continue;
-        };
+    use std::ops::ControlFlow::{Break, Continue};
+    let mut transfer = |(slot, raw): (u32, Vec<u8>)| {
         let Some(stack) = Stack::parse(&raw) else {
-            continue;
+            return Continue(());
         };
         if link.filter.is_some_and(|filter| !filter.allows(&stack)) || !policy.allows(&stack) {
-            continue;
+            return Continue(());
         }
         // DEFAULT_ITEMS_PER=4, SINGLE=1, STACK=64; the port policy sets this limit.
         let mut amount = stack.count.min(policy.transfer_rate().min(64));
         if policy.has_upgrade(Upgrade::Stock) {
             let desired = policy.stock_target(&stack);
             let Some(have) = count_matching(destination, target, policy, &stack) else {
-                return false;
+                return Break(false);
             };
             amount = amount.min(desired.saturating_sub(have));
         }
-        if amount == 0 {
-            continue;
+        if amount > 0 && move_slots(store, (source, slot), &stack, destination, target, amount) > 0
+        {
+            Break(true)
+        } else {
+            Continue(())
         }
-        if move_slots(store, (source, slot), &stack, destination, target, amount) > 0 {
-            return true;
-        }
-    }
-    false
+    };
+    let result = if link.dimension.is_some() && store.registered_snapshot(source).is_some() {
+        let Some(view) = registered::view_snapshot(store.world, source) else {
+            return false;
+        };
+        view.occupied
+            .into_iter()
+            .filter(|(slot, _)| *slot < 256)
+            .try_for_each(&mut transfer)
+    } else {
+        let Some(count) = store.slots(source) else {
+            return false;
+        };
+        (0..count.min(256))
+            .filter_map(|slot| Some((slot, store.stack(source, slot)?)))
+            .try_for_each(&mut transfer)
+    };
+    matches!(result, Break(true))
 }

@@ -1,0 +1,101 @@
+# Only the primary linked Barrel pays placed food and medicine, from the bank stocked at its distant peer.
+properties save-player-data=true
+seed 20261221
+area -5 147 -6 16 156 8
+gamerules deterministic
+start
+cmd difficulty easy
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill -5 148 -6 16 148 8 minecraft:smooth_stone
+cmd fill -5 149 -6 16 154 8 minecraft:air
+cmd setblock 0 149 0 sophisticatedstorage:iron_barrel[facing=north]
+cmd setblock 10 149 0 sophisticatedstorage:iron_barrel[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[0.5,149.5,0.02]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={Medicine:441,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"hurt",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:healing"}}}}]}}]
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{Medicine:441}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_alchemy_upgrade"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:feeding_upgrade[minecraft:custom_data={Medicine:442}]
+client-step 24 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{Medicine:442}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:feeding_upgrade"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={Medicine:443}]
+client-step 24 use {"ticks":1}
+cmd execute if data block 0 149 0 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data block 0 149 0 UpgradeItems[0]
+expect ^Test passed$
+client camera {"pos":[10.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[10.5,149.5,0.02]}
+client-step 24 use {"ticks":1}
+cmd execute if data block 10 149 0 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+cmd setblock 10 150 0 minecraft:hopper[facing=down]
+cmd item replace block 10 150 0 container.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"}]
+cmd item replace block 10 150 0 container.1 with minecraft:suspicious_stew[minecraft:suspicious_stew_effects=[{id:"minecraft:night_vision",duration:1200}]]
+tick 40
+cmd execute unless data block 10 150 0 Items[0] unless data block 10 149 0 Items[0] unless data block 0 149 0 Items[0]
+expect ^Test passed$
+cmd setblock 10 150 0 minecraft:air
+
+cmd damage TestClient 10 minecraft:generic
+cmd effect give TestClient minecraft:hunger 60 255 true
+tick 360
+cmd effect clear TestClient minecraft:hunger
+cmd execute if data entity TestClient {Health:10f,foodLevel:0} unless data entity TestClient active_effects[{id:"minecraft:night_vision"}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:suspicious_stew"}
+client close_screen
+
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[0.5,149.5,0.02]}
+tick 150
+cmd data get entity TestClient Pos
+cmd data get entity TestClient Health
+cmd data get entity TestClient foodLevel
+cmd data get entity TestClient active_effects
+cmd data get entity TestClient Inventory
+cmd execute if data entity TestClient {Health:14f,foodLevel:6} if data entity TestClient active_effects[{id:"minecraft:night_vision"}] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle"}] unless data entity TestClient Inventory[{id:"minecraft:bowl"}] unless data block 0 149 0 Items[0] unless data block 10 149 0 Items[0]
+expect ^Test passed$
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client disconnect
+restart
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+tick 80
+cmd damage TestClient 6 minecraft:generic
+cmd effect clear TestClient minecraft:night_vision
+tick 110
+cmd execute if data entity TestClient {Health:8f,foodLevel:6} unless data entity TestClient active_effects[{id:"minecraft:night_vision"}]
+expect ^Test passed$
+client camera {"pos":[10.5,149,-2.5],"yaw":0,"pitch":30}
+client hotbar_select {"slot":8}
+client look_at {"pos":[10.5,149.5,0.02]}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:bowl"}
+client-step 18 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 18 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:1}] if data entity TestClient Inventory[{id:"minecraft:bowl",count:1}] unless data block 10 149 0 Items[0] unless data block 0 149 0 Items[0]
+expect ^Test passed$
+client assert_no_render_errors
+client close_screen
+client disconnect
+stop

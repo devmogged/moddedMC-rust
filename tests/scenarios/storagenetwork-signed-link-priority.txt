@@ -1,0 +1,92 @@
+# Exact NeoForge 1.13.2 priority is ascending across local and linked registered stores.
+# Pay the Receiver, then take and return actual exact stacks from the preferred store.
+mods target/mods/storagenetwork.mmc target/mods/sophisticated-storage.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027 in minecraft:the_nether if loaded 1028 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run fill 1024 149 1024 1032 156 1032 minecraft:stone hollow
+cmd setblock 1025 150 1027 storagenetwork:inventory
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}]}
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd execute in minecraft:the_nether run data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:10,components:{"minecraft:custom_data":{PaidNether:57}}}]}
+cmd execute in minecraft:the_nether run setblock 1026 150 1028 storagenetwork:filter_kabel[south=inventory]
+cmd execute in minecraft:the_nether run data merge block 1026 150 1028 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:lapis_lazuli",count:1}]}}
+cmd execute in minecraft:the_nether run setblock 1026 150 1029 minecraft:barrel
+cmd execute in minecraft:the_nether run item replace block 1026 150 1029 container.0 with minecraft:lapis_lazuli 2
+cmd setblock 1026 150 1026 storagenetwork:filter_kabel[north=inventory]
+cmd setblock 1026 150 1025 minecraft:barrel[facing=south]
+cmd data merge block 1026 150 1026 {storagenetwork_filter:{priority:1,allowlist:0b,nbt:1b,patterns:[]}}
+cmd item replace block 1026 150 1025 container.0 with minecraft:oak_log[minecraft:custom_data={PaidNether:57}] 4
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 150 1025.5
+await 12 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with storagenetwork:receiver
+bot hotbar 0
+bot use 1026 150 1027 north
+await 8 Network Receiver bound to minecraft:overworld
+cmd execute in minecraft:the_nether run tp tester 1025.5 150 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+bot use 1026 149 1027 up
+await-cmd 10 ^Test passed$ && execute in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} unless data entity tester Inventory[{id:"storagenetwork:receiver"}]
+cmd execute in minecraft:overworld run tp tester 1025.5 150 1025.5
+await 14 \[bot\] teleported to .*1025\.5.*1025\.5
+wait 2
+bot hotbar 8
+bot use 1025 150 1027 north
+bot expect inventory-within 8 slot 1 minecraft:oak_log 14
+await 12 expect inventory ok slot 1 oak_log 14
+bot inventory-click 1 right
+bot expect inventory-within 8 cursor minecraft:oak_log 7
+await 12 expect inventory ok cursor oak_log 7
+await-cmd 12 \bLOW_PRIORITY_PAID_FIRST$ && execute if data block 1026 150 1025 Items[{Slot:0b,id:"minecraft:oak_log",count:4,components:{"minecraft:custom_data":{PaidNether:57}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{PaidNether:57}}}] run say LOW_PRIORITY_PAID_FIRST
+bot inventory-click 1 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bLOW_PRIORITY_CREDIT_FIRST$ && execute if data block 1026 150 1025 Items[{Slot:0b,count:4,components:{"minecraft:custom_data":{PaidNether:57}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:10,components:{"minecraft:custom_data":{PaidNether:57}}}] run say LOW_PRIORITY_CREDIT_FIRST
+bot inventory-close
+# Demotion/promote is tested with the real controls in stock Java. Both
+# signed sides of zero must select the same route after an actual restart.
+cmd data merge block 1026 150 1026 {storagenetwork_filter:{priority:-1,allowlist:0b,nbt:1b,patterns:[]}}
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 \bLOW_PRIORITY_COLD$ && execute if data block 1026 150 1026 storagenetwork_filter{priority:-1} if data block 1026 150 1025 Items[{Slot:0b,count:4,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:10,components:{"minecraft:custom_data":{PaidNether:57}}}] run say LOW_PRIORITY_COLD
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 150 1025.5 0 25
+await 10 \[bot\] teleported to
+wait 2
+bot hotbar 8
+bot use 1025 150 1027 north
+bot expect inventory-within 8 slot 1 minecraft:oak_log 14
+await 12 expect inventory ok slot 1 oak_log 14
+bot inventory-click 1 right
+bot expect inventory-within 8 cursor minecraft:oak_log 7
+await 12 expect inventory ok cursor oak_log 7
+await-cmd 10 \bPROMOTED_LOCAL_PAID_FIRST$ && execute unless data block 1026 150 1025 Items[0] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:7,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1026 150 1029 Items[{id:"minecraft:lapis_lazuli",count:2}] run say PROMOTED_LOCAL_PAID_FIRST
+bot inventory-click 1 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 10 \bPROMOTED_LOCAL_CREDIT_FIRST$ && execute if data block 1026 150 1025 Items[{Slot:0b,count:7,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:7,components:{"minecraft:custom_data":{PaidNether:57}}}] run say PROMOTED_LOCAL_CREDIT_FIRST
+bot inventory-close
+# The same ordered route also owns a real cable import, not just changes from the UI.
+cmd setblock 1026 150 1028 storagenetwork:import_kabel[south=inventory]
+cmd setblock 1026 150 1029 minecraft:barrel[facing=north]
+cmd item replace block 1026 150 1029 container.0 with minecraft:oak_log[minecraft:custom_data={PaidNether:57}] 1
+await-cmd 18 \bPROMOTED_LOCAL_AUTOMATION$ && execute unless data block 1026 150 1029 Items[0] if data block 1026 150 1025 Items[{Slot:0b,count:8,components:{"minecraft:custom_data":{PaidNether:57}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:7,components:{"minecraft:custom_data":{PaidNether:57}}}] run say PROMOTED_LOCAL_AUTOMATION
+bot quit
+stop

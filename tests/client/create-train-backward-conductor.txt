@@ -1,0 +1,205 @@
+# A Survival train uses a real seated conductor to run a paid named service backwards.
+seed 20261207
+area -15 145 -8 15 160 10
+gamerules deterministic
+properties save-player-data=true
+start
+bot join Builder
+cmd tp Builder 12.5 152 6.5
+bot Builder await-teleport
+cmd execute if loaded -15 150 -8 if loaded 15 150 10 run say rear_service_terrain_loaded
+expect rear_service_terrain_loaded$
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+cmd railway 0 151 0
+expect Create railway: Graphs=1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+client-step 18 wait_ticks {"ticks":12}
+client camera {"pos":[7.5,151,-0.5],"yaw":-90,"pitch":36}
+client look_at {"pos":[9.5,151.1,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,151,0]}
+client-step 8 use {"ticks":1}
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:track_station"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+# The next placement is a distinct click; finish the client use cooldown.
+client-step 16 wait_ticks {"ticks":10}
+client look_at {"pos":[8.5,150.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,1]}
+client-step 8 use {"ticks":1}
+cmd station 8 151 1
+expect Track Station targets 9 151 0 Connected
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client-step 16 wait_ticks {"ticks":10}
+client look_at {"pos":[5.5,150.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,1]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client-step 12 wait_ticks {"ticks":8}
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[4.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 0 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 5 152 0 minecraft:oak_planks
+cmd setblock 5 153 0 create:red_seat
+cmd setblock 6 152 0 minecraft:oak_planks
+cmd setblock 6 153 0 create:controls[facing=west,open=false,waterlogged=false]
+cmd summon minecraft:pig 5.5 155.5 0.5 {PersistenceRequired:1b,Tags:["TrainConductor"]}
+tick 30
+cmd execute as @e[type=minecraft:pig,tag=TrainConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say actual_train_conductor_seated
+expect actual_train_conductor_seated$
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client-step 15 wait_ticks {"ticks":10}
+client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":10}
+client look_at {"pos":[6.5,152.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,152,0]}
+client-step 8 use {"ticks":1}
+tick 3
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client-step 12 wait_ticks {"ticks":7}
+client look_at {"pos":[4.5,153.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,0]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=5.5,y=152,z=0.5,distance=..0.25] run say conductor_carriage_glued
+expect conductor_carriage_glued$
+cmd execute as @e[type=minecraft:pig,tag=TrainConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say conductor_not_displaced_by_glue
+expect conductor_not_displaced_by_glue$
+# The separate paid Burner can operate only forward. The pig remains this
+# carriage's only reverse conductor. Attach their two cabs on adjacent rows.
+cmd setblock 4 152 -1 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 5 152 -1 create:blaze_burner[blaze=smouldering,facing=north]
+cmd item replace entity TestClient hotbar.2 with minecraft:coal
+client hotbar_select {"slot":2}
+client camera {"pos":[5.5,151,-3.5],"yaw":0,"pitch":4}
+client look_at {"pos":[5.5,152.5,-0.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,152,-1]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient minecraft:coal 0
+expect No items were found
+cmd execute if block 5 152 -1 create:blaze_burner[blaze=kindled]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,152.5,-0.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,152,-1]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[5.5,151,2.5],"yaw":180,"pitch":4}
+client look_at {"pos":[5.5,152.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,152,0]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=5,y=152,z=0,distance=..0.3] run say paid_burner_is_glued
+expect paid_burner_is_glued$
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2$
+
+cmd execute if block 6 153 0 minecraft:air if block 5 153 0 minecraft:air
+expect ^Test passed$
+cmd execute as @e[tag=TrainConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say real_backward_driver
+expect real_backward_driver$
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client camera {"pos":[8.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[8.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Door Control"}
+client-step 8 screen_click {"label":"Rename station"}
+client-step 12 wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Name"}
+client type_text {"text":"Back Bay"}
+client screen_key {"key":"enter"}
+tick 8
+cmd station 8 151 1
+expect ^Back Bay targets 9 151 0 Connected
+cmd item replace entity TestClient hotbar.0 with create:schedule 1
+client camera {"pos":[5.5,151,4.5],"yaw":0,"pitch":0}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client type_text {"text":"Back Bay"}
+client screen_key {"key":"enter"}
+tick 8
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 8
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
+tick 260
+cmd station 8 151 1
+expect ^Back Bay targets 9 151 0 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+$
+cmd execute as @e[tag=TrainConductor] on vehicle if entity @s[type=minecraft:item_display,x=9,y=153,z=0,distance=..3,nbt={data:{"create:train_seat":{active:1b}}}] run say passenger_rode_to_selected_rear_stop
+expect passenger_rode_to_selected_rear_stop$
+tick 400
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd station 8 151 1
+expect ^Back Bay targets 9 151 0 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+client camera {"pos":[8.5,151,3.75],"yaw":180,"pitch":35}
+client look_at {"pos":[8.5,151.5,1.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say one_cold_paid_itinerary
+expect one_cold_paid_itinerary$
+client hotbar_select {"slot":8}
+client-step 10 wait_ticks {"ticks":7}
+client look_at {"pos":[8.5,151.5,1.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd execute if block 9 152 -1 create:blaze_burner[blaze=kindled] if data block 9 152 -1 {fuelLevel:1b} run say paid_burner_restored
+expect paid_burner_restored$
+cmd data get block 9 152 -1 burnTimeRemaining
+expect block data: 1[45][0-9]{2}$
+tick 1600
+cmd execute if block 9 152 -1 create:blaze_burner[blaze=smouldering] if data block 9 152 -1 {burnTimeRemaining:0} run say stationary_after_actual_burn
+expect stationary_after_actual_burn$
+client assert_no_render_errors
+stop

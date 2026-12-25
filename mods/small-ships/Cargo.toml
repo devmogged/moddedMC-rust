@@ -13,6 +13,7 @@ original-rigs = []
 
 [dependencies]
 moddedmc-api = { path = "../../api" }
+moddedmc-startup-settings = { path = "../../shared/startup-settings" }
 rand = "0.9"
 fastnbt = "2.6.3"
 serde = { version = "1", features = ["derive"] }

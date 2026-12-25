@@ -1,0 +1,42 @@
+# Ordinary ambient flight under a cave shelf, with no lure or torches.
+seed 12345
+area -10 145 -9 10 164 9
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd fill -10 149 -9 10 149 9 minecraft:smooth_stone
+cmd fill -10 150 -9 10 159 9 minecraft:air
+cmd fill -10 159 -9 10 159 9 minecraft:smooth_stone
+cmd fill -10 150 -9 -10 158 9 minecraft:smooth_stone
+cmd fill 10 150 -9 10 158 9 minecraft:smooth_stone
+cmd fill -10 150 -9 10 158 -9 minecraft:smooth_stone
+cmd fill -10 150 9 10 158 9 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 6.5 150 0.5 90 0
+client wait_position {"pos":[6.5,150,0.5],"tolerance":0.2}
+client camera {"pos":[6.5,150,0.5],"yaw":90,"pitch":0}
+client wait_chunks
+cmd execute at TestClient if block ~ ~-1 ~ minecraft:smooth_stone
+expect ^Test passed$
+cmd effect give TestClient minecraft:night_vision 90 0 true
+cmd summon alexscaves:gloomoth 0.5 150 0.5 {PersistenceRequired:1b,Tags:["stock_idle_moth"]}
+tick 100
+cmd execute positioned -9 152 -8 if entity @e[tag=stock_idle_moth,nbt={NoGravity:1b},dx=17,dy=6,dz=15]
+expect ^Test passed\. Count: 1$
+cmd execute at TestClient run tp TestClient ~ ~ ~ facing entity @e[tag=stock_idle_moth,limit=1] eyes
+client screenshot {"name":"gloomoth-flying-in-the-unlit-shelter"}
+cmd kill @e[tag=stock_idle_moth]
+cmd fill -7 150 -7 4 150 7 minecraft:water
+cmd summon alexscaves:gloomoth 0.5 152 0.5 {PersistenceRequired:1b,Tags:["stock_pond_moth"]}
+tick 110
+cmd execute positioned -9 153 -8 if entity @e[tag=stock_pond_moth,nbt={NoGravity:1b},dx=17,dy=5,dz=15] if block 0 150 0 minecraft:water
+expect ^Test passed$
+cmd execute at TestClient run tp TestClient ~ ~ ~ facing entity @e[tag=stock_pond_moth,limit=1] eyes
+client screenshot {"name":"gloomoth-clears-the-sheltered-pool"}
+client assert_no_render_errors
+stop

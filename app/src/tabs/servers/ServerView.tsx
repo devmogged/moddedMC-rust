@@ -212,19 +212,18 @@ function AddressChip({ label, address }: { label: string; address: string }) {
   );
 }
 
-const COMPANION_URL =
-  "https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar";
+const COMPANION_SETUP_URL = "https://github.com/devmogged/moddedMC-rust/blob/main/docs/COMPANION.md#install";
 
-/** Players join with Fabric 26.3 and the moddedMC companion; the server turns others away. Click to copy the link. */
+/** Copy the player setup guide so hosts can share it with friends. */
 function CompanionChip() {
   return (
     <button
       onClick={async () => {
-        await navigator.clipboard.writeText(COMPANION_URL);
-        toast("Companion download link copied. Send it to your players.");
+        await navigator.clipboard.writeText(COMPANION_SETUP_URL);
+        toast("Companion setup link copied. Send it to your players.");
       }}
       className="flex items-center gap-1.5 rounded-md border border-dashed px-2 py-0.5 text-muted-foreground text-sm hover:bg-accent hover:text-foreground"
-      title="Players need Fabric 26.3 with the moddedMC companion mod. Copy its download link."
+      title="Copy setup instructions for Fabric 26.3 and the moddedMC companion mod."
     >
       <Link className="size-3.5" /> Players need the companion
     </button>
@@ -290,7 +289,9 @@ function PlayitButton({
       for (let attempt = 0; attempt < 20; attempt++) {
         const setup = await api.addresses(device.id, server.name);
         if (setup.playit === "running" && setup.addresses.some((address) => address.kind === "playit")) {
-          toast("Playit game tunnel ready. Modded servers also need a reachable resource-pack URL.");
+          toast(
+            "Playit game tunnel ready. For mods, share the matching Companion. Older versions or oversized packs need a reachable pack URL.",
+          );
           return;
         }
         await new Promise((resolve) => setTimeout(resolve, 2000));

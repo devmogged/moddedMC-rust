@@ -1,0 +1,56 @@
+# Watch the actual native pursuer open a wooden door without a player operating it.
+seed 12345
+area -12 145 -7 12 161 7
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd fill -11 149 -3 11 149 3 minecraft:smooth_stone
+cmd fill -11 150 -3 11 158 3 minecraft:air
+cmd fill -9 150 -2 8 153 -2 minecraft:smooth_stone
+cmd fill -9 150 1 8 153 1 minecraft:smooth_stone
+cmd fill -9 152 -2 8 153 1 minecraft:smooth_stone
+cmd fill -9 150 -1 -9 151 0 minecraft:smooth_stone
+cmd fill 8 150 -1 8 151 0 minecraft:smooth_stone
+cmd fill 0 150 -1 0 151 -1 minecraft:smooth_stone
+cmd setblock 0 150 0 minecraft:oak_door[facing=east,half=lower,hinge=left,open=false,powered=false]
+cmd execute if block 0 150 0 minecraft:oak_door[half=lower,open=false] if block 0 151 0 minecraft:oak_door[half=upper,open=false]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient -7.5 150 0.5 270 0
+client wait_position {"pos":[-7.5,150,0.5],"tolerance":0.2}
+client camera {"pos":[-7.5,150,0.5],"yaw":270,"pitch":0}
+client wait_chunks
+cmd execute at TestClient if block ~ ~-1 ~ minecraft:smooth_stone
+expect ^Test passed$
+cmd effect give TestClient minecraft:night_vision 90 0 true
+cmd summon alexscaves:underzealot -3.0 150 0.5 {PersistenceRequired:1b,Tags:["stock_door_hunter"]}
+tick 15
+cmd data get entity @e[tag=stock_door_hunter,limit=1] Pos[0]
+expect data: -[4-7](?:\.[0-9]+)?d$
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+cmd tp TestClient 4.5 150 0.5 90 0
+client wait_position {"pos":[4.5,150,0.5],"tolerance":0.2}
+client camera {"pos":[4.5,150,0.5],"yaw":90,"pitch":0}
+client wait_chunks
+cmd execute if block 0 150 0 minecraft:oak_door[half=lower,open=false] if block 0 151 0 minecraft:oak_door[half=upper,open=false]
+expect ^Test passed$
+client look_at {"pos":[0.5,150.87,0.5]}
+client screenshot {"name":"underzealot-route-before-the-closed-wood-door"}
+tick 98
+cmd execute if block 0 150 0 minecraft:oak_door[half=lower,open=true] if block 0 151 0 minecraft:oak_door[half=upper,open=true] if entity @e[tag=stock_door_hunter]
+expect ^Test passed\. Count: 1$
+client assert_sound {"id":"minecraft:block.wooden_door.open","since_tick":0}
+client screenshot {"name":"same-wooden-door-open-after-native-pursuit"}
+cmd kill @e[tag=stock_door_hunter]
+tick 28
+cmd execute if block 0 150 0 minecraft:oak_door[half=lower,open=true] if block 0 151 0 minecraft:oak_door[half=upper,open=true]
+expect ^Test passed$
+client assert_no_render_errors
+stop

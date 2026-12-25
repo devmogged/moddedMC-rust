@@ -1,0 +1,189 @@
+# A machine-side registered barrel must receive both real item ingredients in one paid
+# dispatch for a measured output. A refused second input must not send the first.
+mods target/mods/sophisticated-storage.mmc
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -7 -7 7 7
+await-cmd 30 \bRS_PATTERN_BARREL_LOADED$ && execute if loaded 0 150 0 run say RS_PATTERN_BARREL_LOADED
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 2 150 0 sophisticatedstorage:barrel
+cmd data merge block 2 150 0 {Items:[{Slot:0b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{ExternalPattern:71}}}]}
+# Only the first paid ingredient may enter. The later nugget refusal must leave the first in the pending job.
+cmd data merge block 2 150 0 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:stick",count:1}}}}}}]}
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock -1 150 1 refinedstorage:grid
+cmd setblock 0 150 -1 refinedstorage:1k_storage_block
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},amount:1L},{item:{id:"minecraft:iron_nugget",count:1},amount:2L}]}}
+cmd setblock -1 150 -1 refinedstorage:autocrafting_monitor
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},{id:"minecraft:iron_nugget",count:2},{},{},{},{},{},{},{}],outputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5 180 25
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+bot use 1 150 0 south
+await 8 Autocrafter Pattern installed
+bot hotbar 0
+bot use -1 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+bot expect inventory-within 8 slot 1 minecraft:lava_bucket 1
+await 10 \[bot\] expect inventory ok slot 1 lava_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 4 minecraft:water_bucket 1
+bot expect inventory-within 8 slot 49 minecraft:lime_dye 1
+await 8 \[bot\] expect inventory ok slot 49 lime_dye 1
+bot inventory-click 49 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 15 \bRS_PATTERN_BARREL_FILTER_KEEPS_BOTH$ && execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:stick",components:{"minecraft:custom_data":{ExternalPattern:71}}}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:2L,item:{id:"minecraft:iron_nugget"}}] if data block 2 150 0 Items[{Slot:0b,count:2,components:{"minecraft:custom_data":{ExternalPattern:71}}}] unless data block 2 150 0 Items[{id:"minecraft:iron_nugget"}] run say RS_PATTERN_BARREL_FILTER_KEEPS_BOTH
+bot quit
+stop
+start
+await-cmd 30 \bRS_PATTERN_BARREL_COLD_WITHOUT_PREFIX$ && execute if loaded 2 150 0 if data block 2 150 0 Items[{Slot:0b,count:2,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:2L,item:{id:"minecraft:iron_nugget"}}] unless data block 2 150 0 Items[{id:"minecraft:iron_nugget"}] run say RS_PATTERN_BARREL_COLD_WITHOUT_PREFIX
+cmd data remove block 2 150 0 UpgradeItems
+await-cmd 12 \bRS_PATTERN_BARREL_BOTH_STORED_AND_OWED$ && execute if data block 2 150 0 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 2 150 0 Items[{id:"minecraft:iron_nugget",count:2}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{fluid:"minecraft:water"},amount:1000L}] run say RS_PATTERN_BARREL_BOTH_STORED_AND_OWED
+# No producer may counterfeit the measured return. A real filled cauldron drains once through the other attached Importer.
+cmd setblock -2 150 0 refinedstorage:importer[facing=west]
+cmd setblock -3 150 0 minecraft:water_cauldron[level=3]
+await-cmd 20 \bRS_PATTERN_BARREL_PAIRED_RETURN$ && execute if block -3 150 0 minecraft:cauldron if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block 2 150 0 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 2 150 0 Items[{id:"minecraft:iron_nugget",count:2}] run say RS_PATTERN_BARREL_PAIRED_RETURN
+# The released empty-machine lock uses actual receiver contents, not just one sampled slot.
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},amount:1L},{item:{id:"minecraft:iron_nugget",count:1},amount:2L}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1.5 150 2.5 180 25
+await 8 \[bot\] teleported to
+bot use 1 150 0 south
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+bot inventory-click 52 left
+wait 0.3
+bot inventory-click 52 left
+await-cmd 8 \bRS_PATTERN_BARREL_EMPTY_MODE_LOCKED$ && execute if data block 1 150 0 refinedstorage_autocrafting{lm:2,locked:1b} run say RS_PATTERN_BARREL_EMPTY_MODE_LOCKED
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 12 \bRS_PATTERN_BARREL_SECOND_TASK_WAITING$ && execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:2L,item:{id:"minecraft:iron_nugget"}}] if data block 2 150 0 Items[{Slot:0b,count:3}] run say RS_PATTERN_BARREL_SECOND_TASK_WAITING
+bot use 2 150 0 south
+bot expect inventory-within 8 slot 0 minecraft:stick 3
+await 10 \[bot\] expect inventory ok slot 0 stick 3
+bot inventory-click 0 shift-left
+await-cmd 10 \bRS_PATTERN_BARREL_SECOND_SLOT_STILL_BLOCKS$ && execute unless data block 2 150 0 Items[{id:"minecraft:stick"}] if data block 2 150 0 Items[{id:"minecraft:iron_nugget",count:2}] if data block 1 150 0 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:2L,item:{id:"minecraft:iron_nugget"}}] run say RS_PATTERN_BARREL_SECOND_SLOT_STILL_BLOCKS
+bot inventory-click 1 shift-left
+bot inventory-close
+await-cmd 18 \bRS_PATTERN_BARREL_SECOND_BATCH_ACCEPTED$ && execute if data block 1 150 0 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] if data block 2 150 0 Items[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 2 150 0 Items[{id:"minecraft:iron_nugget",count:2}] run say RS_PATTERN_BARREL_SECOND_BATCH_ACCEPTED
+cmd setblock -3 150 0 minecraft:water_cauldron[level=3]
+await-cmd 20 \bRS_PATTERN_BARREL_OUTPUT_PAID_STILL_LOCKED$ && execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] if data block 1 150 0 refinedstorage_autocrafting{lm:2,locked:1b} run say RS_PATTERN_BARREL_OUTPUT_PAID_STILL_LOCKED
+bot use 2 150 0 south
+bot expect inventory-within 8 slot 0 minecraft:stick 1
+await 10 \[bot\] expect inventory ok slot 0 stick 1
+bot inventory-click 0 shift-left
+await-cmd 10 \bRS_PATTERN_BARREL_ONE_SLOT_KEEPS_LOCK$ && execute unless data block 2 150 0 Items[{id:"minecraft:stick"}] if data block 2 150 0 Items[{id:"minecraft:iron_nugget",count:2}] if data block 1 150 0 refinedstorage_autocrafting{lm:2,locked:1b} run say RS_PATTERN_BARREL_ONE_SLOT_KEEPS_LOCK
+bot inventory-click 1 shift-left
+bot inventory-close
+await-cmd 12 \bRS_PATTERN_BARREL_EMPTY_MACHINE_RELEASES$ && execute unless data block 2 150 0 Items[0] if data block 1 150 0 refinedstorage_autocrafting{lm:2,locked:0b} if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] run say RS_PATTERN_BARREL_EMPTY_MACHINE_RELEASES
+
+# Ordinary item-only order: the released sink transaction cannot simulate
+# both unlike inputs against one last empty registered slot and then pay
+# whichever happens to insert first. Keep the existing measured-fluid proof.
+cmd setblock 1 150 -1 refinedstorage:autocrafter[facing=north]
+cmd setblock 1 150 -2 sophisticatedstorage:barrel
+cmd data merge block 1 150 -2 {Items:[{Slot:0b,id:"minecraft:stone",count:64},{Slot:1b,id:"minecraft:stone",count:64},{Slot:2b,id:"minecraft:stone",count:64},{Slot:3b,id:"minecraft:stone",count:64},{Slot:4b,id:"minecraft:stone",count:64},{Slot:5b,id:"minecraft:stone",count:64},{Slot:6b,id:"minecraft:stone",count:64},{Slot:7b,id:"minecraft:stone",count:64},{Slot:8b,id:"minecraft:stone",count:64},{Slot:9b,id:"minecraft:stone",count:64},{Slot:10b,id:"minecraft:stone",count:64},{Slot:11b,id:"minecraft:stone",count:64},{Slot:12b,id:"minecraft:stone",count:64},{Slot:13b,id:"minecraft:stone",count:64},{Slot:14b,id:"minecraft:stone",count:64},{Slot:15b,id:"minecraft:stone",count:64},{Slot:16b,id:"minecraft:stone",count:64},{Slot:17b,id:"minecraft:stone",count:64},{Slot:18b,id:"minecraft:stone",count:64},{Slot:19b,id:"minecraft:stone",count:64},{Slot:20b,id:"minecraft:stone",count:64},{Slot:21b,id:"minecraft:stone",count:64},{Slot:22b,id:"minecraft:stone",count:64},{Slot:23b,id:"minecraft:stone",count:64},{Slot:24b,id:"minecraft:stone",count:64},{Slot:25b,id:"minecraft:stone",count:64}]}
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:212}}},amount:1L},{item:{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:213}}},amount:1L}]}}
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:212}}},{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:213}}},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:214}}},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd tp tester 0.5 150 3.5 180 25
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+cmd tp tester 3.5 150 -0.5 90 24
+await 8 \[bot\] teleported to
+bot use 1 150 -1 east
+await 8 Autocrafter Pattern installed
+bot use 1 150 -1 east
+bot expect inventory-within 8 slot 0 minecraft:emerald 1
+bot inventory-click 52 left
+wait 0.3
+bot inventory-click 52 left
+wait 0.3
+bot inventory-click 52 left
+await-cmd 8 \bRF_ITEM_BATCH_LOCK_SELECTED$ && execute if data block 1 150 -1 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1 150 -2 Items[{Slot:25b,id:"minecraft:stone",count:64}] unless data block 1 150 -2 Items[{Slot:26b}] run say RF_ITEM_BATCH_LOCK_SELECTED
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 15 \bRF_ITEM_BATCH_RESERVED$ && execute unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget"}}] if data block 1 150 -1 refinedstorage_autocrafting.tasks[0] run say RF_ITEM_BATCH_RESERVED
+cmd data get block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal
+cmd data get block 1 150 -2 Items[{Slot:26b}]
+cmd data get block 0 150 -1 refinedstorage_storage_block.items
+await-cmd 15 \bRF_ITEM_BATCH_NO_PREFIX$ && execute if data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{OrdinaryBatch:212}}}}] if data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{OrdinaryBatch:213}}}}] if data block 1 150 -1 refinedstorage_autocrafting{lm:3,locked:0b} unless data block 1 150 -2 Items[{Slot:26b}] unless data block 1 150 -2 Items[{id:"minecraft:amethyst_shard"}] unless data block 1 150 -2 Items[{id:"minecraft:gold_nugget"}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget"}}] run say RF_ITEM_BATCH_NO_PREFIX
+# Only the newly qualified guarded cohort persists this marker; the genuine
+# old runtime discriminant above does not depend on a new saved field.
+await-cmd 8 \bRF_ITEM_BATCH_PINNED$ && execute if data block 1 150 -1 refinedstorage_autocrafting.tasks[{guardedItems:1b}] run say RF_ITEM_BATCH_PINNED
+bot quit
+stop
+start
+await-cmd 30 \bRF_ITEM_BATCH_COLD_ESCROW$ && execute if loaded 1 150 -2 if data block 1 150 -1 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:amethyst_shard"}}] if data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:gold_nugget"}}] if data block 1 150 -1 refinedstorage_autocrafting{lm:3,locked:0b} unless data block 1 150 -2 Items[{Slot:26b}] run say RF_ITEM_BATCH_COLD_ESCROW
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester -0.5 150 -3.5 0 20
+await 8 \[bot\] teleported to
+bot use -1 150 -1 north
+bot expect inventory-within 8 slot 48 minecraft:barrier 1
+bot inventory-click 48 left
+await-cmd 18 \bRF_ITEM_BATCH_CANCEL_REFUND$ && execute unless data block 1 150 -1 refinedstorage_autocrafting.tasks[0] if data block 0 150 -1 refinedstorage_storage_block.items[{amount:1L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{OrdinaryBatch:212}}}}] if data block 0 150 -1 refinedstorage_storage_block.items[{amount:1L,item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{OrdinaryBatch:213}}}}] unless data block 1 150 -2 Items[{Slot:26b}] run say RF_ITEM_BATCH_CANCEL_REFUND
+bot inventory-close
+cmd tp tester 3.5 150 -0.5 90 24
+await 8 \[bot\] teleported to
+bot use 1 150 -1 east
+bot expect inventory-within 8 slot 0 minecraft:emerald 1
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 15 \bRF_ITEM_BATCH_REORDER_WAITING$ && execute if data block 1 150 -1 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:amethyst_shard"}}] if data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:gold_nugget"}}] unless data block 1 150 -2 Items[{Slot:26b}] run say RF_ITEM_BATCH_REORDER_WAITING
+# Repair by physically taking the second-last real filler from the Barrel.
+cmd tp tester 3.5 150 -1.5 90 24
+await 8 \[bot\] teleported to
+bot use 1 150 -2 east
+bot expect inventory-within 8 slot 25 minecraft:stone 64
+bot inventory-click 25 shift-left
+bot inventory-close
+await-cmd 20 \bRF_ITEM_BATCH_BOTH_PAID$ && execute if data block 1 150 -2 Items[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:212}}}] if data block 1 150 -2 Items[{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:213}}}] if data block 1 150 -1 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1 150 -1 refinedstorage_autocrafting.tasks[{guardedItems:1b}] unless data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1 150 -1 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{OrdinaryBatch:214}}}}] run say RF_ITEM_BATCH_BOTH_PAID
+bot quit
+stop
+start
+await-cmd 30 \bRF_ITEM_BATCH_COLD_PAID_LOCK$ && execute if loaded 1 150 -2 if data block 1 150 -2 Items[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:212}}}] if data block 1 150 -2 Items[{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:213}}}] if data block 1 150 -1 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1 150 -1 refinedstorage_autocrafting.tasks[{guardedItems:1b}] unless data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[0] run say RF_ITEM_BATCH_COLD_PAID_LOCK
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+# Reuse the already connected west-facing Importer, whose measured Cauldron
+# was emptied by the prior phase, for a real ordinary item return instead.
+cmd setblock -3 150 0 minecraft:barrel
+cmd tp tester -5.5 150 0.5 270 24
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with minecraft:emerald[minecraft:custom_data={OrdinaryBatch:214}]
+bot hotbar 0
+bot use -3 150 0 west
+bot expect inventory-within 8 slot 54 minecraft:emerald 1
+bot inventory-click 54 left
+bot expect inventory-within 8 cursor minecraft:emerald 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:air 0
+bot inventory-close
+await-cmd 22 \bRF_ITEM_BATCH_ROOT_RECEIPT$ && execute unless data block -3 150 0 Items[{id:"minecraft:emerald"}] unless data entity tester Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{OrdinaryBatch:214}}}] if data block 0 150 -1 refinedstorage_storage_block.items[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{OrdinaryBatch:214}}}}] unless data block 1 150 -1 refinedstorage_autocrafting.tasks[0] if data block 1 150 -1 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1 150 -2 Items[{id:"minecraft:amethyst_shard",count:1}] if data block 1 150 -2 Items[{id:"minecraft:gold_nugget",count:1}] run say RF_ITEM_BATCH_ROOT_RECEIPT
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:

@@ -1,0 +1,33 @@
+# The ordinary native cart moves north-facing cargo around the same turn. Every straight mouth is full.
+cmd tp tester 2703.5 101 2721.5
+await-cmd 20 ^Test passed$ && execute if loaded 2696 100 2703 if loaded 2728 109 2726
+cmd fill 2696 100 2703 2728 100 2726 minecraft:stone
+cmd fill 2696 101 2703 2728 109 2726 minecraft:air
+cmd fill 2697 101 2714 2705 101 2714 minecraft:rail[shape=east_west]
+cmd fill 2706 101 2715 2706 101 2723 minecraft:rail[shape=north_south]
+cmd setblock 2706 101 2714 minecraft:rail[shape=south_west]
+cmd setblock 2700 100 2714 minecraft:redstone_block
+cmd setblock 2700 101 2714 create:cart_assembler[rail_type=regular,shape=east_west,backwards=true,powered=true]{ScrollValue:0}
+cmd setblock 2702 100 2714 minecraft:redstone_block
+cmd setblock 2702 101 2714 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2704 100 2714 minecraft:redstone_block
+cmd setblock 2704 101 2714 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2706 100 2716 minecraft:redstone_block
+cmd setblock 2706 101 2716 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2706 100 2718 minecraft:redstone_block
+cmd setblock 2706 101 2718 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2706 101 2721 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2706 101 2722 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2706 101 2723 minecraft:stone
+cmd setblock 2700 102 2714 minecraft:slime_block
+cmd setblock 2700 103 2714 minecraft:dispenser[facing=north,triggered=false]
+cmd setblock 2700 103 2713 minecraft:hopper[facing=down,enabled=false]{Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64}]}
+cmd clone 2700 103 2713 2700 103 2713 2701 103 2713
+cmd clone 2700 103 2713 2700 103 2713 2702 103 2713
+cmd clone 2700 103 2713 2700 103 2713 2703 103 2713
+cmd clone 2700 103 2713 2700 103 2713 2704 103 2713
+cmd clone 2700 103 2713 2700 103 2713 2705 103 2713
+cmd clone 2700 103 2713 2700 103 2713 2706 103 2713
+cmd clone 2700 103 2713 2700 103 2713 2707 103 2715
+cmd clone 2700 103 2713 2700 103 2713 2707 103 2716
+cmd clone 2700 103 2713 2700 103 2713 2707 103 2717

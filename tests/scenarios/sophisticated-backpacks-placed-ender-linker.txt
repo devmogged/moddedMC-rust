@@ -1,5 +1,5 @@
 # Single Ender Linker enrollment from normal use on placed backpacks.
-mods target\mods\sophisticated-backpacks.mmc
+mods target/mods/sophisticated-backpacks.mmc target/mods/refinedstorage.mmc target/mods/create.mmc target/mods/createaddition.mmc
 start
 expect sophisticated_backpacks ready
 botstart tester
@@ -97,6 +97,74 @@ bot inventory-click 81 shift-left
 await-cmd 12 \[Server\] helper pays one$ && execute unless data entity helper Inventory[{Slot:0b}] run say helper pays one
 bot expect inventory-within 8 slot 0 minecraft:paper 1
 await 10 expect inventory ok slot 0 paper 1
+# Install three real upgrades through the worn linked secondary; its primary holds
+# the sole Tank, Battery and XP Pump. Supplies and point balances belong to the helper.
+cmd item replace entity helper hotbar.2 with sophisticatedbackpacks:battery_upgrade[minecraft:custom_data={SharedGuest:63}]
+cmd item replace entity helper hotbar.3 with sophisticatedbackpacks:xp_pump_upgrade[minecraft:custom_data={SharedGuest:64}]
+cmd item replace entity helper hotbar.4 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={SharedGuest:65}]
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 11 minecraft:redstone 1
+await 12 expect inventory ok slot 11 redstone 1
+bot inventory-click 84 shift-left
+bot expect inventory-within 10 slot 12 minecraft:experience_bottle 1
+await 12 expect inventory ok slot 12 experience_bottle 1
+bot inventory-click 85 shift-left
+bot expect inventory-within 10 slot 13 minecraft:bucket 1
+await 12 expect inventory ok slot 13 bucket 1
+await-cmd 12 ^Test passed$ && execute unless data entity helper Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] unless data entity helper Inventory[{id:"sophisticatedbackpacks:xp_pump_upgrade"}] unless data entity helper Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}]
+bot inventory-click 11 left
+bot expect inventory-within 8 slot 13 minecraft:redstone 1
+await 10 expect inventory ok slot 13 redstone 1
+# One discharge-capable marked Capacitor supplies a separate receive-only
+# Wireless Grid. 37 paid FE are the only energy available to the pair.
+cmd item replace entity helper hotbar.2 with refinedstorage:purple_controller[minecraft:custom_data={Kept:9},minecraft:block_entity_data={id:"refinedstorage:controller",stored:700L,Field:12}]
+cmd item replace entity helper hotbar.3 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":3L,CampReceiver:2}]
+bot inventory-click 83 left
+bot inventory-click 0 left
+bot inventory-click 84 left
+bot inventory-click 1 left
+wait 2
+bot inventory-click 1 left
+bot inventory-click 84 left
+bot inventory-click 0 left
+bot inventory-click 83 left
+await-cmd 10 ^Test passed$ && execute if data entity helper Inventory[{Slot:2b,id:"refinedstorage:purple_controller",count:1,components:{"minecraft:custom_data":{Kept:9},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:700L,Field:12}}}] if data entity helper Inventory[{Slot:3b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":3L,CampReceiver:2}}}]
+cmd item replace entity helper hotbar.2 with createaddition:capacitor[minecraft:custom_data={CampDonor:1,energy:37},minecraft:max_stack_size=1]
+bot inventory-click 83 left
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 createaddition:capacitor 1
+await 10 expect inventory ok slot 0 .*capacitor 1
+bot inventory-click 84 left
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 refinedstorage:wireless_grid 1
+await 10 expect inventory ok slot 1 .*wireless_grid 1
+wait 1
+bot inventory-click 1 left
+bot expect inventory-within 8 cursor refinedstorage:wireless_grid 1
+bot inventory-click 84 left
+await-cmd 10 ^Test passed$ && execute if data entity helper Inventory[{Slot:3b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":40L,CampReceiver:2}}}]
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor createaddition:capacitor 1
+bot inventory-click 83 left
+await-cmd 10 ^Test passed$ && execute if data entity helper Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{CampDonor:1}}}] unless data entity helper Inventory[{Slot:2b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 12 minecraft:experience_bottle 1
+await 12 expect inventory ok slot 12 experience_bottle 1
+cmd experience set tester 3 levels
+cmd experience set tester 2 points
+cmd experience set helper 4 levels
+cmd experience set helper 3 points
+bot inventory-click 12 left
+bot expect inventory-within 10 slot 29 minecraft:hopper 1
+await 12 expect inventory ok slot 29 hopper 1
+bot expect inventory-within 8 slot 10 minecraft:air 0
+bot expect inventory-within 8 slot 16 minecraft:air 0
+bot inventory-click 29 left
+await-cmd 10 helper has 0 experience levels && experience query helper levels
+await-cmd 10 helper has 0 experience points && experience query helper points
+await-cmd 10 tester has 3 experience levels && experience query tester levels
+await-cmd 10 tester has 2 experience points && experience query tester points
+bot inventory-click 45 left
 bot expect inventory-within 8 slot 20 minecraft:comparator 1
 bot inventory-click 20 left
 bot expect inventory-within 8 slot 46 minecraft:lime_dye 1
@@ -138,6 +206,22 @@ bot use 1025 100 1026 south
 bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
 bot inventory-click 49 left
 bot expect inventory-within 8 slot 0 minecraft:paper 1
+# Cold opposite endpoint: the sole paid 43 points are present in its canonical Tank.
+# A second uncapped withdrawal grants nothing; the helper's marked hardware was not copied.
+bot inventory-click 12 left
+bot expect inventory-within 10 slot 29 minecraft:hopper 1
+await 12 expect inventory ok slot 29 hopper 1
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+bot inventory-click 34 left
+await-cmd 10 tester has 4 experience levels && experience query tester levels
+await-cmd 10 tester has 3 experience points && experience query tester points
+bot inventory-click 34 left
+wait 0.5
+await-cmd 10 tester has 4 experience levels && experience query tester levels
+await-cmd 10 tester has 3 experience points && experience query tester points
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 20 minecraft:comparator 1
 bot inventory-click 20 left
 bot expect inventory-within 8 slot 46 minecraft:lime_dye 1
 await 10 expect inventory ok slot 46 lime_dye 1

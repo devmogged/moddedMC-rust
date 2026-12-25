@@ -1,6 +1,5 @@
 use moddedmc_api::{
     RegistrationError, Registry, abi::CollisionBox, block_physics::BlockPhysics, content::Content,
-    items,
 };
 
 use crate::galena::{Material, register_block, whole_block};
@@ -12,14 +11,6 @@ pub(crate) fn register(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    let defaults =
-        items::require_block_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
-    let fuel = fastnbt::to_bytes(&fastnbt::nbt!({
-        "id": "minecraft:paper",
-        "count": 1i32,
-        "components": {"minecraft:cooking_fuel": {"burn_time": 300i32}},
-    }))
-    .map_err(|_| RegistrationError::InvalidDefinition)?;
     for (wood, name, sound, physical, color) in [
         (
             "pewen",
@@ -77,7 +68,6 @@ pub(crate) fn register(
             material,
         )?;
         content.set_block_entityless(registry, &gate_id)?;
-        defaults.set(registry, &gate_id, &fuel)?;
         for (state, (sideways, in_wall, open)) in variants.iter().zip(shapes) {
             let (min, max) = if sideways {
                 ([0.375, 0.0, 0.0], [0.625, 1.0, 1.0])
@@ -147,7 +137,6 @@ pub(crate) fn register(
             },
         )?;
         content.set_block_entityless(registry, &trapdoor_id)?;
-        defaults.set(registry, &trapdoor_id, &fuel)?;
     }
     Ok(())
 }

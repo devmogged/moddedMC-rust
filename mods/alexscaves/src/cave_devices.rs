@@ -670,12 +670,13 @@ pub(crate) fn register(
             if emission != 0 {
                 light.set_emission(registry, &selector, emission)?;
             }
-            if matches!(device.path, "drain" | "nuclear_furnace_component") {
-                let piston = if device.path == "drain" {
-                    PistonReaction::Ignore
-                } else {
-                    PistonReaction::Block
-                };
+            let piston = match device.path {
+                "drain" => Some(PistonReaction::Ignore),
+                "nuclear_furnace_component" => Some(PistonReaction::Block),
+                "nuclear_bomb" => Some(PistonReaction::Destroy),
+                _ => None,
+            };
+            if let Some(piston) = piston {
                 physics.set_state_predicates(
                     registry,
                     &selector,
@@ -709,12 +710,25 @@ fn uses_signal(form: Form) -> bool {
     )
 }
 
+fn floor_support(path: &str) -> Option<moddedmc_api::block_physics::SupportRule> {
+    match path {
+        "beholder" => Some(crate::release_support::BEHOLDER),
+        "forsaken_idol" => Some(crate::release_support::FORSAKEN_IDOL),
+        _ => None,
+    }
+}
+
 pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
     let content = CONTENT.get()?;
     let state = content.describe_state(context.hit.default_state)?;
     let (id, _) = state.split_once('[')?;
     let path = id.strip_prefix("alexscaves:")?;
     let device = DEVICES.iter().find(|device| device.path == path)?;
+    if floor_support(path)
+        .is_some_and(|rule| rule.check_shape(context.world, context.hit.position, 0) != Some(true))
+    {
+        return Some(moddedmc_api::abi::UNLOADED_STATE);
+    }
     let powered =
         uses_signal(device.form) && context.world.has_neighbor_signal(context.hit.position);
     let facing =

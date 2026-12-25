@@ -1,0 +1,71 @@
+# Same near-spawn pose as the native shield controls; no high-altitude transit.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -1 150 -2 -1 153 7 minecraft:smooth_stone
+cmd fill 2 150 -2 2 153 7 minecraft:smooth_stone
+cmd fill 0 152 -2 1 153 7 minecraft:smooth_stone
+cmd fill 0 150 -1 1 151 -1 minecraft:smooth_stone
+# Both physical ends are closed. The previous stock attempt chased past z22
+# and fell below the platform without ever making the shield contact.
+cmd fill 0 150 7 1 151 7 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1.0 150 0.5 0 0
+client wait_position {"pos":[1.0,150,0.5],"tolerance":0.2}
+client camera {"pos":[1.0,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 90 0 true
+cmd item replace entity TestClient hotbar.0 with minecraft:shield[minecraft:damage=100] 1
+client hotbar_select {"slot":0}
+client-step 80 wait_ticks {"ticks":80}
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: 100$
+client-step 20 use {"phase":"hold","ticks":15}
+# Actual native frontal block from this literal source position, before a Vesper exists.
+cmd damage TestClient 4 minecraft:mob_attack at 1.0 150 4.5
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: 105$
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+client assert_sound {"id":"minecraft:item.shield.block","since_tick":0}
+client-step 27 wait_ticks {"ticks":24}
+client-step 5 use {"phase":"release","ticks":1}
+cmd summon alexscaves:vesper 1.0 150 2.7 {Tags:["shield_vesper"],PersistenceRequired:1b,NoAI:1b}
+cmd attribute @e[tag=shield_vesper,limit=1] minecraft:attack_damage modifier add moddedmc:bite_control 2 add_value
+cmd attribute @e[tag=shield_vesper,limit=1] minecraft:attack_damage get
+expect value of attribute .* is 5(?:\.0)?$
+client look_at {"pos":[1.0,151.62,2.7]}
+client-step 20 use {"phase":"hold","ticks":15}
+client screenshot {"name":"stock-shield-raised-before-vesper"}
+cmd data merge entity @e[tag=shield_vesper,limit=1] {NoAI:0b}
+client-step 32 wait_ticks {"ticks":28}
+cmd data get entity @e[tag=shield_vesper,limit=1] Pos
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+client-step 56 wait_ticks {"ticks":50}
+# Record all the real participant observations before any terminal assertion.
+client screenshot {"name":"vesper-grounded-after-raised-shield"}
+cmd data get entity @e[tag=shield_vesper,limit=1] Pos
+cmd data get entity TestClient Pos
+cmd data get entity TestClient Rotation
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: (?:115|125|135|145|155|165)$
+cmd execute if entity @e[tag=shield_vesper] unless entity @e[tag=shield_vesper,nbt={NoGravity:1b}]
+expect ^Test passed$
+client-step 12 use {"phase":"release","ticks":1}
+client assert_no_render_errors
+stop

@@ -1,0 +1,96 @@
+# A stock Survival diver visits a real generated Abyssal Chasm. The deep-sea
+# pool uses released default weights and makes no spawn via commands or eggs.
+seed 12345
+area 3392 -62 2368 3471 76 2447
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd forceload add 3392 2368 3471 2447
+tick 40
+cmd execute if biome 3424 -32 2400 alexscaves:abyssal_chasm if loaded 3392 -36 2368 if loaded 3455 -36 2431
+expect ^Test passed$
+cmd fill 3392 -62 2368 3455 -62 2431 minecraft:stone
+cmd fill 3392 -61 2368 3423 -34 2399 minecraft:water
+cmd fill 3392 -61 2400 3423 -34 2431 minecraft:water
+cmd fill 3424 -61 2368 3455 -34 2399 minecraft:water
+cmd fill 3424 -61 2400 3455 -34 2431 minecraft:water
+cmd fill 3424 -33 2384 3439 72 2399 minecraft:air
+cmd fill 3424 -33 2400 3439 72 2415 minecraft:air
+cmd fill 3419 -36 2439 3429 -36 2447 minecraft:stone
+cmd fill 3419 -35 2439 3429 -31 2447 minecraft:air
+cmd execute if block 3432 -46 2400 minecraft:water[level=0] if block 3446 -52 2400 minecraft:water[level=0]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[3424.5,-35,2443.5]}
+client wait_chunks
+cmd item replace entity TestClient armor.head with alexscaves:diving_helmet
+cmd effect give TestClient minecraft:resistance 240 4 true
+cmd effect give TestClient minecraft:night_vision 240 0 true
+cmd effect give TestClient minecraft:water_breathing 300 0 true
+cmd execute unless entity @e[type=alexscaves:sea_pig] if entity @a[name=TestClient,gamemode=survival]
+expect ^Test passed\. Count: 1$
+cmd gamerule minecraft:spawn_mobs true
+live 95000
+client wait_ticks {"ticks":100}
+client wait_ticks {"ticks":100}
+client wait_ticks {"ticks":100}
+client wait_ticks {"ticks":100}
+client wait_ticks {"ticks":100}
+client wait_ticks {"ticks":100}
+client wait_ticks {"ticks":100}
+freeze
+cmd gamerule minecraft:spawn_mobs false
+cmd execute if entity @e[type=alexscaves:lanternfish]
+expect ^Test passed\. Count: [1-9][0-9]*$
+cmd execute if entity @e[type=alexscaves:sea_pig,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63]
+expect ^Test passed\. Count: [1-9][0-9]*$
+# Relocate the actual observed resident to a clear edge to aim at that same
+# individual. This cannot manufacture an animal or change its birth rule.
+cmd tag @e[type=alexscaves:sea_pig,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add wild_witness
+cmd setblock 3424 -35 2444 minecraft:water
+cmd data merge entity @e[tag=wild_witness,limit=1] {NoAI:1b,NoGravity:1b,CustomName:{text:"Wild Chasm Sea Pig"},Motion:[0d,0d,0d]}
+# Use the real entity teleport so the observer's entity/chunk tracker is updated.
+cmd tp @e[tag=wild_witness,limit=1] 3424.5 -34.95 2444.5
+cmd execute positioned 3424.5 -34.95 2444.5 if entity @e[tag=wild_witness,distance=..0.1]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient 3424.5 -35 2442.75
+tick 16
+client wait_chunks
+client entity_bounds {"entity":{"pos":[3424,-35,2444],"type":"minecraft:cod"},"expected":{"pickable":true}}
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[3424.5,-34.68,2444.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect data: "alexscaves:sea_pig_bucket"$
+cmd execute unless entity @e[tag=wild_witness]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect data: "alexscaves:sea_pig_bucket"$
+cmd fill 3419 -36 2439 3429 -36 2447 minecraft:stone
+cmd fill 3419 -35 2439 3429 -31 2447 minecraft:air
+cmd tp TestClient 3424.5 -35 2441.5
+client wait_position {"pos":[3424.5,-35,2441.5],"tolerance":0.2}
+client look_at {"pos":[3424.5,-35.01,2444.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[3424,-36,2444],"face":"up"}}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect data: "minecraft:bucket"$
+cmd data get entity @e[type=alexscaves:sea_pig,nbt={FromBucket:1b},limit=1] CustomName
+expect data: .*Wild Chasm Sea Pig
+cmd data get entity @e[type=alexscaves:sea_pig,nbt={FromBucket:1b},limit=1] Health
+expect data: 8f$
+client assert_no_render_errors {}
+stop

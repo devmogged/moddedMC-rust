@@ -32,6 +32,21 @@ impl TravellingPoint {
         graph.edge(&self.from, &self.to)
     }
 
+    /// Look at this same physical wheel from either direction of travel without
+    /// changing its stored edge or copying node names on each train tick.
+    pub(super) fn directed<'g>(
+        &self,
+        graph: &'g TrackGraph,
+        backwards: bool,
+    ) -> Option<(&'g TrackEdge, f64)> {
+        if backwards {
+            let edge = graph.edge(&self.to, &self.from)?;
+            Some((edge, edge.length() - self.position))
+        } else {
+            Some((self.edge(graph)?, self.position))
+        }
+    }
+
     pub(super) fn offset(&self) -> f64 {
         self.position
     }

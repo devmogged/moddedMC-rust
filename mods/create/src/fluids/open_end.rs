@@ -1,6 +1,8 @@
 //! World-state decisions from Create 6.0.10 OpenEndedPipe.
 //! Applying blocks, scheduling fluid ticks and playing collision effects is a host operation.
 
+use super::world_liquids::lava_food_product;
+
 /// A loaded block's fluid/replaceability information, as read by the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FluidCell<'a> {
@@ -105,5 +107,86 @@ pub fn plan_source_drain(cell: FluidCell<'_>, would_regenerate: bool) -> DrainDe
         DrainDecision::InfiniteSource
     } else {
         DrainDecision::ReplaceWithFlowing
+    }
+}
+
+/// Create's stock PipeCollisionEvent.Spill results distinguish world source
+/// identity from flow, and only the source-lava rule admits the water tag.
+pub fn spill_product(
+    pipe: &str,
+    water_tag: bool,
+    existing: &str,
+    source: bool,
+) -> Option<&'static str> {
+    match (pipe, existing, source) {
+        (_, "minecraft:lava", true) if water_tag => Some("minecraft:obsidian"),
+        ("minecraft:water", "minecraft:lava", false) => Some("minecraft:cobblestone"),
+        ("minecraft:lava", "minecraft:water", true) => Some("minecraft:stone"),
+        ("minecraft:lava", "minecraft:water", false) => Some("minecraft:cobblestone"),
+        ("minecraft:lava", food, _) | (food, "minecraft:lava", false) => lava_food_product(food),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod spill_tests {
+    use super::spill_product;
+
+    #[test]
+    fn food_fluid_spills_follow_the_distinct_world_lava_states() {
+        for (food, block) in [
+            ("create:honey", "create:limestone"),
+            ("create:chocolate", "create:scoria"),
+        ] {
+            assert_eq!(
+                spill_product("minecraft:lava", false, food, true),
+                Some(block)
+            );
+            assert_eq!(
+                spill_product("minecraft:lava", false, food, false),
+                Some(block)
+            );
+            assert_eq!(
+                spill_product(food, false, "minecraft:lava", false),
+                Some(block)
+            );
+            assert_eq!(spill_product(food, false, "minecraft:lava", true), None);
+        }
+    }
+
+    #[test]
+    fn matching_world_spills_require_the_original_tag_and_source_rules() {
+        assert_eq!(
+            spill_product("minecraft:water", true, "minecraft:lava", true),
+            Some("minecraft:obsidian")
+        );
+        assert_eq!(
+            spill_product("minecraft:water", true, "minecraft:lava", false),
+            Some("minecraft:cobblestone")
+        );
+        assert_eq!(
+            spill_product("minecraft:lava", false, "minecraft:water", true),
+            Some("minecraft:stone")
+        );
+        assert_eq!(
+            spill_product("minecraft:lava", false, "minecraft:water", false),
+            Some("minecraft:cobblestone")
+        );
+        assert_eq!(
+            spill_product("other:tagged_water", true, "minecraft:lava", true),
+            Some("minecraft:obsidian")
+        );
+        assert_eq!(
+            spill_product("other:tagged_water", true, "minecraft:lava", false),
+            None
+        );
+        assert_eq!(
+            spill_product("other:untagged", false, "minecraft:lava", true),
+            None
+        );
+        assert_eq!(
+            spill_product("minecraft:lava", false, "other:tagged_water", true),
+            None
+        );
     }
 }

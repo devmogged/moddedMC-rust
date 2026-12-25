@@ -1,0 +1,102 @@
+# Real external processing: paid four-upgrade dispatch, observable at the Interface and after restart.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 2 150 0 minecraft:stone
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:6000L}]}}
+cmd setblock -1 150 1 refinedstorage:grid
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:lava",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],outputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+tick 30
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with refinedstorage:speed_upgrade 4
+client hotbar_select {"slot":1}
+client-step 10 use {"ticks":1}
+client-step 10 use {"ticks":1}
+client-step 10 use {"ticks":1}
+client-step 10 use {"ticks":1}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client camera {"pos":[-0.5,150,3.5],"yaw":180,"pitch":28}
+client look_at {"pos":[-0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,1]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: Craftable"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1000 mB"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client-step 5 close_screen
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:lava"},amount:1000L}]
+expect ^Test passed$
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: Craftable"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 5000 mB"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client-step 5 close_screen
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.tasks[1].internal[{item:{fluid:"minecraft:lava"},amount:5000L}]
+expect ^Test passed$
+cmd execute unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] if block 2 150 0 minecraft:stone
+expect ^Test passed$
+cmd setblock 2 150 0 refinedstorage:interface
+cmd data merge block 2 150 0 {refinedstorage_interface:{redstone:1b,stock:{"0":[{id:"minecraft:lava",amount:15500L}],"1":{id:"minecraft:cobblestone",count:64},"2":{id:"minecraft:cobblestone",count:64},"3":{id:"minecraft:cobblestone",count:64},"4":{id:"minecraft:cobblestone",count:64},"5":{id:"minecraft:cobblestone",count:64},"6":{id:"minecraft:cobblestone",count:64},"7":{id:"minecraft:cobblestone",count:64},"8":{id:"minecraft:cobblestone",count:64}}}}
+tick 2
+cmd execute if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:15500L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:1L} if data block 1 150 0 refinedstorage_autocrafting.tasks[1].patterns[0].progress{toSend:5L} if data block 1 150 0 refinedstorage_autocrafting.tasks[1].internal[{item:{fluid:"minecraft:lava"},amount:5000L}]
+expect ^Test passed$
+cmd data remove block 2 150 0 refinedstorage_interface.stock."0"
+tick 2
+cmd execute if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:6000L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{original:1L,toSend:0L} if data block 1 150 0 refinedstorage_autocrafting.tasks[1].patterns[0].progress{original:5L,toSend:0L}
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+tick 35
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:6000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[].internal[0]
+expect ^Test passed$
+client camera {"pos":[2.5,150,3.5],"yaw":180,"pitch":28}
+client look_at {"pos":[2.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:lava_bucket"}
+client screenshot {"name":"refined-fast-paid-fluid-batch"}
+client-step 5 close_screen
+client disconnect
+stop

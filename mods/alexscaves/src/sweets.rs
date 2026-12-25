@@ -3,7 +3,9 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects::{self, EffectCategory, EffectInstance, EffectModifier, EffectModifierOperation},
     entities::Entity,
-    interaction::{self, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase},
+    interaction::{
+        self, InteractionExtension, ItemUse, ItemUseControl, ItemUseResult, ItemUseStagePhase,
+    },
     items,
 };
 
@@ -101,7 +103,7 @@ impl Food {
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Random)?;
-    interaction::require()?.require_extension(InteractionExtension::ItemUseStages)?;
+    interaction::require()?.require_extension(InteractionExtension::ItemUseControl)?;
     effects::require()?.require_custom_effects()
 }
 
@@ -138,7 +140,35 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         )?;
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_item_use_stages(registry, use_stage)
+        .on_item_use_control(registry, use_control)
+}
+
+fn use_control(context: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -> ItemUseControl {
+    if context.item == crate::candy_cane_hook::ID {
+        return crate::candy_cane_hook::use_item(context);
+    }
+    if context.item == crate::totem_of_possession::ID {
+        return crate::totem_of_possession::use_item(context, elapsed);
+    }
+    if context.item == crate::licowitch::crucible::TREAT {
+        return crate::licowitch::crucible::use_treat(context);
+    }
+    if context.item == crate::galena_gauntlet::ID {
+        return crate::galena_gauntlet::use_item(context);
+    }
+    if context.item == crate::dreadbow::ID {
+        return crate::dreadbow::use_item(context, elapsed);
+    }
+    if context.item == crate::raygun::ID {
+        return crate::raygun::use_item(context, elapsed);
+    }
+    if context.item == crate::extinction_spear::ITEM {
+        return crate::extinction_spear::use_item(context, elapsed);
+    }
+    if crate::spears::Kind::of(context.item).is_some() {
+        return crate::spears::use_spear(context, elapsed);
+    }
+    use_stage(context, elapsed.min(u32::from(u16::MAX)) as u16).into()
 }
 
 fn sugar_rush_tick(_: World<'_>, _: Entity<'_>, _: EffectInstance) -> bool {

@@ -1,0 +1,22 @@
+{
+  "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+  "namespace": "create",
+  "owner": "com/simibubi/create/AllItems",
+  "tools": [
+    "red_sand_paper",
+    "sand_paper",
+    "super_glue"
+  ],
+  "armor": {
+    "cardboard_armor": {
+      "owner": "com/simibubi/create/content/equipment/armor/AllArmorMaterials",
+      "field": "CARDBOARD",
+      "kind": "registered"
+    },
+    "copper_armor": {
+      "owner": "com/simibubi/create/content/equipment/armor/AllArmorMaterials",
+      "field": "COPPER",
+      "kind": "registered"
+    }
+  }
+}

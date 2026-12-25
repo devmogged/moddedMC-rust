@@ -1,0 +1,130 @@
+# A real outlet leaves nonreacting honey alone, but still and tagged water make obsidian from source lava.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+datapack tests/fixtures/create-pipe-spill create-pipe-spill
+start
+cmd forceload add -5 -4 8 22
+await-cmd 35 ^Test passed$ && execute if loaded -5 100 -4 if loaded 8 100 22
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 100 -4 8 112 22 minecraft:air
+cmd fill -5 99 -4 8 99 22 minecraft:smooth_stone
+cmd fill -2 104 -4 2 104 -2 minecraft:smooth_stone
+cmd fill -2 104 3 2 104 4 minecraft:smooth_stone
+cmd fill -2 104 9 2 104 10 minecraft:smooth_stone
+cmd fill -2 104 15 2 104 16 minecraft:smooth_stone
+cmd setblock 3 103 0 minecraft:smooth_stone
+cmd setblock 3 104 -1 minecraft:smooth_stone
+cmd setblock 3 104 1 minecraft:smooth_stone
+cmd setblock 4 104 0 minecraft:smooth_stone
+cmd setblock 3 104 0 create:honey[level=0]
+cmd setblock -1 102 -1 create:creative_motor[facing=east]
+cmd setblock 0 102 -1 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1 102 -1 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 103 0 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 104 0 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 0 104 0 create:item_drain
+cmd setblock 2 104 0 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd kinetics -1 102 -1 0
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 0.5 105 -1.5 0 38
+await 12 \[bot\] teleported
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+await 10 Replaced a slot
+bot use 0 104 0 up
+await-cmd 10 Found 1 matching item && clear tester minecraft:bucket 0
+cmd kinetics -1 102 -1 64
+await-cmd 10 Pressure\(.*128\.00 && fluidpipe 2 104 0
+wait 3
+await-cmd 12 ^Test passed$ && execute if block 3 104 0 create:honey[level=0] if data block 0 104 0 Tanks[0].TankContent.Fluid{amount:1000}
+cmd setblock 3 104 0 minecraft:lava[level=0]
+await-cmd 12 ^Test passed$ && execute if block 3 104 0 minecraft:obsidian if data block 0 104 0 Tanks[0].TankContent.Fluid{amount:1000}
+cmd setblock 3 103 6 minecraft:smooth_stone
+cmd setblock 3 104 5 minecraft:smooth_stone
+cmd setblock 3 104 7 minecraft:smooth_stone
+cmd setblock 4 104 6 minecraft:smooth_stone
+cmd setblock 3 104 6 minecraft:lava[level=0]
+cmd setblock -1 102 5 create:creative_motor[facing=east]
+cmd setblock 0 102 5 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1 102 5 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 103 6 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 104 6 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 0 104 6 create:item_drain
+cmd setblock 2 104 6 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd kinetics -1 102 5 0
+cmd tp tester 0.5 105 4.5 0 38
+await 12 \[bot\] teleported
+cmd item replace entity tester hotbar.1 with createaddition:bioethanol_bucket
+await 10 Replaced a slot
+bot hotbar 1
+bot use 0 104 6 up
+await-cmd 10 Found 2 matching item && clear tester minecraft:bucket 0
+cmd kinetics -1 102 5 64
+await-cmd 12 ^Test passed$ && execute if block 3 104 6 minecraft:obsidian if data block 0 104 6 Tanks[0].TankContent.Fluid{amount:1000}
+# The released food liquids react in either pipe/world orientation.
+cmd setblock 3 103 12 minecraft:smooth_stone
+cmd setblock 3 104 11 minecraft:smooth_stone
+cmd setblock 3 104 13 minecraft:smooth_stone
+cmd setblock 4 104 12 minecraft:smooth_stone
+cmd setblock -1 102 11 create:creative_motor[facing=east]
+cmd setblock 0 102 11 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1 102 11 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 103 12 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 104 12 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 0 104 12 create:item_drain
+cmd setblock 2 104 12 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd kinetics -1 102 11 0
+cmd setblock 3 104 12 create:honey[level=0]
+cmd tp tester 0.5 105 10.5 0 38
+await 12 \[bot\] teleported
+cmd item replace entity tester hotbar.2 with minecraft:lava_bucket
+await 10 Replaced a slot
+bot hotbar 2
+bot use 0 104 12 up
+await-cmd 10 Found 3 matching item && clear tester minecraft:bucket 0
+cmd kinetics -1 102 11 64
+await-cmd 12 ^Test passed$ && execute if block 3 104 12 create:limestone if data block 0 104 12 Tanks[0].TankContent.Fluid{amount:1000}
+cmd setblock 3 103 18 minecraft:smooth_stone
+cmd setblock 3 104 17 minecraft:smooth_stone
+cmd setblock 3 104 19 minecraft:smooth_stone
+cmd setblock 4 104 18 minecraft:smooth_stone
+cmd setblock -1 102 17 create:creative_motor[facing=east]
+cmd setblock 0 102 17 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1 102 17 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 103 18 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 104 18 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 0 104 18 create:item_drain
+cmd setblock 2 104 18 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd kinetics -1 102 17 0
+cmd setblock 3 105 17 minecraft:smooth_stone
+cmd setblock 3 105 19 minecraft:smooth_stone
+cmd setblock 2 105 18 minecraft:smooth_stone
+cmd setblock 4 105 18 minecraft:smooth_stone
+cmd setblock 3 105 18 minecraft:lava
+await-cmd 20 ^Test passed$ && execute if block 3 104 18 minecraft:lava unless block 3 104 18 minecraft:lava[level=0]
+cmd tp tester 0.5 105 16.5 0 38
+await 12 \[bot\] teleported
+cmd item replace entity tester hotbar.3 with create:chocolate_bucket
+await 10 Replaced a slot
+bot hotbar 3
+bot use 0 104 18 up
+await-cmd 10 Found 4 matching item && clear tester minecraft:bucket 0
+cmd kinetics -1 102 17 64
+await-cmd 12 ^Test passed$ && execute if block 3 104 18 create:scoria if data block 0 104 18 Tanks[0].TankContent.Fluid{amount:1000}
+bot quit
+stop
+
+start
+cmd forceload add -5 -4 8 22
+await-cmd 35 ^Test passed$ && execute if loaded -5 100 -4 if loaded 8 100 22
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ^Test passed$ && execute if block 3 104 0 minecraft:obsidian if block 3 104 6 minecraft:obsidian if block 3 104 12 create:limestone if block 3 104 18 create:scoria
+await-cmd 12 Tank\(minecraft:water 1000/1500 mB\) && fluidpipe 0 104 0
+await-cmd 12 Tank\(createaddition:bioethanol 1000/1500 mB\) && fluidpipe 0 104 6
+await-cmd 12 Tank\(minecraft:lava 1000/1500 mB\) && fluidpipe 0 104 12
+await-cmd 12 Tank\(create:chocolate 1000/1500 mB\) && fluidpipe 0 104 18
+await-cmd 10 Found 4 matching item && clear tester minecraft:bucket 0
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

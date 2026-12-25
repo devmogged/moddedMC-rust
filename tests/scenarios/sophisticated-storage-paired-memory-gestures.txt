@@ -1,0 +1,121 @@
+# A paired Chest's Memory editor selects with left, clears with right and never pays ghost samples.
+mods target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 103 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:iron_chest[facing=north,type=left,waterlogged=false]
+cmd setblock 1029 100 1028 sophisticatedstorage:iron_chest[facing=north,type=right,waterlogged=false]
+cmd data merge block 1028 100 1028 {Items:[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{MemoryNoStock:111}}}]}
+cmd data merge block 1029 100 1028 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{MemoryNoStock:112}}}]}
+botstart author
+await 25 \[bot\] joined as author
+cmd gamemode survival author
+cmd tp author 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 50 minecraft:redstone 1
+await 12 expect inventory ok slot 50 redstone 1
+bot inventory-click 50 shift-left
+bot expect inventory-within 10 slot 49 minecraft:book 1
+await 12 expect inventory ok slot 49 book 1
+# Both physical halves are included, in displayed primary/far page order.
+bot inventory-click 49 left
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}} if data block 1029 100 1028 {"sophisticatedstorage:memorySlots":{"0":"minecraft:iron_ingot"}}
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 1
+await 12 expect inventory ok slot 0 iron_ingot 1
+# The release makes left select idempotent; it cannot clear the already selected slot.
+bot inventory-click 0 left
+wait 0.5
+await-cmd 10 ^Test passed$ && execute if data block 1029 100 1028 {"sophisticatedstorage:memorySlots":{"0":"minecraft:iron_ingot"}} if data block 1028 100 1028 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}}
+bot inventory-click 0 right
+await-cmd 10 ^Test passed$ && execute unless data block 1029 100 1028 "sophisticatedstorage:memorySlots"."0" if data block 1028 100 1028 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}}
+bot inventory-click 0 right
+wait 0.5
+await-cmd 10 ^Test passed$ && execute unless data block 1029 100 1028 "sophisticatedstorage:memorySlots"."0"
+bot inventory-click 52 left
+bot inventory-click 0 left
+await-cmd 10 ^Test passed$ && execute if data block 1029 100 1028 {"sophisticatedstorage:memorySlots":{"0":{components:{"minecraft:custom_data":{MemoryNoStock:112}}}}} if data block 1028 100 1028 {"sophisticatedstorage:memorySlots":{"0":{components:{"minecraft:custom_data":{MemoryNoStock:111}}}}}
+bot inventory-close
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1029 100 1028
+await-cmd 10 ^Test passed$ && execute if data block 1029 100 1028 {"sophisticatedstorage:memorySlots":{"0":{components:{"minecraft:custom_data":{MemoryNoStock:112}}}}} if data block 1028 100 1028 {"sophisticatedstorage:memorySlots":{"0":{components:{"minecraft:custom_data":{MemoryNoStock:111}}}}}
+botstart author
+await 25 \[bot\] joined as author
+cmd tp author 1029.5 100 1025.5 0 25
+await 10 \[bot\] teleported to
+bot hotbar 8
+bot use 1029 100 1028 north
+bot expect inventory-within 10 slot 50 minecraft:redstone 1
+await 12 expect inventory ok slot 50 redstone 1
+bot inventory-click 50 shift-left
+bot expect inventory-within 10 slot 50 minecraft:paper 1
+await 12 expect inventory ok slot 50 paper 1
+bot inventory-click 50 left
+await-cmd 10 ^Test passed$ && execute unless data block 1029 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."0" if data block 1029 100 1028 Items[{id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{MemoryNoStock:112}}}] if data block 1028 100 1028 Items[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{MemoryNoStock:111}}}] unless data entity author Inventory[{id:"minecraft:iron_ingot"}] unless data entity author Inventory[{id:"minecraft:diamond"}]
+bot inventory-close
+bot quit
+stop
+# A real paid Compression shelf exposes its zero-stock filter rungs to Memory.
+# They are reservations only: the player cannot pick up imaginary ice.
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 25 ^Test passed$ && execute if loaded 1033 100 1028
+cmd setblock 1033 100 1028 sophisticatedstorage:copper_barrel[facing=north]
+cmd data merge block 1033 100 1028 {Items:[{Slot:2b,id:"minecraft:ice",count:1}]}
+botstart author
+await 25 \[bot\] joined as author
+cmd tp author 1033.5 100 1025.5 0 25
+await 10 \[bot\] teleported to
+cmd item replace entity author hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={MemoryShelf:203}]
+bot hotbar 0
+bot use 1033 100 1028 north
+await-cmd 10 ^Test passed$ && execute unless data entity author Inventory[{id:"sophisticatedstorage:compression_upgrade"}] if data block 1033 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{MemoryShelf:203}}}]
+bot hotbar 8
+bot use 1033 100 1028 north
+bot expect inventory-within 10 slot 51 minecraft:redstone 1
+await 12 expect inventory ok slot 51 redstone 1
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0
+bot inventory-click 51 left
+bot expect inventory-within 10 slot 49 minecraft:book 1
+await 12 expect inventory ok slot 49 book 1
+bot expect inventory-within 10 slot 0 minecraft:blue_ice 1
+await 12 expect inventory ok slot 0 blue_ice 1
+bot inventory-click 49 left
+await-cmd 15 ^Test passed$ && execute if data block 1033 100 1028 {"sophisticatedstorage:memorySlots":{"0":"minecraft:blue_ice","1":"minecraft:packed_ice","2":"minecraft:ice"}} unless data block 1033 100 1028 Items[{Slot:0b}] unless data block 1033 100 1028 Items[{Slot:1b}] if data block 1033 100 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}]
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+bot inventory-click 1 right
+await-cmd 10 ^Test passed$ && execute unless data block 1033 100 1028 "sophisticatedstorage:memorySlots"."1" if data block 1033 100 1028 {"sophisticatedstorage:memorySlots":{"0":"minecraft:blue_ice","2":"minecraft:ice"}}
+bot inventory-click 52 left
+await-cmd 10 ^Test passed$ && execute if data block 1033 100 1028 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:blue_ice",count:1},"2":{id:"minecraft:ice",count:1}}} unless data block 1033 100 1028 "sophisticatedstorage:memorySlots"."1"
+bot inventory-close
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 25 ^Test passed$ && execute if loaded 1033 100 1028
+await-cmd 10 ^Test passed$ && execute if data block 1033 100 1028 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:blue_ice",count:1},"2":{id:"minecraft:ice",count:1}}} if data block 1033 100 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1033 100 1028 Items[{Slot:0b}]
+botstart author
+await 25 \[bot\] joined as author
+bot use 1033 100 1028 north
+bot expect inventory-within 10 slot 2 minecraft:ice 1
+await 12 expect inventory ok slot 2 ice 1
+bot inventory-click 2 left
+bot expect inventory-within 10 cursor minecraft:ice 1
+await 12 expect inventory ok cursor ice 1
+bot inventory-click 81 left
+await-cmd 12 ^Test passed$ && execute if data entity author Inventory[{id:"minecraft:ice",count:1}] unless data entity author Inventory[{id:"minecraft:blue_ice"}] unless data block 1033 100 1028 Items[0] if data block 1033 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{MemoryShelf:203}}}]
+bot inventory-close
+bot quit
+stop

@@ -2,6 +2,7 @@
 seed 12345
 area 1 147 1 11 164 11
 gamerules deterministic
+config-file ../fixtures/create-released-stress/steam-server.toml create/server.toml
 start
 cmd difficulty peaceful
 cmd time set noon
@@ -81,6 +82,15 @@ expect create:creative_motor.*Speed=128
 client-step 40 wait_ticks {"ticks":40}
 cmd data get block 5 150 5 Boiler.Supply
 expect block data: 256(?:\.0)?f$
+# The dynamic Powered Shaft gets the Steam Engine's registered 512, not its
+# own block ID or the default 1024: 64 RPM * (512/4) = 8192 per attached engine.
+cmd kinetics 2 152 6
+expect create:powered_shaft.*Speed=-?64 Stress=0 Capacity=8192
+cmd item replace entity TestClient armor.head with create:goggles
+cmd tp TestClient 5.5 150 2.5
+client look_at {"pos":[5.5,150.65,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 28 assert_block_tooltip {"rows":["Boiler Status:  Max","Size....... ||||||||||||||||||","Water... ||||||||||||||||||","Heat...... ||||||||||||||||||","","Kinetic Stress Capacity:","147456su via 1 engine"]}
 cmd execute if entity @a[name=TestClient,advancements={create:steam_engine_maxed=true}]
 expect ^Test passed
 client disconnect

@@ -1,0 +1,28 @@
+{
+  "criteria": {
+    "cave_book": {
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:cave_book"
+            ]
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "advancements.alexscaves.cave_book.desc"
+    },
+    "icon": {
+      "id": "alexscaves:cave_book"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.cave_book.title"
+    }
+  },
+  "parent": "alexscaves:alexscaves/cave_tablet"
+}

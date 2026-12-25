@@ -6,8 +6,8 @@
 
 use super::{
     CRAFT_RECIPE, CRAFT_STACK, CYCLE_RECIPE, MENU_SLOTS, OPERATIONS, RUNTIME, Role, Runtime,
-    SESSION_TTL, SESSIONS, Stack, current_block, decorated, graph, indicator, matching_recipes,
-    matrix, wireless_access, within_reach,
+    SESSION_TTL, SESSIONS, Stack, current_block, decorated, indicator, matching_recipes, matrix,
+    wireless_access, with_grid_network, within_reach,
 };
 use moddedmc_api::{
     Player, Pos,
@@ -105,6 +105,43 @@ pub fn valid(validity: Validity<'_>) -> bool {
     else {
         return super::grid_search::catalogue::valid(id, validity.world, &validity.player);
     };
+    // A protected Monitor's already established, read-only shell can
+    // remain open long enough to clear the same view after a policy change.
+    // It grants no actions or task reads; those check both actual permissions.
+    if matches!(session.opened, super::Opened::WirelessMonitor(_))
+        && session
+            .wired_grid
+            .is_some_and(super::bridge::WiredGrid::secured_monitor)
+    {
+        let Some(api) = RUNTIME.get().copied() else {
+            return false;
+        };
+        return session.owner == validity.player.name()
+            && session.owner_uuid.is_some()
+            && session.owner_uuid == super::security_manager::player_uuid(&validity.player)
+            && validity.world.dimension_id() == Some(session.dimension.as_str())
+            && moddedmc_api::tick_count().saturating_sub(session.created) <= SESSION_TTL
+            && session.monitor_route_matches(api, validity.world, &validity.player)
+            && if session
+                .opened
+                .remote()
+                .is_some_and(|(remote, _)| remote.is_opening())
+            {
+                super::secured_monitor_permissions(
+                    api,
+                    validity.world,
+                    &validity.player,
+                    session.wired_grid,
+                ) == Some(true)
+            } else {
+                session.opened.valid_with_energy(
+                    &validity.player,
+                    &session.dimension,
+                    session.site,
+                    false,
+                )
+            };
+    }
     session.owner == validity.player.name()
         && moddedmc_api::tick_count().saturating_sub(session.created) <= SESSION_TTL
         && RUNTIME.get().copied().is_some_and(|api| {
@@ -114,7 +151,7 @@ pub fn valid(validity: Validity<'_>) -> bool {
                 session.site,
                 session.block,
                 &validity.player,
-            ) && (session.role != Role::Monitor
+            ) && ((session.role != Role::Monitor && session.request.is_none())
                 || super::security_manager::allowed(
                     api,
                     validity.world,
@@ -131,20 +168,21 @@ pub fn valid(validity: Validity<'_>) -> bool {
                     &validity.player,
                     session.site,
                     session.opened,
-                ) && (session
-                    .opened
-                    .remote()
-                    .is_some_and(|(remote, _)| remote.is_opening())
-                    || session.opened.valid_with_energy(
-                        &validity.player,
-                        &session.dimension,
-                        session.site,
-                        // A Grid may spend its last FE on the first of several
-                        // slot edits. Each new action checks power separately.
-                        session.grid.is_none()
-                            && !session.opened.monitor()
-                            && crate::energy::required(),
-                    ))
+                ) && session.monitor_route_matches(api, validity.world, &validity.player)
+                    && (session
+                        .opened
+                        .remote()
+                        .is_some_and(|(remote, _)| remote.is_opening())
+                        || session.opened.valid_with_energy(
+                            &validity.player,
+                            &session.dimension,
+                            session.site,
+                            // A Grid may spend its last FE on the first of several
+                            // slot edits. Each new action checks power separately.
+                            session.grid.is_none()
+                                && !session.opened.monitor()
+                                && crate::energy::required(),
+                        ))
             })
         } else {
             within_reach(&validity.player, &session.dimension, session.site)
@@ -155,7 +193,9 @@ pub fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
     session_id(context).is_some_and(|id| {
         SESSIONS.lock().ok().is_some_and(|sessions| {
             sessions.get(&id).is_some_and(|session| {
-                if session.manager.is_some() {
+                if session.station {
+                    crate::pattern_station::accepts(slot, bytes)
+                } else if session.manager.is_some() {
                     crate::manager::accepts(slot, bytes)
                 } else if session.role == Role::Interface {
                     crate::interface::menu::accepts(slot, bytes)
@@ -170,6 +210,14 @@ pub fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
 }
 
 pub fn route(context: &[u8], bytes: &[u8]) -> u64 {
+    if session_id(context).is_some_and(|id| {
+        SESSIONS
+            .lock()
+            .ok()
+            .is_some_and(|sessions| sessions.get(&id).is_some_and(|s| s.station))
+    }) {
+        return crate::pattern_station::route(bytes);
+    }
     if session_id(context).is_some_and(|id| {
         SESSIONS
             .lock()
@@ -211,6 +259,10 @@ pub fn changed(mut event: ManagedChange<'_>) {
     if event.change.inventory != id || event.change.overflow().len() != 0 {
         return;
     }
+    if session.station {
+        let _ = crate::pattern_station::changed(event, api, &session);
+        return;
+    }
     if session.role == Role::Interface {
         let _ = crate::interface::menu::changed(event, api, &session);
         return;
@@ -227,16 +279,23 @@ pub fn changed(mut event: ManagedChange<'_>) {
         return;
     };
     let uuid = format!("{:032x}", u128::from_be_bytes(event.change.player_uuid));
-    if !super::security_manager::allowed_uuid(
+    let open = with_grid_network(
         api,
         world,
         session.site,
-        Some(&uuid),
-        super::security_manager::Permission::Open,
-    ) {
-        return;
-    }
-    if graph(api, world, session.site).is_err() {
+        session.wired_grid,
+        |source, net| {
+            let site = session.wired_grid.map_or(session.site, |_| net.controller);
+            Some(super::security_manager::allowed_uuid(
+                api,
+                source,
+                site,
+                Some(&uuid),
+                super::security_manager::Permission::Open,
+            ))
+        },
+    );
+    if open != Some(true) {
         return;
     }
     let Some(before) = world.entity_snapshot(session.site) else {
@@ -317,7 +376,9 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str) {
         due
     };
     for site in due {
-        if current_block(api, world, site, Role::Interface) {
+        if current_block(api, world, site, Role::PatternGrid) {
+            crate::pattern_station::refresh(api, world, dimension, site);
+        } else if current_block(api, world, site, Role::Interface) {
             crate::interface::menu::refresh(api, world, dimension, site);
         } else {
             refresh(api, world, dimension, site, false);
@@ -345,15 +406,30 @@ pub fn refresh(api: Runtime, world: World<'_>, dimension: &str, site: Pos, resto
                     session.shown.clone(),
                     session.grid.clone(),
                     session.page,
+                    session.wired_grid,
+                    session.owner_uuid.clone(),
                 )
             })
             .collect()
     };
     let access = access();
-    let net = restock.then(|| graph(api, world, site).ok()).flatten();
-    for (id, mut shown, mut grid, mut page) in views {
-        if let (Some(net), Some(panel)) = (&net, &mut grid) {
-            panel.restock(api, world, net, &mut page, &mut shown);
+    for (id, mut shown, mut grid, mut page, wired, uuid) in views {
+        if restock && let Some(panel) = &mut grid {
+            with_grid_network(api, world, site, wired, |source, net| {
+                if wired.is_some()
+                    && !super::security_manager::allowed_uuid(
+                        api,
+                        source,
+                        net.controller,
+                        uuid.as_deref(),
+                        super::security_manager::Permission::Open,
+                    )
+                {
+                    return None;
+                }
+                panel.restock(api, source, net, &mut page, &mut shown);
+                Some(())
+            });
         }
         for (index, item) in saved.items.iter().enumerate() {
             shown[FIRST + index] = item.as_ref().map(|item| item.raw.clone());

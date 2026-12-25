@@ -24,11 +24,18 @@ use uuid::Uuid;
 
 use crate::{lock, native, saved_data::Transaction, stacks};
 
+pub mod cooking_awards;
+pub mod hotbar_debit;
 pub mod managed;
 pub mod openers;
+pub mod paid_control;
 pub mod presentation;
 pub mod recipe_book;
-pub use presentation::TEXT_TABLE as NATIVE_SCREEN_TEXT;
+pub mod worn_cargo;
+pub mod worn_cargo_session;
+pub use presentation::{
+    LIVE_TEXT_TABLE as NATIVE_SCREEN_TEXT_PREVIEW, TEXT_TABLE as NATIVE_SCREEN_TEXT,
+};
 
 /// Resolve a GUI hover to the current server-owned stack. Managed screen
 /// projections are handled separately because their player slots are trials.
@@ -66,6 +73,9 @@ struct Kind {
     callback: Option<abi::InventoryMenuCallback>,
     managed: Option<abi::InventoryMenuManagedCallback>,
     action: Option<abi::InventoryMenuActionCallback>,
+    catalogue_wheel: bool,
+    catalogue_insert: bool,
+    catalogue_preview: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -75,10 +85,30 @@ pub struct Registration {
     legacy_action: Option<abi::InventoryMenuActionCallback>,
     managed_action: Option<abi::InventoryMenuActionCallback>,
     last_managed: bool,
+    catalogue_wheel: bool,
+    catalogue_insert: bool,
+    catalogue_preview: bool,
 }
 
 type InventoryId = (Uuid, u64, u64);
-type ControlAction = Arc<dyn Fn(&dyn InventoryPlayer, bool) + Send + Sync>;
+enum ControlPress<'a> {
+    Click {
+        quick_move: bool,
+        result: Option<&'a AtomicU64>,
+        cursor_offer: Option<ItemStack>,
+        paid_view: Option<Arc<AtomicU64>>,
+    },
+    Hotbar(u8),
+}
+type ControlAction = Arc<dyn Fn(&dyn InventoryPlayer, ControlPress<'_>) + Send + Sync>;
+
+#[repr(C)]
+struct HotbarActionContext {
+    base: abi::InventoryMenuActionClick,
+    hotbar: abi::InventoryMenuHotbarPress,
+    debit_ticket: u64,
+    cursor_debit_ticket: u64,
+}
 type OpenInventory = Mutex<Option<LiveInventory>>;
 
 struct LiveInventory {
@@ -90,7 +120,17 @@ static KINDS: LazyLock<RwLock<HashMap<u64, Kind>>> = LazyLock::new(RwLock::defau
 static INVENTORIES: LazyLock<Mutex<HashMap<InventoryId, Weak<OpenInventory>>>> =
     LazyLock::new(Mutex::default);
 
-type ScreenView = Arc<Mutex<dyn ScreenHandler>>;
+pub type ScreenView = Arc<Mutex<dyn ScreenHandler>>;
+
+type CataloguePayment = (Option<usize>, &'static pumpkin_data::item::Item);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CatalogueDeviceGesture {
+    Cursor,
+    CursorInsert,
+    QuickResult,
+    QuickPlayer(usize),
+}
 
 #[derive(Clone, Copy)]
 struct CatalogueDispatch {
@@ -99,32 +139,106 @@ struct CatalogueDispatch {
     player: Uuid,
     screen: *const Mutex<dyn ScreenHandler>,
     used: bool,
+    bucket_quick: Option<bool>,
+    bucket_deposit: Option<CataloguePayment>,
+    fluid_container: Option<CataloguePayment>,
+    device_gesture: Option<CatalogueDeviceGesture>,
 }
 
 thread_local! {
     static IN_CALLBACK: Cell<bool> = const { Cell::new(false) };
     static CATALOGUE_DISPATCH: Cell<Option<CatalogueDispatch>> = const { Cell::new(None) };
+    static BUCKET_RESULT: Cell<Option<(CatalogueDispatch, bool)>> = const { Cell::new(None) };
+}
+
+// Keep normal result callbacks separate from the typed catalogue's V7/V8 token.
+struct BucketResultGuard(Option<(CatalogueDispatch, bool)>);
+
+impl BucketResultGuard {
+    fn enter(
+        player: &Player,
+        id: InventoryId,
+        owner: usize,
+        slot: usize,
+        quick: bool,
+        view_marker: Option<&AtomicU64>,
+    ) -> Self {
+        let previous = BUCKET_RESULT.take();
+        if previous.is_none()
+            && let Some(marker) = view_marker
+            && let Ok(current) = player.current_screen_handler.try_lock()
+            && let Ok(handler) = current.try_lock()
+            && let Some(screen) = handler
+                .as_any()
+                .downcast_ref::<managed::screen::ManagedScreen>()
+            && screen.is_result_from(slot, marker)
+            && managed::is_open_view(&*handler, id)
+        {
+            BUCKET_RESULT.set(Some((
+                CatalogueDispatch {
+                    id,
+                    registered_owner: owner,
+                    player: player.gameprofile.id,
+                    screen: Arc::as_ptr(&current),
+                    used: false,
+                    bucket_quick: None,
+                    bucket_deposit: None,
+                    fluid_container: None,
+                    device_gesture: None,
+                },
+                quick,
+            )));
+        }
+        Self(previous)
+    }
+}
+
+impl Drop for BucketResultGuard {
+    fn drop(&mut self) {
+        BUCKET_RESULT.set(self.0);
+    }
+}
+
+/// Consume only this actual managed result click; no panel, ghost or legacy fallback.
+pub fn bucket_result_view(
+    player: &Player,
+    menu: (u64, u64),
+    quick: bool,
+    owns: impl FnOnce(&str) -> bool,
+) -> Option<ScreenView> {
+    let (mut scope, physical_quick) = BUCKET_RESULT.get()?;
+    if scope.used
+        || physical_quick != quick
+        || scope.player != player.gameprofile.id
+        || scope.id != (player.world().uuid, menu.0, menu.1)
+    {
+        return None;
+    }
+    scope.used = true;
+    BUCKET_RESULT.set(Some((scope, quick)));
+    let registered = KINDS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&menu.0)
+        .copied()?;
+    if registered.mod_idx != scope.registered_owner
+        || registered.managed.is_none()
+        || !owns(registered.owner)
+    {
+        return None;
+    }
+    let screen = withdrawal_view(player, menu, true)?;
+    ptr::eq(scope.screen, Arc::as_ptr(&screen)).then_some(screen)
 }
 
 struct CatalogueDispatchGuard;
 
 impl CatalogueDispatchGuard {
-    fn enter(
-        id: InventoryId,
-        registered_owner: usize,
-        player: &Player,
-        screen: &ScreenView,
-    ) -> Option<Self> {
+    fn enter(scope: CatalogueDispatch) -> Option<Self> {
         if CATALOGUE_DISPATCH.get().is_some() {
             return None;
         }
-        CATALOGUE_DISPATCH.set(Some(CatalogueDispatch {
-            id,
-            registered_owner,
-            player: player.gameprofile.id,
-            screen: Arc::as_ptr(screen),
-            used: false,
-        }));
+        CATALOGUE_DISPATCH.set(Some(scope));
         Some(Self)
     }
 }
@@ -154,7 +268,7 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
                                     base: abi::InventoryMenuV1Validity {
                                         base: abi::InventoryMenuV1Actions {
                                             base: abi::InventoryMenuV1 {
-                                                size: size_of::<abi::InventoryMenuV1RouteFilter>(),
+                                                size: size_of::<abi::InventoryMenuV1DisplayNames>(),
                                                 register: stage_kind,
                                                 open,
                                                 restore_matching,
@@ -209,9 +323,13 @@ const RESULT_MENU: abi::InventoryMenuV1ResultActions = abi::InventoryMenuV1Resul
     action_quick_move,
 };
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1RouteFilter = abi::InventoryMenuV1RouteFilter {
-    base: RESULT_MENU,
-    restrict_routes: managed::restrict_routes,
+pub static INVENTORY_MENU: abi::InventoryMenuV1DisplayNames = abi::InventoryMenuV1DisplayNames {
+    base: abi::InventoryMenuV1RouteFilter {
+        base: RESULT_MENU,
+        restrict_routes: managed::restrict_routes,
+    },
+    open_named_actions,
+    open_named_managed: managed::open_named,
 };
 
 pub static MANAGED_CATALOGUE: abi::InventoryMenuManagedCatalogueV1 =
@@ -219,6 +337,12 @@ pub static MANAGED_CATALOGUE: abi::InventoryMenuManagedCatalogueV1 =
         size: size_of::<abi::InventoryMenuManagedCatalogueV1>(),
         allow: allow_managed_catalogue,
     };
+
+pub static HOTBAR_ACTIONS: abi::InventoryMenuHotbarActionsV1 = abi::InventoryMenuHotbarActionsV1 {
+    size: size_of::<abi::InventoryMenuHotbarActionsV1>(),
+    allow: allow_hotbar_actions,
+    action_hotbar,
+};
 
 pub static RETURN: abi::InventoryMenuReturnV1 = abi::InventoryMenuReturnV1 {
     size: size_of::<abi::InventoryMenuReturnV1>(),
@@ -255,6 +379,86 @@ fn menu_title(title: &str) -> TextComponent {
         return TextComponent::text(label.to_owned()).insertion(format!("{SCREEN}{layout}"));
     }
     TextComponent::text(title.to_owned())
+}
+
+// Invalid as a resource identifier: even an older companion treats this optional
+// layout as absent rather than interpreting the player's visible text as a layout.
+const DISPLAY_NAME_MARKER: &str = "moddedmc:screen/!display";
+
+/// A device's saved name is display data, never the native layout marker.
+/// Preserve its styling/translation while stripping actions even in children.
+fn display_name(raw: Str) -> Option<TextComponent> {
+    if raw.ptr.is_null() || raw.len == 0 || raw.len > abi::MAX_MENU_VALIDITY_CONTEXT {
+        return None;
+    }
+    // SAFETY: the open call borrows this checked, bounded NBT field.
+    let mut root = crate::content::read_nbt(unsafe { raw.bytes() })?;
+    let mut title = root.child_tags.remove("title")?;
+    strip_title_interactions(&mut title);
+    Some(
+        TextComponent::empty()
+            .insertion(DISPLAY_NAME_MARKER.to_owned())
+            .add_child(TextComponent::from_nbt(&title)),
+    )
+}
+
+fn strip_title_interactions(tag: &mut pumpkin_nbt::tag::NbtTag) {
+    use pumpkin_nbt::tag::NbtTag;
+    match tag {
+        NbtTag::Compound(value) => {
+            for key in [
+                "insertion",
+                "click_event",
+                "hover_event",
+                "clickEvent",
+                "hoverEvent",
+            ] {
+                value.child_tags.remove(key);
+            }
+            value
+                .child_tags
+                .values_mut()
+                .for_each(strip_title_interactions);
+        }
+        NbtTag::List(parts) => parts.iter_mut().for_each(strip_title_interactions),
+        _ => {}
+    }
+}
+
+#[test]
+fn device_title_keeps_visual_children_but_not_layout_or_input_actions() -> Result<(), &'static str>
+{
+    use pumpkin_nbt::{NbtCompound, tag::NbtTag};
+
+    let mut suffix = NbtCompound::new();
+    suffix.put_string("text", "Hall".to_owned());
+    suffix.put_byte("bold", 1);
+    suffix.put_string(
+        "insertion",
+        "moddedmc:screen/moddedmc:search_status_47".to_owned(),
+    );
+    let mut click = NbtCompound::new();
+    click.put_string("action", "suggest_command".to_owned());
+    click.put_string("command", "/help".to_owned());
+    suffix.put_compound("click_event", click);
+    let mut named = NbtCompound::new();
+    named.put_string("text", "Ore ".to_owned());
+    named.put_string("color", "aqua".to_owned());
+    named.put_list("extra", vec![NbtTag::Compound(suffix)]);
+    let mut root = NbtCompound::new();
+    root.put_compound("title", named);
+    let bytes = Nbt::from(root).write_canonical();
+    let title = display_name(Str::new(&bytes)).ok_or("expected valid title")?;
+    assert_eq!(
+        title.0.style.insertion.as_deref(),
+        Some(DISPLAY_NAME_MARKER)
+    );
+    let visual = &title.0.extra[0];
+    assert!(visual.style.color.is_some());
+    assert_eq!(visual.extra[0].style.bold, Some(true));
+    assert!(visual.extra[0].style.insertion.is_none());
+    assert!(visual.extra[0].style.click_event.is_none());
+    Ok(())
 }
 
 fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
@@ -313,6 +517,41 @@ unsafe extern "C" fn stage_managed(
     code::OK
 }
 
+/// Only the module's currently staged managed kind may elect to receive new input.
+unsafe extern "C" fn stage_catalogue_wheel(reg: Reg, kind: u64) -> i32 {
+    // SAFETY: the SDK lends the current module's staging context during registration.
+    let staged = &mut unsafe { native::staging(reg) }.inventory_menu;
+    enable_staged_input(staged, kind, |staging| &mut staging.catalogue_wheel)
+}
+
+unsafe extern "C" fn stage_catalogue_insert(reg: Reg, kind: u64) -> i32 {
+    // SAFETY: the caller lends this module's live registration context.
+    let staged = &mut unsafe { native::staging(reg) }.inventory_menu;
+    enable_staged_input(staged, kind, |staging| &mut staging.catalogue_insert)
+}
+
+unsafe extern "C" fn stage_catalogue_preview(reg: Reg, kind: u64) -> i32 {
+    // SAFETY: the caller lends this module's live registration context.
+    let staged = &mut unsafe { native::staging(reg) }.inventory_menu;
+    enable_staged_input(staged, kind, |staging| &mut staging.catalogue_preview)
+}
+
+fn enable_staged_input(
+    staged: &mut Registration,
+    kind: u64,
+    field: fn(&mut Registration) -> &mut bool,
+) -> i32 {
+    if staged.managed.is_none_or(|(id, _)| id != kind) {
+        return code::INVALID_DEFINITION;
+    }
+    let flag = field(staged);
+    if *flag {
+        return code::DUPLICATE_ID;
+    }
+    *flag = true;
+    code::OK
+}
+
 unsafe extern "C" fn stage_action(reg: Reg, callback: abi::InventoryMenuActionCallback) -> i32 {
     // SAFETY: the caller borrows the staging context during registration.
     let staged = &mut unsafe { native::staging(reg) }.inventory_menu;
@@ -344,6 +583,9 @@ pub fn register(owner: &'static str, mod_idx: usize, registration: Registration)
                     callback: Some(callback),
                     managed: None,
                     action: registration.legacy_action,
+                    catalogue_wheel: false,
+                    catalogue_insert: false,
+                    catalogue_preview: false,
                 },
             );
     }
@@ -359,6 +601,9 @@ pub fn register(owner: &'static str, mod_idx: usize, registration: Registration)
                     callback: None,
                     managed: Some(callback),
                     action: registration.managed_action,
+                    catalogue_wheel: registration.catalogue_wheel,
+                    catalogue_insert: registration.catalogue_insert,
+                    catalogue_preview: registration.catalogue_preview,
                 },
             );
     }
@@ -386,6 +631,26 @@ unsafe extern "C" fn open_with_actions(
     controls: *const abi::InventoryMenuControl,
     count: usize,
 ) -> bool {
+    open_actions_impl(request, world, controls, count, None)
+}
+
+unsafe extern "C" fn open_named_actions(
+    request: *const abi::InventoryMenuOpen,
+    world: abi::WorldRef,
+    controls: *const abi::InventoryMenuControl,
+    count: usize,
+    name: Str,
+) -> bool {
+    open_actions_impl(request, world, controls, count, display_name(name))
+}
+
+fn open_actions_impl(
+    request: *const abi::InventoryMenuOpen,
+    world: abi::WorldRef,
+    controls: *const abi::InventoryMenuControl,
+    count: usize,
+    name: Option<TextComponent>,
+) -> bool {
     if world.is_null() || count > 54 || (count != 0 && controls.is_null()) {
         return false;
     }
@@ -397,7 +662,7 @@ unsafe extern "C" fn open_with_actions(
     };
     // SAFETY: the caller borrows the request for the duration of this call.
     unsafe { request.as_ref() }
-        .is_some_and(|request| open_menu(request, Some(world), controls, None, None, None, None))
+        .is_some_and(|request| open_menu(request, Some(world), controls, None, None, None, name))
 }
 
 unsafe extern "C" fn open_validated(
@@ -684,7 +949,20 @@ fn open_menu(
         menu.set_validity(validity);
     }
     for (index, action) in actions {
-        if !menu.set_slot_action(index, Arc::new(move |player| action(player, false))) {
+        if !menu.set_slot_action(
+            index,
+            Arc::new(move |player| {
+                action(
+                    player,
+                    ControlPress::Click {
+                        quick_move: false,
+                        result: None,
+                        cursor_offer: None,
+                        paid_view: None,
+                    },
+                );
+            }),
+        ) {
             return false;
         }
     }
@@ -767,7 +1045,7 @@ fn menu_actions(
             }
             let callback = kind.action?;
             let tag = control.tag;
-            let action: ControlAction = Arc::new(move |player, quick_move| {
+            let action: ControlAction = Arc::new(move |player, press| {
                 let Some(player) = player.as_any().downcast_ref::<Player>() else {
                     return;
                 };
@@ -775,17 +1053,65 @@ fn menu_actions(
                 if world.uuid != id.0 {
                     return;
                 }
-                let action = abi::InventoryMenuActionClick {
-                    base: abi::InventoryMenuAction {
-                        player: abi::PlayerRef(ptr::from_ref(player).cast()),
-                        world: ptr::from_ref(world.as_ref()).cast(),
-                        inventory: id.2,
-                        tag,
-                    },
-                    quick_move,
+                let (quick_move, hotbar, result, cursor_offer, paid_view) = match press {
+                    ControlPress::Click {
+                        quick_move,
+                        result,
+                        cursor_offer,
+                        paid_view,
+                    } => (quick_move, u8::MAX, result, cursor_offer, paid_view),
+                    ControlPress::Hotbar(slot) => (false, slot, None, None, None),
                 };
+                let cursor_debit_ticket = cursor_offer
+                    .and_then(|offer| hotbar_debit::capture(player, id, index, None, offer, result))
+                    .unwrap_or(0);
+                let stack = (hotbar < 9 || hotbar == abi::MENU_SWAP_OFFHAND)
+                    .then(|| player.inventory().get_slot(usize::from(hotbar)));
+                let mut debit_ticket = 0;
+                let offer = if let Some(stack) = stack.filter(|stack| !stack.is_empty()) {
+                    let Some(nbt) = stack.to_nbt() else {
+                        return;
+                    };
+                    let bytes = Nbt::from(nbt).write_canonical().to_vec();
+                    if bytes.len() > abi::MAX_STACK_BYTES {
+                        return;
+                    }
+                    debit_ticket =
+                        hotbar_debit::capture(player, id, index, Some(hotbar), stack, None)
+                            .unwrap_or(0);
+                    bytes
+                } else {
+                    Vec::new()
+                };
+                let action = HotbarActionContext {
+                    base: abi::InventoryMenuActionClick {
+                        base: abi::InventoryMenuAction {
+                            player: abi::PlayerRef(ptr::from_ref(player).cast()),
+                            world: ptr::from_ref(world.as_ref()).cast(),
+                            inventory: id.2,
+                            tag,
+                        },
+                        quick_move,
+                    },
+                    hotbar: abi::InventoryMenuHotbarPress {
+                        slot: hotbar,
+                        stack: Str::new(&offer),
+                    },
+                    debit_ticket,
+                    cursor_debit_ticket,
+                };
+                let _scope = (hotbar == u8::MAX).then(|| {
+                    BucketResultGuard::enter(player, id, kind.mod_idx, index, quick_move, result)
+                });
+                let _paid = paid_control::Guard::enter(
+                    player,
+                    id,
+                    kind.mod_idx,
+                    index,
+                    paid_view.as_deref(),
+                );
                 // SAFETY: player, world and action context live through this synchronous callback.
-                unsafe { callback(&raw const action.base) };
+                unsafe { callback(&raw const action.base.base) };
             });
             Some((index, action))
         })
@@ -796,6 +1122,53 @@ unsafe extern "C" fn action_quick_move(raw: *const abi::InventoryMenuAction) -> 
     // SAFETY: every action this host hands to the SDK has the extended context.
     unsafe { raw.cast::<abi::InventoryMenuActionClick>().as_ref() }
         .is_some_and(|action| action.quick_move)
+}
+
+unsafe extern "C" fn action_hotbar(
+    raw: *const abi::InventoryMenuAction,
+) -> abi::InventoryMenuHotbarPress {
+    // SAFETY: the live context is lent only for this callback.
+    unsafe { action_swap_press(raw, false) }
+}
+
+pub unsafe extern "C" fn action_menu_offhand(
+    raw: *const abi::InventoryMenuAction,
+) -> abi::InventoryMenuHotbarPress {
+    // SAFETY: the live context is lent only for this callback.
+    unsafe { action_swap_press(raw, true) }
+}
+
+unsafe fn action_swap_press(
+    raw: *const abi::InventoryMenuAction,
+    offhand: bool,
+) -> abi::InventoryMenuHotbarPress {
+    // SAFETY: all live menu actions have this first-field context.
+    unsafe { raw.cast::<HotbarActionContext>().as_ref() }
+        .filter(|action| {
+            if offhand {
+                action.hotbar.slot == abi::MENU_SWAP_OFFHAND
+            } else {
+                action.hotbar.slot < 9
+            }
+        })
+        .map_or(
+            abi::InventoryMenuHotbarPress {
+                slot: u8::MAX,
+                stack: Str::EMPTY,
+            },
+            |action| action.hotbar,
+        )
+}
+
+pub unsafe extern "C" fn action_hotbar_debit_ticket(raw: *const abi::InventoryMenuAction) -> u64 {
+    // SAFETY: only the host's live menu callback lends the prefixed action.
+    unsafe { raw.cast::<HotbarActionContext>().as_ref() }.map_or(0, |action| action.debit_ticket)
+}
+
+pub unsafe extern "C" fn action_cursor_debit_ticket(raw: *const abi::InventoryMenuAction) -> u64 {
+    // SAFETY: only the host's live menu callback lends the prefixed action.
+    unsafe { raw.cast::<HotbarActionContext>().as_ref() }
+        .map_or(0, |action| action.cursor_debit_ticket)
 }
 
 fn ghost_action(
@@ -945,7 +1318,109 @@ pub fn catalogue_result_view(player: &Player, menu: (u64, u64)) -> Option<Screen
 /// Additional cell results can require exact participant ownership before consuming the same single-use token.
 pub fn catalogue_result_view_if(
     player: &Player,
+    menu: (u64, u64),
+    owns: impl FnOnce(&'static str) -> bool,
+) -> Option<ScreenView> {
+    consume_catalogue_result(player, menu, |_| true, owns)
+}
+
+/// Linked carried bucket results are only available for the actual sample pickup or quick move.
+pub fn linked_bucket_result_view(
+    player: &Player,
+    menu: (u64, u64),
+    quick: bool,
+    charged: bool,
+    owns: impl FnOnce(&'static str) -> bool,
+) -> Option<ScreenView> {
+    let mode = if quick {
+        CatalogueDeviceGesture::QuickResult
+    } else {
+        CatalogueDeviceGesture::Cursor
+    };
+    consume_catalogue_result(
+        player,
+        menu,
+        |scope| {
+            scope.bucket_quick == Some(quick) && (!charged || scope.device_gesture == Some(mode))
+        },
+        owns,
+    )
+}
+
+/// Admit only the captured native cursor pickup or physically clicked quick-move.
+pub fn linked_bucket_deposit_view(
+    player: &Player,
+    menu: (u64, u64),
+    payer: Option<usize>,
+    filled: &'static pumpkin_data::item::Item,
+    charged: bool,
+    owns: impl FnOnce(&'static str) -> bool,
+) -> Option<ScreenView> {
+    use CatalogueDeviceGesture::{Cursor, CursorInsert, QuickPlayer};
+    consume_catalogue_result(
+        player,
+        menu,
+        |scope| {
+            scope
+                .bucket_deposit
+                .is_some_and(|(slot, item)| slot == payer && item.id == filled.id)
+                && (!charged
+                    || payer.map_or(
+                        matches!(scope.device_gesture, Some(Cursor | CursorInsert)),
+                        |slot| scope.device_gesture == Some(QuickPlayer(slot)),
+                    ))
+        },
+        owns,
+    )
+}
+
+/// Capture only the real singleton cursor or physically Shift-clicked main slot.
+pub fn linked_fluid_container_view(
+    player: &Player,
+    menu: (u64, u64),
+    payer: Option<usize>,
+    item: &'static pumpkin_data::item::Item,
+    fill: bool,
+    owns: impl FnOnce(&'static str) -> bool,
+) -> Option<ScreenView> {
+    consume_catalogue_result(
+        player,
+        menu,
+        |scope| {
+            (!fill || payer.is_none() && scope.bucket_quick == Some(false))
+                && scope
+                    .fluid_container
+                    .is_some_and(|(slot, observed)| slot == payer && observed.id == item.id)
+        },
+        owns,
+    )
+}
+
+/// Consume the exact typed click once; a catalogue preview does not lend this scope.
+pub fn linked_catalogue_device_view(
+    player: &Player,
+    menu: (u64, u64),
+    requested: CatalogueDeviceGesture,
+    owns: impl FnOnce(&'static str) -> bool,
+) -> Option<ScreenView> {
+    consume_catalogue_result(
+        player,
+        menu,
+        |scope| {
+            scope.device_gesture.is_some_and(|captured| {
+                captured == requested
+                    || (captured == CatalogueDeviceGesture::Cursor
+                        && requested == CatalogueDeviceGesture::CursorInsert)
+            })
+        },
+        owns,
+    )
+}
+
+fn consume_catalogue_result(
+    player: &Player,
     (kind, inventory): (u64, u64),
+    admits_gesture: impl FnOnce(CatalogueDispatch) -> bool,
     owns: impl FnOnce(&'static str) -> bool,
 ) -> Option<ScreenView> {
     if IN_CALLBACK.get() {
@@ -953,7 +1428,11 @@ pub fn catalogue_result_view_if(
     }
     let mut scope = CATALOGUE_DISPATCH.get()?;
     let id = (player.world().uuid, kind, inventory);
-    if scope.used || scope.id != id || scope.player != player.gameprofile.id {
+    if scope.used
+        || scope.id != id
+        || scope.player != player.gameprofile.id
+        || !admits_gesture(scope)
+    {
         return None;
     }
     let registered = KINDS
@@ -1030,6 +1509,62 @@ unsafe extern "C" fn accept_cursor(
     })
 }
 
+/// Capture only the native catalogue cursor or physically clicked singleton.
+/// A modified insert click uses the existing checked panel binding.
+fn linked_catalogue_payment(
+    click: &pumpkin_inventory::native_menu::GhostClick,
+) -> Option<(Option<usize>, &ItemStack)> {
+    let (slot, payment) = match (click.kind, click.slot, click.player_slot, click.button) {
+        (
+            GhostClickKind::Pickup,
+            Some(_),
+            None,
+            0 | 1 | abi::MENU_CATALOGUE_INSERT_ENTIRE | abi::MENU_CATALOGUE_INSERT_SINGLE,
+        ) => (None, &click.cursor),
+        (GhostClickKind::QuickMove, Some(_), Some(slot @ 0..=35), 0 | 1)
+            if click.cursor.is_empty() =>
+        {
+            (Some(slot), &click.stack)
+        }
+        _ => return None,
+    };
+    (!payment.is_empty() && payment.item_count == 1).then_some((slot, payment))
+}
+
+fn linked_bucket_deposit_click(
+    payment: Option<(Option<usize>, &ItemStack)>,
+) -> Option<CataloguePayment> {
+    use pumpkin_data::item::Item;
+    let (slot, payment) = payment?;
+    let item = payment.item;
+    if item.id != Item::WATER_BUCKET.id && item.id != Item::LAVA_BUCKET.id {
+        return None;
+    }
+    crate::player_transactions::same(payment, &ItemStack::new(1, item)).then_some((slot, item))
+}
+
+const fn catalogue_device_gesture(
+    click: &pumpkin_inventory::native_menu::GhostClick,
+) -> Option<CatalogueDeviceGesture> {
+    use CatalogueDeviceGesture::{Cursor, CursorInsert, QuickPlayer, QuickResult};
+    match (click.kind, click.slot, click.player_slot, click.button) {
+        (GhostClickKind::Pickup, Some(_), None, 0 | 1) => Some(Cursor),
+        (
+            GhostClickKind::Pickup,
+            Some(_),
+            None,
+            abi::MENU_CATALOGUE_INSERT_ENTIRE | abi::MENU_CATALOGUE_INSERT_SINGLE,
+        ) => Some(CursorInsert),
+        (GhostClickKind::QuickMove, Some(_), None, 0 | 1) => Some(QuickResult),
+        (GhostClickKind::QuickMove, Some(_), Some(slot @ 0..=35), 0 | 1)
+            if click.cursor.is_empty() =>
+        {
+            Some(QuickPlayer(slot))
+        }
+        _ => None,
+    }
+}
+
 unsafe extern "C" fn allow_managed_catalogue(
     raw: abi::PlayerRef,
     kind: u64,
@@ -1079,8 +1614,31 @@ unsafe extern "C" fn allow_managed_catalogue(
         {
             return;
         }
-        let Some(_scope) = CatalogueDispatchGuard::enter(id, registered_owner, player, &screen)
-        else {
+        if click.button == abi::MENU_CATALOGUE_PREVIEW {
+            // Presentation only. Do not lend the V7/V8 cursor or world settlement scope.
+            callback(actor, click);
+            return;
+        }
+        let bucket_quick =
+            (click.slot.is_some() && click.player_slot.is_none() && matches!(click.button, 0 | 1))
+                .then_some(match click.kind {
+                    GhostClickKind::Pickup => Some(false),
+                    GhostClickKind::QuickMove => Some(true),
+                    _ => None,
+                })
+                .flatten();
+        let payment = linked_catalogue_payment(click);
+        let Some(_scope) = CatalogueDispatchGuard::enter(CatalogueDispatch {
+            id,
+            registered_owner,
+            player: player.gameprofile.id,
+            screen: Arc::as_ptr(&screen),
+            used: false,
+            bucket_quick,
+            bucket_deposit: linked_bucket_deposit_click(payment),
+            fluid_container: payment.map(|(slot, stack)| (slot, stack.item)),
+            device_gesture: catalogue_device_gesture(click),
+        }) else {
             return;
         };
         callback(actor, click);
@@ -1100,6 +1658,60 @@ unsafe extern "C" fn allow_result_actions(
     let id = (player.world().uuid, kind, inventory);
     let handler = lock(&player.current_screen_handler).clone();
     managed::allow_result_actions(&mut *lock(&handler), id, slots)
+}
+
+unsafe extern "C" fn allow_hotbar_actions(
+    raw: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    slots: u64,
+) -> bool {
+    let Some(player) = open_player(raw) else {
+        return false;
+    };
+    let id = (player.world().uuid, kind, inventory);
+    let handler = lock(&player.current_screen_handler).clone();
+    managed::allow_hotbar_actions(&mut *lock(&handler), id, slots)
+}
+
+pub unsafe extern "C" fn allow_menu_offhand(
+    raw: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    slots: u64,
+) -> bool {
+    let Some(player) = open_player(raw) else {
+        return false;
+    };
+    let id = (player.world().uuid, kind, inventory);
+    let handler = lock(&player.current_screen_handler).clone();
+    let mut live = lock(&handler);
+    if !managed::is_open_view(&*live, id) {
+        return false;
+    }
+    live.as_any_mut()
+        .downcast_mut::<managed::screen::ManagedScreen>()
+        .is_some_and(|screen| screen.allow_swap_actions(slots, true))
+}
+
+pub unsafe extern "C" fn allow_menu_cursor_debit(
+    raw: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    slots: u64,
+) -> bool {
+    let Some(player) = open_player(raw) else {
+        return false;
+    };
+    let id = (player.world().uuid, kind, inventory);
+    let handler = lock(&player.current_screen_handler).clone();
+    let mut live = lock(&handler);
+    if !managed::is_open_view(&*live, id) {
+        return false;
+    }
+    live.as_any_mut()
+        .downcast_mut::<managed::screen::ManagedScreen>()
+        .is_some_and(|screen| screen.allow_cursor_debit(slots))
 }
 
 unsafe extern "C" fn cursor(

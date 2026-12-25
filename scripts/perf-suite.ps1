@@ -149,7 +149,10 @@ function Get-Metrics($summaryPath, $directory) {
     $notes = @($warn + $err | ForEach-Object { ($_ -replace '^.*?\b(WARN|ERROR)\b\s*', '$1 ') -replace '\d+', 'N' } |
         Group-Object | Sort-Object @{ Expression = { $_.Name.StartsWith('ERROR') }; Descending = $true }, @{ Expression = 'Count'; Descending = $true } |
         Select-Object -First 8 | ForEach-Object { $_.Name.Substring(0, [Math]::Min(200, $_.Name.Length)) })
-    [ordered]@{ metrics = $m; log_notes = $notes }
+    $carrierOverflow = @($log | Where-Object {
+        $_ -cmatch '\A(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?[ \t]+)?WARN[ \t]+moddedmc: [1-9][0-9]* custom block states exceed the stock carrier pool and are drawn with display entities\z'
+    }).Count
+    [ordered]@{ metrics = $m; log_notes = $notes; carrier_overflow_warnings = $carrierOverflow }
 }
 
 function Get-FileDigest($path) {
@@ -272,6 +275,11 @@ foreach ($entry in $matrix) {
                 }
                 $summary = & (Join-Path $PSScriptRoot 'perf.ps1') @perf | Select-Object -Last 1
                 $measured = Get-Metrics $summary (Split-Path $summary -Parent)
+                if ($set -eq 'full' -and $scenario -eq 'perf-boot' -and
+                    $subject -ne 'java' -and $measured.carrier_overflow_warnings -gt 0) {
+                    $result.carrier_overflow_warnings = $measured.carrier_overflow_warnings
+                    throw 'Full pack exceeded the stock carrier pool'
+                }
                 if ($scenario -eq 'perf-boot' -and ($null -eq $measured.metrics.boot_fresh_s -or
                         $null -eq $measured.metrics.boot_restart_s)) { throw 'Missing fresh or restart timing' }
                 if ($result.ok) {

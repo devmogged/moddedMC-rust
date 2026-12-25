@@ -1,0 +1,231 @@
+# 3.2.1: a real empty-cursor Control-click on a stored, craftable fluid previews (never pays).
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 2 150 0 minecraft:cauldron
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:1000L},{id:"minecraft:water",amount:1250L}]}}
+cmd setblock -1 150 1 refinedstorage:grid
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:lava",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],outputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+tick 30
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+cmd item replace entity TestClient hotbar.7 with minecraft:bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+client camera {"pos":[-0.5,150,3.5],"yaw":180,"pitch":28}
+client look_at {"pos":[-0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,1]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:lava: 1000 mB"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"minecraft:water: 1250 mB"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+# The first row has real stock and a real empty bucket available, but no recipe.
+client-step 12 screen_click {"dx":-72,"dy":-84,"button":0,"control":true}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lava_bucket"}
+# The second, stored result has an installed recipe. Ctrl opens a new preview, not a withdrawal.
+client-step 12 screen_click {"dx":-54,"dy":-84,"button":0,"control":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1000 mB"}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client screenshot {"name":"refined-grid-paid-water-crafting-preview"}
+# The dependency tree separates the requested water (root) from its paid lava
+# input on the next row, not another independent fluid entry in a flat list.
+client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen {"tooltip_slot":19}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:light_gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/19/tooltip/2","equals":"Needed: 1000"}
+client assert_result {"pointer":"/slots/19/tooltip/3","equals":"Available: 1000"}
+client screenshot {"name":"refined-water-depends-on-lava"}
+client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:lava_bucket"}
+cmd execute if block 2 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
+expect ^Test passed$
+# The player can leave a read-only preview without committing. An installed Pattern
+# removed while its old row is still visible must not start or preview a stale job.
+client-step 10 close_screen
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+cmd setblock 1 150 0 minecraft:stone
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"dx":-54,"dy":-84,"button":0,"control":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Fluid storage - page 1 / 1"}
+cmd execute if block 2 150 0 minecraft:cauldron if block 1 150 0 minecraft:stone if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
+expect ^Test passed$
+client-step 10 close_screen
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
+client look_at {"pos":[0.5,150.5,1.5]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[1.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+client camera {"pos":[-0.5,150,3.5],"yaw":180,"pitch":28}
+client look_at {"pos":[-0.5,150.5,1.5]}
+# Native External Storage makes this network use actual ordinary result buttons. Their
+# independent mask may open a free preview but cannot turn them into editable catalogue cells.
+cmd setblock 0 150 -1 refinedstorage:external_storage[facing=north]
+cmd setblock 0 150 -2 minecraft:barrel
+cmd item replace block 0 150 -2 container.0 with minecraft:bucket 2
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"minecraft:water: 1250 mB"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"dx":-72,"dy":-84,"button":1,"control":true}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 screen_click {"dx":-54,"dy":-84,"button":0,"control":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1000 mB"}
+cmd execute if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:bucket",count:2}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
+expect ^Test passed$
+# Removing the existing water exposes the same craftable-only result (zero actual fluid).
+client-step 10 close_screen
+cmd data remove block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}]
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: Craftable"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:water_bucket"}
+client-step 10 slot_click {"slot":6,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 2000 mB"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:barrier"}
+client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen {"tooltip_slot":19}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/19/tooltip/2","equals":"Needed: 2000"}
+client assert_result {"pointer":"/slots/19/tooltip/3","equals":"Available: 1000"}
+client assert_result {"pointer":"/slots/19/tooltip/4","equals":"Missing: 1000"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:barrier"}
+client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+cmd execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if block 2 150 0 minecraft:cauldron if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+expect ^Test passed$
+client-step 10 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1000 mB"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+# 81,001 exact release droplets require two 1000-mB operations, not one.
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+# A second edit while the first price is pending keeps focus and becomes the final quote.
+client type_text {"text":"1.5"}
+client wait_ticks {"ticks":3}
+client screen_key {"key":"select_all"}
+client type_text {"text":"1.00001235"}
+client wait_ticks {"ticks":40}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 81001 droplets"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:barrier"}
+# The smallest supported request needs one actual whole recipe, never a free partial result.
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"0.00001235"}
+client wait_ticks {"ticks":40}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1 droplet"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client screenshot {"name":"refined-one-droplet-craft-request"}
+# Leave the confirmed, payable quote on screen, but make the amount invalid.
+# A genuine mouse click on Start while the field is invalid cannot launch the old paid task.
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"0"}
+client-step 6 screen_click {"dx":0,"dy":18,"button":0}
+# Numerically positive but below the one-droplet floor: receive an actual server refusal.
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"0.000000001"}
+client wait_ticks {"ticks":35}
+client-step 6 screen_click {"dx":0,"dy":18,"button":0}
+client screenshot {"name":"refined-invalid-subdroplet-quote"}
+cmd execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+expect ^Test passed$
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"0.00001235"}
+client wait_ticks {"ticks":35}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1 droplet"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+cmd execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if block 2 150 0 minecraft:cauldron if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+expect ^Test passed$
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Fluid storage - page 1 / 1"}
+tick 40
+cmd execute if block 2 150 0 minecraft:lava_cauldron if data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 2 150 0 minecraft:lava_cauldron if data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data block -1 150 0 refinedstorage_storage_block.fluids[0]
+expect ^Test passed$
+# A bound Wireless Grid over the same still-open external network pays its real
+# opening charge once; a cost preview adds no task and spends no second FE.
+cmd setblock -2 150 0 refinedstorage:wireless_transmitter[facing=east]
+cmd item replace entity TestClient hotbar.5 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":15L,WirelessMark:58}]
+client hotbar_select {"slot":5}
+client camera {"pos":[0.5,151,0.5],"yaw":0,"pitch":90}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client look_at {"pos":[0.5,158,-4.5]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: Craftable"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"dx":-72,"dy":-84,"button":0,"control":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1000 mB"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:barrier"}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,WirelessMark:58}}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:bucket",count:2}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

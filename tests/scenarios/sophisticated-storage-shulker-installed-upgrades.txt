@@ -1,0 +1,156 @@
+# Actual carried Shulker upgrades retain their paid cargo and the canonical admission policy on both cursor routes.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-storage-shulker-installed-upgrades/shulker.json sophisticated-storage/shulker.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:iron_shulker_box[facing=north]
+botstart hauler
+await 25 \[bot\] joined as hauler
+cmd gamemode survival hauler
+cmd tp hauler 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity hauler hotbar.0 with sophisticatedstorage:advanced_magnet_upgrade[minecraft:custom_data={PaidRoad:451}]
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_magnet_upgrade",count:1,components:{"minecraft:custom_data":{PaidRoad:451}}}] unless data entity hauler Inventory[{id:"sophisticatedstorage:advanced_magnet_upgrade"}]
+cmd item replace entity hauler hotbar.0 with sophisticatedstorage:void_upgrade[minecraft:custom_data={PaidRoad:453,"sophisticatedstorage:filter_settings":{void_type:"always",is_allow_list:1b,filter_items:{"0":{id:"minecraft:coal",count:1}}}}]
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:void_upgrade",components:{"minecraft:custom_data":{PaidRoad:453}}}] unless data entity hauler Inventory[{id:"sophisticatedstorage:void_upgrade"}]
+cmd item replace entity hauler hotbar.7 with minecraft:netherite_pickaxe
+bot hotbar 7
+bot dig start 1028 100 1028 north
+wait 3
+bot dig finish
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1028.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1}}]
+cmd tp @e[type=minecraft:item,x=1028.5,y=100.5,z=1028.5,distance=..3,limit=1,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box"}}] hauler
+await-cmd 10 ^Test passed$ && execute if data entity hauler Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[{id:"sophisticatedstorage:advanced_magnet_upgrade",components:{"minecraft:custom_data":{PaidRoad:451}}}]
+cmd item replace entity hauler hotbar.1 with minecraft:copper_ingot[minecraft:custom_data={PaidRoad:452}] 5
+bot inventory-click 37 left
+bot expect inventory-within 10 cursor minecraft:copper_ingot 5
+await 10 expect inventory ok cursor copper_ingot 5
+bot inventory-click 36 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{PaidRoad:452}}}]
+
+# Magnet and paid Void both survive the portable stay. Coal is matched by Void;
+# a marked ordinary copper stack is retained.
+cmd item replace entity hauler hotbar.1 with minecraft:coal[minecraft:custom_data={PaidRoad:454}] 4
+bot inventory-click 36 left
+bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
+await 10 expect inventory ok cursor .*iron_shulker_box 1
+bot inventory-click 37 right
+bot expect inventory-within 10 slot 37 minecraft:air 0
+await 10 expect inventory ok slot 37 air 0
+bot inventory-click 36 left
+await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{PaidRoad:452}}}] unless data entity hauler Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{id:"minecraft:coal"}]
+
+# A Chest-owned bank ignores its Shulker-only ban and the block-side I/O filter
+# on a manual deposit. The paid vanilla hopper still cannot push this gold.
+cmd setblock 1034 100 1028 sophisticatedstorage:iron_chest[facing=north,type=single,waterlogged=false]
+cmd tp hauler 1034.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1034\.5.*1025\.5
+cmd item replace entity hauler hotbar.1 with sophisticatedstorage:filter_upgrade[minecraft:custom_data={PaidRoad:455,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:diamond",count:1}}}}]
+bot hotbar 1
+bot use 1034 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:filter_upgrade",components:{"minecraft:custom_data":{PaidRoad:455}}}] unless data entity hauler Inventory[{id:"sophisticatedstorage:filter_upgrade"}]
+cmd setblock 1034 101 1028 minecraft:hopper[facing=down]
+cmd item replace block 1034 101 1028 container.0 with minecraft:gold_ingot[minecraft:custom_data={PaidRoad:456}] 3
+wait 3
+await-cmd 10 ^Test passed$ && execute if data block 1034 101 1028 Items[{id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PaidRoad:456}}}] unless data block 1034 100 1028 Items[0]
+cmd item replace entity hauler hotbar.1 with sophisticatedcore:ender_linker
+cmd item replace entity hauler hotbar.2 with sophisticatedstorage:iron_shulker_box[minecraft:custom_data={PaidRoad:457}]
+bot use 1034 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1034 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data entity hauler Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+bot inventory-click 37 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 38 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{Slot:2b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+cmd item replace entity hauler hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={PaidRoad:458}] 7
+bot inventory-click 38 left
+bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
+await 10 expect inventory ok cursor .*iron_shulker_box 1
+bot inventory-click 40 right
+bot expect inventory-within 10 slot 40 minecraft:air 0
+await 10 expect inventory ok slot 40 air 0
+bot inventory-click 38 left
+await-cmd 12 ^Test passed$ && execute unless data entity hauler Inventory[{id:"minecraft:gold_ingot"}] unless data entity hauler Inventory[{Slot:2b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0]
+
+# A real Shulker-owned bank with the Advanced Filter still refuses the same
+# configured item. The cursor does not pay, but an eligible emerald does.
+cmd setblock 1036 100 1028 sophisticatedstorage:iron_shulker_box[facing=north]
+cmd tp hauler 1036.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1036\.5.*1025\.5
+cmd item replace entity hauler hotbar.1 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={PaidRoad:459}]
+bot hotbar 1
+bot use 1036 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1036 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",components:{"minecraft:custom_data":{PaidRoad:459}}}] unless data entity hauler Inventory[{id:"sophisticatedstorage:advanced_filter_upgrade"}]
+cmd item replace entity hauler hotbar.1 with sophisticatedcore:ender_linker
+cmd item replace entity hauler hotbar.3 with sophisticatedstorage:iron_shulker_box[minecraft:custom_data={PaidRoad:460}]
+bot use 1036 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1036 100 1028 "sophisticatedstorage:shared_bank" unless data block 1036 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} if data entity hauler Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data"
+bot inventory-click 37 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+cmd item replace entity hauler hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={PaidRoad:461}] 6
+bot inventory-click 40 left
+bot expect inventory-within 10 cursor minecraft:gold_ingot 6
+await 10 expect inventory ok cursor gold_ingot 6
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor minecraft:gold_ingot 6
+await 10 expect inventory ok cursor gold_ingot 6
+bot inventory-click 40 left
+await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{id:"minecraft:gold_ingot",count:6,components:{"minecraft:custom_data":{PaidRoad:461}}}]
+cmd item replace entity hauler hotbar.5 with minecraft:emerald[minecraft:custom_data={PaidRoad:462}] 3
+bot inventory-click 41 left
+bot expect inventory-within 10 cursor minecraft:emerald 3
+await 10 expect inventory ok cursor emerald 3
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart hauler
+await 25 \[bot\] joined as hauler
+cmd tp hauler 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+bot hotbar 0
+bot place 1028 99 1028 up
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{PaidRoad:452}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_magnet_upgrade",components:{"minecraft:custom_data":{PaidRoad:451}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:void_upgrade",components:{"minecraft:custom_data":{PaidRoad:453}}}] unless data block 1028 100 1028 Items[{id:"minecraft:coal"}]
+cmd tp hauler 1034.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1034\.5.*1025\.5
+bot hotbar 8
+bot use 1034 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 7
+await 10 expect inventory ok slot 0 gold_ingot 7
+bot inventory-click 0 swap-6
+await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{PaidRoad:458}}}] if data block 1034 101 1028 Items[{id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PaidRoad:456}}}]
+bot inventory-close
+await 10 did: inventory-close
+cmd tp hauler 1036.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1036\.5.*1025\.5
+bot use 1036 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:emerald 3
+await 10 expect inventory ok slot 0 emerald 3
+bot inventory-click 0 swap-5
+await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{Slot:5b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PaidRoad:462}}}] if data entity hauler Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:6,components:{"minecraft:custom_data":{PaidRoad:461}}}] unless data block 1036 100 1028 Items[0]
+bot inventory-close
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop

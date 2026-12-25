@@ -1,0 +1,61 @@
+# -Seed 20261126
+# An ordinary Survival-held block never places into the station while the player opens its assembly controls.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+cmd gamemode survival tester
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd item replace entity tester weapon.mainhand with minecraft:cobblestone[minecraft:custom_data={SeatShop:31}] 3
+bot use 2451 100 2450 south
+await 8 dialog button: Disassemble train -> create:train_name/1/enter_assembly
+cmd tp tester 2440.5 101 2451.5
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot click create:train_name/1/enter_assembly
+await-cmd 7 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450 south
+await 8 dialog button: Disassemble train -> create:train_name/2/enter_assembly
+bot click create:train_name/2/enter_assembly
+await-cmd 8 Connected .* Assembling$ && station 2451 100 2450
+await-cmd 8 ^Test passed$ && execute if block 2451 100 2450 create:track_station[assembling=true] if block 2450 101 2449 create:small_bogey if block 2450 102 2449 create:controls unless block 2451 100 2451 minecraft:cobblestone
+bot use 2451 100 2450 south
+await 8 dialog button: Leave assembly mode -> create:train_name/3/leave_assembly
+bot click create:train_name/3/leave_assembly
+await-cmd 8 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
+bot use 2451 100 2450 south
+await 8 dialog button: Enter assembly mode -> create:train_name/4/enter_assembly
+bot click create:train_name/4/enter_assembly
+await-cmd 8 Connected .* Assembling$ && station 2451 100 2450
+bot use 2451 100 2450 south
+await 8 dialog button: Assemble train -> create:train_name/5/assemble_train
+bot click create:train_name/5/assemble_train
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 minecraft:air if block 2450 102 2449 minecraft:air
+await-cmd 8 Found 3 matching item && clear tester minecraft:cobblestone[minecraft:custom_data={SeatShop:31}] 0
+bot quit
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd setblock 2450 101 2449 minecraft:obsidian
+bot use 2451 100 2450 south
+await 8 dialog button: Disassemble train -> create:train_name/1/enter_assembly
+bot click create:train_name/1/enter_assembly
+await 8 Clear the space around the train before disassembling
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+await-cmd 8 ^Test passed$ && execute if block 2451 100 2450 create:track_station[assembling=false] if block 2450 101 2449 minecraft:obsidian if block 2450 102 2449 minecraft:air
+cmd setblock 2450 101 2449 minecraft:air
+bot use 2451 100 2450 south
+await 8 dialog button: Disassemble train -> create:train_name/2/enter_assembly
+bot click create:train_name/2/enter_assembly
+await-cmd 8 Connected .* Assembling$ && station 2451 100 2450
+await-cmd 8 ^Test passed$ && execute if block 2451 100 2450 create:track_station[assembling=true] if block 2450 101 2449 create:small_bogey if block 2450 102 2449 create:controls
+await-cmd 8 Found 3 matching item && clear tester minecraft:cobblestone[minecraft:custom_data={SeatShop:31}] 0
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error

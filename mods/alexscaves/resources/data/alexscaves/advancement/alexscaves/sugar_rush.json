@@ -1,0 +1,27 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:sundae"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.sugar_rush.title",
+      "fallback": "Sweet Sweet Speeding Up"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.sugar_rush.desc",
+      "fallback": "Obtain the Sugar Rush effect from eating too many sweets"
+    },
+    "frame": "goal"
+  },
+  "parent": "alexscaves:alexscaves/eat_block_of_chocolate",
+  "criteria": {
+    "all_effects": {
+      "trigger": "minecraft:effects_changed",
+      "conditions": {
+        "effects": {
+          "alexscaves:sugar_rush": {}
+        }
+      }
+    }
+  }
+}

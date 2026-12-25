@@ -1,9 +1,11 @@
-"""Generate recipe advancements with plain inventory triggers and live pickup checks."""
+"""Generate recipe unlocks and player progression from original inventory predicates."""
 
 from collections import defaultdict
 
+import re
+
 import port_crafting
-from port_jar import CONDITIONS, REGISTRY_RENAMES
+from port_jar import CONDITIONS, REGISTRY_RENAMES, resource_items
 
 
 def rewards(value):
@@ -46,6 +48,18 @@ def inventory(rule):
     return names if isinstance(values, list) else names[0]
 
 
+def requirements(value, criteria):
+    required = value.get("requirements", [[key] for key in criteria])
+    if (not isinstance(required, list) or not 1 <= len(required) <= len(criteria)
+            or any(not isinstance(group, list) or not 1 <= len(group) <= len(criteria) for group in required)):
+        raise ValueError("invalid advancement requirements")
+    names = [key for group in required for key in group]
+    if (len(names) != len(criteria) or not all(isinstance(k, str) and k for k in names)
+            or set(names) != criteria.keys()):
+        raise ValueError("review missing or repeated advancement criteria")
+    return required
+
+
 def normalize(value, recipes):
     if value.keys() & CONDITIONS:
         raise ValueError("loader conditions")
@@ -56,14 +70,7 @@ def normalize(value, recipes):
     criteria = value.get("criteria")
     if not isinstance(criteria, dict) or not 1 <= len(criteria) <= 128:
         raise ValueError("invalid advancement criteria")
-    required = value.get("requirements", [[key] for key in criteria])
-    if (not isinstance(required, list) or not 1 <= len(required) <= len(criteria)
-            or any(not isinstance(group, list) or not 1 <= len(group) <= len(criteria) for group in required)):
-        raise ValueError("invalid advancement requirements")
-    names = [key for group in required for key in group]
-    if (len(names) != len(criteria) or not all(isinstance(k, str) and k for k in names)
-            or set(names) != criteria.keys()):
-        raise ValueError("review missing or repeated advancement criteria")
+    required = requirements(value, criteria)
     result, inputs = {}, {}
     for key, rule in criteria.items():
         if not isinstance(rule, dict) or rule.keys() - {"trigger", "conditions"}:
@@ -98,6 +105,109 @@ def normalize(value, recipes):
 def recipe_unlock(path, value):
     return (path.split("/")[1] == "advancement" and isinstance(value, dict)
             and isinstance(value.get("rewards"), dict) and "recipes" in value["rewards"])
+
+
+def inventory_progress(path, value):
+    """Classification only. The decoder must validate every field before staging it."""
+    criteria = value.get("criteria") if isinstance(value, dict) else None
+    return (path.split("/")[1] == "advancement" and isinstance(value, dict) and "display" in value and "rewards" not in value
+            and isinstance(criteria, dict) and bool(criteria)
+            and all(isinstance(c, dict) and c.get("trigger") == "minecraft:inventory_changed" for c in criteria.values()))
+
+
+def progress_data(path, value):
+    """Project actual earned inventory criteria; do not approximate other triggers as inventory grants."""
+    if (not inventory_progress(path, value) or path.startswith("minecraft/")
+            or value.keys() - {"parent", "criteria", "requirements", "display", "sends_telemetry_event"}
+            or type(value.get("sends_telemetry_event", False)) is not bool):
+        raise ValueError("review gameplay advancement fields, namespace or rewards")
+    criteria = value["criteria"]
+    if not 1 <= len(criteria) <= 128 or not all(isinstance(key, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", key) for key in criteria):
+        raise ValueError("review gameplay progression criteria")
+    requirements(value, criteria)  # preserve the actual groups and their original criterion names
+    if "parent" in value:
+        port_crafting.item(value["parent"])
+    result = {}
+    for key, rule in criteria.items():
+        conditions = rule.get("conditions", {})
+        if rule.keys() - {"trigger", "conditions"} or not isinstance(conditions, dict) or conditions.keys() - {"items"}:
+            raise ValueError("review unsupported inventory or player condition")
+        items = conditions.get("items", [])
+        if not isinstance(items, list) or len(items) > 36:
+            raise ValueError("invalid inventory predicate count")
+        converted = []
+        for entry in items:
+            if not isinstance(entry, dict):
+                raise ValueError("invalid inventory predicate")
+            selector = inventory({k: v for k, v in entry.items() if k != "count"})
+            current = {"items": selector}
+            if "count" in entry:
+                count = entry["count"]
+                # The host decodes a scalar as an exact, two-sided stack bound.
+                if type(count) is int:
+                    count = {"min": count, "max": count}
+                if (not isinstance(count, dict) or not count or count.keys() - {"min", "max"}
+                        or not all(type(n) is int and 0 <= n <= 2**31-1 for n in count.values())
+                        or count.get("min", 0) > count.get("max", 2**31-1)):
+                    raise ValueError("invalid inventory stack count")
+                current["count"] = dict(count)
+            converted.append(current)
+        result[key] = dict(rule, conditions={"items": converted}) if "items" in conditions else dict(rule)
+    display = value["display"]
+    if (not isinstance(display, dict) or display.keys() - {"title", "description", "icon", "frame", "background",
+                                                          "show_toast", "announce_to_chat", "hidden"}
+            or not {"title", "description", "icon"} <= display.keys()
+            or not all(type(display.get(field, False)) is bool for field in ("show_toast", "announce_to_chat", "hidden"))
+            or display.get("frame", "task") not in ("task", "goal", "challenge")):
+        raise ValueError("review gameplay advancement display")
+    for component in (display["title"], display["description"]):
+        if isinstance(component, str):
+            if len(component) <= 1024:
+                continue
+        elif isinstance(component, dict) and not component.keys() - {"translate", "text", "color", "fallback"}:
+            base = component.keys() & {"translate", "text"}
+            if (len(base) == 1 and ("fallback" not in component or "translate" in component)
+                    and all(isinstance(v, str) and len(v) <= 1024 for v in component.values())):
+                continue
+        raise ValueError("review composite gameplay advancement text")
+    icon = display["icon"]
+    if (not isinstance(icon, dict) or icon.keys() not in ({"id"}, {"count", "id"}, {"item"})
+            or type(icon.get("count", 1)) is not int or icon.get("count", 1) != 1):
+        raise ValueError("review non-default inventory progression icon")
+    display = dict(display, icon={"id": port_crafting.item(icon.get("id", icon.get("item")))})
+    if "count" in icon:
+        display["icon"]["count"] = 1
+    if "background" in display:
+        ns, name = port_crafting.item(display["background"]).split(":")
+        if name.startswith("textures/") and name.endswith(".png"):
+            name = name[len("textures/"):-4]
+        display["background"] = port_crafting.item(ns + ":" + name)
+    return dict(value, criteria=result, display=display)
+
+
+def progress_parent(path, source, available, current):
+    """No missing or cyclic branches. An existing parent can be a reviewed custom trigger."""
+    seen = {path}
+    while parent := source.get("parent"):
+        namespace, name = port_crafting.item(parent).split(":")
+        key = namespace + "/advancement/" + name + ".json"
+        if key in seen or len(seen) > 128:
+            return "cyclic or oversized inventory progression branch"
+        seen.add(key)
+        source = current(key)
+        if source is not None:
+            if not isinstance(source, dict):
+                return "invalid local advancement parent"
+            continue
+        source = available(key)
+        if source is None:
+            return "select or stage the advancement parent"
+        if not inventory_progress(key, source):
+            return "review custom advancement parent"
+        try:
+            progress_data(key, source)
+        except ValueError:
+            return "review incomplete advancement parent"
 
 
 def target(path, value):
@@ -142,7 +252,7 @@ def example(path, value, tags, validate=None):
 def collect(port, release, dependencies, resources, review, validate, conditions):
     tags = None
     cases = []
-    for path, (value, raw) in sorted(release.data.items()):
+    for path, (value, raw) in resource_items(release.data, "advancement", ordered=True):
         if not recipe_unlock(path, value):
             continue
         try:

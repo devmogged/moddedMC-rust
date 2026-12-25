@@ -1,10 +1,11 @@
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
-    abi::{CollisionBox, UNLOADED_STATE},
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::{BlockUpdate, CollisionBox, UNLOADED_STATE, UPDATE_ALL, UPDATE_CLIENTS},
     block_light::BlockLight,
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
-    content::{Content, NeighborShape, World, placement},
-    items,
+    block_ticks::{self, ScheduledBlock},
+    content::{Content, NeighborShape, World, WorldExtension, placement},
+    items, stacks,
 };
 
 use crate::{
@@ -15,10 +16,10 @@ use crate::{
     primordial_plants::register_pot,
 };
 
-const VINE: &str = "alexscaves:archaic_vine";
-const VINE_PLANT: &str = "alexscaves:archaic_vine_plant";
+pub(crate) const VINE: &str = "alexscaves:archaic_vine";
+pub(crate) const VINE_PLANT: &str = "alexscaves:archaic_vine_plant";
 const SPONGE: &str = "alexscaves:ping_pong_sponge";
-const FLYTRAP: &str = "alexscaves:flytrap";
+pub(crate) const FLYTRAP: &str = "alexscaves:flytrap";
 const LICOROOT: &str = "alexscaves:licoroot_vine";
 const PLANT: Material = Material {
     template: "minecraft:short_grass",
@@ -28,6 +29,24 @@ const PLANT: Material = Material {
     sound_from: "minecraft:vine",
     tool_required: false,
 };
+
+const MATURE_VINE: u8 = 25;
+const VINE_GROW_DECAY: f64 = 0.826;
+
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    content.require_extension(WorldExtension::CompareTransition)?;
+    content.require_extension(WorldExtension::DimensionMinimumY)?;
+    block_ticks::require()?;
+    Ok(())
+}
+
+struct Flytrap;
+
+impl ScheduledBlock for Flytrap {
+    fn tick(world: World<'_>, pos: Pos, state: u32) {
+        switch_trap(world, pos, state, true);
+    }
+}
 
 pub(crate) fn register(
     content: Content,
@@ -172,6 +191,9 @@ pub(crate) fn register(
     )?;
     content.set_potted_plant(registry, "alexscaves:potted_flytrap", FLYTRAP)?;
     register_pot(content, physics, registry, "underweed", "Underweed")?;
+    block_ticks::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register::<Flytrap>(registry, FLYTRAP)?;
 
     let mut variants = Vec::<Variant>::with_capacity(24);
     for face in [1, 0, 2, 3, 4, 5] {
@@ -384,4 +406,144 @@ pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
         _ => None,
     }
     .filter(|&next| next != query.state)
+}
+
+pub(crate) fn random_tick(world: World<'_>, pos: Pos, state: u32) -> bool {
+    let Some((id, props)) = describe(state) else {
+        return false;
+    };
+    if matches!(id.as_str(), VINE | VINE_PLANT) {
+        return true;
+    }
+    if id != FLYTRAP {
+        return false;
+    }
+    let open = props == "open=true";
+    if switch_trap(world, pos, state, !open)
+        && open
+        && let (Ok(ticks), Some(delay)) = (block_ticks::require(), world.random_int(100))
+    {
+        ticks.schedule(world, pos, 100 + delay as u32);
+    }
+    true
+}
+
+fn switch_trap(world: World<'_>, pos: Pos, state: u32, open: bool) -> bool {
+    let Some((id, _)) = describe(state) else {
+        return false;
+    };
+    if id != FLYTRAP {
+        return false;
+    }
+    let Some(next) = CONTENT
+        .get()
+        .and_then(|api| api.state(&format!("{FLYTRAP}[open={open}]")))
+    else {
+        return false;
+    };
+    next != state
+        && world.compare_transition(
+            BlockUpdate {
+                position: pos,
+                state: next,
+                flags: UPDATE_CLIENTS,
+            },
+            state,
+            None,
+        )
+}
+
+fn vine_age(properties: &str) -> Option<u8> {
+    properties
+        .split(',')
+        .find_map(|property| property.strip_prefix("age=")?.parse().ok())
+        .filter(|&age| age <= MATURE_VINE)
+}
+
+fn is_air(id: &str) -> bool {
+    matches!(
+        id,
+        "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+    )
+}
+
+fn next_vine_age(age: u8) -> u8 {
+    age.saturating_add(1).min(MATURE_VINE)
+}
+
+/// The release overrides Archaic Vine randomTick with a no-op. Only bonemeal
+/// enters GrowingPlantHeadBlock's deliberate growth path.
+fn grow_vine(world: World<'_>, mut pos: Pos) -> Option<bool> {
+    let content = *CONTENT.get()?;
+    let bottom = world.min_y()?;
+    let head = loop {
+        let (id, props) = block(world, pos)?;
+        if id == VINE {
+            break vine_age(&props)?;
+        }
+        if id != VINE_PLANT || pos.y <= bottom {
+            return Some(false);
+        }
+        pos = relative(pos, 0);
+    };
+    if pos.y <= bottom || !block(world, relative(pos, 0)).is_some_and(|(id, _)| is_air(&id)) {
+        return Some(false);
+    }
+    let mut chance = 1.0;
+    let mut age = head;
+    while pos.y > bottom && world.random_double()? < chance {
+        let target = relative(pos, 0);
+        let mut loaded = [UNLOADED_STATE];
+        world.read(&[target], &mut loaded);
+        if !describe(loaded[0]).is_some_and(|(id, _)| is_air(&id)) {
+            break;
+        }
+        age = next_vine_age(age);
+        let expected = loaded[0];
+        let next = content.state(&format!("{VINE}[age={age}]"))?;
+        if !world.compare_transition(
+            BlockUpdate {
+                position: target,
+                state: next,
+                flags: UPDATE_ALL,
+            },
+            expected,
+            None,
+        ) {
+            break;
+        }
+        // Neighbor-shape dispatch turns the previous head into the supporting body.
+        pos = target;
+        chance *= VINE_GROW_DECAY;
+    }
+    Some(true)
+}
+
+pub(crate) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
+    let (id, _) = describe(state)?;
+    match id.as_str() {
+        VINE | VINE_PLANT => Some(grow_vine(world, pos).unwrap_or(false)),
+        FLYTRAP => {
+            let Some((stacks, item)) = stacks::require()
+                .ok()
+                .zip(fastnbt::to_bytes(&fastnbt::nbt!({"id": FLYTRAP,"count":1i32})).ok())
+            else {
+                return Some(false);
+            };
+            let mut at = pos.center();
+            at[1] += 0.15;
+            Some(stacks.spawn(world, at, [0.0, 0.15, 0.0], &item).is_some())
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn vine_age_caps_and_air_admission_does_not_treat_liquid_or_replaceable_as_empty() {
+    assert_eq!(next_vine_age(24), 25);
+    assert_eq!(next_vine_age(25), 25);
+    assert!(is_air("minecraft:cave_air"));
+    assert!(!is_air("minecraft:water"));
+    assert!(!is_air("minecraft:short_grass"));
 }

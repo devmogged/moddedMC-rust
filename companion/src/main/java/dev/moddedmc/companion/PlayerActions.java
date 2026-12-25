@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -51,9 +52,11 @@ import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemUseAnimation;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.phys.Vec3;
@@ -70,12 +73,21 @@ public final class PlayerActions {
     private static final String INVENTORY = "moddedmc:mounted_inventory";
     private static final String[] DIRECTIONS = {"forward", "back", "left", "right"};
     private static final String INVENTORY_BUTTON = "moddedmc:inventory_button/";
+    private static final String WORN_INVENTORY = "moddedmc:worn_inventory/";
+    private static final String WORN_INVENTORY_UNLOCKED = "moddedmc:worn_inventory_unlocked/";
+    private record WornInventory(Definition action, boolean lockDisplay) {}
+    private static final Map<Identifier, WornInventory> wornInventories = new HashMap<>();
+    private static Screen wornRequestScreen;
+    private static boolean wornRequestPending;
     private static final String ATTACK_CLICK = "moddedmc:attack_click/";
     private static final Map<Identifier, Definition> attackClicks = new HashMap<>();
     private static final String ACTIVE_USE_ATTACK = "moddedmc:active_use_attack/";
     private static final Map<Identifier, Definition> activeUseAttack = new HashMap<>();
     private static final String ITEM_ATTACK = "moddedmc:item_attack/";
     private static final String ITEM_SCROLL = "moddedmc:shift_scroll/";
+    private static final String ITEM_CTRL_SCROLL = "moddedmc:ctrl_scroll/";
+    private static final String ITEM_CTRL_USE = "moddedmc:ctrl_use/";
+    private static final Map<Identifier, Definition> itemCtrlUse = new HashMap<>();
     private static final String MERCHANT_KEY = "moddedmc:merchant/";
     private static final String CYCLE_TRADES = "easy_villagers:cycle_trades";
     private static final Identifier CYCLE_TEXTURE =
@@ -83,6 +95,11 @@ public final class PlayerActions {
     private static final Map<ItemScroll, Definition> itemScroll = new HashMap<>();
     private static final Map<ItemAttack, Definition> passengerAttack = new HashMap<>();
     private static final List<InventoryButton> inventoryButtons = new ArrayList<>();
+    // Optional ordinary action bound to the attack mapping only for one
+    // server-identified mount. Older clients ignore this unknown mapping.
+    private static final String MOUNT_ATTACK_KIND = "moddedmc:mounted_attack/";
+    private static final Map<Identifier, Definition> mountAttacks = new HashMap<>();
+    private static boolean clickedMountAttack;
     private static final String BUILTIN_KEY = "moddedmc:mounted";
     private static final String MOUNTED_USE_KEY = "moddedmc:mounted_use";
     private static final String MOUNTED_JUMP_KEY = "moddedmc:mounted_jump";
@@ -94,6 +111,7 @@ public final class PlayerActions {
     private static int markerRetry;
     private static int mountTipsUntil;
     private static int scopedScroll;
+    private static final ArrayDeque<Integer> directDetents = new ArrayDeque<>();
     private static boolean scopedAiming, scopedClick;
     private static CameraType savedCamera;
     private static int queriedVehicle;
@@ -288,16 +306,17 @@ public final class PlayerActions {
         if (clicked) send(client, action, PRESSED);
     }
 
-    private record ItemScroll(Identifier model, boolean forward) {
+    private record ItemScroll(Identifier model, char step, boolean control) {
         static ItemScroll parse(Definition action) {
-            if (action.targeted || action.phases != PRESSED) return null;
-            String binding = action.key.substring(ITEM_SCROLL.length());
+            if (action.targeted || action.hover || action.phases != PRESSED) return null;
+            boolean control = action.key.startsWith(ITEM_CTRL_SCROLL);
+            String binding = action.key.substring((control ? ITEM_CTRL_SCROLL : ITEM_SCROLL).length());
             int suffix = binding.lastIndexOf('/');
             if (suffix <= 0 || suffix != binding.length() - 2) return null;
-            char direction = binding.charAt(suffix + 1);
-            if (direction != '+' && direction != '-') return null;
+            char step = binding.charAt(suffix + 1);
+            if (step != '+' && step != '-' && !(control && step == '~')) return null;
             var model = Identifier.tryParse(binding.substring(0, suffix));
-            return model == null ? null : new ItemScroll(model, direction == '+');
+            return model == null ? null : new ItemScroll(model, step, control);
         }
     }
 
@@ -306,10 +325,38 @@ public final class PlayerActions {
         var client = Minecraft.getInstance();
         var player = client.player;
         if (client.gui.screen() != null || client.getConnection() == null || player == null
-                || !player.isAlive() || !player.isShiftKeyDown()) return false;
+                || !player.isAlive()) return false;
         var model = player.getMainHandItem().get(DataComponents.ITEM_MODEL);
         if (model == null) return false;
-        var action = itemScroll.get(new ItemScroll(model, vertical > 0));
+        char step = vertical > 0 ? '+' : '-';
+        if (client.hasControlDown()) {
+            var action = itemScroll.get(new ItemScroll(model, step, true));
+            if (action != null && !player.isSpectator()) {
+                // Positive fractional motion means a face step, but not a
+                // distance step; the server knows which phase the tool is in.
+                double magnitude = Math.abs(vertical);
+                double steps = vertical > 0 ? Math.floor(magnitude) : Math.ceil(magnitude);
+                for (int i = 0, limit = (int) Math.min(steps, 16); i < limit; i++) send(client, action, PRESSED);
+                if (vertical > 0 && magnitude != steps && steps < 16) {
+                    var fraction = itemScroll.get(new ItemScroll(model, '~', true));
+                    if (fraction != null) send(client, fraction, PRESSED);
+                }
+                return true;
+            }
+        }
+        var action = player.isShiftKeyDown() ? itemScroll.get(new ItemScroll(model, step, false)) : null;
+        if (action == null) return false;
+        send(client, action, PRESSED);
+        return true;
+    }
+
+    public static boolean controlUseHeldItem(Minecraft client) {
+        var player = client.player;
+        if (!enabled || itemCtrlUse.isEmpty() || !client.hasControlDown()
+                || player == null || !player.isAlive() || player.isSpectator()
+                || player.isShiftKeyDown() || client.gui.screen() != null || client.getConnection() == null) return false;
+        var model = player.getMainHandItem().get(DataComponents.ITEM_MODEL);
+        var action = model == null ? null : itemCtrlUse.get(model);
         if (action == null) return false;
         send(client, action, PRESSED);
         return true;
@@ -404,9 +451,28 @@ public final class PlayerActions {
                 if (binding != null) passengerAttack.putIfAbsent(binding, action);
                 continue;
             }
-            if (action.key.startsWith(ITEM_SCROLL)) {
+            if (action.key.startsWith(ITEM_CTRL_USE)) {
+                var model = Identifier.tryParse(action.key.substring(ITEM_CTRL_USE.length()));
+                if (model != null && !model.getNamespace().equals("minecraft")
+                        && !action.targeted && !action.hover && action.phases == PRESSED) {
+                    itemCtrlUse.putIfAbsent(model, action);
+                }
+                continue;
+            }
+            if (action.key.startsWith(ITEM_SCROLL) || action.key.startsWith(ITEM_CTRL_SCROLL)) {
                 var binding = ItemScroll.parse(action);
                 if (binding != null) itemScroll.putIfAbsent(binding, action);
+                continue;
+            }
+            if (action.key.startsWith(WORN_INVENTORY) || action.key.startsWith(WORN_INVENTORY_UNLOCKED)) {
+                boolean lockDisplay = action.key.startsWith(WORN_INVENTORY);
+                var raw = action.key.substring((lockDisplay ? WORN_INVENTORY : WORN_INVENTORY_UNLOCKED).length());
+                var item = Identifier.tryParse(raw);
+                if (item != null && raw.equals(item.toString())
+                        && !item.getNamespace().equals("minecraft")
+                        && !action.targeted && !action.hover && action.phases == PRESSED) {
+                    wornInventories.putIfAbsent(item, new WornInventory(action, lockDisplay));
+                }
                 continue;
             }
             if (action.key.startsWith(INVENTORY_BUTTON)) {
@@ -416,6 +482,15 @@ public final class PlayerActions {
             }
             if (action.key.equals("moddedmc:mount_control")) {
                 if (!action.targeted) mountControls.put(action.id, action);
+                continue;
+            }
+            if (action.key.startsWith(MOUNT_ATTACK_KIND)) {
+                var text = action.key.substring(MOUNT_ATTACK_KIND.length());
+                var kind = Identifier.tryParse(text);
+                if (!action.targeted && !action.hover && kind != null && text.equals(kind.toString())
+                        && !kind.getNamespace().equals("minecraft") && (action.phases & PRESSED) != 0) {
+                    mountAttacks.putIfAbsent(kind, action);
+                }
                 continue;
             }
             if (action.key.equals(BUILTIN_KEY)) {
@@ -458,7 +533,11 @@ public final class PlayerActions {
         SoulCandles.enabled = false;
         active.clear();
         inventoryButtons.clear();
+        wornInventories.clear();
+        wornRequestScreen = null;
+        wornRequestPending = false;
         itemScroll.clear();
+        itemCtrlUse.clear();
         passengerAttack.clear();
         attackClicks.clear();
         activeUseAttack.clear();
@@ -471,6 +550,8 @@ public final class PlayerActions {
 
     private static void resetMounted() {
         mounted.clear();
+        mountAttacks.clear();
+        clickedMountAttack = false;
         clearScoped(Minecraft.getInstance());
         queriedVehicle = 0;
         confirmedVehicle = false;
@@ -524,7 +605,24 @@ public final class PlayerActions {
                 && client.gui.screen() == null;
     }
 
+    private static Definition matchingMountAttack(Minecraft client) {
+        if (!enabled || client.getConnection() == null || mountAttacks.isEmpty() || client.player == null
+                || !client.player.isAlive() || client.gui.screen() != null) return null;
+        var vehicle = client.player.getVehicle();
+        if (vehicle == null || vehicle.getFirstPassenger() != client.player) return null;
+        return mountAttacks.get(MobPresentation.registryIdentity(vehicle));
+    }
+
     public static boolean suppressAttack(Minecraft client) {
+        return matchingMountAttack(client) != null || mountedEligible(client) && mounted.containsKey(ATTACK);
+    }
+
+    public static boolean suppressAttackPress(Minecraft client) {
+        if (matchingMountAttack(client) != null) {
+            // Vanilla may have consumed a quick click before the mounted tick.
+            clickedMountAttack = true;
+            return true;
+        }
         return mountedEligible(client) && mounted.containsKey(ATTACK);
     }
 
@@ -566,6 +664,12 @@ public final class PlayerActions {
         return controlTag(scopedMount, scopedMarker);
     }
 
+    static CompoundTag trainCabTag(Minecraft client) {
+        if (client.player == null || client.player.isSpectator()) return null;
+        var tag = scopedTag(client);
+        return tag != null && tag.contains("create:cab_speed") ? tag : null;
+    }
+
     private static Definition scopedUse(Minecraft client) {
         var tag = scopedTag(client);
         return tag == null ? null : mountControls.get(tag.getStringOr("moddedmc:mount_use", ""));
@@ -581,9 +685,11 @@ public final class PlayerActions {
         markerRetry = 0;
         mountTipsUntil = 0;
         scopedScroll = 0;
+        directDetents.clear();
         scopedAiming = false;
         scopedClick = false;
         scopedInput.reset();
+        TrainCabHud.tick(client, null);
     }
 
     private static void tickScoped(Minecraft client) {
@@ -594,7 +700,10 @@ public final class PlayerActions {
             scopedMount = vehicle;
         }
         if (vehicle == null || client.level == null || mountControls.isEmpty()) return;
-        if (controlTag(vehicle, scopedMarker) == null && markerRetry++ % 5 == 0) {
+        if (vehicle instanceof ItemDisplay display && controlTag(vehicle, display) != null) {
+            // An invisible control seat can carry its own scope.
+            scopedMarker = display;
+        } else if (controlTag(vehicle, scopedMarker) == null && markerRetry++ % 5 == 0) {
             scopedMarker = null;
             for (Entity entity : client.level.entitiesForRendering()) {
                 if (entity instanceof ItemDisplay display && controlTag(vehicle, display) != null) {
@@ -603,8 +712,17 @@ public final class PlayerActions {
                 }
             }
         }
-        var use = scopedUse(client);
         var tag = scopedTag(client);
+        TrainCabHud.tick(client, trainCabTag(client));
+        if (alwaysScroll(tag) && !rider.isSpectator()) {
+            // Preserve input order even around the server's minimum and maximum.
+            var step = directDetents.pollFirst();
+            var scroll = step == null ? null : scrollAction(tag, step);
+            if (scroll != null) send(client, scroll, PRESSED);
+            return;
+        }
+        directDetents.clear();
+        var use = scopedUse(client);
         if (use == null || tag == null) {
             scopedAiming = false;
             scopedScroll = 0;
@@ -631,6 +749,10 @@ public final class PlayerActions {
                 send(client, use, phase);
             } else if (phase == RELEASED) scopedAiming = false;
         });
+        sendScroll(client, tag);
+    }
+
+    private static void sendScroll(Minecraft client, CompoundTag tag) {
         // Send at most one detent each tick to respect the server's action limiter.
         int step = Integer.signum(scopedScroll);
         var scroll = scrollAction(tag, step);
@@ -641,13 +763,24 @@ public final class PlayerActions {
     }
 
     public static boolean scrollMounted(double delta) {
-        if (!scopedAiming || !Double.isFinite(delta) || delta == 0) return false;
+        if (!Double.isFinite(delta) || delta == 0) return false;
         var client = Minecraft.getInstance();
         var tag = scopedTag(client);
+        if (alwaysScroll(tag) && !client.player.isSpectator()
+                && client.getConnection() != null && scrollAction(tag, delta) != null) {
+            // One original detent per event, even on a fractional trackpad.
+            if (directDetents.size() < 50) directDetents.addLast(delta > 0 ? 1 : -1);
+            return true;
+        }
+        if (!scopedAiming) return false;
         if (tag == null || !client.options.keyUse.isDown() || client.getConnection() == null
                 || scrollAction(tag, delta) == null) return false;
         scopedScroll = Math.clamp(scopedScroll + (int) Math.clamp(delta, -50, 50), -50, 50);
         return true;
+    }
+
+    private static boolean alwaysScroll(CompoundTag tag) {
+        return tag != null && "always".equals(tag.getStringOr("moddedmc:mount_scroll_mode", ""));
     }
 
     private static Definition scrollAction(CompoundTag tag, double step) {
@@ -702,13 +835,14 @@ public final class PlayerActions {
     }
 
     private static void tickMounted(Minecraft client) {
-        if (!enabled || client.getConnection() == null || mounted.isEmpty()) return;
+        if (!enabled || client.getConnection() == null || (mounted.isEmpty() && mountAttacks.isEmpty())) return;
         int vehicle = vehicleId(client);
         if (vehicle != queriedVehicle) {
             queriedVehicle = vehicle;
             confirmedVehicle = false;
             mountReplyReceived = false;
             queryTicks = 0;
+            clickedMountAttack = false;
             mountedInput.reset();
         }
         // A query can be rate-limited; retry until the server acknowledges this vehicle.
@@ -716,8 +850,12 @@ public final class PlayerActions {
             var query = ByteBuffer.allocate(6).put((byte) VERSION).put((byte) 3).putInt(vehicle);
             client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(query.array())));
         }
-        if (!confirmedVehicle || vehicle == 0) return;
-        var inventory = mounted.get(INVENTORY);
+        if (vehicle == 0) return;
+        // A tracked, server-identified actor can have a scoped attack even
+        // when the older query declines general registered-mob controls.
+        var scopedAttack = matchingMountAttack(client);
+        if (!confirmedVehicle && scopedAttack == null) return;
+        var inventory = confirmedVehicle ? mounted.get(INVENTORY) : null;
         // Use the player's vanilla inventory mapping (including rebindings).
         // If vanilla opened it before this tick, replace it as the release does.
         var screen = client.gui.screen();
@@ -734,10 +872,13 @@ public final class PlayerActions {
             }
         }
         boolean eligible = mountedEligible(client);
-        var attack = mounted.get(ATTACK);
+        var attack = scopedAttack == null ? mounted.get(ATTACK) : scopedAttack;
+        boolean quickAttack = scopedAttack != null && clickedMountAttack;
+        clickedMountAttack = false;
         var use = mounted.get(USE);
-        if (attack != null) mouse(client, attack, client.options.keyAttack, 0, eligible);
-        if (use != null) mouse(client, use, client.options.keyUse, 1, eligible && scopedUse(client) == null);
+        if (attack != null) mouse(client, attack, client.options.keyAttack, 0, eligible || scopedAttack != null, quickAttack);
+        else mountedInput.mouse(0, false, false, ignored -> {});
+        if (use != null) mouse(client, use, client.options.keyUse, 1, eligible && scopedUse(client) == null, false);
         if (!eligible) {
             mountedInput.resetDirections();
             return;
@@ -751,8 +892,9 @@ public final class PlayerActions {
         }
     }
 
-    private static void mouse(Minecraft client, Definition action, KeyMapping key, int index, boolean eligible) {
-        boolean clicked = eligible && key.consumeClick();
+    private static void mouse(Minecraft client, Definition action, KeyMapping key, int index, boolean eligible,
+            boolean quickClick) {
+        boolean clicked = eligible && (key.consumeClick() || quickClick);
         if (eligible) while (key.consumeClick()) {}
         mountedInput.mouse(index, eligible && key.isDown(), clicked, phase -> send(client, action, phase));
     }
@@ -870,9 +1012,63 @@ public final class PlayerActions {
         return false;
     }
 
+    public static boolean wornInventoryLocks(ItemStack stack) {
+        if (!enabled || stack.isEmpty()) return false;
+        // Stock sees the real wire carrier item (paper for Quark Backpack),
+        // while ITEM_MODEL carries the exact server-declared mod identity.
+        var model = stack.get(DataComponents.ITEM_MODEL);
+        var binding = model == null ? null : wornInventories.get(model);
+        return binding != null && binding.lockDisplay();
+    }
+
+    static boolean wornRequestMatches(Minecraft client, Identifier model) {
+        if (!enabled || !wornRequestPending || client.player == null
+                || client.gui.screen() != wornRequestScreen) return false;
+        var worn = client.player.getItemBySlot(EquipmentSlot.CHEST);
+        return client.player.isAlive() && !client.player.isCreative() && !client.player.isSpectator()
+                && !worn.isEmpty() && model.equals(worn.get(DataComponents.ITEM_MODEL))
+                && wornInventories.containsKey(model);
+    }
+
+    static void finishWornRequest(Screen source) {
+        // The actual negotiated native response owns install/refusal. Do not
+        // keep issuing a rejected request every tick on the same stock screen.
+        if (wornRequestScreen == source) wornRequestPending = false;
+    }
+
+    private static boolean openWornInventory(Minecraft client) {
+        // The existing mounted action gets first opportunity. Only replace
+        // ordinary InventoryScreen, not Creative, horse or another mod menu.
+        var screen = client.gui.screen();
+        if (screen != wornRequestScreen) {
+            wornRequestScreen = null;
+            wornRequestPending = false;
+        }
+        if (!WornCargoScreens.available(client) || screen == null || screen.getClass() != InventoryScreen.class
+                || ((InventoryScreen) screen).getMenu() != client.player.inventoryMenu
+                || client.player.containerMenu != client.player.inventoryMenu
+                || !client.player.isAlive() || client.player.isCreative() || client.player.isSpectator()) {
+            return false;
+        }
+        var worn = client.player.getItemBySlot(EquipmentSlot.CHEST);
+        if (worn.isEmpty()) return false;
+        var model = worn.get(DataComponents.ITEM_MODEL);
+        var action = model == null ? null : wornInventories.get(model);
+        if (action == null || wornRequestScreen == screen) return false;
+        wornRequestScreen = screen;
+        wornRequestPending = true;
+        while (client.options.keyInventory.consumeClick()) {}
+        // Keep the actual ordinary native screen/cursor/grid intact until
+        // the server-confirmed extended menu is installed. Never prematurely
+        // close InventoryScreen, which could trigger real cursor/grid return.
+        send(client, action.action(), PRESSED);
+        return true;
+    }
+
     private static void tick(Minecraft client) {
         if (!enabled || client.getConnection() == null || client.player == null) return;
         tickScoped(client);
+        if (openWornInventory(client)) return;
         if (boostTicks > 0 && !client.isPaused()) {
             var player = client.player;
             if (!player.isAlive() || player.isSpectator() || player.isPassenger()

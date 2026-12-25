@@ -1,0 +1,51 @@
+# Wounded Lux: the roar makes an ordinary creature flee, then the forward
+# breath lights bare netherrack. No fear effect, movement or fire is scripted.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1008 1008 1071 1071
+await-cmd 40 ^Test passed$ && execute if loaded 1040 150 1040 if loaded 1040 160 1060
+cmd fill 1009 149 1009 1070 149 1070 minecraft:netherrack
+cmd fill 1009 150 1009 1070 156 1070 minecraft:air
+cmd fill 1026 157 1026 1062 169 1062 minecraft:air
+cmd fill 1039 153 1053 1041 153 1057 minecraft:smooth_stone
+cmd tick freeze
+cmd summon alexscaves:luxtructosaurus 1040.5 150 1040.5 {Health:149f,PersistenceRequired:1b,Tags:["roar_lux"]}
+cmd attribute @e[tag=roar_lux,limit=1] minecraft:movement_speed base set 0
+cmd summon minecraft:cow 1035.5 150 1039.5 {PersistenceRequired:1b,Tags:["roar_wild"]}
+cmd attribute @e[tag=roar_wild,limit=1] minecraft:movement_speed base set 0.35
+cmd summon minecraft:pig 1045.5 150 1039.5 {PersistenceRequired:1b,Tags:["roar_opposite"]}
+cmd attribute @e[tag=roar_opposite,limit=1] minecraft:movement_speed base set 0.35
+cmd summon minecraft:wolf 1048.5 150 1035.5 {Owner:[I;1,2,3,4],Sitting:1b,PersistenceRequired:1b,Tags:["roar_sitting"]}
+cmd summon alexscaves:tremorsaurus 1052.5 150 1035.5 {NoAI:1b,PersistenceRequired:1b,Tags:["roar_resistant"]}
+botstart defender
+await 25 \[bot\] joined as defender
+bot physics manual
+cmd gamemode survival defender
+cmd attribute defender minecraft:max_health base set 300
+cmd attribute defender minecraft:knockback_resistance base set 1
+cmd effect give defender minecraft:instant_health 1 8 true
+cmd tp defender 1040.5 154 1054.5 180 0
+await 12 \[bot\] teleported to .*1040\.5.*1054\.5
+cmd tick step 3
+await-cmd 5 following entity data: 300f$ && data get entity defender Health
+cmd tick sprint 125t
+await 25 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 5 following entity data: \[.*d\]$ && data get entity @e[tag=roar_wild,limit=1] Pos
+await-cmd 5 following entity data: \[.*d\]$ && data get entity @e[tag=roar_opposite,limit=1] Pos
+await-cmd 5 roar-wild-fled$ && execute positioned 1040.5 150 1040.5 if entity @e[tag=roar_wild,distance=9..] if entity @e[tag=roar_opposite,distance=9..] run say roar-wild-fled
+await-cmd 5 roar-controls-stayed$ && execute positioned 1048.5 150 1035.5 if entity @e[tag=roar_sitting,distance=..1] positioned 1052.5 150 1035.5 if entity @e[tag=roar_resistant,distance=..1] run say roar-controls-stayed
+cmd tick sprint 220t
+await 25 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 5 following entity data: (?:[1-9][0-9]?|1[0-9][0-9]|2[0-9][0-9])(?:\.[0-9]+)?f$ && data get entity defender Health
+await-cmd 5 ^Test passed$ && execute if block 1040 149 1059 minecraft:netherrack if block 1040 150 1031 minecraft:air
+cmd fill 1029 150 1050 1060 150 1061 minecraft:air replace minecraft:fire
+await 8 Successfully filled [1-9][0-9]* block\(s\)
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

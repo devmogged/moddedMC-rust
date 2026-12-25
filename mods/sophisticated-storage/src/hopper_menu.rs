@@ -105,7 +105,7 @@ pub(crate) fn render(
             let picker = &pickers[row / ROW];
             slots[row] = picker.icon();
             picker.render(filter, slots, &sample_slots[1..], row + 8)?;
-        } else {
+        } else if policy.list != filters::ListMode::Storage {
             let samples = filters::compound(filter, "filter_items");
             for (slot, projected) in sample_slots.into_iter().enumerate().take(count) {
                 if let Some(sample) =
@@ -218,7 +218,8 @@ pub(crate) fn change(
     ] {
         if let Some(index) = sample_slots.iter().position(|&projected| projected == slot) {
             let filter = filters::make_compound(settings, key)?;
-            if hopper.is_advanced() && filters::Primary::read(filter) == filters::Primary::Tags {
+            let policy = filters::FilterKind::Contents.resolve(filter);
+            if hopper.is_advanced() && policy.primary == filters::Primary::Tags {
                 if !cursor.is_empty() {
                     return None;
                 }
@@ -230,7 +231,7 @@ pub(crate) fn change(
                 filter.insert("tag_keys".into(), value);
                 return Some(());
             }
-            if index >= count {
+            if index >= count || policy.list == filters::ListMode::Storage {
                 return None;
             }
             let items = filters::make_compound(filter, "filter_items")?;
@@ -249,29 +250,24 @@ pub(crate) fn change(
             return None;
         }
         let (bottom, top) = direction.bottom_top();
-        let (key, default, face) = if (PULL_SIDE..PULL_SIDE + 6).contains(&slot) {
-            (PULL_FACES, top, slot - PULL_SIDE)
+        let mut pull = hopper_upgrades::faces(settings, PULL_FACES, top);
+        let mut push = hopper_upgrades::faces(settings, PUSH_FACES, bottom);
+        let (faces, face) = if (PULL_SIDE..PULL_SIDE + 6).contains(&slot) {
+            (&mut pull, slot - PULL_SIDE)
         } else if (PUSH_SIDE..PUSH_SIDE + 6).contains(&slot) {
-            (PUSH_FACES, bottom, slot - PUSH_SIDE)
+            (&mut push, slot - PUSH_SIDE)
         } else {
             return None;
         };
-        let mut faces = hopper_upgrades::faces(settings, key, default);
         let face = face as u8;
         if let Some(index) = faces.iter().position(|found| *found == face) {
             faces.remove(index);
         } else {
             faces.push(face);
         }
-        settings.insert(
-            key.into(),
-            Value::List(
-                faces
-                    .into_iter()
-                    .map(|face| Value::Byte(face as i8))
-                    .collect(),
-            ),
-        );
+        // One released Side IO edit persists both direction sets.
+        hopper_upgrades::write_faces(settings, PULL_FACES, pull);
+        hopper_upgrades::write_faces(settings, PUSH_FACES, push);
         return Some(());
     }
     let key = if slot < ROW {

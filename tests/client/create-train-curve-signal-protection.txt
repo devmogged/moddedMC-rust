@@ -1,0 +1,97 @@
+# Survival places two opposing signals on the same real curve boundary.
+seed 20261210
+area -16 147 -7 15 159 16
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+bot join Builder
+cmd difficulty peaceful
+cmd time set noon
+cmd gamemode creative Builder
+cmd tp Builder -3.5 152 -1.5 90 35
+bot Builder await-teleport
+cmd execute if loaded -16 150 -6 if loaded 15 151 15
+expect ^Test passed$
+cmd fill -16 151 -6 15 157 15 minecraft:air
+cmd fill -16 150 -6 15 150 15 minecraft:white_concrete
+cmd fill -14 150 1 -6 150 10 minecraft:yellow_concrete
+cmd fill -4 151 0 9 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill -12 151 8 -12 151 13 create:track[shape=zo,turn=false,waterlogged=false]
+tick 20
+cmd railway -4 151 0
+expect Create railway: Graphs=2
+cmd item replace entity Builder weapon.mainhand with create:track 32
+bot Builder use -4 151 0 up
+cmd data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+cmd tp Builder -11.5 152 6.5 0 35
+bot Builder await-teleport
+bot Builder use -12 151 8 up
+tick 20
+cmd railway -4 151 0
+expect Create railway: Graphs=1 .* Curves=1$
+cmd tp Builder 14.5 151 14.5
+bot Builder await-teleport
+client join
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:track_signal 2
+client camera {"pos":[-9.2,151,2.8],"yaw":0,"pitch":90}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+client camera {"pos":[-6.5,151,3.5],"yaw":0,"pitch":35}
+client look_at {"pos":[-6.5,150.99,5.5]}
+client-step 8 use {"ticks":1}
+cmd data get block -7 151 5 Bezier.Segment
+expect following block data: 11$
+cmd data get block -7 151 5 TargetDirection
+expect following block data: 0b$
+cmd trainsignal -7 151 5
+expect ^Train Signal targets -4 151 0 Entry Green Powered=false$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:track_signal",count:1}]
+expect ^Test passed$
+client camera {"pos":[-9.2,151,3.0],"yaw":180,"pitch":75}
+client-step 8 use {"ticks":1}
+client camera {"pos":[-5.5,151,3.5],"yaw":0,"pitch":35}
+client look_at {"pos":[-5.5,150.99,5.5]}
+client-step 8 use {"ticks":1}
+cmd data get block -6 151 5 Bezier.Segment
+expect following block data: 10$
+cmd data get block -6 151 5 TargetDirection
+expect following block data: 1b$
+cmd clear TestClient create:track_signal 0
+expect No items were found
+# Wrench only the reverse-facing booth; external power affects only forward.
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client camera {"pos":[-5.5,151,7.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.42,5.5]}
+client-step 8 use {"ticks":1}
+cmd setblock -7 151 6 minecraft:redstone_block
+client-step 16 wait_ticks {"ticks":12}
+cmd trainsignal -7 151 5
+expect ^Train Signal targets -4 151 0 Entry Red Powered=true$
+cmd trainsignal -6 151 5
+expect ^Train Signal targets -4 151 0 Cross Green Powered=false$
+client assert_item_displays {"pos":[-7,151,5],"model":"create:moddedmc/parts/track_signal/on","count":1}
+client assert_item_displays {"pos":[-6,151,5],"model":"create:moddedmc/parts/track_signal/off","count":1}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 16 wait_ticks {"ticks":12}
+cmd trainsignal -7 151 5
+expect ^Train Signal targets -4 151 0 Entry Red Powered=true$
+cmd trainsignal -6 151 5
+expect ^Train Signal targets -4 151 0 Cross Green Powered=false$
+client assert_item_displays {"pos":[-7,151,5],"model":"create:moddedmc/parts/track_signal/on","count":1}
+cmd setblock -7 151 6 minecraft:air
+client-step 16 wait_ticks {"ticks":12}
+cmd trainsignal -7 151 5
+expect ^Train Signal targets -4 151 0 Entry Green Powered=false$
+client assert_item_displays {"pos":[-7,151,5],"model":"create:moddedmc/parts/track_signal/off","count":1}
+client assert_no_render_errors
+stop

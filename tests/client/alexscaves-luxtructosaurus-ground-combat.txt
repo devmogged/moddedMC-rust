@@ -1,0 +1,64 @@
+# Pinned 2.0.2: actual Survival receives a grounded Stomp at nine blocks
+# and hears the separate closer kick. Position the test boss without
+# forcing its choice, attack phase, or damage.
+seed 12345
+area 1027 148 1027 1061 165 1061
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1071 1071
+cmd fill 1027 149 1027 1061 149 1061 minecraft:smooth_stone
+cmd fill 1027 150 1027 1061 164 1061 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd attribute TestClient minecraft:max_health base set 500
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+cmd effect give TestClient minecraft:instant_health 1 9 true
+cmd tp TestClient 1040.5 150 1049.5 180 0
+client wait_position {"pos":[1040.5,150,1049.5],"tolerance":0.2}
+client wait_chunks
+cmd summon alexscaves:luxtructosaurus 1040.5 150 1040.5 {PersistenceRequired:1b,Tags:["stock_ground_lux"]}
+cmd attribute @e[tag=stock_ground_lux,limit=1] minecraft:movement_speed base set 0
+client look_at {"pos":[1040.5,154.25,1040.5]}
+cmd data get entity TestClient Health
+expect following entity data: 500f$
+client screenshot {"name":"lux-ground-stomp-survival-range"}
+live 60000
+client wait_ticks {"ticks":120}
+client wait_ticks {"ticks":120}
+client wait_ticks {"ticks":120}
+client wait_ticks {"ticks":120}
+client wait_ticks {"ticks":120}
+freeze
+client assert_sound {"id":"alexscaves:luxtructosaurus_attack_stomp","since_tick":0}
+client assert_sound {"id":"alexscaves:luxtructosaurus_stomp","since_tick":0}
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]?[0-9]|[1-4][0-9]{2})(?:\.[0-9]+)?f$
+# A fresh suspended carrier can select ordinary side kicks, not a grounded Stomp.
+cmd kill @e[tag=stock_ground_lux,limit=1]
+cmd effect give TestClient minecraft:instant_health 1 9 true
+cmd tp TestClient 1040.5 150 1046.0 180 0
+client wait_position {"pos":[1040.5,150,1046.0],"tolerance":0.2}
+tick 2
+cmd data get entity TestClient Health
+expect following entity data: 500f$
+cmd summon alexscaves:luxtructosaurus 1040.5 153 1040.5 {NoGravity:1b,PersistenceRequired:1b,Tags:["stock_suspended_lux"]}
+cmd attribute @e[tag=stock_suspended_lux,limit=1] minecraft:movement_speed base set 0
+client look_at {"pos":[1040.5,157.25,1040.5]}
+live 60000
+client wait_ticks {"ticks":120}
+client wait_ticks {"ticks":120}
+client wait_ticks {"ticks":120}
+client wait_ticks {"ticks":120}
+client wait_ticks {"ticks":120}
+freeze
+client assert_sound {"id":"alexscaves:luxtructosaurus_kick","since_tick":0}
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]?[0-9]|[1-4][0-9]{2})(?:\.[0-9]+)?f$
+client screenshot {"name":"lux-ground-kick-survival-range"}
+client assert_no_render_errors
+client disconnect
+stop

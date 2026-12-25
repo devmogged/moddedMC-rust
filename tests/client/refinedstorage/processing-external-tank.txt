@@ -1,0 +1,94 @@
+# Real Survival: give a tank 1,000 mB, spend it with 250 mB local, then cancel and retrieve the refund after restart.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd setworldspawn 0 150 3
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 2 150 0 minecraft:stone
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock -1 150 1 refinedstorage:grid
+cmd setblock -1 150 -1 refinedstorage:autocrafting_monitor
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:250L}]}}
+cmd setblock 0 150 -1 refinedstorage:external_storage[facing=north]
+cmd data merge block 0 150 -1 {refinedstorage_external:{priority:50,allow:1b,insert:1b,extract:1b,signal:0b,filters:[],fluid_filters:[{id:"minecraft:lava",amount:1000L},{},{},{},{},{},{},{},{}]}}
+cmd setblock 0 150 -2 sophisticatedstorage:tank[facing=north]
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:lava",components:{}},amount:101250L},{},{},{},{},{},{},{},{}],outputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+tick 30
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":25}
+client look_at {"pos":[0.5,150.5,-1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-2]}
+cmd item replace entity TestClient hotbar.1 with minecraft:lava_bucket
+client hotbar_select {"slot":1}
+client-step 10 use {"ticks":1}
+cmd execute if data block 0 150 -2 {tankFluid:{id:"minecraft:lava",amount:1000}} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}]
+expect ^Test passed$
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client camera {"pos":[-0.5,150,3.5],"yaw":180,"pitch":28}
+client look_at {"pos":[-0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,1]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: Craftable"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1000 mB"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client-step 5 close_screen
+tick 50
+cmd execute unless data block 0 150 -2 tankFluid unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1250L,item:{fluid:"minecraft:lava"}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[-0.5,150,-3.5],"yaw":0,"pitch":20}
+client look_at {"pos":[-0.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,-1]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:barrier"}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 5 close_screen
+tick 45
+cmd execute if data block 0 150 -2 {tankFluid:{id:"minecraft:lava",amount:1250}} unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}]
+expect ^Test passed$
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":25}
+client look_at {"pos":[0.5,150.5,-1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-2]}
+client hotbar_select {"slot":1}
+client-step 10 use {"ticks":1}
+tick 30
+cmd execute if data block 0 150 -2 {tankFluid:{id:"minecraft:lava",amount:250}} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}]
+expect ^Test passed$
+client screenshot {"name":"refined-refunded-physical-lava"}
+client assert_no_render_errors
+client disconnect
+stop

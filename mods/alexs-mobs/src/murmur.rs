@@ -146,7 +146,7 @@ fn kimono_components() -> fastnbt::Value {
     ])
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     partner: Option<[u8; 16]>,
@@ -158,10 +158,10 @@ struct State {
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        crate::load_mob_state(e)
+        crate::load_mob_state_cached(e)
     }
     fn save(&self, e: Entity<'_>) {
-        crate::save_mob_state(e, self);
+        crate::save_mob_state_cached(e, self);
     }
     fn begin(&mut self, position: [f64; 3]) {
         self.time = 0;

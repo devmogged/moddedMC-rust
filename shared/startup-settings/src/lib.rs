@@ -53,6 +53,12 @@ impl TomlScalar for f64 {
 }
 
 impl<T: TomlScalar> StartupScalar<T> {
+    /// Reuse the same release bounds for formats parsed by the caller.
+    pub fn accepts(self, value: T) -> bool {
+        self.bounds
+            .is_none_or(|(min, max)| (min..=max).contains(&value))
+    }
+
     fn stored(&self, root: &Table) -> Result<Option<T>, &'static str> {
         let Some(value) = self.table(root)?.and_then(|t| t.get(self.key)) else {
             return Ok(None);
@@ -66,10 +72,7 @@ impl<T: TomlScalar> StartupScalar<T> {
         let Some(value) = self.stored(root)? else {
             return Ok(self.default);
         };
-        if self
-            .bounds
-            .is_some_and(|(min, max)| !(min..=max).contains(&value))
-        {
+        if !self.accepts(value) {
             return Err(self.key);
         }
         Ok(value)

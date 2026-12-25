@@ -1,0 +1,52 @@
+# Ordinary Survival player inventory only. Bind two genuine physical bags by
+# opposite secondary gestures, reload and recover each exact original stack.
+mods target/mods/sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+cmd difficulty peaceful
+botstart surveyor
+await 30 joined as surveyor
+cmd gamemode survival surveyor
+cmd item replace entity surveyor hotbar.0 with sophisticatedbackpacks:backpack[minecraft:custom_name="Field notes"]
+cmd item replace entity surveyor hotbar.1 with minecraft:paper[minecraft:custom_name="Survey originals",minecraft:custom_data={CampStash:81}] 5
+cmd item replace entity surveyor hotbar.2 with sophisticatedbackpacks:copper_backpack[minecraft:custom_name="Ore sack"]
+cmd item replace entity surveyor hotbar.3 with minecraft:iron_nugget[minecraft:custom_data={CampStash:82}] 7
+await-cmd 8 ^Test passed$ && execute if data entity surveyor Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1}] if data entity surveyor Inventory[{Slot:1b,id:"minecraft:paper",count:5}]
+bot inventory-click 36 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:backpack 1
+bot inventory-click 37 right
+bot expect inventory-within 8 slot 37 minecraft:air 0
+await 10 expect inventory ok slot 37 air 0
+bot inventory-click 36 left
+await-cmd 10 ^Test passed$ && execute if data entity surveyor Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity surveyor Inventory[{id:"minecraft:paper"}]
+bot inventory-click 39 left
+bot expect inventory-within 8 cursor minecraft:iron_nugget 7
+bot inventory-click 38 right
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute if data entity surveyor Inventory[{Slot:2b,id:"sophisticatedbackpacks:copper_backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity surveyor Inventory[{id:"minecraft:iron_nugget"}]
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart surveyor
+await 30 joined as surveyor
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:paper 5
+await 10 expect inventory ok slot 0 paper 5
+bot inventory-click 0 shift-left
+await-cmd 10 ^Test passed$ && execute if data entity surveyor Inventory[{id:"minecraft:paper",count:5,components:{"minecraft:custom_name":"Survey originals","minecraft:custom_data":{CampStash:81}}}]
+bot inventory-close
+await 10 did: inventory-close
+bot hotbar 2
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:iron_nugget 7
+await 10 expect inventory ok slot 0 iron_nugget 7
+bot inventory-click 0 shift-left
+await-cmd 10 ^Test passed$ && execute if data entity surveyor Inventory[{id:"minecraft:iron_nugget",count:7,components:{"minecraft:custom_data":{CampStash:82}}}]
+await-cmd 8 Found 5 matching && clear surveyor minecraft:paper 0
+await-cmd 8 Found 7 matching && clear surveyor minecraft:iron_nugget 0
+bot inventory-close
+bot quit
+stop

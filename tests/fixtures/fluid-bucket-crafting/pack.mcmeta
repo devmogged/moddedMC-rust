@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Mixed registered fluid containers at an ordinary crafting table",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

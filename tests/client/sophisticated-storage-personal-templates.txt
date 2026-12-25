@@ -53,8 +53,8 @@ client-step 12 slot_click {"slot":9,"button":0}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Preview template 1"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:red_stained_glass_pane"}
-client assert_result {"pointer":"/slots/30/item","equals":"minecraft:red_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lime_stained_glass_pane"}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_stained_glass_pane"}
 client-step 12 slot_click {"slot":47,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/9/item","equals":"minecraft:iron_ingot"}

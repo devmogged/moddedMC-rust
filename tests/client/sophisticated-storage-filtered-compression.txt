@@ -1,0 +1,77 @@
+# A Basic Filter can be paid after Compression and edited without moving its ghost sample.
+seed 2091
+area -6 145 -6 12 158 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -6 148 -6 12 148 6 minecraft:smooth_stone
+cmd fill -6 149 -6 12 155 6 minecraft:air
+cmd setblock 0 149 0 sophisticatedstorage:iron_chest[facing=north,type=single,waterlogged=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={CompressionFilter:91}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:filter_upgrade[minecraft:custom_data={CompressionFilter:92}]
+cmd item replace entity TestClient hotbar.2 with minecraft:blue_ice 3
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 16 use {"ticks":1}
+client read_screen
+client-step 16 slot_click {"slot":81,"button":0}
+client-step 16 slot_click {"slot":45,"button":0}
+cmd execute if data block 0 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{CompressionFilter:91}}}] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/52/properties/name","equals":"Upgrade Settings"}
+client-step 16 slot_click {"slot":82,"button":0}
+client-step 16 slot_click {"slot":46,"button":0}
+cmd execute if data block 0 149 0 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:filter_upgrade",components:{"minecraft:custom_data":{CompressionFilter:92}}}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+client-step 16 slot_click {"slot":52,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/properties/name","equals":"Input and Output"}
+client-step 16 slot_click {"slot":39,"button":0}
+client-step 16 slot_click {"slot":39,"button":0}
+client-step 16 slot_click {"slot":40,"button":0}
+client-step 16 slot_click {"slot":74,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:blue_ice"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":74,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:blue_ice",count:3}] if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:filter_upgrade",components:{"minecraft:custom_data":{CompressionFilter:92,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:blue_ice",count:1}}}}}}]
+expect ^Test passed$
+client-step 16 slot_click {"slot":36,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/properties/name","equals":"Slot Memory Settings"}
+client close_screen
+cmd setblock 0 150 0 minecraft:hopper[facing=down]
+cmd item replace block 0 150 0 container.0 with minecraft:packed_ice
+cmd item replace block 0 150 0 container.1 with minecraft:blue_ice
+tick 24
+cmd execute if data block 0 149 0 Items[{id:"minecraft:blue_ice",count:1}] if data block 0 150 0 Items[{id:"minecraft:packed_ice",count:1}] unless data block 0 150 0 Items[{id:"minecraft:blue_ice"}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[0.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 16 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:blue_ice"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":52,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/properties/name","equals":"Input Only"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:blue_ice"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

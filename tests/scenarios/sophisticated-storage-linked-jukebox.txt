@@ -1,0 +1,118 @@
+# Two linked Survival barrels own one paid record. Only the loaded primary is the source.
+mods target/mods/sophisticated-backpacks.mmc
+mods target/mods/sophisticated-storage.mmc
+start
+await 25 sophisticated_backpacks ready
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+cmd forceload add 1312 1024 1327 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1320 100 1028
+cmd fill 1024 99 1024 1039 99 1033 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1033 minecraft:air
+cmd fill 1312 99 1024 1327 99 1033 minecraft:smooth_stone
+cmd fill 1312 100 1024 1327 104 1033 minecraft:air
+botstart melody
+await 20 \[bot\] joined as melody
+cmd gamemode survival melody
+cmd tp melody 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity melody hotbar.0 with sophisticatedstorage:barrel 2
+bot hotbar 0
+bot place 1028 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1028 sophisticatedstorage:barrel
+cmd tp melody 1320.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1320\.5.*1025\.5
+bot place 1320 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1320 100 1028 sophisticatedstorage:barrel unless data entity melody Inventory[{id:"sophisticatedstorage:barrel"}]
+cmd tp melody 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity melody hotbar.0 with sophisticatedstorage:advanced_jukebox_upgrade[minecraft:custom_data={CampDJ:17}]
+cmd item replace entity melody hotbar.1 with minecraft:music_disc_cat[minecraft:custom_data={CampRecord:71}]
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_jukebox_upgrade"}]
+bot use 1028 100 1028 north
+bot expect inventory-within 8 slot 33 minecraft:redstone 1
+bot inventory-click 33 left
+bot expect inventory-within 8 slot 1 minecraft:jukebox 1
+bot inventory-click 64 shift-left
+bot expect inventory-within 8 slot 9 minecraft:music_disc_cat 1
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+cmd item replace entity melody hotbar.0 with sophisticatedcore:ender_linker 2
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data entity melody Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp melody 1320.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1320\.5.*1025\.5
+bot hotbar 1
+bot use 1320 100 1028 north
+await-cmd 12 ^Test passed$ && execute unless data entity melody Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}] if data block 1320 100 1028 "sophisticatedstorage:shared_bank"
+bot use 1320 100 1028 north
+bot expect inventory-within 8 slot 33 minecraft:redstone 1
+bot inventory-click 33 left
+bot expect inventory-within 8 slot 9 minecraft:music_disc_cat 1
+# Keep a second genuine viewer in the primary record panel across both gestures.
+botstart listener
+await 20 \[bot\] joined as listener
+botselect listener
+cmd gamemode survival listener
+cmd tp listener 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 8 slot 33 minecraft:redstone 1
+bot inventory-click 33 left
+bot expect inventory-within 8 slot 1 minecraft:jukebox 1
+await 10 expect inventory ok slot 1 jukebox 1
+botselect melody
+cmd tag @e[type=minecraft:item_display] add older_display
+bot inventory-click 1 left
+await 8 \[bot\] entity audio: .*"key":"minecraft:music_disc\.cat","source":2,.*"duration":3700,"loop":false
+# The user presses Play on the secondary, not on the speaker.
+await-cmd 8 ^Test passed$ && execute positioned 1028.5 100.5 1028.5 if entity @e[type=minecraft:item_display,tag=!older_display,distance=..0.3] positioned 1320.5 100.5 1028.5 unless entity @e[type=minecraft:item_display,tag=!older_display,distance=..0.3]
+wait 1
+bot expect inventory-within 8 slot 1 minecraft:lime_dye 1
+await 10 expect inventory ok slot 1 lime_dye 1
+botselect listener
+bot expect inventory-within 8 slot 1 minecraft:lime_dye 1
+await 10 expect inventory ok slot 1 lime_dye 1
+bot inventory-click 2 left
+await 8 \[bot\] entity audio: .*"key":"minecraft:music_disc\.cat","stop":true
+await-cmd 8 ^Test passed$ && execute positioned 1028.5 100.5 1028.5 unless entity @e[type=minecraft:item_display,tag=!older_display,distance=..0.3]
+bot inventory-close
+bot quit
+botselect melody
+bot expect inventory-within 8 slot 1 minecraft:jukebox 1
+await 10 expect inventory ok slot 1 jukebox 1
+bot inventory-close
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload remove 1028 1028
+botstart melody
+await 20 \[bot\] joined as melody
+cmd tp melody 1320.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1320\.5.*1025\.5
+await-cmd 35 ^Test passed$ && execute unless loaded 1028 100 1028 if loaded 1320 100 1028
+bot hotbar 8
+bot use 1320 100 1028 north
+bot expect inventory-within 8 slot 33 minecraft:redstone 1
+bot inventory-click 33 left
+bot expect inventory-within 8 slot 1 minecraft:jukebox 1
+bot expect inventory-within 8 slot 9 minecraft:music_disc_cat 1
+# The remote still shows the paid disc, but cannot substitute as a speaker
+# or load the primary chunk just to play it.
+cmd tag @e[type=minecraft:item_display] add existing_cold
+bot inventory-click 1 left
+wait 1
+bot expect inventory-within 8 slot 1 minecraft:jukebox 1
+await 10 expect inventory ok slot 1 jukebox 1
+await-cmd 8 ^Test passed$ && execute unless loaded 1028 100 1028 positioned 1320.5 100.5 1028.5 unless entity @e[type=minecraft:item_display,tag=!existing_cold,distance=..0.3]
+bot inventory-click 9 shift-left
+bot expect inventory-within 8 slot 9 minecraft:air 0
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data entity melody Inventory[{id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{CampRecord:71}}}]
+await-cmd 8 ^Found 1 matching item && clear melody minecraft:music_disc_cat 0
+bot quit
+stop

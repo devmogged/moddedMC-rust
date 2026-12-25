@@ -20,21 +20,19 @@ use crate::{
 
 pub const ID: &str = "create:super_glue";
 const MAX_SELECTION_DISTANCE: i64 = 25;
-const DURABILITY: i32 = 99;
 
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    ITEMS
-        .get()
-        .ok_or(RegistrationError::InvalidDefinition)?
-        .add_item(
-            registry,
-            &Item {
-                id: ID,
-                display_name: "Super Glue",
-                carrier: "minecraft:shears",
-                model: "create:item/super_glue",
-            },
-        )
+    let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    items.add_item(
+        registry,
+        &Item {
+            id: ID,
+            display_name: "Super Glue",
+            carrier: "minecraft:shears",
+            model: "create:item/super_glue",
+        },
+    )?;
+    items.item_durability(registry, ID, crate::release_tool_properties::SUPER_GLUE)
 }
 
 fn coords(pos: Pos) -> [i32; 3] {
@@ -292,7 +290,10 @@ pub fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
         return UseResult::Fail;
     };
     if !(context.creative
-        || crate::stack_after_damage(&context.stack, DURABILITY)
+        || context
+            .stack
+            .read()
+            .and_then(|stack| crate::STACKS.get()?.damage(&stack, 1))
             .is_some_and(|nbt| context.stack.write(&nbt)))
     {
         discard(world, id);

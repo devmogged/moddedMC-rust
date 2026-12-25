@@ -1,0 +1,57 @@
+# Two actual machines acknowledge a deliberate empty terminal outcome after actively paying FE.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+datapack tests/fixtures/create-external-sequence-empty external-empty
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2163.5 101 2151.5
+await-cmd 30 ^Test passed$ && execute if loaded 2158 99 2149 if loaded 2170 105 2155
+cmd fill 2158 99 2149 2170 99 2155 minecraft:stone
+cmd fill 2158 100 2149 2170 105 2155 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2161 100 2152 create:depot
+cmd setblock 2161 102 2152 create:mechanical_press[facing=east]
+cmd setblock 2160 102 2152 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 2160 102 2152 Speed=128(?:\.0)? Stress= && kinetics 2160 102 2152 128
+cmd tp tester 2162.5 100 2152.5
+await 12 \[bot\] teleported to .*2162\.5.*2152\.5
+cmd item replace entity tester hotbar.0 with minecraft:echo_shard
+await 10 Replaced a slot on tester with \[Echo Shard\]
+bot use 2161 100 2152 up
+await-cmd 16 ^Test passed$ && execute if data block 2161 100 2152 HeldItem.Item{id:"create:incomplete_track",count:1,components:{"minecraft:custom_data":{paid:441,"create:sequenced_assembly":{id:"assembly_test:spent_charge",step:1}}}} unless data entity tester Inventory[{id:"minecraft:echo_shard"}]
+cmd setblock 2167 100 2152 create:depot
+cmd setblock 2167 102 2152 create:mechanical_press[facing=east]
+cmd setblock 2166 102 2152 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 2166 102 2152 Speed=128(?:\.0)? Stress= && kinetics 2166 102 2152 128
+cmd tp tester 2168.5 100 2152.5
+await 12 \[bot\] teleported to .*2168\.5.*2152\.5
+cmd item replace entity tester hotbar.0 with minecraft:nautilus_shell
+await 10 Replaced a slot on tester with \[Nautilus Shell\]
+bot use 2167 100 2152 up
+await-cmd 16 ^Test passed$ && execute if data block 2167 100 2152 HeldItem.Item{id:"create:incomplete_track",count:1,components:{"minecraft:custom_data":{paid:442,"create:sequenced_assembly":{id:"assembly_test:spent_energising",step:1}}}} unless data entity tester Inventory[{id:"minecraft:nautilus_shell"}]
+
+cmd setblock 2161 102 2152 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 2167 102 2152 create_new_age:reinforced_energiser[facing=east]
+await-cmd 12 new_age_kinetics 2167 102 2152 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2167 102 2152
+cmd data merge block 2161 102 2152 {energy:29}
+cmd data merge block 2167 102 2152 {Energy:99L}
+await-cmd 18 ^Test passed$ && execute if data block 2161 102 2152 {energy:0,ChargingProgress:{Paid:29,Required:40}} if data block 2161 100 2152 HeldItem.Item{components:{"minecraft:custom_data":{paid:441}}}
+await-cmd 18 ^Test passed$ && execute if data block 2167 102 2152 {Energy:0L,charged:99L,needed:100L} if data block 2167 100 2152 HeldItem.Item{components:{"minecraft:custom_data":{paid:442}}}
+# Charge the incumbent Tesla through a real vertical buffer; /data on the coil would replace its incarnation.
+cmd setblock 2161 103 2152 createaddition:modular_accumulator
+await-cmd 12 ^2161, 103, 2152 has the following block data: 2000000$ && data get block 2161 103 2152 EnergyCapacity
+cmd data merge block 2161 103 2152 {EnergyContent:{energy:12}}
+cmd data merge block 2167 102 2152 {Energy:2L}
+await-cmd 18 ^Test passed$ && execute if data block 2161 102 2152 {energy:1} if data block 2161 103 2152 {EnergyContent:{energy:0}} unless data block 2161 100 2152 HeldItem.Item.id unless data block 2161 100 2152 OutputBuffer.Items[0]
+await-cmd 18 ^Test passed$ && execute if data block 2167 102 2152 {Energy:1L,charged:0L,needed:0L} unless data block 2167 100 2152 HeldItem.Item.id unless data block 2167 100 2152 OutputBuffer.Items[0]
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2163.5 101 2151.5
+await-cmd 18 ^Test passed$ && execute if data block 2161 102 2152 {energy:1} if data block 2167 102 2152 {Energy:1L,charged:0L,needed:0L} unless data block 2161 100 2152 HeldItem.Item.id unless data block 2167 100 2152 HeldItem.Item.id unless entity @e[type=minecraft:item,nbt={Item:{id:"create:incomplete_track"}}]
+reject-log (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop

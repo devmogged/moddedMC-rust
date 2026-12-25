@@ -446,7 +446,7 @@ impl Upgrade {
 pub struct Filter {
     pub allowlist: bool,
     pub nbt: bool,
-    /// Higher priority storage links receive the first transfer opportunity.
+    /// Smaller signed priorities are offered first; an ordinary Link is zero.
     pub priority: i32,
     /// The upstream connectable's needsRedstone flag. Unpowered ports pause only when set.
     pub needs_redstone: bool,
@@ -668,7 +668,7 @@ impl Filter {
         Some(stacks)
     }
 
-    fn decode(block: &str, root: &Compound) -> Option<Self> {
+    pub(crate) fn decode(block: &str, root: &Compound) -> Option<Self> {
         let saved = match root.get(KEY) {
             None => return Some(Self::defaults(block)),
             Some(Value::Compound(saved)) => saved,

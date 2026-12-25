@@ -1,0 +1,89 @@
+# Exact original titles are awarded by real Item Drain and Spout work, not lost in the stock advancement UI.
+seed 576
+area -6 146 -6 8 156 7
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 8 155 7 minecraft:air
+cmd fill -6 149 -6 8 149 7 minecraft:smooth_stone
+cmd setblock 0 150 -1 create:item_drain
+cmd setblock 0 150 -2 create:depot
+cmd setblock 4 151 0 minecraft:stone
+cmd setblock 4 151 2 minecraft:stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:item_drain
+client hotbar_select {"slot":0}
+cmd tp TestClient 0.5 150 2.5
+tick 12
+client look_at {"pos":[0.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 150 0 create:item_drain if data block 0 150 0 Owner
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with create:spout
+cmd tp TestClient 4.5 152 2.5
+tick 12
+client look_at {"pos":[4.5,151.999,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,0]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 0 create:spout if data block 4 152 0 Owner
+expect ^Test passed
+cmd setblock 4 151 0 minecraft:air
+cmd setblock 4 150 0 create:depot
+cmd setblock 4 151 2 minecraft:air
+cmd setblock 4 150 2 minecraft:smooth_stone
+cmd tp TestClient 4.5 151 2.5
+tick 12
+cmd execute if entity @a[name=TestClient,advancements={create:spout=false,create:drain=false,create:chained_drain=false}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:glass_bottle
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[4.5,150.78,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,0]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+tick 20
+cmd data get block 4 150 0 HeldItem.Item.id
+expect "minecraft:glass_bottle"
+cmd execute if entity @a[name=TestClient,advancements={create:spout=false}]
+expect ^Test passed
+cmd data merge block 4 152 0 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}]}
+tick 45
+cmd data get block 4 150 0 HeldItem.Item.components
+expect minecraft:water
+cmd execute if entity @a[name=TestClient,advancements={create:spout=true}]
+expect ^Test passed
+client-step 8 use {"ticks":1}
+cmd clear TestClient minecraft:potion 0
+expect ^Found 1 matching item
+cmd summon minecraft:item 0.5 151.5 0.5 {Item:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}},PickupDelay:32767s}
+tick 55
+cmd data get block 0 150 -2 HeldItem.Item.id
+expect "minecraft:glass_bottle"
+cmd execute if entity @a[name=TestClient,advancements={create:spout=true,create:drain=true,create:chained_drain=true}]
+expect ^Test passed
+client assert_chat {"text":"On a Roll"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 20
+client open_screen {"screen":"advancements","tab":"create:root"}
+client read_screen {"advancement":"create:chained_drain"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client assert_result {"pointer":"/advancement_title","equals":"On a Roll"}
+client read_screen {"advancement":"create:spout"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client assert_result {"pointer":"/advancement_title","equals":"Sploosh"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

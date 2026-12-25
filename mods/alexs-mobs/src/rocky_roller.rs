@@ -17,7 +17,7 @@ pub const ROLL: u64 = 0x524f_1003;
 const EARTHQUAKE: &str = "alexsmobs:earthquake";
 const BIOMES: &str = "minecraft:dripstone_caves&!#forge:no_default_monsters|terralith:cave/andesite_caves|terralith:cave/diorite_caves|terralith:cave/granite_caves";
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     limit: u32,
@@ -31,10 +31,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
     fn start(&mut self, ticks: u32, yaw: f32) {
         if self.cooldown == 0 && self.limit == 0 {

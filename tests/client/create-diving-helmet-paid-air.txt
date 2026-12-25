@@ -1,0 +1,98 @@
+# Released worn netherite diving helmet: spend a real worn charge only when needed.
+seed 311778
+area -7 147 -7 9 157 9
+gamerules deterministic
+config-file ../fixtures/create-diving-helmet-paid-air/server.toml create/server.toml
+properties save-player-data=true
+start
+cmd difficulty normal
+cmd fill -7 149 -7 9 157 9 minecraft:air
+cmd fill -7 149 -7 9 149 9 minecraft:smooth_stone
+cmd fill -3 149 -3 3 154 3 minecraft:glass hollow
+cmd fill -2 150 -2 2 152 2 minecraft:water
+cmd setblock 0 151 0 minecraft:glass
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[5.5,150,5.5],"yaw":180,"pitch":-50}
+cmd item replace entity TestClient weapon.mainhand with create:netherite_diving_helmet
+client-step 6 use {"ticks":2}
+cmd data get entity TestClient equipment.head.id
+expect following entity data: "create:netherite_diving_helmet"$
+# Pay with a real empty tank, charge it to the imported 4+3*1 limit,
+# retrieve that same marked tank, then dive wearing it.
+cmd item replace entity TestClient weapon.mainhand with create:netherite_backtank[minecraft:custom_data={DiveSerial:88},minecraft:enchantments={"create:capacity":1}]
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":28.4}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,5]}
+client-step 8 use {"ticks":3}
+cmd execute if block 5 150 5 create:netherite_backtank[facing=south,waterlogged=false]
+expect ^Test passed$
+cmd setblock 5 151 5 create:creative_motor[facing=down]
+tick 10
+cmd kinetics 5 151 5 128
+cmd kinetics 5 150 5
+expect Speed=-128 Stress=
+tick 68
+cmd data get block 5 150 5 Air
+expect following block data: 7$
+cmd data get block 5 150 5 CapacityEnchantment
+expect following block data: 1$
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":22}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 8 use {"ticks":3}
+cmd execute if block 5 150 5 minecraft:air
+expect ^Test passed$
+cmd data get entity TestClient equipment.chest.id
+expect following entity data: "create:netherite_backtank"$
+# No consumption in air or with wet boots only.
+tick 42
+cmd data get entity TestClient equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+expect following entity data: 7$
+client camera {"pos":[0.5,152,0.5],"yaw":0,"pitch":0}
+tick 42
+cmd data get entity TestClient equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+expect following entity data: 7$
+# Breathing by potion is naturally handled by vanilla and must not drain the tank.
+cmd effect give TestClient minecraft:water_breathing 20 0 true
+client camera {"pos":[1.5,150,0.5],"yaw":0,"pitch":0}
+tick 42
+cmd data get entity TestClient equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+expect following entity data: 7$
+cmd execute unless entity @a[name=TestClient,advancements={create:diving_suit=true}]
+expect ^Test passed$
+cmd effect clear TestClient minecraft:water_breathing
+tick 40
+cmd data get entity TestClient equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+expect following entity data: 5$
+cmd execute if entity @a[name=TestClient,advancements={create:diving_suit=true}]
+expect ^Test passed[.] Count: 1$
+cmd data get entity TestClient Air
+expect following entity data: 300s$
+cmd execute unless data entity TestClient active_effects[{id:"minecraft:water_breathing"}]
+expect ^Test passed$
+tick 110
+cmd data get entity TestClient equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+expect following entity data: 0$
+tick 40
+cmd data get entity TestClient Air
+expect following entity data: 2[0-8][0-9]s$
+client camera {"pos":[5.5,150,5.5],"yaw":180,"pitch":-30}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+expect following entity data: 0$
+cmd data get entity TestClient equipment.chest.components."minecraft:custom_data".DiveSerial
+expect following entity data: 88$
+cmd execute if entity @a[name=TestClient,advancements={create:diving_suit=true}]
+expect ^Test passed[.] Count: 1$
+client open_screen {"screen":"advancements","tab":"create:root"}
+client read_screen {"advancement":"create:diving_suit"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client assert_result {"pointer":"/advancement_title","equals":"Ready for the Depths"}
+client close_screen
+client assert_no_render_errors
+stop

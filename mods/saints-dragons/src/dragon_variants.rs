@@ -291,3 +291,103 @@ pub(crate) fn choose<'a>(
     }
     DEFAULT
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn datapack_weights_respect_biome_tags_altitude_and_bans() {
+        let mut registry = DEFAULTS.clone();
+        // A file in another namespace can still extend the built-in species.
+        let input = br#"{"variants":[
+          {"id":"saintsdragons:default","name":"default","weight":0},
+          {"id":"saintsdragons:albino","name":"albino","weight":5},
+          {"name":"snow","weight":3,"altitude":{"min":100,"max":110},
+            "allowed_biomes":{"biome":["snowy_plains"],"tag":["mapmaker:highlands"]},
+            "banned_biomes":{"biome":["ice_spikes"]}}
+        ]}"#;
+        assert_eq!(
+            overlay(
+                &mut registry,
+                "mapmaker:dragon_variants/cindervane.json",
+                input
+            ),
+            Some(())
+        );
+        for (y, matched) in [
+            (100, "minecraft:snowy_plains"),
+            (110, "#mapmaker:highlands"),
+        ] {
+            let allowed = |name: &str| name == matched;
+            assert_eq!(
+                choose(&registry, "cindervane", y, allowed, |total| {
+                    assert_eq!(total, 8);
+                    4
+                }),
+                "saintsdragons:albino"
+            );
+            assert_eq!(
+                choose(&registry, "cindervane", y, allowed, |_| 5),
+                "mapmaker:snow"
+            );
+        }
+        for (y, biome, tag) in [
+            (99, "minecraft:snowy_plains", false),
+            (111, "minecraft:snowy_plains", false),
+            (105, "minecraft:plains", false),
+            (105, "minecraft:ice_spikes", true),
+        ] {
+            assert_eq!(
+                choose(
+                    &registry,
+                    "cindervane",
+                    y,
+                    |key| key == biome || (tag && key == "#mapmaker:highlands"),
+                    |total| {
+                        assert_eq!(total, 5);
+                        4
+                    },
+                ),
+                "saintsdragons:albino"
+            );
+        }
+        assert_eq!(
+            command_variant_in(&registry, "cindervane", "piebald").as_deref(),
+            Some("saintsdragons:piebald")
+        );
+    }
+
+    #[test]
+    fn reload_retains_valid_prefix_then_replaces_removed_datapack_variants() {
+        let mut cache = None;
+        refresh(&mut cache, 7, || {
+            let mut registry = DEFAULTS.clone();
+            // Java's catch wraps the whole per-file loop, not each entry.
+            let input = br#"{"dragon":"saintsdragons:raevyx","variants":[
+              {"name":"cloud","weight":0},
+              {"name":"broken","weight":-1},
+              {"name":"unreached","weight":10}
+            ]}"#;
+            assert_eq!(
+                overlay(&mut registry, "mapmaker:dragon_variants/test.json", input),
+                None
+            );
+            Some(registry)
+        });
+        let command = |cache: &Option<(u64, Registry)>, name: &str| {
+            command_variant_in(&cache.as_ref().unwrap().1, "raevyx", name)
+        };
+        assert_eq!(command(&cache, "cloud").as_deref(), Some("mapmaker:cloud"));
+        assert_eq!(command(&cache, "unreached"), None);
+        refresh(&mut cache, 7, || panic!("same generation must not reload"));
+        refresh(&mut cache, 8, || None);
+        assert_eq!(command(&cache, "cloud").as_deref(), Some("mapmaker:cloud"));
+        refresh(&mut cache, 8, || Some(DEFAULTS.clone()));
+        assert_eq!(command(&cache, "cloud"), None);
+        assert_eq!(
+            command(&cache, "night_gold").as_deref(),
+            Some("saintsdragons:night_gold")
+        );
+    }
+}

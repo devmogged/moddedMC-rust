@@ -154,6 +154,86 @@ client-step 20 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{SharedGuest:71}}}]
 expect ^Test passed$
 client-step 10 close_screen
+# Guest resource visit through the worn physical secondary. There is no duplicate
+# Energy, XP, Tank or cursor at the placed primary. Leave the wearer untouched.
+cmd execute unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient Inventory[{Slot:11b}] unless data entity TestClient Inventory[{Slot:12b}] unless data entity TestClient Inventory[{Slot:13b}]
+expect ^Test passed$
+cmd item replace entity TestClient inventory.0 with sophisticatedbackpacks:battery_upgrade[minecraft:custom_data={SharedGuest:73}]
+cmd item replace entity TestClient inventory.1 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={SharedGuest:74}]
+cmd item replace entity TestClient inventory.2 with sophisticatedbackpacks:xp_pump_upgrade[minecraft:custom_data={SharedGuest:75}]
+cmd item replace entity TestClient inventory.3 with refinedstorage:purple_controller[minecraft:custom_data={Kept:9},minecraft:block_entity_data={id:"refinedstorage:controller",stored:700L,Field:12}]
+cmd item replace entity TestClient inventory.4 with refinedstorage:wireless_grid[minecraft:custom_name="Camp receiver",minecraft:custom_data={"refinedstorage:energy":3L,CampReceiver:2}]
+cmd tp TestClient 5.5 150 3.0 0 14
+client wait_position {"pos":[5.5,150,3.0],"tolerance":0.2}
+client look_at {"pos":[5.5,151.12,5.26]}
+client-step 20 use {"ticks":1}
+client-step 20 slot_click {"slot":49,"button":0}
+client-step 15 slot_click {"slot":54,"button":0,"mode":"quick_move"}
+client-step 15 slot_click {"slot":55,"button":0,"mode":"quick_move"}
+client-step 15 slot_click {"slot":56,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:experience_bottle"}
+client-step 20 slot_click {"slot":10,"button":0}
+client-step 10 slot_click {"slot":57,"button":0}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 slot_click {"slot":58,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client wait_ticks {"ticks":20}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":58,"button":0}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 slot_click {"slot":57,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:12b,id:"refinedstorage:purple_controller",count:1,components:{"minecraft:custom_data":{Kept:9},"minecraft:block_entity_data":{id:"refinedstorage:controller",stored:700L,Field:12}}}] if data entity TestClient Inventory[{Slot:13b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":3L,CampReceiver:2}}}]
+expect ^Test passed$
+cmd item replace entity TestClient inventory.3 with createaddition:capacitor[minecraft:custom_name="Survey donor",minecraft:custom_data={CampDonor:1,energy:37},minecraft:max_stack_size=1]
+client-step 10 slot_click {"slot":57,"button":0}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 slot_click {"slot":58,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client wait_ticks {"ticks":20}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Survey donor"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Camp receiver"}
+client screenshot {"name":"worn-linked-battery-grids"}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":58,"button":0}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 slot_click {"slot":57,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:13b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":40L,CampReceiver:2}}}] if data entity TestClient Inventory[{Slot:12b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{CampDonor:1}}}] unless data entity TestClient Inventory[{Slot:12b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy
+expect ^Test passed$
+client-step 20 slot_click {"slot":45,"button":0}
+cmd experience set TestClient 4 levels
+cmd experience set TestClient 3 points
+cmd experience set Builder 3 levels
+cmd experience set Builder 2 points
+client-step 20 slot_click {"slot":12,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:air"}
+client-step 16 slot_click {"slot":29,"button":0}
+cmd experience query TestClient levels
+expect TestClient has 0 experience levels
+cmd experience query Builder levels
+expect Builder has 3 experience levels
+client-step 16 slot_click {"slot":34,"button":0}
+cmd experience query TestClient levels
+expect TestClient has 4 experience levels
+cmd experience query TestClient points
+expect TestClient has 3 experience points
+cmd experience query Builder points
+expect Builder has 2 experience points
+client-step 20 slot_click {"slot":45,"button":0}
+client-step 20 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade",count:1,components:{"minecraft:custom_data":{SharedGuest:73}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:tank_upgrade",count:1,components:{"minecraft:custom_data":{SharedGuest:74}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{SharedGuest:75}}}]
+expect ^Test passed$
+client-step 10 close_screen
+cmd tp TestClient 5.5 150 8.5 180 30
+client wait_position {"pos":[5.5,150,8.5],"tolerance":0.2}
 # The physical primary receives three workstation upgrades from the graphical player.
 # The guest uses that same workstation inventory through the consenting wearer's secondary.
 cmd execute unless data entity TestClient Inventory[{Slot:21b}] unless data entity TestClient Inventory[{Slot:22b}] unless data entity TestClient Inventory[{Slot:23b}]

@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:limestone_chiseled"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.mystery_cave_painting.title",
+      "fallback": "Time of the Titans"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.mystery_cave_painting.desc",
+      "fallback": "Create a Cave Painting depicting an unknown beast of tremendous size..."
+    },
+    "frame": "goal"
+  },
+  "parent": "alexscaves:alexscaves/cave_painting",
+  "criteria": {
+    "mystery_cave_painting": {
+      "trigger": "alexscaves:mystery_cave_painting"
+    }
+  }
+}

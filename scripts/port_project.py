@@ -269,7 +269,7 @@ def samples(queries, review, *, all_stations=False):
     return groups
 
 
-def probes(directory, resources, queries, report, dependencies=()):
+def probes(directory, resources, queries, report, dependencies=(), *, mixed_repeats=False):
     checks, packages = {}, []
     if report.get("items"):
         report["item_checks"] = port_item_probe.build(directory, report["items"])
@@ -289,7 +289,7 @@ def probes(directory, resources, queries, report, dependencies=()):
             }
             for row, variation in matcher.witnesses(
                     fields, source, path, report["ingredient_review"], live_tags=True,
-                    union_options=union_options):
+                    union_options=union_options, mixed_repeats=mixed_repeats and bool(tags)):
                 size += sum(len(field) + 1 for field in row)
                 if len(rows) >= 50_000 or size > 16 << 20:
                     raise ValueError("more than 50000 recipe queries or 16 MiB of inputs")
@@ -503,9 +503,10 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     return report, Selection(resources, queries, station_steps, {} if native else files)
 
 
-def finish(directory, packages, dependencies, report, selection, *, native_pins=None):
+def finish(directory, packages, dependencies, report, selection, *, native_pins=None, mixed_repeats=False):
     creative = port_catalog.entries(selection.files, dependencies)
-    probes_to_build, checks = probes(directory, selection.resources, selection.queries, report, dependencies.values())
+    probes_to_build, checks = probes(directory, selection.resources, selection.queries, report, dependencies.values(),
+                                     mixed_repeats=mixed_repeats)
     steps = list(selection.steps)
     # Saw filters can also select stonecutting recipes from sibling packages.
     # Wait for the pack-wide input witnesses before laying out the machines.
@@ -528,7 +529,7 @@ def finish(directory, packages, dependencies, report, selection, *, native_pins=
 
 
 def generate(directory, pair, dependency_paths, excluded=None, *, installed=None, all_stations=False, catalog=False,
-             native_pins=None):
+             native_pins=None, mixed_repeats=False):
     entry, release, _, _ = pair
     source = identity(entry, release)
     package = installed_name(entry) if installed else package_id(entry, source)
@@ -543,7 +544,8 @@ def generate(directory, pair, dependency_paths, excluded=None, *, installed=None
     if not selection:
         return report, None
     port_jar.write_files(selection.files)
-    trial = finish(directory, [package], dependencies, report, selection, native_pins=native_pins)
+    trial = finish(directory, [package], dependencies, report, selection, native_pins=native_pins,
+                   mixed_repeats=mixed_repeats)
     if native is None:
         report["tag_preflight"] = port_tags.preflight(report, {package: report}, dependencies.values())
     return report, trial

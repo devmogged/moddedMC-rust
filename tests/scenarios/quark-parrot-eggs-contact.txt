@@ -1,0 +1,70 @@
+# After teleport an airborne throw can inherit a fall and hit the floor by
+# the cow. Confirm the first tick of flight, then stop before a miss can land.
+# A second paid offhand throw must retain its color across a restart mid-flight.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed && execute if loaded 134 150 132
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 164 143 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tp tester 134.5 150 132.5 0 12
+await 10 \[bot\] teleported to
+bot physics on
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,nbt={OnGround:1b}]
+cmd tick freeze
+cmd summon minecraft:cow 134.5 150 135.5 {NoAI:1b,PersistenceRequired:1b,Tags:["target"]}
+await-cmd 8 ^Test passed && execute if entity @e[tag=target,nbt={Health:10.0f}]
+cmd item replace entity tester hotbar.0 with quark:egg_parrot_blue 1
+await-cmd 8 ^Found 1 matching item && clear tester quark:egg_parrot_blue 0
+bot hotbar 0
+bot look 0 12
+bot use-item main
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=quark:parrot_egg]
+await-cmd 8 No items were found && clear tester quark:egg_parrot_blue 0
+cmd tick step 1
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 134.5 151.2 133.95 if entity @e[type=quark:parrot_egg,distance=..0.25]
+cmd tick step 2
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 134.5 151 135.5 if entity @e[type=minecraft:parrot,distance=..2,nbt={Variant:1}]
+await-cmd 8 ^Test passed && execute if entity @e[tag=target,nbt={Health:10.0f}] unless entity @e[type=quark:parrot_egg]
+cmd item replace entity tester weapon.offhand with quark:egg_parrot_yellow_blue[minecraft:custom_data={Marker:43}] 2
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:-106b,id:"quark:egg_parrot_yellow_blue",count:2}]
+bot look 90 65
+bot use-item off
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:-106b,id:"quark:egg_parrot_yellow_blue",count:1,components:{"minecraft:custom_data":{Marker:43}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=quark:parrot_egg]
+bot quit
+cmd save-all flush
+await 30 Saved the game
+stop
+start
+cmd forceload add 128 128
+await-cmd 30 ^Test passed && execute if loaded 140 150 139
+cmd tick unfreeze
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:parrot,nbt={Variant:3}]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:parrot]
+await-cmd 8 ^Test passed && execute unless entity @e[type=quark:parrot_egg]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:-106b,id:"quark:egg_parrot_yellow_blue",count:1,components:{"minecraft:custom_data":{Marker:43}}}]
+# Known horizontal contact: native birth stays on the actual hit plane, not
+# the block center; a rightward flight becomes yaw 90 before its first tick.
+cmd tick freeze
+cmd setblock 142 158 137 minecraft:stone
+cmd summon quark:parrot_egg 141.2 158.25 137.375 {Variant:2,Motion:[1d,0d,0d],LeftOwner:1b}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=quark:parrot_egg]
+cmd tick step 1
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:parrot,nbt={Variant:2}]
+await-cmd 5 following entity data: \[142d, 158\.25d, 137\.375d\]$ && data get entity @e[type=minecraft:parrot,limit=1,nbt={Variant:2}] Pos
+await-cmd 5 following entity data: \[90f, 0f\]$ && data get entity @e[type=minecraft:parrot,limit=1,nbt={Variant:2}] Rotation
+await-cmd 5 following entity data: -24000$ && data get entity @e[type=minecraft:parrot,limit=1,nbt={Variant:2}] Age
+bot quit
+reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error
+stop

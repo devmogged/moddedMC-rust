@@ -1,0 +1,190 @@
+# Stock Survival: load and drive a moving Dropper, then open its real trackside delivery after reconnecting.
+seed 20261207
+area -15 145 -8 15 160 10
+gamerules deterministic
+config-file ../fixtures/create-train-mounted-actors/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd setblock -5 151 1 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock -4 151 1 minecraft:redstone_wire
+cmd setblock 6 151 1 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock 7 151 1 minecraft:redstone_wire
+tick 6
+cmd execute if block -4 151 1 minecraft:redstone_wire[power=0] if block 7 151 1 minecraft:redstone_wire[power=0]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+client camera {"pos":[-4.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-6.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[-5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station -6 151 1
+expect Track Station targets -7 151 0 Connected
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[4.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 0 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 4 153 1 minecraft:slime_block
+cmd setblock 4 153 2 minecraft:dropper[facing=south,triggered=false]
+cmd setblock 4 154 1 minecraft:slime_block
+cmd setblock 4 155 1 minecraft:barrel[facing=up,open=false]
+cmd setblock 4 154 2 minecraft:dispenser[facing=south,triggered=false]
+cmd setblock 6 151 1 minecraft:stone
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.0 with minecraft:copper_ingot[minecraft:custom_data={StockParcel:71}]
+cmd item replace entity TestClient hotbar.1 with minecraft:copper_ingot[minecraft:custom_data={StockParcel:71}] 16
+cmd item replace entity TestClient hotbar.2 with minecraft:copper_ingot[minecraft:custom_data={WrongParcel:84}] 3
+client camera {"pos":[4.5,151,4.5],"yaw":180,"pitch":-20}
+client look_at {"pos":[4.5,153.5,2.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,2]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dropper"}
+client-step 4 slot_click {"slot":36,"button":0}
+client-step 4 slot_click {"slot":4,"button":0}
+client close_screen
+client camera {"pos":[4.5,151,4.5],"yaw":180,"pitch":-35}
+client look_at {"pos":[4.5,154.45,2.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,154,2]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dispenser"}
+client-step 4 slot_click {"slot":39,"button":0}
+client-step 4 slot_click {"slot":6,"button":0}
+client close_screen
+client camera {"pos":[6.5,152,1.5],"yaw":90,"pitch":-30}
+client look_at {"pos":[4.97,155.45,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,155,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 4 slot_click {"slot":55,"button":0}
+client-step 4 slot_click {"slot":0,"button":0}
+client-step 4 slot_click {"slot":56,"button":0}
+client-step 4 slot_click {"slot":1,"button":0}
+client close_screen
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[4.5,151,-1.5],"yaw":0,"pitch":10}
+client look_at {"pos":[4.5,152.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,152,0]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[4.5,153.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,0]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=4.5,y=152,z=0.5,distance=..0.25]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2$
+cmd execute if block 4 153 1 minecraft:air if block 4 153 2 minecraft:air if block 4 154 1 minecraft:air
+expect ^Test passed$
+cmd fill -9 153 3 5 153 3 minecraft:barrel[facing=up,open=false]
+# Exactly one trackside outlet has no inventory: the paid ingot must be collectible.
+cmd setblock -4 153 3 minecraft:air
+cmd setblock 4 154 3 minecraft:oak_slab[type=bottom,waterlogged=false]
+cmd setblock 3 154 3 minecraft:oak_slab[type=bottom,waterlogged=false]
+cmd setblock 0 153 3 minecraft:dropper[facing=up,triggered=false]
+cmd setblock 1 153 4 minecraft:chest[facing=east,type=right,waterlogged=false]{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:617L}
+cmd setblock 1 153 3 minecraft:chest[facing=east,type=left,waterlogged=false]
+cmd item replace block 0 153 3 container.0 with minecraft:cobblestone 64
+cmd item replace block 0 153 3 container.1 with minecraft:cobblestone 64
+cmd item replace block 0 153 3 container.2 with minecraft:cobblestone 64
+cmd item replace block 0 153 3 container.3 with minecraft:cobblestone 64
+cmd item replace block 0 153 3 container.4 with minecraft:cobblestone 64
+cmd item replace block 0 153 3 container.5 with minecraft:cobblestone 64
+cmd item replace block 0 153 3 container.6 with minecraft:cobblestone 64
+cmd item replace block 0 153 3 container.7 with minecraft:cobblestone 64
+cmd item replace block 0 153 3 container.8 with minecraft:cobblestone 64
+cmd item replace entity TestClient hotbar.0 with create:schedule
+client hotbar_select {"slot":0}
+cmd tp TestClient -5.5 151 3.5 180 35
+tick 10
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+cmd tp TestClient 5.5 151 3.5 180 35
+tick 10
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b,id:"create:schedule"}]
+expect ^Test passed$
+# The configured unfuelled train travels at 4 blocks/s and eases over its
+# final ten blocks. Its trackside transaction occurs before the terminal dock.
+tick 260
+cmd execute if block 4 154 3 minecraft:oak_slab[type=bottom,waterlogged=true] if block 3 154 3 minecraft:oak_slab[type=bottom,waterlogged=false]
+expect ^Test passed$
+tick 190
+cmd station -6 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd execute if block 4 154 3 minecraft:oak_slab[type=bottom,waterlogged=true]
+expect ^Test passed$
+cmd execute if block 3 154 3 minecraft:oak_slab[type=bottom,waterlogged=false]
+expect ^Test passed$
+cmd execute if data block 2 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}]} if data block -2 153 3 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}]} unless data block 0 153 3 Items[{id:"minecraft:copper_ingot"}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd station -6 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd execute if block 4 154 3 minecraft:oak_slab[type=bottom,waterlogged=true] if block 3 154 3 minecraft:oak_slab[type=bottom,waterlogged=false]
+expect ^Test passed$
+cmd execute if block 1 153 3 minecraft:chest[type=left] unless data block 1 153 3 Items[0] if data block 1 153 4 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:617L}
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=-4,y=151,z=4,distance=..7,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{StockParcel:71}}}}]
+expect ^Test passed
+cmd tp TestClient @e[type=minecraft:item,x=-4,y=151,z=4,distance=..7,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{StockParcel:71}}}},limit=1,sort=nearest]
+tick 25
+cmd clear TestClient minecraft:copper_ingot[minecraft:custom_data={StockParcel:71}] 0
+expect Found 1 matching item
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{StockParcel:71}}}}]
+expect ^Test passed$
+# Observe the delivered Barrel from dry footing above runoff of the actual wet slab.
+cmd setblock 2 154 5 minecraft:smooth_stone
+cmd tp TestClient 2.5 155 5.5 180 55
+tick 5
+client camera {"pos":[2.5,155,5.5],"yaw":180,"pitch":55}
+client look_at {"pos":[2.5,153.95,3.65]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,153,3]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"marked-copper-arrives-by-train-dropper"}
+client close_screen
+client assert_no_render_errors
+stop

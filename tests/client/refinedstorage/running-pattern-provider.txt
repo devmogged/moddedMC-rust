@@ -1,0 +1,117 @@
+# Physically remove and relocate the selected Pattern of an already-paid real request.
+seed 46
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -5 149 -5 5 149 5 minecraft:bedrock
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock -1 150 0 refinedstorage:autocrafter[facing=west]
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock -1 150 -1 refinedstorage:autocrafter[facing=west]
+cmd setblock 0 150 -1 refinedstorage:grid
+cmd setblock 1 150 -1 refinedstorage:1k_storage_block
+cmd data merge block 1 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:oak_log",count:1},amount:64L}]}}
+tick 30
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd data merge block 0 150 1 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:oak_log",count:1},{},{},{},{},{},{},{},{}]}}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client camera {"pos":[0.5,150,3.65],"yaw":180,"pitch":25}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[-0.5,150,2.65],"yaw":180,"pitch":25}
+client look_at {"pos":[-0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,0]}
+client-step 10 use {"ticks":1}
+cmd execute if data block -1 150 0 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+cmd data merge block 0 150 1 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:oak_log",count:1},{},{},{},{},{},{},{},{}]}}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client camera {"pos":[0.5,150,3.65],"yaw":180,"pitch":25}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.65],"yaw":180,"pitch":25}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+cmd data merge block 1 150 0 {refinedstorage_autocrafting:{pri:10}}
+client camera {"pos":[0.5,150,-3.65],"yaw":0,"pitch":25}
+client look_at {"pos":[0.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-1]}
+client-step 5 use {"ticks":1}
+client-step 5 slot_click {"slot":50,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_planks"}
+client-step 5 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 5 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client-step 5 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client-step 5 close_screen
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{original:64L}
+expect ^Test passed$
+client camera {"pos":[1.5,150,2.65],"yaw":0,"pitch":25}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 5 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_planks"}
+client-step 5 slot_click {"slot":18,"button":0,"mode":"pickup"}
+client-step 5 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}] unless data block 1 150 0 refinedstorage_autocrafting.patterns[0] if data block -1 150 0 refinedstorage_autocrafting.patterns[0]
+expect ^Test passed$
+cmd data modify block 0 150 1 rs_test_remaining set from block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+expect Modified block data
+tick 80
+cmd data modify block 0 150 1 rs_test_remaining set from block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+expect Nothing changed\. The specified properties already have these values$
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+tick 60
+cmd data modify block 0 150 1 rs_test_remaining set from block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+expect Nothing changed\. The specified properties already have these values$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}] if data block -1 150 0 refinedstorage_autocrafting.patterns[0] unless data block -1 150 -1 refinedstorage_autocrafting.patterns[0]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with refinedstorage:speed_upgrade 4
+client hotbar_select {"slot":1}
+client camera {"pos":[-0.5,150,-3.65],"yaw":0,"pitch":25}
+client look_at {"pos":[-0.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,-1]}
+client-step 5 use {"ticks":1}
+client-step 5 use {"ticks":1}
+client-step 5 use {"ticks":1}
+client-step 5 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:speed_upgrade"}] if data block -1 150 -1 refinedstorage_autocrafting.upgrades[3]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client-step 5 use {"ticks":1}
+cmd execute if data block -1 150 -1 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+tick 100
+cmd execute if data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_planks"},amount:256L}] unless data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"}}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+expect ^Test passed$
+client camera {"pos":[-0.5,150,-3.65],"yaw":0,"pitch":25}
+client look_at {"pos":[-0.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,-1]}
+client-step 5 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_planks"}
+client screenshot {"name":"refined-relocated-paid-pattern"}
+client-step 5 close_screen
+client disconnect
+stop

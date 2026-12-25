@@ -1,0 +1,60 @@
+# Real survival pickups, three simultaneous inputs, bounded stack, client tree and cold player state.
+seed 209
+area -4 148 -4 4 155 4
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -4 149 -4 4 149 4 minecraft:stone
+cmd fill -4 150 -4 4 154 4 minecraft:air
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 150 0.5
+client wait_position {"pos":[0.5,150,0.5],"tolerance":0.25}
+cmd clear TestClient
+cmd execute at TestClient run summon minecraft:item ~ ~ ~ {Item:{id:"refinedstorage:purple_controller",count:1},PickupDelay:0s}
+client-step 45 wait_ticks {"ticks":28}
+cmd execute if entity @a[name=TestClient,advancements={refinedstorage:root=true,refinedstorage:autocrafting=false}]
+expect ^Test passed
+client open_screen {"screen":"advancements","tab":"refinedstorage:root"}
+client read_screen {"advancement":"refinedstorage:root"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client close_screen
+cmd give TestClient refinedstorage:pattern_grid
+cmd give TestClient refinedstorage:autocrafter
+client-step 15 wait_ticks {"ticks":10}
+cmd execute if entity @a[name=TestClient,advancements={refinedstorage:autocrafting=false}]
+expect ^Test passed
+cmd execute at TestClient run summon minecraft:item ~ ~ ~ {Item:{id:"refinedstorage:pattern",count:1},PickupDelay:0s}
+cmd execute at TestClient run summon minecraft:item ~ ~ ~ {Item:{id:"create:cardboard",count:1},PickupDelay:0s}
+cmd execute at TestClient run summon minecraft:item ~ ~ ~ {Item:{id:"alexscaves:nuclear_furnace_component",count:7},PickupDelay:0s}
+client-step 45 wait_ticks {"ticks":28}
+cmd execute if entity @a[name=TestClient,advancements={refinedstorage:autocrafting=true,create:cardboard=true,alexscaves:alexscaves/nuclear_furnace_component=false}]
+expect ^Test passed
+cmd execute at TestClient run summon minecraft:item ~ ~ ~ {Item:{id:"alexscaves:nuclear_furnace_component",count:1},PickupDelay:0s}
+client-step 45 wait_ticks {"ticks":28}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/nuclear_furnace_component=true}]
+expect ^Test passed
+cmd clear TestClient
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client open_screen {"screen":"advancements","tab":"refinedstorage:root"}
+client read_screen {"advancement":"refinedstorage:autocrafting"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client close_screen
+client open_screen {"screen":"advancements","tab":"create:root"}
+client read_screen {"advancement":"create:cardboard"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client close_screen
+client open_screen {"screen":"advancements","tab":"alexscaves:alexscaves/root"}
+client read_screen {"advancement":"alexscaves:alexscaves/nuclear_furnace_component"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

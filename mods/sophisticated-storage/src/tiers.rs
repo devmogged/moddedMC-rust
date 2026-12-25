@@ -3,7 +3,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     block_output::CellEdit,
     content::{EntitySnapshot, World},
-    entities,
+    entities::{self, Entity},
     interaction::{BlockUseResult, UseBlock},
     inventory_menu,
     items::{self, Item},
@@ -100,12 +100,23 @@ pub(crate) enum Attempt {
     NotApplied,
 }
 
+pub(crate) const OPEN_STORAGE: &str = "Close the storage before upgrading its tier";
+pub(crate) const LINKED_PRIMARY_ONLY: &str = "Only Main linked storage can have its tier upgraded";
+pub(crate) const DOES_NOT_FIT: &str =
+    "The new tier cannot hold this storage's contents and upgrades";
+
 pub(crate) fn feedback(event: &UseBlock<'_>, message: &str) {
-    event.action_bar(message);
-    if let Some(actor) = event.player
-        && let Some(player) = actor.as_player()
-        && let Ok(effects) = moddedmc_api::effects::require()
-    {
+    if let Some(actor) = event.player {
+        feedback_to(actor, message);
+    }
+}
+
+pub(crate) fn feedback_to(actor: Entity<'_>, message: &str) {
+    if let Some(player) = actor.as_player() {
+        player.action_bar(message);
+        let Ok(effects) = moddedmc_api::effects::require() else {
+            return;
+        };
         let p = player.position();
         effects.play_player_sound(
             actor,
@@ -115,6 +126,14 @@ pub(crate) fn feedback(event: &UseBlock<'_>, message: &str) {
             1.0,
             0.7,
         );
+    }
+}
+
+pub(crate) fn record_refusal(failures: &mut Vec<String>, result: Attempt) {
+    if let Attempt::Refused(reason) = result
+        && !failures.contains(&reason)
+    {
+        failures.push(reason);
     }
 }
 
@@ -220,7 +239,7 @@ fn apply_to(
         return Attempt::NotApplied;
     }
     if has_viewer(event.world, container) {
-        return Attempt::Refused("Close the storage before upgrading its tier".into());
+        return Attempt::Refused(OPEN_STORAGE.into());
     }
     let paired =
         storage.family == Family::Chest && double_chests::is_double(container.snapshot.state);
@@ -232,7 +251,7 @@ fn apply_to(
         return insufficient(&stack, cost);
     };
     let Some(cells) = replacements(event.world, container, storage, next) else {
-        return Attempt::NotApplied;
+        return Attempt::Refused(DOES_NOT_FIT.into());
     };
     let committed = if direct && cells.len() == 1 {
         let cell = &cells[0];
@@ -306,6 +325,7 @@ pub(crate) fn controller(event: &UseBlock<'_>, clicked: &EntitySnapshot) -> Opti
     };
     let mut failures = Vec::new();
     let mut linked = Vec::new();
+    let mut offered = std::collections::HashSet::new();
     for pos in crate::controller::network(event.world, event.position, &clicked.nbt) {
         let Some(raw) = player.player_inventory_stack(slot) else {
             break;
@@ -317,14 +337,15 @@ pub(crate) fn controller(event: &UseBlock<'_>, clicked: &EntitySnapshot) -> Opti
             break;
         }
         let result = if let Some(container) = Container::load(event.world, pos) {
+            if !offered.insert(container.position) {
+                continue;
+            }
             let storage = container.storage;
             if let Some(bank) = container.shared_bank() {
                 // Secondary endpoints are not upgrade targets in the release's
                 // getStorageTierUpgradePositions filter. Normalize the two
                 // physical halves into one purchase; only the primary owns stock.
-                if !bank.is_primary()
-                    || crate::compression::blocks_fallback(&container.snapshot.nbt)
-                {
+                if !bank.is_primary() {
                     continue;
                 }
                 let Some(current) = crate::storage(container.snapshot.state) else {
@@ -333,21 +354,10 @@ pub(crate) fn controller(event: &UseBlock<'_>, clicked: &EntitySnapshot) -> Opti
                 if target(current, &stack).is_none() {
                     continue;
                 }
-                if has_viewer(event.world, &container) {
-                    Attempt::Refused("Close the storage before upgrading its tier".into())
-                } else if container.other.is_some()
-                    && !event.creative
-                    && stack.get("count") == Some(&Value::Int(1))
-                {
-                    insufficient(&stack, 2)
-                } else {
-                    if let Some(key) = crate::linked_storage::TierTarget::from(&container)
-                        && !linked.contains(&key)
-                    {
-                        linked.push(key);
-                    }
-                    continue;
+                if let Some(key) = crate::linked_storage::TierTarget::from(&container) {
+                    linked.push(key);
                 }
+                continue;
             } else {
                 let Some(next) = target(storage, &stack) else {
                     continue;
@@ -359,18 +369,22 @@ pub(crate) fn controller(event: &UseBlock<'_>, clicked: &EntitySnapshot) -> Opti
         } else {
             continue;
         };
-        if let Attempt::Refused(reason) = result
-            && !failures.contains(&reason)
-        {
-            failures.push(reason);
-        }
+        record_refusal(&mut failures, result);
     }
     if !linked.is_empty()
         && let Some(remaining) = player.player_inventory_stack(slot)
         && crate::inventory::decode_stack(&remaining)
             .is_some_and(|s| crate::filters::item_id(&s) == Some(id))
+        && crate::linked_storage::queue_controller(
+            event,
+            clicked,
+            remaining,
+            linked,
+            failures.clone(),
+        )
+        .is_some()
     {
-        crate::linked_storage::queue_controller(event, clicked, remaining, linked);
+        return Some(BlockUseResult::Success);
     }
     if !failures.is_empty() {
         feedback(event, &failures.join("; "));

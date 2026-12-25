@@ -243,7 +243,14 @@ fn show_controls(context: &UseBlock<'_>, controller: String) -> Option<BlockUseR
         );
     }
     player.show_menu(&Menu {
-        title: "Door Control".into(),
+        title: if from_station
+            && crate::trains::station::assembly_mode(context.world, context.position) == Some(true)
+        {
+            "Train Assembly"
+        } else {
+            "Door Control"
+        }
+        .into(),
         body: format!("Current setting: {}", current.label()),
         buttons,
     });

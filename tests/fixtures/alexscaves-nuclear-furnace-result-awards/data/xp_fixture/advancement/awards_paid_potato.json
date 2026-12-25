@@ -1,0 +1,30 @@
+{
+  "criteria": {
+    "unlocked": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "xp_fixture:paid_potato"
+      }
+    },
+    "crafted": {
+      "trigger": "minecraft:recipe_crafted",
+      "conditions": {
+        "recipes": "xp_fixture:paid_potato"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "unlocked"
+    ],
+    [
+      "crafted"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "rewards": {
+    "loot": [
+      "xp_fixture:paid_furnace_result"
+    ]
+  }
+}

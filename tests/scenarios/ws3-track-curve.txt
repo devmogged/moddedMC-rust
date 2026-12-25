@@ -47,9 +47,14 @@ expect Create railway: Graphs=1 Nodes=4 DirectedEdges=6 Curves=1
 cmd clear tester create:track 0
 wait 0.5
 expect Found 20 matching item
-bot expect entity minecraft:block_display near 2413.5 100 2414.5 within 0.05 count 12
+bot expect entity minecraft:item_display near 2413.5 100 2414.5 within 0.05 count 12
 wait 0.5
-expect ^\[bot\] expect entity ok minecraft:block_display near 2413.5 100 2414.5
+expect ^\[bot\] expect entity ok minecraft:item_display near 2413.5 100 2414.5
+# The one-block ordinary fallback spans the actual chord, not one third of it.
+# Six original tie/left/right pieces share this same carrier on a full interval.
+await-cmd 8 entity data: (?:0\.[89][0-9]*|1(?:\.1[0-9]*|\.0[0-9]*)?)f$ && data get entity @e[type=minecraft:item_display,x=2413.5,y=100,z=2414.5,distance=..0.05,limit=1] transformation.scale[2]
+
+await-cmd 8 entity data: "right"$ && data get entity @e[type=minecraft:item_display,x=2413.5,y=100,z=2414.5,distance=..0.05,limit=1] item.components."minecraft:custom_data"."moddedmc:span_parts".instances[5].part
 
 reject (?i)panicked|trapped|\[bot\] error
 bot quit
@@ -62,9 +67,9 @@ expect \[bot\] joined as tester
 cmd railwaybuild 2421 100 2422
 wait 0.5
 expect Create railway: Graphs=1 Nodes=4 DirectedEdges=6 Curves=1
-bot expect entity minecraft:block_display near 2413.5 100 2414.5 within 0.05 count 12
+bot expect entity minecraft:item_display near 2413.5 100 2414.5 within 0.05 count 12
 wait 0.5
-expect ^\[bot\] expect entity ok minecraft:block_display near 2413.5 100 2414.5
+expect ^\[bot\] expect entity ok minecraft:item_display near 2413.5 100 2414.5
 # The pair of saved endpoint records is reused when the player repeats the connection.
 cmd tp tester 2414.5 101 2413.5 -90 35
 wait 1
@@ -85,9 +90,9 @@ expect Create railway: Graphs=1 Nodes=2 DirectedEdges=2 Curves=0
 cmd track 2421 100 2422
 wait 0.5
 expect create:track\[shape=zo,turn=false,waterlogged=false\] at 2421 100 2422
-bot expect entity minecraft:block_display near 2413.5 100 2414.5 within 0.05 count 0
+bot expect entity minecraft:item_display near 2413.5 100 2414.5 within 0.05 count 0
 wait 0.5
-expect ^\[bot\] expect entity ok minecraft:block_display near 2413.5 100 2414.5
+expect ^\[bot\] expect entity ok minecraft:item_display near 2413.5 100 2414.5
 reject (?i)panicked|trapped|\[bot\] error
 bot quit
 stop

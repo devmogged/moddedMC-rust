@@ -21,6 +21,7 @@ const ID: &str = "create:mechanical_bearing";
 const WINDMILL: &str = "create:windmill_bearing";
 const CLOCKWORK: &str = "create:clockwork_bearing";
 const MINIMUM_SAIL_COUNT: i32 = 8;
+const MAXED_SAIL_COUNT: i32 = 128;
 const WINDMILL_SAILS_PER_RPM: i32 = 8;
 const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 270), (90, 90)];
 
@@ -356,6 +357,7 @@ impl MechanicalBearing {
             return false;
         }
         if let Some(contraption) = &mut saved.contraption {
+            contraption.blocks.detach_seats(world, origin);
             contraption.blocks.detach_glue(world);
         }
         if let Some(minute) = saved
@@ -363,10 +365,27 @@ impl MechanicalBearing {
             .as_mut()
             .and_then(|clock| clock.minute_hand.as_mut())
         {
+            if let Some(anchor) = minute.anchor() {
+                minute.blocks.detach_seats(world, anchor);
+            }
             minute.blocks.detach_glue(world);
         }
         crate::contraption::detach_moved_inventories(world, &remove, kinetics);
         self.data = saved;
+        if matches!(kind, Kind::Windmill(_))
+            && self
+                .data
+                .contraption
+                .as_ref()
+                .is_some_and(|body| body.sails >= MAXED_SAIL_COUNT)
+        {
+            crate::advancements::award_kinetic_placer(
+                kinetics,
+                world,
+                pos,
+                "create:windmill_maxed",
+            );
+        }
         true
     }
 
@@ -393,6 +412,7 @@ impl MechanicalBearing {
             return false;
         };
         let transform = StructureTransform {
+            incline: None,
             anchor,
             axis,
             angle: if self.data.clockwork.is_some() {
@@ -462,6 +482,7 @@ impl MechanicalBearing {
         };
         if let Some(anchor) = contraption.anchor() {
             let transform = StructureTransform {
+                incline: None,
                 anchor,
                 axis,
                 angle: self.data.angle,
@@ -535,6 +556,7 @@ impl MechanicalBearing {
                     world,
                     &hand.blocks,
                     StructureTransform {
+                        incline: None,
                         anchor,
                         axis,
                         angle: *angle,
@@ -667,13 +689,12 @@ pub fn use_item_on(
     checks: &BlockMovementChecks,
     context: &mut UseBlock<'_>,
 ) -> BlockUseResult {
-    if context.sneaking {
+    if context.sneaking || !context.player.is_some_and(|player| player.may_build()) {
         return BlockUseResult::Fail;
     }
     if let Some(bytes) = context.stack.read() {
         if let Some(be) = kinetics.get_mut(context.position)
             && matches!(be.kind, Kind::Windmill(_))
-            && context.player.is_some_and(|player| player.may_build())
             && let Some(bearing) = &mut be.bearing
             && fastnbt::from_bytes::<fastnbt::Value>(&bytes)
                 .ok()
@@ -695,11 +716,6 @@ pub fn use_item_on(
     let Some(be) = kinetics.get_mut(context.position) else {
         return BlockUseResult::Pass;
     };
-    if matches!(be.kind, Kind::Clockwork(_))
-        && !context.player.is_some_and(|player| player.may_build())
-    {
-        return BlockUseResult::Fail;
-    }
     let Some(bearing) = &mut be.bearing else {
         return BlockUseResult::Pass;
     };

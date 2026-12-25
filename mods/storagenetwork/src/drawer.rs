@@ -8,7 +8,7 @@ use std::{
 use moddedmc_api::{
     Player, Pos,
     abi::SOUND_BLOCKS,
-    containers::LinkedItemEnd,
+    containers,
     content::{EntitySnapshot, World},
     effects,
     entities::Entity,
@@ -18,7 +18,112 @@ use moddedmc_api::{
 
 use crate::{
     OPERATIONS, RUNTIME, Runtime, blocks, comparator, filter, graph, inventory, live, stack::Stack,
+    terminal_open, topology::Network,
 };
+
+struct Target<'w, 'a> {
+    world: World<'w>,
+    site: Pos,
+    view: &'a EntitySnapshot,
+    net: &'a Network,
+    serial: bool,
+}
+
+impl Target<'_, '_> {
+    fn needs_serial(&self) -> bool {
+        self.net.local.missing_link
+            || (containers::require_snapshot_item_plans().is_ok()
+                && self.net.remote.values().any(|segment| segment.missing_link))
+    }
+}
+
+pub(crate) struct Deferred {
+    root: crate::receiver::Address,
+    root_incarnation: u64,
+    imprint: Stack,
+    intent: Transfer,
+}
+
+enum Transfer {
+    Store {
+        hand_slot: u8,
+        held: Stack,
+        bulk: bool,
+    },
+    Take {
+        wanted: u32,
+    },
+}
+
+impl Deferred {
+    fn root_incarnation(world: World<'_>, root: &crate::receiver::Address) -> Option<u64> {
+        let here = world.dimension_id()?;
+        let dimension = (here != root.dimension).then_some(root.dimension.as_str());
+        crate::topology::with_storage(world, dimension, |root_world| {
+            Some(root_world.entity_snapshot(root.pos)?.incarnation)
+        })?
+    }
+
+    fn for_target(target: &Target<'_, '_>, imprint: Stack, intent: Transfer) -> Option<Self> {
+        // The gesture runs where the player actually touches the Drawer.
+        // Witness the Root in the graph's dimension, never at a local lookalike.
+        let root = target.net.root.clone();
+        let root_incarnation = Self::root_incarnation(target.world, &root)?;
+        Some(Self {
+            root,
+            root_incarnation,
+            imprint,
+            intent,
+        })
+    }
+
+    pub(crate) fn run(
+        &self,
+        api: Runtime,
+        world: World<'_>,
+        site: Pos,
+        actor: Entity<'_>,
+    ) -> Option<()> {
+        let _guard = OPERATIONS.try_lock().ok()?;
+        let player = actor.as_player()?;
+        let (policy, view) = filter::load_snapshot(world, site, ID)?;
+        let imprint = policy.patterns.first()?;
+        if !imprint.same_item(&self.imprint) {
+            return None;
+        }
+        let net = crate::receiver::graph(api, world, site, true).ok()?;
+        if net.root != self.root
+            || Self::root_incarnation(world, &net.root)? != self.root_incarnation
+        {
+            return None;
+        }
+        let drawer = Target {
+            world,
+            site,
+            view: &view,
+            net: &net,
+            serial: true,
+        };
+        match &self.intent {
+            Transfer::Store {
+                hand_slot,
+                held,
+                bulk,
+            } => {
+                let current = Stack::parse(&actor.player_inventory_stack(u32::from(*hand_slot))?)?;
+                if (*hand_slot < 9 && actor.player_selected_slot() != Some(u32::from(*hand_slot)))
+                    || current.count != held.count
+                    || !current.same_item(held)
+                {
+                    return None;
+                }
+                store(api, drawer, actor, &player, (*hand_slot, held, *bulk));
+            }
+            Transfer::Take { wanted } => take(api, drawer, &player, imprint, *wanted),
+        }
+        Some(())
+    }
+}
 
 pub(crate) const ID: &str = "storagenetwork:drawer";
 const SWING_TICKS: i64 = 6;
@@ -193,45 +298,85 @@ pub(crate) fn use_held(
     let bulk = RIGHT_CLICKS
         .lock()
         .is_ok_and(|mut clicks| repeats(&mut clicks, key, now));
-    let store = live(api, ctx.world);
+    let Some((fresh, view)) = filter::load_snapshot(ctx.world, ctx.position, ID) else {
+        return BlockUseResult::Consume;
+    };
+    let Some(imprint) = fresh.patterns.first() else {
+        return BlockUseResult::Consume;
+    };
+    let drawer = Target {
+        world: ctx.world,
+        site: ctx.position,
+        view: &view,
+        net: &net,
+        serial: false,
+    };
+    if drawer.needs_serial()
+        && let Some(request) = Deferred::for_target(
+            &drawer,
+            imprint.clone(),
+            Transfer::Store {
+                hand_slot,
+                held: held.clone(),
+                bulk,
+            },
+        )
+    {
+        let _ = terminal_open::drawer(player, ctx.world, ctx.position, request);
+    } else {
+        store(api, drawer, entity, player, (hand_slot, &held, bulk));
+    }
+    BlockUseResult::Consume
+}
+
+fn store(
+    api: Runtime,
+    drawer: Target<'_, '_>,
+    entity: Entity<'_>,
+    player: &Player<'_>,
+    (hand_slot, held, bulk): (u8, &Stack, bool),
+) {
+    let Target {
+        world,
+        site,
+        view,
+        net,
+        serial,
+    } = drawer;
+    let store = live(api, world);
     let deposit = |slot, item: &Stack| {
-        inventory::deposit(
-            &store,
-            &net,
-            item,
-            item.count,
-            |world, credit, moved, before| {
-                if !ctx.world.entity_snapshot(ctx.position).is_some_and(|live| {
-                    live.state == view.state && live.incarnation == view.incarnation
+        let commit =
+            |destination: World<'_>, credit: inventory::Credit<'_>, moved: &[u8], before| {
+                if !world.entity_snapshot(site).is_some_and(|current| {
+                    current.state == view.state && current.incarnation == view.incarnation
                 }) {
                     return false;
                 }
                 let Some(source) = item.with_count(before) else {
                     return false;
                 };
-                let target = match credit {
-                    inventory::Credit::Native(credit) => LinkedItemEnd::Native {
-                        position: credit.position,
-                        state: credit.state,
-                        face: credit.face,
-                        slot: credit.slot,
-                        expected: credit.expected,
-                    },
-                    inventory::Credit::Cradle(edit) => LinkedItemEnd::Content(edit.participant()),
-                };
-                api.carried
-                    .deposit(world, player, target, moved, (slot, &source))
-            },
-        )
+                api.carried.deposit(
+                    destination,
+                    player,
+                    credit.destination(),
+                    moved,
+                    (slot, &source),
+                )
+            };
+        if serial {
+            inventory::terminal_deposit(&store, net, item, item.count, commit)
+        } else {
+            inventory::deposit(&store, net, item, item.count, commit)
+        }
     };
     let accepted = if bulk {
-        // The released gesture scans the physical non-equipment slots in order.
-        // Use the callback's held image for its staged slot, including when the
-        // host temporarily removed that stack from the ordinary inventory.
+        // The released gesture scans only the physical main inventory slots.
+        // For a synchronous vanilla use, the host lends the actual hand;
+        // for a deferred use the original physical hand was compared before entering.
         (0..36)
             .map(|slot| {
                 if slot == hand_slot {
-                    return deposit(slot, &held);
+                    return deposit(slot, held);
                 }
                 entity
                     .player_inventory_stack(u32::from(slot))
@@ -241,14 +386,13 @@ pub(crate) fn use_held(
             })
             .sum()
     } else {
-        deposit(hand_slot, &held)
+        deposit(hand_slot, held)
     };
     if accepted != 0 {
         comparator::mark_root(&net.root);
     }
-    play_pickup(ctx.world, ctx.position);
-    ctx.action_bar(&format!("Drawer stored {accepted} items"));
-    BlockUseResult::Consume
+    play_pickup(world, site);
+    player.action_bar(&format!("Drawer stored {accepted} items"));
 }
 
 fn play_pickup(world: World<'_>, pos: Pos) {
@@ -313,16 +457,56 @@ pub(crate) fn attack(ctx: &BlockAttackStart<'_>) -> bool {
     {
         return cancel;
     }
-    let Ok(network) = graph(api, ctx.world, ctx.position) else {
-        return cancel;
-    };
-    let Some(entries) = inventory::linked_list(&live(api, ctx.world), &network) else {
+    let Ok(net) = graph(api, ctx.world, ctx.position) else {
         return cancel;
     };
     let Some(info) = api.stacks.info(&imprint.raw) else {
         return cancel;
     };
     let requested = if ctx.sneaking { info.max_count } else { 1 };
+    let drawer = Target {
+        world: ctx.world,
+        site: ctx.position,
+        view: &view,
+        net: &net,
+        serial: false,
+    };
+    if drawer.needs_serial()
+        && let Some(request) = Deferred::for_target(
+            &drawer,
+            imprint.clone(),
+            Transfer::Take { wanted: requested },
+        )
+    {
+        let _ = terminal_open::drawer(&player, ctx.world, ctx.position, request);
+    } else {
+        take(api, drawer, &player, imprint, requested);
+    }
+    cancel
+}
+
+fn take(
+    api: Runtime,
+    drawer: Target<'_, '_>,
+    player: &Player<'_>,
+    imprint: &Stack,
+    requested: u32,
+) {
+    let Target {
+        world,
+        site,
+        view,
+        net,
+        serial,
+    } = drawer;
+    let read = if serial {
+        inventory::terminal_list
+    } else {
+        inventory::linked_list
+    };
+    let Some(entries) = read(&live(api, world), net) else {
+        return;
+    };
     let mut remaining = requested;
     // The Drawer starts with an item-ID matcher. Each provider then combines
     // only the exact components of its first eligible withdrawal. Preserve
@@ -340,7 +524,7 @@ pub(crate) fn attack(ctx: &BlockAttackStart<'_>) -> bool {
             continue;
         }
         if remaining == 0
-            || !ctx.world.entity_snapshot(ctx.position).is_some_and(|live| {
+            || !world.entity_snapshot(site).is_some_and(|live| {
                 live.state == view.state
                     && live.incarnation == view.incarnation
                     && live.nbt == view.nbt
@@ -348,17 +532,20 @@ pub(crate) fn attack(ctx: &BlockAttackStart<'_>) -> bool {
         {
             break;
         }
-        let delivered = inventory::deliver_entry(api, ctx.world, &player, entry, remaining);
+        let delivered = if serial {
+            inventory::deliver_terminal_entry(api, world, player, entry, remaining)
+        } else {
+            inventory::deliver_entry(api, world, player, entry, remaining)
+        };
         if delivered != 0 {
             sample.get_or_insert(&entry.item);
             remaining = remaining.saturating_sub(delivered);
-            comparator::mark_root(&network.root);
+            comparator::mark_root(&net.root);
         }
     }
     if remaining < requested {
-        play_pickup(ctx.world, ctx.position);
+        play_pickup(world, site);
     }
-    cancel
 }
 
 #[cfg(test)]

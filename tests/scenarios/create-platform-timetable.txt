@@ -1,0 +1,122 @@
+# -Seed 20261126
+# An authored two-stop service is read on a driven physical board and an ordinary sign.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+steps create-two-named-platforms
+cmd fill 2442 101 2453 2448 101 2453 create:display_board[facing=north]
+cmd setblock 2449 101 2453 create:cogwheel[axis=z]
+cmd setblock 2449 101 2454 create:creative_motor[facing=north]
+await-cmd 8 ^create:creative_motor.*Speed= && kinetics 2449 101 2454
+cmd kinetics 2449 101 2454 64
+await-cmd 8 following block data: 7$ && data get block 2448 101 2453 XSize
+await-cmd 8 following block data: 1b$ && data get block 2448 101 2453 "moddedmc:Running"
+cmd setblock 2443 100 2452 minecraft:oak_sign[rotation=8]
+cmd tp tester 2445.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2445\.5.*2451\.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:display_link 2
+bot hotbar 0
+wait 0.5
+bot use 2445 101 2453 north
+wait 0.5
+bot use 2445 100 2450 up
+await-cmd 8 Test passed && execute if block 2445 101 2450 create:display_link[facing=up]
+bot input sneak
+wait 0.3
+bot use 2445 101 2453 north
+await 6 Display Link target cleared
+bot input none
+wait 0.3
+bot use 2443 100 2452 north
+await 6 Display Link target selected
+bot use 2445 100 2450 east
+await-cmd 8 Test passed && execute if block 2446 100 2450 create:display_link[facing=east]
+await-cmd 8 following block data: .*?-3.*?0.*?2 && data get block 2446 100 2450 TargetOffset
+await-cmd 8 No items were found && clear tester create:display_link 0
+bot use 2445 101 2450 south
+await 6 \[bot\] dialog button: Train Station Summary ->
+bot click-label Train Station Summary
+await-cmd 8 following block data: "Ore West" && data get block 2445 101 2450 Source.Filter
+bot use 2445 101 2450 south
+await 6 \[bot\] dialog button: Configure timetable ->
+bot click-label Configure timetable
+await 6 \[bot\] dialog button: Station name filter -> create:display_link/3/board/filter$
+bot click create:display_link/3/board/filter/*
+await-cmd 8 following block data: "\*" && data get block 2445 101 2450 Source.Filter
+bot use 2446 100 2450 south
+await 6 \[bot\] dialog button: Train Schedule Status ->
+bot click-label Train Schedule Status
+await-cmd 8 following block data: "create:train_status" && data get block 2446 100 2450 Source.Id
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:schedule 1
+bot use-item main
+await 8 \[bot\] dialog button: Destination name -> create:mail_schedule/1/station_filter$
+bot click create:mail_schedule/1/station_filter/Ore *
+await 8 Destination name saved
+bot use-item main
+await 8 \[bot\] dialog button: Add named destination -> create:mail_schedule/3/append_filter$
+bot click create:mail_schedule/3/append_filter/Depot *
+await 8 Named destination added
+bot use-item main
+await 8 \[bot\] dialog button: Wait at destination 2 -> create:mail_schedule/5/stop_groups$
+bot click create:mail_schedule/5/stop_groups/1: powered | delay 5min
+await 8 Destination wait saved
+bot use-item main
+await 8 \[bot\] dialog button: Wait at destination 2 -> create:mail_schedule/7/stop_groups$
+bot click create:mail_schedule/7/stop_groups/2: powered & delay 3s
+await 8 Destination wait saved
+bot use-item main
+await 8 \[bot\] dialog button: Run itinerary once -> create:mail_schedule/9/one_shot$
+bot click-label Run itinerary once
+await 8 Schedule will run once
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await 8 Named destination schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 30 ^Ore West targets .* Docked Carriages=1 WheelPoints=2 && station 2445 100 2450
+await-cmd 15 following block data: .*now && data get block 2448 101 2453 Display0.Sections[1].Text
+await-cmd 12 following block data: .*Depot && data get block 2448 101 2453 Display0.Sections[3].Text
+await-cmd 12 following block data: .*Ore West && data get block 2448 101 2453 Display0.Sections[4].Text
+# The alternative of five minutes is finite; forecast the following authored stop without choosing a route for it.
+await-cmd 12 following block data: .*~ && data get block 2448 101 2453 Display1.Sections[1].Text
+await-cmd 12 following block data: .*Depot \? && data get block 2448 101 2453 Display1.Sections[4].Text
+await-cmd 12 following block data: .*redstone && data get block 2443 100 2452 front_text.messages[0]
+# Both departures have an arrival flap, train, title and platform; empty numeric slots spawn nothing.
+wait 0.8
+bot expect entity minecraft:text_display near 2448.5 101.5 2453.5 within 0.8 count 8
+await 7 \[bot\] expect entity ok minecraft:text_display .*[(]8 visible[)]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2445.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2445\.5.*2451\.5
+await-cmd 20 following block data: .*now && data get block 2448 101 2453 Display0.Sections[1].Text
+await-cmd 20 following block data: .*redstone && data get block 2443 100 2452 back_text.messages[0]
+wait 0.8
+bot expect entity minecraft:text_display near 2448.5 101.5 2453.5 within 0.8 count 8
+await 7 \[bot\] expect entity ok minecraft:text_display .*[(]8 visible[)]
+cmd setblock 2445 99 2450 minecraft:redstone_block
+await-cmd 30 ^Depot North targets .* Docked Carriages=1 WheelPoints=2 && station 2440 100 2450
+await-cmd 15 following block data: .*Depot North && data get block 2448 101 2453 Display0.Sections[4].Text
+await-cmd 8 following block data: (""|\{text: ""\})$ && data get block 2443 100 2452 front_text.messages[0]
+cmd setblock 2440 99 2450 minecraft:redstone_block
+await-cmd 20 ^Depot North targets .* Schedule complete$ && station 2440 100 2450
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 teleported to .*2440\.5.*2451\.5
+bot input sneak
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+cmd fill 2442 101 2453 2448 101 2453 minecraft:air
+wait 0.8
+bot expect entity minecraft:text_display near 2448.5 101.5 2453.5 within 0.8 count 0
+await 7 \[bot\] expect entity ok minecraft:text_display .*[(]0 visible[)]
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error

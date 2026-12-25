@@ -41,8 +41,6 @@ use crate::{
     trains::{bogey, controls},
 };
 
-/// CKinetics.maxBlocksMoved default.
-const MAX_BLOCKS_MOVED: usize = 2048;
 // The host caps the whole kinetic save at 64 KiB, including the controller fields.
 pub const MAX_ASSEMBLY_DATA_BYTES: usize = (64 << 10) - 256;
 
@@ -120,12 +118,25 @@ impl BlockMovementChecks {
         kinetics: &Kinetics,
         ignored: &HashSet<Pos>,
     ) -> Option<Contraption> {
+        self.scan_excluding(world, bearing, facing, kinetics, |pos| {
+            ignored.contains(&pos)
+        })
+    }
+
+    pub(crate) fn scan_excluding(
+        &self,
+        world: World<'_>,
+        bearing: Pos,
+        facing: u8,
+        kinetics: &Kinetics,
+        mut fixed_anchor: impl FnMut(Pos) -> bool,
+    ) -> Option<Contraption> {
         let mut contraption = Contraption::search_moved_structure(
             bearing,
             facing,
             Some(world),
             |pos| {
-                if ignored.contains(&pos) {
+                if fixed_anchor(pos) {
                     Some(BlockMovement::Air)
                 } else {
                     self.classify(world, pos)
@@ -189,6 +200,7 @@ impl BlockMovementChecks {
             || tank_runtime::is_tank_id(&entry.name)
             || entry.name == crate::fluids::cei_lantern::ID
             || entry.name == crate::contraption_controls::ID
+            || entry.name == crate::blaze_burner::ID
             || entry.name == crate::depot::ID
             || seat::is_seat(&entry.name)
             || bogey::is_bogey(&entry.name)
@@ -252,8 +264,23 @@ impl BlockMovementChecks {
             {
                 return Some(BlockMovement::Immovable);
             }
+            // Create's movement rules refuse only BLOCK for this registered
+            // original full cube. Its vanilla DESTROY reaction is not NO_PICKUP:
+            // it may travel on the cart while remaining impossible to wrench.
+            let budding = entry.name == "minecraft:budding_amethyst";
+            if budding
+                && crate::server_settings::movement_setting(
+                    &entry.name,
+                    crate::server_settings::contraptions(),
+                ) == Some("UNMOVABLE")
+            {
+                return Some(BlockMovement::Immovable);
+            }
             if dry
-                && properties.piston_reaction == PISTON_REACTION_NORMAL
+                && (properties.piston_reaction == PISTON_REACTION_NORMAL
+                    || (budding
+                        && properties.piston_reaction
+                            == moddedmc_api::abi::PISTON_REACTION_DESTROY))
                 && !properties.replaceable
                 && !properties.has_block_entity
                 && matches!(
@@ -365,6 +392,66 @@ pub struct Contraption {
     pub sails: i32,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct ActorMotion {
+    pub at: [f64; 3],
+    pub delta: [f64; 3],
+}
+
+impl ActorMotion {
+    fn throw(self, world: World<'_>, tree: bool) -> [f64; 3] {
+        if tree {
+            return self.delta;
+        }
+        let factor = f64::from(world.random_float().unwrap_or(0.5) * 0.3);
+        let [x, y, z] = self.delta;
+        [x * factor, (y + 0.5) * factor, z * factor]
+    }
+}
+
+pub(crate) struct ActorOutput {
+    motion: ActorMotion,
+    items: Vec<Vec<u8>>,
+    tree: bool,
+}
+
+impl ActorOutput {
+    pub(crate) fn moving(motion: ActorMotion, items: Vec<Vec<u8>>) -> Self {
+        Self {
+            motion,
+            items,
+            tree: false,
+        }
+    }
+
+    /// The released Saw's tree callbacks always offer their drops to cargo,
+    /// independently of the generic actor switch. Its leftovers originate at
+    /// the logged cell, using local motion scaled by distance from the saw.
+    pub(crate) fn cut_tree(
+        pos: Pos,
+        saw: [f64; 3],
+        local_motion: [f64; 3],
+        items: Vec<Vec<u8>>,
+    ) -> Self {
+        let at = [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5);
+        let distance = at
+            .into_iter()
+            .zip(saw)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        let scale = f64::from(distance as f32 / 20.0);
+        Self {
+            motion: ActorMotion {
+                at,
+                delta: local_motion.map(|v| v * scale),
+            },
+            items,
+            tree: true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Blocks {
@@ -385,7 +472,7 @@ pub struct Blocks {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bell_actors: Option<Vec<crate::mounted_bells::Actor>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    dispensing_actors: Vec<crate::mounted_dispensing::Actor>,
+    pub(crate) dispensing_actors: Vec<crate::mounted_dispensing::Actor>,
     #[serde(
         default,
         alias = "LinearContacts",
@@ -425,15 +512,55 @@ impl NativeCellEdit {
 
 impl Blocks {
     fn native_cell_payload(&self) -> bool {
+        let mut dispensing = std::collections::HashSet::new();
         self.superglue.is_empty()
             && self.breakers.is_empty()
             && self.bell_actors.is_none()
-            && self.dispensing_actors.is_empty()
-            && self.block_list.iter().all(|block| {
-                self.palette
-                    .get(block.palette_index())
-                    .is_some_and(|entry| entry.can_ride_native_cart(block.nbt.is_some()))
+            && self.block_list.iter().enumerate().all(|(index, block)| {
+                let Some(entry) = self.palette.get(block.palette_index()) else {
+                    return false;
+                };
+                if !crate::mounted_dispensing::is_dispensing_storage(&entry.name) {
+                    return entry.can_ride_native_cart(block.nbt.is_some());
+                }
+                dispensing.insert(index);
+                entry.facing().is_some()
+                    && block.nbt.as_ref().is_some_and(|tag| {
+                        crate::mounted_dispensing::native_cart_inventory(&entry.name, tag)
+                    })
             })
+            && self.dispensing_actors.len() == dispensing.len()
+            && self
+                .dispensing_actors
+                .iter()
+                .all(|actor| dispensing.remove(&actor.block_index()))
+    }
+
+    /// Preserve actual block data on a portable native cart, not an arbitrary
+    /// entity or an old contact lease attached to a retired cart UUID.
+    pub(crate) fn portable_native_cells(&self) -> bool {
+        use moddedmc_api::abi::{MAX_NATIVE_CART_STRUCTURE_CELLS, NATIVE_CART_STRUCTURE_REACH};
+        let reach = NATIVE_CART_STRUCTURE_REACH;
+        (1..=MAX_NATIVE_CART_STRUCTURE_CELLS).contains(&self.block_list.len())
+            && self.native_cell_payload()
+            && self.block_list.iter().all(|row| {
+                let [x, y, z] = row.local_pos();
+                x.unsigned_abs() <= reach
+                    && y >= 0
+                    && y.unsigned_abs() < reach
+                    && z.unsigned_abs() <= reach
+            })
+            && self
+                .block_list
+                .iter()
+                .map(StructureBlockInfo::local_pos)
+                .collect::<std::collections::HashSet<_>>()
+                .len()
+                == self.block_list.len()
+    }
+
+    pub(crate) fn forget_portable_contact_projection(&mut self) {
+        self.moving_contacts = crate::mounted_contacts::Actors::default();
     }
 
     /// A conservative body for an exact native terrain+saved-owner transfer.
@@ -511,23 +638,35 @@ impl Blocks {
                 if next.properties.contains_key("waterlogged") {
                     next.properties.insert("waterlogged".into(), "false".into());
                 }
+                if crate::mounted_dispensing::is_dispensing_storage(&next.name) {
+                    // A stationary pulse cannot follow the detached private inventory.
+                    next.properties.insert("triggered".into(), "false".into());
+                }
                 let replacement = if next.name == crate::elevator::CONTACT {
                     Some(fastnbt::to_bytes(&contact_image(position)).ok()?)
+                } else if let Some(nbt) = &block.nbt {
+                    let mut restored = nbt.clone();
+                    if let Some(owned) = restored.get_mut("Items") {
+                        let Value::List(items) = owned else {
+                            return None;
+                        };
+                        for item in &mut *items {
+                            let Value::Compound(stack) = item else {
+                                return None;
+                            };
+                            moddedmc_block_components::stack_images::ensure_native_patch(stack)?;
+                        }
+                        // Returns append to the private list; vanilla saves by slot.
+                        items.sort_unstable_by_key(mounted_container_slot);
+                    }
+                    for (name, coordinate) in
+                        [("x", position.x), ("y", position.y), ("z", position.z)]
+                    {
+                        restored.insert(name.into(), Value::Int(coordinate));
+                    }
+                    Some(fastnbt::to_bytes(&restored).ok()?)
                 } else {
-                    block
-                        .nbt
-                        .as_ref()
-                        .map(|nbt| {
-                            let mut restored = nbt.clone();
-                            for (name, coordinate) in
-                                [("x", position.x), ("y", position.y), ("z", position.z)]
-                            {
-                                restored.insert(name.into(), Value::Int(coordinate));
-                            }
-                            fastnbt::to_bytes(&restored)
-                        })
-                        .transpose()
-                        .ok()?
+                    None
                 };
                 Some(NativeCellEdit {
                     position,
@@ -562,18 +701,22 @@ fn is_mounted_mail(item: &Value) -> bool {
             .is_some_and(crate::logistics_package::is_package)
 }
 
-fn mail_container_slots(items: &[Value]) -> Option<HashSet<i8>> {
+fn mounted_container_slot(item: &Value) -> Option<i8> {
+    let Value::Compound(fields) = item else {
+        return None;
+    };
+    let slot = match fields.get("Slot")? {
+        Value::Byte(slot) => *slot,
+        Value::Int(slot) => i8::try_from(*slot).ok()?,
+        _ => return None,
+    };
+    (0..27).contains(&slot).then_some(slot)
+}
+
+fn mounted_container_slots(items: &[Value]) -> Option<HashSet<i8>> {
     let mut occupied = HashSet::new();
     for item in items {
-        let Value::Compound(fields) = item else {
-            return None;
-        };
-        let slot = match fields.get("Slot")? {
-            Value::Byte(slot) => *slot,
-            Value::Int(slot) => i8::try_from(*slot).ok()?,
-            _ => return None,
-        };
-        if !(0..27).contains(&slot) || !occupied.insert(slot) {
+        if !occupied.insert(mounted_container_slot(item)?) {
             return None;
         }
     }
@@ -647,12 +790,23 @@ impl Blocks {
         )
     }
 
-    pub(crate) fn tick_dispensing(&mut self, world: World<'_>, before: Frame, after: Frame) {
+    pub(crate) fn has_dispensing_actors(&self) -> bool {
+        !self.dispensing_actors.is_empty()
+    }
+
+    pub(crate) fn tick_dispensing(
+        &mut self,
+        world: World<'_>,
+        before: Frame,
+        after: Frame,
+    ) -> bool {
+        let mut changed = false;
         let mut actors = std::mem::take(&mut self.dispensing_actors);
         for actor in &mut actors {
-            actor.tick(world, self, before, after);
+            changed |= actor.tick(world, self, before, after);
         }
         self.dispensing_actors = actors;
+        changed
     }
 
     pub fn harvest(&mut self, world: World<'_>, before: Frame, after: Frame) {
@@ -661,14 +815,15 @@ impl Blocks {
             let entry = &self.palette[block.palette_index()];
             if !self.disabled_actors.disables(&entry.name)
                 && let Some(face) = harvester::facing(entry)
-                && let Some(pos) = harvester::newly_visited(block.local_pos(), face, before, after)
+                && let Some((pos, motion)) =
+                    harvester::newly_visited(block.local_pos(), face, before, after)
                 && let Some(drops) = harvester::visit_new_position(world, pos)
             {
-                harvests.push((pos, drops));
+                harvests.push(ActorOutput::moving(motion, drops));
             }
         }
-        for (pos, drops) in harvests {
-            self.collect_or_drop_items(world, pos, drops);
+        for output in harvests {
+            self.collect_or_drop_items(world, output);
         }
     }
 
@@ -692,8 +847,8 @@ impl Blocks {
                 drill::Tick::Broke { drops, settling } => {
                     stalled |= settling;
                     storage_changed |= settling;
-                    for (pos, drops) in drops {
-                        storage_changed |= self.collect_or_drop_items(world, pos, drops);
+                    for output in drops {
+                        storage_changed |= self.collect_or_drop_items(world, output);
                     }
                 }
                 drill::Tick::Travel => {}
@@ -745,18 +900,23 @@ impl Blocks {
         }
     }
 
-    fn collect_or_drop_items(
-        &mut self,
-        world: World<'_>,
-        position: Pos,
-        drops: Vec<Vec<u8>>,
-    ) -> bool {
+    fn collect_or_drop_items(&mut self, world: World<'_>, output: ActorOutput) -> bool {
         let Some(stacks) = STACKS.get() else {
             return false;
         };
         let mut stored = false;
-        let at = [position.x, position.y, position.z].map(|n| f64::from(n) + 0.5);
-        for drop in drops {
+        let collect =
+            output.tree || crate::server_settings::contraption_limits().move_items_to_storage;
+        for drop in output.items {
+            if !collect {
+                stacks.spawn(
+                    world,
+                    output.motion.at,
+                    output.motion.throw(world, false),
+                    &drop,
+                );
+                continue;
+            }
             let Some(info) = stacks.info(&drop) else {
                 continue;
             };
@@ -766,11 +926,21 @@ impl Blocks {
             let remaining = self.insert_mounted_items(&item, info.max_count as i32, false);
             stored |= remaining < info.count as i32;
             if remaining == info.count as i32 {
-                stacks.spawn(world, at, [0.0; 3], &drop);
+                stacks.spawn(
+                    world,
+                    output.motion.at,
+                    output.motion.throw(world, output.tree),
+                    &drop,
+                );
             } else if remaining > 0
                 && let Ok(rest) = fastnbt::to_bytes(&belt_inventory::with_count(&item, remaining))
             {
-                stacks.spawn(world, at, [0.0; 3], &rest);
+                stacks.spawn(
+                    world,
+                    output.motion.at,
+                    output.motion.throw(world, output.tree),
+                    &rest,
+                );
             }
         }
         stored
@@ -869,8 +1039,9 @@ impl Blocks {
                 };
                 if merge {
                     for existing in &mut *items {
-                        let stackable = matches!(existing, Value::Compound(nbt) if
-                            nbt.get("id") == offered.get("id") && nbt.get("components") == offered.get("components"));
+                        // Native stacks may serialize an empty component patch;
+                        // generated plain outputs omit it. They are the same item.
+                        let stackable = crate::filtering::same_item(existing, item, true);
                         if !stackable {
                             continue;
                         }
@@ -943,7 +1114,7 @@ impl Blocks {
                 else {
                     continue;
                 };
-                let Some(occupied) = mail_container_slots(items) else {
+                let Some(occupied) = mounted_container_slots(items) else {
                     continue;
                 };
                 if let Some(slot) = (0..27).find(|&slot| !occupied.contains(&slot)) {
@@ -965,10 +1136,40 @@ impl Blocks {
             if entry.name == crate::item_vault::ID {
                 crate::item_vault::mounted::any_item(tag, matches)
             } else if entry.is_simple_mounted_storage() && !tag.contains_key("LootTable") {
-                matches!(tag.get("Items"), Some(Value::List(items)) if mail_container_slots(items).is_some() && items.iter().any(matches))
+                matches!(tag.get("Items"), Some(Value::List(items)) if mounted_container_slots(items).is_some() && items.iter().any(matches))
             } else {
                 false
             }
+        })
+    }
+
+    /// Read the first actual mounted package, including an empty original address.
+    pub(crate) fn first_mail_address(&self) -> Option<String> {
+        self.block_list.iter().find_map(|block| {
+            let entry = self.palette.get(block.palette_index())?;
+            let tag = block.nbt.as_ref()?;
+            if entry.name == crate::item_vault::ID {
+                let mut first = None;
+                crate::item_vault::mounted::occupied_slots(tag, &mut |_, item| {
+                    if first.is_none() && is_mounted_mail(item) {
+                        first = Some(crate::logistics_package::address(item).to_owned());
+                    }
+                });
+                return first;
+            }
+            if !entry.is_simple_mounted_storage() || tag.contains_key("LootTable") {
+                return None;
+            }
+            let Value::List(items) = tag.get("Items")? else {
+                return None;
+            };
+            mounted_container_slots(items)?;
+            // getStackInSlot scans physical slots, not the incidental order of Items NBT.
+            let item = items
+                .iter()
+                .filter(|item| is_mounted_mail(item))
+                .min_by_key(|item| mounted_container_slot(item))?;
+            Some(crate::logistics_package::address(item).to_owned())
         })
     }
 
@@ -986,7 +1187,7 @@ impl Blocks {
             } else if entry.is_simple_mounted_storage()
                 && !tag.contains_key("LootTable")
                 && let Some(Value::List(items)) = tag.get_mut("Items")
-                && mail_container_slots(items).is_some()
+                && mounted_container_slots(items).is_some()
             {
                 items.retain(|stored| {
                     let Value::Compound(mut stack) = stored.clone() else {
@@ -998,6 +1199,56 @@ impl Blocks {
                 });
             }
         }
+    }
+
+    /// Take one released Furnace Cart fuel from the first eligible mounted
+    /// storage in capture order, then by physical slot. Dispensers are
+    /// internal and Vault storage is fuel-blacklisted in Create 6.0.10.
+    ///
+    /// Work on an archive draft; the caller must settle it with live fuel.
+    pub(crate) fn take_furnace_cart_fuel(&mut self) -> bool {
+        let palette = &self.palette;
+        self.block_list.iter_mut().any(|block| {
+            if !palette
+                .get(block.palette_index())
+                .is_some_and(PaletteEntry::is_simple_mounted_storage)
+            {
+                return false;
+            }
+            let Some(tag) = block
+                .nbt
+                .as_mut()
+                .filter(|tag| !tag.contains_key("LootTable"))
+            else {
+                return false;
+            };
+            let Some(Value::List(items)) = tag.get_mut("Items") else {
+                return false;
+            };
+            if mounted_container_slots(items).is_none() {
+                return false;
+            }
+            let Some((index, fuel)) = items
+                .iter()
+                .enumerate()
+                .filter(|(_, stack)| {
+                    matches!(
+                        crate::processing_recipes::item_id(stack),
+                        Some("minecraft:coal" | "minecraft:charcoal")
+                    ) && belt_inventory::count(stack) > 0
+                })
+                .min_by_key(|(_, stack)| mounted_container_slot(stack))
+            else {
+                return false;
+            };
+            let count = belt_inventory::count(fuel);
+            if count == 1 {
+                items.remove(index);
+            } else {
+                items[index] = belt_inventory::with_count(fuel, count - 1);
+            }
+            true
+        })
     }
 
     pub fn seats(&self) -> impl Iterator<Item = Pos> + '_ {
@@ -1303,6 +1554,8 @@ impl Blocks {
                 block.nbt = Some(fastnbt::from_bytes(&fastnbt::to_bytes(&data).ok()?).ok()?);
             } else if tank_runtime::is_tank_id(&entry.name) {
                 block.nbt = Some(mounted_tank::capture(world, position, anchor)?);
+            } else if entry.name == crate::blaze_burner::ID {
+                block.nbt = Some(crate::blaze_burner::capture_mounted(world, position)?);
             } else if entry.name == crate::steam_whistle::ID {
                 block.nbt =
                     Some(crate::advancements::block_data(world, position).unwrap_or_default());
@@ -1435,7 +1688,11 @@ impl Blocks {
         visited.extend(frontier.iter().map(|(pos, _)| *pos));
         let mut blocks = Self::default();
         let mut palette = HashMap::new();
+        let max_blocks = crate::server_settings::contraption_limits().blocks_moved;
         while let Some((pos, entry)) = frontier.pop_front() {
+            if blocks.block_list.len() >= max_blocks {
+                return None;
+            }
             for attached in attachments(pos, &entry)? {
                 if visited.insert(attached) {
                     match get(attached)? {
@@ -1490,9 +1747,6 @@ impl Blocks {
                 entry,
                 &mut palette,
             );
-            if blocks.block_list.len() > MAX_BLOCKS_MOVED {
-                return None;
-            }
         }
         (blocks.superglue, blocks.glue_to_remove) = glue.capture(anchor, blocks.positions(anchor));
         Some((blocks, palette))
@@ -1546,7 +1800,7 @@ impl Blocks {
         self.place_structure_with_auxiliary(world, checks, transform, controller, &[])
     }
 
-    fn place_structure_with_auxiliary(
+    pub(crate) fn place_structure_with_auxiliary(
         &self,
         world: World<'_>,
         checks: &BlockMovementChecks,
@@ -1693,6 +1947,11 @@ impl Blocks {
                 if state.name == crate::steam_whistle::ID {
                     state.properties.insert("powered".into(), "false".into());
                 }
+                if crate::mounted_dispensing::is_dispensing_storage(&state.name) {
+                    // A delayed pulse belongs to the old stationary position.
+                    // The new block observes the redstone at its own destination.
+                    state.properties.insert("triggered".into(), "false".into());
+                }
                 if waterlog {
                     state
                         .properties
@@ -1807,7 +2066,7 @@ impl Blocks {
                     crate::item_vault::ID => world.set_entity(update.position, &saved),
                     crate::redstone_link::ID => world.set_entity(update.position, &saved),
                     crate::creative_crate::ID => world.set_entity(update.position, &saved),
-                    crate::depot::ID | crate::fluids::cei_lantern::ID => {
+                    crate::blaze_burner::ID | crate::depot::ID | crate::fluids::cei_lantern::ID => {
                         world.set_entity(update.position, &saved)
                     }
                     crate::sequenced_gearshift::ID => world.set_entity(update.position, &saved),
@@ -1853,11 +2112,18 @@ impl Blocks {
     pub fn settle_seats(&self, world: World<'_>, transform: StructureTransform, previous: Frame) {
         for local in self.seats() {
             let destination = transform.apply([local.x, local.y, local.z]);
-            seat::move_carrier(
+            seat::set_contraption_seat(
                 world,
                 previous.to_world(seat::position(local)),
-                seat::position(destination),
+                Some(seat::position(destination)),
             );
+        }
+    }
+
+    pub fn detach_seats(&self, world: World<'_>, anchor: Pos) {
+        for local in self.seats() {
+            let cell = offset(anchor, [local.x, local.y, local.z]);
+            seat::set_contraption_seat(world, seat::position(cell), None);
         }
     }
 
@@ -2178,6 +2444,10 @@ impl ShapedBlockDisplay {
 }
 
 impl ContraptionDisplays {
+    pub(crate) fn event_source(&self) -> Option<i32> {
+        self.blocks.iter().copied().find(|&id| id > 0)
+    }
+
     pub(crate) fn set_carriage(&mut self, axis: u8, angle: f32, scheduled: bool) {
         self.carriage_flywheel = Some((axis, angle));
         self.has_schedule = scheduled;
@@ -2720,8 +2990,7 @@ impl ContraptionDisplays {
                 }
                 if let Some(effects) = EFFECTS.get() {
                     let local = [door.pos.x, door.pos.y, door.pos.z].map(|n| f64::from(n) + 0.5);
-                    let frame = Frame::rotating(transform.anchor, transform.axis, transform.angle)
-                        .with_offset(translation.map(f64::from));
+                    let frame = transform.physical_frame(translation);
                     effects.play_sound(
                         world,
                         frame.to_world(local),
@@ -3094,10 +3363,7 @@ impl ContraptionDisplays {
             );
         }
         if !self.clickable.is_empty() {
-            self.frame = Some(
-                Frame::rotating(transform.anchor, transform.axis, transform.angle)
-                    .with_offset(translation.map(f64::from)),
-            );
+            self.frame = Some(transform.physical_frame(translation));
         }
         let (Some(&stacks), Some(&displays)) = (STACKS.get(), DISPLAYS.get()) else {
             return;
@@ -3201,7 +3467,7 @@ impl PaletteEntry {
             .map(|face| face as u8)
     }
 
-    fn brittle_attachment_face(&self) -> Option<u8> {
+    pub(crate) fn brittle_attachment_face(&self) -> Option<u8> {
         if self.name == crate::steam_whistle::ID {
             return if self
                 .properties
@@ -3490,13 +3756,32 @@ fn can_stick(first: &str, second: &str) -> bool {
 
 #[derive(Clone, Copy)]
 pub struct StructureTransform {
+    /// An ordinary train's body pitch in its original assembly axes, before yaw.
+    pub incline: Option<(u8, f32)>,
     pub anchor: Pos,
     pub axis: u8,
     pub angle: f32,
 }
 
 impl StructureTransform {
+    pub(crate) fn physical_frame(self, translation: [f32; 3]) -> Frame {
+        let frame = match self.incline {
+            Some((axis, pitch)) => Frame::inclined(self.anchor, axis, pitch, self.angle),
+            None => Frame::rotating(self.anchor, self.axis, self.angle),
+        };
+        frame.with_offset(translation.map(f64::from))
+    }
+
     pub(crate) fn item_display(self, mut shown: ItemDisplay, translation: [f32; 3]) -> ItemDisplay {
+        if let Some((axis, angle)) = self.incline {
+            let local = Self {
+                anchor: Pos { x: 0, y: 0, z: 0 },
+                axis,
+                angle,
+                incline: None,
+            };
+            shown = local.item_display(shown, [0.0; 3]);
+        }
         let axis = usize::from(self.axis);
         let u = (axis + 1) % 3;
         let v = (axis + 2) % 3;
@@ -3689,6 +3974,12 @@ impl StructureTransform {
         let mut rotation = [0.0, 0.0, 0.0, half_cos];
         rotation[axis] = half_sin;
         let mut translation = local.map(|c| c as f32 - 0.5);
+        if let Some((pitch_axis, pitch)) = self.incline {
+            let local_pitch =
+                crate::steam_engine::spin(usize::from(pitch_axis), pitch.to_radians());
+            translation = crate::steam_engine::rotate_vector(local_pitch, translation);
+            rotation = crate::steam_engine::compose(rotation, local_pitch);
+        }
         let [a, b] = [translation[u], translation[v]];
         translation[u] = a * cos - b * sin;
         translation[v] = a * sin + b * cos;
@@ -3700,6 +3991,63 @@ impl StructureTransform {
             transform_interpolation: 1,
             position_interpolation: 0,
             brightness: -1,
+        }
+    }
+}
+
+#[cfg(test)]
+mod inclined_frame_tests {
+    use super::*;
+
+    #[test]
+    fn mounted_model_nozzle_and_inverse_hit_ray_share_the_inclined_carriage_pose() {
+        let close = |a: [f64; 3], b: [f64; 3]| {
+            assert!(
+                (0..3).all(|i| (a[i] - b[i]).abs() < 1.0e-5),
+                "{a:?} vs {b:?}"
+            );
+        };
+        for (pitch_axis, pitch, yaw) in [(2, -19.0, 0.0), (0, 19.0, 83.0), (2, 19.0, -91.0)] {
+            let transform = StructureTransform {
+                anchor: Pos { x: 2, y: 6, z: -4 },
+                incline: Some((pitch_axis, pitch)),
+                axis: 1,
+                angle: yaw,
+            };
+            let local = [5, 1, 2];
+            let center = local.map(|v| f64::from(v) + 0.5);
+            let frame = transform.physical_frame([0.0; 3]);
+            let model = transform.block_display(local);
+            let half = crate::steam_engine::rotate_vector(model.rotation, [0.5; 3]);
+            let shown = std::array::from_fn(|i| {
+                model.position[i] + f64::from(model.translation[i] + half[i])
+            });
+            close(shown, frame.to_world(center));
+            close(frame.to_local(shown), center);
+            let attached = transform.item_display(
+                ItemDisplay {
+                    position: center,
+                    rotation: [0.0, 0.0, 0.0, 1.0],
+                    scale: 1.0,
+                    context: 0,
+                    interpolation: 1,
+                },
+                [0.0; 3],
+            );
+            close(attached.position, shown);
+            for face in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] {
+                let nozzle = frame.to_world_direction(face);
+                close(
+                    crate::steam_engine::rotate_vector(model.rotation, face.map(|v| v as f32))
+                        .map(f64::from),
+                    nozzle,
+                );
+                close(
+                    crate::steam_engine::rotate_vector(attached.rotation, face.map(|v| v as f32))
+                        .map(f64::from),
+                    nozzle,
+                );
+            }
         }
     }
 }
@@ -3754,6 +4102,35 @@ mod mounted_mail_tests {
             assert_eq!(calls, 1);
             assert_eq!(body.block_list[0].nbt.as_ref(), Some(&before));
         }
+    }
+
+    #[test]
+    fn failed_delivery_names_the_lowest_actual_slot_even_when_nbt_is_out_of_order() {
+        let mut addressed = Vec::new();
+        for (slot, address) in [(12i8, "Later slot"), (1, "First slot")] {
+            let mut stack = item("create:cardboard_package_12x12", 1);
+            crate::logistics_package::set_address(&mut stack, address).unwrap();
+            if let Value::Compound(fields) = &mut stack {
+                fields.insert("Slot".into(), Value::Byte(slot));
+            }
+            addressed.push(stack);
+        }
+        let mut tag = HashMap::from([("Items".into(), Value::List(addressed))]);
+        assert_eq!(
+            container("minecraft:barrel", tag.clone())
+                .first_mail_address()
+                .as_deref(),
+            Some("First slot")
+        );
+        tag.insert(
+            "LootTable".into(),
+            Value::String("minecraft:chests/simple_dungeon".into()),
+        );
+        assert!(
+            container("minecraft:barrel", tag)
+                .first_mail_address()
+                .is_none()
+        );
     }
 
     #[test]

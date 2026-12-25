@@ -1,0 +1,80 @@
+# -Seed 30 keeps the first ordinary and the next two complete-plane world rolls fixed.
+# Original charcoal carves the real clicked face; coal is not interchangeable.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1071 1055
+await-cmd 35 ^Test passed$ && execute if loaded 1028 151 1028 if loaded 1040 151 1028
+cmd fill 1025 149 1025 1044 149 1034 minecraft:smooth_stone
+cmd fill 1025 150 1025 1044 154 1034 minecraft:air
+cmd fill 1027 150 1028 1029 152 1028 alexscaves:smooth_limestone
+cmd setblock 1027 152 1028 minecraft:stone
+botstart carver
+await 22 \[bot\] joined as carver
+bot physics manual
+cmd gamemode survival carver
+cmd tp carver 1028.5 150 1030.5 180 0
+await 12 \[bot\] teleported to .*1028\.5.*1030\.5
+cmd scoreboard objectives add carve_ready trigger
+bot hotbar 0
+cmd item replace entity carver hotbar.0 with minecraft:coal 2
+cmd scoreboard players enable carver carve_ready
+bot use 1028 151 1028 south main 0.5 0.5 1.0
+bot cmd trigger carve_ready set 1
+await-cmd 10 ^carver has 1 carve_ready$ && scoreboard players get carver carve_ready
+await-cmd 8 ^Test passed$ && execute if block 1028 151 1028 alexscaves:smooth_limestone if data entity carver Inventory[{Slot:0b,id:"minecraft:coal",count:2}]
+cmd item replace entity carver hotbar.0 with minecraft:charcoal[minecraft:custom_data={Marker:81}] 2
+cmd scoreboard players enable carver carve_ready
+bot use 1028 151 1028 south main 0.5 0.5 1.0
+bot cmd trigger carve_ready set 2
+await-cmd 10 ^carver has 2 carve_ready$ && scoreboard players get carver carve_ready
+await-cmd 8 ^Test passed$ && execute if block 1028 151 1028 #alexscaves:cave_paintings[facing=south] unless block 1028 151 1028 alexscaves:cave_painting_mystery_5 if block 1027 152 1028 minecraft:stone if block 1029 151 1028 alexscaves:smooth_limestone
+await-cmd 8 ^Test passed$ && execute if data entity carver Inventory[{Slot:0b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{Marker:81}}}]
+
+# A complete south-facing plane crosses the 1039/1040 chunk boundary.
+cmd fill 1039 150 1028 1041 152 1028 alexscaves:smooth_limestone
+cmd tp carver 1040.5 150 1030.5 180 0
+await 12 \[bot\] teleported to .*1040\.5.*1030\.5
+cmd item replace entity carver weapon.offhand with minecraft:charcoal[minecraft:custom_data={Marker:82}] 2
+cmd scoreboard players enable carver carve_ready
+bot use 1040 151 1028 south off 0.5 0.5 1.0
+bot cmd trigger carve_ready set 3
+await-cmd 10 ^carver has 3 carve_ready$ && scoreboard players get carver carve_ready
+await-cmd 8 ^Test passed$ && execute if block 1041 150 1028 alexscaves:cave_painting_mystery_9[facing=south] if block 1040 150 1028 alexscaves:cave_painting_mystery_8[facing=south] if block 1039 150 1028 alexscaves:cave_painting_mystery_7[facing=south]
+await-cmd 8 ^Test passed$ && execute if block 1041 151 1028 alexscaves:cave_painting_mystery_6[facing=south] if block 1040 151 1028 alexscaves:cave_painting_mystery_5[facing=south] if block 1039 151 1028 alexscaves:cave_painting_mystery_4[facing=south]
+await-cmd 8 ^Test passed$ && execute if block 1041 152 1028 alexscaves:cave_painting_mystery_3[facing=south] if block 1040 152 1028 alexscaves:cave_painting_mystery_2[facing=south] if block 1039 152 1028 alexscaves:cave_painting_mystery_1[facing=south]
+await-cmd 8 ^Test passed$ && execute if data entity carver Inventory[{Slot:0b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{Marker:81}}}] if data entity carver Inventory[{Slot:-106b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{Marker:82}}}]
+# A floor accepts the same original shape but a different row axis; Creative retains payment.
+cmd fill 1039 149 1031 1041 149 1033 alexscaves:smooth_limestone
+cmd gamemode creative carver
+cmd tp carver 1040.5 150 1032.5 0 88
+await 12 \[bot\] teleported to .*1040\.5.*1032\.5
+cmd scoreboard players enable carver carve_ready
+bot use 1040 149 1032 up main 0.5 1.0 0.5
+bot cmd trigger carve_ready set 4
+await-cmd 10 ^carver has 4 carve_ready$ && scoreboard players get carver carve_ready
+await-cmd 8 ^Test passed$ && execute if block 1041 149 1033 alexscaves:cave_painting_mystery_9[facing=up] if block 1040 149 1032 alexscaves:cave_painting_mystery_5[facing=up] if block 1039 149 1031 alexscaves:cave_painting_mystery_1[facing=up]
+await-cmd 8 ^Test passed$ && execute if data entity carver Inventory[{Slot:0b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{Marker:81}}}]
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1039 151 1028 if loaded 1041 151 1028
+botstart carver
+await 22 \[bot\] joined as carver
+await-cmd 8 ^Test passed$ && execute if block 1041 150 1028 alexscaves:cave_painting_mystery_9[facing=south] if block 1040 151 1028 alexscaves:cave_painting_mystery_5[facing=south] if block 1039 152 1028 alexscaves:cave_painting_mystery_1[facing=south] if block 1040 149 1032 alexscaves:cave_painting_mystery_5[facing=up]
+await-cmd 8 ^Test passed$ && execute if data entity carver Inventory[{Slot:0b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{Marker:81}}}] if data entity carver Inventory[{Slot:-106b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{Marker:82}}}]
+# Ordinary one-cell Creative carving also leaves the actual marked hand unchanged.
+bot physics manual
+cmd gamemode creative carver
+cmd tp carver 1028.5 150 1030.5 180 0
+await 12 \[bot\] teleported to .*1028\.5.*1030\.5
+cmd setblock 1028 151 1028 alexscaves:smooth_limestone
+cmd scoreboard players enable carver carve_ready
+bot use 1028 151 1028 south main 0.5 0.5 1.0
+bot cmd trigger carve_ready set 5
+await-cmd 10 ^carver has 5 carve_ready$ && scoreboard players get carver carve_ready
+await-cmd 8 ^Test passed$ && execute if block 1028 151 1028 #alexscaves:cave_paintings[facing=south] unless block 1028 151 1028 alexscaves:cave_painting_mystery_5 if data entity carver Inventory[{Slot:0b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{Marker:81}}}]
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,123 @@
+# A paid placed Backpack in Mobs mode uses real living activity, not player-only flags.
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 25 sophisticated_backpacks ready
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed$ && execute if loaded 1028 101 1028 if loaded 1040 101 1029
+cmd fill 1024 100 1024 1055 100 1055 minecraft:smooth_stone
+cmd fill 1024 101 1024 1055 106 1055 minecraft:air
+botstart herbalist
+await 25 joined as herbalist
+cmd gamemode survival herbalist
+cmd tp herbalist 1028.5 101 1030.5 180 25
+await 10 teleported to .*1028\.5
+cmd item replace entity herbalist hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity herbalist hotbar.1 with sophisticatedbackpacks:advanced_alchemy_upgrade[minecraft:custom_data={CampAnimals:891}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+await 10 expect inventory ok menu 90
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+await-cmd 10 ^Test passed$ && execute unless data entity herbalist Inventory[{id:"sophisticatedbackpacks:advanced_alchemy_upgrade"}]
+bot inventory-close
+await 8 did: inventory-close
+bot input sneak
+bot place 1028 100 1028 up
+bot input none
+await-cmd 14 ^Test passed$ && execute if block 1028 101 1028 sophisticatedbackpacks:netherite_backpack_block unless data entity herbalist Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+cmd item replace entity herbalist hotbar.2 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:fire_resistance"},minecraft:custom_data={CampAnimals:892}]
+cmd item replace entity herbalist hotbar.3 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"},minecraft:custom_data={CampAnimals:893}]
+bot hotbar 8
+bot use 1028 101 1028 south
+bot expect inventory-within 10 menu 90
+await 10 expect inventory ok menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 20 minecraft:comparator 1
+await 10 expect inventory ok slot 20 comparator 1
+bot inventory-click 20 left
+bot expect inventory-within 10 slot 49 minecraft:player_head 1
+await 10 expect inventory ok slot 49 player_head 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 83 left
+bot expect inventory-within 10 cursor minecraft:potion 1
+await 10 expect inventory ok cursor potion 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:potion 1
+await 10 expect inventory ok slot 0 potion 1
+bot expect inventory-within 10 cursor minecraft:potion 1
+await 10 expect inventory ok cursor potion 1
+bot inventory-click 83 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+bot inventory-click 84 left
+bot expect inventory-within 10 cursor minecraft:potion 1
+await 10 expect inventory ok cursor potion 1
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 1 minecraft:potion 1
+await 10 expect inventory ok slot 1 potion 1
+bot expect inventory-within 10 cursor minecraft:potion 1
+await 10 expect inventory ok cursor potion 1
+bot inventory-click 84 left
+bot inventory-close
+await 8 did: inventory-close
+bot use 1028 101 1028 south
+bot expect inventory-within 8 menu 90
+await 10 expect inventory ok menu 90
+bot inventory-click 83 shift-left
+bot inventory-click 84 shift-left
+bot expect inventory-within 10 slot 0 minecraft:potion 1
+await 10 expect inventory ok slot 0 potion 1
+bot expect inventory-within 10 slot 1 minecraft:potion 1
+await 10 expect inventory ok slot 1 potion 1
+await-cmd 10 ^Test passed$ && execute unless data entity herbalist Inventory[{id:"minecraft:potion"}]
+cmd summon minecraft:cow 1026.5 101 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["camp_cow"]}
+cmd summon minecraft:ocelot 1030.3 101 1029.5 {NoAI:1b,PersistenceRequired:1b,Trusting:0b,Tags:["camp_flee"]}
+cmd summon minecraft:ocelot 1030.4 101 1030.8 {NoAI:1b,PersistenceRequired:1b,Trusting:1b,Tags:["camp_idle"]}
+wait 2
+await-cmd 12 ^Test passed$ && execute unless data entity @e[tag=camp_cow,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=camp_flee,limit=1] active_effects[{id:"minecraft:speed"}]
+bot expect inventory-within 10 slot 0 minecraft:potion 1
+await 10 expect inventory ok slot 0 potion 1
+bot expect inventory-within 10 slot 1 minecraft:potion 1
+await 10 expect inventory ok slot 1 potion 1
+cmd setblock 1026 101 1029 minecraft:fire
+await-cmd 8 following entity data: [1-9][0-9]*s$ && data get entity @e[tag=camp_cow,limit=1] Fire
+await-cmd 14 \bCAMP_PAID_FIRE$ && execute if data entity @e[tag=camp_cow,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity herbalist active_effects[{id:"minecraft:fire_resistance"}] run say CAMP_PAID_FIRE
+cmd setblock 1026 101 1029 minecraft:air
+bot expect inventory-within 12 slot 0 minecraft:glass_bottle 1
+await 14 expect inventory ok slot 0 glass_bottle 1
+bot expect inventory-within 8 slot 1 minecraft:potion 1
+await 10 expect inventory ok slot 1 potion 1
+cmd tp herbalist 1028.5 101 1029.5 270 0
+await 10 teleported to .*1028\.5.*1029\.5
+cmd data merge entity @e[tag=camp_flee,limit=1] {NoAI:0b}
+await-cmd 20 \bCAMP_PAID_SPRINT$ && execute if data entity @e[tag=camp_flee,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity @e[tag=camp_idle,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity herbalist active_effects[{id:"minecraft:speed"}] run say CAMP_PAID_SPRINT
+bot expect inventory-within 12 slot 0 minecraft:glass_bottle 2
+await 14 expect inventory ok slot 0 glass_bottle 2
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 10 expect inventory ok slot 1 air 0
+bot quit
+stop
+
+start
+await 25 sophisticated_backpacks ready
+await-cmd 30 ^Test passed$ && execute if loaded 1028 101 1028 if block 1028 101 1028 sophisticatedbackpacks:netherite_backpack_block
+botstart herbalist
+await 25 joined as herbalist
+cmd tp herbalist 1028.5 101 1030.5 180 25
+await 10 teleported to .*1028\.5.*1030\.5
+bot hotbar 8
+bot use 1028 101 1028 south
+bot expect inventory-within 10 slot 0 minecraft:glass_bottle 2
+await 12 expect inventory ok slot 0 glass_bottle 2
+bot inventory-click 0 swap-7
+await-cmd 12 ^Test passed$ && execute if data entity herbalist Inventory[{Slot:7b,id:"minecraft:glass_bottle",count:2}] unless data entity herbalist Inventory[{id:"minecraft:potion"}]
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+reject-log (?i)panicked|trapped|\[bot\] error:
+bot quit
+stop

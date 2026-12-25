@@ -1,0 +1,127 @@
+# Projected cursor changes obey the released Always rule without deleting ordinary reserve cargo.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 25 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1024 99 1024 1031 99 1031 minecraft:smooth_stone
+cmd fill 1024 100 1024 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:gold_barrel[facing=north]
+cmd data merge block 1025 100 1025 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
+botstart trader
+await 25 \[bot\] joined as trader
+cmd gamemode survival trader
+cmd tp trader 1025.5 100 1022.5 0 25
+await 12 \[bot\] teleported to .*1025\.5.*1022\.5
+cmd item replace entity trader hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={MenuVoid:301}]
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 12 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{MenuVoid:301}}}] unless data entity trader Inventory[{Slot:0b}]
+cmd setblock 1025 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1025 container.0 with minecraft:honeycomb_block 3
+await-cmd 18 \bMENU_PREPAID_STOCK$ && execute if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:3}] unless data block 1025 101 1025 Items[0] run say MENU_PREPAID_STOCK
+cmd item replace block 1025 101 1025 container.0 with minecraft:honeycomb[minecraft:custom_data={MenuVoid:302}] 7
+await-cmd 18 \bMENU_PREPAID_RESERVE$ && execute if data block 1025 100 1025 Items[{Slot:3b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MenuVoid:302}}}] unless data block 1025 101 1025 Items[0] run say MENU_PREPAID_RESERVE
+cmd item replace entity trader hotbar.1 with sophisticatedstorage:void_upgrade[minecraft:custom_data={MenuVoid:303,"sophisticatedstorage:filter_settings":{void_type:"always",is_allow_list:1b,match_components:1b,should_work_in_gui:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+bot hotbar 1
+bot use 1025 100 1025 north
+await-cmd 12 \bMENU_INSTALLED_NEEDS_CLICK$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:void_upgrade",components:{"minecraft:custom_data":{MenuVoid:303,"sophisticatedstorage:filter_settings":{should_work_in_gui:1b}}}}] if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:3}] unless data entity trader Inventory[{Slot:1b}] run say MENU_INSTALLED_NEEDS_CLICK
+cmd item replace entity trader hotbar.4 with minecraft:honeycomb 3
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 1 minecraft:honeycomb 12
+await 12 expect inventory ok slot 1 honeycomb 12
+bot expect inventory-within 10 slot 85 minecraft:honeycomb 3
+await 12 expect inventory ok slot 85 honeycomb 3
+bot inventory-click 85 left
+bot expect inventory-within 10 cursor minecraft:honeycomb 3
+await 12 expect inventory ok cursor honeycomb 3
+bot inventory-click 1 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bMENU_CHANGED_DENOMINATION_VOIDED$ && execute unless data block 1025 100 1025 Items[{id:"minecraft:honeycomb_block"}] unless data block 1025 100 1025 Items[{Slot:1b,id:"minecraft:honeycomb"}] if data block 1025 100 1025 Items[{Slot:3b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MenuVoid:302}}}] unless data entity trader Inventory[{id:"minecraft:honeycomb"}] run say MENU_CHANGED_DENOMINATION_VOIDED
+
+bot inventory-close
+await 12 did: inventory-close
+# The other real container nearly fills the same visible denomination. Slot
+# Overflow pays only the actual fine remainder after the two units that fit.
+cmd setblock 1028 100 1025 sophisticatedstorage:gold_barrel[facing=north]
+cmd data merge block 1028 100 1025 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
+cmd tp trader 1028.5 100 1022.5 0 25
+await 12 \[bot\] teleported to .*1028\.5.*1022\.5
+cmd item replace entity trader hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={MenuVoid:304}]
+bot hotbar 0
+bot use 1028 100 1025 north
+await-cmd 18 ^Test passed$ && execute if data block 1028 100 1025 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{MenuVoid:304}}}] unless data entity trader Inventory[{Slot:0b}]
+cmd item replace entity trader hotbar.4 with minecraft:honeycomb_block 64
+cmd item replace entity trader hotbar.5 with minecraft:honeycomb 62
+bot hotbar 8
+bot use 1028 100 1025 north
+bot expect inventory-within 10 slot 85 minecraft:honeycomb_block 64
+await 12 expect inventory ok slot 85 honeycomb_block 64
+bot inventory-click 85 left
+bot expect inventory-within 10 cursor minecraft:honeycomb_block 64
+await 12 expect inventory ok cursor honeycomb_block 64
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bMENU_PREPAID_COARSE$ && execute if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] run say MENU_PREPAID_COARSE
+bot inventory-click 86 left
+bot expect inventory-within 10 cursor minecraft:honeycomb 62
+await 12 expect inventory ok cursor honeycomb 62
+bot inventory-click 1 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 14 \bMENU_PREPAID_CAPACITY$ && execute if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] if data block 1028 100 1025 Items[{Slot:1b,id:"minecraft:honeycomb",count:62}] run say MENU_PREPAID_CAPACITY
+bot inventory-close
+await 12 did: inventory-close
+cmd item replace entity trader hotbar.1 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={MenuVoid:305,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_components:1b,should_work_in_gui:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+bot hotbar 1
+bot use 1028 100 1025 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",components:{"minecraft:custom_data":{MenuVoid:305}}}] unless data entity trader Inventory[{Slot:1b}]
+cmd item replace entity trader hotbar.6 with minecraft:honeycomb 2
+cmd item replace entity trader hotbar.7 with minecraft:honeycomb 5
+bot hotbar 8
+bot use 1028 100 1025 north
+bot expect inventory-within 10 slot 88 minecraft:honeycomb 5
+await 12 expect inventory ok slot 88 honeycomb 5
+bot inventory-click 88 left
+bot expect inventory-within 10 cursor minecraft:honeycomb 5
+await 12 expect inventory ok cursor honeycomb 5
+bot inventory-click 1 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 14 \bMENU_PAID_PARTIAL$ && execute if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] if data block 1028 100 1025 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] unless data entity trader Inventory[{Slot:7b}] run say MENU_PAID_PARTIAL
+bot inventory-click 87 left
+bot expect inventory-within 10 cursor minecraft:honeycomb 2
+await 12 expect inventory ok cursor honeycomb 2
+bot inventory-click 1 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bMENU_FULL_CLICK_BOUNDARY$ && execute if data block 1028 100 1025 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] run say MENU_FULL_CLICK_BOUNDARY
+bot inventory-close
+await 12 did: inventory-close
+await-cmd 14 \bMENU_PAID_FULL$ && execute if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] if data block 1028 100 1025 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] unless data entity trader Inventory[{id:"minecraft:honeycomb"}] run say MENU_PAID_FULL
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 22 ^Test passed$ && execute if loaded 1028 100 1025
+botstart trader
+await 25 \[bot\] joined as trader
+await-cmd 12 \bMENU_PAID_COLD$ && execute if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] if data block 1028 100 1025 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] unless data block 1025 100 1025 Items[{Slot:0b}] unless data block 1025 100 1025 Items[{Slot:1b}] if data block 1025 100 1025 Items[{Slot:3b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MenuVoid:302}}}] unless data entity trader Inventory[{id:"minecraft:honeycomb"}] run say MENU_PAID_COLD
+cmd tp trader 1025.5 100 1022.5 0 25
+await 12 \[bot\] teleported to .*1025\.5.*1022\.5
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 3 minecraft:honeycomb 7
+await 12 expect inventory ok slot 3 honeycomb 7
+bot inventory-click 3 shift-left
+await-cmd 14 \bMENU_MARKED_OUT_ONCE$ && execute if data entity trader Inventory[{id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MenuVoid:302}}}] unless data block 1025 100 1025 Items[{Slot:3b}] run say MENU_MARKED_OUT_ONCE
+await-cmd 12 ^Found 7 matching item && clear trader minecraft:honeycomb 0
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

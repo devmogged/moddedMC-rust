@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:abyssmarine_bricks"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.trade_with_deep_one.title",
+      "fallback": "An Understanding"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.trade_with_deep_one.desc",
+      "fallback": "Successfully trade with the Deep Ones"
+    },
+    "frame": "goal"
+  },
+  "parent": "alexscaves:alexscaves/pearl_on_abyssal_altar",
+  "criteria": {
+    "stalked_by_deep_one": {
+      "trigger": "alexscaves:deep_one_trade"
+    }
+  }
+}

@@ -1,9 +1,9 @@
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    abi::{CollisionBox, UNLOADED_STATE},
+    abi::{BlockUpdate, CollisionBox, UNLOADED_STATE, UPDATE_ALL},
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     content::{Content, NeighborShape, World, placement},
-    items,
+    items, tags,
 };
 
 use crate::{
@@ -11,6 +11,7 @@ use crate::{
     catalog::Food,
     galena::{Material, register_block, whole_block},
     neodymium::{FACES, relative},
+    release_support,
 };
 
 #[derive(Clone, Copy)]
@@ -265,6 +266,16 @@ pub(crate) fn register(
             cluster.material,
         )?;
         content.set_block_entityless(registry, &id)?;
+        if matches!(kind, Kind::Sulfur(_)) {
+            for &face in kind.faces() {
+                crate::retained_terrain::register(
+                    registry,
+                    &id,
+                    crate::retained_terrain::ACID,
+                    |liquid| kind.properties(face, 1, liquid),
+                )?;
+            }
+        }
         placement.set(
             registry,
             &id,
@@ -329,15 +340,20 @@ fn describe(state: u32) -> Option<(&'static Cluster, usize, u8, u8)> {
 }
 
 fn supported(world: World<'_>, pos: Pos, kind: Kind, face: usize) -> Option<bool> {
-    let face = if kind == Kind::CandyCane { 1 } else { face };
-    let backing = relative(pos, face ^ 1);
+    let rule = match kind {
+        Kind::Sulfur(_) => release_support::SULFUR_BUD,
+        Kind::BoneWorms => release_support::BONE_WORMS,
+        Kind::Mussel => release_support::MUSSEL,
+        Kind::MothBall => release_support::MOTH_BALL,
+        Kind::Sprinkles => release_support::SPRINKLES,
+        Kind::CandyCane => release_support::CANDY_CANE,
+    };
+    let result = rule.check_shape(world, pos, (face ^ 1) as u8);
     if kind.abyssal_mounted() {
-        let state = world.block_state(backing)?;
-        if state == UNLOADED_STATE {
-            return None;
-        }
+        result
+    } else {
+        Some(result.unwrap_or(false))
     }
-    Some(world.face_sturdy(backing, face as u8))
 }
 
 pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
@@ -357,12 +373,10 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
                     [((context.hit.yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize],
                 _ => usize::from(context.hit.clicked_face),
             };
-            let water = context.hit.water_source;
-            // Custom-fluid logging needs a generic per-state fluid mapping in the host.
-            let liquid = if water && kind.liquid().contains(&1) {
-                1
+            let liquid = if matches!(kind, Kind::Sulfur(_)) {
+                crate::retained_terrain::placing(context, crate::retained_terrain::ACID)
             } else {
-                0
+                u8::from(context.hit.water_source && kind.liquid().contains(&1))
             };
             (face, 1, liquid)
         };
@@ -420,6 +434,107 @@ fn next_mussel(count: u8) -> Option<u8> {
     (1..5).contains(&count).then(|| count + 1)
 }
 
+fn marine_state(content: Content, face: usize, count: u8, waterlogged: u8) -> Option<u32> {
+    let properties = Kind::Mussel.properties(face, count, waterlogged);
+    content.state(&format!("alexscaves:mussel[{properties}]"))
+}
+
+fn spread_count(source: Pos, destination: Pos, current: u8) -> u8 {
+    if current == 0 {
+        return 1;
+    }
+    let distance2 = (source.x - destination.x).pow(2)
+        + (source.y - destination.y).pow(2)
+        + (source.z - destination.z).pow(2);
+    let maximum = u8::try_from((6 - distance2).clamp(1, 5))
+        .unwrap_or(1)
+        .max(current);
+    (current + 1).min(maximum)
+}
+
+fn mature_spread(
+    world: World<'_>,
+    content: Content,
+    source: Pos,
+    backing: Pos,
+) -> Option<(Pos, u32, u32)> {
+    let target = Pos {
+        x: backing.x + world.random_int(6)? - 3,
+        y: backing.y + world.random_int(6)? - 3,
+        z: backing.z + world.random_int(6)? - 3,
+    };
+    let before = world.block_state(target)?;
+    let old = describe(before);
+    let existing = old.filter(|(cluster, _, _, wet)| cluster.kind == Kind::Mussel && *wet == 1);
+    if existing.is_none()
+        && !content
+            .describe_state(before)?
+            .starts_with("minecraft:water[")
+    {
+        return None;
+    }
+    // Direction.values() is exactly FACES order. The released nextInt(size - 1)
+    // deliberately never chooses the last support when several are available.
+    let supported: Vec<_> = (0..FACES.len())
+        .filter_map(|backwards| {
+            let forward = backwards ^ 1;
+            (supported(world, target, Kind::Mussel, forward) == Some(true)).then_some(forward)
+        })
+        .collect();
+    let chosen = match supported.as_slice() {
+        [] => return None,
+        [side] => *side,
+        sides => {
+            sides[usize::try_from(world.random_int(i32::try_from(sides.len() - 1).ok()?)?).ok()?]
+        }
+    };
+    let (face, prior_count) = existing.map_or((chosen, 0), |(_, face, count, _)| (face, count));
+    let new_count = spread_count(source, target, prior_count);
+    Some((target, before, marine_state(content, face, new_count, 1)?))
+}
+
+pub(crate) fn random_mussel_tick(world: World<'_>, at: Pos, state: u32) {
+    let (Some((species, face, count, waterlogged)), Some(content), Ok(tags)) =
+        (describe(state), CONTENT.get().copied(), tags::require())
+    else {
+        return;
+    };
+    if species.kind != Kind::Mussel || world.random_int(20) != Some(0) {
+        return;
+    }
+    let backing = relative(at, face ^ 1);
+    let growing_backing = world
+        .block_state(backing)
+        .and_then(|state| content.describe_state(state))
+        .is_some_and(|value| {
+            tags.contains(
+                "block",
+                "alexscaves:grows_mussels",
+                value.split('[').next().unwrap_or(&value),
+            )
+        });
+    if !growing_backing {
+        return;
+    }
+    if let Some(next) = next_mussel(count) {
+        if let Some(next) = marine_state(content, face, next, waterlogged) {
+            world.compare_state(at, state, next);
+        }
+    } else if let Some((destination, before, after)) = mature_spread(world, content, at, backing)
+        && before != after
+    {
+        world.compare_transition(
+            BlockUpdate {
+                position: destination,
+                state: after,
+                flags: UPDATE_ALL,
+            },
+            before,
+            None,
+        );
+    }
+}
+
 /// The Marine Snow transaction uses the same exact state/count/facing model as
 /// ordinary player placement, so the ecological paths cannot disagree on wet variants.
 pub(crate) fn mussel_growth(state: u32) -> Option<u32> {
@@ -427,15 +542,23 @@ pub(crate) fn mussel_growth(state: u32) -> Option<u32> {
     if cluster.kind != Kind::Mussel {
         return None;
     }
-    let properties = Kind::Mussel.properties(face, next_mussel(count)?, liquid);
-    CONTENT
-        .get()?
-        .state(&format!("alexscaves:mussel[{properties}]"))
+    marine_state(*CONTENT.get()?, face, next_mussel(count)?, liquid)
 }
 
 #[cfg(test)]
 mod mussel_tests {
-    use super::{Kind, next_mussel};
+    use super::{Kind, Pos, next_mussel, spread_count};
+
+    #[test]
+    fn released_spread_is_one_new_shell_or_a_distance_capped_reinforcement() {
+        let origin = Pos { x: 0, y: 0, z: 0 };
+        let near = Pos { x: 1, y: 0, z: 0 };
+        let far = Pos { x: 3, y: 0, z: 0 };
+        assert_eq!(spread_count(origin, far, 0), 1);
+        assert_eq!(spread_count(origin, near, 4), 5);
+        assert_eq!(spread_count(origin, near, 5), 5);
+        assert_eq!(spread_count(origin, far, 3), 3);
+    }
 
     #[test]
     fn maturation_uses_the_registered_shape_facing_and_water_selector() {

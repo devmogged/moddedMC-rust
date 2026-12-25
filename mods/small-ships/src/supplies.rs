@@ -34,6 +34,14 @@ pub(crate) struct Slot {
 }
 
 impl Slot {
+    pub fn matches(&self, selector: &str, stacks: moddedmc_api::stacks::ItemStacks) -> bool {
+        id(&self.stack).is_some_and(|item| {
+            moddedmc_api::crafting::matches_item_selector(selector, item, |tag, _| {
+                stacks.in_tag(&self.before, tag) == Some(true)
+            })
+        })
+    }
+
     pub fn read(player: Entity<'_>, index: u32) -> Option<Self> {
         let before = player.player_inventory_stack(index)?;
         let stack = fastnbt::from_bytes(&before).ok()?;

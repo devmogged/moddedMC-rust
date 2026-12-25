@@ -1,0 +1,28 @@
+{
+  "criteria": {
+    "moth_ball": {
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:moth_ball"
+            ]
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "advancements.alexscaves.moth_ball.desc"
+    },
+    "icon": {
+      "id": "alexscaves:moth_ball"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.moth_ball.title"
+    }
+  },
+  "parent": "alexscaves:alexscaves/defeat_gloomoth"
+}

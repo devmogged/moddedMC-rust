@@ -1,0 +1,184 @@
+# Released Galena detached Sharpness and unarmored Fire Aspect; actual paid native strike.
+# Both normal living targets receive a real Survival-held gauntlet strike from
+# a separately funded physical paired sword. Read and freeze the first actual
+# health event before a later accepted strike; no command applies damage.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+cmd forceload add 1088 1024 1119 1055
+await-cmd 40 galena-old-all-eight-scene-chunks-loaded$ && execute if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1088 150 1024 if loaded 1088 150 1040 if loaded 1104 150 1024 if loaded 1104 150 1040 run say galena-old-all-eight-scene-chunks-loaded
+cmd fill 1031 149 1036 1055 149 1047 minecraft:smooth_stone
+cmd fill 1031 150 1036 1055 155 1047 minecraft:air
+cmd fill 1095 149 1036 1119 149 1047 minecraft:smooth_stone
+cmd fill 1095 150 1036 1119 155 1047 minecraft:air
+cmd summon minecraft:cow 1045.5 150 1040.5 {PersistenceRequired:1b,NoAI:1b,Fire:0s,Tags:["galena_old_plain_target"]}
+cmd summon minecraft:cow 1109.5 150 1040.5 {PersistenceRequired:1b,NoAI:1b,Fire:0s,Tags:["galena_old_enchanted_target"]}
+cmd attribute @e[tag=galena_old_plain_target,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=galena_old_plain_target,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=galena_old_enchanted_target,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=galena_old_enchanted_target,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=galena_old_plain_target,limit=1] {Health:80f}
+cmd data merge entity @e[tag=galena_old_enchanted_target,limit=1] {Health:80f}
+await-cmd 10 galena-old-both-normal-cow-preimages$ && execute positioned 1045.5 150 1040.5 if entity @e[type=minecraft:cow,tag=galena_old_plain_target,distance=..0.25,nbt={Health:80f,NoAI:1b,Fire:0s}] positioned 1109.5 150 1040.5 if entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,distance=..0.25,nbt={Health:80f,NoAI:1b,Fire:0s}] unless data entity @e[type=minecraft:cow,tag=galena_old_plain_target,limit=1] equipment unless data entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,limit=1] equipment if block 1045 149 1040 minecraft:smooth_stone if block 1109 149 1040 minecraft:smooth_stone if block 1041 151 1040 minecraft:air if block 1105 151 1040 minecraft:air unless entity @e[type=alexscaves:magnetic_weapon] run say galena-old-both-normal-cow-preimages
+cmd tick rate 10
+
+# Independent ordinary detached weapon positive control.
+botstart galenaplain
+await 25 \[bot\] joined as galenaplain
+bot physics manual
+cmd gamemode survival galenaplain
+cmd tp galenaplain 1037.5 150 1040.5 -90 3
+await 12 \[bot\] teleported to .*1037\.5.*1040\.5
+cmd item replace entity galenaplain hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={GalenaCombatGlove:878}]
+cmd item replace entity galenaplain weapon.offhand with minecraft:iron_sword[minecraft:damage=2,minecraft:custom_data={GalenaCombatBlade:879}]
+bot expect inventory-within 10 slot 36 alexscaves:galena_gauntlet 1
+await 12 \[bot\] expect inventory ok slot 36 (?:alexscaves:)?galena_gauntlet 1$
+bot expect inventory-within 10 slot 45 minecraft:iron_sword 1
+await 12 \[bot\] expect inventory ok slot 45 (?:minecraft:)?iron_sword 1$
+await-cmd 8 galena-old-plain-real-paired-payer$ && execute if entity @a[name=galenaplain,gamemode=survival,nbt={equipment:{offhand:{id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{GalenaCombatBlade:879}}}}}] if data entity galenaplain Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_data":{GalenaCombatGlove:878}}}] if entity @e[type=minecraft:cow,tag=galena_old_plain_target,nbt={Health:80f,Fire:0s,NoAI:1b},limit=1] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,x=1031,y=149,z=1036,dx=24,dy=7,dz=11,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{GalenaCombatBlade:879}}}}] run say galena-old-plain-real-paired-payer
+cmd data get entity galenaplain UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=galena_old_plain_target,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+bot hotbar 0
+await 8 \[bot\] did: hotbar 0$
+bot look -90 3
+await 8 \[bot\] did: look -90 3$
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 10 galena-old-plain-real-detached-payment$ && execute if data entity galenaplain Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{GalenaCombatGlove:878}}}] unless entity @a[name=galenaplain,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] if entity @e[type=alexscaves:magnetic_weapon,x=1031,y=149,z=1036,dx=24,dy=7,dz=11,limit=1] unless entity @e[type=minecraft:item,x=1031,y=149,z=1036,dx=24,dy=7,dz=11,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{GalenaCombatBlade:879}}}}] run say galena-old-plain-real-detached-payment
+# No synthetic damage: poll only actual native hit attribution and changed
+# Health, then freeze in a separate ordinary console command at reduced
+# clock rate. The living native hurt cooldown makes the first receipt stable.
+await-cmd 28 galena-old-plain-real-first-hit$ && execute if entity @e[type=minecraft:cow,tag=galena_old_plain_target,limit=1] unless entity @e[tag=galena_old_plain_target,nbt={Health:80f},limit=1] if data entity @e[type=minecraft:cow,tag=galena_old_plain_target,limit=1] last_hurt_by_player if entity @e[type=alexscaves:magnetic_weapon,x=1031,y=149,z=1036,dx=24,dy=7,dz=11,limit=1] run say galena-old-plain-real-first-hit
+cmd tick freeze
+await 8 (?:The game is frozen|commands\.tick\.status\.frozen)$
+cmd data get entity @e[type=minecraft:cow,tag=galena_old_plain_target,limit=1] last_hurt_by_player
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=galena_old_plain_target,limit=1] Health
+await 8 following entity data: 74(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=galena_old_plain_target,limit=1] Fire
+await 8 following entity data: 0s$
+await-cmd 8 galena-old-plain-actual-first-hit-six-without-fire$ && execute if entity @e[type=minecraft:cow,tag=galena_old_plain_target,nbt={Health:74f,Fire:0s},limit=1] if entity @e[type=alexscaves:magnetic_weapon,x=1031,y=149,z=1036,dx=24,dy=7,dz=11,limit=1] run say galena-old-plain-actual-first-hit-six-without-fire
+bot release-item
+await 8 \[bot\] did: release-item$
+wait 0.35
+cmd tick unfreeze
+await 8 (?:The game is running normally|commands\.tick\.status\.running)$
+await-cmd 18 galena-old-plain-return-same-paid-worn-sword$ && execute if data entity galenaplain Inventory[{Slot:1b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{GalenaCombatBlade:879}}}] unless entity @a[name=galenaplain,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] if data entity galenaplain Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{GalenaCombatGlove:878}}}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,x=1031,y=149,z=1036,dx=24,dy=7,dz=11,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{GalenaCombatBlade:879}}}}] if entity @e[type=minecraft:cow,tag=galena_old_plain_target,nbt={Health:74f,Fire:0s},limit=1] run say galena-old-plain-return-same-paid-worn-sword
+bot expect inventory-within 10 slot 37 minecraft:iron_sword 1
+await 12 \[bot\] expect inventory ok slot 37 (?:minecraft:)?iron_sword 1$
+cmd data get entity galenaplain Inventory[{Slot:1b}]
+await 8 following entity data: .*GalenaCombatBlade\s*:\s*879.*$
+cmd clear galenaplain minecraft:iron_sword 0
+await 8 Found 1 matching item
+bot quit
+
+# Independent released enchantment donor: Sharpness III and Fire Aspect I.
+botstart galenaench
+await 25 \[bot\] joined as galenaench
+bot physics manual
+cmd gamemode survival galenaench
+cmd tp galenaench 1101.5 150 1040.5 -90 3
+await 12 \[bot\] teleported to .*1101\.5.*1040\.5
+cmd item replace entity galenaench hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={GalenaCombatGlove:880}]
+cmd item replace entity galenaench weapon.offhand with minecraft:iron_sword[minecraft:damage=2,minecraft:custom_data={GalenaCombatBlade:881},minecraft:enchantments={"minecraft:sharpness":3,"minecraft:fire_aspect":1}]
+bot expect inventory-within 10 slot 36 alexscaves:galena_gauntlet 1
+await 12 \[bot\] expect inventory ok slot 36 (?:alexscaves:)?galena_gauntlet 1$
+bot expect inventory-within 10 slot 45 minecraft:iron_sword 1
+await 12 \[bot\] expect inventory ok slot 45 (?:minecraft:)?iron_sword 1$
+await-cmd 8 galena-old-enchanted-real-paired-payer$ && execute if entity @a[name=galenaench,gamemode=survival,nbt={equipment:{offhand:{id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{GalenaCombatBlade:881},"minecraft:enchantments":{"minecraft:sharpness":3,"minecraft:fire_aspect":1}}}}}] if data entity galenaench Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_data":{GalenaCombatGlove:880}}}] if entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,nbt={Health:80f,Fire:0s,NoAI:1b},limit=1] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,x=1095,y=149,z=1036,dx=24,dy=7,dz=11,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{GalenaCombatBlade:881}}}}] run say galena-old-enchanted-real-paired-payer
+cmd data get entity galenaench UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+bot hotbar 0
+await 8 \[bot\] did: hotbar 0$
+bot look -90 3
+await 8 \[bot\] did: look -90 3$
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 10 galena-old-enchanted-real-detached-payment$ && execute if data entity galenaench Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{GalenaCombatGlove:880}}}] unless entity @a[name=galenaench,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] if entity @e[type=alexscaves:magnetic_weapon,x=1095,y=149,z=1036,dx=24,dy=7,dz=11,limit=1] unless entity @e[type=minecraft:item,x=1095,y=149,z=1036,dx=24,dy=7,dz=11,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{GalenaCombatBlade:881}}}}] run say galena-old-enchanted-real-detached-payment
+# No synthetic damage: poll only actual native hit attribution and changed
+# Health, then freeze in a separate ordinary console command at reduced
+# clock rate. The living native hurt cooldown makes the first receipt stable.
+await-cmd 28 galena-old-enchanted-real-first-hit$ && execute if entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,limit=1] unless entity @e[tag=galena_old_enchanted_target,nbt={Health:80f},limit=1] if data entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,limit=1] last_hurt_by_player if entity @e[type=alexscaves:magnetic_weapon,x=1095,y=149,z=1036,dx=24,dy=7,dz=11,limit=1] run say galena-old-enchanted-real-first-hit
+cmd tick freeze
+await 8 (?:The game is frozen|commands\.tick\.status\.frozen)$
+cmd data get entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,limit=1] last_hurt_by_player
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,limit=1] Health
+await 8 following entity data: 72(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,limit=1] Fire
+await 8 following entity data: (?:[1-9]|[1-7][0-9]|80)s$
+await-cmd 8 galena-release-enchanted-actual-first-hit-eight-and-fire$ && execute if entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,nbt={Health:72f},limit=1] unless entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,nbt={Fire:0s},limit=1] if entity @e[type=alexscaves:magnetic_weapon,x=1095,y=149,z=1036,dx=24,dy=7,dz=11,limit=1] run say galena-release-enchanted-actual-first-hit-eight-and-fire
+bot release-item
+await 8 \[bot\] did: release-item$
+wait 0.35
+cmd tick unfreeze
+await 8 (?:The game is running normally|commands\.tick\.status\.running)$
+await-cmd 18 galena-old-enchanted-return-same-paid-worn-sword$ && execute if data entity galenaench Inventory[{Slot:1b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{GalenaCombatBlade:881},"minecraft:enchantments":{"minecraft:sharpness":3,"minecraft:fire_aspect":1}}}] unless entity @a[name=galenaench,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] if data entity galenaench Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{GalenaCombatGlove:880}}}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,x=1095,y=149,z=1036,dx=24,dy=7,dz=11,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{GalenaCombatBlade:881}}}}] if entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,limit=1] run say galena-old-enchanted-return-same-paid-worn-sword
+await-cmd 8 following entity data: (?:68|69|70|71|72)(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,limit=1] Health
+await-cmd 8 following entity data: (?:[0-9]|[1-7][0-9]|80)s$ && data get entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,limit=1] Fire
+bot expect inventory-within 10 slot 37 minecraft:iron_sword 1
+await 12 \[bot\] expect inventory ok slot 37 (?:minecraft:)?iron_sword 1$
+cmd data get entity galenaench Inventory[{Slot:1b}]
+await 8 following entity data: .*GalenaCombatBlade\s*:\s*881.*$
+cmd clear galenaench minecraft:iron_sword 0
+await 8 Found 1 matching item
+
+# The two real funded first hits were 74/0 and 72/positive fire.
+# The weapon and payer have settled; finish only the already-funded native
+# burn. A single 80-tick source permits at most four natural one-point ticks.
+cmd tick freeze
+await 8 (?:The game is frozen|commands\.tick\.status\.frozen)$
+await-cmd 8 The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 80t
+await 15 commands.tick.sprint.report
+await-cmd 8 The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 10 galena-release-both-paid-burn-settled$ && execute if entity @e[type=minecraft:cow,tag=galena_old_plain_target,nbt={Health:74f,Fire:0s},limit=1] if entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,nbt={Fire:0s},limit=1] unless entity @e[type=alexscaves:magnetic_weapon] run say galena-release-both-paid-burn-settled
+await-cmd 8 following entity data: (?:68|69|70|71|72)(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,limit=1] Health
+bot quit
+cmd tick rate 20
+stop
+start
+cmd forceload add 1024 1024 1055 1055
+cmd forceload add 1088 1024 1119 1055
+await-cmd 40 galena-old-cold-both-real-cow-chunks$ && execute if loaded 1045 150 1040 if loaded 1109 150 1040 if entity @e[type=minecraft:cow,tag=galena_old_plain_target,nbt={Health:74f,Fire:0s},limit=1] if entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,nbt={Fire:0s},limit=1] unless entity @e[type=alexscaves:magnetic_weapon] run say galena-old-cold-both-real-cow-chunks
+
+# Genuine reconnect and exact physical marked stack, not a recreated item.
+botstart galenaplain
+await 25 \[bot\] joined as galenaplain
+bot physics manual
+await-cmd 15 galena-old-plain-cold-one-physical-donor$ && execute if data entity galenaplain Inventory[{Slot:1b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{GalenaCombatBlade:879}}}] unless entity @a[name=galenaplain,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] if data entity galenaplain Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{GalenaCombatGlove:878}}}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,x=1031,y=149,z=1036,dx=24,dy=7,dz=11,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{GalenaCombatBlade:879}}}}] if entity @e[type=minecraft:cow,tag=galena_old_plain_target,nbt={Health:74f,Fire:0s},limit=1] run say galena-old-plain-cold-one-physical-donor
+bot expect inventory-within 10 slot 37 minecraft:iron_sword 1
+await 12 \[bot\] expect inventory ok slot 37 (?:minecraft:)?iron_sword 1$
+cmd data get entity galenaplain Inventory[{Slot:1b}]
+await 8 following entity data: .*GalenaCombatBlade\s*:\s*879.*$
+cmd data get entity @e[type=minecraft:cow,tag=galena_old_plain_target,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd clear galenaplain minecraft:iron_sword 0
+await 8 Found 1 matching item
+bot quit
+
+# Genuine reconnect and exact physical marked stack, not a recreated item.
+botstart galenaench
+await 25 \[bot\] joined as galenaench
+bot physics manual
+await-cmd 15 galena-old-enchanted-cold-one-physical-donor$ && execute if data entity galenaench Inventory[{Slot:1b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{GalenaCombatBlade:881},"minecraft:enchantments":{"minecraft:sharpness":3,"minecraft:fire_aspect":1}}}] unless entity @a[name=galenaench,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] if data entity galenaench Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{GalenaCombatGlove:880}}}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,x=1095,y=149,z=1036,dx=24,dy=7,dz=11,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{GalenaCombatBlade:881}}}}] if entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,nbt={Fire:0s},limit=1] run say galena-old-enchanted-cold-one-physical-donor
+await-cmd 8 following entity data: (?:68|69|70|71|72)(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,limit=1] Health
+await-cmd 8 following entity data: 0s$ && data get entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,limit=1] Fire
+bot expect inventory-within 10 slot 37 minecraft:iron_sword 1
+await 12 \[bot\] expect inventory ok slot 37 (?:minecraft:)?iron_sword 1$
+cmd data get entity galenaench Inventory[{Slot:1b}]
+await 8 following entity data: .*GalenaCombatBlade\s*:\s*881.*$
+cmd data get entity @e[type=minecraft:cow,tag=galena_old_enchanted_target,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd clear galenaench minecraft:iron_sword 0
+await 8 Found 1 matching item
+bot quit
+
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+stop

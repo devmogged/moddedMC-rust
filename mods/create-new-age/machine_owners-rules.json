@@ -1,0 +1,41 @@
+{
+  "namespace": "create_new_age",
+  "owner": "org/antarcticgardens/cna/CNABlockEntityTypes",
+  "groups": [
+    "ENERGISER",
+    "GENERATOR_COIL",
+    "CARBON_BRUSHES",
+    "HEAT_PIPE",
+    "BASIC_SOLAR_HEATING_PLATE"
+  ],
+  "capabilities": {
+    "ENERGISER": {
+      "site": [
+        "org/antarcticgardens/cna/CreateNewAgeNeoForge",
+        "registerCapabilities"
+      ],
+      "entry": [
+        "org/antarcticgardens/cna/CreateNewAgeNeoForge",
+        "registerCapabilities"
+      ],
+      "kinds": [
+        "energy"
+      ],
+      "listener": "org/antarcticgardens/cna/CreateNewAgeNeoForge"
+    },
+    "CARBON_BRUSHES": {
+      "site": [
+        "org/antarcticgardens/cna/CreateNewAgeNeoForge",
+        "registerCapabilities"
+      ],
+      "entry": [
+        "org/antarcticgardens/cna/CreateNewAgeNeoForge",
+        "registerCapabilities"
+      ],
+      "kinds": [
+        "energy"
+      ],
+      "listener": "org/antarcticgardens/cna/CreateNewAgeNeoForge"
+    }
+  }
+}

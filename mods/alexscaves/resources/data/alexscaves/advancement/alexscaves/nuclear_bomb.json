@@ -1,0 +1,31 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:nuclear_bomb"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.nuclear_bomb.title",
+      "fallback": "I Am Become Death"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.nuclear_bomb.desc",
+      "fallback": "Craft a Nuclear Bomb"
+    },
+    "frame": "goal"
+  },
+  "parent": "alexscaves:alexscaves/uranium_rod",
+  "criteria": {
+    "nuclear_bomb": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:nuclear_bomb"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

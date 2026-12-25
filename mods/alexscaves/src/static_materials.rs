@@ -212,10 +212,7 @@ pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), 
         (
             "ominous_catalyst",
             "Ominous Catalyst",
-            nbt!({
-                "minecraft:rarity": "uncommon",
-                "minecraft:damage_resistant": {"types": "#minecraft:is_fire"}
-            }),
+            nbt!({"minecraft:rarity": "uncommon"}),
         ),
     ] {
         register_item(defaults, registry, path, name, components)?;
@@ -238,13 +235,32 @@ pub(crate) fn consume_effect(id: &str, duration: i32, probability: f32) -> Value
     })
 }
 
+pub(crate) fn released_fire_component(id: &str) -> Option<(&'static str, Value)> {
+    crate::release_tool_properties::FIRE_RESISTANT
+        .binary_search(&id)
+        .is_ok()
+        .then(|| {
+            (
+                "minecraft:damage_resistant",
+                nbt!({"types": "#minecraft:is_fire"}),
+            )
+        })
+}
+
 pub(crate) fn register_item(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
     path: &str,
     name: &str,
-    components: Value,
+    mut components: Value,
 ) -> Result<(), RegistrationError> {
+    let id = format!("alexscaves:{path}");
+    if let Some((key, value)) = released_fire_component(&id) {
+        let Value::Compound(parts) = &mut components else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        parts.insert(key.into(), value);
+    }
     let stack = fastnbt::to_bytes(&nbt!({
         "id": PAPER,
         "count": 1i32,
@@ -255,7 +271,7 @@ pub(crate) fn register_item(
         .add_item(
             registry,
             &Item {
-                id: &format!("alexscaves:{path}"),
+                id: &id,
                 display_name: name,
                 carrier: PAPER,
                 model: &format!("alexscaves:item/{path}"),

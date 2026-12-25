@@ -117,10 +117,7 @@ pub(crate) fn register(
         .register::<Bulb>(registry, ID)?;
     interaction::require()
         .map_err(missing)?
-        .on_block_attack_start(registry, attacked)?;
-    mobs::require()
-        .map_err(missing)?
-        .on_projectile_impact(registry, impact)
+        .on_block_attack_start(registry, attacked)
 }
 
 fn properties(down: bool, wet: bool) -> String {
@@ -190,14 +187,13 @@ fn attacked(event: &BlockAttackStart<'_>) -> bool {
     false
 }
 
-fn impact(event: ProjectileImpact<'_>) -> bool {
+pub(crate) fn projectile_hit(event: &ProjectileImpact<'_>) {
     if let Some(pos) = event.block {
         let mut current = [UNLOADED_STATE];
         if event.world.read(&[pos], &mut current) && handles_state(current[0]) {
             ignite(event.world, pos);
         }
     }
-    false
 }
 
 fn saved_bulb(world: World<'_>, pos: Pos) -> Option<SavedBulb> {

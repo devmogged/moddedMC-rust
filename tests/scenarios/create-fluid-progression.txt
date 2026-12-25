@@ -1,0 +1,147 @@
+# Three real machines pay their work before awarding the original placer rather than the operator.
+mods target/mods/create.mmc
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 1027.5 104 1023.5 0 0
+wait 5
+cmd fill 1019 100 1019 1034 110 1031 minecraft:air
+cmd fill 1019 99 1019 1034 99 1031 minecraft:stone
+cmd setblock 1027 100 1025 minecraft:stone
+cmd setblock 1027 100 1027 minecraft:stone
+cmd setblock 1026 100 1026 minecraft:stone
+cmd setblock 1028 100 1026 minecraft:stone
+cmd setblock 1027 100 1026 minecraft:water
+cmd setblock 1027 103 1026 minecraft:stone
+cmd setblock 1028 104 1026 create:creative_motor[facing=west]
+wait 0.5
+cmd kinetics 1028 104 1026 0
+cmd item replace entity tester weapon.mainhand with create:hose_pulley
+wait 0.5
+bot use 1027 103 1026
+await-cmd 8 ^Test passed && execute if block 1027 104 1026 create:hose_pulley[facing=north] if data block 1027 104 1026 Owner
+cmd setblock 1027 103 1026 minecraft:air
+cmd kinetics 1028 104 1026 -64
+cmd setblock 1030 103 1026 minecraft:stone
+cmd tp tester 1030.5 104 1023.5 0 0
+cmd item replace entity tester weapon.mainhand with create:item_drain
+wait 0.5
+bot use 1030 103 1026
+await-cmd 8 ^Test passed && execute if block 1030 104 1026 create:item_drain if data block 1030 104 1026 Owner
+cmd setblock 1030 104 1025 create:item_drain
+cmd setblock 1030 104 1024 create:depot
+cmd setblock 1032 101 1026 minecraft:stone
+cmd tp tester 1032.5 102 1023.5 0 0
+cmd item replace entity tester weapon.mainhand with create:spout
+wait 0.5
+bot use 1032 101 1026
+await-cmd 8 ^Test passed && execute if block 1032 102 1026 create:spout if data block 1032 102 1026 Owner
+cmd setblock 1032 101 1026 minecraft:air
+cmd setblock 1032 100 1026 create:depot
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={create:spout=false,create:drain=false,create:chained_drain=false,create:hose_pulley=false,create:hose_pulley_lava=false,create:foods=false}]
+bot quit
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+botstart helper
+await 12 \[bot\] joined as helper
+cmd tp tester 1022.5 104 1023.5
+cmd tp helper 1032.5 100 1024.5 0 40
+await-cmd 8 ^Test passed && execute if data block 1027 104 1026 Owner if data block 1030 104 1026 Owner if data block 1032 102 1026 Owner
+cmd item replace entity helper weapon.mainhand with minecraft:glass_bottle
+wait 0.5
+bot use 1032 100 1026
+await-cmd 8 "minecraft:glass_bottle" && data get block 1032 100 1026 HeldItem.Item.id
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={create:spout=false,create:drain=false,create:chained_drain=false,create:hose_pulley=false}]
+cmd data merge block 1032 102 1026 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}]}
+await-cmd 8 minecraft:water && data get block 1032 100 1026 HeldItem.Item.components
+await-cmd 8 Tank\(minecraft:water 750/1000 mB\) && fluidpipe 1032 102 1026
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={create:spout=true,create:foods=false}]
+bot use 1032 100 1026
+await-cmd 8 Found 1 matching item && clear helper minecraft:potion 0
+cmd summon minecraft:item 1030.5 105.5 1026.5 {Item:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}},PickupDelay:32767s}
+await-cmd 12 "minecraft:glass_bottle" && data get block 1030 104 1024 HeldItem.Item.id
+await-cmd 8 Tank\(minecraft:water 250/1500 mB\) && fluidpipe 1030 104 1026
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={create:drain=true,create:chained_drain=true}]
+cmd setblock 1023 102 1023 create:creative_motor[facing=east]
+cmd setblock 1024 102 1023 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1025 102 1023 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 103 1024 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 104 1024 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 104 1025 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 103 1026 minecraft:stone
+cmd setblock 1026 103 1026 minecraft:stone
+cmd setblock 1024 104 1026 create:fluid_tank
+botselect tester
+cmd tp tester 1023.5 104 1025.5 -90 10
+await 8 \[bot\] teleported
+cmd item replace entity tester weapon.mainhand with create:mechanical_pump
+await 8 Replaced a slot on tester
+bot look -90 10
+bot place 1025 103 1026 up
+await-cmd 8 ^Test passed && execute if block 1025 104 1026 create:mechanical_pump[facing=west,waterlogged=false] if data block 1025 104 1026 Owner
+cmd item replace entity tester weapon.mainhand with create:fluid_pipe
+await 8 Replaced a slot on tester
+bot place 1026 103 1026 up
+await-cmd 8 ^Test passed && execute if block 1026 104 1026 create:fluid_pipe if data block 1026 104 1026 Owner
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={create:mechanical_pump_0=true,create:glass_pipe=false,create:water_supply=false}]
+cmd kinetics 1023 102 1023 64
+await-cmd 12 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 1024 104 1026
+await-cmd 8 ^Test passed && execute if block 1027 100 1026 minecraft:air if entity @a[name=tester,advancements={create:hose_pulley=true,create:hose_pulley_lava=false}]
+await-cmd 8 ^Test passed && execute if entity @a[name=helper,advancements={create:spout=false,create:foods=false,create:drain=false,create:chained_drain=false,create:hose_pulley=false,create:hose_pulley_lava=false}]
+# A true open-end draw credits the pipe owner. Another player wrenches a wet, flowing pipe and gets Glass Pipe instead.
+cmd kinetics 1023 102 1023 4
+cmd setblock 1027 104 1025 minecraft:stone
+cmd setblock 1027 104 1027 minecraft:stone
+cmd setblock 1028 104 1026 minecraft:stone
+cmd setblock 1027 103 1026 minecraft:stone
+cmd setblock 1027 104 1026 minecraft:water
+await-cmd 12 ^Test passed && execute if entity @a[name=tester,advancements={create:water_supply=true,create:glass_pipe=false}]
+botselect helper
+cmd tp helper 1026.5 104 1023.5 0 0
+await 8 \[bot\] teleported
+cmd item replace entity helper weapon.mainhand with create:wrench
+await 8 Replaced a slot on helper
+bot use 1026 104 1026 north
+await-cmd 8 ^Test passed && execute if block 1026 104 1026 create:glass_fluid_pipe[axis=x] if entity @a[name=helper,advancements={create:glass_pipe=true,create:water_supply=false,create:mechanical_pump_0=false}]
+# Two foods register only on this Spout. Its same-machine markers must persist for the third.
+cmd tp helper 1032.5 100 1024.5 0 40
+await 8 \[bot\] teleported
+cmd data merge block 1032 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create:chocolate",amount:250}}}]}
+cmd item replace entity helper weapon.mainhand with minecraft:sweet_berries
+await 8 Replaced a slot on helper
+bot use 1032 100 1026
+await-cmd 8 "create:chocolate_glazed_berries" && data get block 1032 100 1026 HeldItem.Item.id
+bot use 1032 100 1026
+await-cmd 8 Found 1 matching item && clear helper create:chocolate_glazed_berries 0
+cmd data merge block 1032 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create:honey",amount:250}}}]}
+cmd item replace entity helper weapon.mainhand with minecraft:apple
+await 8 Replaced a slot on helper
+bot use 1032 100 1026
+await-cmd 8 "create:honeyed_apple" && data get block 1032 100 1026 HeldItem.Item.id
+bot use 1032 100 1026
+await-cmd 8 Found 1 matching item && clear helper create:honeyed_apple 0
+await-cmd 8 ^Test passed && execute if data block 1032 102 1026 ChocolateBerries if data block 1032 102 1026 HoneyApple if entity @a[name=tester,advancements={create:foods=false}]
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={create:spout=true,create:foods=false,create:drain=true,create:chained_drain=true,create:hose_pulley=true,create:hose_pulley_lava=false,create:water_supply=true,create:mechanical_pump_0=true}]
+await-cmd 8 ^Test passed && execute if data block 1032 102 1026 ChocolateBerries if data block 1032 102 1026 HoneyApple
+botstart helper
+await 12 \[bot\] joined as helper
+cmd tp helper 1032.5 100 1024.5 0 40
+await 8 \[bot\] teleported
+cmd data merge block 1032 102 1026 {Tanks:[{TankContent:{Fluid:{id:"minecraft:milk",amount:250}}}]}
+cmd item replace entity helper weapon.mainhand with minecraft:bread
+await 8 Replaced a slot on helper
+bot use 1032 100 1026
+await-cmd 8 "create:sweet_roll" && data get block 1032 100 1026 HeldItem.Item.id
+await-cmd 8 Tank\(empty 0/1000 mB\) && fluidpipe 1032 102 1026
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={create:foods=true}] if entity @a[name=helper,advancements={create:foods=false,create:glass_pipe=true}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

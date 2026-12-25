@@ -5,6 +5,70 @@ pub(super) const KEY: &str = "tankContainerQueue";
 pub(super) const SLOTS: std::ops::Range<usize> = 12..16;
 pub(super) type Queue = [Option<Compound>; 4];
 
+/// The live reservoir view shared by menu admission, queued and cursor pays.
+/// A fluid ID alone is not enough to match a component-bearing resource.
+#[derive(Clone, Copy)]
+pub(super) struct Contents<'a> {
+    fluid: &'a str,
+    components: Option<&'a Compound>,
+    amount: u32,
+    capacity: u32,
+}
+
+impl<'a> Contents<'a> {
+    pub(super) fn column(column: &'a Column) -> Option<Self> {
+        let (fluid, amount, capacity) = column.total()?;
+        Some(Self {
+            fluid,
+            components: column.components(),
+            amount,
+            capacity,
+        })
+    }
+
+    pub(super) fn bank(tank: &'a Tank) -> Self {
+        Self {
+            fluid: &tank.fluid,
+            components: Some(&tank.components),
+            amount: tank.amount,
+            capacity: tank.capacity(1),
+        }
+    }
+
+    fn plain(self) -> bool {
+        self.components.is_none_or(Compound::is_empty)
+    }
+
+    fn matches(self, fluid: &item_fluid::Fluid) -> bool {
+        component_image(fluid).is_some_and(|patch| {
+            self.amount == 0
+                || (self.fluid == fluid.id
+                    && self
+                        .components
+                        .map_or_else(|| patch.is_empty(), |saved| saved == &patch))
+        })
+    }
+
+    pub(super) fn item_fluid(self) -> Option<item_fluid::Fluid> {
+        let components = match self.components.filter(|patch| !patch.is_empty()) {
+            Some(patch) => fastnbt::to_bytes(patch).ok()?,
+            None => Vec::new(),
+        };
+        Some(item_fluid::Fluid {
+            id: self.fluid.to_owned(),
+            components,
+        })
+    }
+}
+
+pub(super) fn component_image(fluid: &item_fluid::Fluid) -> Option<Compound> {
+    if fluid.components.is_empty() {
+        Some(Compound::new())
+    } else {
+        fastnbt::from_bytes(&fluid.components).ok()
+    }
+}
+
 pub(super) fn read(data: &Compound) -> Option<Queue> {
     let mut slots = [const { None }; 4];
     let Some(saved) = data.get(KEY) else {
@@ -126,19 +190,21 @@ fn builtin_bottle(
     }
 }
 
-fn registered(item: &Compound, lane: usize, fluid: &str, amount: u32) -> bool {
-    if builtin_bottle(item, lane, fluid, amount).is_some() {
+fn registered(item: &Compound, lane: usize, contents: Contents<'_>) -> bool {
+    if contents.plain() && builtin_bottle(item, lane, contents.fluid, contents.amount).is_some() {
         return true;
     }
     let Some(id) = filters::item_id(item) else {
         return false;
     };
-    if plain(item)
+    if contents.plain()
+        && plain(item)
         && fluid_world::require_registration()
             .ok()
             .is_some_and(|registry| {
                 if lane == 0 {
-                    bucket_fluid(registry, id).is_some_and(|liquid| amount == 0 || liquid == fluid)
+                    bucket_fluid(registry, id)
+                        .is_some_and(|liquid| contents.amount == 0 || liquid == contents.fluid)
                 } else {
                     id == EMPTY_BUCKET
                 }
@@ -152,11 +218,12 @@ fn registered(item: &Compound, lane: usize, fluid: &str, amount: u32) -> bool {
         return false;
     };
     tanks.iter().any(|tank| {
-        let matches = tank.fluid.as_ref().is_some_and(|liquid| {
-            liquid.components.is_empty() && (amount == 0 || liquid.id == fluid)
-        });
+        let matches = tank
+            .fluid
+            .as_ref()
+            .is_some_and(|liquid| contents.matches(liquid));
         if lane == 0 {
-            matches
+            tank.amount > 0 && matches
         } else {
             tank.amount < tank.capacity && (tank.fluid.is_none() || matches)
         }
@@ -164,7 +231,7 @@ fn registered(item: &Compound, lane: usize, fluid: &str, amount: u32) -> bool {
 }
 
 pub(super) fn valid_change(
-    column: &Column,
+    contents: Contents<'_>,
     lane: usize,
     old: Option<&Compound>,
     next: Option<&Compound>,
@@ -173,38 +240,31 @@ pub(super) fn valid_change(
     if old.is_some_and(|old| same(next, old) && count(next) <= count(old)) {
         return true;
     }
-    lane < 2
-        && column
-            .total()
-            .is_some_and(|(fluid, amount, _)| registered(next, lane, fluid, amount))
+    lane < 2 && registered(next, lane, contents)
 }
 
 struct Transfer {
     fluid: String,
+    components: Compound,
     amount: u32,
     result: Compound,
     complete: bool,
 }
 
-fn plan(
-    item: &Compound,
-    lane: usize,
-    stored: &str,
-    amount: u32,
-    capacity: u32,
-) -> Option<Transfer> {
+fn plan(item: &Compound, lane: usize, contents: Contents<'_>) -> Option<Transfer> {
     let one = counted(item.clone(), 1);
     let id = filters::item_id(&one)?;
     let limit = if lane == 0 {
-        capacity.checked_sub(amount)?
+        contents.capacity.checked_sub(contents.amount)?
     } else {
-        amount
+        contents.amount
     }
     .min(BUCKET);
     if limit == 0 {
         return None;
     }
-    if unmodified_single_stack(&one)
+    if contents.plain()
+        && unmodified_single_stack(&one)
         && limit == BUCKET
         && let Some((fluid, result)) =
             fluid_world::require_registration()
@@ -212,9 +272,13 @@ fn plan(
                 .and_then(|registry| {
                     if lane == 0 {
                         let fluid = bucket_fluid(registry, id)?;
-                        (amount == 0 || stored == fluid).then(|| (fluid, EMPTY_BUCKET.to_owned()))
+                        (contents.amount == 0 || contents.fluid == fluid)
+                            .then(|| (fluid, EMPTY_BUCKET.to_owned()))
                     } else if id == EMPTY_BUCKET {
-                        Some((stored.to_owned(), filled_bucket(registry, stored)?))
+                        Some((
+                            contents.fluid.to_owned(),
+                            filled_bucket(registry, contents.fluid)?,
+                        ))
                     } else {
                         None
                     }
@@ -222,12 +286,15 @@ fn plan(
     {
         return Some(Transfer {
             fluid,
+            components: Compound::new(),
             amount: BUCKET,
             result: decode_stack(&super::stack(&result)?)?,
             complete: true,
         });
     }
-    if let Some((fluid, needed, result_id)) = builtin_bottle(&one, lane, stored, amount)
+    if contents.plain()
+        && let Some((fluid, needed, result_id)) =
+            builtin_bottle(&one, lane, contents.fluid, contents.amount)
         && needed > 0
         && needed <= limit
     {
@@ -237,6 +304,7 @@ fn plan(
         }
         return Some(Transfer {
             fluid: fluid.into(),
+            components: Compound::new(),
             amount: needed,
             result,
             complete: true,
@@ -246,41 +314,46 @@ fn plan(
     let raw = fastnbt::to_bytes(&one).ok()?;
     let tanks = provider.tanks(&raw)?;
     let fluid = if lane == 0 {
-        let selected = if amount == 0 {
-            tanks.first()?.fluid.as_ref()
-        } else {
-            tanks
-                .iter()
-                .filter_map(|t| t.fluid.as_ref())
-                .find(|f| f.id == stored && f.components.is_empty())
-        }?;
-        if !selected.components.is_empty() {
-            return None;
-        }
-        selected.clone()
+        tanks
+            .iter()
+            .filter(|tank| tank.amount > 0)
+            .filter_map(|tank| tank.fluid.as_ref())
+            .find(|fluid| contents.matches(fluid))?
+            .clone()
     } else {
-        item_fluid::Fluid {
-            id: stored.into(),
-            components: Vec::new(),
-        }
+        contents.item_fluid()?
     };
-    fluid_world::require_registry()
-        .ok()?
-        .registry_id(&fluid.id)?;
+    let components = component_image(&fluid)?;
+    // An item provider can own logical fluids that have no placeable world
+    // state. Only that same namespace may introduce an unregistered typed
+    // resource; a withdrawal must pay the exact saved variant back to a
+    // provider that actually accepts it. Ordinary buckets still use the
+    // world registry, never a fabricated placeable fluid.
+    let world_fluid = fluid_world::require_registry()
+        .is_ok_and(|registry| registry.registry_id(&fluid.id).is_some());
+    let owned_typed = !components.is_empty()
+        && (lane == 1
+            || id.split_once(':').map(|(namespace, _)| namespace)
+                == fluid.id.split_once(':').map(|(namespace, _)| namespace));
+    if !valid_fluid(&fluid.id) || !(world_fluid || owned_typed) {
+        return None;
+    }
     let (moved, replacement) = provider.plan(&raw, &fluid, limit, lane == 1)?;
     let result = decode_stack(&replacement)?;
     if moved == 0 || moved > limit || count(&result)? != 1 {
         return None;
     }
     let complete = match item_fluid::for_item(filters::item_id(&result)?) {
-        Some(next) => !next
-            .tanks(&replacement)?
-            .iter()
-            .any(|t| t.fluid.as_ref() == Some(&fluid) && (lane == 0 || t.amount < t.capacity)),
+        Some(next) => !next.tanks(&replacement)?.iter().any(|t| {
+            t.fluid.as_ref().is_some_and(|remaining| {
+                remaining.id == fluid.id && component_image(remaining).as_ref() == Some(&components)
+            }) && (lane == 0 || t.amount < t.capacity)
+        }),
         None => true,
     };
     Some(Transfer {
         fluid: fluid.id,
+        components,
         amount: moved,
         result,
         complete,
@@ -314,18 +387,50 @@ fn settle(
 
 type CursorExchange = (String, bool, Vec<u8>, Vec<columns::Change>);
 
+/// Use the same original item-fluid planner on a canonical standalone bank.
+pub(super) fn linked_cursor(mut tank: Tank, item: &Compound) -> Option<super::LinkedFluidTransfer> {
+    if count(item) != Some(1) {
+        return None;
+    }
+    let (lane, edit) = [1, 0]
+        .into_iter()
+        .find_map(|lane| Some((lane, plan(item, lane, Contents::bank(&tank))?)))?;
+    let insert = lane == 0;
+    if tank.exchange_resource(
+        &edit.fluid,
+        &edit.components,
+        edit.amount,
+        insert,
+        tank.capacity(1),
+    ) != edit.amount
+    {
+        return None;
+    }
+    Some(super::LinkedFluidTransfer {
+        data: tank.encode()?,
+        item: fastnbt::to_bytes(&edit.result).ok()?,
+        fluid: edit.fluid,
+        insert,
+    })
+}
+
 pub(super) fn plan_cursor(column: Column, item: &Compound) -> Option<CursorExchange> {
     if count(item) != Some(1) {
         return None;
     }
-    let (fluid, amount, capacity) = column.total()?;
+    let contents = Contents::column(&column)?;
     // Core's cursor click fills the held container first, then tries draining
     // it. Use the same one-bucket planner as the two physical container lanes.
     let (lane, transfer) = [1, 0]
         .into_iter()
-        .find_map(|lane| Some((lane, plan(item, lane, fluid, amount, capacity)?)))?;
+        .find_map(|lane| Some((lane, plan(item, lane, contents)?)))?;
     let insert = lane == 0;
-    let (moved, edits) = column.exchange(&transfer.fluid, transfer.amount, insert)?;
+    let (moved, edits) = column.exchange_resource(
+        &transfer.fluid,
+        &transfer.components,
+        transfer.amount,
+        insert,
+    )?;
     if moved != transfer.amount {
         return None;
     }
@@ -337,17 +442,14 @@ pub(super) fn plan_cursor(column: Column, item: &Compound) -> Option<CursorExcha
     ))
 }
 
-pub(super) fn exchange(world: World<'_>, column: Column, lane: usize) -> Option<()> {
-    if lane > 1 || !column.fully_loaded() {
-        return None;
-    }
-    let (root, _, tank) = column.root();
-    let root = *root;
-    let mut queue = read(&tank.data)?;
-    let (fluid, amount, capacity) = column.total()?;
+fn next_queue(
+    queue: &mut Queue,
+    lane: usize,
+    contents: Contents<'_>,
+) -> Option<(String, Compound, u32)> {
     let input = queue[lane].as_ref()?;
     let payout = lane + 2;
-    let edit = plan(input, lane, fluid, amount, capacity)?;
+    let edit = plan(input, lane, contents)?;
     let max = i32::try_from(
         API.get()?
             .stacks
@@ -364,8 +466,41 @@ pub(super) fn exchange(world: World<'_>, column: Column, lane: usize) -> Option<
     )?;
     queue[lane] = left;
     queue[payout] = result;
-    let (moved, mut edits) = column.exchange(&edit.fluid, edit.amount, lane == 0)?;
-    if moved != edit.amount {
+    Some((edit.fluid, edit.components, edit.amount))
+}
+
+fn exchange_linked(world: World<'_>, pos: Pos, lane: usize) -> Option<()> {
+    let cell = world.entity_snapshot(pos)?;
+    let mut bank = crate::linked_storage::FluidView::load(world, pos, &cell.nbt)?;
+    // The .2257 server tick explicitly skips a secondary linked Tank.
+    if !bank.is_primary() {
+        return None;
+    }
+    let mut tank = Tank::read_bank(bank.data())?;
+    let mut slots = read(&tank.data)?;
+    let (fluid, components, amount) = next_queue(&mut slots, lane, Contents::bank(&tank))?;
+    if tank.exchange_resource(&fluid, &components, amount, lane == 0, tank.capacity(1)) != amount {
+        return None;
+    }
+    write(&mut tank.data, slots);
+    let after = bank.stage(tank.encode()?)?;
+    if !bank.compare_shell(world, pos, &cell, &after) {
+        return None;
+    }
+    bank.refresh(world);
+    Some(())
+}
+
+pub(super) fn exchange(world: World<'_>, column: Column, lane: usize) -> Option<()> {
+    if lane > 1 || !column.fully_loaded() {
+        return None;
+    }
+    let (root, _, tank) = column.root();
+    let root = *root;
+    let mut queue = read(&tank.data)?;
+    let (fluid, components, amount) = next_queue(&mut queue, lane, Contents::column(&column)?)?;
+    let (moved, mut edits) = column.exchange_resource(&fluid, &components, amount, lane == 0)?;
+    if moved != amount {
         return None;
     }
     let (_, _, raw) = edits.iter_mut().find(|(pos, ..)| *pos == root)?;
@@ -386,14 +521,25 @@ type Schedule = HashMap<usize, HashMap<Pos, u64>>;
 static ACTIVE: LazyLock<Mutex<Schedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn active_root(world: World<'_>, pos: Pos) -> Option<Pos> {
-    let column = Column::load(world, pos).filter(Column::fully_loaded)?;
-    let (root, _, tank) = column.root();
-    let slots = read(&tank.data)?;
-    (slots[0].is_some() || slots[1].is_some()).then_some(*root)
+    if let Some(column) = Column::load(world, pos).filter(Column::fully_loaded) {
+        let (root, _, tank) = column.root();
+        let slots = read(&tank.data)?;
+        return (slots[0].is_some() || slots[1].is_some()).then_some(*root);
+    }
+    let cell = world.entity_snapshot(pos)?;
+    let bank = crate::linked_storage::FluidView::load(world, pos, &cell.nbt)?;
+    if !bank.is_primary() {
+        return None;
+    }
+    let slots = read(&Tank::read_bank(bank.data())?.data)?;
+    (slots[0].is_some() || slots[1].is_some()).then_some(pos)
 }
 
 pub(super) fn changed(world: World<'_>, pos: Pos) {
-    let root = active_root(world, pos);
+    schedule_root(world, pos, active_root(world, pos));
+}
+
+pub(super) fn schedule_root(world: World<'_>, pos: Pos, root: Option<Pos>) {
     let Ok(mut schedule) = ACTIVE.lock() else {
         return;
     };
@@ -443,12 +589,12 @@ pub(super) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         }
         let mut moved = false;
         for lane in 0..2 {
-            if let Some(column) = Column::load(world, pos)
-                && column.root().0 == pos
-                && exchange(world, column, lane).is_some()
-            {
-                moved = true;
-            }
+            let settled = if let Some(column) = Column::load(world, pos) {
+                column.root().0 == pos && exchange(world, column, lane).is_some()
+            } else {
+                exchange_linked(world, pos, lane).is_some()
+            };
+            moved |= settled;
         }
         if moved
             && let Ok(mut schedule) = ACTIVE.lock()

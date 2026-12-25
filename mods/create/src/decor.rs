@@ -13,12 +13,10 @@ mod slab_data;
 mod copper_roof_data;
 
 use std::{
-    collections::HashMap,
     hash::{BuildHasher, RandomState},
     sync::OnceLock,
 };
 
-use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     block_fire::{self, BlockFire},
@@ -26,7 +24,7 @@ use moddedmc_api::{
     content::{Block, BlockMaterial, Content, Placement, ShapeBox, State},
     effects::SOUND_BLOCKS,
     interaction::{UseOnBlock, UseResult},
-    items::{self, BlockItemDefaults, Item},
+    items::{self, Item, Items},
     weathering_copper::{self, WeatheringCopper},
 };
 
@@ -39,7 +37,24 @@ use crate::{
 static WEATHERING: OnceLock<WeatheringCopper> = OnceLock::new();
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
 static FIRE: OnceLock<BlockFire> = OnceLock::new();
-static BLOCK_DEFAULTS: OnceLock<BlockItemDefaults> = OnceLock::new();
+
+/// Keep item registration ordinary except where the released furnace table supplies fuel.
+pub(crate) fn add_plain_item(
+    items: &Items,
+    registry: &mut Registry<'_>,
+    item: &Item<'_>,
+) -> Result<(), RegistrationError> {
+    let Some(ticks) = crate::release_item_maps::item_fuel(item.id) else {
+        return items.add_item(registry, item);
+    };
+    let bytes = fastnbt::to_bytes(&fastnbt::nbt!({"id": item.carrier, "components": {
+        "minecraft:cooking_fuel": {"burn_time": ticks},
+    }}))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    items::require_defaults()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .add_item(registry, item, &bytes)
+}
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = WEATHERING.set(weathering_copper::require()?);
@@ -47,7 +62,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     physics.require_sound_profile()?;
     let _ = PHYSICS.set(physics);
     let _ = FIRE.set(block_fire::require()?);
-    let _ = BLOCK_DEFAULTS.set(items::require_block_defaults()?);
+    crate::release_item_maps::start()?;
     Ok(())
 }
 
@@ -211,7 +226,8 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
     crate::sliding_door::register(content, physics, registry)?;
     let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
     for &(path, display_name, carrier) in data::ITEMS {
-        items.add_item(
+        add_plain_item(
+            items,
             registry,
             &Item {
                 id: &format!("create:{path}"),
@@ -669,20 +685,7 @@ fn register_cardboard(
 ) -> Result<(), RegistrationError> {
     let physics = PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?;
     let fire = FIRE.get().ok_or(RegistrationError::InvalidDefinition)?;
-    let defaults = BLOCK_DEFAULTS
-        .get()
-        .ok_or(RegistrationError::InvalidDefinition)?;
     let material = "minecraft:mushroom_stem";
-    let components = Value::Compound(HashMap::from([(
-        "minecraft:cooking_fuel".into(),
-        Value::Compound(HashMap::from([("burn_time".into(), Value::Int(4000))])),
-    )]));
-    let fuel = fastnbt::to_bytes(&HashMap::from([
-        ("id", Value::String("minecraft:paper".into())),
-        ("count", Value::Int(1)),
-        ("components", components),
-    ]))
-    .map_err(|_| RegistrationError::InvalidDefinition)?;
     for (id, display_name) in CARDBOARD {
         let path = &id["create:".len()..];
         let model = format!("create:block/{path}");
@@ -721,7 +724,6 @@ fn register_cardboard(
         };
         physics.set_sound_profile(registry, id, profile)?;
         fire.set(registry, id, 100, 20, true, false)?;
-        defaults.set(registry, id, &fuel)?;
     }
     Ok(())
 }

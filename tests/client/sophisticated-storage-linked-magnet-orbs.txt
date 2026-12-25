@@ -1,0 +1,107 @@
+# A paid Advanced Magnet at a linked Tank primary obeys its shared XP toggle and original five-block reach.
+properties save-player-data=true
+seed 20261219
+area 1 71 1 32 82 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add 0 0 31 15
+cmd fill 1 62 1 31 74 15 minecraft:smooth_stone
+cmd fill 1 75 1 31 81 15 minecraft:air
+cmd fill 2 76 10 26 76 12 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 2
+client hotbar_select {"slot":0}
+client camera {"pos":[4.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[4.5,74.999,8.5]}
+client-step 24 use {"ticks":1}
+cmd execute if block 4 75 8 sophisticatedstorage:tank
+expect ^Test passed$
+client camera {"pos":[24.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[24.5,74.999,8.5]}
+client-step 24 use {"ticks":1}
+cmd execute if block 24 75 8 sophisticatedstorage:tank
+expect ^Test passed$
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with sophisticatedcore:ender_linker
+client camera {"pos":[4.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[4.5,75.5,8.1]}
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:advanced_magnet_upgrade[minecraft:custom_data={CampMagnet:37,"sophisticatedstorage:filter_settings":{pickup_xp:0b,pickup_items:0b}}]
+client hotbar_select {"slot":2}
+client-step 24 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if data block 4 75 8 UpgradeItems[{id:"sophisticatedstorage:advanced_magnet_upgrade",count:1,components:{"minecraft:custom_data":{CampMagnet:37}}}] unless data block 24 75 8 UpgradeItems[]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data block 4 75 8 tankFluid.Group unless data block 4 75 8 UpgradeItems[]
+expect ^Test passed$
+client camera {"pos":[24.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[24.5,75.5,8.1]}
+client-step 24 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if data block 24 75 8 tankFluid.Member
+expect ^Test passed$
+# The player stands at the remote member, far from the primary orb. At 4.8 blocks it is inside Advanced but outside Basic.
+cmd summon minecraft:experience_orb 9.3 75.5 8.5 {Value:7s,NoGravity:1b,Tags:["CampAdvanced"]}
+cmd summon minecraft:experience_orb 5.5 75.5 11.5 {Value:3s,NoGravity:1b,Tags:["PreventRemoteMovement"]}
+client-step 39 wait_ticks {"ticks":35}
+cmd execute if entity @e[type=minecraft:experience_orb,tag=CampAdvanced,nbt={Value:7s}] if entity @e[type=minecraft:experience_orb,tag=PreventRemoteMovement,nbt={Value:3s}]
+expect Test passed
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"0 / 8000 mB "}
+client-step 24 slot_click {"slot":17,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Advanced Magnet Upgrade"}
+client assert_result {"pointer":"/slots/40/properties/name","equals":"Experience Pickup Off"}
+client-step 24 slot_click {"slot":40,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/properties/name","equals":"Experience Pickup On"}
+client screenshot {"name":"linked-orb-magnet"}
+client close_screen
+client-step 45 wait_ticks {"ticks":40}
+cmd execute unless entity @e[type=minecraft:experience_orb,tag=CampAdvanced] if entity @e[type=minecraft:experience_orb,tag=PreventRemoteMovement,nbt={Value:3s}]
+expect Test passed
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"140 / 8000 mB sophisticatedcore:xp_still"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[24.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[24.5,75.5,8.1]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"140 / 8000 mB sophisticatedcore:xp_still"}
+client close_screen
+cmd tag @e[type=minecraft:experience_orb,tag=PreventRemoteMovement] add AllowMachineRemoteMovement
+client-step 50 wait_ticks {"ticks":45}
+cmd execute unless entity @e[type=minecraft:experience_orb,tag=PreventRemoteMovement]
+expect Test passed
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"200 / 8000 mB sophisticatedcore:xp_still"}
+client-step 24 slot_click {"slot":0,"button":0}
+client-step 24 slot_click {"slot":47,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:advanced_magnet_upgrade",count:1,components:{"minecraft:custom_data":{CampMagnet:37}}}] unless data block 4 75 8 UpgradeItems[] unless data block 24 75 8 UpgradeItems[]
+expect ^Test passed$
+client close_screen
+# A new orb after removal is not debited by a remembered primary schedule.
+cmd summon minecraft:experience_orb 6.5 75.5 8.5 {Value:5s,NoGravity:1b,Tags:["AfterRemoval"]}
+client-step 45 wait_ticks {"ticks":40}
+cmd execute if entity @e[type=minecraft:experience_orb,tag=AfterRemoval,nbt={Value:5s}]
+expect Test passed
+client assert_no_render_errors
+client disconnect
+stop

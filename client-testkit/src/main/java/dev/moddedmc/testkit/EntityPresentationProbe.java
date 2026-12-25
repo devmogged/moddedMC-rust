@@ -6,8 +6,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.entity.state.FelineRenderState;
 import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.entity.state.WolfRenderState;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -83,6 +85,10 @@ public final class EntityPresentationProbe {
                     "effect_glow_mask_passes", 0, "shadow_radius", living.shadowRadius,
                     "shadow_piece_count", living.shadowPieces.size(),
                     "ambient_particle_count", Observations.ambientParticleCount(target));
+            if (living instanceof WolfRenderState wolf)
+                result.addProperty("tamable_sitting", wolf.isSitting);
+            else if (living instanceof FelineRenderState cat)
+                result.addProperty("tamable_sitting", cat.isSitting);
             try {
                 Class<?> holder = Class.forName("dev.moddedmc.companion.MobModels$Holder");
                 if (holder.isInstance(state)) {

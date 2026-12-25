@@ -1,0 +1,231 @@
+# Survival camp: a placed Inception parent, one actual child, one paid workstation.
+mods target/mods/sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1024 101 1024
+cmd fill 1022 100 1022 1028 100 1029 minecraft:stone
+cmd fill 1022 101 1022 1028 105 1029 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1024.5 101 1026.5 180 25
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={CampParent:5}]
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:copper_backpack
+cmd item replace entity tester hotbar.3 with minecraft:diamond[minecraft:custom_data={CampChild:3}] 3
+cmd item replace entity tester inventory.16 with sophisticatedbackpacks:anvil_upgrade[minecraft:custom_data={CampStation:1}]
+cmd item replace entity tester inventory.17 with minecraft:iron_axe[minecraft:damage=1,minecraft:custom_data={CampAxe:2}]
+cmd item replace entity tester inventory.18 with minecraft:iron_ingot
+cmd experience set tester 3 levels
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 10 expect inventory ok slot 0 paper 1
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 10 expect inventory ok slot 0 paper 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot inventory-click 84 shift-left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-close
+await 10 did: inventory-close
+bot input sneak
+await 10 did: input sneak
+bot place 1024 100 1024 up
+await 10 did: place 1024 100 1024 up
+bot input none
+await-cmd 15 ^Test passed$ && execute if block 1024 101 1024 sophisticatedbackpacks:iron_backpack_block unless data entity tester Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
+bot use 1024 101 1024 south
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 70 shift-left
+bot expect inventory-within 10 slot 10 minecraft:anvil 1
+await 10 expect inventory ok slot 10 anvil 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 6 minecraft:experience_bottle 1
+await 12 expect inventory ok slot 6 experience_bottle 1
+bot expect inventory-within 10 slot 71 minecraft:iron_axe 1
+await 12 expect inventory ok slot 71 iron_axe 1
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:26b,id:"minecraft:iron_axe"}]
+bot inventory-click 71 left
+bot expect inventory-within 8 cursor minecraft:iron_axe 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:iron_axe 1
+bot inventory-click 72 left
+bot expect inventory-within 8 cursor minecraft:iron_ingot 1
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 2 minecraft:iron_axe 1
+await 10 expect inventory ok slot 2 iron_axe 1
+# If the camper walks away before taking the result, that menu is no longer usable.
+cmd tp tester 1044.5 101 1026.5 180 25
+await 10 \[bot\] teleported to .*1044\.5
+await-cmd 10 tester has 3 experience levels && experience query tester levels
+await-cmd 10 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:iron_axe"}]
+# Out of reach has already closed the menu; the original paid inputs remain in the child.
+cmd tp tester 1024.5 101 1026.5 180 25
+await 10 \[bot\] teleported to .*1024\.5
+bot use 1024 101 1024 south
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:anvil 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 2 minecraft:iron_axe 1
+await 10 expect inventory ok slot 2 iron_axe 1
+bot inventory-click 2 left
+bot expect inventory-within 8 cursor minecraft:iron_axe 1
+bot inventory-click 71 left
+await-cmd 10 \bCAMP_REPAIRED_AXE$ && execute if data entity tester Inventory[{Slot:26b,id:"minecraft:iron_axe",count:1,components:{"minecraft:custom_data":{CampAxe:2}}}] unless data entity tester Inventory[{id:"minecraft:iron_axe",components:{"minecraft:damage":1}}] run say CAMP_REPAIRED_AXE
+await-cmd 10 tester has 2 experience levels && experience query tester levels
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 10 minecraft:anvil 1
+bot inventory-click 0 shift-left
+await-cmd 10 \bCAMP_ANVIL_RETURNED$ && execute if data entity tester Inventory[{id:"sophisticatedbackpacks:anvil_upgrade",count:1,components:{"minecraft:custom_data":{CampStation:1}}}] run say CAMP_ANVIL_RETURNED
+# Load a new station into the child, not the ground parent's own upgrade slot.
+cmd item replace entity tester inventory.20 with sophisticatedbackpacks:smelting_upgrade[minecraft:custom_data={CampFurnace:4}]
+cmd item replace entity tester inventory.21 with minecraft:raw_gold
+cmd item replace entity tester inventory.22 with minecraft:coal
+bot inventory-click 74 shift-left
+bot expect inventory-within 10 slot 10 minecraft:furnace 1
+await 10 expect inventory ok slot 10 furnace 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 10 minecraft:air 0
+await 10 expect inventory ok slot 10 air 0
+bot inventory-click 75 left
+bot expect inventory-within 10 cursor minecraft:raw_gold 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:raw_gold 1
+bot inventory-click 76 left
+bot expect inventory-within 10 cursor minecraft:coal 1
+bot inventory-click 1 left
+bot expect inventory-within 25 slot 2 minecraft:gold_ingot 1
+await 28 expect inventory ok slot 2 gold_ingot 1
+bot inventory-close
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+# Carry the real parent away, then re-place it and withdraw only the child's cooked item.
+cmd forceload add 1024 1024
+await-cmd 18 ^Test passed$ && execute if loaded 1024 101 1024
+await-cmd 10 ^Test passed$ && execute if block 1024 101 1024 sophisticatedbackpacks:iron_backpack_block
+await-cmd 10 ^Test passed$ && execute unless data entity tester Inventory[{Slot:7b}]
+bot hotbar 7
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:7}
+bot input sneak
+await 10 did: input sneak
+wait 0.7
+bot use 1024 101 1024 south
+await-cmd 12 \bCAMP_PICKED_UP$ && execute if block 1024 101 1024 minecraft:air if data entity tester Inventory[{Slot:7b,id:"sophisticatedbackpacks:iron_backpack"}] run say CAMP_PICKED_UP
+# The original pickup gives this same item a five-tick use cooldown.
+wait 0.8
+bot place 1025 100 1024 up
+await-cmd 12 \bCAMP_REPLACED$ && execute if block 1025 101 1024 sophisticatedbackpacks:iron_backpack_block unless data entity tester Inventory[{id:"sophisticatedbackpacks:iron_backpack"}] run say CAMP_REPLACED
+bot input none
+await 10 did: input none
+cmd tp tester 1025.5 101 1026.5 180 25
+await 10 \[bot\] teleported to .*1025\.5
+wait 0.7
+bot use 1025 101 1024 south
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:furnace 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 2 minecraft:gold_ingot 1
+bot inventory-click 2 left
+bot expect inventory-within 10 cursor minecraft:gold_ingot 1
+bot inventory-click 75 left
+await-cmd 10 \bCAMP_GOLD_WITHDRAWN$ && execute if data entity tester Inventory[{Slot:30b,id:"minecraft:gold_ingot",count:1}] unless data entity tester Inventory[{id:"minecraft:raw_gold"}] unless data entity tester Inventory[{id:"minecraft:coal"}] run say CAMP_GOLD_WITHDRAWN
+bot expect inventory-within 10 slot 2 minecraft:air 0
+bot expect inventory-within 8 slot 75 minecraft:gold_ingot 1
+await 10 expect inventory ok slot 75 gold_ingot 1
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 10 minecraft:furnace 1
+bot expect inventory-within 8 slot 0 minecraft:paper 1
+await 10 expect inventory ok slot 0 paper 1
+bot inventory-click 0 shift-left
+await-cmd 10 \bCAMP_FURNACE_RETURNED$ && execute if data entity tester Inventory[{id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CampFurnace:4}}}] run say CAMP_FURNACE_RETURNED
+# The new campsite also admits the released automatic station and its two independent filter samples.
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:auto_smoking_upgrade[minecraft:custom_data={CampSmoker:7}]
+cmd item replace entity tester hotbar.3 with minecraft:beef[minecraft:custom_data={CampSample:1}] 3
+cmd item replace entity tester hotbar.4 with minecraft:coal[minecraft:custom_data={CampSample:2}] 2
+bot inventory-click 83 shift-left
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 46 minecraft:comparator 1
+bot inventory-click 84 left
+bot expect inventory-within 8 cursor minecraft:beef 3
+bot inventory-click 9 left
+bot expect inventory-within 8 slot 9 minecraft:beef 1
+bot expect inventory-within 8 cursor minecraft:beef 3
+bot inventory-click 84 left
+bot inventory-click 85 left
+bot expect inventory-within 8 cursor minecraft:coal 2
+bot inventory-click 27 left
+bot expect inventory-within 8 slot 27 minecraft:coal 1
+bot expect inventory-within 8 cursor minecraft:coal 2
+bot inventory-click 85 left
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
+cmd item replace entity tester hotbar.6 with minecraft:beef
+cmd item replace entity tester hotbar.7 with minecraft:coal
+bot inventory-click 87 left
+bot expect inventory-within 8 cursor minecraft:beef 1
+bot inventory-click 1 left
+bot inventory-click 88 left
+bot expect inventory-within 8 cursor minecraft:coal 1
+bot inventory-click 2 left
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 9 minecraft:beef 1
+wait 12
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 1 minecraft:cooked_beef 1
+await 10 expect inventory ok slot 1 cooked_beef 1
+bot inventory-click 1 shift-left
+await-cmd 8 \bCAMP_SAMPLES_AND_STEAK$ && execute if data entity tester Inventory[{id:"minecraft:cooked_beef",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:beef",count:3,components:{"minecraft:custom_data":{CampSample:1}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{CampSample:2}}}] run say CAMP_SAMPLES_AND_STEAK
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+bot inventory-click 0 shift-left
+await-cmd 8 \bCAMP_SMOKER_RETURNED$ && execute if data entity tester Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade",count:1,components:{"minecraft:custom_data":{CampSmoker:7}}}] run say CAMP_SMOKER_RETURNED
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+bot inventory-click 0 shift-left
+await-cmd 10 \bCAMP_CONTENTS_RETURNED$ && execute if data entity tester Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CampChild:3}}}] run say CAMP_CONTENTS_RETURNED
+bot inventory-close
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:

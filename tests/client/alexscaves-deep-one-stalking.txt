@@ -1,0 +1,98 @@
+# Real Java gaze catches a 2.0.2 Deep One and sustained cornering makes it flee in ink.
+seed 12345
+area 1027 198 1025 1035 205 1047
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+tick 45
+cmd fill 1027 199 1025 1035 199 1047 minecraft:stone
+cmd fill 1027 200 1025 1035 204 1047 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+# Arrive without gravity while the Java client loads the airborne platform,
+# then stand in ordinary Survival before any Deep One exists.
+cmd gamemode spectator TestClient
+cmd tp TestClient 1031.5 201.5 1027.5 180 0
+client wait_position {"pos":[1031.5,201.5,1027.5],"tolerance":0.15}
+client wait_chunks
+cmd tp TestClient 1031.5 200.25 1027.5 180 0
+cmd gamemode survival TestClient
+tick 8
+client wait_position {"pos":[1031.5,200,1027.5],"tolerance":0.15}
+client look_at {"pos":[1031.5,201.6,1025]}
+cmd setblock 1031 201 1041 minecraft:dispenser[facing=down]
+cmd item replace block 1031 201 1041 container.0 with alexscaves:spawn_egg_deep_one
+cmd setblock 1031 202 1041 minecraft:redstone_block
+tick 8
+cmd setblock 1031 202 1041 minecraft:air
+cmd setblock 1031 201 1041 minecraft:air
+cmd tag @e[type=minecraft:drowned,x=1031.5,y=200,z=1041.5,distance=..2,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] add original_stalker
+cmd attribute @e[tag=original_stalker,limit=1] minecraft:movement_speed base set 0
+tick 70
+cmd execute if entity @e[tag=original_stalker] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=false,alexscaves:alexscaves/trade_with_deep_one=false}]
+expect ^Test passed(?:\. Count: 1)?$
+cmd fill 1030 200 1033 1032 203 1033 minecraft:stone
+client look_at {"pos":[1031.5,201.6,1041.5]}
+tick 30
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=false}]
+expect ^Test passed(?:\. Count: 1)?$
+cmd fill 1030 200 1033 1032 203 1033 minecraft:air
+tick 30
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}]
+expect ^Test passed(?:\. Count: 1)?$
+client screenshot {"name":"caught-deep-one-stalking"}
+cmd effect give TestClient minecraft:night_vision 60 0 true
+cmd effect give TestClient minecraft:conduit_power 60 0 true
+cmd tp TestClient 1031.5 200 1038.5 0 0
+client wait_position {"pos":[1031.5,200,1038.5],"tolerance":0.35}
+client look_at {"pos":[1031.5,201.6,1041.5]}
+# Establish fixture health after entering this airborne arena, before any ink.
+cmd effect give TestClient minecraft:instant_health 1 0 true
+tick 5
+cmd data get entity TestClient Health
+expect following entity data: 20(?:\.0)?f$
+tick 190
+client assert_sound {"id":"minecraft:entity.witch.throw","since_tick":0}
+cmd execute if data entity TestClient active_effects[{id:"minecraft:blindness"}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] unless data entity TestClient active_effects[{id:"minecraft:conduit_power"}]
+expect ^Test passed$
+cmd execute unless entity @e[tag=original_stalker] if data entity TestClient {Health:20.0f}
+expect ^Test passed$
+client screenshot {"name":"cornered-deep-one-blindness"}
+cmd gamemode spectator TestClient
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 1031.5 200.25 1038.5 0 0
+cmd gamemode survival TestClient
+tick 8
+client wait_position {"pos":[1031.5,200,1038.5],"tolerance":0.15}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[tag=original_stalker]
+expect ^Test passed(?:\. Count: 1)?$
+cmd effect clear TestClient minecraft:blindness
+cmd tp TestClient 1031.5 200 1038.5 0 0
+client wait_position {"pos":[1031.5,200,1038.5],"tolerance":0.35}
+client look_at {"pos":[1031.5,202.4,1041.5]}
+cmd setblock 1031 201 1041 minecraft:dispenser[facing=down]
+cmd item replace block 1031 201 1041 container.0 with alexscaves:spawn_egg_deep_one_mage
+cmd setblock 1031 202 1041 minecraft:redstone_block
+tick 8
+cmd setblock 1031 202 1041 minecraft:air
+cmd setblock 1031 201 1041 minecraft:air
+cmd tag @e[type=minecraft:drowned,x=1031.5,y=201,z=1041.5,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] add original_mage
+cmd attribute @e[tag=original_mage,limit=1] minecraft:movement_speed base set 0
+cmd execute if entity @e[tag=original_mage] unless data entity TestClient active_effects[{id:"minecraft:blindness"}]
+expect ^Test passed$
+# Real cadence: randomized admission, 60 reduced gaze ticks, the reduced
+# bomb delay and a separate 50 ordinary tick escape animation.
+tick 340
+cmd execute unless entity @e[tag=original_mage] unless data entity TestClient active_effects[{id:"minecraft:blindness"}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

@@ -16,5 +16,6 @@
       }
     }
   },
-  "refinedstorage:*network_transmitter": {"domain": "enum", "states": ["state=inactive", "state=error", "state=active"]}
+  "refinedstorage:*network_transmitter": {"domain": "enum", "states": ["state=inactive", "state=error", "state=active"]},
+  "refinedstorage:*grid": {"posed_axes": {"active": ["false", "true"], "direction": ["north", "east", "south", "west", "up_north", "up_east", "up_south", "up_west", "down_north", "down_east", "down_south", "down_west"]}, "exclude": ["refinedstorage:portable_grid", "refinedstorage:creative_portable_grid"]}
 }

@@ -1,4 +1,7 @@
-//! The five furnace slots and the release's default blasting cycle.
+//! The five furnace slots and the released paid production cycle.
+
+mod automation;
+mod experience;
 
 use std::collections::BTreeMap;
 
@@ -7,14 +10,14 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     block_ticks::{self, ScheduledBlock},
     content::{Content, ContentEvent, LOADED, NativeBlockDrop, World},
-    crafting::{self, CookingKind},
+    crafting,
     interaction::{BlockUseResult, UseBlock},
     inventory_menu::{self, Access, ManagedChange, ManagedSlots, Validity},
     stacks::{self, StacksExtension},
 };
 use serde::{Deserialize, Serialize};
 
-use super::{COMPONENT, CORE, core_at, states};
+use super::{COMPONENT, CORE, core_at, criticality, failure, recipes, states};
 use crate::{
     release_saved_fields::SavedFields,
     workstations::{MENU, normalize_stack},
@@ -28,7 +31,6 @@ const WASTE: usize = 4;
 const RODS: &str = "alexscaves:nuclear_furnace_rods";
 const BARRELS: &str = "alexscaves:nuclear_furnace_barrels";
 const WASTE_DRUM: &str = "alexscaves:waste_drum";
-const FISSION_TICKS: i32 = 1_280;
 const BARREL_TICKS: i32 = 100;
 const WASTE_PER_BARREL: i32 = 100;
 
@@ -57,7 +59,7 @@ const ACCESS: [Access; 9] = [
 ];
 
 type Stack = BTreeMap<String, Value>;
-type Slots = [Option<Stack>; 5];
+type Slots = [Option<Stack>; crate::release_layouts::NUCLEAR_FURNACE_SLOTS];
 
 #[derive(Deserialize, Serialize)]
 struct View {
@@ -79,33 +81,23 @@ struct Furnace {
 impl Furnace {
     fn load(bytes: &[u8]) -> Option<Self> {
         let mut nbt: Stack = fastnbt::from_bytes(bytes).ok()?;
-        let mut slots = Slots::default();
-        if let Some(Value::List(items)) = nbt.remove("Items") {
-            for item in items {
-                let Value::Compound(mut item) = item else {
-                    continue;
-                };
-                let Some(Value::Byte(slot)) = item.remove("Slot") else {
-                    continue;
-                };
-                if let Ok(slot) = usize::try_from(slot)
-                    && let Some(dst) = slots.get_mut(slot)
-                {
-                    *dst = Some(normalize_stack(item.into_iter().collect()));
-                }
-            }
-        }
+        let bank = crate::release_layouts::FURNACE_SAVED_ITEMS;
+        let slots = match nbt.remove(bank.key()) {
+            Some(Value::List(items)) => bank.read_rows(items, |fields| {
+                Some(normalize_stack(fields.into_iter().collect()))
+            }),
+            _ => Slots::default(),
+        };
         Some(Self { nbt, slots })
     }
 
     fn bytes(&self) -> Option<Vec<u8>> {
         let mut nbt = self.nbt.clone();
-        let items = self.slots.iter().zip(0i8..).filter_map(|(item, slot)| {
-            let mut item = item.as_ref()?.clone();
-            item.insert("Slot".into(), Value::Byte(slot));
-            Some(Value::Compound(item.into_iter().collect()))
-        });
-        nbt.insert("Items".into(), Value::List(items.collect()));
+        let bank = crate::release_layouts::FURNACE_SAVED_ITEMS;
+        let items = bank.encode(&self.slots, |fields| {
+            Some(fields.clone().into_iter().collect())
+        })?;
+        nbt.insert(bank.key().into(), items);
         fastnbt::to_bytes(&nbt).ok()
     }
 
@@ -125,8 +117,15 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     inventory_menu::require_managed()?;
     inventory_menu::require_before_slots()?;
     stacks::require()?.require_extension(StacksExtension::Match)?;
-    crafting::require()?.require_cooking()?;
+    if recipes::mode().custom() {
+        moddedmc_api::resources::require()?;
+        moddedmc_api::tags::require()?;
+    } else {
+        crafting::require()?.require_cooking()?;
+    }
     block_ticks::require()?;
+    automation::require()?;
+    crafting::require()?.require_cooking_experience_by_id()?;
     content.require_content_block_loot()
 }
 
@@ -138,6 +137,7 @@ pub(super) fn register(
     block_ticks::require()
         .map_err(missing)?
         .register::<Cooking>(registry, CORE)?;
+    automation::register(registry)?;
     content.on_content_block_loot(registry, drops)
 }
 
@@ -145,7 +145,8 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     let pos = core_at(event.world, event.position, event.state)?;
     let snapshot = event.world.entity_snapshot(pos)?;
     let machine = Furnace::load(&snapshot.nbt)?;
-    let player = event.player?.as_player()?;
+    let entity = event.player?;
+    let player = entity.as_player()?;
     let menu = *MENU.get()?;
     let context = fastnbt::to_bytes(&View {
         pos: [pos.x, pos.y, pos.z],
@@ -164,6 +165,52 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         },
         || machine.menu(),
     );
+    if open {
+        criticality::remember(event.world, pos, snapshot.incarnation, entity);
+    }
+    if open
+        && let Ok(screens) = moddedmc_api::native_screen::require()
+        && screens.available(&player)
+    {
+        use crate::release_layouts::{FURNACE_PLAYER, FURNACE_SLOTS};
+        use moddedmc_api::native_screen::{Layout, Role, Slot, State, Texture, TextureRegion};
+        let slots = FURNACE_SLOTS.map(|(index, x, y)| Slot {
+            index,
+            role: if ACCESS[usize::from(index)].insert {
+                Role::Input
+            } else {
+                Role::Result
+            },
+            x,
+            y,
+        });
+        screens.show_textured(
+            &player,
+            menu,
+            snapshot.incarnation,
+            Layout {
+                width: 176,
+                height: 166,
+                inventory: FURNACE_PLAYER,
+                slots: &slots,
+            },
+            State::default(),
+            Texture {
+                resource: "alexscaves:textures/gui/nuclear_furnace.png",
+                width: 256,
+                height: 256,
+                status_y: 0,
+                regions: &[TextureRegion {
+                    x: 0,
+                    y: 0,
+                    u: 0,
+                    v: 0,
+                    width: 176,
+                    height: 166,
+                }],
+            },
+        );
+    }
     Some(if open {
         BlockUseResult::Consume
     } else {
@@ -213,6 +260,31 @@ fn read_slot(slot: Option<&[u8]>) -> Option<Option<Stack>> {
         .ok()
 }
 
+// The host's real menu reserializes typed components (for example text). Do
+// not mistake another encoding of the same stack for a stale output snapshot.
+fn same_preimage(expected: &Option<Stack>, before: Option<&[u8]>) -> Option<bool> {
+    let observed = read_slot(before)?;
+    if *expected == observed {
+        return Some(true);
+    }
+    let (Some(expected), Some(observed)) = (expected, observed) else {
+        return Some(false);
+    };
+    let other_fields = |a: &Stack, b: &Stack| {
+        a.iter()
+            .all(|(name, value)| name == "components" || b.get(name) == Some(value))
+    };
+    if !other_fields(expected, &observed) || !other_fields(&observed, expected) {
+        return Some(false);
+    }
+    stacks::require().ok()?.matches_components(
+        &fastnbt::to_bytes(expected).ok()?,
+        before?,
+        true,
+        true,
+    )
+}
+
 pub(crate) fn menu_change(mut event: ManagedChange<'_>) {
     let result = (|| {
         let pos = fastnbt::from_bytes::<View>(event.context).ok()?.at();
@@ -228,23 +300,60 @@ pub(crate) fn menu_change(mut event: ManagedChange<'_>) {
             return None;
         }
         for (slot, before) in machine.slots.iter().zip(before) {
-            if *slot != read_slot(before)? {
+            if !same_preimage(slot, before)? {
                 return None;
             }
         }
         let previous_input = machine.slots[INPUT].take();
+        // Both cooked output and the waste drum use the released ResultSlot.
+        let previous_results =
+            [OUTPUT, WASTE].map(|slot| machine.slots[slot].as_ref().map_or(0, count));
         for (slot, next) in machine.slots.iter_mut().zip(after) {
             *slot = read_slot(next)?;
         }
         if recipe_input(previous_input.as_ref()) != recipe_input(machine.slots[INPUT].as_ref()) {
             SavedFields::set_cook_time(&mut machine.nbt, 0);
         }
+        let paid = [OUTPUT, WASTE]
+            .into_iter()
+            .zip(previous_results)
+            .any(|(slot, before)| before > machine.slots[slot].as_ref().map_or(0, count));
+        let experience = if paid {
+            let claims = experience::take(&mut machine.nbt);
+            if let Some(claims) = claims {
+                Some((
+                    experience::position(world, event.change.player_uuid)?,
+                    claims,
+                ))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let bytes = machine.bytes()?;
-        event
-            .commit_block_entity(pos, &snapshot, &bytes)
-            .then_some((world, pos))
+        if !event.commit_block_entity(pos, &snapshot, &bytes) {
+            return None;
+        }
+        if paid {
+            let recipe_ids = experience.as_ref().map_or_else(Vec::new, |(_, claims)| {
+                claims
+                    .iter()
+                    .filter_map(|(id, count)| {
+                        (matches!(count, Value::Int(n) if *n > 0)
+                            && recipes::experience(world, id).is_some())
+                        .then_some(id.as_str())
+                    })
+                    .collect()
+            });
+            event.record_cooking_result(&[OUTPUT as u8, WASTE as u8], &recipe_ids);
+        }
+        Some((world, pos, experience))
     })();
-    if let Some((world, pos)) = result {
+    if let Some((world, pos, earned)) = result {
+        if let Some((player, claims)) = earned {
+            experience::award(world, player, claims);
+        }
         schedule(world, pos);
     }
 }
@@ -253,13 +362,14 @@ fn recipe_input(stack: Option<&Stack>) -> Option<(Option<&Value>, Option<&Value>
     stack.map(|item| (item.get("id"), item.get("components")))
 }
 
-fn schedule(world: World<'_>, pos: Pos) {
+pub(super) fn schedule(world: World<'_>, pos: Pos) {
     if let Ok(ticks) = block_ticks::require() {
         ticks.schedule(world, pos, 1);
     }
 }
 
 pub(crate) fn on_changes(world: World<'_>, events: &[ContentEvent]) {
+    criticality::cache_events(world, events);
     let Some(states) = states() else { return };
     for event in events {
         if event.reason == LOADED && states.cores.contains(&event.state) {
@@ -299,6 +409,12 @@ fn output_stack(stacks: stacks::ItemStacks, slot: &Option<Stack>, added: Stack) 
         return None;
     }
     let bytes = fastnbt::to_bytes(item).ok()?;
+    if item.get("components") != added.get("components")
+        && stacks.matches_components(&bytes, &fastnbt::to_bytes(&added).ok()?, true, true)
+            != Some(true)
+    {
+        return None;
+    }
     let total = count(item).checked_add(count(&added))?;
     if u32::try_from(total).ok()? > stacks.info(&bytes)?.max_count {
         return None;
@@ -323,19 +439,20 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
     let mut machine = Furnace::load(&snapshot.nbt)?;
     let stacks = stacks::require().ok()?;
     let old = SavedFields::read(&machine.nbt);
+    if let Some(mode) = failure::pending(world, pos, old.waste) {
+        return Some(!failure::settle(world, pos, mode));
+    }
     let old_fission = old.fission_time;
     let mut fission = old_fission.max(0);
     let mut cook = old.cook_time.max(0);
     let mut waste = old.waste;
-    let mut barrel = old.barrel_time;
-    let recipe = machine.slots[INPUT]
-        .as_ref()
-        .and_then(|input| fastnbt::to_bytes(input).ok())
-        .and_then(|input| {
-            crafting::require()
-                .ok()?
-                .cooking_recipe(world, CookingKind::Blasting, &input)
-        });
+    let mode = recipes::mode();
+    let recipe = machine.slots[INPUT].as_ref().and_then(|input| {
+        let Value::String(id) = input.get("id")? else {
+            return None;
+        };
+        mode.find(world, id, &fastnbt::to_bytes(input).ok()?)
+    });
     let current = recipe
         .as_ref()
         .map(|recipe| Value::String(recipe.id.clone()));
@@ -348,7 +465,7 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
         cook = 0;
     } else if let Some(recipe) = recipe {
         let result = fastnbt::from_bytes(&recipe.result).ok()?;
-        let limit = recipe.ticks.div_ceil(5).max(5);
+        let limit = mode.cook_ticks(recipe.ticks);
         if let Some(output) = output_stack(stacks, &machine.slots[OUTPUT], result) {
             if fission == 0 {
                 if machine.slots[ROD]
@@ -356,7 +473,7 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
                     .and_then(|rod| fastnbt::to_bytes(rod).ok())
                     .is_some_and(|rod| tagged(&rod, RODS))
                 {
-                    fission = FISSION_TICKS;
+                    fission = mode.fission_ticks();
                     waste = waste.saturating_add(WASTE_PER_BARREL);
                     consume(&mut machine.slots[ROD]);
                 }
@@ -366,6 +483,7 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
             } else {
                 consume(&mut machine.slots[INPUT]);
                 machine.slots[OUTPUT] = Some(output);
+                experience::completed(&mut machine.nbt, &recipe.id);
                 cook = 0;
             }
         } else {
@@ -373,26 +491,8 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
         }
     }
     fission = fission.saturating_sub(1).max(0);
-    let filled = (waste >= WASTE_PER_BARREL
-        && machine.slots[BARREL]
-            .as_ref()
-            .and_then(|item| fastnbt::to_bytes(item).ok())
-            .is_some_and(|item| tagged(&item, BARRELS)))
-    .then(|| output_stack(stacks, &machine.slots[WASTE], stack(WASTE_DRUM)))
-    .flatten();
-    let barreling = filled.is_some();
-    if let Some(output) = filled {
-        if barrel < BARREL_TICKS {
-            barrel += 1;
-        } else {
-            consume(&mut machine.slots[BARREL]);
-            machine.slots[WASTE] = Some(output);
-            waste -= WASTE_PER_BARREL;
-            barrel = 0;
-        }
-    } else {
-        barrel = 0;
-    }
+    let (barrel, barreling, recovered) =
+        fill_barrel(stacks, &mut machine.slots, &mut waste, old.barrel_time);
     let changed = recipe_changed
         || old_fission != fission
         || cook != old.cook_time
@@ -418,8 +518,60 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
         if !saved {
             return Some(true);
         }
+        if recovered {
+            criticality::reward_recovery(world, pos, snapshot.incarnation);
+        }
+        if failure::overfull(waste) {
+            return Some(!failure::settle(world, pos, failure::Mode::Automatic));
+        }
     }
     Some(fission > 0 || old_fission > 0 || barreling || recipe_changed)
+}
+
+fn fill_barrel(
+    stacks: stacks::ItemStacks,
+    slots: &mut Slots,
+    waste: &mut i32,
+    barrel: i32,
+) -> (i32, bool, bool) {
+    let filled = (*waste >= WASTE_PER_BARREL
+        && slots[BARREL]
+            .as_ref()
+            .and_then(|item| fastnbt::to_bytes(item).ok())
+            .is_some_and(|item| tagged(&item, BARRELS)))
+    .then(|| output_stack(stacks, &slots[WASTE], stack(WASTE_DRUM)))
+    .flatten();
+    let Some(output) = filled else {
+        return (0, false, false);
+    };
+    if barrel < BARREL_TICKS {
+        return (barrel + 1, true, false);
+    }
+    consume(&mut slots[BARREL]);
+    slots[WASTE] = Some(output);
+    let earlier_tier = criticality::level(*waste);
+    *waste -= WASTE_PER_BARREL;
+    (
+        0,
+        true,
+        earlier_tier == 3 && criticality::level(*waste) <= 2,
+    )
+}
+
+pub(super) fn saved_waste(bytes: &[u8]) -> Option<i32> {
+    let nbt = fastnbt::from_bytes(bytes).ok()?;
+    Some(SavedFields::read(&nbt).waste)
+}
+
+pub(super) fn failure_contents(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
+    Furnace::load(bytes)?
+        .slots
+        .into_iter()
+        .flatten()
+        .map(|fields| {
+            moddedmc_block_components::stack_images::native_image(fields.into_iter().collect())
+        })
+        .collect()
 }
 
 fn drops(drop: NativeBlockDrop<'_>) -> Option<Vec<Vec<u8>>> {
@@ -428,7 +580,8 @@ fn drops(drop: NativeBlockDrop<'_>) -> Option<Vec<Vec<u8>>> {
     {
         return Some(stacks);
     }
-    if !states()?.cores.contains(&drop.state) {
+    let states = states()?;
+    if !states.cores.contains(&drop.state) {
         return None;
     }
     let machine = Furnace::load(drop.block_entity?)?;

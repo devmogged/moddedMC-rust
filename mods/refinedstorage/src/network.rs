@@ -5,7 +5,7 @@
 use moddedmc_api::Pos;
 use std::collections::{HashMap, VecDeque};
 
-const LIMIT: usize = 4096;
+pub(crate) const LIMIT: usize = 4096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {

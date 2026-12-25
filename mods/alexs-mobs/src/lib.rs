@@ -1805,6 +1805,98 @@ fn travel_override(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
     }
 }
 
+const MOB_STATE_SHARDS: usize = 64;
+const MOB_STATE_SHARD_CAP: usize = 256;
+
+struct CachedMobState {
+    type_id: std::any::TypeId,
+    value: Box<dyn std::any::Any + Send>,
+}
+
+fn mob_state_shard(
+    entity_id: i32,
+) -> &'static std::sync::Mutex<std::collections::HashMap<i32, CachedMobState>> {
+    static SHARDS: std::sync::OnceLock<
+        [std::sync::Mutex<std::collections::HashMap<i32, CachedMobState>>; MOB_STATE_SHARDS],
+    > = std::sync::OnceLock::new();
+    let shards = SHARDS.get_or_init(|| {
+        std::array::from_fn(|_| std::sync::Mutex::new(std::collections::HashMap::new()))
+    });
+    &shards[(entity_id as usize) & (MOB_STATE_SHARDS - 1)]
+}
+
+pub(crate) fn load_mob_state_cached<
+    T: serde::de::DeserializeOwned + Default + Clone + Send + 'static,
+>(
+    mob: Entity<'_>,
+) -> T {
+    let id = mob.id();
+    let tid = std::any::TypeId::of::<T>();
+    if id != 0
+        && let Ok(shard) = mob_state_shard(id).lock()
+        && let Some(entry) = shard.get(&id)
+        && entry.type_id == tid
+        && let Some(val) = entry.value.downcast_ref::<T>()
+    {
+        return val.clone();
+    }
+    let val: T = mobs::require()
+        .ok()
+        .and_then(|m| m.state(mob))
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    if id != 0
+        && let Ok(mut shard) = mob_state_shard(id).lock()
+    {
+        if shard.len() >= MOB_STATE_SHARD_CAP && !shard.contains_key(&id) {
+            shard.clear();
+        }
+        shard.insert(
+            id,
+            CachedMobState {
+                type_id: tid,
+                value: Box::new(val.clone()),
+            },
+        );
+    }
+    val
+}
+
+pub(crate) fn save_mob_state_cached<T: serde::Serialize + Clone + PartialEq + Send + 'static>(
+    mob: Entity<'_>,
+    state: &T,
+) -> bool {
+    let id = mob.id();
+    let tid = std::any::TypeId::of::<T>();
+    if id != 0
+        && let Ok(shard) = mob_state_shard(id).lock()
+        && let Some(entry) = shard.get(&id)
+        && entry.type_id == tid
+        && let Some(prev) = entry.value.downcast_ref::<T>()
+        && prev == state
+    {
+        return true;
+    }
+    let ok = mobs::require()
+        .is_ok_and(|m| serde_json::to_vec(state).is_ok_and(|b| m.set_state(mob, &b)));
+    if ok
+        && id != 0
+        && let Ok(mut shard) = mob_state_shard(id).lock()
+    {
+        if shard.len() >= MOB_STATE_SHARD_CAP && !shard.contains_key(&id) {
+            shard.clear();
+        }
+        shard.insert(
+            id,
+            CachedMobState {
+                type_id: tid,
+                value: Box::new(state.clone()),
+            },
+        );
+    }
+    ok
+}
+
 pub(crate) fn load_mob_state<T: serde::de::DeserializeOwned + Default>(mob: Entity<'_>) -> T {
     mobs::require()
         .ok()

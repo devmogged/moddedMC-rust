@@ -1,0 +1,10 @@
+{
+  "replace": true,
+  "values": [
+    "#camp:base",
+    "minecraft:weakness"
+  ],
+  "remove": [
+    "minecraft:weakness"
+  ]
+}

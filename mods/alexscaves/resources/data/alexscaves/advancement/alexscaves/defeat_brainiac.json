@@ -1,0 +1,26 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:spawn_egg_brainiac"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.defeat_brainiac.title",
+      "fallback": "Brains and Brawn"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.defeat_brainiac.desc",
+      "fallback": "Defeat a Brainiac, a hulking monster mutated by radiation"
+    }
+  },
+  "parent": "alexscaves:alexscaves/uranium_rod",
+  "criteria": {
+    "killed": {
+      "trigger": "minecraft:player_killed_entity",
+      "conditions": {
+        "entity": {
+          "type": "alexscaves:brainiac"
+        }
+      }
+    }
+  }
+}

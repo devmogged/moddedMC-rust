@@ -1,0 +1,22 @@
+{
+  "description": {
+    "translate": "enchantment.alexscaves.field_extension",
+    "fallback": "Field Extension"
+  },
+  "supported_items": "alexscaves:galena_gauntlet",
+  "weight": 10,
+  "max_level": 4,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 6
+  },
+  "max_cost": {
+    "base": 41,
+    "per_level_above_first": 10
+  },
+  "anvil_cost": 1,
+  "slots": [
+    "mainhand",
+    "offhand"
+  ]
+}

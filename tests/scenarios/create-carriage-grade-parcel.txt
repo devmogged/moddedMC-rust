@@ -1,0 +1,89 @@
+# A paid train climbs a four-block rise with a Dropper five blocks behind
+# its leading bogey. The real 6.0.10 carriage pitches from both wheel anchors:
+# the trailing nozzle should be lower than a yaw-only body at the same X/Z.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-mounted-actors/server.toml create/server.toml
+start
+steps create-track-and-bogey
+cmd tp tester 2423.5 104 2447.5 90 35
+await-cmd 15 ^Test passed$ && execute if loaded 2406 103 2448 if loaded 2437 100 2452
+cmd fill 2406 103 2447 2420 103 2452 minecraft:stone
+cmd fill 2406 104 2447 2433 110 2452 minecraft:air
+cmd fill 2407 104 2449 2418 104 2449 create:track[shape=xo,turn=false,waterlogged=false]
+await-cmd 12 Create railway: Graphs=2 && railway 2415 104 2449
+cmd item replace entity tester weapon.mainhand with create:track 64
+cmd tp tester 2438.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2438\.5.*2447\.5
+bot use 2436 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2416.5 105 2447.5 -90 35
+await 8 \[bot\] teleported to .*2416\.5.*2447\.5
+bot use 2418 104 2449 up
+await-cmd 15 Create railway: Graphs=1 .* Curves=1$ && railway 2436 100 2449
+cmd tp tester 2412.5 105 2447.5 90 35
+await 8 \[bot\] teleported to .*2412\.5.*2447\.5
+cmd item replace entity tester weapon.mainhand with create:track_station
+bot use 2411 104 2449
+wait 0.5
+bot use 2412 103 2450
+await-cmd 8 Track Station targets 2411 104 2449 Connected && station 2412 104 2450
+steps create-carriage-grade-body
+cmd fill 2428 102 2452 2428 109 2452 minecraft:barrel[facing=up,open=false]
+cmd setblock 2451 100 2451 minecraft:stone
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schedule
+cmd tp tester 2412.5 105 2451.5 180 35
+await 8 \[bot\] teleported to .*2412\.5.*2451\.5
+bot hotbar 0
+bot use 2412 104 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+# Front bogey inclines before its trailing partner reaches the curve.
+await-cmd 35 The game is frozen && execute if entity @e[type=minecraft:item_display,tag=front_truck_frame,x=2429.8,y=99,z=2448,dx=0.8,dy=6,dz=3] run tick freeze
+await-cmd 8 entity data: -0\.0*[1-9][0-9]*f$ && data get entity @e[tag=front_truck_frame,limit=1] transformation.left_rotation[2]
+await-cmd 8 entity data: -?0(?:\.0+)?f$ && data get entity @e[tag=trailing_truck_frame,limit=1] transformation.left_rotation[2]
+cmd tick unfreeze
+# Stop on the actual grade, not a timed guess or a parked departure. The
+# carriage's real bogey and body renderers are already on the incline.
+await-cmd 35 The game is frozen && execute if entity @e[type=minecraft:item_display,x=2427,y=99,z=2448,dx=5,dy=8,dz=3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run tick freeze
+# Address the actual carried Dropper model, not a similar-looking piece of
+# sloping track. A pure yaw has no transverse quaternion component.
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:block_display,x=2424,y=99,z=2448,dx=12,dy=8,dz=3,tag=rear_grade_dropper]
+await-cmd 8 entity data: -?0\.0*[1-9][0-9]*f$ && data get entity @e[type=minecraft:block_display,x=2424,y=99,z=2448,dx=12,dy=8,dz=3,tag=rear_grade_dropper,limit=1] transformation.left_rotation[2]
+bot quit
+stop
+start
+# A new server does not inherit the console tick freeze. Keep the resumed
+# train still until the real receiver BEs and the landing station have loaded.
+cmd tick freeze
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2428.5 106 2454.5 180 15
+await-cmd 25 ^Test passed && execute if data block 2428 103 2452 {id:"minecraft:barrel"} if data block 2428 104 2452 {id:"minecraft:barrel"} if data block 2428 105 2452 {id:"minecraft:barrel"} if data block 2428 106 2452 {id:"minecraft:barrel"}
+await-cmd 25 Track Station targets 2411 104 2449 Connected && station 2412 104 2450
+cmd tick unfreeze
+await-cmd 50 Docked Carriages=1 WheelPoints=4 Schedule complete$ && station 2412 104 2450
+await-cmd 8 (block data:|No data was found|has the following block data) && data get block 2428 103 2452 Items
+await-cmd 8 (block data:|No data was found|has the following block data) && data get block 2428 104 2452 Items
+await-cmd 8 (block data:|No data was found|has the following block data) && data get block 2428 105 2452 Items
+await-cmd 8 (block data:|No data was found|has the following block data) && data get block 2428 106 2452 Items
+await-cmd 8 \bgrade_paid_the_pitched_receivers$ && execute if data block 2428 103 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{GradeCargo:71}}}]} if data block 2428 104 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{GradeCargo:71}}}]} unless data block 2428 105 2452 Items[0] unless data block 2428 106 2452 Items[0] run say grade_paid_the_pitched_receivers
+# Land the same funded freight on a flat upper platform after the cold climb.
+cmd tp tester 2412.5 105 2451.5 180 35
+await 8 \[bot\] teleported to .*2412\.5.*2451\.5
+bot hotbar 8
+bot input sneak
+wait 0.5
+bot use 2412 104 2450
+await 8 Reclaimed the Train Schedule
+bot hotbar 7
+wait 0.5
+bot use 2412 104 2450
+await-cmd 10 ^Track Station targets 2411 104 2449 Connected at [0-9.]+/[0-9.]+$ && station 2412 104 2450
+bot input none
+await-cmd 8 ^Test passed && execute if block 2412 105 2449 create:small_bogey if block 2416 105 2449 create:small_bogey if block 2417 106 2451 minecraft:dropper[facing=south] if data block 2417 106 2451 Items[{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{GradeCargo:71}}}]
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

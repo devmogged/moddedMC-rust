@@ -1,0 +1,50 @@
+# Core's Storage setting takes effect even when Backpacks is absent.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-core-recipe-conditions/core-common.toml sophisticatedcore-local.toml
+start
+botstart crafter
+await 25 \[bot\] joined as crafter
+cmd recipe give crafter sophisticatedstorage:filter_upgrade
+await 8 Unknown recipe
+cmd recipe give crafter sophisticatedstorage:backpack_filter_upgrade_from_storage_filter_upgrade
+await 8 Unknown recipe
+cmd recipe give crafter sophisticatedstorage:storage_link_from_controller
+await 8 Unlocked 1 recipe
+# Pay the original Controller + Ender Pearl conversion on this Storage-only boot.
+cmd difficulty peaceful
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1025 101 1025
+cmd fill 1024 100 1024 1028 104 1028 minecraft:air
+cmd fill 1024 100 1024 1028 100 1028 minecraft:stone
+cmd setblock 1025 101 1025 minecraft:crafting_table
+cmd tp crafter 1025.5 101 1024.5 0 65
+cmd item replace entity crafter hotbar.0 with sophisticatedstorage:controller[minecraft:custom_data={PaidCoreQuery:925}]
+cmd item replace entity crafter hotbar.1 with minecraft:ender_pearl[minecraft:custom_data={PaidCoreQuery:926}]
+await-cmd 8 ^Test passed$ && execute if data entity crafter Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{PaidCoreQuery:925}}}] if data entity crafter Inventory[{Slot:1b,count:1,components:{"minecraft:custom_data":{PaidCoreQuery:926}}}]
+bot use 1025 101 1025
+wait 0.5
+bot inventory-click 37 left
+wait 0.5
+bot inventory-click 1 left
+wait 0.5
+bot inventory-click 38 left
+wait 0.5
+bot inventory-click 2 left
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 37 left
+wait 0.5
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data entity crafter Inventory[{Slot:0b,id:"sophisticatedstorage:storage_link",count:3}] unless data entity crafter Inventory[{components:{"minecraft:custom_data":{PaidCoreQuery:926}}}]
+bot quit
+stop
+
+start
+botstart crafter
+await 25 \[bot\] joined as crafter
+await-cmd 10 ^Test passed$ && execute if data entity crafter Inventory[{Slot:0b,id:"sophisticatedstorage:storage_link",count:3}]
+cmd recipe give crafter sophisticatedstorage:filter_upgrade
+await 8 Unknown recipe
+bot quit
+stop

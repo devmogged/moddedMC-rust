@@ -1,0 +1,49 @@
+# Check the floor beside whole and sliced pies and a vanilla daylight detector.
+seed 12345
+area -8 148 -8 8 157 8
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd setblock -1 149 0 minecraft:lime_concrete
+cmd setblock 1 149 0 minecraft:lime_concrete
+cmd setblock -1 150 0 farmersdelight:chocolate_pie[bites=0,facing=north]
+cmd setblock 1 150 0 farmersdelight:chocolate_pie[bites=3,facing=north]
+cmd setblock 0 150 0 minecraft:daylight_detector
+client join
+client wait_resource_pack {"required":true}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":27}
+client wait_chunks
+client assert_model {"pos":[-1,150,0],"expected":"farmersdelight:block/chocolate_pie"}
+client assert_model {"pos":[1,150,0],"expected":"farmersdelight:block/chocolate_pie_slice3"}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/daylight_detector"}
+cmd execute if block -1 149 0 minecraft:lime_concrete if block 1 149 0 minecraft:lime_concrete
+expect ^Test passed$
+client screenshot {"name":"logical-floor","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":27}
+client wait_chunks
+client assert_model {"pos":[-1,150,0],"expected":"farmersdelight:block/chocolate_pie"}
+client assert_model {"pos":[1,150,0],"expected":"farmersdelight:block/chocolate_pie_slice3"}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/daylight_detector"}
+cmd execute if block -1 149 0 minecraft:lime_concrete if block 1 149 0 minecraft:lime_concrete
+expect ^Test passed$
+client screenshot {"name":"logical-floor-restart","hide_hud":true}
+# There must be no sky visible between the pies and their supports.
+client assert_screenshot_pixels {"names":["logical-floor","logical-floor-restart"],"x":385,"y":338,"width":513,"height":76,"rgb":"afcbff","min":0,"max":0}
+# Prove that both uncovered patches are lime and the detector remains opaque.
+client assert_screenshot_pixels {"names":["logical-floor"],"x":497,"y":350,"width":46,"height":52,"rgb":"5aa218","min":160,"max":2392}
+client assert_screenshot_pixels {"names":["logical-floor"],"x":748,"y":404,"width":112,"height":8,"rgb":"5ba318","min":48,"max":896}
+client assert_screenshot_pixels {"names":["logical-floor"],"x":562,"y":360,"width":156,"height":45,"rgb":"282116","min":128,"max":7020}
+client assert_screenshot_pixels {"names":["logical-floor-restart"],"x":497,"y":350,"width":46,"height":52,"rgb":"5aa218","min":160,"max":2392}
+client assert_screenshot_pixels {"names":["logical-floor-restart"],"x":748,"y":404,"width":112,"height":8,"rgb":"5ba318","min":48,"max":896}
+client assert_screenshot_pixels {"names":["logical-floor-restart"],"x":562,"y":360,"width":156,"height":45,"rgb":"282116","min":128,"max":7020}
+stop

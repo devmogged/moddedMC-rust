@@ -1,0 +1,178 @@
+# Mine actual north- and south-facing Clock bodies, not a fixed wire block.
+seed 12345
+area 0 147 0 15 155 12
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd fill 0 149 0 15 149 12 minecraft:stone
+cmd fill 0 150 0 15 154 12 minecraft:air
+client join
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+client camera {"pos":[2.5,150,3.5],"yaw":0,"pitch":32}
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_planks
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[2.5,149.99,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,149,6]}
+client-step 8 use
+client-step 16 wait_ticks {"ticks":12}
+cmd execute if block 2 150 6 minecraft:oak_planks unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed
+client assert_model {"pos":[2,150,6]}
+client look_at {"pos":[2.5,150.45,6.14]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,6]}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_axe[minecraft:damage=11,minecraft:custom_data={ClockTrial:4262}]
+client-step 10 wait_ticks {"ticks":10}
+client-step 4 attack {"ticks":2}
+client-step 8 wait_ticks {"ticks":6}
+cmd execute if block 2 150 6 minecraft:oak_planks if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":11,"minecraft:custom_data":{ClockTrial:4262}}}]
+expect ^Test passed
+client-step 22 attack {"ticks":16}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if block 2 150 6 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond_axe",components:{"minecraft:damage":12,"minecraft:custom_data":{ClockTrial:4262}}}]
+expect ^Test passed
+client camera {"pos":[2.5,150,6.5],"yaw":0,"pitch":0}
+client-step 30 wait_ticks {"ticks":25}
+cmd clear TestClient minecraft:oak_planks 0
+expect ^Found 1 matching item
+cmd clear TestClient minecraft:oak_planks
+client camera {"pos":[5.5,150,3.5],"yaw":0,"pitch":32}
+cmd item replace entity TestClient hotbar.0 with create:cuckoo_clock
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[5.5,149.99,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,6]}
+client-step 8 use
+client-step 16 wait_ticks {"ticks":12}
+cmd execute if block 5 150 6 create:cuckoo_clock unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed
+client assert_model {"pos":[5,150,6]}
+client look_at {"pos":[5.5,150.45,6.14]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_axe[minecraft:damage=11,minecraft:custom_data={ClockTrial:4262}]
+client-step 10 wait_ticks {"ticks":10}
+client-step 4 attack {"ticks":2}
+client-step 8 wait_ticks {"ticks":6}
+cmd execute if block 5 150 6 create:cuckoo_clock if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":11,"minecraft:custom_data":{ClockTrial:4262}}}]
+expect ^Test passed
+client-step 22 attack {"ticks":16}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if block 5 150 6 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond_axe",components:{"minecraft:damage":12,"minecraft:custom_data":{ClockTrial:4262}}}]
+expect ^Test passed
+client camera {"pos":[5.5,150,6.5],"yaw":0,"pitch":0}
+client-step 30 wait_ticks {"ticks":25}
+cmd clear TestClient create:cuckoo_clock 0
+expect ^Found 1 matching item
+cmd clear TestClient create:cuckoo_clock
+client camera {"pos":[8.5,150,9.5],"yaw":180,"pitch":32}
+cmd item replace entity TestClient hotbar.0 with create:mysterious_cuckoo_clock
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[8.5,149.99,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,149,6]}
+client-step 8 use
+client-step 16 wait_ticks {"ticks":12}
+cmd execute if block 8 150 6 create:mysterious_cuckoo_clock unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed
+client assert_model {"pos":[8,150,6]}
+client look_at {"pos":[8.5,150.45,6.86]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,6]}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_axe[minecraft:damage=11,minecraft:custom_data={ClockTrial:4262}]
+client-step 10 wait_ticks {"ticks":10}
+client-step 4 attack {"ticks":2}
+client-step 8 wait_ticks {"ticks":6}
+cmd execute if block 8 150 6 create:mysterious_cuckoo_clock if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":11,"minecraft:custom_data":{ClockTrial:4262}}}]
+expect ^Test passed
+client-step 22 attack {"ticks":16}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if block 8 150 6 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond_axe",components:{"minecraft:damage":12,"minecraft:custom_data":{ClockTrial:4262}}}]
+expect ^Test passed
+client camera {"pos":[8.5,150,6.5],"yaw":0,"pitch":0}
+client-step 30 wait_ticks {"ticks":25}
+cmd clear TestClient create:mysterious_cuckoo_clock 0
+expect ^Found 1 matching item
+cmd clear TestClient create:mysterious_cuckoo_clock
+client camera {"pos":[11.5,150,9.5],"yaw":180,"pitch":32}
+cmd item replace entity TestClient hotbar.0 with create:cuckoo_clock
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[11.5,149.99,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,149,6]}
+client-step 8 use
+client-step 16 wait_ticks {"ticks":12}
+cmd execute if block 11 150 6 create:cuckoo_clock unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed
+client assert_model {"pos":[11,150,6]}
+client look_at {"pos":[11.5,150.45,6.86]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,150,6]}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=11,minecraft:custom_data={ClockTrial:4262}]
+client-step 10 wait_ticks {"ticks":10}
+client-step 4 attack {"ticks":2}
+client-step 8 wait_ticks {"ticks":6}
+cmd execute if block 11 150 6 create:cuckoo_clock if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":11,"minecraft:custom_data":{ClockTrial:4262}}}]
+expect ^Test passed
+client-step 22 attack {"ticks":16}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if block 11 150 6 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond_pickaxe",components:{"minecraft:damage":12,"minecraft:custom_data":{ClockTrial:4262}}}]
+expect ^Test passed
+client camera {"pos":[11.5,150,6.5],"yaw":0,"pitch":0}
+client-step 30 wait_ticks {"ticks":25}
+cmd clear TestClient create:cuckoo_clock 0
+expect ^Found 1 matching item
+cmd clear TestClient create:cuckoo_clock
+client camera {"pos":[14.5,150,3.5],"yaw":0,"pitch":32}
+cmd item replace entity TestClient hotbar.0 with create:mysterious_cuckoo_clock
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[14.5,149.99,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,149,6]}
+client-step 8 use
+client-step 16 wait_ticks {"ticks":12}
+cmd execute if block 14 150 6 create:mysterious_cuckoo_clock unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed
+client assert_model {"pos":[14,150,6]}
+client look_at {"pos":[14.5,150.45,6.14]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,150,6]}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=11,minecraft:custom_data={ClockTrial:4262}]
+client-step 10 wait_ticks {"ticks":10}
+client-step 4 attack {"ticks":2}
+client-step 8 wait_ticks {"ticks":6}
+cmd execute if block 14 150 6 create:mysterious_cuckoo_clock if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":11,"minecraft:custom_data":{ClockTrial:4262}}}]
+expect ^Test passed
+client-step 22 attack {"ticks":16}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if block 14 150 6 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond_pickaxe",components:{"minecraft:damage":12,"minecraft:custom_data":{ClockTrial:4262}}}]
+expect ^Test passed
+client camera {"pos":[14.5,150,6.5],"yaw":0,"pitch":0}
+client-step 30 wait_ticks {"ticks":25}
+cmd clear TestClient create:mysterious_cuckoo_clock 0
+expect ^Found 1 matching item
+cmd clear TestClient create:mysterious_cuckoo_clock
+# An ordinary non-reserved hanging vine must still break immediately with the empty hand.
+cmd setblock 5 152 6 minecraft:netherrack
+cmd setblock 5 151 6 minecraft:weeping_vines[age=0]
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[5.5,150,3.5],"yaw":0,"pitch":0}
+client-step 12 wait_ticks {"ticks":10}
+# Vanilla weeping vines have only the upper 7/16 of their cell as an outline.
+client look_at {"pos":[5.5,151.8,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,6]}
+client-step 4 attack {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if block 5 151 6 minecraft:air if block 5 152 6 minecraft:netherrack
+expect ^Test passed
+# An ordinary cane likewise keeps instant empty-hand mining in its actual soil/water habitat.
+cmd setblock 10 149 7 minecraft:dirt
+cmd setblock 11 149 7 minecraft:water
+cmd setblock 10 150 7 minecraft:sugar_cane[age=0]
+client camera {"pos":[10.5,150,4.5],"yaw":0,"pitch":0}
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[10.5,150.55,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,7]}
+client-step 4 attack {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if block 10 150 7 minecraft:air if block 10 149 7 minecraft:dirt if block 11 149 7 minecraft:water
+expect ^Test passed
+client assert_no_render_errors
+stop

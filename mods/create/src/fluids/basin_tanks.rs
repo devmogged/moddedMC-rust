@@ -11,6 +11,8 @@ use super::{
 };
 use crate::processing_recipes::item_id;
 
+pub(crate) mod interop;
+
 const CAPACITY: u32 = 1_000;
 const OUTPUT: usize = 0;
 const INPUT: usize = 1;

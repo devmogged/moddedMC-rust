@@ -65,6 +65,105 @@ class Box extends AbstractContainerMenu {
 
 
 class LayoutTest(JavaFixture):
+    def test_saved_bank_pairs_literal_key_and_same_actual_handler_in_both_methods(self):
+        owner = "demo/Mill"
+        nbt = "net/minecraft/nbt/CompoundTag"
+        provider = "Lnet/minecraft/core/HolderLookup$Provider;"
+        ref = f"L{nbt};"
+        handler = port_layouts.NF_ITEMS + "ItemStackHandler"
+        field = ("GETFIELD", owner, "slots", f"L{handler};")
+        shape = f"({ref}{provider}Z)V"
+        save = (owner, "write", shape)
+        read = (owner, "read", shape)
+        save_body = [
+            ("INSTANCE",), ("LOAD", "1"), ("STRING", "Cargo"), ("LOAD", "0"), field, ("LOAD", "2"),
+            ("INVOKEVIRTUAL", handler, "serializeNBT", f"({provider}){ref}"),
+            ("INVOKEVIRTUAL", nbt, "put", "(Ljava/lang/String;Lnet/minecraft/nbt/Tag;)Lnet/minecraft/nbt/Tag;"),
+            ("POP",), ("RETURN",),
+        ]
+        read_body = [
+            ("INSTANCE",), ("LOAD", "0"), field, ("LOAD", "2"), ("LOAD", "1"), ("STRING", "Cargo"),
+            ("INVOKEVIRTUAL", nbt, "getCompound", f"(Ljava/lang/String;){ref}"),
+            ("INVOKEVIRTUAL", handler, "deserializeNBT", f"({provider}{ref})V"), ("RETURN",),
+        ]
+        rule = {"field": (owner, "slots"), "kind": "item_handler"}
+        both = {save: save_body, read: read_body}
+        self.assertEqual(port_layouts.saved_bank(both, rule), {"layout": "handler", "key": "Cargo"})
+        for unproven in (
+            read_body[:5] + [("STRING", "Other")] + read_body[6:],
+            read_body[:2] + [("GETFIELD", owner, "backup", field[-1])] + read_body[3:],
+            read_body[:1] + [("GOTO", "7")] + read_body[1:],
+        ):
+            with self.assertRaisesRegex(ValueError, "unverified saved inventory bank"):
+                port_layouts.saved_bank({**both, read: unproven}, rule)
+
+    def test_literal_sided_array_proves_width_order_and_full_initialization(self):
+        owner, field = "demo/Furnace", "BOTTOM"
+        put = ("PUTSTATIC", owner, field, "[I")
+        init = [("STATIC",), ("INT", "2"), ("INT_ARRAY",),
+                ("DUP",), ("INT", "0"), ("INT", "3"), ("IASTORE",),
+                ("DUP",), ("INT", "1"), ("INT", "4"), ("IASTORE",), put, ("RETURN",)]
+        fields = (owner, "<fields>", "-")
+        body = (owner, "<clinit>", "()V")
+        tables = {fields: [("STATIC", field, "[I")], body: init}
+        self.assertEqual(port_layouts.literal_slots(tables, owner, put[1:], 5), [3, 4])
+        for invalid in (init[:5] + [("INT", "5")] + init[6:],
+                        init[:8] + [("INT", "0")] + init[9:],
+                        init[:2] + [("NEWARRAY",)] + init[3:],
+                        init[:-1] + [put, ("RETURN",)]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                port_layouts.literal_slots({**tables, body: invalid}, owner, put[1:], 5)
+
+    def test_centered_value_box_requires_authored_voxel_vector(self):
+        draw = [("INSTANCE",), ("DOUBLE","8.0"), ("DOUBLE","8.0"), ("DOUBLE","12.5"),
+                ("INVOKESTATIC","net/createmod/catnip/math/VecHelper","voxelSpace",
+                 "(DDD)Lnet/minecraft/world/phys/Vec3;"), ("ARETURN",)]
+        self.assertEqual(port_layouts.value_box_south(draw), 4.5)
+        with self.assertRaisesRegex(ValueError, "center"):
+            port_layouts.value_box_south([*draw[:1],("DOUBLE","8.25"),*draw[2:]])
+        with self.assertRaisesRegex(ValueError, "center"):
+            port_layouts.value_box_south([*draw[:3],("DOUBLE","NaN"),*draw[4:]])
+
+    def test_value_box_lowers_explicit_branch_polarity_from_bytecode(self):
+        tail = [("IF_ACMPNE","8"),("INT","1"),("GOTO","9"),("INT","0"),("IRETURN",)]
+        self.assertTrue(port_layouts.value_box_comparison(tail, 5))
+        inverse = [("IF_ACMPNE","8"),("INT","0"),("GOTO","9"),("INT","1"),("IRETURN",)]
+        self.assertFalse(port_layouts.value_box_comparison(inverse, 5))
+        with self.assertRaisesRegex(ValueError, "branches"):
+            port_layouts.value_box_comparison([*tail[:2],("GOTO","8"),*tail[3:]], 5)
+
+    def test_unsided_capability_rejects_a_side_gate_or_rebound_inventory(self):
+        # The provider is static and returns the current block's published field;
+        # a callback that inspects Direction cannot inherit an all-face result.
+        o, h, reg = "demo/Machine", "demo/Handler", "demo/Entries"
+        cap = port_layouts.NF_CAP
+        c, p, e = (cap+n for n in ("BlockCapability","ICapabilityProvider","RegisterCapabilitiesEvent"))
+        entity = "net/minecraft/world/level/block/entity/BlockEntityType"
+        entry = "com/tterrag/registrate/util/entry/BlockEntityEntry"
+        ih = port_layouts.ITEM_HANDLER
+        desc = f"(L{o};{port_layouts.DIRECTION}){ih}"
+        ctor = ("INVOKESPECIAL",h,"<init>",f"(L{o};)V")
+        body = [("STATIC",),("LOAD","0"),("GETSTATIC",cap+"Capabilities$ItemHandler","BLOCK",f"L{c};"),
+                ("GETSTATIC",reg,"TEST",f"L{entry};"),("INVOKEVIRTUAL",entry,"get","()Ljava/lang/Object;"),
+                ("CHECKCAST",entity),("LAMBDA","getCapability",f"()L{p};","STATIC",o,"callback",desc),
+                ("INVOKEVIRTUAL",e,"registerBlockEntity",f"(L{c};L{entity};L{p};)V"),("RETURN",)]
+        getter = [("STATIC",),("LOAD","0"),("GETFIELD",o,"inventory",ih),("ARETURN",)]
+        init = [("INSTANCE",),("LOAD","0"),("NEW",h),("DUP",),("LOAD","0"),ctor,("PUTFIELD",o,"inventory",ih),("RETURN",)]
+        methods = {(o,"registerCapabilities",""):body, (o,"callback",desc):getter, (o,"<init>",""):init}
+        rule = dict(registration=[o,reg,"TEST"],wrapper=h)
+        self.assertEqual(port_layouts.unsided_wrapper(methods, rule), h)
+        methods[o,"callback",desc] = getter[:1] + [("LOAD","1"),("IFNONNULL","3")] + getter[1:]
+        with self.assertRaisesRegex(ValueError, "capability"):
+            port_layouts.unsided_wrapper(methods, rule)
+        methods[o,"callback",desc] = getter
+        methods[o,"<init>",""] = init[:1] + [("LOAD","1"),("IFNULL","8")] + init[1:]
+        with self.assertRaisesRegex(ValueError, "capability"):
+            port_layouts.unsided_wrapper(methods, rule)
+        methods[o,"<init>",""] = init
+        methods[o,"change","()V"] = [("INSTANCE",),("PUTFIELD",o,"inventory",ih),("RETURN",)]
+        with self.assertRaisesRegex(ValueError, "capability"):
+            port_layouts.unsided_wrapper(methods, rule)
+
     def jar(self, name, grid=GRID, screen=SCREEN):
         self.compile_fixture({"demo/Grid": grid, "demo/Screen": screen,
                               "net/minecraft/world/inventory/AbstractContainerMenu": "public class AbstractContainerMenu {}",
@@ -201,6 +300,135 @@ class LayoutTest(JavaFixture):
                 port_layouts.constructor_width(methods, policy(methods))
         with self.assertRaisesRegex(ValueError, "review changed constructor width"):
             port_layouts.check_update({"constructor_widths": {"SIZE": 8}}, {"constructor_widths": {"SIZE": 9}})
+
+    def test_physical_inventory_field_distinguishes_receiver_delegate_and_empty_value(self):
+        owner = "demo/Device"
+        stack, items = "net/minecraft/world/item/ItemStack", "net/minecraft/core/NonNullList"
+        container, handler = "net/minecraft/world/SimpleContainer", "net/neoforged/neoforge/items/ItemStackHandler"
+        this, literal = ("LOAD", "0"), ("INT", "5")
+        tests = [
+            ("item_handler", handler, [this, ("NEW", handler), ("DUP",), literal,
+                                       ("INVOKESPECIAL", handler, "<init>", "(I)V")]),
+            ("fixed_empty_list", items, [this, literal, ("GETSTATIC", stack, "f_41583_", f"L{stack};"),
+                                         ("INVOKESTATIC", items, "m_122780_", f"(ILjava/lang/Object;)L{items};")]),
+            ("forwarded_container", container, [this, ("NEW", owner+"$Slots"), ("DUP",), this, literal,
+                                                ("INVOKESPECIAL", owner+"$Slots", "<init>", f"(L{owner};I)V")]),
+        ]
+        for kind, storage, wire in tests:
+            with self.subTest(kind=kind):
+                rule = {"field": [owner, "inventory"], "kind": kind}
+                more = {}
+                if kind == "forwarded_container":
+                    rule["delegate"] = owner+"$Slots"
+                    key = (rule["delegate"], "<init>", f"(L{owner};I)V")
+                    more[key] = [("INSTANCE",), this, ("LOAD", "2"),
+                                 ("INVOKESPECIAL", container, "<init>", "(I)V"), ("RETURN",)]
+                port_layouts.width_rules({"WIDTH": rule})
+                store = ("PUTFIELD", owner, "inventory", f"L{storage};")
+                ctor = (owner, "<init>", "()V")
+                def methods(code):
+                    return {**more, ctor: [("INSTANCE",), *code, ("RETURN",)]}
+                self.assertEqual(port_layouts.constructor_width(methods(wire + [store]), rule), 5)
+                mutated = methods(wire + [store])
+                mutated[(owner, "reload", "()V")] = [("INSTANCE",), *wire, store, ("RETURN",)]
+                with self.assertRaisesRegex(ValueError, "reassigned"):
+                    port_layouts.constructor_width(mutated, rule)
+                with self.assertRaisesRegex(ValueError, "duplicate physical"):
+                    port_layouts.width_rules({"WIDTH": rule, "OTHER_WIDTH": rule})
+                wrong = ([("LOAD", "1"), *wire[1:], store], [*wire, store, *wire, store],
+                         [("GOTO", "4"), *wire, store],
+                         [("LOAD", "3") if op == literal else op for op in wire] + [store])
+                for code in wrong:
+                    with self.assertRaises(ValueError):
+                        port_layouts.constructor_width(methods(code), rule)
+                if kind == "fixed_empty_list":
+                    code = [op if op[0] != "GETSTATIC" else (op[0], op[1], "other", op[3]) for op in wire]
+                    with self.assertRaises(ValueError):
+                        port_layouts.constructor_width(methods(code+[store]), rule)
+                if "delegate" in rule:
+                    changed = methods(wire + [store])
+                    changed[key] = [("INT", "5") if op == ("LOAD", "2") else op for op in changed[key]]
+                    with self.assertRaises(ValueError):
+                        port_layouts.constructor_width(changed, rule)
+
+    def test_physical_device_coordinates_follow_real_backings_and_constructor(self):
+        # View order is not storage identity: this range starts at native slot 4,
+        # its middle member is intentionally off screen, and player data is separate.
+        body = MENU_IMPORTS + """
+        class Panel extends AbstractContainerMenu {
+            Panel(int id, Container bank, Inventory player) { super(null,id);
+                int[] xs = {21, -10000, 57};
+                for (int i=0; i<3; ++i)
+                    addSlot(new DeviceSlot(bank,i,xs[i],i==1 ? -10000 : 23));
+        """ + PLAYER_SLOTS + "}}"
+        slot = MENU_IMPORTS + """
+        class DeviceSlot extends Slot {
+            DeviceSlot(Container b,int i,int x,int y) { super(b,i,x,y); }
+        }"""
+        entry = ["demo/Panel", "<init>", "(ILnet/minecraft/world/Container;Lnet/minecraft/world/entity/player/Inventory;)V"]
+        rule = {"entry": entry, "banks": [[2,4,3]], "classes": ["demo/DeviceSlot"]}
+        policies = {"device_slots":{"BANK":rule}}
+        examples = {"Panel":body, "DeviceSlot":slot}
+        for name, old, new in [
+                ("Dynamic", "xs[i]", "id"),
+                ("Moved", "new DeviceSlot(bank,i,", "new DeviceSlot(bank,2-i,"),
+                ("WrongBank", "new DeviceSlot(bank,", "new DeviceSlot(player,"),
+                ("OutOfFrame", "? -10000 : 23", "? -1 : 23")]:
+            examples[name] = body.replace("Panel",name).replace(old,new)
+        jar = self.menu_jar({"demo/"+k:v for k,v in examples.items()})
+        chosen = port_layouts.select(jar,policies)
+        self.assertEqual(chosen["device_slots"]["BANK"],
+                         {"slots":[[4,21,23],[6,57,23]], "inventory":[8,84,142]})
+        for name in ("Dynamic","Moved","WrongBank","OutOfFrame"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                port_layouts.select(jar,{"device_slots":{"BANK":dict(rule,entry=["demo/"+name,*entry[1:]])}})
+        for banks in ([[2,53,2]], [[2,0,3],[4,2,1]], [[2,0,3],[2,9,1]]):
+            with self.subTest(banks=banks), self.assertRaises(ValueError):
+                port_menu_slots.physical_rules({"BANK": dict(rule,banks=banks)})
+
+    def test_inherited_menu_uses_initialized_inventory_not_a_field_spelling(self):
+        base = MENU_IMPORTS + """
+        abstract class PanelBase<T> extends AbstractContainerMenu {
+            Inventory pack; net.minecraft.world.entity.player.Player actor; T contents;
+            PanelBase(MenuType t,int id,Inventory inv,T source){super(t,id); setup(inv,source);}
+            void setup(Inventory inv,T source) {
+                actor=inv.player; pack=inv; contents=source; accept(contents); bind();
+            }
+            abstract void accept(T source); abstract void bind();
+            void appendPlayer(){""" + PLAYER_SLOTS.replace("player", "pack") + "}}"
+        child = MENU_IMPORTS + """
+        class Tray extends PanelBase<Rack> {
+            Tray(MenuType t,int id,Inventory inv,Rack rack){super(t,id,inv,rack);}
+            void accept(Rack rack) {}
+            void bind(){Container source=((Rack)contents).bank;
+                addSlot(new Slot(source,0,45,31));appendPlayer();}
+        }"""
+        archive = self.menu_jar({
+            "demo/PanelBase":base, "demo/Tray":child,
+            "demo/Changed":child.replace("Tray","Changed").replace("void accept(Rack rack) {}",
+                        "void accept(Rack rack) {pack=null;}"),
+            "demo/Rack":"class Rack { net.minecraft.world.Container bank; }",
+            "net/minecraft/world/entity/player/Inventory":"""public class Inventory
+                implements net.minecraft.world.Container {public Player player;}""",
+            "net/minecraft/world/entity/player/Player":"public class Player {}"})
+        def read(name):
+            rule = {"entry":["demo/"+name,"bind","()V"], "banks":[[0,0,1]], "classes":["demo/PanelBase"]}
+            return port_layouts.select(archive,{"device_slots":{"TRAY":rule}})["device_slots"]["TRAY"]
+        self.assertEqual(read("Tray"), {"slots":[[0,45,31]], "inventory":[8,84,142]})
+        with self.assertRaises(ValueError):
+            read("Changed")
+
+    def test_intermediary_device_layout_preserves_mod_owners(self):
+        alias = "net/minecraft/class_1263"
+        owner = "example/" + alias
+        signature = f"(L{alias};L{owner};)V"
+        key = (owner, "hold", signature)
+        result = port_menu_slots.intermediary({key:[("NEW", alias),("NEW", owner)]})
+        bank = port_menu_slots.CONTAINER
+        self.assertEqual(result, {(owner, "hold", f"(L{bank};L{owner};)V"):[
+            ("NEW", bank), ("NEW", owner)]})
+        with self.assertRaises(ValueError):
+            port_menu_slots.physical_rules({"1_BAD":{}})
 
     def test_fixed_inventory_slots_and_refused_geometry(self):
         screen = SCREEN.replace("Screen(AbstractContainerMenu", "Screen(Box").replace("176, 220", "176, 166")
@@ -414,3 +642,233 @@ class LayoutTest(JavaFixture):
         policy["sprites"]["regions"] = {"REMOVED": [1, 1]}
         with self.assertRaisesRegex(ValueError, "reviewed regions"):
             port_layouts.select(old, policy)
+
+class PhysicalBankPairTest(JavaFixture):
+    def sources(self, *, resized=False):
+        l = port_layouts
+        classes = {
+            l.HANDLER_IFACE: "public interface IItemHandlerModifiable { int getSlots(); }",
+            l.HANDLER: """
+                public class ItemStackHandler implements IItemHandlerModifiable {
+                    private int slots;
+                    public ItemStackHandler(int slots) { this.slots = slots; }
+                    public int getSlots() { return slots; }
+                    public void setSize(int size) { slots = size; }
+                    public boolean isItemValid(int slot, net.minecraft.world.item.ItemStack item) { return true; }
+                }""",
+            l.SYNCED_BE: "public class SyncedBlockEntity {}",
+            l.SMART_CONTAINER: """
+                import net.neoforged.neoforge.items.IItemHandlerModifiable;
+                public class ItemHandlerContainer {
+                    protected final IItemHandlerModifiable inv;
+                    public ItemHandlerContainer(IItemHandlerModifiable inv) { this.inv = inv; }
+                }""",
+            l.SMART_INVENTORY: """
+                import com.simibubi.create.foundation.blockEntity.*;
+                import net.neoforged.neoforge.items.*;
+                import net.minecraft.world.item.ItemStack;
+                import java.util.function.BiPredicate;
+                public class SmartInventory extends ItemHandlerContainer {
+                    protected boolean insertionAllowed, extractionAllowed, stackNonStackables;
+                    protected SyncedStackHandler wrapped;
+                    protected int stackSize;
+                    public SmartInventory(int slots, SyncedBlockEntity be, int stackSize, boolean nonStackables) {
+                        this(new SyncedStackHandler(slots, be, nonStackables, stackSize), stackSize, nonStackables);
+                    }
+                    public SmartInventory(IItemHandlerModifiable inv, int stackSize, boolean nonStackables) {
+                        super(inv);
+                        this.stackNonStackables = nonStackables;
+                        insertionAllowed = true;
+                        extractionAllowed = true;
+                        this.stackSize = stackSize;
+                        this.wrapped = (SyncedStackHandler)inv;
+                    }
+                    public SmartInventory forbidInsertion() { insertionAllowed = false; return this; }
+                    public SmartInventory withMaxStackSize(int maxStackSize) {
+                        stackSize = maxStackSize; wrapped.stackSize = maxStackSize; return this;
+                    }
+                    public int getSlots() { return inv.getSlots(); }
+                    protected static class SyncedStackHandler extends ItemStackHandler {
+                        private SyncedBlockEntity blockEntity;
+                        private boolean stackNonStackables;
+                        private int stackSize;
+                        private BiPredicate<Integer,ItemStack> isValid = super::isItemValid;
+                        public SyncedStackHandler(int slots, SyncedBlockEntity be, boolean nonStackables, int stackSize) {
+                            super(slots);
+                            this.blockEntity = be;
+                            this.stackNonStackables = nonStackables;
+                            this.stackSize = stackSize;
+                        }
+                    }
+                }""",
+            l.MC_ITEM: "public class ItemStack { public static final ItemStack EMPTY = new ItemStack(); }",
+            l.MC_LIST: """
+                public class NonNullList<T> {
+                    public static <T> NonNullList<T> withSize(int size, T value) { return new NonNullList<>(); }
+                }""",
+            l.MC_RANDOM_CONTAINER: "public class RandomizableContainerBlockEntity {}",
+            l.RS_RESOURCE: "public record ResourceAmount(long amount) {}",
+            l.RS_KEY: "public interface ResourceKey {}",
+            l.RS_FACTORY: "public interface ResourceFactory {}",
+            l.RS_CONTAINER: "public interface ResourceContainer { int size(); }",
+            l.RS_API: """
+                import java.util.Set;
+                import com.refinedmods.refinedstorage.common.api.support.resource.ResourceFactory;
+                public interface RefinedStorageApi {
+                    RefinedStorageApi INSTANCE = null;
+                    ResourceFactory getItemResourceFactory();
+                    Set<ResourceFactory> getAlternativeResourceFactories();
+                }""",
+            l.RS_FILTER: """
+                import java.util.function.Consumer;
+                import com.refinedmods.refinedstorage.common.api.support.resource.ResourceContainer;
+                public final class FilterWithFuzzyMode {
+                    private final ResourceContainer filterContainer;
+                    private FilterWithFuzzyMode(ResourceContainer filterContainer, Runnable changeListener,
+                                                Consumer<?> unique, Consumer<?> listener) {
+                        this.filterContainer = filterContainer;
+                    }
+                    public ResourceContainer getFilterContainer() { return filterContainer; }
+                    public static FilterWithFuzzyMode create(ResourceContainer resourceContainer,
+                                                              Runnable changeListener) {
+                        return new FilterWithFuzzyMode(resourceContainer, changeListener, null, null);
+                    }
+                }""",
+            "trial/Resources": """
+                import java.util.Set;
+                import java.util.function.ToLongFunction;
+                import com.refinedmods.refinedstorage.api.resource.*;
+                import com.refinedmods.refinedstorage.common.api.support.resource.*;
+                import net.minecraft.world.item.ItemStack;
+                public class Resources implements ResourceContainer {
+                    private final ResourceAmount[] slots;
+                    private final ItemStack[] stackRepresentations;
+                    public Resources(int size, ToLongFunction<ResourceKey> max, ResourceFactory primary, Set<?> extra) {
+                        this.slots = new ResourceAmount[size];
+                        this.stackRepresentations = new ItemStack[size];
+                    }
+                    public int size() { return slots.length; }
+                }""",
+        }
+        for variant, input_width, output_width, logical, declared in (
+                ("Good", 6, 6, 7, 8), ("Bad", 6, 5, 7, 8)):
+            basin, bank = variant + "Basin", variant + "BasinInventory"
+            trough, iface, exported = variant + "Trough", variant + "Interface", variant + "Exported"
+            classes[f"trial/{basin}"] = f"""
+                import com.simibubi.create.foundation.blockEntity.SyncedBlockEntity;
+                import com.simibubi.create.foundation.item.SmartInventory;
+                public class {basin} extends SyncedBlockEntity {{
+                    public {bank} inputInventory;
+                    protected SmartInventory outputInventory;
+                    public {basin}() {{
+                        inputInventory = new {bank}({input_width}, this);
+                        outputInventory = new {bank}({output_width}, this).forbidInsertion().withMaxStackSize(64);
+                    }}
+                }}"""
+            classes[f"trial/{bank}"] = f"""
+                import com.simibubi.create.foundation.item.SmartInventory;
+                public class {bank} extends SmartInventory {{
+                    private {basin} blockEntity;
+                    public {bank}(int slots,{basin} be) {{ super(slots,be,64,true); this.blockEntity=be; }}
+                }}"""
+            classes[f"trial/{trough}"] = f"""
+                import net.minecraft.core.NonNullList;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
+                public class {trough} extends RandomizableContainerBlockEntity {{
+                    private NonNullList<ItemStack> stacks;
+                    public {trough}() {{ stacks = NonNullList.withSize({logical}, ItemStack.EMPTY); }}
+                    public int getContainerSize() {{ return {logical if variant == "Good" else logical + 1}; }}
+                    public void setItems(NonNullList<ItemStack> items) {{ stacks = items; }}
+                }}"""
+            classes[f"trial/{iface}"] = f"""
+                import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+                import com.refinedmods.refinedstorage.common.api.RefinedStorageApi;
+                import com.refinedmods.refinedstorage.common.api.support.resource.ResourceContainer;
+                import com.refinedmods.refinedstorage.common.support.FilterWithFuzzyMode;
+                public class {iface} {{
+                    private static final int EXPORT_SLOTS = {declared};
+                    private final FilterWithFuzzyMode filter;
+                    private final {exported} exportedResources;
+                    public {iface}() {{
+                        filter = FilterWithFuzzyMode.create(createFilterContainer(), this::setChanged);
+                        exportedResources = createExportedResourcesContainer(filter);
+                    }}
+                    private void setChanged() {{}}
+                    public static long getTransferQuota(ResourceKey r) {{ return 0; }}
+                    static ResourceContainer createFilterContainer() {{
+                        return new Resources(EXPORT_SLOTS, {iface}::getTransferQuota,
+                            RefinedStorageApi.INSTANCE.getItemResourceFactory(),
+                            RefinedStorageApi.INSTANCE.getAlternativeResourceFactories());
+                    }}
+                    static {exported} createExportedResourcesContainer(FilterWithFuzzyMode filter) {{
+                        return new {exported}(EXPORT_SLOTS{"" if variant == "Good" else " + 1"}, filter);
+                    }}
+                }}"""
+            classes[f"trial/{exported}"] = f"""
+                import com.refinedmods.refinedstorage.common.api.RefinedStorageApi;
+                import com.refinedmods.refinedstorage.common.support.FilterWithFuzzyMode;
+                public class {exported} extends Resources {{
+                    private final FilterWithFuzzyMode filter;
+                    public {exported}(int size,FilterWithFuzzyMode filter) {{
+                        super(size, {iface}::getTransferQuota,
+                            RefinedStorageApi.INSTANCE.getItemResourceFactory(),
+                            RefinedStorageApi.INSTANCE.getAlternativeResourceFactories());
+                        this.filter = filter;
+                    }}
+                    public int getSlots() {{ return size(); }}
+                }}"""
+        if resized:
+            classes[l.SMART_INVENTORY] = classes[l.SMART_INVENTORY].replace(
+                "this.wrapped = (SyncedStackHandler)inv;", "this.wrapped = (SyncedStackHandler)inv; wrapped.setSize(1);")
+        self.compile_fixture(classes)
+
+    def policy(self, variant):
+        return {"constructor_widths": {
+            "BASIN_SLOTS": dict(kind="smart_inventory_pair", owner=f"trial/{variant}Basin",
+                                delegate=f"trial/{variant}BasinInventory",
+                                fields=["inputInventory", "outputInventory"]),
+            "TROUGH_SLOTS": dict(kind="logical_empty_list", field=[f"trial/{variant}Trough", "stacks"]),
+            "INTERFACE_SLOTS": dict(kind="resource_array_pair", owner=f"trial/{variant}Interface",
+                                    delegate=f"trial/{variant}Exported", container="trial/Resources"),
+        }}
+
+    def jar(self, variant, *, shadow=False):
+        jar = self.root / (variant + ("-shadow" if shadow else "") + ".jar")
+        policy = self.policy(variant)
+        owners = {owner for rule in policy["constructor_widths"].values()
+                  for owner in port_layouts.width_sources(rule)}
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"1"}')
+            for owner in sorted(owners | ({port_layouts.MC_ITEM} if shadow else set())):
+                path = owner + ".class"
+                archive.write(self.root / path, path)
+        return jar, hashlib.sha256(jar.read_bytes()).hexdigest()
+
+    def test_real_paired_logical_and_forwarded_capacity_values_are_not_hardcoded(self):
+        self.sources()
+        jar, digest = self.jar("Good")
+        chosen = port_layouts.select(jar, self.policy("Good"), expected=digest)
+        self.assertEqual(chosen["constructor_widths"],
+                         dict(BASIN_SLOTS=6, TROUGH_SLOTS=7, INTERFACE_SLOTS=8))
+        generated = port_layouts.module(chosen)
+        for name, width in chosen["constructor_widths"].items():
+            self.assertIn(f"pub(crate) const {name}: usize = {width};".encode(), generated)
+        with self.assertRaisesRegex(ValueError, "release changed"):
+            port_layouts.select(jar, self.policy("Good"), expected="0" * 64)
+
+    def test_real_mismatched_allocations_and_dependency_shadow_fail_closed(self):
+        self.sources()
+        jar, digest = self.jar("Bad")
+        for name, rule in self.policy("Bad")["constructor_widths"].items():
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "differ"):
+                port_layouts.select(jar, {"constructor_widths": {name: rule}}, expected=digest)
+        shadowed, pin = self.jar("Good", shadow=True)
+        with self.assertRaisesRegex(ValueError, "shadows a selected inventory dependency"):
+            port_layouts.select(shadowed, self.policy("Good"), expected=pin)
+        self.sources(resized=True)
+        resized, pin = self.jar("Good")
+        basin = self.policy("Good")["constructor_widths"]["BASIN_SLOTS"]
+        with self.assertRaisesRegex(ValueError, "without changing width"):
+            port_layouts.select(resized, {"constructor_widths": {"BASIN_SLOTS": basin}}, expected=pin)
+

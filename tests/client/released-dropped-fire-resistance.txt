@@ -1,0 +1,122 @@
+# Original registered item defaults meet a real dropped stack; the vanilla controls share the same lava.
+seed 12345
+area -8 142 -4 8 161 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 149 -3 7 159 7 minecraft:air
+cmd fill -7 148 -3 7 148 7 minecraft:stone
+cmd setblock 0 153 -1 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 0.5 154 -0.5 0 15
+client wait_position {"pos":[0.5,154,-0.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:netherite_tank[minecraft:custom_data={Trial:"tank"}]
+client-step 8 wait_ticks {"ticks":6}
+client-step 6 key_press {"mapping":"key.drop","ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:netherite_tank",count:1,components:{"minecraft:custom_data":{Trial:"tank"}}}}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={Trial:"bag"}]
+client-step 8 wait_ticks {"ticks":6}
+client-step 6 key_press {"mapping":"key.drop","ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Trial:"bag"}}}}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with alexscaves:extinction_spear[minecraft:custom_data={Trial:"spear"}]
+client-step 8 wait_ticks {"ticks":6}
+client-step 6 key_press {"mapping":"key.drop","ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:extinction_spear",count:1,components:{"minecraft:custom_data":{Trial:"spear"}}}}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:netherite_scrap[minecraft:custom_data={Trial:"vanilla"}]
+client-step 8 wait_ticks {"ticks":6}
+client-step 6 key_press {"mapping":"key.drop","ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:netherite_scrap",count:1,components:{"minecraft:custom_data":{Trial:"vanilla"}}}}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:diamond_tank[minecraft:custom_data={Trial:"diamond"}]
+client-step 8 wait_ticks {"ticks":6}
+client-step 6 key_press {"mapping":"key.drop","ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:diamond_tank",count:1,components:{"minecraft:custom_data":{Trial:"diamond"}}}}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:diamond_backpack[minecraft:custom_data={Trial:"bag_control"}]
+client-step 8 wait_ticks {"ticks":6}
+client-step 6 key_press {"mapping":"key.drop","ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{Trial:"bag_control"}}}}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with alexscaves:limestone_spear[minecraft:custom_data={Trial:"spear_control"}]
+client-step 8 wait_ticks {"ticks":6}
+client-step 6 key_press {"mapping":"key.drop","ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:limestone_spear",count:1,components:{"minecraft:custom_data":{Trial:"spear_control"}}}}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:paper[minecraft:custom_data={Trial:"paper"}]
+client-step 8 wait_ticks {"ticks":6}
+client-step 6 key_press {"mapping":"key.drop","ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{Trial:"paper"}}}}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with alexscaves:ominous_catalyst[minecraft:custom_data={Trial:"catalyst"}]
+client-step 8 wait_ticks {"ticks":6}
+client-step 6 key_press {"mapping":"key.drop","ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ominous_catalyst",count:1,components:{"minecraft:custom_data":{Trial:"catalyst"}}}}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with alexscaves:tectonic_shard[minecraft:custom_data={Trial:"shard"}]
+client-step 8 wait_ticks {"ticks":6}
+client-step 6 key_press {"mapping":"key.drop","ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard",count:1,components:{"minecraft:custom_data":{Trial:"shard"}}}}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[!minecraft:damage_resistant,minecraft:custom_data={Trial:"removed"}]
+client-step 8 wait_ticks {"ticks":6}
+client-step 6 key_press {"mapping":"key.drop","ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Trial:"removed"}}}}]
+expect ^Test passed
+client-step 48 wait_ticks {"ticks":42}
+# Bring the same hazard to all paid items only after every marked drop has been observed.
+cmd fill -6 149 -2 6 150 7 minecraft:lava
+client-step 96 wait_ticks {"ticks":87}
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:netherite_tank",count:1,components:{"minecraft:custom_data":{Trial:"tank"}}}}]
+expect ^Test passed
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Trial:"bag"}}}}]
+expect ^Test passed
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:extinction_spear",count:1,components:{"minecraft:custom_data":{Trial:"spear"}}}}]
+expect ^Test passed
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:netherite_scrap",count:1,components:{"minecraft:custom_data":{Trial:"vanilla"}}}}]
+expect ^Test passed
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:diamond_tank",count:1,components:{"minecraft:custom_data":{Trial:"diamond"}}}}]
+expect ^Test passed
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{Trial:"bag_control"}}}}]
+expect ^Test passed
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:limestone_spear",count:1,components:{"minecraft:custom_data":{Trial:"spear_control"}}}}]
+expect ^Test passed
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{Trial:"paper"}}}}]
+expect ^Test passed
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ominous_catalyst",count:1,components:{"minecraft:custom_data":{Trial:"catalyst"}}}}]
+expect ^Test passed
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard",count:1,components:{"minecraft:custom_data":{Trial:"shard"}}}}]
+expect ^Test passed
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Trial:"removed"}}}}]
+expect ^Test passed
+cmd fill -6 149 -2 6 150 7 minecraft:air
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:netherite_tank",count:1,components:{"minecraft:custom_data":{Trial:"tank"}}}}]
+expect ^Test passed
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Trial:"bag"}}}}]
+expect ^Test passed
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:extinction_spear",count:1,components:{"minecraft:custom_data":{Trial:"spear"}}}}]
+expect ^Test passed
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:netherite_scrap",count:1,components:{"minecraft:custom_data":{Trial:"vanilla"}}}}]
+expect ^Test passed
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ominous_catalyst",count:1,components:{"minecraft:custom_data":{Trial:"catalyst"}}}}]
+expect ^Test passed
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard",count:1,components:{"minecraft:custom_data":{Trial:"shard"}}}}]
+expect ^Test passed
+# Resistance is fire-specific, not blanket invulnerability.
+cmd damage @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:netherite_tank",count:1,components:{"minecraft:custom_data":{Trial:"tank"}}}},limit=1] 10 minecraft:generic
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:netherite_tank",count:1,components:{"minecraft:custom_data":{Trial:"tank"}}}}]
+expect ^Test passed
+client assert_no_render_errors
+stop

@@ -512,6 +512,9 @@ fn place_curve(
         second,
         runtime::gauge(content, track),
         super::build_limits::LIMITS.track,
+        context
+            .player
+            .is_some_and(super::driving::holds_track_extender),
     ) else {
         return UseResult::Fail;
     };

@@ -1,0 +1,62 @@
+# Paid Item Drain water raises the controller and member outputs. The cold
+# split recomputes the smaller capacity without moving or duplicating water.
+mods target/mods/create.mmc
+start
+cmd forceload add -5 -4 8 4
+await-cmd 45 ^Test passed$ && execute if loaded -5 99 -4 if loaded 8 112 4 if loaded 2 105 0
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 105 -1.5 0 0
+await 15 \[bot\] teleported
+cmd fill -5 100 -4 8 112 4 minecraft:air
+cmd fill -5 99 -4 8 99 4 minecraft:smooth_stone
+cmd fill -2 104 -4 2 104 -2 minecraft:smooth_stone
+cmd setblock -1 102 -1 create:creative_motor[facing=east]
+cmd setblock 0 102 -1 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1 102 -1 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 103 0 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 0 104 0 create:item_drain
+cmd setblock 1 104 0 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 2 104 0 create:fluid_tank
+cmd setblock 2 105 0 create:fluid_tank
+cmd fill 3 103 0 4 103 0 minecraft:smooth_stone
+cmd fill 2 104 1 2 104 2 minecraft:smooth_stone
+cmd setblock 3 104 0 minecraft:comparator[facing=west]
+cmd setblock 4 104 0 minecraft:redstone_wire
+cmd setblock 2 105 1 minecraft:comparator[facing=north]
+cmd setblock 2 105 2 minecraft:redstone_wire
+await-cmd 12 Tank\(empty 0/16000 mB\) && fluidpipe 2 105 0
+await-cmd 12 ^Test passed$ && execute if block 4 104 0 minecraft:redstone_wire[power=0] if block 2 105 2 minecraft:redstone_wire[power=0]
+cmd kinetics -1 102 -1 0
+cmd tp tester 0.5 105 -1.5 0 30
+await 15 \[bot\] teleported
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+wait 0.5
+bot use 0 104 0 up
+await-cmd 10 Found 1 matching item && clear tester minecraft:bucket 0
+cmd kinetics -1 102 -1 64
+await-cmd 20 Tank\(minecraft:water 1000/16000 mB\) && fluidpipe 2 105 0
+await-cmd 10 ^Test passed$ && execute if block 4 104 0 minecraft:redstone_wire[power=1] if block 2 105 2 minecraft:redstone_wire[power=1]
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+wait 0.5
+bot use 0 104 0 up
+await-cmd 10 Found 1 matching item && clear tester minecraft:bucket 0
+await-cmd 20 Tank\(minecraft:water 2000/16000 mB\) && fluidpipe 2 105 0
+await-cmd 10 ^Test passed$ && execute if block 4 104 0 minecraft:redstone_wire[power=2] if block 2 105 2 minecraft:redstone_wire[power=2]
+await-cmd 10 ^Test passed$ && execute unless data block 0 104 0 Tanks[0].TankContent.Fluid
+bot quit
+stop
+start
+cmd forceload add -5 -4 8 4
+await-cmd 45 ^Test passed$ && execute if loaded -5 99 -4 if loaded 8 112 4 if loaded 2 105 0
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 Tank\(minecraft:water 2000/16000 mB\) && fluidpipe 2 105 0
+await-cmd 10 ^Test passed$ && execute if block 4 104 0 minecraft:redstone_wire[power=2] if block 2 105 2 minecraft:redstone_wire[power=2]
+cmd setblock 2 105 0 minecraft:air
+await-cmd 20 Tank\(minecraft:water 2000/8000 mB\) && fluidpipe 2 104 0
+await-cmd 10 ^Test passed$ && execute if block 4 104 0 minecraft:redstone_wire[power=4] if block 2 105 2 minecraft:redstone_wire[power=0]
+reject-log (?i)panicked|trapped|failed to register|invalid tank split|\[bot\] error
+bot quit
+stop

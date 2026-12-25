@@ -1,0 +1,138 @@
+# A shared record is played by its physical primary when a friend uses the secondary.
+seed 2091
+area -6 71 -6 8 84 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add -16 -16 15 15
+cmd forceload add 288 -16 303 15
+tick 30
+cmd weather clear
+cmd fill -6 75 -6 8 81 6 minecraft:air
+cmd fill -6 62 -6 8 74 6 minecraft:smooth_stone
+cmd setblock 0 75 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 4 75 0 sophisticatedstorage:barrel[facing=north]
+cmd fill 289 62 -4 296 74 3 minecraft:smooth_stone
+cmd fill 289 75 -4 296 80 3 minecraft:air
+cmd setblock 292 75 0 sophisticatedstorage:barrel[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,75,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,75,0]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_jukebox_upgrade[minecraft:custom_data={CampDJ:17}]
+cmd item replace entity TestClient hotbar.1 with minecraft:music_disc_cat[minecraft:custom_data={CampRecord:71}]
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+client-step 24 use {"ticks":1}
+client-step 20 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Jukebox Upgrade"}
+client-step 20 slot_click {"slot":64,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:music_disc_cat"}
+client close_screen
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker 2
+client-step 28 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect Test passed
+client camera {"pos":[4.5,75,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[4,75,0]}
+client hotbar_select {"slot":1}
+client-step 28 use {"ticks":1}
+cmd execute if data block 4 75 0 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}]
+expect Test passed
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client-step 20 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:music_disc_cat"}
+cmd tag @e[type=minecraft:item_display] add preexisting_display
+client-step 20 slot_click {"slot":1,"button":0}
+client assert_sound {"id":"minecraft:music_disc.cat","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client-step 18 assert_particle {"id":"minecraft:note","since_tick":0}
+cmd execute positioned 0.5 75.5 0.5 if entity @e[type=minecraft:item_display,tag=!preexisting_display,distance=..0.3] positioned 4.5 75.5 0.5 unless entity @e[type=minecraft:item_display,tag=!preexisting_display,distance=..0.3]
+expect Test passed
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:music_disc_cat"}
+client screenshot {"name":"linked-record-playing-from-primary"}
+client close_screen
+client camera {"pos":[0.5,75,-2.5],"yaw":0,"pitch":24.13}
+client-step 20 use {"ticks":1}
+client-step 20 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lime_dye"}
+client-step 16 slot_click {"slot":2,"button":0}
+client assert_sound {"id":"minecraft:music_disc.cat","stopped":true}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:jukebox"}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:music_disc_cat"}
+client close_screen
+# Spend the remaining physical blank linker on a third, distant player-accessible barrel.
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect Test passed
+# First load the destination on the travelling Java client. Demanding a settled
+# camera before its distant collision chunks arrive lets it predict falling.
+cmd execute if block 292 74 -3 minecraft:smooth_stone if block 292 75 0 sophisticatedstorage:barrel
+expect ^Test passed$
+cmd tp TestClient 292.5 75 -2.5 0 24.13
+client-step 60 wait_chunks {"timeout_ms":30000}
+client assert_result {"pointer":"/ready","equals":true}
+client camera {"pos":[292.5,75,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[292,75,0]}
+client-step 28 use {"ticks":1}
+cmd execute if data block 292 75 0 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect Test passed
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client-step 20 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:music_disc_cat"}
+cmd tag @e[type=minecraft:item_display] add before_far_play
+client-step 24 slot_click {"slot":1,"button":0}
+cmd execute positioned 0.5 75.5 0.5 if entity @e[type=minecraft:item_display,tag=!before_far_play,distance=..0.3] positioned 292.5 75.5 0.5 unless entity @e[type=minecraft:item_display,tag=!before_far_play,distance=..0.3]
+expect Test passed
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lime_dye"}
+client-step 30 wait_ticks {"ticks":24}
+# The server is actually playing. The same Java listener, now 292 blocks away,
+# must still have just the one Cat start that they heard near the primary.
+client assert_sound {"id":"minecraft:music_disc.cat","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client-step 16 slot_click {"slot":2,"button":0}
+cmd execute positioned 0.5 75.5 0.5 unless entity @e[type=minecraft:item_display,tag=!before_far_play,distance=..0.3]
+expect Test passed
+client close_screen
+# Return to the collidable near ground before saving. Cold login tests the
+# persisted paid record, not a race between two distant chunk streams.
+cmd tp TestClient 4.5 75 -2.5 0 24.13
+client-step 60 wait_chunks {"timeout_ms":30000}
+client camera {"pos":[4.5,75,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[4,75,0]}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd tp TestClient 4.5 75 -2.5 0 24.13
+client-step 60 wait_chunks {"timeout_ms":30000}
+client camera {"pos":[4.5,75,-2.5],"yaw":0,"pitch":24.13}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client-step 20 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:jukebox"}
+client-step 20 slot_click {"slot":9,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/9/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{CampRecord:71}}}]
+expect Test passed
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

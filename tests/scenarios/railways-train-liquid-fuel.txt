@@ -91,7 +91,7 @@ await 6 Drive with W/S
 bot input forward
 wait 0.6
 bot input forward jump
-await 12 Train arrived at the station
+await 12 (?:Train arrived at the station|create\.train\.arrived_at\b)
 bot input none
 cmd save-all flush
 await 10 Saved the game

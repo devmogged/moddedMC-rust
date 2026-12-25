@@ -1,0 +1,96 @@
+# Exact fluid moves through the held Tank's live modes and a registered provider.
+seed 976
+area 0 147 0 12 157 10
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 0 149 0 12 149 10 minecraft:smooth_stone
+cmd fill 0 150 0 12 155 10 minecraft:air
+cmd setworldspawn 5 150 2
+cmd setblock 8 150 4 sophisticatedstorage:tank[facing=north]
+cmd setblock 5 150 4 sophisticatedstorage:tank[facing=north]
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,TypedGauge:981}]
+cmd item replace entity TestClient hotbar.1 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2,TypedGauge:982}]
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:tank[minecraft:custom_data={"sophisticatedstorage:tank_item_mode":"collect_fluid",TypedCarrier:991}]
+cmd item replace entity TestClient hotbar.4 with refinedstorage:interface
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:tank
+client camera {"pos":[5.5,150,1.5],"yaw":0,"pitch":16}
+client look_at {"pos":[5.5,150.99,4.5]}
+client hotbar_select {"slot":6}
+client-step 20 use {"ticks":1}
+cmd execute if block 5 150 4 sophisticatedstorage:tank[form=bottom] if block 5 151 4 sophisticatedstorage:tank[form=top] unless data entity TestClient Inventory[{Slot:6b}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,151.45,4.04]}
+client-step 20 use {"ticks":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client-step 20 slot_click {"slot":16,"button":0}
+client-step 16 slot_click {"slot":45,"button":0}
+cmd execute if data block 5 150 4 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{TypedGauge:981}}}]
+expect ^Test passed$
+client close_screen
+client hotbar_select {"slot":3}
+client look_at {"pos":[5.5,151.45,4.04]}
+client-step 20 use {"ticks":1}
+cmd execute unless data block 5 150 4 tankFluid if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{TypedCarrier:991,"pumpkin:portable_block_entity":{tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}}}}}]
+expect ^Test passed$
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:3b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}]
+expect ^Test passed$
+client camera {"pos":[8.5,150,1.5],"yaw":0,"pitch":20}
+client look_at {"pos":[8.5,150.45,4.04]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 8 150 4 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
+expect ^Test passed$
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":-1}
+client-step 8 sneak {"phase":"release","ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:3b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}]
+expect ^Test passed$
+client-step 20 use {"ticks":1}
+cmd execute unless data block 8 150 4 tankFluid if data entity TestClient Inventory[{Slot:3b,components:{"minecraft:custom_data":{TypedCarrier:991,"pumpkin:portable_block_entity":{tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}}}}}]
+expect ^Test passed$
+# Place the ordinary Refined Interface as a Survival player. Then let its real
+# typed sided provider hold the charge while the server restarts.
+client hotbar_select {"slot":4}
+client look_at {"pos":[9.5,149.995,4.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 9 150 4 refinedstorage:interface unless data entity TestClient Inventory[{Slot:4b}]
+expect ^Test passed$
+client hotbar_select {"slot":3}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client look_at {"pos":[9.5,150.45,4.04]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 9 150 4 refinedstorage_interface.stock."0"[{id:"railways:paint",amount:500L,components:{Color:"red"}}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,150,1.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":3}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":-1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client look_at {"pos":[9.5,150.45,4.04]}
+client-step 20 use {"ticks":1}
+cmd execute unless data block 9 150 4 refinedstorage_interface.stock."0" unless data block 5 150 4 tankFluid unless data block 8 150 4 tankFluid if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{TypedCarrier:991,"pumpkin:portable_block_entity":{tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}}}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,TypedGauge:982}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

@@ -1,5 +1,6 @@
 # Configured accumulator capacity and shape limits, including saved-energy clamp.
 mods target/mods/create.mmc target/mods/createaddition.mmc
+config-file ../fixtures/createaddition-accumulator-config/createaddition-common.toml createaddition/createaddition-common.toml
 start
 expect registered content block createaddition:modular_accumulator
 botstart tester

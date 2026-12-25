@@ -1,0 +1,147 @@
+# Real Refined 3.2.1 providers have independent, unsaved local active phases.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 3 3 13 13
+await-cmd 30 ^Test passed$ && execute if loaded 8 150 8
+cmd difficulty peaceful
+cmd fill 3 149 3 13 149 13 minecraft:bedrock
+cmd fill 3 150 3 13 155 13 minecraft:air
+cmd setworldspawn 8 150 11
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 8 150 8 refinedstorage:creative_controller
+cmd setblock 8 150 9 refinedstorage:pattern_grid
+cmd setblock 7 150 8 refinedstorage:autocrafter[facing=west]
+cmd setblock 9 150 8 refinedstorage:autocrafter[facing=east]
+cmd setblock 8 150 7 refinedstorage:grid
+cmd setblock 9 150 7 refinedstorage:1k_storage_block
+cmd data merge block 9 150 7 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:oak_log",count:1},amount:64L},{item:{id:"minecraft:birch_log",count:1},amount:64L}]}}
+# Start the two real Autocrafters in the same frame. Their sole initial
+# difference is five simulation ticks with the left provider genuinely disabled.
+cmd data merge block 7 150 8 {refinedstorage_autocrafting:{version:2,needsSignal:1b,patterns:[],tasks:[]}}
+cmd tick step 5t
+wait 0.7
+cmd data merge block 7 150 8 {refinedstorage_autocrafting:{needsSignal:0b}}
+cmd tick unfreeze
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 8.5 150 10.5
+await 10 \[bot\] teleported to
+bot hotbar 0
+cmd data merge block 8 150 9 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:birch_log",count:1},{},{},{},{},{},{},{},{}]}}
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+await Replaced a slot on tester
+bot use 8 150 9
+wait 0.35
+await 6 Pattern encoded with actual recipe identity and output
+bot use 7 150 8
+wait 0.35
+await 6 Autocrafter Pattern installed
+cmd data merge block 8 150 9 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:oak_log",count:1},{},{},{},{},{},{},{},{}]}}
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+await Replaced a slot on tester
+bot use 8 150 9
+wait 0.35
+await 6 Pattern encoded with actual recipe identity and output
+bot use 9 150 8
+wait 0.35
+await 6 Autocrafter Pattern installed
+# Wood names keep the two real jobs and their resources distinct.
+cmd tp tester 8.5 150 4.5
+await 8 \[bot\] teleported to
+bot use 8 150 7
+wait 0.5
+bot expect inventory-within 7 slot 50 minecraft:chest 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 50 minecraft:crafting_table 1
+bot inventory-close
+wait 0.4
+bot use 8 150 7
+bot expect inventory-within 12 slot 50 minecraft:crafting_table 1
+bot expect inventory-within 12 slot 1 minecraft:oak_planks 1
+bot inventory-click 1 left
+wait 0.5
+bot expect inventory-within 7 slot 4 minecraft:oak_planks 1
+bot inventory-click 45 left
+wait 0.5
+bot expect inventory-within 7 slot 49 minecraft:lime_dye 1
+bot inventory-click 49 left
+wait 0.3
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data block 9 150 8 refinedstorage_autocrafting.tasks[0].patterns[0].progress{original:64L}
+# The paid Birch pattern is installed on the other active provider; the same
+# real Grid starts a separate full stack of logs without sharing task state.
+bot use 8 150 7
+bot expect inventory-within 12 slot 50 minecraft:crafting_table 1
+bot expect inventory-within 12 slot 0 minecraft:birch_planks 1
+bot inventory-click 0 left
+wait 0.35
+bot expect inventory-within 7 slot 4 minecraft:birch_planks 1
+bot inventory-click 45 left
+wait 0.35
+bot expect inventory-within 7 slot 49 minecraft:lime_dye 1
+bot inventory-click 49 left
+wait 0.35
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data block 7 150 8 refinedstorage_autocrafting.tasks[0].patterns[0].progress{original:64L}
+# Immediately after the right provider pays a known iteration, freeze and inspect
+# both actual remaining counters. Within the following five real ticks, only the
+# phase-shifted left provider should advance. A shared global modulo cannot do this.
+await-cmd 28 ^Test passed$ && execute if data block 9 150 8 refinedstorage_autocrafting.tasks[0].patterns[0].progress{remaining:38L}
+cmd tick rate 5
+await-cmd 9 ^Test passed$ && execute if data block 9 150 8 refinedstorage_autocrafting.tasks[0].patterns[0].progress{remaining:36L}
+cmd tick freeze
+await 8 The game is frozen
+cmd data modify block 8 150 9 right_before set from block 9 150 8 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 5 ^Modified block data of 8, 150, 9$
+cmd data modify block 8 150 9 left_before set from block 7 150 8 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 5 ^Modified block data of 8, 150, 9$
+cmd tick step 5t
+wait 1.4
+cmd data modify block 8 150 9 right_before set from block 9 150 8 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 3 Nothing changed\. The specified properties already have these values$
+cmd data modify block 8 150 9 left_before set from block 7 150 8 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 3 ^Modified block data of 8, 150, 9$
+# Both jobs pause without saving a tick counter. Evict the real chunk, not
+# just a menu or player session. On reload both first active ticks are phase 0.
+cmd data merge block 9 150 8 {refinedstorage_autocrafting:{needsSignal:1b}}
+cmd data merge block 7 150 8 {refinedstorage_autocrafting:{needsSignal:1b}}
+cmd tick rate 20
+cmd tick unfreeze
+cmd setworldspawn 2048 150 2048
+cmd tp tester 2048.5 150 2048.5
+cmd forceload remove 3 3 13 13
+cmd tick sprint 360t
+await 50 commands.tick.sprint.report
+await-cmd 75 ^Test passed$ && execute unless loaded 7 150 8 unless loaded 9 150 8
+cmd forceload add 3 3 13 13
+await-cmd 40 ^Test passed$ && execute if loaded 7 150 8 if loaded 9 150 8
+cmd tp tester 8.5 150 10.5
+await 8 \[bot\] teleported to Vector3 \{ x: 8\.5
+cmd tick sprint 40t
+await 25 commands.tick.sprint.report
+cmd tick freeze
+await 8 The game is frozen
+cmd data modify block 8 150 9 right_before set from block 9 150 8 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 4 Nothing changed\. The specified properties already have these values$
+cmd data modify block 8 150 9 left_before set from block 7 150 8 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 4 Nothing changed\. The specified properties already have these values$
+cmd data merge block 9 150 8 {refinedstorage_autocrafting:{needsSignal:0b}}
+await 4 ^Modified block data of 9, 150, 8$
+cmd data merge block 7 150 8 {refinedstorage_autocrafting:{needsSignal:0b}}
+await 4 ^Modified block data of 7, 150, 8$
+cmd tick step 1t
+wait 0.35
+cmd data modify block 8 150 9 right_before set from block 9 150 8 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 4 ^Modified block data of 8, 150, 9$
+cmd data modify block 8 150 9 left_before set from block 7 150 8 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 4 ^Modified block data of 8, 150, 9$
+cmd tick unfreeze
+await-cmd 46 ^Test passed$ && execute unless data block 9 150 8 refinedstorage_autocrafting.tasks[0] unless data block 7 150 8 refinedstorage_autocrafting.tasks[0] unless data block 9 150 7 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"}}] if data block 9 150 7 refinedstorage_storage_block.items[{item:{id:"minecraft:birch_planks"},amount:256L}] if data block 9 150 7 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_planks"},amount:256L}]
+reject-log (?i)panicked|Autocrafter task progress could not be saved
+bot quit
+stop
