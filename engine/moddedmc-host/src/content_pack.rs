@@ -3349,7 +3349,8 @@ fn logical_shape_catalog_keeps_player_collision_separate_from_default_shapes() {
     assert!(!thinner.is_full_cube());
     let mut rope = base.clone();
     rope.camera = Some(vec![[7, 0, 7, 9, 16, 9]]);
-    let post = rope.catalog_entry().unwrap();
+    assert_eq!(rope.catalog_index(&mut indices, &mut definitions), Some(4));
+    let post = &definitions[4];
     assert!(definitions[0].get("camera").is_none());
     assert_eq!(post["outline"], definitions[0]["outline"]);
     assert_eq!(post["collision"], definitions[0]["collision"]);
