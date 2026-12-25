@@ -1,0 +1,166 @@
+# Actual accumulated fall distance, not an authored NBT fall counter: two equal living bodies fall together.
+# Three genuine marked Survival Soda buckets fund the contacted column. Dry control remains airborne.
+# No natural fluid scheduling, landing damage, retained liquid callback or broader art claim.
+seed 12345
+area 1025 99 1027 1054 128 1038
+properties gamemode=spectator
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1039
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+cmd tp TestClient 1038.5 127 1028.5 0 0
+client wait_position {"pos":[1038.5,127,1028.5],"tolerance":0.25}
+client wait_chunks
+cmd execute if loaded 1024 120 1024 if loaded 1040 120 1024 run say sodafall-both-real-chunks-loaded
+expect sodafall-both-real-chunks-loaded$
+cmd fill 1026 101 1028 1049 128 1033 minecraft:air
+cmd fill 1029 100 1029 1031 126 1031 minecraft:glass
+cmd fill 1030 101 1030 1030 126 1030 minecraft:air
+cmd fill 1045 100 1029 1047 126 1031 minecraft:glass
+cmd fill 1046 101 1030 1046 126 1030 minecraft:air
+cmd fill 1029 117 1030 1029 119 1030 minecraft:air
+cmd fill 1026 116 1028 1028 116 1032 minecraft:smooth_stone
+cmd fill 1037 126 1027 1039 126 1029 minecraft:smooth_stone
+cmd execute if block 1030 100 1030 minecraft:glass if block 1046 100 1030 minecraft:glass if block 1030 125 1030 minecraft:air if block 1046 125 1030 minecraft:air if block 1046 117 1030 minecraft:air if block 1046 118 1030 minecraft:air if block 1046 119 1030 minecraft:air if block 1030 117 1030 minecraft:air if block 1030 118 1030 minecraft:air if block 1030 119 1030 minecraft:air if block 1031 117 1030 minecraft:glass if block 1031 118 1030 minecraft:glass if block 1031 119 1030 minecraft:glass if block 1047 117 1030 minecraft:glass if block 1047 118 1030 minecraft:glass if block 1047 119 1030 minecraft:glass if block 1029 117 1030 minecraft:air if block 1029 118 1030 minecraft:air if block 1029 119 1030 minecraft:air run say sodafall-equal-real-voids-walls
+expect sodafall-equal-real-voids-walls$
+cmd tp TestClient 1027.5 117 1030.5 -90 0
+client wait_position {"pos":[1027.5,117,1030.5],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with alexscaves:purple_soda_bucket[minecraft:custom_data={SodaFallPayment:901}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:purple_soda_bucket",count:1,components:{"minecraft:custom_data":{SodaFallPayment:901}}}] if block 1030 117 1030 minecraft:air if block 1031 117 1030 minecraft:glass run say sodafall-real-paid-preimage-0
+expect sodafall-real-paid-preimage-0$
+client look_at {"pos":[1031.001,117.5,1030.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,117,1030],"face":"west"},"ranges":{"distance":[3,4.5]}}
+client-step 8 use {"ticks":1}
+cmd execute if block 1030 117 1030 alexscaves:purple_soda[level=0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:purple_soda_bucket"}] run say sodafall-real-paid-source-0
+expect sodafall-real-paid-source-0$
+cmd tp TestClient 1027.5 117 1030.5 -90 0
+client wait_position {"pos":[1027.5,117,1030.5],"tolerance":0.25}
+cmd item replace entity TestClient hotbar.1 with alexscaves:purple_soda_bucket[minecraft:custom_data={SodaFallPayment:902}]
+client hotbar_select {"slot":1}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:1},limit=1] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:purple_soda_bucket",count:1,components:{"minecraft:custom_data":{SodaFallPayment:902}}}] if block 1030 118 1030 minecraft:air if block 1031 118 1030 minecraft:glass run say sodafall-real-paid-preimage-1
+expect sodafall-real-paid-preimage-1$
+client look_at {"pos":[1031.001,118.5,1030.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,118,1030],"face":"west"},"ranges":{"distance":[3,4.5]}}
+client-step 8 use {"ticks":1}
+cmd execute if block 1030 118 1030 alexscaves:purple_soda[level=0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:purple_soda_bucket"}] run say sodafall-real-paid-source-1
+expect sodafall-real-paid-source-1$
+cmd tp TestClient 1027.5 117 1030.5 -90 0
+client wait_position {"pos":[1027.5,117,1030.5],"tolerance":0.25}
+cmd item replace entity TestClient hotbar.2 with alexscaves:purple_soda_bucket[minecraft:custom_data={SodaFallPayment:903}]
+client hotbar_select {"slot":2}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:2},limit=1] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:purple_soda_bucket",count:1,components:{"minecraft:custom_data":{SodaFallPayment:903}}}] if block 1030 119 1030 minecraft:air if block 1031 119 1030 minecraft:glass run say sodafall-real-paid-preimage-2
+expect sodafall-real-paid-preimage-2$
+client look_at {"pos":[1031.001,119.5,1030.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,119,1030],"face":"west"},"ranges":{"distance":[3,4.5]}}
+client-step 8 use {"ticks":1}
+cmd execute if block 1030 119 1030 alexscaves:purple_soda[level=0] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:2b,id:"alexscaves:purple_soda_bucket"}] run say sodafall-real-paid-source-2
+expect sodafall-real-paid-source-2$
+client assert_model {"pos":[1030,119,1030],"expected":"moddedmc:block/fluid/alexscaves/purple_soda/0"}
+cmd fill 1029 117 1030 1029 119 1030 minecraft:glass
+cmd execute if block 1030 117 1030 alexscaves:purple_soda[level=0] if block 1030 118 1030 alexscaves:purple_soda[level=0] if block 1030 119 1030 alexscaves:purple_soda[level=0] if block 1046 117 1030 minecraft:air if block 1046 118 1030 minecraft:air if block 1046 119 1030 minecraft:air if block 1029 117 1030 minecraft:glass if block 1029 118 1030 minecraft:glass if block 1029 119 1030 minecraft:glass if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:purple_soda_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:purple_soda_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] run say sodafall-real-paid-column-closed
+expect sodafall-real-paid-column-closed$
+cmd clear TestClient minecraft:bucket 0
+expect Found 3 matching item
+cmd tp TestClient 1038.5 127 1028.5 0 40
+client wait_position {"pos":[1038.5,127,1028.5],"tolerance":0.25}
+client wait_chunks
+cmd summon minecraft:pig 1030.5 125.5 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sodafall_wet"]}
+cmd summon minecraft:pig 1046.5 125.5 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sodafall_dry"]}
+cmd attribute @e[type=minecraft:pig,tag=sodafall_wet,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[type=minecraft:pig,tag=sodafall_dry,limit=1] minecraft:movement_speed base set 0
+cmd execute if entity @e[type=minecraft:pig,tag=sodafall_wet,nbt={NoAI:1b,Health:10f,OnGround:0b,fall_distance:0d},limit=1] if entity @e[type=minecraft:pig,tag=sodafall_dry,nbt={NoAI:1b,Health:10f,OnGround:0b,fall_distance:0d},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_wet,nbt={NoGravity:1b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_dry,nbt={NoGravity:1b},limit=1] if block 1030 125 1030 minecraft:air if block 1046 125 1030 minecraft:air run say sodafall-live-fresh-unfallen-bodies
+expect sodafall-live-fresh-unfallen-bodies$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_wet,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_dry,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_wet,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_dry,limit=1] Pos
+expect following entity data: \[.*d\]$
+client entity_bounds {"entity":{"pos":[1030.5,125.5,1030.5],"type":"minecraft:pig"},"expected":{"carrier_type":"minecraft:pig","logical_type":"minecraft:pig","pickable":true},"ranges":{"health":[10,10]},"timeout_ms":20000}
+client entity_bounds {"entity":{"pos":[1046.5,125.5,1030.5],"type":"minecraft:pig"},"expected":{"carrier_type":"minecraft:pig","logical_type":"minecraft:pig","pickable":true},"ranges":{"health":[10,10]},"timeout_ms":20000}
+cmd data merge entity @e[type=minecraft:pig,tag=sodafall_wet,limit=1] {NoAI:0b}
+cmd data merge entity @e[type=minecraft:pig,tag=sodafall_dry,limit=1] {NoAI:0b}
+cmd execute if entity @e[type=minecraft:pig,tag=sodafall_wet,nbt={Health:10f,OnGround:0b,fall_distance:0d},limit=1] if entity @e[type=minecraft:pig,tag=sodafall_dry,nbt={Health:10f,OnGround:0b,fall_distance:0d},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_wet,nbt={NoAI:1b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_dry,nbt={NoAI:1b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_wet,nbt={NoGravity:1b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_dry,nbt={NoGravity:1b},limit=1] if block 1030 117 1030 alexscaves:purple_soda[level=0] if block 1030 118 1030 alexscaves:purple_soda[level=0] if block 1030 119 1030 alexscaves:purple_soda[level=0] if block 1046 117 1030 minecraft:air if block 1046 118 1030 minecraft:air if block 1046 119 1030 minecraft:air run say sodafall-real-active-gravity
+expect sodafall-real-active-gravity$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:pig,tag=sodafall_wet,x=1030,y=120,z=1030,dx=0,dy=5,dz=0,nbt={Health:10f,OnGround:0b},limit=1] if entity @e[type=minecraft:pig,tag=sodafall_dry,x=1046,y=120,z=1030,dx=0,dy=5,dz=0,nbt={Health:10f,OnGround:0b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_wet,nbt={NoAI:1b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_dry,nbt={NoAI:1b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_wet,nbt={NoGravity:1b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_dry,nbt={NoGravity:1b},limit=1] at @e[type=minecraft:pig,tag=sodafall_wet,limit=1] if block ~ ~ ~ minecraft:air at @e[type=minecraft:pig,tag=sodafall_dry,limit=1] if block ~ ~ ~ minecraft:air run say sodafall-both-actual-dry-airborne-before-contact
+expect sodafall-both-actual-dry-airborne-before-contact$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_wet,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_dry,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_wet,limit=1] fall_distance
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.\d*[1-9]\d*)[df]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_dry,limit=1] fall_distance
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.\d*[1-9]\d*)[df]$
+tick 7
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:pig,tag=sodafall_wet,x=1030,y=114,z=1030,dx=0,dy=6,dz=0,nbt={Health:10f,OnGround:0b,fall_distance:0d},limit=1] if entity @e[type=minecraft:pig,tag=sodafall_dry,x=1046,y=114,z=1030,dx=0,dy=6,dz=0,nbt={Health:10f,OnGround:0b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_wet,nbt={NoAI:1b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_dry,nbt={NoAI:1b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_wet,nbt={NoGravity:1b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_dry,nbt={NoGravity:1b},limit=1] if block 1030 117 1030 alexscaves:purple_soda[level=0] if block 1030 118 1030 alexscaves:purple_soda[level=0] if block 1030 119 1030 alexscaves:purple_soda[level=0] if block 1046 117 1030 minecraft:air if block 1046 118 1030 minecraft:air if block 1046 119 1030 minecraft:air at @e[type=minecraft:pig,tag=sodafall_wet,limit=1] if block ~ ~ ~ alexscaves:purple_soda at @e[type=minecraft:pig,tag=sodafall_dry,limit=1] if block ~ ~ ~ minecraft:air run say sodafall-direct-contact-real-reset-dry-still-airborne
+expect sodafall-direct-contact-real-reset-dry-still-airborne$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_wet,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_dry,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_wet,limit=1] fall_distance
+expect following entity data: 0(?:\.0+)?[df]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_dry,limit=1] fall_distance
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.\d*[1-9]\d*)[df]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_wet,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_dry,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1030 117 1030 alexscaves:purple_soda[level=0] if block 1030 118 1030 alexscaves:purple_soda[level=0] if block 1030 119 1030 alexscaves:purple_soda[level=0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:purple_soda_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:purple_soda_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] run say sodafall-paid-no-copy-warm
+expect sodafall-paid-no-copy-warm$
+cmd clear TestClient minecraft:bucket 0
+expect Found 3 matching item
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1039
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+cmd execute if loaded 1024 120 1024 if loaded 1040 120 1024 run say sodafall-cold-both-real-chunks
+expect sodafall-cold-both-real-chunks$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:pig,tag=sodafall_wet,nbt={Health:10f,OnGround:0b,fall_distance:0d},limit=1] if entity @e[type=minecraft:pig,tag=sodafall_dry,nbt={Health:10f,OnGround:0b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_wet,nbt={NoAI:1b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_dry,nbt={NoAI:1b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_wet,nbt={NoGravity:1b},limit=1] unless entity @e[type=minecraft:pig,tag=sodafall_dry,nbt={NoGravity:1b},limit=1] if block 1030 117 1030 alexscaves:purple_soda[level=0] if block 1030 118 1030 alexscaves:purple_soda[level=0] if block 1030 119 1030 alexscaves:purple_soda[level=0] if block 1046 117 1030 minecraft:air if block 1046 118 1030 minecraft:air if block 1046 119 1030 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:purple_soda_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:purple_soda_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] if entity @a[name=TestClient,gamemode=survival,limit=1] at @e[type=minecraft:pig,tag=sodafall_wet,limit=1] if block ~ ~ ~ alexscaves:purple_soda at @e[type=minecraft:pig,tag=sodafall_dry,limit=1] if block ~ ~ ~ minecraft:air run say sodafall-cold-paid-direct-reset-dry-still-airborne
+expect sodafall-cold-paid-direct-reset-dry-still-airborne$
+cmd clear TestClient minecraft:bucket 0
+expect Found 3 matching item
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_wet,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_dry,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_wet,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_dry,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_wet,limit=1] fall_distance
+expect following entity data: 0(?:\.0+)?[df]$
+cmd data get entity @e[type=minecraft:pig,tag=sodafall_dry,limit=1] fall_distance
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.\d*[1-9]\d*)[df]$
+client assert_no_render_errors
+client disconnect
+stop
