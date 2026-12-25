@@ -5,3 +5,7 @@ In [the 1.22.9 Lobster](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a
 With the official Linux host pinned to engine `e6802932`, a real retaliating Hawk’s Lobster sting had **574 ticks remaining** on the old pack and **2,374 ticks remaining** on the repaired pack, at the same observation point. Its ordinary cod sting remained in the 600-tick class. No test assigned a target or effect to make the Hawk sting.
 
 A separate short-duration test gave the actual effect to equal-health subjects. At tick 24 the repaired Lobster and spider were both at 20 health; the cod and Banana Slug were at 17. When the sting expired only the arthropods died. An untreated Lobster stayed at 20. These tests isolate species and effect behavior; they do not certify brood spawning, burial or client animations.
+
+### Check a second release without guessing its carrier
+
+Run `python3 scripts/port_creature_type.py path/to/mod.jar` on a release you already have. A record means its registered factory and exact class bytes lead to a public instance getter that directly returns a known `MobType` field. It does not generate a native tag or change gameplay. Missing results mean the reader could not prove the type, not that the mob is nonarthropod. Indirect or obfuscated getters and substituted class definitions deliberately stay unclassified.
