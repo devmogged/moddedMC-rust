@@ -54,7 +54,7 @@ await 8 ^\[bot\] did: look-at
 bot use 2060 100 2020 up
 await 8 ^\[bot\] did: use 2060 100 2020 up$
 await-cmd 8 TransportCustodyConnectorFirstUnspent$ && execute if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{FrozenBeltConnector:84}}}] run say TransportCustodyConnectorFirstUnspent
-await-cmd 12 TransportCustodyConnectorFirstExactSelection$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{FrozenBeltConnector:84,"moddedmc:data":[B;12b,8b,0b,0b,100b,0b,0b,0b,-28b,7b,0b,0b,109b,105b,110b,101b,114b,97b,102b,116b,58b,111b,118b,101b,114b,119b,111b,114b,108b,100b]}}}]} run say TransportCustodyConnectorFirstExactSelection
+await-cmd 12 TransportCustodyConnectorFirstExactSelection$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{FrozenBeltConnector:84,"moddedmc:data":[B;12b,8b,0b,0b,100b,0b,0b,0b,-28b,7b,0b,0b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,111b,118b,101b,114b,119b,111b,114b,108b,100b]}}}]} run say TransportCustodyConnectorFirstExactSelection
 cmd time query gametime
 await 8 ^The game time is [0-9]+ tick\(s\)$
 cmd tick sprint 10t
@@ -63,7 +63,7 @@ cmd time query gametime
 await 8 ^The game time is [0-9]+ tick\(s\)$
 await-cmd 12 ^create:shaft\[axis=x,waterlogged=false\] at 2060 100 2020 Speed=16(?:\.0)?\s && kinetics 2060 100 2020
 await-cmd 12 ^create:shaft\[axis=x,waterlogged=false\] at 2060 100 2024 Speed=0(?:\.0)?\s && kinetics 2060 100 2024
-await-cmd 12 TransportCustodyConnectorSecondExactPreimage$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{FrozenBeltConnector:84,"moddedmc:data":[B;12b,8b,0b,0b,100b,0b,0b,0b,-28b,7b,0b,0b,109b,105b,110b,101b,114b,97b,102b,116b,58b,111b,118b,101b,114b,119b,111b,114b,108b,100b]}}}]} run say TransportCustodyConnectorSecondExactPreimage
+await-cmd 12 TransportCustodyConnectorSecondExactPreimage$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{FrozenBeltConnector:84,"moddedmc:data":[B;12b,8b,0b,0b,100b,0b,0b,0b,-28b,7b,0b,0b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,111b,118b,101b,114b,119b,111b,114b,108b,100b]}}}]} run say TransportCustodyConnectorSecondExactPreimage
 bot look-at 2060.5 100.5 2024.5
 await 8 ^\[bot\] did: look-at
 bot use 2060 100 2024 up
