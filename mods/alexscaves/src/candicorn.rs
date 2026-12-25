@@ -1,5 +1,6 @@
 //! Candicorn's ordinary, unmounted owner-defence combat from release 2.0.2.
 //! Mounted native tack and rider-driven combat live in riding.
+mod herd;
 mod riding;
 pub(crate) use riding::{interact as interact_tack, tick as tick_ridden};
 
@@ -21,12 +22,14 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     entities.require_extension(EntitiesExtension::Movement)?;
     entities.require_extension(EntitiesExtension::CombatEffects)?;
     entities.require_extension(EntitiesExtension::MobGeometry)?;
+    entities.require_extension(EntitiesExtension::Data)?;
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Taming)?;
     mobs.require_extension(MobsExtension::PetsSeats)?;
     mobs::require_attribute_modifiers()?;
     mob_ai::require()?.require_extension(MobAiExtension::Combat)?;
     mob_ai::require_goals()?;
+    mob_ai::require_goal_control()?;
     mob_ai::require_stateful_goals()?;
     Ok(())
 }
@@ -37,6 +40,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let goals = mob_ai::require_goals().map_err(invalid)?;
     goals.add(registry, ID, 1, NativeGoal::OwnerHurtByTarget)?;
     goals.add(registry, ID, 2, NativeGoal::OwnerHurtTarget)?;
+    herd::register(registry)?;
     mob_ai::require_stateful_goals()
         .map_err(invalid)?
         .add::<Defense>(
@@ -135,13 +139,13 @@ impl StatefulGoal for Defense {
         else {
             return false;
         };
-        let Some(owner) = registry.pet_owner(mob) else {
-            return false;
-        };
-        // Do not take over rider inputs, wild herd protection or immobile baby combat.
+        herd::retire_if_not_wild(world, mob, registry);
+        let owner = registry.pet_owner(mob);
+        // The same released adult melee controller serves the existing owner
+        // goals and a wild adult's genuine, currently owned herd alert.
         if crate::mob_catalog::logical_entity_id(mob) != ID
             || !registry.passengers(mob).is_empty()
-            || mob.age().is_none_or(|age| age < 0)
+            || registry.age(mob).is_none_or(|age| age < 0)
             || mob.flags() & abi::ENTITY_PASSENGER != 0
             || mob
                 .opaque_data("alexscaves:dinosaur_command")
@@ -150,12 +154,14 @@ impl StatefulGoal for Defense {
             return false;
         }
         self.target = ai.target(mob).filter(|&id| {
-            api.with_entity(world, id, |other| {
-                other.flags() & abi::ENTITY_ALIVE != 0
-                    && registry.uuid(other) != Some(owner)
-                    && !registry.allied(mob, other)
-            })
-            .unwrap_or(false)
+            (owner.is_some() || herd::owns_target(world, mob, id))
+                && api
+                    .with_entity(world, id, |other| {
+                        other.flags() & abi::ENTITY_ALIVE != 0
+                            && owner.is_none_or(|owner| registry.uuid(other) != Some(owner))
+                            && !registry.allied(mob, other)
+                    })
+                    .unwrap_or(false)
         });
         self.target.is_some()
     }
@@ -219,10 +225,11 @@ impl StatefulGoal for Defense {
 
         if let Some(mut charge) = self.charge.take() {
             ai.stop(mob);
-            let Some(owner) = registry.pet_owner(mob) else {
+            let owner = registry.pet_owner(mob);
+            if owner.is_none() && !herd::owns_target(world, mob, id) {
                 self.set_running(mob, false);
                 return;
-            };
+            }
             charge.ticks += 1;
             // Host wall overlap is conservative; exact wide eye-plane wall checks
             // for the Java model are not claimed by this first server subset.
@@ -259,7 +266,7 @@ impl StatefulGoal for Defense {
                             != abi::ENTITY_ALIVE
                             // CandicornEntity is a TamableAnimal in the release.
                             // The horse carrier doesn't include its saved owner in allied().
-                            || registry.uuid(other) == Some(owner)
+                            || owner.is_some_and(|owner| registry.uuid(other) == Some(owner))
                             || registry.allied(mob, other)
                             || crate::mob_catalog::logical_entity_id(other) == ID
                             || matches!(registry.game_mode(other), Some(1 | 3))
