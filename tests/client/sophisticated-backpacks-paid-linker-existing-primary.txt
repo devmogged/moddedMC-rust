@@ -1,0 +1,167 @@
+# Stock Java 26.3: the remaining Backpack-specific paid BIND_EXISTING recipe outcome.
+# Use the original physical primary and marked spare key, not an authored archive.
+seed 2091
+area 12 149 12 28 157 28
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd forceload add 12 12 28 28
+tick 20
+cmd fill 12 149 12 28 149 28 minecraft:smooth_stone
+cmd fill 12 150 12 28 157 28 minecraft:air
+cmd setworldspawn 20 150 16
+cmd setblock 20 150 19 minecraft:crafting_table
+client join {"timeout_ms":300000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[20.5,150,16.5],"yaw":0,"pitch":25}
+client look_at {"pos":[20.5,150.5,19.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[20,150,19]}
+cmd execute if loaded 12 150 12 if loaded 28 150 12 if loaded 12 150 28 if loaded 28 150 28 if block 20 149 16 minecraft:smooth_stone if block 20 150 19 minecraft:crafting_table if entity @a[name=TestClient,gamemode=survival] run say BP_REBIND_ARENA
+expect \bBP_REBIND_ARENA$
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_name="Original camp key",minecraft:custom_data={RebindKey:1510}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:backpack[minecraft:custom_name="Rebind camp",minecraft:custom_data={RebindBag:1511}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_name="Spare camp key",minecraft:custom_data={RebindKey:1512}] 2
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:iron_backpack[minecraft:custom_name="Rebind remote",minecraft:custom_data={RebindBag:1513}]
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_data={RebindCargo:1514}] 7
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{RebindKey:1510}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{RebindBag:1511}}}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{RebindKey:1512}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{RebindBag:1513}}}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{RebindCargo:1514}}}] unless data entity TestClient Inventory[{Slot:5b}] run say BP_REBIND_REAL_FUNDING
+expect \bBP_REBIND_REAL_FUNDING$
+# The already qualified CREATE_PRIMARY is the genuine funded precondition.
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/2","equals":"Linked when crafted"}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":38,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{RebindKey:1510}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{RebindBag:1511}}}].components."minecraft:custom_data"."moddedmc:data" run say BP_REBIND_PRIMARY_PAID
+expect \bBP_REBIND_PRIMARY_PAID$
+client close_screen
+client look_at {"pos":[20.5,158.0,16.5]}
+client hotbar_select {"slot":1}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/85/count","equals":7}
+client-step 15 slot_click {"slot":85,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{RebindCargo:1514}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{RebindCargo:1514}}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{RebindBag:1511}}}].components."minecraft:custom_data"."moddedmc:data" run say BP_REBIND_BANK_PAID
+expect \bBP_REBIND_BANK_PAID$
+# The original marked primary is now stocked. Pay only one of two marked spare keys.
+client look_at {"pos":[20.5,150.5,19.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[20,150,19]}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{RebindKey:1510}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{RebindBag:1511}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{RebindKey:1512}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:5b}] run say BP_REBIND_REAL_SPARE_PAYER
+expect \bBP_REBIND_REAL_SPARE_PAYER$
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client-step 10 slot_click {"slot":39,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":7,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/2","equals":"Linked when crafted"}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":42,"button":0}
+client read_screen {"tooltip_slot":42}
+client assert_result {"pointer":"/slots/42/tooltip/2","equals":"Linked to: Rebind camp"}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":39,"button":0}
+client-step 10 slot_click {"slot":7,"button":0}
+client-step 10 slot_click {"slot":38,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{RebindKey:1510}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{RebindBag:1511}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{RebindKey:1512}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{RebindKey:1512}}}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedcore:ender_linker"}}] run say BP_REBIND_EXISTING_PAID
+expect \bBP_REBIND_EXISTING_PAID$
+# Spend only that newly rebound key on the distinct actual empty marked alias.
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{RebindBag:1513}}}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{RebindKey:1512}}}].components."minecraft:custom_data"."moddedmc:data" run say BP_REBIND_ALIAS_PAYER
+expect \bBP_REBIND_ALIAS_PAYER$
+client-step 10 slot_click {"slot":40,"button":0}
+client-step 10 slot_click {"slot":4,"button":0}
+client-step 10 slot_click {"slot":42,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":40,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{RebindBag:1513}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{RebindKey:1510}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{RebindKey:1512}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{RebindCargo:1514}}}] run say BP_REBIND_ALIAS_PAID
+expect \bBP_REBIND_ALIAS_PAID$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 12 12 28 28
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[20.5,150,16.5],"yaw":0,"pitch":25}
+cmd execute if loaded 12 150 12 if loaded 28 150 12 if loaded 12 150 28 if loaded 28 150 28 if block 20 149 16 minecraft:smooth_stone if block 20 150 19 minecraft:crafting_table if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{RebindBag:1511}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{RebindBag:1513}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{RebindKey:1510}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{RebindKey:1512}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{RebindCargo:1514}}}] run say BP_REBIND_COLD_CUSTODY
+expect \bBP_REBIND_COLD_CUSTODY$
+client look_at {"pos":[20.5,158.0,16.5]}
+client hotbar_select {"slot":3}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 15 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{RebindCargo:1514}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{RebindCargo:1514}}}}] run say BP_REBIND_COLD_PAID
+expect \bBP_REBIND_COLD_PAID$
+client look_at {"pos":[20.5,158.0,16.5]}
+client hotbar_select {"slot":1}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{RebindBag:1511}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{RebindBag:1513}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{RebindKey:1510}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{RebindKey:1512}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedcore:ender_linker"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:iron_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{RebindCargo:1514}}}}] run say BP_REBIND_FINAL_NO_COPY
+expect \bBP_REBIND_FINAL_NO_COPY$
+cmd clear TestClient minecraft:emerald 0
+expect Found 7 matching item
+cmd clear TestClient sophisticatedbackpacks:backpack 0
+expect Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:iron_backpack 0
+expect Found 1 matching item
+cmd clear TestClient sophisticatedcore:ender_linker 0
+expect Found 2 matching item
+client assert_no_render_errors
+client disconnect
+stop

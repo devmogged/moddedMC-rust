@@ -11,7 +11,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_actions
-from port_classfile import read_classes
+from port_classfile import control_edges, control_reachable, owned_control_scope, read_classes
 from port_config_static import SPECS
 from port_jar import MAX_TOTAL, RESERVED, Release, decode, safe_path
 
@@ -1178,9 +1178,8 @@ def _period_receiver(methods, owner, descriptor, static, code, index, source):
                 or any(op[:2] in (("STORE", "0"), ("STORE", "1"), ("INC", "0"), ("INC", "1"))
                        for op in ops[:i])):
             return False
-        from port_blocks import _saved_control, _saved_scope
         constructor = ops[1:]
-        return _saved_scope(constructor, _saved_control(constructor), i - 1, owner, None)
+        return owned_control_scope(constructor, control_edges(constructor), i - 1, owner, None)
     # The existing registered breathing event explicitly takes the Level of
     # the supplied living entity. Follow only those two original local stores.
     if not static or descriptor != f"(L{WORLD_BREATHE};)V" or index < 8:
@@ -1211,10 +1210,7 @@ def world_tick_divisor(methods, profile):
     static, code = body[0] == ("STATIC",), body[1:]
     if not code or any(op[0].endswith("SWITCH") or op[0] in ("JSR", "JSR_W", "RET", "RET_W") for op in code):
         raise ValueError("unresolved world tick control flow")
-    from port_blocks import _saved_control, _saved_reachable
-    control = [("RETURN",) if op[0] in {"ARETURN", "IRETURN", "FRETURN", "DRETURN", "LRETURN"} else op
-               for op in code]
-    reachable = _saved_reachable(_saved_control(control), 0)
+    reachable = control_reachable(control_edges(code, value_returns=True), 0)
     found = []
     clocks = {("INVOKEVIRTUAL", WORLD_LEVEL, name, "()J") for name in ("getGameTime", "m_46467_")}
     for i, op in enumerate(code):
