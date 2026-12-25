@@ -107,8 +107,6 @@ client disconnect
 restart
 cmd forceload add 1024 1024 1039 1039
 tick 20
-cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 run say CAMP_RETURN_COLD_LOADED
-expect \bCAMP_RETURN_COLD_LOADED$
 live 120000
 client reconnect {"timeout_ms":120000}
 freeze
@@ -116,6 +114,8 @@ client wait_resource_pack
 client wait_chunks
 cmd tp TestClient 1027.5 100 1029.5 180 35
 client wait_position {"pos":[1027.5,100,1029.5],"tolerance":0.15}
+cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 run say CAMP_RETURN_COLD_LOADED
+expect \bCAMP_RETURN_COLD_LOADED$
 client hotbar_select {"slot":0}
 tick 4
 cmd execute if data entity TestClient {SelectedItemSlot:0} if block 1027 100 1027 sophisticatedbackpacks:netherite_backpack_block if block 1027 100 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1027 100 1025 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say CAMP_RETURN_COLD_DEPLOYED
@@ -185,8 +185,6 @@ client disconnect
 restart
 cmd forceload add 1024 1024 1039 1039
 tick 20
-cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 run say CAMP_RETURN_OCCUPIED_LOADED
-expect \bCAMP_RETURN_OCCUPIED_LOADED$
 live 120000
 client reconnect {"timeout_ms":120000}
 freeze
@@ -194,6 +192,8 @@ client wait_resource_pack
 client wait_chunks
 cmd tp TestClient 1030.5 100 1036.5 180 35
 client wait_position {"pos":[1030.5,100,1036.5],"tolerance":0.15}
+cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 run say CAMP_RETURN_OCCUPIED_LOADED
+expect \bCAMP_RETURN_OCCUPIED_LOADED$
 client hotbar_select {"slot":0}
 tick 4
 cmd execute if block 1030 100 1034 sophisticatedbackpacks:netherite_backpack_block if block 1030 100 1033 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1030 100 1032 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"minecraft:iron_chestplate"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say CAMP_RETURN_OCCUPIED_COLD
