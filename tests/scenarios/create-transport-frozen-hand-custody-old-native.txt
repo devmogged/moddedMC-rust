@@ -1,0 +1,142 @@
+# Genuine old frozen hand-custody discrimination: direct Depot insertion loss, Depot pickup duplication, stopped Belt pickup duplication.
+# All stacks enter actual paid hand or physical ground owner paths. Never modify the saved block-entity inventory.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd forceload add 2056 2008 2068 2030
+await-cmd 30 TransportCustodyArenaLoaded$ && execute if loaded 2056 100 2008 if loaded 2068 100 2008 if loaded 2056 100 2030 if loaded 2068 100 2030 run say TransportCustodyArenaLoaded
+cmd fill 2056 99 2008 2068 99 2030 minecraft:stone
+cmd fill 2056 100 2008 2068 105 2030 minecraft:air
+await-cmd 15 TransportCustodyRealFloor$ && execute if loaded 2056 100 2008 if loaded 2068 100 2008 if loaded 2056 100 2030 if loaded 2068 100 2030 if block 2060 99 2012 minecraft:stone if block 2063 99 2012 minecraft:stone if block 2060 99 2020 minecraft:stone if block 2060 99 2024 minecraft:stone if block 2060 100 2012 minecraft:air if block 2063 100 2012 minecraft:air run say TransportCustodyRealFloor
+cmd item replace entity tester hotbar.0 with create:depot 2
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar
+cmd tp tester 2060.5 100 2010.5 0 20
+await 8 \[bot\] teleported to .*2060\.5.*2010\.5
+await-cmd 8 TransportCustodyDepotPayer$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:depot",count:2}]} run say TransportCustodyDepotPayer
+bot look-at 2060.5 99.99 2012.5
+await 8 ^\[bot\] did: look-at
+bot place 2060 99 2012
+await-cmd 15 TransportCustodyFirstDepotPaid$ && execute if block 2060 100 2012 create:depot if data entity tester Inventory[{Slot:0b,id:"create:depot",count:1}] unless data block 2060 100 2012 HeldItem run say TransportCustodyFirstDepotPaid
+cmd tp tester 2063.5 100 2010.5 0 20
+await 8 \[bot\] teleported to .*2063\.5.*2010\.5
+bot look-at 2063.5 99.99 2012.5
+await 8 ^\[bot\] did: look-at
+bot place 2063 99 2012
+await-cmd 15 TransportCustodySecondDepotPaid$ && execute if block 2060 100 2012 create:depot if block 2063 100 2012 create:depot unless data entity tester Inventory[{id:"create:depot"}] unless data block 2063 100 2012 HeldItem run say TransportCustodySecondDepotPaid
+cmd item replace entity tester hotbar.0 with minecraft:copper_ingot[minecraft:custom_data={FrozenDepotReturn:82}] 2
+await-cmd 8 TransportCustodyDepotReturnPayer$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{FrozenDepotReturn:82}}}]} run say TransportCustodyDepotReturnPayer
+bot look-at 2063.5 100.8125 2012.5
+await 8 ^\[bot\] did: look-at
+bot use 2063 100 2012 up
+await 8 ^\[bot\] did: use 
+await-cmd 15 TransportCustodyDepotWarmPaid$ && execute if data block 2063 100 2012 HeldItem.Item{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{FrozenDepotReturn:82}}} unless data entity tester Inventory[{id:"minecraft:copper_ingot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{FrozenDepotReturn:82}}}}] run say TransportCustodyDepotWarmPaid
+cmd setblock 2059 100 2020 create:creative_motor[facing=east]
+cmd setblock 2060 100 2020 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2060 100 2024 create:shaft[axis=x,waterlogged=false]
+cmd tp tester 2061.5 100 2022.5 0 20
+await 8 \[bot\] teleported to .*2061\.5.*2022\.5
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2059 100 2020 Speed=16(?:\.0)?\s && kinetics 2059 100 2020
+await-cmd 15 TransportCustodyBeltShaftReady$ && execute if block 2060 100 2020 create:shaft[axis=x,waterlogged=false] if block 2060 100 2024 create:shaft[axis=x,waterlogged=false] run say TransportCustodyBeltShaftReady
+cmd item replace entity tester hotbar.0 with create:belt_connector[minecraft:custom_data={FrozenBeltConnector:84}]
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar
+await-cmd 8 TransportCustodyConnectorPayer$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{FrozenBeltConnector:84}}}]} run say TransportCustodyConnectorPayer
+cmd tick freeze
+await 8 The game is frozen
+bot look-at 2060.5 100.5 2020.5
+await 8 ^\[bot\] did: look-at
+bot use 2060 100 2020 up
+await 8 ^\[bot\] did: use 
+await-cmd 8 TransportCustodyConnectorFirstUnspent$ && execute if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{FrozenBeltConnector:84}}}] run say TransportCustodyConnectorFirstUnspent
+cmd tick step 10
+await 8 Stepping 10 tick\(s\)
+bot look-at 2060.5 100.5 2024.5
+await 8 ^\[bot\] did: look-at
+bot use 2060 100 2024 up
+await 8 ^\[bot\] did: use 
+cmd tick step 8
+await 8 Stepping 8 tick\(s\)
+await-cmd 12 TransportCustodyPhysicalBeltPaid$ && execute if block 2060 100 2020 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 2060 100 2022 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 2060 100 2024 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if data block 2060 100 2020 {IsController:1b,Length:5} unless data entity tester Inventory[{id:"create:belt_connector"}] run say TransportCustodyPhysicalBeltPaid
+cmd kinetics 2059 100 2020 0
+cmd tick step 4
+await 8 Stepping 4 tick\(s\)
+await-cmd 12 ^create:creative_motor\[facing=east\] at 2059 100 2020 Speed=0(?:\.0)?\s && kinetics 2059 100 2020
+await-cmd 12 ^create:belt\[facing=south,part=middle,slope=horizontal,waterlogged=false\] at 2060 100 2022 Speed=0(?:\.0)?\s && kinetics 2060 100 2022
+# A real selected player inventory Throw supplies the physical marked source. The saved belt remains empty until normal item landing.
+cmd tp tester 2060.5 101 2022.5 0 90
+await 8 \[bot\] teleported to .*2060\.5.*2022\.5
+cmd item replace entity tester hotbar.3 with minecraft:amethyst_shard[minecraft:custom_data={FrozenBeltReturn:83}] 3
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar
+await-cmd 8 TransportCustodyRealDropPayer$ && execute if data entity tester {SelectedItemSlot:3,Inventory:[{Slot:3b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}]} unless data block 2060 100 2020 Inventory.Items[{Item:{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] run say TransportCustodyRealDropPayer
+bot look-at 2060.5 100.8125 2022.5
+await 8 ^\[bot\] did: look-at
+bot expect inventory-within 10 slot 39 minecraft:amethyst_shard 3
+await 15 ^\[bot\] expect inventory ok slot 39
+bot inventory-click 39 drop-stack
+await 8 ^\[bot\] did: inventory-click 39 drop-stack
+await-cmd 12 TransportCustodyPhysicalDroppedPayer$ && execute unless data entity tester Inventory[{id:"minecraft:amethyst_shard"}] if entity @e[type=minecraft:item,x=2060.5,y=102.32,z=2022.5,distance=..0.6,nbt={Item:{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] run say TransportCustodyPhysicalDroppedPayer
+cmd tp tester 2062.5 100 2022.5 0 20
+await 8 \[bot\] teleported to .*2062\.5.*2022\.5
+cmd tick step 20
+await 8 Stepping 20 tick\(s\)
+await-cmd 12 TransportCustodyBeltSavedPaid$ && execute if data block 2060 100 2020 Inventory.Items[{Item:{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] if entity @e[type=minecraft:item_display,x=2060.5,y=100.85,z=2022.5,distance=..0.45,nbt={item:{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] unless data entity tester Inventory[{id:"minecraft:amethyst_shard"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] run say TransportCustodyBeltSavedPaid
+# No further server game tick is allowed until the actual normal cold restart.
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tp tester 2060.5 100 2010.5 0 20
+await 8 \[bot\] teleported to .*2060\.5.*2010\.5
+cmd item replace entity tester hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={FrozenDepotInsert:81}] 3
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar
+await-cmd 8 TransportCustodyFrozenInsertionPreimage$ && execute if data entity tester {SelectedItemSlot:2,Inventory:[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{FrozenDepotInsert:81}}}]} if block 2060 100 2012 create:depot unless data block 2060 100 2012 HeldItem unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{FrozenDepotInsert:81}}}}] run say TransportCustodyFrozenInsertionPreimage
+bot look-at 2060.5 100.8125 2012.5
+await 8 ^\[bot\] did: look-at
+bot use 2060 100 2012 up
+await 8 ^\[bot\] did: use 
+await-cmd 12 OldFrozenDepotInsertionMissingSaved$ && execute if block 2060 100 2012 create:depot unless data entity tester Inventory[{id:"minecraft:iron_ingot"}] unless data block 2060 100 2012 HeldItem unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{FrozenDepotInsert:81}}}}] run say OldFrozenDepotInsertionMissingSaved
+cmd tp tester 2063.5 100 2010.5 0 20
+await 8 \[bot\] teleported to .*2063\.5.*2010\.5
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar
+await-cmd 8 TransportCustodyFrozenDepotPickupReady$ && execute if data entity tester {SelectedItemSlot:0} unless data entity tester Inventory[{Slot:0b}] if data block 2063 100 2012 HeldItem.Item{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{FrozenDepotReturn:82}}} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{FrozenDepotReturn:82}}}}] run say TransportCustodyFrozenDepotPickupReady
+bot look-at 2063.5 100.8125 2012.5
+await 8 ^\[bot\] did: look-at
+bot use 2063 100 2012 up
+await 8 ^\[bot\] did: use 
+await-cmd 12 OldFrozenDepotPickupTwoOwners$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{FrozenDepotReturn:82}}}] if data block 2063 100 2012 HeldItem.Item{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{FrozenDepotReturn:82}}} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{FrozenDepotReturn:82}}}}] run say OldFrozenDepotPickupTwoOwners
+cmd tp tester 2062.5 100 2022.5 0 20
+await 8 \[bot\] teleported to .*2062\.5.*2022\.5
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar
+await-cmd 8 TransportCustodyFrozenBeltPickupReady$ && execute if data entity tester {SelectedItemSlot:1} unless data entity tester Inventory[{Slot:1b}] if data block 2060 100 2020 Inventory.Items[{Item:{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] run say TransportCustodyFrozenBeltPickupReady
+bot look-at 2060.5 100.82 2022.5
+await 8 ^\[bot\] did: look-at
+bot use 2060 100 2022 up
+await 8 ^\[bot\] did: use 
+await-cmd 12 OldFrozenBeltPickupTwoOwners$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}] if data block 2060 100 2020 Inventory.Items[{Item:{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] run say OldFrozenBeltPickupTwoOwners
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot quit
+stop
+# Actual normal cold startup remains frozen. Assert all actual source and player images, no fake replacement.
+start frozen
+cmd forceload add 2056 2008 2068 2030
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2062.5 100 2022.5 0 20
+await 8 \[bot\] teleported to .*2062\.5.*2022\.5
+await-cmd 30 TransportCustodyColdLoaded$ && execute if loaded 2056 100 2008 if loaded 2068 100 2008 if loaded 2056 100 2030 if loaded 2068 100 2030 run say TransportCustodyColdLoaded
+await-cmd 15 OldColdDepotInsertionLost$ && execute if block 2060 100 2012 create:depot unless data block 2060 100 2012 HeldItem unless data entity tester Inventory[{id:"minecraft:iron_ingot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{FrozenDepotInsert:81}}}}] run say OldColdDepotInsertionLost
+await-cmd 15 OldColdDepotPickupDuplicate$ && execute if block 2063 100 2012 create:depot if data block 2063 100 2012 HeldItem.Item{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{FrozenDepotReturn:82}}} if data entity tester Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{FrozenDepotReturn:82}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{FrozenDepotReturn:82}}}}] run say OldColdDepotPickupDuplicate
+await-cmd 15 OldColdBeltPickupDuplicate$ && execute if block 2060 100 2020 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 2060 100 2022 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if data block 2060 100 2020 Inventory.Items[{Item:{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] run say OldColdBeltPickupDuplicate
+await-cmd 8 No items were found && clear tester minecraft:iron_ingot 0
+await-cmd 8 Found 2 matching item && clear tester minecraft:copper_ingot 0
+await-cmd 8 Found 3 matching item && clear tester minecraft:amethyst_shard 0
+reject-log (?i)panicked|trapped|could not save|failed to register|\[bot\] error
+bot quit
+stop
