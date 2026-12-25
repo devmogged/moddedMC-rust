@@ -1203,6 +1203,75 @@ class TestStructures(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "bad-jigsaw-meta.zip", release, report, files)
 
+    def test_structure_spawn_override_preserves_modern_legacy_and_empty_pools(self):
+        rows = data()
+        path = "demo/worldgen/structure/town.json"
+        overrides = {
+            "monster": dict(bounding_box="piece", spawns=[
+                dict(type="demo:bomber", weight=1, count=1),
+                dict(type="minecraft:zombie", weight=(1 << 31) - 1,
+                     count=dict(type="minecraft:uniform", min_inclusive=2, max_inclusive=3)),
+                dict(type="minecraft:skeleton", weight=2, count=dict(min_inclusive=2)),
+                dict(type="minecraft:spider", weight=3, count=dict(max_inclusive=3)),
+                dict(type="minecraft:creeper", weight=4, minCount=2, max_count=3),
+                dict(type="minecraft:slime", weight=5, min_count=1, maxCount=1),
+                dict(type="minecraft:witch", weight=6),
+                dict(type="minecraft:witch", weight=6, min_count=None, max_count=None, count=None),
+            ]),
+            "creature": dict(bounding_box="full", spawns=[]),
+        }
+        rows["worldgen/structure/town.json"]["spawn_overrides"] = overrides
+        release = self.jar("structure-spawns.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        output = self.root / "structure-spawns.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read("data/" + path),
+                             json.dumps(rows["worldgen/structure/town.json"]).encode())
+
+    def test_unsupported_structure_spawn_overrides_require_review_before_staging(self):
+        path = "demo/worldgen/structure/town.json"
+        good = dict(type="minecraft:zombie", weight=1, count=1)
+        invalid = [
+            (None, "expected an object"),
+            ({"demo:monster": dict(bounding_box="piece", spawns=[good])}, "unsupported structure spawn category"),
+            ({"monster": dict(bounding_box="unknown", spawns=[good])}, "unsupported structure spawn bounding box"),
+            ({"monster": dict(bounding_box="piece")}, "expected a list"),
+        ]
+        entries = [
+            (dict(good, weight=0), "invalid structure spawn weight"),
+            (dict(good, weight=True), "invalid structure spawn weight"),
+            (dict(good, weight=1 << 31), "invalid structure spawn weight"),
+            (dict(good, type=None), "invalid structure reference"),
+            (dict(good, count=False), "expected an object"),
+            (dict(good, count=1.5), "expected an object"),
+            (dict(good, count=1 << 32), "invalid or excessive structure spawn count"),
+            (dict(good, count=0), "invalid or excessive structure spawn count"),
+            (dict(good, count=dict(min_inclusive=None)), "invalid or excessive structure spawn count"),
+            (dict(good, count=dict(min_inclusive=3, max_inclusive=2)), "invalid or excessive structure spawn count"),
+            (dict(good, count=dict(max_inclusive=1025)), "invalid or excessive structure spawn count"),
+            (dict(good, count=dict(type="minecraft:weighted_list")), "unsupported structure spawn count provider"),
+            (dict(good, count=dict(type="minecraft:constant", value=2)), "unsupported structure spawn count provider"),
+            (dict(good, minCount=1), "ambiguous modern and legacy structure spawn count"),
+            (dict(good, count=None, min_count=1, minCount=1), "ambiguous structure spawn count alias"),
+            (dict(good, count=None, min_count=2), "invalid or excessive structure spawn count"),
+            (dict(good, count=None, minCount=-1, maxCount=2), "invalid or excessive structure spawn count"),
+        ]
+        invalid += [({"monster": dict(bounding_box="piece", spawns=[entry])}, message)
+                    for entry, message in entries]
+        for overrides, message in invalid:
+            with self.subTest(overrides=overrides):
+                rows = data()
+                rows["worldgen/structure/town.json"]["spawn_overrides"] = overrides
+                release = self.jar("bad-structure-spawns.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(message, row["review"][path])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "bad-structure-spawns.zip", release, report, files)
+
     def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
         self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])
         self.assertEqual(list(structures.weighted([dict(element="x")], "element")), ["x"])
