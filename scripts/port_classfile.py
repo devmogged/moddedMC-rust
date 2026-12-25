@@ -10,7 +10,7 @@ import tempfile
 import threading
 import time
 import zipfile
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -265,6 +265,87 @@ def straight_line(code):
             return False
         returned = opcode in {"RETURN", "ARETURN", "IRETURN", "LRETURN", "FRETURN", "DRETURN"}
     return True
+
+
+def control_edges(body, *, value_returns=False):
+    """Explicit normalized JVM graph; preserve the original reader's rejection contract.
+
+    The default is the original void saved-field dialect. Existing callers that
+    normalized typed return instructions may opt in without copying the body.
+    Their individual receiver, instruction, branch and admission guards stay separate.
+    """
+    edges = []
+    for pc, op in enumerate(body):
+        kind = op[0]
+        if kind.startswith(("IF", "GOTO")):
+            if len(op) != 2 or not op[1].isdigit() or not 0 <= int(op[1]) < len(body):
+                raise ValueError("invalid saved-field branch")
+            targets = (int(op[1]), pc + 1) if kind.startswith("IF") else (int(op[1]),)
+        elif kind in {"RETURN", "ATHROW"} or (
+                value_returns and kind in {"ARETURN", "IRETURN", "FRETURN", "DRETURN", "LRETURN"}):
+            targets = ()
+        elif kind.endswith("SWITCH") or kind.startswith(("JSR", "RET")):
+            raise ValueError("unsupported saved-field control flow")
+        else:
+            targets = (pc + 1,)
+        if any(target >= len(body) for target in targets):
+            raise ValueError("saved-field control flow falls out of method")
+        edges.append(targets)
+    return edges
+
+
+def control_reachable(edges, start, stop=None, *, forward=False):
+    """Reachable program counters, omitting a reviewed node or backward edges on request."""
+    seen, todo = set(), [start]
+    while todo:
+        pc = todo.pop()
+        if pc not in seen and pc != stop:
+            seen.add(pc)
+            if forward:
+                todo.extend(target for target in edges[pc] if target > pc)
+            else:
+                todo.extend(edges[pc])
+    return seen
+
+
+def control_predecessors(edges):
+    predecessors = defaultdict(set)
+    for pc, targets in enumerate(edges):
+        for target in targets:
+            predecessors[target].add(pc)
+    return predecessors
+
+
+def linear_predecessors(predecessors, start, stop):
+    """No alternate incoming edge into the selected instruction region's interior."""
+    return all(predecessors[pc] == {pc - 1} for pc in range(start + 1, stop))
+
+
+def owned_control_scope(body, edges, pc, owner, guard):
+    """Original unconditional or same-owner boolean scope proof for selected operands."""
+    if pc not in control_reachable(edges, 0):
+        return False
+    if guard is None:
+        # Every successful completion goes through this same operation.
+        return not any(body[i] == ("RETURN",) for i in control_reachable(edges, 0, pc))
+    predicate = [("LOAD", "0"), ("INVOKEVIRTUAL", owner, guard, "()Z")]
+    for index in range(2, len(body)):
+        kind = body[index][0]
+        if kind not in {"IFEQ", "IFNE"} or body[index - 2:index] != predicate:
+            continue
+        targets = edges[index]
+        yes, no = targets if kind == "IFNE" else targets[::-1]
+        negative = control_reachable(edges, no)
+        without = control_reachable(edges, yes, pc)
+        if (pc in control_reachable(edges, yes) and pc not in negative
+                and index not in control_reachable(edges, 0, index - 1)
+                and index - 1 not in control_reachable(edges, 0, index - 2)
+                and pc not in control_reachable(edges, 0, index)
+                and not negative & without
+                and not any(body[i] == ("RETURN",) for i in without)
+                and not any(n <= i for i in without for n in edges[i])):
+            return True
+    return False
 
 
 class MethodRows(dict):

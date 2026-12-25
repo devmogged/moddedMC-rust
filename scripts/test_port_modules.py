@@ -2011,12 +2011,66 @@ class StraightLineReaderProof(JavaFixture):
         selected = methods[owner, "selected", "(I)I"]
         self.assertIn(("ATHROW",), refused)
         self.assertTrue(any(op[0].endswith("SWITCH") for op in selected))
+        from port_classfile import control_edges, control_reachable
+
+        # This same actual compiled method has a value return. Only the
+        # original typed-return callers opt in; saved-field void proof does not.
+        edges = control_edges(accepted[1:], value_returns=True)
+        self.assertEqual(edges, [(1,), ()])
+        self.assertEqual(control_reachable(edges, 0), {0, 1})
+        with self.assertRaisesRegex(ValueError, "saved-field control flow falls out of method"):
+            control_edges(accepted[1:])
+        self.assertEqual(control_edges(refused[1:], value_returns=True)[-1], ())
+        with self.assertRaisesRegex(ValueError, "unsupported saved-field control flow"):
+            control_edges(selected[1:], value_returns=True)
         for admit in (port_factories.straight, port_fluids.straight):
             self.assertTrue(admit(accepted))
             self.assertFalse(admit(refused))
             self.assertFalse(admit(selected))
         self.assertTrue(port_layouts.straight_constructor(methods[owner, "<init>", "()V"]))
         self.assertFalse(port_layouts.straight_constructor(methods[owner, "<init>", "(Z)V"]))
+
+    def test_shared_control_flow_keeps_scope_and_operand_fences_distinct(self):
+        from port_classfile import (control_edges, control_predecessors, control_reachable,
+                                    linear_predecessors, owned_control_scope)
+
+        body = [("LOAD", "0"), ("IFEQ", "4"), ("INT", "1"), ("GOTO", "5"),
+                ("INT", "2"), ("IRETURN",)]
+        graph = control_edges(body, value_returns=True)
+        self.assertEqual(graph, [(1,), (4, 2), (3,), (5,), (5,), ()])
+        predecessors = control_predecessors(graph)
+        self.assertEqual(predecessors[5], {3, 4})
+        self.assertEqual(predecessors[0], set())
+        self.assertTrue(linear_predecessors(predecessors, 2, 4))
+        self.assertFalse(linear_predecessors(predecessors, 4, 6))
+        self.assertEqual(control_reachable(graph, 0, 4), {0, 1, 2, 3, 5})
+        self.assertEqual(control_reachable(graph, 0), set(range(6)))
+
+        loop = control_edges([("INT", "1"), ("IFEQ", "3"), ("GOTO", "1"), ("RETURN",)])
+        self.assertEqual(control_reachable(loop, 2), {1, 2, 3})
+        self.assertEqual(control_reachable(loop, 2, forward=True), {2})
+        self.assertEqual(control_reachable(loop, 0, 1, forward=True), {0})
+        self.assertEqual(control_reachable(loop, 0, forward=True), {0, 1, 2, 3})
+
+        owner = "trial/Machine"
+        guarded = [("LOAD", "0"), ("INVOKEVIRTUAL", owner, "active", "()Z"),
+                   ("IFEQ", "4"), ("NOP",), ("RETURN",)]
+        guarded_edges = control_edges(guarded)
+        self.assertTrue(owned_control_scope(guarded, guarded_edges, 3, owner, "active"))
+        self.assertFalse(owned_control_scope(guarded, guarded_edges, 3, owner, None))
+        self.assertFalse(owned_control_scope(guarded, guarded_edges, 3, "trial/Other", "active"))
+        self.assertTrue(owned_control_scope(guarded, guarded_edges, 0, owner, None))
+
+        for body, error in (
+            ([("GOTO", "9"), ("RETURN",)], "invalid saved-field branch"),
+            ([("IFEQ", "0")], "saved-field control flow falls out of method"),
+            ([("JSR", "1"), ("RETURN",)], "unsupported saved-field control flow"),
+            ([("RET", "0"), ("RETURN",)], "unsupported saved-field control flow"),
+            ([("TABLESWITCH", "2"), ("RETURN",)], "unsupported saved-field control flow"),
+            ([("NOP",)], "saved-field control flow falls out of method"),
+        ):
+            with self.subTest(body=body), self.assertRaisesRegex(ValueError, error):
+                control_edges(body)
 
     def test_all_three_readers_refuse_opaque_or_unreachable_suffixes(self):
         import port_factories
