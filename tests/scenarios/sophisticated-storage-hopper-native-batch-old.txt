@@ -1,0 +1,143 @@
+# Frozen 30 ticks are shorter than the configured 100-tick cooldown.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-hopper-batch.json sophisticated-storage/hopper.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1020 1020 1039 1035
+await-cmd 30 \bBATCH_ARENA_LOADED$ && execute if loaded 1020 100 1020 if loaded 1020 100 1035 if loaded 1039 100 1020 if loaded 1039 100 1035 run say BATCH_ARENA_LOADED
+cmd fill 1020 99 1020 1039 99 1035 minecraft:smooth_stone
+cmd fill 1020 100 1020 1039 105 1035 minecraft:air
+await-cmd 15 \bBATCH_ARENA_SUPPORTS$ && execute if block 1025 99 1025 minecraft:smooth_stone if block 1031 99 1025 minecraft:smooth_stone if block 1025 100 1025 minecraft:air if block 1031 100 1025 minecraft:air run say BATCH_ARENA_SUPPORTS
+botstart Porter
+await 25 \[bot\] joined as Porter
+cmd gamemode survival Porter
+
+# Physically place source and pay both marked units into their own real inventories.
+cmd tp Porter 1025.5 100 1023.5 0 25
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity Porter hotbar.5 with sophisticatedstorage:barrel
+bot hotbar 5
+bot look 0 25
+await-cmd 10 \bBATCH_SINGLE_SHELL_PAYER$ && execute if data entity Porter {SelectedItemSlot:5} if data entity Porter Inventory[{Slot:5b,id:"sophisticatedstorage:barrel",count:1}] if block 1025 99 1025 minecraft:smooth_stone if block 1025 100 1025 minecraft:air run say BATCH_SINGLE_SHELL_PAYER
+bot place 1025 99 1025 up
+await-cmd 15 \bBATCH_SINGLE_SHELL_PAID$ && execute if block 1025 100 1025 sophisticatedstorage:barrel[facing=north] unless data entity Porter Inventory[{Slot:5b,id:"sophisticatedstorage:barrel"}] run say BATCH_SINGLE_SHELL_PAID
+cmd setblock 1026 100 1025 minecraft:barrel[facing=north]{Items:[{Slot:2b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1191}}},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd tp Porter 1026.5 100 1023.5 0 25
+await 10 \[bot\] teleported to .*1026\.5.*1023\.5
+bot hotbar 8
+await-cmd 10 \bBATCH_SINGLE_RECEIVER_EMPTY_HAND$ && execute if data entity Porter {SelectedItemSlot:8} unless data entity Porter Inventory[{Slot:8b}] run say BATCH_SINGLE_RECEIVER_EMPTY_HAND
+bot-await 10 menu-mark
+bot use 1026 100 1025 north
+bot-await 12 expect inventory-within 10 menu-next 63
+cmd item replace entity Porter hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={HopperBatch:1101}] 62
+cmd item replace entity Porter hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={HopperBatch:1101}] 61
+bot-await 12 expect inventory-within 10 slot 54 minecraft:iron_ingot 62
+bot-await 12 expect inventory-within 10 slot 55 minecraft:iron_ingot 61
+bot inventory-click 54 left
+bot-await 12 expect inventory-within 10 cursor minecraft:iron_ingot 62
+bot inventory-click 0 left
+bot-await 12 expect inventory-within 10 slot 0 minecraft:iron_ingot 62
+bot inventory-click 55 left
+bot-await 12 expect inventory-within 10 cursor minecraft:iron_ingot 61
+bot inventory-click 1 left
+bot-await 12 expect inventory-within 10 slot 1 minecraft:iron_ingot 61
+bot-await 12 expect inventory-within 10 cursor minecraft:air 0
+await-cmd 15 \bBATCH_SINGLE_RECEIVER_PAID$ && execute if data block 1026 100 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:62,components:{"minecraft:custom_data":{HopperBatch:1101}}}] if data block 1026 100 1025 Items[{Slot:1b,id:"minecraft:iron_ingot",count:61,components:{"minecraft:custom_data":{HopperBatch:1101}}}] unless data entity Porter Inventory[{Slot:0b}] unless data entity Porter Inventory[{Slot:1b}] run say BATCH_SINGLE_RECEIVER_PAID
+bot inventory-close
+await 10 did: inventory-close
+cmd tp Porter 1025.5 100 1023.5 0 25
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+bot hotbar 8
+await-cmd 10 \bBATCH_SINGLE_SOURCE_EMPTY_HAND$ && execute if data entity Porter {SelectedItemSlot:8} unless data entity Porter Inventory[{Slot:8b}] run say BATCH_SINGLE_SOURCE_EMPTY_HAND
+bot-await 10 menu-mark
+bot use 1025 100 1025 north
+bot-await 12 expect inventory-within 10 menu-next 72
+cmd item replace entity Porter hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={HopperBatch:1101}] 8
+bot-await 12 expect inventory-within 10 slot 63 minecraft:iron_ingot 8
+bot inventory-click 63 shift-left
+bot-await 12 expect inventory-within 10 slot 0 minecraft:iron_ingot 8
+await-cmd 15 \bBATCH_SINGLE_REAL_SOURCE_PAID$ && execute if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:8,components:{"minecraft:custom_data":{HopperBatch:1101}}}] unless data entity Porter Inventory[{Slot:0b}] run say BATCH_SINGLE_REAL_SOURCE_PAID
+bot inventory-close
+await 10 did: inventory-close
+cmd tick freeze
+await 10 The game is frozen
+cmd item replace entity Porter hotbar.7 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={HopperBatch:1100,"sophisticatedstorage:filter_settings":{pull_directions:[],push_directions:[5b]}}]
+bot hotbar 7
+await-cmd 10 \bBATCH_SINGLE_UPGRADE_PAYER$ && execute if data entity Porter {SelectedItemSlot:7} if data entity Porter Inventory[{Slot:7b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperBatch:1100}}}] unless data block 1025 100 1025 UpgradeItems[0] run say BATCH_SINGLE_UPGRADE_PAYER
+bot use 1025 100 1025 north
+await 10 did: use 1025 100 1025 north
+cmd time query gametime
+cmd tick step 30
+wait 2
+await-cmd 15 \bBATCH_SINGLE_UPGRADE_PAID$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperBatch:1100}}}] unless data entity Porter Inventory[{Slot:7b}] run say BATCH_SINGLE_UPGRADE_PAID
+await-cmd 15 \bBATCH_SINGLE_OLD_PREFIX$ && execute if data block 1026 100 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1101}}}] if data block 1026 100 1025 Items[{Slot:1b,id:"minecraft:iron_ingot",count:61,components:{"minecraft:custom_data":{HopperBatch:1101}}}] if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{HopperBatch:1101}}}] run say BATCH_SINGLE_OLD_PREFIX
+cmd time query gametime
+cmd tick unfreeze
+await 10 The game is running normally
+
+# Physically place source and pay both marked units into their own real inventories.
+cmd tp Porter 1031.5 100 1023.5 0 25
+await 10 \[bot\] teleported to .*1031\.5.*1023\.5
+cmd item replace entity Porter hotbar.5 with sophisticatedstorage:barrel
+bot hotbar 5
+bot look 0 25
+await-cmd 10 \bBATCH_PAIR_SHELL_PAYER$ && execute if data entity Porter {SelectedItemSlot:5} if data entity Porter Inventory[{Slot:5b,id:"sophisticatedstorage:barrel",count:1}] if block 1031 99 1025 minecraft:smooth_stone if block 1031 100 1025 minecraft:air run say BATCH_PAIR_SHELL_PAYER
+bot place 1031 99 1025 up
+await-cmd 15 \bBATCH_PAIR_SHELL_PAID$ && execute if block 1031 100 1025 sophisticatedstorage:barrel[facing=north] unless data entity Porter Inventory[{Slot:5b,id:"sophisticatedstorage:barrel"}] run say BATCH_PAIR_SHELL_PAID
+cmd setblock 1030 100 1026 minecraft:chest[facing=north,type=left]{Items:[{Slot:1b,id:"minecraft:gold_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1193}}},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock 1031 100 1026 minecraft:chest[facing=north,type=right]{Items:[{Slot:1b,id:"minecraft:gold_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1203}}},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd tp Porter 1031.5 100 1028.5 180 25
+await 10 \[bot\] teleported to .*1031\.5.*1028\.5
+bot hotbar 8
+await-cmd 10 \bBATCH_PAIR_RECEIVER_EMPTY_HAND$ && execute if data entity Porter {SelectedItemSlot:8} unless data entity Porter Inventory[{Slot:8b}] run say BATCH_PAIR_RECEIVER_EMPTY_HAND
+bot-await 10 menu-mark
+bot use 1031 100 1026 south
+bot-await 12 expect inventory-within 10 menu-next 90
+cmd item replace entity Porter hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={HopperBatch:1103}] 61
+cmd item replace entity Porter hotbar.1 with minecraft:gold_ingot[minecraft:custom_data={HopperBatch:1103}] 57
+bot-await 12 expect inventory-within 10 slot 81 minecraft:gold_ingot 61
+bot-await 12 expect inventory-within 10 slot 82 minecraft:gold_ingot 57
+bot inventory-click 81 left
+bot-await 12 expect inventory-within 10 cursor minecraft:gold_ingot 61
+bot inventory-click 0 left
+bot-await 12 expect inventory-within 10 slot 0 minecraft:gold_ingot 61
+bot inventory-click 82 left
+bot-await 12 expect inventory-within 10 cursor minecraft:gold_ingot 57
+bot inventory-click 27 left
+bot-await 12 expect inventory-within 10 slot 27 minecraft:gold_ingot 57
+bot-await 12 expect inventory-within 10 cursor minecraft:air 0
+await-cmd 15 \bBATCH_PAIR_RECEIVER_PAID$ && execute if data block 1031 100 1026 Items[{Slot:0b,id:"minecraft:gold_ingot",count:61,components:{"minecraft:custom_data":{HopperBatch:1103}}}] if data block 1030 100 1026 Items[{Slot:0b,id:"minecraft:gold_ingot",count:57,components:{"minecraft:custom_data":{HopperBatch:1103}}}] unless data entity Porter Inventory[{Slot:0b}] unless data entity Porter Inventory[{Slot:1b}] run say BATCH_PAIR_RECEIVER_PAID
+bot inventory-close
+await 10 did: inventory-close
+cmd tp Porter 1031.5 100 1023.5 0 25
+await 10 \[bot\] teleported to .*1031\.5.*1023\.5
+bot hotbar 8
+await-cmd 10 \bBATCH_PAIR_SOURCE_EMPTY_HAND$ && execute if data entity Porter {SelectedItemSlot:8} unless data entity Porter Inventory[{Slot:8b}] run say BATCH_PAIR_SOURCE_EMPTY_HAND
+bot-await 10 menu-mark
+bot use 1031 100 1025 north
+bot-await 12 expect inventory-within 10 menu-next 72
+cmd item replace entity Porter hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={HopperBatch:1103}] 9
+bot-await 12 expect inventory-within 10 slot 63 minecraft:gold_ingot 9
+bot inventory-click 63 shift-left
+bot-await 12 expect inventory-within 10 slot 0 minecraft:gold_ingot 9
+await-cmd 15 \bBATCH_PAIR_REAL_SOURCE_PAID$ && execute if data block 1031 100 1025 Items[{Slot:0b,id:"minecraft:gold_ingot",count:9,components:{"minecraft:custom_data":{HopperBatch:1103}}}] unless data entity Porter Inventory[{Slot:0b}] run say BATCH_PAIR_REAL_SOURCE_PAID
+bot inventory-close
+await 10 did: inventory-close
+cmd tick freeze
+await 10 The game is frozen
+cmd item replace entity Porter hotbar.7 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={HopperBatch:1102,"sophisticatedstorage:filter_settings":{pull_directions:[],push_directions:[3b]}}]
+bot hotbar 7
+await-cmd 10 \bBATCH_PAIR_UPGRADE_PAYER$ && execute if data entity Porter {SelectedItemSlot:7} if data entity Porter Inventory[{Slot:7b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperBatch:1102}}}] unless data block 1031 100 1025 UpgradeItems[0] run say BATCH_PAIR_UPGRADE_PAYER
+bot use 1031 100 1025 north
+await 10 did: use 1031 100 1025 north
+cmd time query gametime
+cmd tick step 30
+wait 2
+await-cmd 15 \bBATCH_PAIR_UPGRADE_PAID$ && execute if data block 1031 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperBatch:1102}}}] unless data entity Porter Inventory[{Slot:7b}] run say BATCH_PAIR_UPGRADE_PAID
+await-cmd 15 \bBATCH_PAIR_OLD_PREFIX$ && execute if data block 1031 100 1026 Items[{Slot:0b,id:"minecraft:gold_ingot",count:64,components:{"minecraft:custom_data":{HopperBatch:1103}}}] if data block 1030 100 1026 Items[{Slot:0b,id:"minecraft:gold_ingot",count:57,components:{"minecraft:custom_data":{HopperBatch:1103}}}] if data block 1031 100 1025 Items[{Slot:0b,id:"minecraft:gold_ingot",count:6,components:{"minecraft:custom_data":{HopperBatch:1103}}}] run say BATCH_PAIR_OLD_PREFIX
+cmd time query gametime
+reject-log (?i)panicked|trapped|failed.*recovery|\[bot\] error:
+bot quit
+stop
