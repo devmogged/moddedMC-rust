@@ -272,6 +272,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:linked_item_actions](#linked-item-actions-moddedmclinked_item_actions-v1) | v1, v2 | `collect_provider` |
 | [moddedmc:linked_item_transfer](#linked-item-transfers-moddedmclinked_item_transfer-v1) | v1 | `compare` |
 | [moddedmc:linked_managed_slot_edit](#paid-linked-managed-controls-moddedmclinked_managed_slot_edit-v1) | v1 | `allow`, `compare` |
+| [moddedmc:linked_managed_slot_edit](#paid-linked-managed-controls-with-a-third-local-guard-moddedmclinked_managed_slot_edit-v2) | v2 | `allow`, `compare` |
 | [moddedmc:linked_overflow_debit](#linked-overflow-debit-moddedmclinked_overflow_debit-v1) | v1 | `compare` |
 | [moddedmc:living_death](#living-death-observers-moddedmcliving_death-v1-v2) | v1, v2 | `charged_creeper_head` |
 | [moddedmc:living_falls](#living-falls-moddedmcliving_falls-v1) | v1 | `register` |
@@ -4025,6 +4026,24 @@ must share the player's server save. One actual hotbar or offhand owned device
 of unchanged identity and count pays with its proposed new component image;
 the player's physical slot and remote cell use the existing durable journal.
 The owner remains responsible for selecting the real route, device and fee.
+
+## Paid linked managed controls with a third local guard (`moddedmc:linked_managed_slot_edit` v2)
+
+Negotiate the same interface name at version 2 through
+`player_transactions::require_linked_managed_slot_edit_v2()`. The separately
+typed request lends exactly three distinct unchanged owned local cells, two
+distinct unchanged owned remote cells and one changed owned remote cell, in
+that order. The third unchanged local cell can witness an owner's static
+permission policy. The caller must evaluate that policy using the very same
+full preimage it submits. It cannot substitute the policy for either route
+guard or use this version to change the policy cell.
+
+All actual primary Pickup, current menu, empty cursor, Survival actor,
+physical device identity/count, same-save, ownership and exact preimage checks
+are the same as v1. The local guards stay pinned across the existing journal
+decision for the device and remote cell; the extra unchanged guard is not a
+second journal mutation. The v1 table and request arity are unchanged. A
+missing v2 or a rejected compare never authorizes a reduced-guard fallback.
 
 ## Linked inventory transfers (`moddedmc:linked_inventory_transfer` v1)
 
