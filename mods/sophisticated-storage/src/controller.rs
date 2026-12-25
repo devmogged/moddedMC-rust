@@ -258,6 +258,7 @@ pub(crate) enum Route {
     ExactMemory,
     ItemStock,
     ItemMemory,
+    IntrinsicFilter,
     InputFilter,
     Any,
 }
@@ -333,6 +334,7 @@ fn deposit(
         Route::ExactMemory,
         Route::ItemStock,
         Route::ItemMemory,
+        Route::IntrinsicFilter,
         Route::InputFilter,
     ] {
         // Core orders otherwise-empty filtered members by actual distance from
@@ -352,7 +354,7 @@ fn deposit(
             let mut reused = cached.is_some();
             let mut next = cached.or_else(|| load_offer(world, position, &stack));
             while let Some((container, mut inventory)) = next {
-                let known = eligible(&inventory, item, &offered, &stack, route);
+                let known = eligible(world, &container, &inventory, item, &offered, &stack, route);
                 let projected_stock = !known
                     && matches!(route, Route::ExactStock | Route::ItemStock)
                     && crate::compression::has_mode(inventory.entity_data())
@@ -467,6 +469,8 @@ fn load_offer(
 }
 
 fn eligible(
+    world: World<'_>,
+    container: &Container,
     inv: &crate::inventory::Inventory,
     item: &str,
     offered: &Compound,
@@ -477,6 +481,15 @@ fn eligible(
         Route::ExactStock | Route::ItemStock => inv.has_item(item),
         Route::ExactMemory => crate::memory::preferred_slot(inv, offered, true).is_some(),
         Route::ItemMemory => crate::memory::preferred_slot(inv, offered, false).is_some(),
+        Route::IntrinsicFilter => {
+            crate::compression::has_mode(inv.entity_data())
+                && crate::compression::has_intrinsic_filter_item(
+                    world,
+                    inv,
+                    crate::stack_upgrades::base_limit(container.storage, inv.entity_data()),
+                    item,
+                )
+        }
         Route::InputFilter => {
             has_empty_slot(inv)
                 && filters::admission(inv, raw, Transfer::Input) == filters::Admission::Filtered
@@ -501,7 +514,7 @@ fn plan(
         let admitted: Vec<_> = (0..container.slots())
             .map(|target| match route {
                 Route::ExactStock => inventory.stack_matches(target, offered),
-                Route::ItemStock | Route::InputFilter => true,
+                Route::ItemStock | Route::IntrinsicFilter | Route::InputFilter => true,
                 Route::ExactMemory | Route::ItemMemory => crate::memory::route_slot(
                     inventory,
                     target,
@@ -540,7 +553,7 @@ fn plan(
         }
         let existing_only = match route {
             Route::ExactStock => true,
-            Route::ItemStock | Route::InputFilter => false,
+            Route::ItemStock | Route::IntrinsicFilter | Route::InputFilter => false,
             Route::ExactMemory | Route::ItemMemory
                 if crate::memory::route_slot(
                     inventory,

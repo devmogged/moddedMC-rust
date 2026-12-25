@@ -1360,6 +1360,21 @@ fn validate_memory(inventory: &Inventory, chain: &Chain, start: usize, width: us
     Some(())
 }
 
+fn defined_chain(
+    recipes: Crafting,
+    world: World<'_>,
+    inventory: &Inventory,
+    part: partitions::Part,
+    bank: &[Option<Vec<u8>>],
+) -> Option<Option<Chain>> {
+    let Some(anchor) = bank_anchor(inventory, part.start, bank)? else {
+        return Some(None);
+    };
+    let chain = resolve(recipes, world, anchor)?.within(part.len);
+    validate_memory(inventory, &chain, part.start, part.len)?;
+    Some(Some(chain))
+}
+
 /// Released Compression filters name each accessible rung even when its
 /// calculated amount is zero. These names are memory samples, not stock.
 pub(crate) fn memory_templates(
@@ -1370,11 +1385,9 @@ pub(crate) fn memory_templates(
     let recipes = crafting::require().ok()?;
     for part in live_layout(inventory)?.0 {
         let bank = inventory.page_stacks(part.range())?;
-        let Some(anchor) = bank_anchor(inventory, part.start, &bank)? else {
+        let Some(chain) = defined_chain(recipes, world, inventory, part, &bank)? else {
             continue;
         };
-        let chain = resolve(recipes, world, anchor)?.within(part.len);
-        validate_memory(inventory, &chain, part.start, part.len)?;
         templates.extend(
             chain
                 .items
@@ -1384,6 +1397,33 @@ pub(crate) fn memory_templates(
         );
     }
     Some(templates)
+}
+
+/// The Controller indexes intrinsic filter items separately from positive
+/// projected stock. Use the same accessible definitions as the memory editor,
+/// without building presentation stacks or admitting an invalid physical bank.
+pub(crate) fn has_intrinsic_filter_item(
+    world: World<'_>,
+    inventory: &Inventory,
+    base_limit: u32,
+    item: &str,
+) -> bool {
+    let (Some(parts), Ok(recipes)) = (live_layout(inventory), crafting::require()) else {
+        return false;
+    };
+    parts.0.into_iter().any(|part| {
+        let Some(bank) = inventory.page_stacks(part.range()) else {
+            return false;
+        };
+        let Some(Some(chain)) = defined_chain(recipes, world, inventory, part, &bank) else {
+            return false;
+        };
+        chain
+            .items
+            .iter()
+            .any(|template| crate::filters::item_id(template) == Some(item))
+            && projected(&chain, &bank, base_limit).is_some()
+    })
 }
 
 pub(crate) struct TemplateAdmission {

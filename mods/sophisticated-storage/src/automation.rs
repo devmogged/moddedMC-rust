@@ -644,6 +644,17 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             {
                 priority = controller::Route::ExactStock;
             }
+            if priority == controller::Route::Any
+                && compressed
+                && compression::has_intrinsic_filter_item(
+                    offer.world,
+                    &inventory,
+                    base_limit,
+                    id,
+                )
+            {
+                priority = controller::Route::IntrinsicFilter;
+            }
             if priority == controller::Route::Any && admission == filters::Admission::Filtered {
                 if !controller::has_empty_slot(&inventory) {
                     continue;
