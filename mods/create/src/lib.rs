@@ -208,6 +208,7 @@ mod threshold_observables;
 mod threshold_switch;
 mod train_trapdoor;
 mod trains;
+mod transport_hand;
 mod water_wheel;
 mod weighted_ejector;
 mod worldgen;
