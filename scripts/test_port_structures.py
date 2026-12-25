@@ -62,6 +62,26 @@ def template_pool_fields(palettes, state_fields, *, palette_last=False, nbt_firs
     return gzip.compress(body + b"\0", mtime=0)
 
 
+def coordinate_list(field, tag_type, fmt, values):
+    return (b"\x09" + name(field) + struct.pack(">bi", tag_type, len(values))
+            + struct.pack(">" + fmt * len(values), *values))
+
+
+def template_entity_vectors(integer_type, integer_fmt, entity_rows, *, size=(1, 1, 1), block_pos=(0, 0, 0)):
+    body = b"\x0a\0\0" + coordinate_list("size", integer_type, integer_fmt, size)
+    body += compounds("palette", string("id", "minecraft:jigsaw"))
+    block = coordinate_list("pos", integer_type, integer_fmt, block_pos)
+    block += b"\x03" + name("state") + struct.pack(">i", 0)
+    block += b"\x0a" + name("nbt") + string("pool", "demo:inn") + b"\0"
+    body += compounds("blocks", block) + compounds("entities", *entity_rows)
+    return gzip.compress(body + b"\0", mtime=0)
+
+
+def entity_nbt_fields():
+    return (b"\x0a" + name("nbt") + string("id", "demo:entity")
+            + string("LootTable", "demo:chests/inn") + b"\0")
+
+
 def pool(target):
     element = dict(element_type="minecraft:single_pool_element", location=target, projection="rigid",
                    processors="demo:processors")
@@ -644,6 +664,69 @@ class TestStructures(unittest.TestCase):
                               row["review"]["demo/structure/square.nbt"])
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "bad-jigsaw.zip", release, report, files)
+
+    def test_template_entity_vectors_accept_native_compact_coordinates_and_optional_nbt(self):
+        for integer_type, integer_fmt, entity_type, entity_fmt in (
+                (1, "b", 6, "d"), (2, "h", 5, "f"), (3, "i", 3, "i"), (4, "q", 4, "q")):
+            with self.subTest(integer_type=integer_type, entity_type=entity_type):
+                pos_values = (0.5, 1.25, 0.5) if entity_type in (5, 6) else (0, 1, 0)
+                pos = coordinate_list("pos", entity_type, entity_fmt, pos_values)
+                block = coordinate_list("blockPos", integer_type, integer_fmt, (0, 0, 0))
+                rows = data()
+                # The second entity intentionally omits its optional NBT.
+                rows["structures/square.nbt"] = template_entity_vectors(
+                    integer_type, integer_fmt, [block + pos + entity_nbt_fields(), pos + block])
+                release = self.jar(f"entity-vectors-{integer_type}.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                meta = report["templates"]["demo/structure/square.nbt"]
+                self.assertEqual(meta["entity"], ["demo:entity"])
+                self.assertEqual(meta["loot"], ["demo:chests/inn"])
+                self.assertEqual(meta["size"], ["1 1 1"])
+                self.assertIn("demo/structure/inn.nbt", row["templates"])
+                structures.stage(self.root / f"entity-vectors-{integer_type}.zip", release, report, files)
+
+    def test_template_entity_vectors_refuse_missing_wrong_types_nonfinite_and_overflow(self):
+        pos = coordinate_list("pos", 6, "d", (0.5, 1.0, 0.5))
+        block = coordinate_list("blockPos", 3, "i", (0, 0, 0))
+        malformed = [
+            block + entity_nbt_fields(),  # missing pos
+            pos + entity_nbt_fields(),    # missing blockPos
+            coordinate_list("pos", 6, "d", (0.5, 1.0)) + block,
+            pos + coordinate_list("blockPos", 3, "i", (0, 0)),
+            coordinate_list("pos", 1, "b", (0, 1, 0)) + block,
+            pos + coordinate_list("blockPos", 5, "f", (0.0, 0.0, 0.0)),
+            pos + coordinate_list("blockPos", 4, "q", (1 << 31, 0, 0)),
+            pos + coordinate_list("blockPos", 4, "q", (-(1 << 31) - 1, 0, 0)),
+            coordinate_list("pos", 6, "d", (float("nan"), 1.0, 0.5)) + block,
+            coordinate_list("pos", 5, "f", (float("inf"), 1.0, 0.5)) + block,
+            pos + pos + block,  # ambiguous duplicate coordinate
+            pos + block + block,
+        ]
+        for entity in malformed:
+            with self.subTest(entity=entity):
+                rows = data()
+                rows["structures/square.nbt"] = template_entity_vectors(3, "i", [entity])
+                release = self.jar("bad-entity-vectors.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("invalid or oversized structure NBT",
+                              row["review"]["demo/structure/square.nbt"])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "bad-entity-vectors.zip", release, report, files)
+
+        for kwargs in (dict(size=(1 << 31, 1, 1)), dict(block_pos=(0, -(1 << 31) - 1, 0))):
+            with self.subTest(kwargs=kwargs):
+                rows = data()
+                rows["structures/square.nbt"] = template_entity_vectors(4, "q", [pos + block], **kwargs)
+                release = self.jar("overflow-template-vectors.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("invalid or oversized structure NBT",
+                              row["review"]["demo/structure/square.nbt"])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "overflow-template-vectors.zip", release, report, files)
 
     def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
         self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])

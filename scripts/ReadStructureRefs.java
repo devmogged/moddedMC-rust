@@ -23,7 +23,7 @@ class ReadStructureRefs {
     final BitSet jigsawStates = new BitSet();
     final HashSet<DeferredPool> deferredPools = new HashSet<>();
     final DataInputStream in;
-    boolean palette, blocks, size;
+    boolean palette, blocks, size, entities;
     int paletteLimit = Integer.MAX_VALUE, maxState = -1, paletteIndex;
 
     ReadStructureRefs(byte[] data) {
@@ -43,6 +43,49 @@ class ReadStructureRefs {
         int count = in.readInt();
         if (count < 0 || count > in.available()) throw new IOException();
         return count;
+    }
+
+    int coordinateType() throws IOException {
+        int kind = in.readUnsignedByte();
+        if (count() != 3) throw new IOException();
+        return kind;
+    }
+
+    int integerCoordinate(int kind) throws IOException {
+        return switch (kind) {
+            case 1 -> in.readByte();
+            case 2 -> in.readShort();
+            case 3 -> in.readInt();
+            case 4 -> {
+                long value = in.readLong();
+                // Native extract_int narrows a Long; do not silently stage an
+                // out-of-range coordinate that would wrap on import.
+                if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) throw new IOException();
+                yield (int) value;
+            }
+            default -> throw new IOException();
+        };
+    }
+
+    void integerPosition() throws IOException {
+        int kind = coordinateType();
+        for (int i = 0; i < 3; i++) integerCoordinate(kind);
+    }
+
+    void entityPosition() throws IOException {
+        int kind = coordinateType();
+        for (int i = 0; i < 3; i++) {
+            double value = switch (kind) {
+                case 3 -> in.readInt();
+                case 4 -> in.readLong();
+                case 5 -> in.readFloat();
+                case 6 -> in.readDouble();
+                default -> throw new IOException();
+            };
+            // A nonfinite value is not a meaningful position even though
+            // the native numeric tag decoder itself can represent it.
+            if (!Double.isFinite(value)) throw new IOException();
+        }
     }
 
     static boolean validRef(String key) {
@@ -99,14 +142,15 @@ class ReadStructureRefs {
     PoolField compound(int depth, Part part) throws IOException {
         if (depth > 64) throw new IOException();
         String id = null, pool = null;
-        boolean pos = false, state = false, poolSeen = false, poolInvalid = false;
+        boolean pos = false, blockPos = false, state = false, poolSeen = false, poolInvalid = false;
         int stateIndex = -1;
         PoolField blockPool = null;
         for (int type; (type = in.readUnsignedByte()) != 0;) {
             String key = in.readUTF();
             if (part == Part.ROOT && key.equals("size")) {
-                if (size || type != 9 || in.readByte() != 3 || count() != 3) throw new IOException();
-                int x = in.readInt(), y = in.readInt(), z = in.readInt();
+                if (size || type != 9) throw new IOException();
+                int kind = coordinateType();
+                int x = integerCoordinate(kind), y = integerCoordinate(kind), z = integerCoordinate(kind);
                 if (x <= 0 || y <= 0 || z <= 0) throw new IOException();
                 refs.add("size " + x + " " + y + " " + z);
                 size = true;
@@ -121,12 +165,18 @@ class ReadStructureRefs {
                 blocks = true;
                 value(type, depth + 1, Part.BLOCK);
             } else if (part == Part.ROOT && key.equals("entities")) {
-                if (type != 9) throw new IOException();
+                if (entities || type != 9) throw new IOException();
+                entities = true;
                 value(type, depth + 1, Part.ENTITY);
-            } else if (part == Part.BLOCK && key.equals("pos")) {
-                if (pos || type != 9 || in.readByte() != 3 || count() != 3) throw new IOException();
-                in.skipNBytes(12);
+            } else if ((part == Part.BLOCK || part == Part.ENTITY) && key.equals("pos")) {
+                if (pos || type != 9) throw new IOException();
+                if (part == Part.BLOCK) integerPosition();
+                else entityPosition();
                 pos = true;
+            } else if (part == Part.ENTITY && key.equals("blockPos")) {
+                if (blockPos || type != 9) throw new IOException();
+                integerPosition();
+                blockPos = true;
             } else if (part == Part.BLOCK && key.equals("state")) {
                 if (state || type != 3) throw new IOException();
                 stateIndex = in.readInt();
@@ -168,6 +218,7 @@ class ReadStructureRefs {
             if (!pos || !state) throw new IOException();
             if (blockPool != null) poolRef(stateIndex, blockPool);
         }
+        if (part == Part.ENTITY && (!pos || !blockPos)) throw new IOException();
         if (part == Part.PALETTE) {
             if (id == null) throw new IOException();
             ref("block", id);
