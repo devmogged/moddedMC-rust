@@ -200,10 +200,16 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
-          # Ubuntu's checkout normally represents the synthetic merge. Require exact
-          # source-tree equality instead of passing a different build off as the PR head.
-          expected_tree=$(curl -fsSL --retry 2 "https://api.github.com/repos/devmogged/moddedMC-rust/git/commits/$PR_HEAD" | jq -er '.tree.sha')
-          test "$(git rev-parse 'HEAD^{tree}')" = "$expected_tree"
+          # The ordinary gates above tested GitHub's merge. For this one probe only,
+          # use the PR commit itself (the base can advance), then restore the merge.
+          merge_head=$(git rev-parse HEAD)
+          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD"
+          test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
+          git checkout --detach "$PR_HEAD"
+          trap 'git checkout --detach "$merge_head"' EXIT
+          expected_tree=$(git rev-parse "$PR_HEAD^{tree}")
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse HEAD:engine/pumpkin)" = "$(git -C engine/pumpkin rev-parse HEAD)"
           echo "Qualifying head=$PR_HEAD tree=$expected_tree engine=$(git -C engine/pumpkin rev-parse HEAD)"
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export CARGO_TARGET_DIR="$RUNNER_TEMP/player-use-fixture-target"
