@@ -189,49 +189,6 @@ jobs:
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
-      # Temporary qualification on the existing draft, not a permanent CI filter.
-      # Reuse this engine job's build products. Do not run against main or fork code.
-      - name: Test the exact Legendary player-use candidate with a real game client
-        if: github.event_name == 'pull_request' && github.event.pull_request.number == 3790 && github.event.pull_request.head.repo.full_name == github.repository
-        timeout-minutes: 12
-        shell: bash
-        env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
-          # The ordinary gates above tested GitHub's merge. For this one probe only,
-          # use the PR commit itself (the base can advance), then restore the merge.
-          merge_head=$(git rev-parse HEAD)
-          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD"
-          test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
-          git checkout --detach "$PR_HEAD"
-          trap 'git checkout --detach "$merge_head"' EXIT
-          expected_tree=$(git rev-parse "$PR_HEAD^{tree}")
-          test "$(git rev-parse HEAD)" = "$PR_HEAD"
-          test "$(git rev-parse HEAD:engine/pumpkin)" = "$(git -C engine/pumpkin rev-parse HEAD)"
-          echo "Qualifying head=$PR_HEAD tree=$expected_tree engine=$(git -C engine/pumpkin rev-parse HEAD)"
-          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/player-use-fixture-target"
-          mods="$RUNNER_TEMP/player-use-fixture-mods"
-          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate host-player-use-cancel-fixture -ManifestPath tests/fixtures/host-player-use-cancel/Cargo.toml -OutDir "$mods"
-          host="$PWD/engine/target/debug/pack-dev"
-          bot="$PWD/engine/target/debug/moddedmc-bot"
-          sha256sum "$host" "$bot" "$mods/host-player-use-cancel-fixture.mmc"
-          status=0
-          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/host-player-use-cancel.txt -RunDir run/ci-legendary-player-use -Port 30324 -Seed 42 -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods" || {
-            grep -E -i 'player use cancel probe|command.*unknown|unknown.*command|failed to register|panicked|Exception' run/ci-legendary-player-use/scenario.log | tail -30 || true
-            status=1
-          }
-          # A separate original-free public package: only the real Frostbitten Golem should turn on death.
-          moddir="$RUNNER_TEMP/legendary-stock-mods"
-          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate legendary-monsters -ManifestPath mods/legendary-monsters/Cargo.toml -OutDir "$moddir"
-          sha256sum "$moddir/legendary-monsters.mmc"
-          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/legendary-monsters-frostbitten-death-facing.txt -RunDir run/ci-legendary-death-facing -Port 30328 -Seed 12345 -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$moddir" || {
-            grep -E -i 'facing_sample|frost180|frost90|guardian180|Health|Rotation|Unknown|failed to register|panicked' run/ci-legendary-death-facing/scenario.log | tail -30 || true
-            status=1
-          }
-          exit "$status"
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
         working-directory: engine
