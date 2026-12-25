@@ -96,8 +96,7 @@ struct Alert {
 }
 
 const ALERT_IDLE: u64 = 1_200;
-static ALERTS: LazyLock<Mutex<HashMap<Key, Alert>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static ALERTS: LazyLock<Mutex<HashMap<Key, Alert>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn key(world: World<'_>, mob: Entity<'_>) -> Option<Key> {
     Some((world.id(), mobs::require().ok()?.uuid(mob)?))
@@ -137,8 +136,7 @@ fn forget(world: World<'_>, mob: Entity<'_>, target: Threat) -> bool {
 }
 
 fn clear_owned_target(world: World<'_>, mob: Entity<'_>, target: Threat) {
-    let (Ok(ai), Ok(native), Ok(api)) =
-        (mob_ai::require(), mobs::require(), entities::require())
+    let (Ok(ai), Ok(native), Ok(api)) = (mob_ai::require(), mobs::require(), entities::require())
     else {
         return;
     };
@@ -154,8 +152,12 @@ fn clear_owned_target(world: World<'_>, mob: Entity<'_>, target: Threat) {
         && let Some(id) = native.by_uuid(world, &owner_uuid)
         && api.with_entity(world, id, |owner| {
             native.uuid(owner) == Some(owner_uuid)
-                && (native.last_hurt_mob(owner).is_some_and(|(id, _)| id == target.id)
-                    || native.last_hurt_by_mob(owner).is_some_and(|(id, _)| id == target.id))
+                && (native
+                    .last_hurt_mob(owner)
+                    .is_some_and(|(id, _)| id == target.id)
+                    || native
+                        .last_hurt_by_mob(owner)
+                        .is_some_and(|(id, _)| id == target.id))
         }) == Some(true)
     {
         return;
