@@ -4,6 +4,10 @@ pub(crate) const BASIN: [&str; 1] = ["create:basin"];
 pub(crate) const BASIN_FLUID_PORTS: [&str; 1] = BASIN;
 pub(crate) const BASIN_ITEM_PORTS: [&str; 1] = BASIN;
 pub(crate) const CRUSHING_WHEEL_CONTROLLER: [&str; 1] = ["create:crushing_wheel_controller"];
+pub(crate) const CUCKOO_CLOCK: [&str; 2] = [
+    "create:cuckoo_clock",
+    "create:mysterious_cuckoo_clock",
+];
 pub(crate) const MECHANICAL_MIXER: [&str; 1] = ["create:mechanical_mixer"];
 pub(crate) const MECHANICAL_PRESS: [&str; 1] = ["create:mechanical_press"];
 pub(crate) const MILLSTONE: [&str; 1] = ["create:millstone"];
