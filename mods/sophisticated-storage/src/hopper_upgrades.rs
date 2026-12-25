@@ -478,10 +478,16 @@ fn transfer(
     if !world.read(&[vanilla], &mut state) || state[0] == content::UNLOADED_STATE {
         return false;
     }
-    if push && container.shared_bank_id().is_none()
+    if push
+        && container.shared_bank_id().is_none()
         && !compression::has_mode(inventory.entity_data())
         && let Some(result) = batch_push::try_push(
-            world, &container, &inventory, (vanilla, face, state[0]), hopper, config,
+            world,
+            &container,
+            &inventory,
+            (vanilla, face, state[0]),
+            hopper,
+            config,
         )
     {
         return result;
@@ -662,13 +668,16 @@ fn push_matches(
     config: Option<&Compound>,
     template: &[u8],
 ) -> Option<bool> {
-    let Some(config) = config else { return Some(true) };
+    let Some(config) = config else {
+        return Some(true);
+    };
     let stack = crate::inventory::decode_stack(template)?;
     let id = filters::item_id(&stack)?;
     let policy = filters::FilterKind::Contents.resolve(config);
     Some(if policy.list == filters::ListMode::Storage {
         (0..slots).any(|slot| {
-            target.stack(slot)
+            target
+                .stack(slot)
                 .and_then(|item| crate::inventory::decode_stack(&item))
                 .is_some_and(|sample| filters::matches_sample(config, &stack, id, &sample))
         })

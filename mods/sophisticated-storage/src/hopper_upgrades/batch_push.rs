@@ -33,7 +33,10 @@ pub(super) fn try_push(
     };
     // The real native preflight checks the closed, loaded passive inventory
     // (both halves for a paired chest), without triggering deferred loot.
-    if !containers::require_catalogue_bucket().ok()?.can_inspect_native(world, position, state) {
+    if !containers::require_catalogue_bucket()
+        .ok()?
+        .can_inspect_native(world, position, state)
+    {
         return None;
     }
     let Some(block) = CAPABILITIES.get()?.containers.at(world, position, face) else {
@@ -52,7 +55,18 @@ pub(super) fn try_push(
     if credits.len() == 1 || credits.iter().any(|credit| credit.expected.is_empty()) {
         return None;
     }
-    Some(settle(world, container, source, shadow, &credits, payment, (position, face, state)).unwrap_or(false))
+    Some(
+        settle(
+            world,
+            container,
+            source,
+            shadow,
+            &credits,
+            payment,
+            (position, face, state),
+        )
+        .unwrap_or(false),
+    )
 }
 
 fn plan(
@@ -64,11 +78,17 @@ fn plan(
 ) -> Option<(usize, Inventory, Vec<Credit>)> {
     let stacks = API.get()?.stacks;
     for source in 0..inventory.capacity() {
-        let Some((count, sample)) = inventory.preview(source) else { continue };
-        if !push_matches(target, slots, inventory, hopper, config, &sample)? { continue; }
+        let Some((count, sample)) = inventory.preview(source) else {
+            continue;
+        };
+        if !push_matches(target, slots, inventory, hopper, config, &sample)? {
+            continue;
+        }
         let native = native_stack(&sample)?;
         let max = stacks.info(&native)?.max_count;
-        if max == 0 { return None; }
+        if max == 0 {
+            return None;
+        }
         let limit = count.min(hopper.limit);
         let mut left = limit;
         let mut credits = Vec::new();
@@ -76,12 +96,18 @@ fn plan(
         // resource is offered to every eligible slot rather than stopping
         // after the first partial acceptance. Each trial has a unique slot.
         for slot in 0..slots {
-            if left == 0 { break; }
+            if left == 0 {
+                break;
+            }
             let expected = target.stack(slot).unwrap_or_default();
             let offered = left.min(max);
             let bytes = native_stack(&limited::remainder(&sample, i32::try_from(offered).ok()?)?)?;
-            let Some(paid) = target.accepts(slot, &bytes, offered) else { continue };
-            if paid == 0 || paid > offered { continue; }
+            let Some(paid) = target.accepts(slot, &bytes, offered) else {
+                continue;
+            };
+            if paid == 0 || paid > offered {
+                continue;
+            }
             credits.push(Credit {
                 slot,
                 expected,
@@ -90,7 +116,9 @@ fn plan(
             left -= paid;
         }
         let paid = limit - left;
-        if paid == 0 { continue; }
+        if paid == 0 {
+            continue;
+        }
         let mut shadow = inventory.clone();
         let debit = shadow.take(source, paid, None)?;
         shadow.take(source, paid, Some(&debit))?;
@@ -108,11 +136,14 @@ fn settle(
     payment: MixedItemBatch,
     (position, face, state): (Pos, u8, u32),
 ) -> Option<bool> {
-    let credits: Vec<_> = credits.iter().map(|credit| BatchCredit {
-        slot: credit.slot,
-        expected: &credit.expected,
-        offered: &credit.offered,
-    }).collect();
+    let credits: Vec<_> = credits
+        .iter()
+        .map(|credit| BatchCredit {
+            slot: credit.slot,
+            expected: &credit.expected,
+            offered: &credit.offered,
+        })
+        .collect();
     automation::persist_inventory(world, container, shadow, source, |inventory| {
         container.commit_with(inventory, |participants| {
             payment.credit(world, position, face, state, false, &credits, participants)
