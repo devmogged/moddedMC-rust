@@ -4396,6 +4396,21 @@ pub type UseItemFn = unsafe extern "C" fn(
 /// Returns replacement damage before defenses. Empty `target_kind` means a vanilla entity.
 pub type MeleeDamageFn = unsafe extern "C" fn(item: Str, target_kind: Str, damage: f32) -> f32;
 
+pub const SEEDED_BLOCK_BIOME: &str = "moddedmc:seeded_block_biome";
+
+/// Standalone capability, intentionally not an extension of BlockWorldV1.
+#[repr(C)]
+pub struct SeededBlockBiomeV1 {
+    pub size: usize,
+    /// 1=match, 0=no match, -1=unavailable. Never loads or generates a chunk.
+    pub contains: unsafe extern "C" fn(WorldRef, Pos, Str) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(SeededBlockBiomeV1, size) == 0);
+    assert!(std::mem::offset_of!(SeededBlockBiomeV1, contains) == size_of::<usize>());
+};
+
 /// A player right-clicking a mod mob with one hand.
 #[repr(C)]
 pub struct UseMob {
