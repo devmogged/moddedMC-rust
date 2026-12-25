@@ -1,4 +1,4 @@
-"""Stage the pinned, local Farmer's Delight pie textures or verify the pack actually served."""
+"""Verify bundled Farmer's Delight pie assets in a native package or the served ZIP."""
 
 import argparse
 import hashlib
@@ -18,6 +18,23 @@ PIES = ("apple_pie", "chocolate_pie", "pumpkin_pie", "sweet_berry_cheesecake")
 SUFFIXES = ("", "_slice1", "_slice2", "_slice3")
 PREFIX = "assets/farmersdelight/"
 TEXTURES = {face: PREFIX + f"textures/block/pie_{face}.png" for face in ("side", "bottom")}
+
+# Independently checked against the pinned source files and released 1.3.4 JAR.
+SHA256 = {
+    "side": "0f88aa89c706e035d94ff18dc9cb8ce3a97907f9989465930151c1bccb9f1f07",
+    "bottom": "e078e3c2949f8e79d00f1bdc3f209c84b8a699bc5b7dc4a5419f2c76e025606d",
+}
+
+
+def bundled():
+    result = {}
+    for face, name in TEXTURES.items():
+        data = (PORT / "resources" / name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != SHA256[face]:
+            raise ValueError(f"bundled texture differs from the verified 1.3.4 source: {name}")
+        result[name] = data
+    return result
+
 
 
 def pinned_digest():
@@ -49,21 +66,35 @@ def require_members(archive, required):
     return members
 
 
-def preflight(jar, expected, required):
+def read_release(jar, expected, required):
     # Inspect the same open file whose digest was verified; no alternate sources.
     with jar.open("rb") as source:
         if hashlib.file_digest(source, "sha256").hexdigest() != expected:
             raise ValueError("release input does not match the declared SHA-256")
         with ZipFile(source) as archive:
-            require_members(archive, required)
+            members = require_members(archive, required)
+            return {name: archive.read(entry) for name, entry in members.items()}
+
+
+def preflight(jar, expected, required):
+    read_release(jar, expected, required)
 
 
 def stage(jar):
     expected = pinned_digest()
-    preflight(jar, expected, TEXTURES.values())
+    original = read_release(jar, expected, TEXTURES.values())
     report, files = port_art.stage(PORT, [jar])
-    if report["sources"] != {str(jar): expected} or set(files) != set(TEXTURES.values()):
+    if report["sources"] != {str(jar): expected} or not set(files) <= original.keys():
         raise ValueError("release or missing artwork changed; review the staged dependency set")
+    # The importer omits files already shipped by the port. Only accept that
+    # omission after proving the local file contains the released bytes.
+    for name, expected_bytes in original.items():
+        local = PORT / "resources" / name
+        if name in files:
+            if local.exists() or files[name] != expected_bytes:
+                raise ValueError(f"unexpected staged texture: {name}")
+        elif not local.is_file() or local.read_bytes() != expected_bytes:
+            raise ValueError(f"bundled texture differs from pinned release: {name}")
     return files
 
 
@@ -102,24 +133,29 @@ def verify(pack, files, *, served):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("jar", type=Path, help="Pinned local 1.3.4 release")
+    parser.add_argument("jar", nargs="?", type=Path, help="Optional pinned 1.3.4 release for an independent comparison")
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--out", type=Path, help="New -AssetPack ZIP under cache/")
     action.add_argument("--verify", type=Path, help="Check a packaged .mmc or the server's resource-pack-*.zip")
     action.add_argument("--preflight", action="store_true", help="Verify the declared local input without staging output")
     args = parser.parse_args()
     try:
+        if (args.preflight or args.out) and args.jar is None:
+            raise ValueError("--preflight and --out require a pinned local release")
         if args.preflight:
             preflight(args.jar, pinned_digest(), TEXTURES.values())
             print(f"Verified pinned archive digest and {len(TEXTURES)} required members; no output written")
             return
-        files = stage(args.jar)
         if args.out:
+            files = stage(args.jar)
             if args.out.suffix != ".zip" or not args.out.resolve().is_relative_to((ROOT / "cache").resolve()):
                 raise ValueError("choose a new ZIP under cache/")
             port_art.write_pack(args.out, files)
             print(f"Staged {len(files)} local textures in {args.out}")
         else:
+            files = bundled()
+            if args.jar and read_release(args.jar, pinned_digest(), TEXTURES.values()) != files:
+                raise ValueError("bundled textures differ from the pinned release")
             suffix = args.verify.suffix.lower()
             if suffix not in (".mmc", ".zip"):
                 raise ValueError("expected a native .mmc or a served resource .zip")

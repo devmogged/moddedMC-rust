@@ -11,7 +11,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from stage_release_assets import PIES, PORT, PREFIX, SUFFIXES, TEXTURES, preflight, stage, verify
+from stage_release_assets import PIES, PORT, PREFIX, SUFFIXES, TEXTURES, bundled, preflight, stage, verify
 
 
 class PieAssetsTest(unittest.TestCase):
@@ -106,6 +106,36 @@ class PieAssetsTest(unittest.TestCase):
         self.models[PREFIX + "models/block/chocolate_pie_slice3.json"]["side"] = "moddedmc:block/placeholder"
         with self.assertRaisesRegex(ValueError, "substituted side"):
             verify(self.pack(self.files), self.files, served=True)
+
+    def test_default_art_matches_independently_pinned_release_members(self):
+        self.assertEqual(set(bundled()), set(TEXTURES.values()))
+        for data in bundled().values():
+            self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_already_bundled_assets_do_not_create_duplicate_overlay_members(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            full = bundled()
+            self.assertEqual(set(full), set(TEXTURES.values()))
+            for name in full:
+                local = root / "resources" / name
+                local.parent.mkdir(parents=True, exist_ok=True)
+                local.write_bytes(full[name])
+            model_name, textures = next(iter(self.models.items()))
+            model = root / "resources" / model_name
+            model.parent.mkdir(parents=True)
+            model.write_text(json.dumps({"textures": textures}), encoding="utf-8")
+            jar = root / "synthetic.jar"
+            jar.write_bytes(self.pack(full).getvalue())
+            (root / "module-lock.json").write_text(
+                json.dumps({"sha256": hashlib.sha256(jar.read_bytes()).hexdigest()}))
+            with patch("stage_release_assets.PORT", root):
+                self.assertEqual(stage(jar), {})
+                (root / "resources" / TEXTURES["side"]).write_bytes(full[TEXTURES["bottom"]])
+                with self.assertRaisesRegex(ValueError, "bundled texture differs"):
+                    stage(jar)
+                with self.assertRaisesRegex(ValueError, "bundled texture differs"):
+                    bundled()
 
     def test_correct_native_notice_does_not_prove_client_delivery(self):
         native = self.pack({**self.files, "LICENSE.md": (PORT / "LICENSE.md").read_bytes()})
