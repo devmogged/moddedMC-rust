@@ -1,0 +1,75 @@
+# A dismissed freshly recreated group must not inherit a prior group of the same name.
+# Merge and rename reach the owner through the real player command while both troops are unloaded.
+mods target\mods\recruits.mmc
+start
+steps recruits-two-owners-hire-scouts
+cmd tag @e[type=recruits:bowman,limit=1] add original_bowman
+await 15 Added tag 'original_bowman'
+cmd save-all flush
+await 60 Saved the game
+cmd tp alice 1536.5 160 1536.5
+cmd tp bob 1538.5 160 1538.5
+await-cmd 30 ^Test passed && execute positioned 1536.5 160 1536.5 if entity @a[name=alice,distance=..1] positioned 1538.5 160 1538.5 if entity @a[name=bob,distance=..1]
+cmd forceload remove 1020 1020 1036 1036
+await 20 Unmarked 4 chunks
+bot quit
+botselect alice
+bot quit
+stop
+start
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 30 ^Test passed && execute unless entity @a[name=alice] unless loaded 1025 101 1025 unless loaded 1030 101 1030 positioned 1538.5 160 1538.5 if entity @a[name=bob,distance=..2]
+bot cmd recruits groups create vanguard
+await 15 Groups saved
+bot cmd recruits groups merge scouts vanguard
+await 15 Groups saved
+bot cmd recruits groups rename vanguard advance
+await 15 Groups saved
+bot cmd recruits groups create scouts
+await 15 Groups saved
+bot cmd recruits group scouts disband
+await 15 Order disband: updated 0/0
+bot cmd recruits group advance hold
+await 15 Queued for 1 additional group members
+await-cmd 20 ^Test passed && execute unless loaded 1025 101 1025 unless loaded 1030 101 1030
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1036 1036
+await-cmd 60 ^Test passed && execute if loaded 1025 101 1025 if loaded 1030 101 1030
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tp alice 1023.5 101 1023.5
+cmd tp bob 1032.5 101 1032.5
+await-cmd 30 ^Test passed && execute positioned 1023.5 101 1023.5 if entity @a[name=alice,distance=..1] positioned 1032.5 101 1032.5 if entity @a[name=bob,distance=..1]
+botselect alice
+bot cmd recruits group scouts status
+await 20 Your 1 loaded recruits
+bot cmd recruits group scouts hold
+await 15 Order hold: updated 1/1
+bot cmd recruits admin unitsManager getUnitsCount alice
+await 15 ^\[bot\] chat: alice\ has\ 1\ recruits$
+bot cmd recruits admin unitsManager getUnitsCount bob
+await 15 ^\[bot\] chat: bob\ has\ 1\ recruits$
+botselect bob
+bot cmd recruits group scouts status
+await 15 Your 0 loaded recruits
+bot cmd recruits group advance status
+await 15 Your 1 loaded recruits within .*bowman: 1
+bot cmd recruits group advance hold
+await 15 Order hold: updated 1/1
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=recruits:bowman,tag=original_bowman]
+bot quit
+botselect alice
+bot quit
+stop
+reject-log (?i)panicked|failed to commit|duplicate.*uuid|\[bot\] error:

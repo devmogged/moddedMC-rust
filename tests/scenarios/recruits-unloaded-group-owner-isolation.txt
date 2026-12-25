@@ -2,55 +2,7 @@
 # both groups and Alice are offline; only his bowman should be dismissed on return.
 mods target\mods\recruits.mmc
 start
-expect moddedmc: loaded recruits
-cmd difficulty peaceful
-cmd forceload add 1020 1020 1036 1036
-await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1036 101 1036
-cmd fill 1020 101 1020 1036 108 1036 minecraft:air
-cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
-cmd setblock 1025 101 1025 recruits:recruit_block
-await 15 Changed the block
-cmd setblock 1030 101 1030 recruits:bowman_block
-await 15 Changed the block
-botstart alice
-await 30 \[bot\] joined as alice
-bot physics manual
-await 10 \[bot\] did: physics manual
-botstart bob
-await 30 \[bot\] joined as bob
-bot physics manual
-await 10 \[bot\] did: physics manual
-cmd op alice
-cmd gamemode survival alice
-cmd gamemode survival bob
-cmd tp alice 1023.5 101 1023.5
-cmd tp bob 1032.5 101 1032.5
-await-cmd 30 ^Test passed && execute positioned 1023.5 101 1023.5 if entity @a[name=alice,distance=..1] positioned 1032.5 101 1032.5 if entity @a[name=bob,distance=..1]
-cmd summon minecraft:villager 1026.5 101 1025.5 {NoAI:1b,Age:0}
-cmd summon minecraft:villager 1029.5 101 1030.5 {NoAI:1b,Age:0}
-cmd item replace entity alice hotbar.0 with minecraft:emerald 4
-cmd item replace entity bob hotbar.0 with minecraft:emerald 6
-await 15 Replaced a slot on bob
-botselect alice
-bot hotbar 0
-bot use 1025 101 1025
-await 15 Recruited a recruits:recruit for 4 minecraft:emerald
-bot cmd recruits groups create scouts
-await 15 Groups saved
-bot cmd recruits group scouts assign
-await 15 Order assign: updated 1/1
-bot cmd recruits group scouts hold
-await 15 Order hold: updated 1/1
-botselect bob
-bot hotbar 0
-bot use 1030 101 1030
-await 15 Recruited a recruits:bowman for 6 minecraft:emerald
-bot cmd recruits groups create scouts
-await 15 Groups saved
-bot cmd recruits group scouts assign
-await 15 Order assign: updated 1/1
-bot cmd recruits group scouts hold
-await 15 Order hold: updated 1/1
+steps recruits-two-owners-hire-scouts
 cmd save-all flush
 await 60 Saved the game
 cmd tp alice 1536.5 160 1536.5
