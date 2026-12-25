@@ -3627,6 +3627,23 @@ pub struct NativeMinecartsV1 {
     pub enable_portable_dispenser: unsafe extern "C" fn(Reg, NativePortablePlacedFn) -> i32,
     /// Apply the owner's nested storage rule and report a real committed Wrench pickup.
     pub configure_portable_survival: unsafe extern "C" fn(Reg, bool, NativePortablePickupFn) -> i32,
+    /// Observe destruction of an unmarked native cart for the existing click archive owner.
+    pub register_coupling_removal: unsafe extern "C" fn(Reg, u64, NativeCartPreDestroyFn) -> i32,
+    /// Settle the supported loaded subset of at most two linked peers.
+    /// Zero refuses; otherwise the committed peer mask plus one.
+    pub settle_coupling_removal:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const NativeCartCouplingRemoval) -> u8,
+}
+
+/// Exact existing link archive and at most two reciprocal peer UUIDs.
+/// Replacement index 0 retires peer 0, 1 retires peer 1, and 2 retires both.
+#[repr(C)]
+pub struct NativeCartCouplingRemoval {
+    pub archive: u64,
+    pub expected: Str,
+    pub peers: *const [u8; 16],
+    pub count: usize,
+    pub replacements: [Str; 3],
 }
 
 /// Borrowed world of a successfully dispensed portable cart, not a loose fallback item.
