@@ -1280,7 +1280,7 @@ fn wireless_site(
     if let Some(net) = network
         && net.transmitters.into_iter().any(|at| {
             wireless::load(world, at)
-                .is_some_and(|transmitter| wireless::in_range(player, at, transmitter.range()))
+                .is_some_and(|transmitter| transmitter.allows_player(world, at, player))
         })
     {
         return Some(WirelessSite {
@@ -2031,7 +2031,17 @@ fn show_view_scoped(
                     tag: REMOVE_UPGRADE + index as u64,
                 });
             }
-            format!("Wireless Transmitter - {} blocks", transmitter.range())
+            slots[49] = Stack::of(transmitter.redstone.icon())
+                .and_then(|icon| decorated(&icon, Some(transmitter.redstone.name()), &[], false));
+            controls.push(Control {
+                slot: 49,
+                tag: PORT_POWER,
+            });
+            if transmitter.enabled(world, site) {
+                format!("Wireless Transmitter - {} blocks", transmitter.range())
+            } else {
+                "Wireless Transmitter - Inactive".to_owned()
+            }
         }
         Role::StorageMonitor => {
             let Some(config) = storage_monitor::load(world, site) else {
@@ -5570,7 +5580,14 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
             }
         }
         Role::Wireless => {
-            if (REMOVE_UPGRADE..REMOVE_UPGRADE + 4).contains(&ctx.tag) {
+            if ctx.tag == PORT_POWER
+                && wireless::update(ctx.world, session.site, |transmitter| {
+                    transmitter.redstone = transmitter.redstone.next();
+                    true
+                })
+            {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+            } else if (REMOVE_UPGRADE..REMOVE_UPGRADE + 4).contains(&ctx.tag) {
                 let index = (ctx.tag - REMOVE_UPGRADE) as usize;
                 let prepared = settings::prepare::<wireless::Transmitter, _>(
                     ctx.world,
