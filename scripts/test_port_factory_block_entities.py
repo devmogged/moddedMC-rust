@@ -201,6 +201,94 @@ class RegistrateMachineChain(JavaFixture):
             changed = code[:pos] + [operation] + code[pos + 1:]
             self.assertIsNone(entities.registrate_machine_chain(changed, "trial/Types", "OTHER_NAME"))
 
+    def test_first_block_after_literal_same_registry_tab_setup(self):
+        import hashlib
+        from port_registrate import API, REGISTRATE, BLOCK_BUILDER, BLOCK_ENTRY
+
+        tab_type = "net/neoforged/neoforge/registries/DeferredHolder"
+        tab = "L" + tab_type + ";"
+        registry = f"L{REGISTRATE};"
+        self.compile_fixture({
+            tab_type: "public class DeferredHolder {}",
+            API + "/util/nullness/NonNullFunction":
+                "public interface NonNullFunction { Object apply(Object value); }",
+            API + "/util/entry/BlockEntry": "public class BlockEntry {}",
+            BLOCK_BUILDER: """
+                import com.tterrag.registrate.util.entry.BlockEntry;
+                public class BlockBuilder {
+                    public BlockEntry register() { return new BlockEntry(); }
+                }""",
+            REGISTRATE: """
+                import com.tterrag.registrate.builders.BlockBuilder;
+                import com.tterrag.registrate.util.nullness.NonNullFunction;
+                import net.neoforged.neoforge.registries.DeferredHolder;
+                public class CreateRegistrate {
+                    public static CreateRegistrate create(String name) { return new CreateRegistrate(); }
+                    public CreateRegistrate setCreativeTab(DeferredHolder tab) { return this; }
+                    public BlockBuilder block(String name, NonNullFunction factory) {
+                        return new BlockBuilder();
+                    }
+                }""",
+            "trial/Main": """
+                import com.simibubi.create.foundation.data.CreateRegistrate;
+                import net.neoforged.neoforge.registries.DeferredHolder;
+                public class Main {
+                    public static final CreateRegistrate REG = CreateRegistrate.create("trial");
+                    public static final CreateRegistrate OTHER = CreateRegistrate.create("other");
+                    public static final DeferredHolder TAB = new DeferredHolder();
+                }""",
+            "trial/Machine": "public class Machine { public Machine(Object props) {} }",
+            "trial/Blocks": """
+                import com.tterrag.registrate.util.entry.BlockEntry;
+                public class Blocks {
+                    static { Main.REG.setCreativeTab(Main.TAB); }
+                    public static final BlockEntry MOTOR = Main.REG.block("motor", Machine::new).register();
+                    public static final BlockEntry NEXT = Main.REG.block("next", Machine::new).register();
+                }""",
+        })
+        jar = self.root / "owners.jar"
+        hashes = {}
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in self.root.rglob("*.class"):
+                name = path.relative_to(self.root).as_posix()
+                raw = path.read_bytes()
+                hashes["class", name] = hashlib.sha256(raw).hexdigest()
+                archive.writestr(name, raw)
+        with zipfile.ZipFile(jar) as archive:
+            index = entities.ClassIndex(archive, hashes, {entities.PRIVATE_TABLES: "<type>"})
+            index.tables["--tables"] = index.tables[entities.PRIVATE_TABLES]
+            holder = ("trial/Blocks", "MOTOR", BLOCK_ENTRY)
+            next_holder = ("trial/Blocks", "NEXT", BLOCK_ENTRY)
+            self.assertEqual(entities.machine_block(index, holder, "trial"), "motor")
+            self.assertEqual(entities.machine_block(index, next_holder, "trial"), "next")
+            self.assertIsNone(entities.machine_block(index, holder, "other"))
+            methods = index.tables["--tables"]
+            key = holder[0], "<clinit>", "()V"
+            actual = methods[key]
+            setup = [
+                ("GETSTATIC", "trial/Main", "REG", registry),
+                ("GETSTATIC", "trial/Main", "TAB", tab),
+                ("INVOKEVIRTUAL", REGISTRATE, "setCreativeTab", f"({tab}){registry}"),
+                ("POP",),
+            ]
+            self.assertEqual(actual[1:5], setup)
+            self.assertEqual(actual[5], setup[0])
+            bad = [
+                [("GETSTATIC", "trial/Main", "OTHER", registry), *actual[2:]],
+                [actual[1], ("GETSTATIC", "trial/Foreign", "TAB", tab), *actual[3:]],
+                [actual[1], (*actual[2][:3], "Ljava/lang/Object;"), *actual[3:]],
+                [actual[1], actual[2], (*actual[3][:2], "unknown", actual[3][3]), *actual[4:]],
+                [actual[1], actual[2], actual[3], *actual[5:]],
+                [*setup, *setup, *actual[5:]],
+                [*setup, ("GETSTATIC", "trial/Main", "OTHER", registry), *actual[6:]],
+            ]
+            for changed in bad:
+                with self.subTest(changed=changed[:9]):
+                    methods[key] = [actual[0], *changed]
+                    self.assertIsNone(entities.machine_block(index, holder, "trial"))
+            methods[key] = actual
+            self.assertEqual(entities.machine_block(index, holder, "trial"), "motor")
+
     def test_static_factory_must_construct_and_return_its_exact_local_type(self):
         args = entities.REG_ARGS
         direct = ("trial/Control", "<init>", args + "V")
