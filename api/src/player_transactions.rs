@@ -191,7 +191,8 @@ impl LinkedManagedSlotEdits {
 #[derive(Clone, Copy)]
 pub struct LinkedManagedSlotEditsV2(&'static abi::LinkedManagedSlotEditV2);
 
-pub fn require_linked_managed_slot_edit_v2() -> Result<LinkedManagedSlotEditsV2, InterfaceUnavailable> {
+pub fn require_linked_managed_slot_edit_v2()
+-> Result<LinkedManagedSlotEditsV2, InterfaceUnavailable> {
     // SAFETY: this is the published table for this named version.
     unsafe { crate::require_interface(abi::LINKED_MANAGED_SLOT_EDIT, 2) }
         .map(LinkedManagedSlotEditsV2)

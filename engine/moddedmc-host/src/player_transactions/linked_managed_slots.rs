@@ -83,15 +83,20 @@ unsafe extern "C" fn compare(
     };
     // SAFETY: these are the V1 descriptor's exact borrowed arrays and handles.
     unsafe {
-        compare_bounded::<2>(actor, local, remote, Payment {
-            kind: payment.kind,
-            inventory: payment.inventory,
-            control: payment.control,
-            reserved: payment.reserved,
-            device: &payment.device,
-            local: payment.local,
-            remote: payment.remote,
-        })
+        compare_bounded::<2>(
+            actor,
+            local,
+            remote,
+            Payment {
+                kind: payment.kind,
+                inventory: payment.inventory,
+                control: payment.control,
+                reserved: payment.reserved,
+                device: &payment.device,
+                local: payment.local,
+                remote: payment.remote,
+            },
+        )
     }
 }
 
@@ -107,15 +112,20 @@ unsafe extern "C" fn compare_v2(
     };
     // SAFETY: these are the V2 descriptor's exact borrowed arrays and handles.
     unsafe {
-        compare_bounded::<3>(actor, local, remote, Payment {
-            kind: payment.kind,
-            inventory: payment.inventory,
-            control: payment.control,
-            reserved: payment.reserved,
-            device: &payment.device,
-            local: payment.local,
-            remote: payment.remote,
-        })
+        compare_bounded::<3>(
+            actor,
+            local,
+            remote,
+            Payment {
+                kind: payment.kind,
+                inventory: payment.inventory,
+                control: payment.control,
+                reserved: payment.reserved,
+                device: &payment.device,
+                local: payment.local,
+                remote: payment.remote,
+            },
+        )
     }
 }
 

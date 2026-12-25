@@ -1415,7 +1415,10 @@ fn secured_monitor_permissions(
     wired: Option<bridge::WiredGrid>,
 ) -> Option<bool> {
     let link = wired.filter(|link| link.secured_monitor())?;
-    Some(link.security_witness(api, world, player, &monitor::SECURED_PERMISSIONS).is_some())
+    Some(
+        link.security_witness(api, world, player, &monitor::SECURED_PERMISSIONS)
+            .is_some(),
+    )
 }
 
 fn wireless_access(
@@ -1428,7 +1431,13 @@ fn wireless_access(
     current_wireless_site(api, world, player, opened).is_some_and(|access| {
         access.site == root
             && secured_monitor_permissions(api, world, player, access.wired).unwrap_or_else(|| {
-                security_manager::allowed(api, world, root, player, security_manager::Permission::Open)
+                security_manager::allowed(
+                    api,
+                    world,
+                    root,
+                    player,
+                    security_manager::Permission::Open,
+                )
             })
     })
 }
@@ -1717,19 +1726,22 @@ fn show_view_scoped(
                 wired_grid,
                 relayed_grid,
                 |source, net| {
-                    Some(security_manager::allowed(
-                        api,
-                        source,
-                        net.controller,
-                        player,
-                        security_manager::Permission::Open,
-                    ) && (!protected_monitor || security_manager::allowed(
-                        api,
-                        source,
-                        net.controller,
-                        player,
-                        security_manager::Permission::Autocrafting,
-                    )))
+                    Some(
+                        security_manager::allowed(
+                            api,
+                            source,
+                            net.controller,
+                            player,
+                            security_manager::Permission::Open,
+                        ) && (!protected_monitor
+                            || security_manager::allowed(
+                                api,
+                                source,
+                                net.controller,
+                                player,
+                                security_manager::Permission::Autocrafting,
+                            )),
+                    )
                 },
             )
             .unwrap_or(false))
@@ -3201,9 +3213,10 @@ fn show_view_scoped(
         )
     };
     if !opened
-        || (receiver_monitor && !wired_grid.is_some_and(|link| {
-            monitor::allow_receiver_cancel(player, api.matrix_kind, id, link)
-        }))
+        || (receiver_monitor
+            && !wired_grid.is_some_and(|link| {
+                monitor::allow_receiver_cancel(player, api.matrix_kind, id, link)
+            }))
         || samples.is_some_and(|mask| {
             !api.catalogue
                 .allow(player, api.matrix_kind, id, mask, 0, true)
@@ -4080,29 +4093,32 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
             None
         }
         Some((_, anchor)) => {
-            let access = match resolve_wireless_site(api, ctx.world, &player, anchor, foreign, opened) {
-                Ok(access) => access,
-                Err(()) => {
-                    player.action_bar("No permission to open this network device");
-                    return ItemUseResult::Handled;
-                }
-            };
+            let access =
+                match resolve_wireless_site(api, ctx.world, &player, anchor, foreign, opened) {
+                    Ok(access) => access,
+                    Err(()) => {
+                        player.action_bar("No permission to open this network device");
+                        return ItemUseResult::Handled;
+                    }
+                };
             if let Some(access) = access {
                 if with_grid_network(api, ctx.world, access.site, access.wired, |source, net| {
-                    Some(security_manager::can_open(
-                        api,
-                        source,
-                        net.controller,
-                        Role::Controller,
-                        &player,
-                    ) && (!access.wired.is_some_and(bridge::WiredGrid::secured_monitor)
-                        || security_manager::allowed(
+                    Some(
+                        security_manager::can_open(
                             api,
                             source,
                             net.controller,
+                            Role::Controller,
                             &player,
-                            security_manager::Permission::Autocrafting,
-                        )))
+                        ) && (!access.wired.is_some_and(bridge::WiredGrid::secured_monitor)
+                            || security_manager::allowed(
+                                api,
+                                source,
+                                net.controller,
+                                &player,
+                                security_manager::Permission::Autocrafting,
+                            )),
+                    )
                 }) != Some(true)
                 {
                     player.action_bar("No permission to open this network device");
@@ -4511,13 +4527,13 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
     let Ok(_guard) = OPERATIONS.lock() else {
         return;
     };
-    let protected_monitor = session.wired_grid.is_some_and(bridge::WiredGrid::secured_monitor);
-    if !secured_monitor_permissions(api, ctx.world, &ctx.player, session.wired_grid)
-        .map_or_else(
-            || security_manager::can_open(api, ctx.world, session.site, session.block, &ctx.player),
-            |allowed| allowed && session.monitor_route_matches(api, ctx.world, &ctx.player),
-        )
-    {
+    let protected_monitor = session
+        .wired_grid
+        .is_some_and(bridge::WiredGrid::secured_monitor);
+    if !secured_monitor_permissions(api, ctx.world, &ctx.player, session.wired_grid).map_or_else(
+        || security_manager::can_open(api, ctx.world, session.site, session.block, &ctx.player),
+        |allowed| allowed && session.monitor_route_matches(api, ctx.world, &ctx.player),
+    ) {
         ctx.player
             .action_bar("No permission to open this network device");
         return;
@@ -4569,13 +4585,14 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                         net.controller,
                         &ctx.player,
                         security_manager::Permission::Open,
-                    ) && (!protected_monitor || security_manager::allowed(
-                        api,
-                        source,
-                        net.controller,
-                        &ctx.player,
-                        security_manager::Permission::Autocrafting,
-                    )),
+                    ) && (!protected_monitor
+                        || security_manager::allowed(
+                            api,
+                            source,
+                            net.controller,
+                            &ctx.player,
+                            security_manager::Permission::Autocrafting,
+                        )),
             )
         },
     ) != Some(true)

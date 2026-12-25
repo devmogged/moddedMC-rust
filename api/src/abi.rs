@@ -6490,8 +6490,12 @@ pub struct LinkedManagedSlotEditV2Request {
 pub struct LinkedManagedSlotEditV2 {
     pub size: usize,
     pub allow: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
-    pub compare:
-        unsafe extern "C" fn(PlayerRef, WorldRef, WorldRef, *const LinkedManagedSlotEditV2Request) -> bool,
+    pub compare: unsafe extern "C" fn(
+        PlayerRef,
+        WorldRef,
+        WorldRef,
+        *const LinkedManagedSlotEditV2Request,
+    ) -> bool,
 }
 
 const _: () = {

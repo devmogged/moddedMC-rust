@@ -109,7 +109,9 @@ pub fn valid(validity: Validity<'_>) -> bool {
     // remain open long enough to clear the same view after a policy change.
     // It grants no actions or task reads; those check both actual permissions.
     if matches!(session.opened, super::Opened::WirelessMonitor(_))
-        && session.wired_grid.is_some_and(super::bridge::WiredGrid::secured_monitor)
+        && session
+            .wired_grid
+            .is_some_and(super::bridge::WiredGrid::secured_monitor)
     {
         let Some(api) = RUNTIME.get().copied() else {
             return false;
@@ -120,8 +122,17 @@ pub fn valid(validity: Validity<'_>) -> bool {
             && validity.world.dimension_id() == Some(session.dimension.as_str())
             && moddedmc_api::tick_count().saturating_sub(session.created) <= SESSION_TTL
             && session.monitor_route_matches(api, validity.world, &validity.player)
-            && if session.opened.remote().is_some_and(|(remote, _)| remote.is_opening()) {
-                super::secured_monitor_permissions(api, validity.world, &validity.player, session.wired_grid) == Some(true)
+            && if session
+                .opened
+                .remote()
+                .is_some_and(|(remote, _)| remote.is_opening())
+            {
+                super::secured_monitor_permissions(
+                    api,
+                    validity.world,
+                    &validity.player,
+                    session.wired_grid,
+                ) == Some(true)
             } else {
                 session.opened.valid_with_energy(
                     &validity.player,

@@ -69,9 +69,7 @@ pub(super) fn with_receiver<R>(
     link: bridge::WiredGrid,
     visit: impl FnOnce(World<'_>, &network::Network, Pos) -> Option<R>,
 ) -> Option<R> {
-    if (link.secured() && !link.secured_monitor())
-        || !adjacent(antenna, link.receiver_guard())
-    {
+    if (link.secured() && !link.secured_monitor()) || !adjacent(antenna, link.receiver_guard()) {
         return None;
     }
     bridge::with_receiver_device(
@@ -88,7 +86,9 @@ pub(super) fn with_receiver<R>(
             };
             if link.secured_monitor() {
                 let (bound, incarnation) = link.monitor_provider()?;
-                if bound != *provider || source.entity_snapshot(*provider)?.incarnation != incarnation {
+                if bound != *provider
+                    || source.entity_snapshot(*provider)?.incarnation != incarnation
+                {
                     return None;
                 }
             }
@@ -441,7 +441,8 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
         let secured = session.wired_grid.filter(|link| link.secured_monitor());
         let authorized = if let Some(link) = secured {
             session.owner_uuid.as_deref().is_some_and(|uuid| {
-                link.security_witness_uuid(api, world, uuid, &SECURED_PERMISSIONS).is_some()
+                link.security_witness_uuid(api, world, uuid, &SECURED_PERMISSIONS)
+                    .is_some()
             })
         } else {
             super::security_manager::allowed_uuid(
@@ -472,29 +473,31 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
         }
         // Exhausted wireless monitors remain open, but must not expose tasks or controls.
         // Check the same exact physical opening stack that authorizes actions.
-        let active = authorized && session.opened.remote().is_none_or(|(remote, item)| {
-            api.entities.players(world).into_iter().any(|id| {
-                api.entities
-                    .with_entity(world, id, |entity| {
-                        entity.as_player().is_some_and(|player| {
-                            player.name() == session.owner
-                                && (secured.is_none()
-                                    || super::security_manager::player_uuid(&player) == session.owner_uuid)
-                                && session.monitor_route_matches(api, world, &player)
-                        }) && crate::wireless_energy::charge(
-                            entity,
-                            remote,
-                            item,
-                            dimension,
-                            session.site,
-                            crate::energy::required(),
-                            None,
-                        )
-                        .is_some()
-                    })
-                    .unwrap_or(false)
-            })
-        });
+        let active = authorized
+            && session.opened.remote().is_none_or(|(remote, item)| {
+                api.entities.players(world).into_iter().any(|id| {
+                    api.entities
+                        .with_entity(world, id, |entity| {
+                            entity.as_player().is_some_and(|player| {
+                                player.name() == session.owner
+                                    && (secured.is_none()
+                                        || super::security_manager::player_uuid(&player)
+                                            == session.owner_uuid)
+                                    && session.monitor_route_matches(api, world, &player)
+                            }) && crate::wireless_energy::charge(
+                                entity,
+                                remote,
+                                item,
+                                dimension,
+                                session.site,
+                                crate::energy::required(),
+                                None,
+                            )
+                            .is_some()
+                        })
+                        .unwrap_or(false)
+                })
+            });
         let tasks = if active {
             tasks(api, world, (session.site, session.wired_grid))
         } else {
@@ -584,10 +587,12 @@ pub(super) fn allow_receiver_cancel(
 ) -> bool {
     let controls = &[CANCEL_SLOT as u8, CANCEL_ALL_SLOT as u8];
     if link.secured_monitor() {
-        require_linked_managed_slot_edit_v2().is_ok_and(|table| table.allow(player, kind, inventory, controls))
+        require_linked_managed_slot_edit_v2()
+            .is_ok_and(|table| table.allow(player, kind, inventory, controls))
     } else {
         !link.secured()
-            && require_linked_managed_slot_edit().is_ok_and(|table| table.allow(player, kind, inventory, controls))
+            && require_linked_managed_slot_edit()
+                .is_ok_and(|table| table.allow(player, kind, inventory, controls))
     }
 }
 
@@ -613,13 +618,11 @@ pub(super) fn pay_receiver_cancel(api: Runtime, ctx: &Action<'_>, session: &Sess
             remote: &far,
         };
         if link.secured_monitor() {
-            require_linked_managed_slot_edit_v2().is_ok_and(|table| {
-                table.compare(&ctx.player, ctx.world, remote, payment)
-            })
+            require_linked_managed_slot_edit_v2()
+                .is_ok_and(|table| table.compare(&ctx.player, ctx.world, remote, payment))
         } else {
-            require_linked_managed_slot_edit().is_ok_and(|table| {
-                table.compare(&ctx.player, ctx.world, remote, payment)
-            })
+            require_linked_managed_slot_edit()
+                .is_ok_and(|table| table.compare(&ctx.player, ctx.world, remote, payment))
         }
     }) == Some(true)
 }

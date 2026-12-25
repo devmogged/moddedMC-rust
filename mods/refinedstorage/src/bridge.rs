@@ -171,7 +171,10 @@ fn receiver_leaf(
     receiver: Pos,
     storage: LeafStorage,
 ) -> Option<HashMap<Pos, crate::network::Node>> {
-    if matches!(storage, LeafStorage::SecuredWireless | LeafStorage::SecuredMonitor) {
+    if matches!(
+        storage,
+        LeafStorage::SecuredWireless | LeafStorage::SecuredMonitor
+    ) {
         return secured_wireless::leaf(api, world, receiver).map(|leaf| leaf.nodes);
     }
     let (nodes, controller) =
@@ -303,9 +306,24 @@ impl WiredGrid {
                 && blocks::node(api.content, witness.1.state).is_some_and(|node| node.role == role)
         };
         self.secured_monitor()
-            && matches(receiver, self.receiver, self.receiver_incarnation, Role::NetworkReceiver)
-            && matches(&source[0], self.sender, self.sender_incarnation, Role::NetworkTransmitter)
-            && matches(&source[1], self.controller, self.controller_incarnation, Role::Controller)
+            && matches(
+                receiver,
+                self.receiver,
+                self.receiver_incarnation,
+                Role::NetworkReceiver,
+            )
+            && matches(
+                &source[0],
+                self.sender,
+                self.sender_incarnation,
+                Role::NetworkTransmitter,
+            )
+            && matches(
+                &source[1],
+                self.controller,
+                self.controller_incarnation,
+                Role::Controller,
+            )
     }
 
     pub(crate) fn security_witness(
@@ -563,7 +581,10 @@ fn with_receiver_device_leaf<R>(
     if receivers.next().is_some() {
         return None;
     }
-    let security = if matches!(storage, LeafStorage::SecuredWireless | LeafStorage::SecuredMonitor) {
+    let security = if matches!(
+        storage,
+        LeafStorage::SecuredWireless | LeafStorage::SecuredMonitor
+    ) {
         if role != Role::Wireless
             || !secured_wireless_available()
             || (storage == LeafStorage::SecuredMonitor && !secured_monitor_available())
@@ -1085,7 +1106,9 @@ fn has_receiver_policy(api: Runtime, local: World<'_>, receiver: Pos) -> bool {
             .any(|at| crate::current_block(api, local, at, Role::SecurityManager))
             || crate::network::component(|at| crate::loaded_node(api, local, at), receiver, &[])
                 .is_ok_and(|(nodes, _)| {
-                    nodes.values().any(|node| node.role == Role::SecurityManager)
+                    nodes
+                        .values()
+                        .any(|node| node.role == Role::SecurityManager)
                 }))
 }
 
@@ -1123,7 +1146,8 @@ pub(crate) fn secured_monitor_wireless(
                     .collect()
             },
             |net| {
-                net.nodes.iter()
+                net.nodes
+                    .iter()
                     .filter_map(|(&at, node)| (node.role == Role::NetworkTransmitter).then_some(at))
                     .collect()
             },
@@ -1159,8 +1183,7 @@ pub(crate) fn secured_monitor_wireless(
             return Err(());
         }
         let raw = raw.map_err(|_| ())?;
-        let provider = secured_wireless::monitor_source_root(api, source, &raw, sender)
-            .ok_or(())?;
+        let provider = secured_wireless::monitor_source_root(api, source, &raw, sender).ok_or(())?;
         let active = crate::graph(api, source, anchor).map_err(|_| ())?;
         if secured_wireless::monitor_source_root(api, source, &active, sender) != Some(provider) {
             return Err(());
@@ -1267,12 +1290,12 @@ pub fn remote_usage(api: Runtime, world: World<'_>, site: Pos, target: &Location
                     let root = crate::raw_graph(api, world, site).ok()?;
                     (secured_wireless::source_root(api, world, &root, site)
                         || (secured_monitor_available()
-                            && secured_wireless::monitor_source_root(api, world, &root, site).is_some()))
-                        .then(|| {
-                            secured_wireless::leaf(api, other, target.position)
-                                .map(|leaf| leaf.nodes)
-                        })
-                        .flatten()
+                            && secured_wireless::monitor_source_root(api, world, &root, site)
+                                .is_some()))
+                    .then(|| {
+                        secured_wireless::leaf(api, other, target.position).map(|leaf| leaf.nodes)
+                    })
+                    .flatten()
                 },
             )?;
             // Physical storage and the other Receiver devices draw from the
