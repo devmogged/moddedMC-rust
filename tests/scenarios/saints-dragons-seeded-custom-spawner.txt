@@ -1,0 +1,74 @@
+# -Seed 7526. Custom-spawner ELIGIBILITY, not appearance or natural odds.
+# The whole layout and two controls are identical except for the two quart contents. No spawn command.
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-spawner-edge/spawning.toml saints-dragons/server/spawning.toml
+datapack tests/fixtures/saints-spawner-edge/observer gate_observer
+start
+botstart gateqa
+await 60 \[bot\] joined as gateqa
+cmd gamemode spectator gateqa
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 976 976 1087 1087
+cmd tp gateqa 1028.5 80 1028.5
+await-cmd 100 ^Test passed && execute if loaded 976 79 976 if loaded 1087 85 1087 if loaded 976 85 1087 if loaded 1087 79 976
+await-cmd 30 ^Test passed && execute if score #ticks sd_edge_ticks matches 1..
+cmd fill 976 79 976 1080 79 1080 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 976 80 976 1080 81 1080 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 976 82 976 1080 83 1080 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 976 84 976 1080 84 1080 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fillbiome 976 76 976 991 87 1087 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 992 76 976 1007 87 1087 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 1008 76 976 1023 87 1087 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 1024 76 976 1039 87 1087 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 1040 76 976 1055 87 1087 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 1056 76 976 1071 87 1087 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 1072 76 976 1087 87 1087 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 1028 80 1028 1031 83 1031 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 1024 80 1028 1027 83 1031 minecraft:plains
+await 30 biome entry/entries set|biomes set|biome entries set
+await-cmd 20 ^Test passed && execute unless entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1028,y=80,z=1028,distance=..96]
+cmd scoreboard players set #seen sd_edge_ticks 0
+cmd scoreboard players operation #until sd_edge_ticks = #ticks sd_edge_ticks
+cmd scoreboard players add #until sd_edge_ticks 1200
+cmd gamemode creative gateqa
+await-cmd 130 ^Test passed && execute if score #ticks sd_edge_ticks >= #until sd_edge_ticks
+await-cmd 5 ^Test passed && execute if score #seen sd_edge_ticks matches 0
+cmd gamemode spectator gateqa
+cmd fillbiome 1028 80 1028 1031 83 1031 minecraft:plains
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 1024 80 1028 1027 83 1031 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd scoreboard players set #seen sd_edge_ticks 0
+cmd gamemode creative gateqa
+await-cmd 130 ^Test passed && execute if score #seen sd_edge_ticks matches 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1028,y=80,z=1028,distance=..96]
+cmd gamemode spectator gateqa
+cmd kill @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1028,y=80,z=1028,distance=..96]
+await 15 Killed
+await-cmd 30 ^Test passed && execute unless entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1028,y=80,z=1028,distance=..96]
+cmd fillbiome 1028 80 1028 1031 83 1031 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 1024 80 1028 1027 83 1031 minecraft:plains
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd scoreboard players set #seen sd_edge_ticks 0
+cmd scoreboard players operation #until sd_edge_ticks = #ticks sd_edge_ticks
+cmd scoreboard players add #until sd_edge_ticks 1200
+cmd gamemode creative gateqa
+await-cmd 130 ^Test passed && execute if score #ticks sd_edge_ticks >= #until sd_edge_ticks
+await-cmd 5 ^Test passed && execute if score #seen sd_edge_ticks matches 0
+cmd gamemode spectator gateqa
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error
