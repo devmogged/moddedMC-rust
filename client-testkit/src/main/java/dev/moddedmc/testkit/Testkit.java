@@ -621,7 +621,10 @@ public final class Testkit implements FabricClientGameTest {
                 }
                 info.addProperty("container_id", menu.containerId);
                 info.add("slots", slots);
-                info.add("cursor", stack(menu.getCarried()));
+                ItemStack carried = menu.getCarried();
+                JsonObject cursor = stack(carried);
+                if (properties && !carried.isEmpty()) cursor.add("properties", itemProperties(carried));
+                info.add("cursor", cursor);
                 if (menu instanceof EnchantmentMenu enchanting) {
                     var registry = mc.player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
                     var offers = new JsonArray();

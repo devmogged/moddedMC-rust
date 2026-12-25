@@ -162,20 +162,51 @@ pub(crate) const PUSH_FACES: &str = "push_directions";
 pub(crate) const INPUT_FILTER: &str = "input_filter";
 pub(crate) const OUTPUT_FILTER: &str = "output_filter";
 
-pub(crate) fn faces(settings: &Compound, key: &str, default: u8) -> Vec<u8> {
-    match settings.get(key) {
-        Some(Value::List(directions)) => directions
-            .iter()
-            .take(6)
-            .filter_map(|direction| {
-                let Value::Byte(face) = direction else {
-                    return None;
-                };
-                u8::try_from(*face).ok().filter(|face| *face < 6)
-            })
-            .collect(),
-        _ => vec![default],
+fn directions_initialized(settings: &Compound) -> bool {
+    settings.contains_key(PULL_FACES) || settings.contains_key(PUSH_FACES)
+}
+
+pub(crate) fn write_faces(settings: &mut Compound, key: &str, faces: Vec<u8>) {
+    settings.insert(
+        key.into(),
+        Value::List(
+            faces
+                .into_iter()
+                .map(|face| Value::Byte(face as i8))
+                .collect(),
+        ),
+    );
+}
+
+/// The released wrapper fixes its absolute directions on its first tick.
+fn initialize_faces(settings: &mut Compound, bottom: u8, top: u8) -> bool {
+    if directions_initialized(settings) {
+        return false;
     }
+    write_faces(settings, PUSH_FACES, vec![bottom]);
+    write_faces(settings, PULL_FACES, vec![top]);
+    true
+}
+
+pub(crate) fn faces(settings: &Compound, key: &str, default: u8) -> Vec<u8> {
+    if !directions_initialized(settings) {
+        return vec![default];
+    }
+    let Some(Value::List(directions)) = settings.get(key) else {
+        // A saved empty/absent direction set must not turn into a new default.
+        return Vec::new();
+    };
+    let mut faces = Vec::new();
+    for direction in directions.iter().take(6) {
+        if let Value::Byte(face) = direction
+            && let Ok(face) = u8::try_from(*face)
+            && face < 6
+            && !faces.contains(&face)
+        {
+            faces.push(face);
+        }
+    }
+    faces
 }
 
 struct Capabilities {
@@ -340,36 +371,46 @@ fn run(world: World<'_>, position: Pos, upgrade: UpgradeTick) -> bool {
     if !container.ticks_hopper_upgrade() {
         return false;
     }
-    let Some(inventory) = container.inventory() else {
+    let Some(mut inventory) = container.inventory() else {
         return false;
     };
-    let Some(stack) = stack_upgrades::read_slots(
+    let Some(mut upgrades) = stack_upgrades::read_slots(
         inventory.entity_data(),
         crate::upgrade_slots::count(container.storage, inventory.entity_data()),
-    )
-    .and_then(|slots| slots.into_iter().nth(upgrade.slot).flatten()) else {
+    ) else {
         return false;
     };
-    if installed(&stack) != Some(upgrade.hopper) {
+    let Some(stack) = upgrades.get_mut(upgrade.slot).and_then(Option::as_mut) else {
+        return false;
+    };
+    if installed(stack) != Some(upgrade.hopper) {
         return false;
     }
     let Some(direction) = limited::Direction::read(container.snapshot.state) else {
         return false;
     };
     let (bottom, top) = direction.bottom_top();
-    let default = Compound::new();
-    let settings = filters::settings(&stack).unwrap_or(&default);
+    let Some(settings) = filters::settings_mut(stack) else {
+        return false;
+    };
+    let initialized = initialize_faces(settings, bottom, top);
+    let settings = settings.clone();
+    if initialized {
+        // Pay no stock here. Persist the real installed wrapper against the
+        // exact owning snapshot/archive before using the new directions.
+        stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
+        if !container.commit(world, inventory) {
+            return false;
+        }
+        crate::pages::schedule_refresh(world, container.position);
+    }
     let positions = std::iter::once(position).chain(container.other.as_ref().map(|(pos, _)| *pos));
     for (push, sides, default_face, filter) in [
         (true, PUSH_FACES, bottom, OUTPUT_FILTER),
         (false, PULL_FACES, top, INPUT_FILTER),
     ] {
-        let sides = if upgrade.hopper.is_advanced() {
-            faces(settings, sides, default_face)
-        } else {
-            vec![default_face]
-        };
-        let config = filters::compound(settings, filter);
+        let sides = faces(&settings, sides, default_face);
+        let config = filters::compound(&settings, filter);
         for face in sides {
             if positions.clone().any(|position_on_side| {
                 adjacent(position_on_side, face).is_some_and(|target| {
@@ -815,4 +856,32 @@ fn plan_pull(
         }
     }
     None
+}
+
+#[cfg(test)]
+mod direction_tests {
+    use super::*;
+
+    #[test]
+    fn first_physical_orientation_persists_and_partial_saved_sets_do_not_default() {
+        let mut settings = Compound::new();
+        settings.insert("enabled".into(), Value::Byte(1));
+        assert_eq!(faces(&settings, PULL_FACES, 1), [1]);
+        assert!(initialize_faces(&mut settings, 0, 1));
+        assert!(!initialize_faces(&mut settings, 2, 3));
+        assert_eq!(faces(&settings, PULL_FACES, 3), [1]);
+        assert_eq!(faces(&settings, PUSH_FACES, 2), [0]);
+        assert_eq!(settings.get("enabled"), Some(&Value::Byte(1)));
+
+        let mut saved = Compound::new();
+        saved.insert(
+            PUSH_FACES.into(),
+            Value::List(vec![Value::Byte(5), Value::Byte(5), Value::Byte(-1)]),
+        );
+        let before = saved.clone();
+        assert!(!initialize_faces(&mut saved, 0, 1));
+        assert_eq!(saved, before);
+        assert_eq!(faces(&saved, PUSH_FACES, 0), [5]);
+        assert!(faces(&saved, PULL_FACES, 1).is_empty());
+    }
 }
