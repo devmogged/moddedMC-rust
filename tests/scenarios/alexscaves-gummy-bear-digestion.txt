@@ -27,7 +27,8 @@ cmd tp baker 1032.5 101 1034.8
 # Interact only once the real bot has received the exact carrier in the new chunk.
 await 20 \[bot\] teleported to .*1032\.5.*1034\.8
 await-cmd 20 digestion-paid-bear-ready$ && execute if entity @e[type=alexscaves:gummy_bear,tag=digesting_bear,x=1032,y=101,z=1032,dx=1,dy=1,dz=1,nbt={Health:36f,NoAI:1b},limit=1] run say digestion-paid-bear-ready
-bot-await 20 expect entity-within 15 minecraft:polar_bear near 1032.5 101 1032.5 within 1 count 1
+bot expect entity-within 15 minecraft:polar_bear near 1032.5 101 1032.5 within 1 count 1
+await 20 \[bot\] expect entity ok minecraft:polar_bear near 1032\.5 101 1032\.5 within 1 count 1 \(1 visible\)$
 cmd item replace entity baker hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"}]
 bot hotbar 0
 bot use-entity minecraft:polar_bear 1032.5 101 1032.5 main
