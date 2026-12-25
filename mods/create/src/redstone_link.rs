@@ -410,9 +410,11 @@ pub(crate) fn strengths<const N: usize>(
         observed_strengths(links, inputs, actor, keys)
     });
     for (strength, key) in result.iter_mut().zip(keys) {
-        *strength = (*strength).max(crate::trains::schedule_signal::power_in(world, key, |position| {
-            within_range(actor, position)
-        }));
+        *strength = (*strength).max(crate::trains::schedule_signal::power_in(
+            world,
+            key,
+            |position| within_range(actor, position),
+        ));
     }
     result
 }
@@ -495,9 +497,11 @@ pub(crate) fn update_network(
             .unwrap_or(0)
             .min(15)
     };
-    let power = power.max(i32::from(crate::trains::schedule_signal::power_in(world, key, |position| {
-        within_range(actor, position)
-    })));
+    let power = power.max(i32::from(crate::trains::schedule_signal::power_in(
+        world,
+        key,
+        |position| within_range(actor, position),
+    )));
     for (&pos, link) in links.iter_mut() {
         if link.key != *key || link.data.transmitter || !within_range(actor, pos) {
             continue;

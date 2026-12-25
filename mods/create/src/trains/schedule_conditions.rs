@@ -84,8 +84,7 @@ unsafe extern "C" fn enable_instruction(id: abi::Str) -> bool {
         return false;
     }
     // SAFETY: registration borrows a bounded UTF-8 ID for this call.
-    std::str::from_utf8(unsafe { id.bytes() })
-        .is_ok_and(super::schedule_instructions::enable)
+    std::str::from_utf8(unsafe { id.bytes() }).is_ok_and(super::schedule_instructions::enable)
 }
 
 pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {

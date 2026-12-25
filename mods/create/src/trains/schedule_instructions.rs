@@ -90,7 +90,10 @@ impl Instruction {
     fn redstone(&self) -> Option<(Key, u8)> {
         (self.id == REDSTONE).then_some(())?;
         Some((
-            (frequency(self.first.as_deref())?, frequency(self.second.as_deref())?),
+            (
+                frequency(self.first.as_deref())?,
+                frequency(self.second.as_deref())?,
+            ),
             self.power()?,
         ))
     }
@@ -143,7 +146,9 @@ impl Instruction {
     }
 
     fn signal_at(commands: &[Self], stop: usize) -> Option<&Self> {
-        commands.iter().find(|cmd| cmd.stop == stop && cmd.id == REDSTONE)
+        commands
+            .iter()
+            .find(|cmd| cmd.stop == stop && cmd.id == REDSTONE)
     }
 
     fn edit_signal(commands: &mut Vec<Self>, stop: usize, edit: impl FnOnce(&mut Self)) -> bool {
@@ -157,7 +162,10 @@ impl Instruction {
         if !next.valid() {
             return false;
         }
-        if let Some(old) = commands.iter_mut().find(|cmd| cmd.stop == stop && cmd.id == REDSTONE) {
+        if let Some(old) = commands
+            .iter_mut()
+            .find(|cmd| cmd.stop == stop && cmd.id == REDSTONE)
+        {
             *old = next;
         } else {
             commands.push(next);
@@ -167,7 +175,12 @@ impl Instruction {
 
     pub(super) fn edit_power(commands: &mut Vec<Self>, stop: usize, text: &str) -> bool {
         Self::edit_signal(commands, stop, |cmd| {
-            cmd.value = if text.trim().is_empty() { "15" } else { text.trim() }.into();
+            cmd.value = if text.trim().is_empty() {
+                "15"
+            } else {
+                text.trim()
+            }
+            .into();
         })
     }
 
@@ -223,7 +236,9 @@ impl Instruction {
     }
 
     pub(super) fn waypoint(commands: &[Self], stop: usize) -> bool {
-        commands.iter().any(|cmd| cmd.stop == stop && cmd.id == WAYPOINT)
+        commands
+            .iter()
+            .any(|cmd| cmd.stop == stop && cmd.id == WAYPOINT)
     }
 
     pub(super) fn set_waypoint(commands: &mut Vec<Self>, stop: usize, enabled: bool) -> bool {
@@ -258,7 +273,10 @@ impl Instruction {
 
     /// Only the instruction actually due on this leg needs a graph observation.
     pub(super) fn next_is_signal(commands: &[Self], stop: usize, cursor: usize) -> bool {
-        commands.iter().filter(|cmd| cmd.stop == stop && cmd.id != WAYPOINT).nth(cursor)
+        commands
+            .iter()
+            .filter(|cmd| cmd.stop == stop && cmd.id != WAYPOINT)
+            .nth(cursor)
             .is_some_and(|cmd| cmd.id == REDSTONE)
     }
 
@@ -270,7 +288,11 @@ impl Instruction {
         throttle: &mut f64,
         mut pulse: impl FnMut(Key, u8) -> bool,
     ) -> Immediate {
-        let Some(cmd) = commands.iter().filter(|cmd| cmd.stop == stop && cmd.id != WAYPOINT).nth(*cursor) else {
+        let Some(cmd) = commands
+            .iter()
+            .filter(|cmd| cmd.stop == stop && cmd.id != WAYPOINT)
+            .nth(*cursor)
+        else {
             return Immediate::None;
         };
         if !cmd.valid() {

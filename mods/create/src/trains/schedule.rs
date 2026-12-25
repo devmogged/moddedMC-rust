@@ -19,9 +19,8 @@ use super::{
     schedule_conditions::{Progress, Settings},
     schedule_groups::Waits,
     schedule_instructions::{Immediate, Instruction},
-    schedule_signal,
     schedule_mail::{ItemData, Program, StopWait},
-    schedule_route,
+    schedule_route, schedule_signal,
     signal::{NavigationBoundaries, SignalPlan},
     station,
     targeting::{Selection, directed_edge, locate, pos, state_at},
@@ -299,7 +298,11 @@ impl Schedule {
             let Some(i) = next.filter(|_| !self.has_wait_at(index)) else {
                 break;
             };
-            let dwell = if self.waypoint_at(index) { 0 } else { i32::from(DEFAULT_WAIT) };
+            let dwell = if self.waypoint_at(index) {
+                0
+            } else {
+                i32::from(DEFAULT_WAIT)
+            };
             index = i;
             stop = &self.stops[index];
             let transit = self.transit_times.get(index).copied().unwrap_or(-1);
@@ -746,7 +749,11 @@ impl Schedule {
     }
 
     fn record_waypoint_motion(&mut self, dock: &Selection, signed_speed: f64) -> bool {
-        if !self.running() || !self.previous_waypoint() || !signed_speed.is_finite() || signed_speed == 0.0 {
+        if !self.running()
+            || !self.previous_waypoint()
+            || !signed_speed.is_finite()
+            || signed_speed == 0.0
+        {
             return self.clear_motion();
         }
         if self.motion.as_ref().is_some_and(|stored| {
@@ -771,11 +778,9 @@ impl Schedule {
         let Some(destination) = self.destination() else {
             return self.clear_motion();
         };
-        if self
-            .motion
-            .as_ref()
-            .is_some_and(|stored| stored.waypoint_next.is_none() && &stored.destination == destination)
-        {
+        if self.motion.as_ref().is_some_and(|stored| {
+            stored.waypoint_next.is_none() && &stored.destination == destination
+        }) {
             let stored = self.motion.as_mut().expect("matched installed movement");
             if stored.signed_speed == signed_speed {
                 return false;
@@ -961,9 +966,8 @@ impl Schedule {
     }
 
     fn previous_waypoint(&self) -> bool {
-        self.wait_entry.is_some_and(|entry| {
-            self.waypoint_at(entry + usize::from(self.named.is_some()))
-        })
+        self.wait_entry
+            .is_some_and(|entry| self.waypoint_at(entry + usize::from(self.named.is_some())))
     }
 
     fn has_wait_at(&self, stop: usize) -> bool {
@@ -1061,7 +1065,11 @@ impl Schedule {
             if self.next == named.following_filters.len() && !self.cyclic {
                 self.finished = true;
             } else {
-                self.next = if self.next == named.following_filters.len() { 0 } else { self.next + 1 };
+                self.next = if self.next == named.following_filters.len() {
+                    0
+                } else {
+                    self.next + 1
+                };
             }
             named.arrived = false;
             named.destination = None;
@@ -1179,7 +1187,8 @@ fn waypoint_motion_is_bound_to_the_actual_arrived_station_and_next_leg() {
         "stops": [station(10), station(20), station(30)],
         "next": 1, "waiting": 0, "cyclic": false, "finished": false,
         "instructions": [{"stop":1,"id":"railways:waypoint_destination","value":""}],
-    })).unwrap();
+    }))
+    .unwrap();
     assert!(schedule.current_waypoint());
     assert_eq!(schedule.predicted_dwell(1), Some(0));
     schedule.pass_waypoint();
@@ -1189,7 +1198,10 @@ fn waypoint_motion_is_bound_to_the_actual_arrived_station_and_next_leg() {
     assert!(schedule.record_waypoint_motion(&station(20), 0.4));
     let bytes = fastnbt::to_bytes(&schedule).unwrap();
     let mut restored: Schedule = fastnbt::from_bytes(&bytes).unwrap();
-    assert_eq!(restored.saved_waypoint_speed(Some(&station(20)), 1.0), Some(0.4));
+    assert_eq!(
+        restored.saved_waypoint_speed(Some(&station(20)), 1.0),
+        Some(0.4)
+    );
     assert_eq!(restored.saved_waypoint_speed(Some(&station(30)), 1.0), None);
     assert_eq!(restored.saved_waypoint_speed(Some(&station(20)), 0.2), None);
     assert_eq!(restored.restore_motion(false, 1.0), None);
@@ -2160,8 +2172,9 @@ impl Route {
             end = edge.length();
             // The next schedule may select a different branch. Only an
             // unambiguous admitted continuation is a sound rolling witness.
-            let mut choices = next_edges(graph, edge, true)
-                .filter(|next| super::runtime::permits_pathfinding(content, &next.material, gauges));
+            let mut choices = next_edges(graph, edge, true).filter(|next| {
+                super::runtime::permits_pathfinding(content, &next.material, gauges)
+            });
             let Some(next) = choices.next() else {
                 // A real end after a positive unambiguous suffix is a known
                 // braking limit, not a compulsory stop at the waypoint. The
@@ -2180,14 +2193,17 @@ impl Route {
             edge = next;
             end = 0.0;
         }
-        Some((Self {
-            backwards: self.backwards,
-            path,
-            index: self.index,
-            destination: end,
-            #[cfg(test)]
-            search_cost: self.search_cost,
-        }, continuous))
+        Some((
+            Self {
+                backwards: self.backwards,
+                path,
+                index: self.index,
+                destination: end,
+                #[cfg(test)]
+                search_cost: self.search_cost,
+            },
+            continuous,
+        ))
     }
 
     /// Remaining distance and distances to the first buffer and curve.
@@ -2306,9 +2322,10 @@ impl ScheduleRunner {
 
     pub(super) fn checkpoint_motion(&self, train: &mut Train) -> bool {
         if let (Some(speed), Some(dock)) = (self.waypoint_speed, train.dock().cloned()) {
-            return train.schedule.as_mut().is_some_and(|schedule| {
-                schedule.record_waypoint_motion(&dock, speed)
-            });
+            return train
+                .schedule
+                .as_mut()
+                .is_some_and(|schedule| schedule.record_waypoint_motion(&dock, speed));
         }
         let moving = self.route.is_some()
             && !train.derailed
@@ -2584,15 +2601,20 @@ impl ScheduleRunner {
         let dock = train.dock().cloned();
         // Recover only a genuinely persisted previous waypoint carry. The
         // normal live route below must still agree with its signed direction.
-        if self.waypoint_speed.is_none() && !self.checked_saved_motion
+        if self.waypoint_speed.is_none()
+            && !self.checked_saved_motion
             && train.portable_definition().is_none()
             && let Some(schedule) = train.schedule.as_ref().filter(|schedule| {
-                schedule.motion.as_ref().is_some_and(|motion| motion.waypoint_next.is_some())
+                schedule
+                    .motion
+                    .as_ref()
+                    .is_some_and(|motion| motion.waypoint_next.is_some())
             })
         {
             let maximum = [false, true]
                 .map(|powered| super::build_limits::motion_limits(powered).speed(false))
-                .into_iter().fold(0.0, f64::max);
+                .into_iter()
+                .fold(0.0, f64::max);
             self.waypoint_speed = schedule.saved_waypoint_speed(dock.as_ref(), maximum);
         }
         let signal_anchor = train.schedule.as_ref().and_then(|schedule| {
@@ -2622,7 +2644,9 @@ impl ScheduleRunner {
                     let Some((position, now)) = signal_anchor else {
                         return false;
                     };
-                    self.pending_signal = Some(schedule_signal::Pending::new(train_id, position, key, power, now));
+                    self.pending_signal = Some(schedule_signal::Pending::new(
+                        train_id, position, key, power, now,
+                    ));
                     true
                 },
             ) {
@@ -2782,7 +2806,11 @@ impl ScheduleRunner {
         // computed below using this initial speed on the very first resumed tick.
         if let Some(speed) = self.waypoint_speed.take() {
             self.checked_saved_motion = true;
-            self.speed = if speed.is_sign_negative() == route.backwards { speed.abs() } else { 0.0 };
+            self.speed = if speed.is_sign_negative() == route.backwards {
+                speed.abs()
+            } else {
+                0.0
+            };
         }
         if !self.checked_saved_motion {
             self.checked_saved_motion = true;
@@ -2821,27 +2849,28 @@ impl ScheduleRunner {
         };
         let scout = waypoint_left.filter(|_| available).and_then(|left| {
             let horizon = (braking.max(fuel::speed_limit(train, false))
-                + train.buffer_room(!route.backwards) + SIGNAL_CLEARANCE).clamp(32.0, 1000.0);
-            (left < horizon).then(|| {
-                route.waypoint_scout(graph, content, train.pathfinding_gauges(), horizon)
-            }).flatten()
+                + train.buffer_room(!route.backwards)
+                + SIGNAL_CLEARANCE)
+                .clamp(32.0, 1000.0);
+            (left < horizon)
+                .then(|| route.waypoint_scout(graph, content, train.pathfinding_gauges(), horizon))
+                .flatten()
         });
         let scout_continuous = scout.as_ref().is_some_and(|(_, continuous)| *continuous);
         let scout_route = scout.as_ref().map(|(route, _)| route).unwrap_or(&*route);
-        let spans =
-            scout_route.path[scout_route.index..]
-                .iter()
-                .enumerate()
-                .map_while(|(index, (from, to))| {
-                    let edge = graph.edge(from, to)?;
-                    let start = if index == 0 { wheel_offset } else { 0.0 };
-                    let end = if index + scout_route.index + 1 == scout_route.path.len() {
-                        scout_route.destination
-                    } else {
-                        edge.length()
-                    };
-                    Some((edge, start, end))
-                });
+        let spans = scout_route.path[scout_route.index..]
+            .iter()
+            .enumerate()
+            .map_while(|(index, (from, to))| {
+                let edge = graph.edge(from, to)?;
+                let start = if index == 0 { wheel_offset } else { 0.0 };
+                let end = if index + scout_route.index + 1 == scout_route.path.len() {
+                    scout_route.destination
+                } else {
+                    edge.length()
+                };
+                Some((edge, start, end))
+            });
         let want_claim = available
             && train
                 .schedule
@@ -2928,10 +2957,8 @@ impl ScheduleRunner {
         // the actual waypoint, without using it as a braking target.
         let step = self.speed.min(stop).min(left);
         let schedule = train.schedule.as_mut().expect("active schedule");
-        let waiting_at_signal = red <= SIGNAL_STOP_EPSILON
-            && red <= buffer
-            && red <= destination_limit
-            && step == 0.0;
+        let waiting_at_signal =
+            red <= SIGNAL_STOP_EPSILON && red <= buffer && red <= destination_limit && step == 0.0;
         let wait_changed = schedule.update_signal_wait(
             waiting_at_signal,
             parked.clock,
@@ -2972,11 +2999,17 @@ impl ScheduleRunner {
             route.next(graph, edge)
         });
         let changed = moved.is_some_and(|distance| distance != 0.0);
-        if waypoint && available && step + EPSILON >= left
+        if waypoint
+            && available
+            && step + EPSILON >= left
             && moved.is_some_and(|distance| (signed_step - distance).abs() <= EPSILON)
         {
             // A real buffer/closed signal/track end still owns a hard stop.
-            if !scout_continuous || red <= left + EPSILON || buffer <= left + EPSILON || scout_left <= left + EPSILON {
+            if !scout_continuous
+                || red <= left + EPSILON
+                || buffer <= left + EPSILON
+                || scout_left <= left + EPSILON
+            {
                 self.speed = 0.0;
             }
             self.finish_waypoint(train, destination, world, content);

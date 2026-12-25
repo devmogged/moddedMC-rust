@@ -191,7 +191,11 @@ impl ItemData {
                 .iter()
                 .map(|entry| entry.condition.sample_bytes())
                 .sum::<usize>()
-            + self.instructions.iter().map(Instruction::sample_bytes).sum::<usize>()
+            + self
+                .instructions
+                .iter()
+                .map(Instruction::sample_bytes)
+                .sum::<usize>()
     }
 
     fn sample_address(text: &str) -> Option<([usize; 3], bool)> {
@@ -364,7 +368,10 @@ fn show_redstone(
     actions: &mut HashMap<String, bool>,
     free_text_actions: &mut Vec<String>,
 ) {
-    let Some(stop) = data.current_stop().filter(|_| super::schedule_instructions::redstone_enabled()) else {
+    let Some(stop) = data
+        .current_stop()
+        .filter(|_| super::schedule_instructions::redstone_enabled())
+    else {
         return;
     };
     for (op, label, hint) in [
@@ -401,9 +408,9 @@ fn show_redstone(
         "free_text":true,"action":key,"typed":key,"close":true
     }));
     buttons.push(MenuButton {
-        label:"Remove Redstone Link instruction".into(),
-        tooltip:"Enter its one-based destination".into(),
-        action:key,
+        label: "Remove Redstone Link instruction".into(),
+        tooltip: "Enter its one-based destination".into(),
+        action: key,
     });
 }
 
@@ -706,10 +713,23 @@ fn show(player: &Player<'_>, data: &ItemData, has_offhand: bool) {
             action: key,
         });
     }
-    show_redstone(data, action, &mut rows, &mut buttons, &mut actions, &mut free_text_actions);
-    if let Some(stop) = data.current_stop().filter(|_| super::schedule_instructions::waypoint_enabled()) {
+    show_redstone(
+        data,
+        action,
+        &mut rows,
+        &mut buttons,
+        &mut actions,
+        &mut free_text_actions,
+    );
+    if let Some(stop) = data
+        .current_stop()
+        .filter(|_| super::schedule_instructions::waypoint_enabled())
+    {
         for (op, label) in [
-            ("waypoint_mark", super::schedule_instructions::WAYPOINT_LABEL),
+            (
+                "waypoint_mark",
+                super::schedule_instructions::WAYPOINT_LABEL,
+            ),
             ("waypoint_clear", "Restore ordinary station destination"),
         ] {
             let key = action(op);
@@ -721,9 +741,9 @@ fn show(player: &Player<'_>, data: &ItemData, has_offhand: bool) {
                 "action":key,"typed":key,"close":true
             }));
             buttons.push(MenuButton {
-                label:label.into(),
-                tooltip:"Enter a one-based destination, or leave blank for the last".into(),
-                action:key,
+                label: label.into(),
+                tooltip: "Enter a one-based destination, or leave blank for the last".into(),
+                action: key,
             });
         }
     }
@@ -786,7 +806,9 @@ fn edit_redstone(
             (1..=last).contains(&stop) && Instruction::remove_signal(&mut data.instructions, stop)
         });
     }
-    let (address, clear) = text.strip_suffix(" clear").map_or((text, false), |a| (a, true));
+    let (address, clear) = text
+        .strip_suffix(" clear")
+        .map_or((text, false), |a| (a, true));
     let Some((stop, slot)) = address.split_once(':') else {
         return false;
     };
@@ -858,7 +880,9 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             | "reset_progress",
             None,
         )
-        | ("rename" | "throttle" | "redstone_power" | "waypoint_mark" | "waypoint_clear", _) => None,
+        | ("rename" | "throttle" | "redstone_power" | "waypoint_mark" | "waypoint_clear", _) => {
+            None
+        }
         _ => return,
     };
     let session = {
@@ -979,7 +1003,10 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         let stop = if value.is_empty() {
             Some(last)
         } else {
-            value.parse::<usize>().ok().filter(|stop| (1..=last).contains(stop))
+            value
+                .parse::<usize>()
+                .ok()
+                .filter(|stop| (1..=last).contains(stop))
         };
         let Some(stop) = stop else {
             player.action_bar("Choose a destination on this schedule");
@@ -1000,7 +1027,14 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             player.action_bar("Finish selecting the destination first");
             return;
         };
-        if !edit_redstone(player, &mut data, &session, last, op, text.unwrap_or_default()) {
+        if !edit_redstone(
+            player,
+            &mut data,
+            &session,
+            last,
+            op,
+            text.unwrap_or_default(),
+        ) {
             player.action_bar("Invalid Redstone Link instruction or offhand sample");
             return;
         }
@@ -1176,11 +1210,14 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         data.condition = Some(Waits::Single(settings));
         "Schedule condition saved"
     };
-    if !data.stop_waits_shape_valid() || !Instruction::check(
-        &data.instructions,
-        data.following.len() + data.following_filters.len()
-            + usize::from(data.station.is_some() || data.station_filter.is_some()),
-    ) {
+    if !data.stop_waits_shape_valid()
+        || !Instruction::check(
+            &data.instructions,
+            data.following.len()
+                + data.following_filters.len()
+                + usize::from(data.station.is_some() || data.station_filter.is_some()),
+        )
+    {
         player.action_bar("The total saved schedule filter data is invalid or too large");
         return;
     }
