@@ -82,6 +82,7 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         }
         "alexscaves:gummy_bear" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
+            mobs.add_breeding_goal(registry, kind, 5, 1.0)?;
             ai.add_navigation_goal(registry, kind, native_goal_kind::FOLLOW_PARENT, 6, 1.0)?;
             ai.add_navigation_goal(registry, kind, native_goal_kind::WATER_AVOIDING_WANDER, 7, 1.0)?;
             ai.add_vanilla_tempt(registry, kind, "minecraft:potion", 8, 1.1, false)?;
