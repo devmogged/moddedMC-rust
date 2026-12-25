@@ -78,15 +78,17 @@ cmd tick sprint 25t
 await 30 \[bot\].*commands.tick.sprint.report
 cmd damage @e[tag=beheaded_probe,limit=1] 22 minecraft:out_of_world
 await-cmd 8 following entity data: 152f$ && data get entity @e[tag=beheaded_probe,limit=1] Health
-cmd tick unfreeze
+# Save the exact post-hit state. Unfreezing here or ticking during rejoin lets
+# the targetless Knight heal normally before the saved Health can be inspected.
 cmd save-all flush
 await 60 Saved the game
 bot quit
 stop
-start
+start frozen
 botstart watcher
 await 20 \[bot\] joined as watcher
-await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[tag=beheaded_probe,nbt={Health:152f,data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,0B,1B,0B,0B,0B]}}}]
+await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[tag=beheaded_probe,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,0B,1B,0B,0B,0B]}}}]
+await-cmd 8 following entity data: 152f$ && data get entity @e[tag=beheaded_probe,limit=1] Health
 bot quit
 stop
 reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item
