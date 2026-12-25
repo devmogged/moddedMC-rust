@@ -1,0 +1,25 @@
+# Paid mature versus immature cut-only stems, with actual cargo and cold custody.
+mods target/mods/create.mmc
+config-file ../fixtures/create-harvester-renewable/replant.toml create/server.toml
+start
+steps create-harvester-renewable-stem-setup
+await-cmd 20 HarvestDryPaidTerrain$ && execute if block 2627 281 2621 create:mechanical_harvester[facing=east] if data block 2626 281 2619 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:2620}}}] if block 2623 281 2621 minecraft:air if block 2624 281 2621 minecraft:air if block 2625 281 2621 minecraft:air if block 2626 281 2621 minecraft:slime_block if block 2626 281 2620 minecraft:slime_block run say HarvestDryPaidTerrain
+await-cmd 20 HarvestDryPaidStemCount$ && execute if data block 2626 281 2619 Items[{Slot:0b,id:"minecraft:sugar_cane",count:1}] run say HarvestDryPaidStemCount
+await-cmd 20 HarvestWetPaidTerrain$ && execute if block 2627 281 2632 create:mechanical_harvester[facing=east] if data block 2626 281 2630 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:2631}}}] if block 2624 281 2632 minecraft:water[level=0] if block 2625 281 2632 minecraft:water[level=0] if block 2626 281 2632 minecraft:slime_block if block 2626 281 2631 minecraft:slime_block run say HarvestWetPaidTerrain
+await-cmd 20 HarvestWetPaidStemCount$ && execute if data block 2626 281 2630 Items[{Slot:0b,id:"minecraft:kelp",count:1}] run say HarvestWetPaidStemCount
+await-cmd 12 HarvestNativeNoLooseWarm$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sugar_cane"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:kelp"}}] run say HarvestNativeNoLooseWarm
+bot quit
+stop
+start
+cmd forceload add 2613 2615 2630 2638
+await-cmd 30 HarvestNativeColdArenaReady$ && execute if loaded 2613 278 2615 if loaded 2613 278 2638 if loaded 2630 286 2615 if loaded 2630 286 2638 if loaded 2626 282 2619 if loaded 2626 282 2630 run say HarvestNativeColdArenaReady
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 20 HarvestDryColdPaidTerrain$ && execute if block 2627 281 2621 create:mechanical_harvester[facing=east] if data block 2626 281 2619 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:2620}}}] if block 2623 281 2621 minecraft:air if block 2624 281 2621 minecraft:air if block 2625 281 2621 minecraft:air if block 2626 281 2621 minecraft:slime_block if block 2626 281 2620 minecraft:slime_block run say HarvestDryColdPaidTerrain
+await-cmd 20 HarvestDryColdPaidStemCount$ && execute if data block 2626 281 2619 Items[{Slot:0b,id:"minecraft:sugar_cane",count:1}] run say HarvestDryColdPaidStemCount
+await-cmd 20 HarvestWetColdPaidTerrain$ && execute if block 2627 281 2632 create:mechanical_harvester[facing=east] if data block 2626 281 2630 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:2631}}}] if block 2624 281 2632 minecraft:water[level=0] if block 2625 281 2632 minecraft:water[level=0] if block 2626 281 2632 minecraft:slime_block if block 2626 281 2631 minecraft:slime_block run say HarvestWetColdPaidTerrain
+await-cmd 20 HarvestWetColdPaidStemCount$ && execute if data block 2626 281 2630 Items[{Slot:0b,id:"minecraft:kelp",count:1}] run say HarvestWetColdPaidStemCount
+await-cmd 12 HarvestNativeNoLooseCold$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sugar_cane"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:kelp"}}] run say HarvestNativeNoLooseCold
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

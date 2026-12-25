@@ -218,8 +218,14 @@ fn is_growing_plant(name: &str) -> bool {
 #[derive(Clone, Copy)]
 enum Harvest {
     Replant(i32),
-    Cut,
+    Cut { reserve_seed: bool },
     Shear,
+}
+
+impl Harvest {
+    fn reserves_seed(self) -> bool {
+        matches!(self, Self::Replant(_) | Self::Cut { reserve_seed: true })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -279,7 +285,11 @@ fn harvest(world: World<'_>, pos: Pos, entry: &PaletteEntry) -> Option<Harvest> 
                     || is_growing_plant(name)
                     || tags.contains("block", "create:sugar_cane_variants", name)
                 {
-                    Harvest::Cut
+                    // A valid aged crop reserves its first matching drop when replanting
+                    // is enabled, even if cutCrop removes the stem instead of resetting age.
+                    Harvest::Cut {
+                        reserve_seed: policy.replant,
+                    }
                 } else {
                     Harvest::Replant(reset_age)
                 },
@@ -308,7 +318,7 @@ fn harvest(world: World<'_>, pos: Pos, entry: &PaletteEntry) -> Option<Harvest> 
             && (is_growing_plant(name)
                 || vegetation
                 || tags.contains("block", "minecraft:flowers", name)))
-    .then_some(Harvest::Cut)
+    .then_some(Harvest::Cut { reserve_seed: false })
 }
 
 pub fn can_harvest(world: World<'_>, pos: Pos) -> bool {
@@ -385,7 +395,7 @@ pub fn visit_new_position(world: World<'_>, pos: Pos) -> Option<Vec<Vec<u8>>> {
         })
         .flatten();
     let mut drops = world.block_drops(pos, tool.as_deref())?;
-    if matches!(harvest, Harvest::Replant(_))
+    if harvest.reserves_seed()
         && let Some(seed) = content.block_item(state)
         && let Some((index, item)) = drops.iter().enumerate().find_map(|(index, bytes)| {
             let item = fastnbt::from_bytes::<Value>(bytes).ok()?;

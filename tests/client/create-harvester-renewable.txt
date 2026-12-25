@@ -1,0 +1,156 @@
+# Stock Survival pays the real moving Harvester crops, cold opens and collects original marked carriage chests.
+seed 20261210
+area -3 148 4 18 159 31
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/create-harvester-renewable/replant.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd forceload add -3 4 18 31
+tick 30
+cmd execute if loaded -3 149 4 if loaded -3 149 31 if loaded 0 149 4 if loaded 0 149 31 if loaded 18 149 4 if loaded 18 149 31 run say HarvestStockArenaReady
+expect HarvestStockArenaReady$
+cmd fill -3 149 4 18 149 31 minecraft:smooth_stone
+cmd fill -3 150 4 18 158 31 minecraft:air
+cmd gamerule minecraft:random_tick_speed 0
+cmd setblock 5 150 11 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 5 150 11 0
+tick 3
+cmd setblock 5 151 11 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 0 151 11 4 151 11 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 11 minecraft:slime_block
+cmd setblock 6 151 12 minecraft:slime_block
+cmd setblock 7 151 12 create:mechanical_harvester[facing=east]
+cmd setblock 6 151 10 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 6 151 10 container.26 with minecraft:emerald[minecraft:custom_data={HarvestCarrier:11}] 13
+cmd fill 8 150 11 13 150 14 minecraft:smooth_stone
+cmd fill 8 150 12 9 150 12 minecraft:sand
+cmd fill 8 150 13 9 150 13 minecraft:water[level=0]
+cmd setblock 8 151 12 minecraft:sugar_cane[age=15]
+cmd setblock 9 151 12 minecraft:sugar_cane[age=0]
+cmd setblock 5 150 22 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 5 150 22 0
+tick 3
+cmd setblock 5 151 22 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 0 151 22 4 151 22 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 22 minecraft:slime_block
+cmd setblock 6 151 23 minecraft:slime_block
+cmd setblock 7 151 23 create:mechanical_harvester[facing=east]
+cmd setblock 6 151 21 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 6 151 21 container.26 with minecraft:emerald[minecraft:custom_data={HarvestCarrier:22}] 13
+cmd fill 8 150 22 13 150 25 minecraft:smooth_stone
+cmd fill 8 150 23 13 150 23 minecraft:sand
+cmd fill 9 151 23 11 151 23 minecraft:water[level=0]
+cmd setblock 9 151 23 minecraft:kelp[age=25]
+cmd setblock 10 151 23 minecraft:kelp[age=0]
+cmd fill 10 151 18 12 151 20 minecraft:smooth_stone
+cmd setworldspawn 14 150 6
+live 120000
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd execute if block 7 151 12 create:mechanical_harvester[facing=east] if data block 6 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:11}}}] if block 8 151 12 minecraft:sugar_cane[age=15] if block 9 151 12 minecraft:sugar_cane[age=0] if block 8 150 12 minecraft:sand if block 9 150 12 minecraft:sand if block 10 151 12 minecraft:air if block 11 151 12 minecraft:slime_block if block 11 151 11 minecraft:slime_block run say HarvestDrySourceReady
+expect HarvestDrySourceReady$
+cmd execute if block 7 151 23 create:mechanical_harvester[facing=east] if data block 6 151 21 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:22}}}] if block 9 151 23 minecraft:kelp[age=25] if block 10 151 23 minecraft:kelp[age=0] if block 9 150 23 minecraft:sand if block 10 150 23 minecraft:sand if block 11 151 23 minecraft:slime_block if block 11 151 22 minecraft:slime_block run say HarvestWetSourceReady
+expect HarvestWetSourceReady$
+cmd kinetics 5 150 11 -128
+cmd kinetics 5 150 22 -128
+client-step 110 wait_ticks {"ticks":110}
+cmd execute if block 12 151 12 create:mechanical_harvester[facing=east] if data block 11 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:11}}}] if block 8 151 12 minecraft:air if block 9 151 12 minecraft:air if block 10 151 12 minecraft:air if block 11 151 12 minecraft:slime_block if block 11 151 11 minecraft:slime_block run say HarvestDryPaidTerrain
+expect HarvestDryPaidTerrain$
+cmd execute if data block 11 151 10 Items[{Slot:0b,id:"minecraft:sugar_cane",count:1}] run say HarvestDryPaidStemCount
+expect HarvestDryPaidStemCount$
+cmd execute if block 12 151 23 create:mechanical_harvester[facing=east] if data block 11 151 21 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:22}}}] if block 9 151 23 minecraft:water[level=0] if block 10 151 23 minecraft:water[level=0] if block 11 151 23 minecraft:slime_block if block 11 151 22 minecraft:slime_block run say HarvestWetPaidTerrain
+expect HarvestWetPaidTerrain$
+cmd execute if data block 11 151 21 Items[{Slot:0b,id:"minecraft:kelp",count:1}] run say HarvestWetPaidStemCount
+expect HarvestWetPaidStemCount$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sugar_cane"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:kelp"}}] run say HarvestStockNoLooseWarm
+expect HarvestStockNoLooseWarm$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd forceload add -3 4 18 31
+tick 10
+cmd execute if loaded -3 149 4 if loaded -3 149 31 if loaded 0 149 4 if loaded 0 149 31 if loaded 18 149 4 if loaded 18 149 31 run say HarvestStockArenaCold1Ready
+expect HarvestStockArenaCold1Ready$
+cmd execute if block 12 151 12 create:mechanical_harvester[facing=east] if data block 11 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:11}}}] if block 8 151 12 minecraft:air if block 9 151 12 minecraft:air if block 10 151 12 minecraft:air if block 11 151 12 minecraft:slime_block if block 11 151 11 minecraft:slime_block run say HarvestDryColdPaidTerrain
+expect HarvestDryColdPaidTerrain$
+cmd execute if data block 11 151 10 Items[{Slot:0b,id:"minecraft:sugar_cane",count:1}] run say HarvestDryColdPaidStemCount
+expect HarvestDryColdPaidStemCount$
+cmd execute if block 12 151 23 create:mechanical_harvester[facing=east] if data block 11 151 21 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:22}}}] if block 9 151 23 minecraft:water[level=0] if block 10 151 23 minecraft:water[level=0] if block 11 151 23 minecraft:slime_block if block 11 151 22 minecraft:slime_block run say HarvestWetColdPaidTerrain
+expect HarvestWetColdPaidTerrain$
+cmd execute if data block 11 151 21 Items[{Slot:0b,id:"minecraft:kelp",count:1}] run say HarvestWetColdPaidStemCount
+expect HarvestWetColdPaidStemCount$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sugar_cane"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:kelp"}}] run say HarvestStockNoLooseCold
+expect HarvestStockNoLooseCold$
+client camera {"pos":[11.5,150,7.5],"yaw":0,"pitch":15}
+client look_at {"pos":[11.5,151.55,10.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,151,10]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:sugar_cane"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/26/count","equals":13}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 11 151 10 Items[{Slot:0b,id:"minecraft:sugar_cane",count:1}] run say HarvestStockDryRealSlot0
+expect HarvestStockDryRealSlot0$
+cmd clear TestClient minecraft:sugar_cane 0
+expect No items were found
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd clear TestClient minecraft:sugar_cane 0
+expect Found 1 matching item
+cmd execute if data block 11 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:11}}}] unless data block 11 151 10 Items[{id:"minecraft:sugar_cane"}] run say HarvestStockDryCollectedNoDuplicate
+expect HarvestStockDryCollectedNoDuplicate$
+client camera {"pos":[11.5,152,19.5],"yaw":0,"pitch":50}
+client look_at {"pos":[11.5,151.55,21.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,151,21]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:kelp"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/26/count","equals":13}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 11 151 21 Items[{Slot:0b,id:"minecraft:kelp",count:1}] run say HarvestStockWetRealSlot0
+expect HarvestStockWetRealSlot0$
+cmd clear TestClient minecraft:kelp 0
+expect No items were found
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd clear TestClient minecraft:kelp 0
+expect Found 1 matching item
+cmd execute if data block 11 151 21 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:22}}}] unless data block 11 151 21 Items[{id:"minecraft:kelp"}] run say HarvestStockWetCollectedNoDuplicate
+expect HarvestStockWetCollectedNoDuplicate$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sugar_cane"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:kelp"}}] run say HarvestStockNoLooseCollected
+expect HarvestStockNoLooseCollected$
+client assert_no_render_errors
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+client wait_chunks
+freeze
+cmd forceload add -3 4 18 31
+tick 10
+cmd execute if loaded -3 149 4 if loaded -3 149 31 if loaded 0 149 4 if loaded 0 149 31 if loaded 18 149 4 if loaded 18 149 31 run say HarvestStockArenaCold2Ready
+expect HarvestStockArenaCold2Ready$
+cmd clear TestClient minecraft:sugar_cane 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:kelp 0
+expect Found 1 matching item
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sugar_cane"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:kelp"}}] run say HarvestStockNoLooseFinal
+expect HarvestStockNoLooseFinal$
+client assert_no_render_errors
+stop
