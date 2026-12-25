@@ -1,0 +1,191 @@
+# -Seed 20261210
+# Create 6.0.10 Item Hatch: positive actual native Chest, but old refuses a real combined Item Vault or docked Portable Storage Interface despite their released unsided item capabilities.
+# Fund every cargo with the same real Survival actor. Ordinary provider Hopper routes prove the custom targets are actually live. No admin custom-bank writes, no copy/replay.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 2992 2992 3007 3007
+cmd forceload add 2912 2928 2927 2943
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+await-cmd 30 HatchOwnArenaLoaded$ && execute if loaded 2992 99 2992 if loaded 3007 99 2992 if loaded 2992 99 3007 if loaded 3007 99 3007 if loaded 2912 280 2928 if loaded 2927 280 2928 if loaded 2912 280 2943 if loaded 2927 280 2943 run say HatchOwnArenaLoaded
+cmd fill 2996 98 2996 3007 104 3007 minecraft:air
+await 8 (Successfully filled|No blocks were filled)
+cmd fill 2996 99 2996 3007 99 3007 minecraft:stone
+await 8 (Successfully filled|No blocks were filled)
+cmd fill 2916 279 2932 2926 285 2940 minecraft:air
+await 8 (Successfully filled|No blocks were filled)
+cmd fill 2916 280 2932 2926 280 2940 minecraft:stone
+await 8 (Successfully filled|No blocks were filled)
+await-cmd 15 HatchOwnRealFloor$ && execute if block 2997 99 3001 minecraft:stone if block 3002 99 3004 minecraft:stone if block 3002 99 3007 minecraft:stone if block 2916 280 2935 minecraft:stone if block 2925 280 2935 minecraft:stone if block 2997 100 3002 minecraft:air if block 3002 100 3005 minecraft:air if block 2923 281 2935 minecraft:air run say HatchOwnRealFloor
+# Ordinary live target is a positive actual hand deposit, using the original known south-facing hit away from the filter.
+cmd setblock 2997 100 3001 minecraft:chest
+cmd setblock 2997 100 3002 create:item_hatch[facing=north,open=false,waterlogged=false]
+cmd tp tester 2997.5 100 3004.5 0 20
+await 12 \[bot\] teleported to .*2997\.5.*3004\.5
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={HatchOwner:501}] 4
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 HatchOwnVanillaPayer$ && execute if block 2997 100 3001 minecraft:chest if block 2997 100 3002 create:item_hatch[facing=north,open=false,waterlogged=false] unless data block 2997 100 3001 Items[0] unless data block 2997 100 3002 Filter if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{HatchOwner:501}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{HatchOwner:501}}}}] run say HatchOwnVanillaPayer
+bot expect inventory-within 10 slot 36 minecraft:iron_ingot 4
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:iron_ingot 4$
+bot look-at 2997.5 100.8 3002.5
+await 8 ^\[bot\] did: look-at 2997\.5 100\.8 3002\.5$
+bot use 2997 100 3002 south main 0.5 0.8 0.2
+await 8 ^\[bot\] did: use 2997 100 3002 south main 0\.5 0\.8 0\.2$
+await-cmd 15 HatchOwnVanillaActuallyPaid$ && execute if data block 2997 100 3001 Items[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{HatchOwner:501}}}] unless data block 2997 100 3001 Items[1] unless data entity tester Inventory[{id:"minecraft:iron_ingot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{HatchOwner:501}}}}] run say HatchOwnVanillaActuallyPaid
+# Combined Vault: seed its live native provider through a real player's Hopper menu, never a direct mark write to the Vault bank.
+cmd setblock 3000 100 3004 create:item_vault[axis=x]
+cmd setblock 3001 100 3004 create:item_vault[axis=x]
+cmd setblock 3002 100 3004 create:item_vault[axis=x]
+cmd setblock 3002 100 3005 create:item_hatch[facing=north,open=false,waterlogged=false]
+await-cmd 30 HatchOwnVaultCombinedReady$ && execute if block 3000 100 3004 create:item_vault[axis=x] if block 3001 100 3004 create:item_vault[axis=x] if block 3002 100 3004 create:item_vault[axis=x] if data block 3000 100 3004 {Length:3,Size:1} if data block 3002 100 3004 {Controller:[I;3000,100,3004]} unless data block 3000 100 3004 Inventory.Items[0] unless data block 3001 100 3004 Inventory.Items[0] unless data block 3002 100 3004 Inventory.Items[0] if block 3002 100 3005 create:item_hatch[facing=north,open=false,waterlogged=false] run say HatchOwnVaultCombinedReady
+cmd setblock 3000 101 3004 minecraft:hopper[facing=down]
+cmd tp tester 3000.5 100 3006.5 0 20
+await 12 \[bot\] teleported to .*3000\.5.*3006\.5
+cmd item replace entity tester hotbar.0 with minecraft:copper_ingot[minecraft:custom_data={HatchOwner:502}] 5
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 15 HatchOwnVaultHopperPayer$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{HatchOwner:502}}}] unless data block 3000 101 3004 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{HatchOwner:502}}}}] run say HatchOwnVaultHopperPayer
+bot use 3000 101 3004 south
+await 8 ^\[bot\] did: use 3000 101 3004 south$
+bot expect inventory-within 10 menu 41
+await 12 ^\[bot\] did: expect inventory-within 10 menu 41$
+bot expect inventory-within 8 slot 32 minecraft:copper_ingot 5
+await 10 ^\[bot\] did: expect inventory-within 8 slot 32 minecraft:copper_ingot 5$
+bot inventory-click 32 shift-left
+await 8 ^\[bot\] did: inventory-click 32 shift-left$
+bot expect inventory-within 8 slot 32 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 32 minecraft:air 0$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close$
+await-cmd 30 HatchOwnVaultProviderActuallyPaid$ && execute if block 3000 100 3004 create:item_vault[axis=x] if block 3001 100 3004 create:item_vault[axis=x] if block 3002 100 3004 create:item_vault[axis=x] if data block 3000 100 3004 {Length:3,Size:1} if data block 3002 100 3004 {Controller:[I;3000,100,3004]} if data block 3000 100 3004 Inventory.Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{HatchOwner:502}}}] unless data block 3000 100 3004 Inventory.Items[1] unless data block 3001 100 3004 Inventory.Items[0] unless data block 3002 100 3004 Inventory.Items[0] unless data entity tester Inventory[{id:"minecraft:copper_ingot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{HatchOwner:502}}}}] unless data block 3000 101 3004 Items[0] run say HatchOwnVaultProviderActuallyPaid
+cmd setblock 3000 101 3004 minecraft:air
+cmd tp tester 3002.5 100 3007.5 0 20
+await 12 \[bot\] teleported to .*3002\.5.*3007\.5
+cmd item replace entity tester hotbar.1 with minecraft:emerald[minecraft:custom_data={HatchOwner:503}] 3
+await 8 Replaced a slot on tester
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 15 HatchOwnVaultPayerReady$ && execute if block 3000 100 3004 create:item_vault[axis=x] if block 3001 100 3004 create:item_vault[axis=x] if block 3002 100 3004 create:item_vault[axis=x] if data block 3000 100 3004 {Length:3,Size:1} if data block 3002 100 3004 {Controller:[I;3000,100,3004]} if data block 3000 100 3004 Inventory.Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{HatchOwner:502}}}] unless data block 3000 100 3004 Inventory.Items[1] unless data block 3001 100 3004 Inventory.Items[0] unless data block 3002 100 3004 Inventory.Items[0] unless data entity tester Inventory[{id:"minecraft:copper_ingot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{HatchOwner:502}}}}] if block 3002 100 3005 create:item_hatch[facing=north,open=false,waterlogged=false] unless data block 3002 100 3005 Filter if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{HatchOwner:503}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{HatchOwner:503}}}}] run say HatchOwnVaultPayerReady
+bot expect inventory-within 10 slot 37 minecraft:emerald 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 37 minecraft:emerald 3$
+bot look-at 3002.5 100.8 3005.5
+await 8 ^\[bot\] did: look-at 3002\.5 100\.8 3005\.5$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot use 3002 100 3005 south main 0.5 0.8 0.2
+await 8 ^\[bot\] did: use 3002 100 3005 south main 0\.5 0\.8 0\.2$
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 15 OldHatchOwnVaultRefused$ && execute if block 3000 100 3004 create:item_vault[axis=x] if block 3001 100 3004 create:item_vault[axis=x] if block 3002 100 3004 create:item_vault[axis=x] if data block 3000 100 3004 {Length:3,Size:1} if data block 3002 100 3004 {Controller:[I;3000,100,3004]} if data block 3000 100 3004 Inventory.Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{HatchOwner:502}}}] unless data block 3000 100 3004 Inventory.Items[1] unless data block 3001 100 3004 Inventory.Items[0] unless data block 3002 100 3004 Inventory.Items[0] unless data entity tester Inventory[{id:"minecraft:copper_ingot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{HatchOwner:502}}}}] if block 3002 100 3005 create:item_hatch[facing=north,open=false,waterlogged=false] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{HatchOwner:503}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{HatchOwner:503}}}}] run say OldHatchOwnVaultRefused
+# A genuinely bearing-mounted Barrel docks into the ordinary unpowered stationary PSI. Source geometry copies the protected actual portable-storage-transfer scenario.
+cmd tp tester 2925.5 281 2935.5 0 20
+await 12 \[bot\] teleported to .*2925\.5.*2935\.5
+cmd setblock 2916 281 2935 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2916 281 2935 Speed=16(?:\.0)?\s && kinetics 2916 281 2935
+cmd kinetics 2916 281 2935 0
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2916 281 2935 Speed=0(?:\.0)?\s && kinetics 2916 281 2935
+cmd setblock 2917 281 2935 create:mechanical_bearing[facing=east]
+cmd setblock 2918 281 2935 minecraft:barrel[facing=up]
+cmd setblock 2919 280 2935 minecraft:obsidian
+cmd setblock 2919 281 2935 minecraft:slime_block
+cmd setblock 2920 281 2935 create:portable_storage_interface[facing=east]
+cmd setblock 2922 281 2935 create:portable_storage_interface[facing=west]
+cmd setblock 2922 281 2934 minecraft:redstone_block
+cmd setblock 2923 281 2935 create:item_hatch[facing=west,open=false,waterlogged=false]
+cmd setblock 2922 282 2935 minecraft:hopper[facing=down]
+await-cmd 15 HatchOwnMountedPreimage$ && execute if block 2917 281 2935 create:mechanical_bearing[facing=east] if block 2918 281 2935 minecraft:barrel[facing=up] unless data block 2918 281 2935 Items[0] if block 2919 281 2935 minecraft:slime_block if block 2920 281 2935 create:portable_storage_interface[facing=east] if block 2922 281 2935 create:portable_storage_interface[facing=west] if block 2922 281 2934 minecraft:redstone_block if block 2923 281 2935 create:item_hatch[facing=west,open=false,waterlogged=false] if block 2922 282 2935 minecraft:hopper[facing=down] unless data block 2922 282 2935 Items[0] run say HatchOwnMountedPreimage
+await-cmd 15 ^create:mechanical_bearing\[facing=east\] at 2917 281 2935 Speed=0(?:\.0)?\s && kinetics 2917 281 2935
+await-cmd 15 HatchOwnBearingStopped$ && execute if data block 2917 281 2935 {Bearing:{Running:0b,Angle:0f}} run say HatchOwnBearingStopped
+cmd kinetics 2916 281 2935 1
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2916 281 2935 Speed=1(?:\.0)?\s && kinetics 2916 281 2935
+await-cmd 15 HatchOwnMountedActuallyAssembled$ && execute if data block 2917 281 2935 {Bearing:{Running:1b}} if block 2918 281 2935 minecraft:air if block 2920 281 2935 minecraft:air if block 2922 281 2935 create:portable_storage_interface[facing=west] run say HatchOwnMountedActuallyAssembled
+cmd setblock 2922 281 2934 minecraft:air
+await-cmd 30 HatchOwnDockActuallyConnected$ && execute if block 2922 281 2935 create:portable_storage_interface[facing=west,connected=true] if block 2918 281 2935 minecraft:air if block 2920 281 2935 minecraft:air if block 2923 281 2935 create:item_hatch[facing=west,open=false,waterlogged=false] run say HatchOwnDockActuallyConnected
+cmd tp tester 2924.5 281 2937.5 0 20
+await 12 \[bot\] teleported to .*2924\.5.*2937\.5
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={HatchOwner:504}] 2
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 15 HatchOwnMountedHopperPayer$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{HatchOwner:504}}}] unless data block 2922 282 2935 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{HatchOwner:504}}}}] run say HatchOwnMountedHopperPayer
+bot use 2922 282 2935 south
+await 8 ^\[bot\] did: use 2922 282 2935 south$
+bot expect inventory-within 10 menu 41
+await 12 ^\[bot\] did: expect inventory-within 10 menu 41$
+bot expect inventory-within 8 slot 32 minecraft:diamond 2
+await 10 ^\[bot\] did: expect inventory-within 8 slot 32 minecraft:diamond 2$
+bot inventory-click 32 shift-left
+await 8 ^\[bot\] did: inventory-click 32 shift-left$
+bot expect inventory-within 8 slot 32 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 32 minecraft:air 0$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close$
+await-cmd 30 HatchOwnMountedProviderActuallyPaid$ && execute if block 2922 281 2935 create:portable_storage_interface[facing=west,connected=true] if block 2918 281 2935 minecraft:air if block 2920 281 2935 minecraft:air if block 2923 281 2935 create:item_hatch[facing=west,open=false,waterlogged=false] if data block 2917 281 2935 Bearing.Contraption.Blocks.BlockList[].Data.Items[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{HatchOwner:504}}}] unless data block 2917 281 2935 Bearing.Contraption.Blocks.BlockList[].Data.Items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{HatchOwner:504}}}}] unless data block 2922 282 2935 Items[0] run say HatchOwnMountedProviderActuallyPaid
+cmd setblock 2922 282 2935 minecraft:air
+cmd tp tester 2925.5 281 2935.5 0 20
+await 12 \[bot\] teleported to .*2925\.5.*2935\.5
+cmd item replace entity tester hotbar.2 with minecraft:amethyst_shard[minecraft:custom_data={HatchOwner:505}] 4
+await 8 Replaced a slot on tester
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 15 HatchOwnMountedPayerReady$ && execute if block 2922 281 2935 create:portable_storage_interface[facing=west,connected=true] if block 2918 281 2935 minecraft:air if block 2920 281 2935 minecraft:air if block 2923 281 2935 create:item_hatch[facing=west,open=false,waterlogged=false] if data block 2917 281 2935 Bearing.Contraption.Blocks.BlockList[].Data.Items[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{HatchOwner:504}}}] unless data block 2917 281 2935 Bearing.Contraption.Blocks.BlockList[].Data.Items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{HatchOwner:504}}}}] unless data block 2923 281 2935 Filter if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{HatchOwner:503}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{HatchOwner:505}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{HatchOwner:503}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{HatchOwner:505}}}}] run say HatchOwnMountedPayerReady
+bot expect inventory-within 10 slot 38 minecraft:amethyst_shard 4
+await 12 ^\[bot\] did: expect inventory-within 10 slot 38 minecraft:amethyst_shard 4$
+bot look-at 2923.5 281.8 2935.5
+await 8 ^\[bot\] did: look-at 2923\.5 281\.8 2935\.5$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot use 2923 281 2935 east main 0.2 0.8 0.5
+await 8 ^\[bot\] did: use 2923 281 2935 east main 0\.2 0\.8 0\.5$
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 15 OldHatchOwnMountedRefused$ && execute if block 2922 281 2935 create:portable_storage_interface[facing=west,connected=true] if block 2918 281 2935 minecraft:air if block 2920 281 2935 minecraft:air if block 2923 281 2935 create:item_hatch[facing=west,open=false,waterlogged=false] if data block 2917 281 2935 Bearing.Contraption.Blocks.BlockList[].Data.Items[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{HatchOwner:504}}}] unless data block 2917 281 2935 Bearing.Contraption.Blocks.BlockList[].Data.Items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{HatchOwner:504}}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{HatchOwner:503}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{HatchOwner:505}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{HatchOwner:503}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{HatchOwner:505}}}}] unless data block 2917 281 2935 Bearing.Contraption.Blocks.BlockList[].Data.Items[{id:"minecraft:amethyst_shard"}] run say OldHatchOwnMountedRefused
+bot quit
+stop
+# Cold same physical payer and custom owners. Rejoin and load both actual arenas before the first cold read.
+start
+cmd forceload add 2992 2992 3007 3007
+cmd forceload add 2912 2928 2927 2943
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2925.5 281 2935.5 0 20
+await 12 \[bot\] teleported to .*2925\.5.*2935\.5
+await-cmd 30 HatchOwnColdLoaded$ && execute if loaded 2992 99 2992 if loaded 3007 99 2992 if loaded 2992 99 3007 if loaded 3007 99 3007 if loaded 2912 280 2928 if loaded 2927 280 2928 if loaded 2912 280 2943 if loaded 2927 280 2943 run say HatchOwnColdLoaded
+await-cmd 30 HatchOwnColdMountedStillPaid$ && execute if block 2922 281 2935 create:portable_storage_interface[facing=west,connected=true] if block 2918 281 2935 minecraft:air if block 2920 281 2935 minecraft:air if block 2923 281 2935 create:item_hatch[facing=west,open=false,waterlogged=false] if data block 2917 281 2935 Bearing.Contraption.Blocks.BlockList[].Data.Items[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{HatchOwner:504}}}] unless data block 2917 281 2935 Bearing.Contraption.Blocks.BlockList[].Data.Items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{HatchOwner:504}}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{HatchOwner:503}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{HatchOwner:505}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{HatchOwner:503}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{HatchOwner:505}}}}] unless data block 2917 281 2935 Bearing.Contraption.Blocks.BlockList[].Data.Items[{id:"minecraft:amethyst_shard"}] run say HatchOwnColdMountedStillPaid
+await-cmd 15 HatchOwnColdVaultStillPaid$ && execute if block 3000 100 3004 create:item_vault[axis=x] if block 3001 100 3004 create:item_vault[axis=x] if block 3002 100 3004 create:item_vault[axis=x] if data block 3000 100 3004 {Length:3,Size:1} if data block 3002 100 3004 {Controller:[I;3000,100,3004]} if data block 3000 100 3004 Inventory.Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{HatchOwner:502}}}] unless data block 3000 100 3004 Inventory.Items[1] unless data block 3001 100 3004 Inventory.Items[0] unless data block 3002 100 3004 Inventory.Items[0] unless data entity tester Inventory[{id:"minecraft:copper_ingot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{HatchOwner:502}}}}] if data block 2997 100 3001 Items[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{HatchOwner:501}}}] unless data block 2997 100 3001 Items[1] unless data entity tester Inventory[{id:"minecraft:iron_ingot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{HatchOwner:501}}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{HatchOwner:503}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{HatchOwner:505}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{HatchOwner:503}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{HatchOwner:505}}}}] run say HatchOwnColdVaultStillPaid
+# Real original output provider returns its paid Vault cargo across a different member; the old refused hand is untouched.
+cmd setblock 3002 98 3004 minecraft:chest
+cmd setblock 3002 99 3004 minecraft:hopper[facing=down]
+cmd tp tester 3002.5 100 3007.5 0 20
+await 12 \[bot\] teleported to .*3002\.5.*3007\.5
+await-cmd 30 HatchOwnVaultRealOutput$ && execute if block 3000 100 3004 create:item_vault[axis=x] if block 3001 100 3004 create:item_vault[axis=x] if block 3002 100 3004 create:item_vault[axis=x] if data block 3000 100 3004 {Length:3,Size:1} if data block 3002 100 3004 {Controller:[I;3000,100,3004]} if data block 3002 98 3004 Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{HatchOwner:502}}}] unless data block 3002 98 3004 Items[1] unless data block 3002 99 3004 Items[0] unless data block 3000 100 3004 Inventory.Items[0] unless data block 3001 100 3004 Inventory.Items[0] unless data block 3002 100 3004 Inventory.Items[0] unless data entity tester Inventory[{id:"minecraft:copper_ingot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{HatchOwner:502}}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{HatchOwner:503}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{HatchOwner:505}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{HatchOwner:503}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{HatchOwner:505}}}}] run say HatchOwnVaultRealOutput
+cmd tp tester 2925.5 281 2935.5 0 20
+await 12 \[bot\] teleported to .*2925\.5.*2935\.5
+cmd kinetics 2916 281 2935 0
+await-cmd 15 ^create:creative_motor\[facing=east\] at 2916 281 2935 Speed=0(?:\.0)?\s && kinetics 2916 281 2935
+await-cmd 30 HatchOwnMountedRealReturn$ && execute if block 2918 281 2935 minecraft:barrel if block 2920 281 2935 create:portable_storage_interface[facing=east] if data block 2918 281 2935 Items[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{HatchOwner:504}}}] unless data block 2918 281 2935 Items[1] unless data block 2917 281 2935 Bearing.Contraption unless data entity tester Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{HatchOwner:504}}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{HatchOwner:503}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{HatchOwner:505}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{HatchOwner:503}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{HatchOwner:505}}}}] run say HatchOwnMountedRealReturn
+await-cmd 15 HatchOwnFinalConservation$ && execute if data block 2997 100 3001 Items[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{HatchOwner:501}}}] unless data block 2997 100 3001 Items[1] unless data entity tester Inventory[{id:"minecraft:iron_ingot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{HatchOwner:501}}}}] if data block 3002 98 3004 Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{HatchOwner:502}}}] if data block 2918 281 2935 Items[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{HatchOwner:504}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{HatchOwner:503}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{HatchOwner:505}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{HatchOwner:503}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{HatchOwner:505}}}}] unless data block 3002 99 3004 Items[0] unless data block 3000 100 3004 Inventory.Items[0] unless data block 3001 100 3004 Inventory.Items[0] unless data block 3002 100 3004 Inventory.Items[0] unless data block 2917 281 2935 Bearing.Contraption unless data entity tester Inventory[{id:"minecraft:copper_ingot"}] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{HatchOwner:502}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{HatchOwner:504}}}}] run say HatchOwnFinalConservation
+cmd clear tester minecraft:emerald 0
+await 8 Found 3 matching item
+cmd clear tester minecraft:amethyst_shard 0
+await 8 Found 4 matching item
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error:
