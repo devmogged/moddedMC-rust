@@ -22,6 +22,7 @@ cmd setblock 2622 281 2621 create:mechanical_harvester[facing=east]
 cmd setblock 2621 281 2619 minecraft:chest[facing=north,type=single,waterlogged=false]
 cmd item replace block 2621 281 2619 container.26 with minecraft:emerald[minecraft:custom_data={HarvestCarrier:2620}] 13
 cmd fill 2623 280 2620 2628 280 2623 minecraft:smooth_stone
+cmd fill 2623 279 2621 2624 279 2621 minecraft:smooth_stone
 cmd fill 2623 280 2621 2624 280 2621 minecraft:sand
 cmd fill 2623 280 2622 2624 280 2622 minecraft:water[level=0]
 cmd setblock 2625 280 2621 minecraft:dirt
@@ -42,6 +43,7 @@ cmd setblock 2622 281 2632 create:mechanical_harvester[facing=east]
 cmd setblock 2621 281 2630 minecraft:chest[facing=north,type=single,waterlogged=false]
 cmd item replace block 2621 281 2630 container.26 with minecraft:emerald[minecraft:custom_data={HarvestCarrier:2631}] 13
 cmd fill 2623 280 2631 2628 280 2634 minecraft:smooth_stone
+cmd fill 2623 279 2632 2628 279 2632 minecraft:smooth_stone
 cmd fill 2623 280 2632 2628 280 2632 minecraft:sand
 cmd fill 2624 281 2632 2626 281 2632 minecraft:water[level=0]
 cmd setblock 2624 281 2632 minecraft:kelp[age=25]
