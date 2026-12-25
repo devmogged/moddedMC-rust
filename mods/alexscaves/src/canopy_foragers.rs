@@ -60,7 +60,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     Ok(())
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Diet {
     tall: bool,
     baby: bool,
@@ -81,10 +81,26 @@ impl Diet {
 
     fn heights(self) -> std::ops::Range<i32> {
         match (self.tall, self.baby) {
-            (true, true) => 3..i32::MAX,
+            (true, true) => 0..3,
             (false, true) => 2..i32::MAX,
             (true, false) => 4..20,
             (false, false) => 4..7,
+        }
+    }
+
+    fn stand_reach(self) -> i32 {
+        if self.tall {
+            (13.0 * crate::atlatitan::released_scale(self.baby)).floor() as i32
+        } else {
+            4
+        }
+    }
+
+    fn lock_reach(self) -> i32 {
+        if self.tall {
+            (14.0 * crate::atlatitan::released_scale(self.baby)).floor() as i32
+        } else {
+            4
         }
     }
 
@@ -115,6 +131,7 @@ impl Diet {
 struct Forage {
     next: i64,
     target: Option<Pos>,
+    diet: Option<Diet>,
     arrived: Option<i64>,
     began: i64,
     tried: Option<i64>,
@@ -135,6 +152,7 @@ impl StatefulGoal for Forage {
         self.next = now + min + i64::from(mob.combat_random_int(range).unwrap_or(0));
         let [x, y, z] = view.position.map(|v| v.floor() as i32);
         self.target = locate(world, Pos { x, y, z }, diet);
+        self.diet = self.target.map(|_| diet);
         self.arrived = None;
         self.tried = None;
         self.began = now;
@@ -161,12 +179,15 @@ impl StatefulGoal for Forage {
             return false;
         };
         now - self.began <= 1_200
+            && (!diet.tall || self.diet == Some(diet))
             && self.arrived.is_none_or(|start| now - start < diet.stops())
             && nibbleable(world, target)
+            && (!diet.tall || tall_canopy_height(world, target, diet))
     }
 
     fn stop(&mut self, _: World<'_>, mob: Entity<'_>) {
         self.target = None;
+        self.diet = None;
         self.arrived = None;
         if let Ok(ai) = mob_ai::require() {
             ai.stop(mob);
@@ -198,11 +219,7 @@ impl StatefulGoal for Forage {
         }
         let dx = stand[0] - view.position[0];
         let dz = stand[2] - view.position[2];
-        let approach = if diet.tall {
-            if diet.baby { 7.0 } else { 14.0 }
-        } else {
-            4.0
-        };
+        let approach = f64::from(diet.lock_reach());
         if self.arrived.is_none() && dx * dx + dz * dz >= approach {
             if (now - self.began) % 20 <= 1 {
                 ai.walk_to(mob, stand, 1.0);
@@ -245,6 +262,46 @@ enum CanopyCell {
     Barrier,
 }
 
+fn count_height(
+    pos: Pos,
+    min: i32,
+    diet: Diet,
+    mut cell_at: impl FnMut(Pos) -> Option<CanopyCell>,
+) -> i32 {
+    let heights = diet.heights();
+    let mut bottom = pos.y;
+    while bottom > min && pos.y - bottom < heights.end {
+        if !matches!(
+            cell_at(Pos { y: bottom, ..pos }),
+            Some(CanopyCell::Food | CanopyCell::AirOrLog)
+        ) {
+            break;
+        }
+        bottom -= 1;
+        if !diet.tall && diet.baby && pos.y - bottom == heights.start {
+            break; // Released young Relicheirus retains its unbounded upper range.
+        }
+    }
+    pos.y - bottom
+}
+
+fn tall_canopy_height(world: World<'_>, pos: Pos, diet: Diet) -> bool {
+    let (Some(min), Ok(tag)) = (world.min_y(), tags::require()) else {
+        return false;
+    };
+    diet.heights().contains(&count_height(pos, min, diet, |cell| {
+        let state = describe(world, cell)?;
+        let id = base(&state);
+        Some(if tag.contains("block", NIBBLES, id) {
+            CanopyCell::Food
+        } else if air(id) || tag.contains("block", LOGS, id) {
+            CanopyCell::AirOrLog
+        } else {
+            CanopyCell::Barrier
+        })
+    }))
+}
+
 fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
     let content = *CONTENT.get()?;
     let tag = tags::require().ok()?;
@@ -285,20 +342,7 @@ fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
                 if !matches!(cell_at(pos), Some(CanopyCell::Food)) {
                     continue;
                 }
-                let mut bottom = pos.y;
-                while bottom > min && pos.y - bottom < heights.end {
-                    if !matches!(
-                        cell_at(Pos { y: bottom, ..pos }),
-                        Some(CanopyCell::Food | CanopyCell::AirOrLog)
-                    ) {
-                        break;
-                    }
-                    bottom -= 1;
-                    if diet.baby && pos.y - bottom == heights.start {
-                        break; // released young actors have no upper limit
-                    }
-                }
-                if heights.contains(&(pos.y - bottom)) {
+                if heights.contains(&count_height(pos, min, diet, &mut cell_at)) {
                     return Some(pos);
                 }
             }
@@ -370,13 +414,8 @@ fn stance(
             ..tree
         },
     )?));
-    let reach = if diet.tall {
-        if diet.baby { 7 } else { 14 }
-    } else {
-        4
-    };
-    let offset = reach - i32::from(floating);
-    let fixed = offset - if diet.tall { 1 } else { 2 };
+    let offset = diet.stand_reach() - i32::from(floating);
+    let fixed = diet.lock_reach() - i32::from(floating) - if diet.tall { 1 } else { 2 };
     let point = |length| {
         [
             f64::from(tree.x - dx * length) + 0.5,
@@ -474,14 +513,43 @@ mod tests {
             .heights()
             .contains(&2)
         );
-        assert!(
-            !Diet {
-                baby: true,
-                ..adult_atl
-            }
-            .heights()
-            .contains(&2)
-        );
+        let baby_atl = Diet {
+            baby: true,
+            ..adult_atl
+        };
+        for height in [0, 1, 2] {
+            assert!(baby_atl.heights().contains(&height));
+        }
+        for height in [3, 6, 19, 20] {
+            assert!(!baby_atl.heights().contains(&height));
+        }
+        assert_eq!((adult_atl.stand_reach(), adult_atl.lock_reach()), (13, 14));
+        assert_eq!((baby_atl.stand_reach(), baby_atl.lock_reach()), (1, 2));
+    }
+
+    #[test]
+    fn baby_tall_foraging_counts_through_the_actual_upper_limit() {
+        let diet = Diet {
+            tall: true,
+            baby: true,
+        };
+        let leaf = Pos { x: 0, y: 10, z: 0 };
+        let column = |length| {
+            count_height(leaf, 0, diet, |pos| {
+                Some(if pos.y == leaf.y {
+                    CanopyCell::Food
+                } else if pos.y > leaf.y - length {
+                    CanopyCell::AirOrLog
+                } else {
+                    CanopyCell::Barrier
+                })
+            })
+        };
+        assert_eq!(column(1), 1);
+        assert_eq!(column(2), 2);
+        // The bound must count the third cell rather than accept a taller tree.
+        assert_eq!(column(6), 3);
+        assert!(!diet.heights().contains(&column(6)));
     }
 
     #[test]

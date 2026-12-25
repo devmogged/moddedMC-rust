@@ -380,7 +380,9 @@ fn hatch(world: World<'_>, pos: Pos, state: u32, egg: &Clutch, nearest: Option<(
         ];
         if let Some(id) = mobs.spawn(world, kind, at) {
             entities.with_entity(world, id, |baby| {
-                mobs.set_age(baby, -24000);
+                if mobs.set_age(baby, -24000) && kind == crate::atlatitan::ID {
+                    crate::atlatitan::refresh_age_geometry(baby);
+                }
                 mobs.make_persistent(baby);
                 if tames
                     && let Some((distance, owner)) = nearest

@@ -26,6 +26,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     entities.require_opaque_data()?;
     for ext in [
         EntitiesExtension::CollisionBox,
+        EntitiesExtension::MobGeometry,
         EntitiesExtension::RidingQueries,
         EntitiesExtension::Movement,
         EntitiesExtension::Carriers,
@@ -66,11 +67,58 @@ fn rideable(mob: Entity<'_>) -> u32 {
         .map_or(0, |bytes| u32::from_le_bytes(bytes).min(SALAD_TICKS))
 }
 
+pub(crate) const fn released_scale(baby: bool) -> f32 {
+    if baby { 0.15 } else { 1.0 }
+}
+
+fn age_dimensions(adult: [f32; 3], baby: bool) -> [f32; 3] {
+    adult.map(|value| value * released_scale(baby))
+}
+
+pub(crate) fn refresh_age_geometry(mob: Entity<'_>) {
+    let (Ok(api), Some(body), Some(eyes), Some(scale)) = (
+        mobs::require(),
+        mob.body(),
+        mob.eye_height(),
+        mob.attribute_value("minecraft:scale"),
+    ) else {
+        return;
+    };
+    let (Some(age), Some(species)) = (
+        api.age(mob),
+        crate::release_entities::SPECIES
+            .iter()
+            .find(|row| row.mob.id == ID),
+    ) else {
+        return;
+    };
+    if !scale.is_finite() || scale <= 0.0 {
+        return;
+    }
+    let desired = age_dimensions(species.dimensions, age < 0);
+    let measured = [
+        body.max[0] - body.min[0],
+        body.max[1] - body.min[1],
+        eyes,
+    ];
+    if measured
+        .into_iter()
+        .zip(desired)
+        .any(|(actual, base)| (actual - f64::from(base) * scale).abs() > 1e-4)
+    {
+        // Native Ravager has no juvenile geometry. Keep the actual size in
+        // the owned carrier body, leaving the ordinary scale attribute intact.
+        // This also restores the adult dimensions upon genuine ageing.
+        mob.set_mob_dimensions(desired);
+    }
+}
+
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     stomp::tick(world, mob);
     if mob.flags() & ENTITY_ALIVE == 0 {
         return;
     }
+    refresh_age_geometry(mob);
     let ticks = rideable(mob);
     if ticks != 0 {
         mob.set_opaque_data(RIDE_TIME, &(ticks - 1).to_le_bytes());
@@ -258,6 +306,16 @@ fn steering(input: [f64; 3]) -> [f64; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn released_juvenile_geometry_scales_the_registered_body() {
+        let adult = [5.0, 8.0, 6.8];
+        assert_eq!(age_dimensions(adult, false), adult);
+        let young = age_dimensions(adult, true);
+        for (actual, expected) in young.into_iter().zip([0.75, 1.2, 1.02]) {
+            assert!((actual - expected).abs() < 1e-5);
+        }
+    }
 
     #[test]
     fn steering_uses_released_ground_axes_and_halves_reverse() {
