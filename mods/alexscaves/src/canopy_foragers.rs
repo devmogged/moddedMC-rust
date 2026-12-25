@@ -289,17 +289,18 @@ fn tall_canopy_height(world: World<'_>, pos: Pos, diet: Diet) -> bool {
     let (Some(min), Ok(tag)) = (world.min_y(), tags::require()) else {
         return false;
     };
-    diet.heights().contains(&count_height(pos, min, diet, |cell| {
-        let state = describe(world, cell)?;
-        let id = base(&state);
-        Some(if tag.contains("block", NIBBLES, id) {
-            CanopyCell::Food
-        } else if air(id) || tag.contains("block", LOGS, id) {
-            CanopyCell::AirOrLog
-        } else {
-            CanopyCell::Barrier
-        })
-    }))
+    diet.heights()
+        .contains(&count_height(pos, min, diet, |cell| {
+            let state = describe(world, cell)?;
+            let id = base(&state);
+            Some(if tag.contains("block", NIBBLES, id) {
+                CanopyCell::Food
+            } else if air(id) || tag.contains("block", LOGS, id) {
+                CanopyCell::AirOrLog
+            } else {
+                CanopyCell::Barrier
+            })
+        }))
 }
 
 fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {

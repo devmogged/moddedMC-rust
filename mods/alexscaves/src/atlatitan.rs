@@ -96,11 +96,7 @@ pub(crate) fn refresh_age_geometry(mob: Entity<'_>) {
         return;
     }
     let desired = age_dimensions(species.dimensions, age < 0);
-    let measured = [
-        body.max[0] - body.min[0],
-        body.max[1] - body.min[1],
-        eyes,
-    ];
+    let measured = [body.max[0] - body.min[0], body.max[1] - body.min[1], eyes];
     if measured
         .into_iter()
         .zip(desired)
