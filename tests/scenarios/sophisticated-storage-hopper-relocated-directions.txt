@@ -39,13 +39,16 @@ await-cmd 10 \bHOPPER_DIR_BASIC_INSTALLED$ && execute if data block 1025 100 102
 cmd item replace block 1025 101 1025 container.0 with minecraft:iron_ingot[minecraft:custom_data={HopperDirection:111}] 3
 await-cmd 12 \bHOPPER_DIR_BASIC_FIRST_ROUTE$ && execute if data block 1025 99 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{HopperDirection:111}}}] unless data block 1025 101 1025 Items[0] unless data block 1025 100 1025 Items[0] if data block 1025 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:101,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] run say HOPPER_DIR_BASIC_FIRST_ROUTE
 # Move the same physical wrapper through the actual ordinary managed slots.
-bot-await 3 menu-mark
 bot use 1025 100 1025 north
-bot-await 12 expect inventory-within 10 menu-next 72
-bot-await 12 expect inventory-within 10 slot 27 minecraft:paper 1
-bot-await 12 expect inventory-within 10 slot 63 minecraft:air 0
+bot expect inventory-within 10 menu 72
+await 12 ^\[bot\] did: expect inventory-within 10 menu 72$
+bot expect inventory-within 10 slot 27 minecraft:paper 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 27 minecraft:paper 1$
+bot expect inventory-within 10 slot 63 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 63 minecraft:air 0$
 bot inventory-click 27 left
-bot-await 12 expect inventory-within 10 cursor minecraft:paper 1
+bot expect inventory-within 10 cursor minecraft:paper 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:paper 1$
 bot inventory-click 63 left
 await-cmd 10 \bHOPPER_DIR_BASIC_REMOVED$ && execute unless data block 1025 100 1025 UpgradeItems[0] if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:101,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] run say HOPPER_DIR_BASIC_REMOVED
 bot inventory-close
@@ -54,13 +57,16 @@ cmd tp tester 1035.5 100 1025.5 90 25
 await 10 \[bot\] teleported to .*1035\.5.*1025\.5
 bot hotbar 8
 await-cmd 10 \bHOPPER_DIR_BASIC_REINSTALL_PAYER$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:101}}}] run say HOPPER_DIR_BASIC_REINSTALL_PAYER
-bot-await 3 menu-mark
 bot use 1033 100 1025 east
-bot-await 12 expect inventory-within 10 menu-next 72
-bot-await 12 expect inventory-within 10 slot 27 minecraft:air 0
-bot-await 12 expect inventory-within 10 slot 63 minecraft:paper 1
+bot expect inventory-within 10 menu 72
+await 12 ^\[bot\] did: expect inventory-within 10 menu 72$
+bot expect inventory-within 10 slot 27 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 27 minecraft:air 0$
+bot expect inventory-within 10 slot 63 minecraft:paper 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 63 minecraft:paper 1$
 bot inventory-click 63 left
-bot-await 12 expect inventory-within 10 cursor minecraft:paper 1
+bot expect inventory-within 10 cursor minecraft:paper 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:paper 1$
 bot inventory-click 27 left
 await-cmd 10 \bHOPPER_DIR_BASIC_REINSTALLED$ && execute if block 1033 100 1025 sophisticatedstorage:barrel[facing=up] if data block 1033 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:101,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] unless data block 1025 100 1025 UpgradeItems[0] unless data entity tester Inventory[{id:"sophisticatedstorage:hopper_upgrade"}] run say HOPPER_DIR_BASIC_REINSTALLED
 bot inventory-close
@@ -81,13 +87,16 @@ await-cmd 10 \bHOPPER_DIR_ADVANCED_INSTALLED$ && execute if data block 1029 100 
 cmd item replace block 1029 101 1025 container.0 with minecraft:copper_ingot[minecraft:custom_data={HopperDirection:112}] 4
 await-cmd 12 \bHOPPER_DIR_ADVANCED_FIRST_ROUTE$ && execute if data block 1029 99 1025 Items[{id:"minecraft:copper_ingot",count:4,components:{"minecraft:custom_data":{HopperDirection:112}}}] unless data block 1029 101 1025 Items[0] unless data block 1029 100 1025 Items[0] if data block 1029 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] run say HOPPER_DIR_ADVANCED_FIRST_ROUTE
 # Move the same physical wrapper through the actual ordinary managed slots.
-bot-await 3 menu-mark
 bot use 1029 100 1025 north
-bot-await 12 expect inventory-within 10 menu-next 72
-bot-await 12 expect inventory-within 10 slot 27 minecraft:paper 1
-bot-await 12 expect inventory-within 10 slot 63 minecraft:air 0
+bot expect inventory-within 10 menu 72
+await 12 ^\[bot\] did: expect inventory-within 10 menu 72$
+bot expect inventory-within 10 slot 27 minecraft:paper 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 27 minecraft:paper 1$
+bot expect inventory-within 10 slot 63 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 63 minecraft:air 0$
 bot inventory-click 27 left
-bot-await 12 expect inventory-within 10 cursor minecraft:paper 1
+bot expect inventory-within 10 cursor minecraft:paper 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:paper 1$
 bot inventory-click 63 left
 await-cmd 10 \bHOPPER_DIR_ADVANCED_REMOVED$ && execute unless data block 1029 100 1025 UpgradeItems[0] if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] run say HOPPER_DIR_ADVANCED_REMOVED
 bot inventory-close
@@ -96,13 +105,16 @@ cmd tp tester 1039.5 100 1025.5 90 25
 await 10 \[bot\] teleported to .*1039\.5.*1025\.5
 bot hotbar 8
 await-cmd 10 \bHOPPER_DIR_ADVANCED_REINSTALL_PAYER$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102}}}] run say HOPPER_DIR_ADVANCED_REINSTALL_PAYER
-bot-await 3 menu-mark
 bot use 1037 100 1025 east
-bot-await 12 expect inventory-within 10 menu-next 72
-bot-await 12 expect inventory-within 10 slot 27 minecraft:air 0
-bot-await 12 expect inventory-within 10 slot 63 minecraft:paper 1
+bot expect inventory-within 10 menu 72
+await 12 ^\[bot\] did: expect inventory-within 10 menu 72$
+bot expect inventory-within 10 slot 27 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 27 minecraft:air 0$
+bot expect inventory-within 10 slot 63 minecraft:paper 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 63 minecraft:paper 1$
 bot inventory-click 63 left
-bot-await 12 expect inventory-within 10 cursor minecraft:paper 1
+bot expect inventory-within 10 cursor minecraft:paper 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:paper 1$
 bot inventory-click 27 left
 await-cmd 10 \bHOPPER_DIR_ADVANCED_REINSTALLED$ && execute if block 1037 100 1025 sophisticatedstorage:barrel[facing=up] if data block 1037 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] unless data block 1029 100 1025 UpgradeItems[0] unless data entity tester Inventory[{id:"sophisticatedstorage:advanced_hopper_upgrade"}] run say HOPPER_DIR_ADVANCED_REINSTALLED
 bot inventory-close
@@ -112,17 +124,22 @@ cmd item replace block 1037 101 1025 container.0 with minecraft:emerald[minecraf
 cmd item replace block 1037 100 1026 container.0 with minecraft:gold_ingot[minecraft:custom_data={HopperDirection:132}] 4
 await-cmd 12 HOPPER_ADVANCED_ABSOLUTE_PAID && execute if data block 1037 99 1025 Items[{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{HopperDirection:122}}}] unless data block 1037 101 1025 Items[0] unless data block 1037 100 1024 Items[0] if data block 1037 100 1026 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{HopperDirection:132}}}] unless data block 1037 100 1025 Items[0] if data block 1037 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] unless data block 1029 100 1025 UpgradeItems[0] unless data block 1029 100 1025 Items[0] if data block 1029 99 1025 Items[{id:"minecraft:copper_ingot",count:4,components:{"minecraft:custom_data":{HopperDirection:112}}}] run say HOPPER_ADVANCED_ABSOLUTE_PAID
 # The actual advanced editor displays absolute or wrongly recomputed faces.
-bot-await 3 menu-mark
 bot use 1037 100 1025 east
-bot-await 12 expect inventory-within 10 menu-next 72
-bot-await 12 expect inventory-within 10 slot 33 minecraft:redstone 1
-bot-await 3 menu-mark
+bot expect inventory-within 10 menu 72
+await 12 ^\[bot\] did: expect inventory-within 10 menu 72$
+bot expect inventory-within 10 slot 33 minecraft:redstone 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 33 minecraft:redstone 1$
 bot inventory-click 33 left
-bot-await 12 expect inventory-within 10 menu-next 81
-bot-await 12 expect inventory-within 10 slot 19 minecraft:lime_dye 1
-bot-await 12 expect inventory-within 10 slot 27 minecraft:lime_dye 1
-bot-await 12 expect inventory-within 10 slot 21 minecraft:gray_dye 1
-bot-await 12 expect inventory-within 10 slot 29 minecraft:gray_dye 1
+bot expect inventory-within 10 menu 81
+await 12 ^\[bot\] did: expect inventory-within 10 menu 81$
+bot expect inventory-within 10 slot 19 minecraft:lime_dye 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 19 minecraft:lime_dye 1$
+bot expect inventory-within 10 slot 27 minecraft:lime_dye 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 27 minecraft:lime_dye 1$
+bot expect inventory-within 10 slot 21 minecraft:gray_dye 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 21 minecraft:gray_dye 1$
+bot expect inventory-within 10 slot 29 minecraft:gray_dye 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 29 minecraft:gray_dye 1$
 bot inventory-close
 await 10 \[bot\] did: inventory-close
 bot quit
