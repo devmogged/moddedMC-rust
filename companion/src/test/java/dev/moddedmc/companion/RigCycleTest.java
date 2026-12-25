@@ -36,7 +36,7 @@ final class RigCycleTest {
 
     private static final String BAKED = """
             {"version":1,"coordinates":"citadel_model_pixels_radians","texture_size":[16,16],
-             "textures":["example:textures/entity/fin.png"],"scale":1,
+             "textures":["example:textures/entity/fin.png"],"scale":1,"keyframes":{},
              "parts":[{"name":"fin","pivot":[0,2,0],"rotation":[0,0.25,0],"cubes":[
                 {"uv":[0,0],"origin":[0,0,0],"size":[1,1,1],"inflate":0,"mirror":false}]}],
              "materials":{"glow":{"texture":"example:textures/entity/fin.png","mode":"cutout","parts":["fin"]}}}
