@@ -52,9 +52,19 @@ bot inventory-close
 await 10 \[bot\] did: inventory-close
 cmd tp tester 1035.5 100 1025.5 90 25
 await 10 \[bot\] teleported to .*1035\.5.*1025\.5
-bot hotbar 0
+bot hotbar 8
+await-cmd 10 \bHOPPER_DIR_BASIC_REINSTALL_PAYER$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:101}}}] run say HOPPER_DIR_BASIC_REINSTALL_PAYER
+bot-await 3 menu-mark
 bot use 1033 100 1025 east
+bot-await 12 expect inventory-within 10 menu-next 72
+bot-await 12 expect inventory-within 10 slot 27 minecraft:air 0
+bot-await 12 expect inventory-within 10 slot 63 minecraft:paper 1
+bot inventory-click 63 left
+bot-await 12 expect inventory-within 10 cursor minecraft:paper 1
+bot inventory-click 27 left
 await-cmd 10 \bHOPPER_DIR_BASIC_REINSTALLED$ && execute if block 1033 100 1025 sophisticatedstorage:barrel[facing=up] if data block 1033 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:101}}}] unless data block 1025 100 1025 UpgradeItems[0] unless data entity tester Inventory[{id:"sophisticatedstorage:hopper_upgrade"}] run say HOPPER_DIR_BASIC_REINSTALLED
+bot inventory-close
+await 10 \[bot\] did: inventory-close
 # Independent physical true and rotated-relative decoy source chests.
 cmd item replace block 1033 101 1025 container.0 with minecraft:diamond[minecraft:custom_data={HopperDirection:121}] 4
 cmd item replace block 1033 100 1026 container.0 with minecraft:gold_ingot[minecraft:custom_data={HopperDirection:131}] 5
@@ -84,9 +94,19 @@ bot inventory-close
 await 10 \[bot\] did: inventory-close
 cmd tp tester 1039.5 100 1025.5 90 25
 await 10 \[bot\] teleported to .*1039\.5.*1025\.5
-bot hotbar 0
+bot hotbar 8
+await-cmd 10 \bHOPPER_DIR_ADVANCED_REINSTALL_PAYER$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102}}}] run say HOPPER_DIR_ADVANCED_REINSTALL_PAYER
+bot-await 3 menu-mark
 bot use 1037 100 1025 east
+bot-await 12 expect inventory-within 10 menu-next 72
+bot-await 12 expect inventory-within 10 slot 27 minecraft:air 0
+bot-await 12 expect inventory-within 10 slot 63 minecraft:paper 1
+bot inventory-click 63 left
+bot-await 12 expect inventory-within 10 cursor minecraft:paper 1
+bot inventory-click 27 left
 await-cmd 10 \bHOPPER_DIR_ADVANCED_REINSTALLED$ && execute if block 1037 100 1025 sophisticatedstorage:barrel[facing=up] if data block 1037 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperDirection:102}}}] unless data block 1029 100 1025 UpgradeItems[0] unless data entity tester Inventory[{id:"sophisticatedstorage:advanced_hopper_upgrade"}] run say HOPPER_DIR_ADVANCED_REINSTALLED
+bot inventory-close
+await 10 \[bot\] did: inventory-close
 # Independent physical true and rotated-relative decoy source chests.
 cmd item replace block 1037 101 1025 container.0 with minecraft:emerald[minecraft:custom_data={HopperDirection:122}] 5
 cmd item replace block 1037 100 1026 container.0 with minecraft:gold_ingot[minecraft:custom_data={HopperDirection:132}] 4
