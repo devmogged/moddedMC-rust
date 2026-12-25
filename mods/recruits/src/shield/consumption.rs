@@ -39,8 +39,8 @@ pub(crate) fn native_meal(state: &Recruit, stack: &[u8]) -> bool {
 }
 
 /// The host has already decoded the stack. Only borrow the hand for a normal eat/drink
-/// whose listed consequences are native status changes, never movement or an unknown action.
-fn status_use(component: &Value) -> bool {
+/// whose listed consequences are native status changes or registered sounds, never movement or an unknown action.
+fn bounded_native_use(component: &Value) -> bool {
     let Value::Compound(use_data) = component else {
         return false;
     };
@@ -66,10 +66,16 @@ fn status_use(component: &Value) -> bool {
         let Some(Value::String(kind)) = fields.get("type") else {
             return false;
         };
-        matches!(
-            kind.strip_prefix("minecraft:").unwrap_or(kind),
-            "apply_effects" | "remove_effects" | "clear_all_effects"
-        )
+        match kind.strip_prefix("minecraft:").unwrap_or(kind) {
+            "apply_effects" | "remove_effects" | "clear_all_effects" => true,
+            // The host plays only the registered-ID form, never an inline sound
+            // definition. Do not treat a missing sound as a usable completion.
+            "play_sound" => matches!(fields.get("sound"), Some(Value::String(id))
+                if id.strip_prefix("minecraft:").is_some_and(|path| !path.is_empty()
+                    && path.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()
+                        || matches!(c, b'_' | b'-' | b'.' | b'/')))),
+            _ => false,
+        }
     })
 }
 
@@ -130,7 +136,7 @@ fn native_meal_with(state: &Recruit, stack: &[u8], has_native_use: impl Fn() -> 
                         // Nutrition changes neither the use action nor its remainder. An item
                         // made edible by FOOD alone need not have a native use to finish.
                         "minecraft:food" => has_native_use(),
-                        "minecraft:consumable" => status_use(value) && has_native_use(),
+                        "minecraft:consumable" => bounded_native_use(value) && has_native_use(),
                         "minecraft:use_remainder" => {
                             recoverable_container(value) && has_native_use()
                         }
@@ -285,7 +291,7 @@ mod tests {
             "minecraft:remove_effects",
             "clear_all_effects",
         ] {
-            assert!(status_use(&usage(1.6, "drink", &[kind])));
+            assert!(bounded_native_use(&usage(1.6, "drink", &[kind])));
         }
         for kinds in [
             &[][..],
@@ -293,12 +299,59 @@ mod tests {
             &["clear_all_effects", "teleport_randomly"][..],
             &["another:apply_effects"][..],
         ] {
-            assert!(!status_use(&usage(1.6, "eat", kinds)));
+            assert!(!bounded_native_use(&usage(1.6, "eat", kinds)));
         }
         for duration in [0.0, 0.01, f32::NAN, f32::INFINITY] {
-            assert!(!status_use(&usage(duration, "eat", &["clear_all_effects"])));
+            assert!(!bounded_native_use(&usage(
+                duration,
+                "eat",
+                &["clear_all_effects"]
+            )));
         }
-        assert!(!status_use(&usage(1.6, "block", &["clear_all_effects"])));
+        assert!(!bounded_native_use(&usage(
+            1.6,
+            "block",
+            &["clear_all_effects"]
+        )));
+    }
+
+    #[test]
+    fn accepts_typed_stock_sound_and_keeps_nonlocal_effects_on_the_old_path() {
+        let sound = |value| {
+            Value::Compound(HashMap::from([
+                ("type".into(), Value::String("minecraft:play_sound".into())),
+                ("sound".into(), value),
+            ]))
+        };
+        let event = sound(Value::String("minecraft:block.snow.break".into()));
+        let usage = |effects| {
+            Value::Compound(HashMap::from([
+                ("consume_seconds".into(), Value::Float(1.6)),
+                ("animation".into(), Value::String("drink".into())),
+                ("on_consume_effects".into(), Value::List(effects)),
+            ]))
+        };
+        assert!(bounded_native_use(&usage(vec![event.clone()])));
+        let clear = Value::Compound(HashMap::from([(
+            "type".into(),
+            Value::String("clear_all_effects".into()),
+        )]));
+        assert!(bounded_native_use(&usage(vec![clear, event.clone()])));
+        let movement = Value::Compound(HashMap::from([(
+            "type".into(),
+            Value::String("teleport_randomly".into()),
+        )]));
+        assert!(!bounded_native_use(&usage(vec![event, movement])));
+        for invalid in [
+            Value::String("example:custom".into()),
+            Value::String("minecraft:".into()),
+            Value::Compound(HashMap::from([(
+                "sound_id".into(),
+                Value::String("minecraft:block.snow.break".into()),
+            )])),
+        ] {
+            assert!(!bounded_native_use(&usage(vec![sound(invalid)])));
+        }
     }
 
     #[test]
