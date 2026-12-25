@@ -504,7 +504,7 @@ fn grow(world: World<'_>, pos: Pos, crop: Crop, amount: u8, ids: &States) -> boo
         let upper = offset(pos, 0, 1, 0);
         match at(world, upper) {
             Some(state)
-                if state == ids.air
+                if crate::wild::empty_plant_space(state)
                     && world
                         .raw_brightness(upper, 0)
                         .is_some_and(|light| light >= 8) =>
