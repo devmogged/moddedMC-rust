@@ -66,9 +66,9 @@
       "path": "src/release_goals.rs",
       "rules": {
         "goal-adapters.json": "459f5e348350800caad24d3dafd89b005087e3d2dc39f607e3b9378b42f8438a",
-        "goal-rules.json": "13abe26d67cb368a10cc03fbe7772f1177bed119afeb7a05829bb254fea7e230"
+        "goal-rules.json": "4b3d5d5aea09e989acd51cb65ae816fcffe2532d991ed3133e3a12da2143b162"
       },
-      "sha256": "eaa3fc837790a5ead80b7c680346cb0901b73c545533e65e4a989e6c5e7b6832"
+      "sha256": "0d8f958a1d1fcfacb324a4b032bb6fce5652788cac99f4df1b3505d1b22f87e2"
     },
     "ground": {
       "path": "src/release_ground_routes.rs",
