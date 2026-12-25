@@ -1637,8 +1637,8 @@ pub(super) struct InstructionStep<'a, 'g> {
 
 impl InstructionStep<'_, '_> {
     fn lacks_crew(&mut self, train: &Train) -> bool {
-        let missing = train.portable_definition().is_none()
-            && train.staffed_cabs().occupied == [false; 2];
+        let missing =
+            train.portable_definition().is_none() && train.staffed_cabs().occupied == [false; 2];
         if missing {
             self.status.observe(true, false);
         }

@@ -139,7 +139,8 @@ impl ConductorSites {
                         heat.as_str(),
                         "smouldering" | "fading" | "kindled" | "seething"
                     )
-                })) || crate::addon_contraption::train_conductor(&entry.name);
+                }))
+                || crate::addon_contraption::train_conductor(&entry.name);
             if !is_seat && !block_conductor {
                 continue;
             }
@@ -484,8 +485,7 @@ impl Train {
             // physical direction directly, even before passengers are restored.
             crew.occupied[0] |=
                 sites.blocks[0] || (sites.seat_sides[0] && carriage.front_conductor);
-            crew.occupied[1] |=
-                sites.blocks[1] || (sites.seat_sides[1] && carriage.back_conductor);
+            crew.occupied[1] |= sites.blocks[1] || (sites.seat_sides[1] && carriage.back_conductor);
             if crew.occupied == [true; 2] {
                 break;
             }
