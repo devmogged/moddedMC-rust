@@ -1454,6 +1454,15 @@ fn follow_retry_due(id: i32, now: u64, starting: bool) -> bool {
     )
 }
 
+// RecruitFollowOwnerGoal.tick requests adjustedTickDelay(5) when riding and
+// adjustedTickDelay(10) on foot. Its original selector ticks every other game
+// tick; this shared native FOLLOW goal also handles protect orders and ticks
+// every game tick, so convert those 3 or 5 selector updates back to game ticks.
+fn advance_owner_follow_retry(next: &mut u64, now: u64, starting: bool, mounted: bool) -> bool {
+    let java_delay: u64 = if mounted { 5 } else { 10 };
+    move_retry_due_at(next, now, starting, 2 * java_delay.div_ceil(2))
+}
+
 /// Java keeps a living-entity reference after the initial 32-block search.
 /// Keep the equivalent cache transient and scoped to the order's owner and tenure.
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -1800,7 +1809,16 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
             distance_squared(position, target) > FOLLOW_STOP_SQUARED && ai.navigating(mob)
         }
         goal_phase::START | goal_phase::TICK => {
-            if follow_retry_due(mob.id(), tick_count(), phase == goal_phase::START) {
+            let mounted = mob.vehicle().is_some();
+            let now = tick_count();
+            let id = mob.id();
+            let due = advance_owner_follow_retry(
+                &mut runtime().entry(id).or_default().follow_retry,
+                now,
+                phase == goal_phase::START,
+                mounted,
+            );
+            if due {
                 ai.look_at(mob, owner_pos);
                 let _ = ai.walk_to(mob, target, 1.05);
             }
@@ -3135,7 +3153,22 @@ mod tests {
 
 #[cfg(test)]
 mod hold_retry_tests {
-    use super::advance_hold_retry;
+    use super::{advance_hold_retry, advance_owner_follow_retry};
+
+    #[test]
+    fn owner_follow_refresh_changes_when_riding_without_shortening_other_orders() {
+        let mut next = 0;
+        assert!(advance_owner_follow_retry(&mut next, 91, true, false));
+        assert_eq!(next, 101);
+        assert!(!advance_owner_follow_retry(&mut next, 100, false, true));
+        assert!(advance_owner_follow_retry(&mut next, 101, false, true));
+        assert_eq!(next, 107);
+        assert!(!advance_owner_follow_retry(&mut next, 106, false, true));
+        assert!(advance_owner_follow_retry(&mut next, 107, false, false));
+        assert_eq!(next, 117);
+        assert!(advance_owner_follow_retry(&mut next, 110, true, true));
+        assert_eq!(next, 116);
+    }
 
     #[test]
     fn mounted_hold_refreshes_in_half_the_walk_interval() {
