@@ -35,6 +35,7 @@ mod release_ground_routes;
 mod release_item_conditions;
 mod release_machine_owners;
 mod release_placement;
+mod release_scalar_components;
 mod release_settings;
 mod release_startup_id_lists;
 mod release_tool_properties;

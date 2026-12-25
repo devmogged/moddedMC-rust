@@ -47,6 +47,7 @@ mod release_machine_owners;
 mod release_models;
 mod release_placement;
 mod release_saved_fields;
+mod release_scalar_components;
 mod request;
 mod security_card;
 mod security_manager;
