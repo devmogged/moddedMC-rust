@@ -309,7 +309,7 @@ expect \bCAMP_RETURN_OTHER_FALLBACK$
 tick 10
 bot Visitor use-item main
 tick 24
-bot Visitor expect menu 90
+bot Visitor expect slot 81 minecraft:paper 1
 bot Visitor expect slot 49 minecraft:smithing_table 1
 bot Visitor expect slot 0 minecraft:diamond 7
 bot Visitor inventory-click 0 shift-left
