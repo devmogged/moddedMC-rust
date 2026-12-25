@@ -28,7 +28,7 @@ await 8 \[bot\] teleported to .*2481\.5.*2451\.5
 cmd tick freeze
 await 5 The game is frozen
 bot use 2481 100 2450
-await 8 One-way schedule
+await 8 Waiting for schedule condition
 await-cmd 8 No items were found && clear tester create:schedule 0
 cmd tick sprint 2t
 await 15 \[bot\].*commands.tick.sprint.report
