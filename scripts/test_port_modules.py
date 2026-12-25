@@ -5,6 +5,7 @@ import io
 import json
 import os
 import struct
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -26,7 +27,63 @@ import port_native
 import port_recipes
 import port_spawns
 from port_jar import Release, reuse_release_metadata
-from port_test_fixture import JavaFixture
+from port_test_fixture import JavaFixture, require_jdk
+
+
+class JdkFixtureVersionProof(unittest.TestCase):
+    def test_actual_container_warnings_do_not_hide_javac_version(self):
+        warnings = (
+            "[0.001s][warning][os,container] Cgroup memory controller path at '/sys/fs/cgroup' "
+            "seems to have moved to '/../../jupyter-children', detected limits won't be accurate\n"
+            "[0.001s][warning][os,container] Cgroup cpu controller path at '/sys/fs/cgroup' "
+            "seems to have moved to '/../../jupyter-children', detected limits won't be accurate\n"
+        )
+        self.addCleanup(require_jdk.cache_clear)
+        cases = (
+            (warnings + "javac 25.0.5\n", None),
+            ("javac 25\n" + warnings, None),
+            ("javac 25-ea+8\n", None),
+            ("javac 26.0.1+2-LTS\n", None),
+            ("javac 24.0.2\n", unittest.SkipTest),
+            ("javac 1.8.0_412\n", unittest.SkipTest),
+            (warnings, ValueError),
+            ("javac Cgroup\n", ValueError),
+            ("javac 25garbage\n", ValueError),
+            ("javac 25\njavac 24\n", ValueError),
+            ("javac 25\njavac\n", ValueError),
+        )
+        for output, error in cases:
+            with self.subTest(output=output):
+                require_jdk.cache_clear()
+                with patch("port_test_fixture.shutil.which", return_value="/jdk/bin/javac"), \
+                     patch("port_test_fixture.subprocess.check_output", return_value=output) as probe:
+                    if error is None:
+                        require_jdk()
+                        require_jdk()
+                    elif error is unittest.SkipTest:
+                        with self.assertRaisesRegex(error, "requires JDK 25"):
+                            require_jdk()
+                    else:
+                        with self.assertRaisesRegex(error, "exactly one valid javac version"):
+                            require_jdk()
+                    probe.assert_called_once_with(["javac", "-version"], text=True, stderr=subprocess.STDOUT)
+
+        for missing in ("javac", "java"):
+            with self.subTest(missing=missing):
+                require_jdk.cache_clear()
+                with patch("port_test_fixture.shutil.which",
+                           side_effect=lambda name: None if name == missing else name), \
+                     patch("port_test_fixture.subprocess.check_output") as probe:
+                    with self.assertRaisesRegex(unittest.SkipTest, "JDK 25 not installed"):
+                        require_jdk()
+                    probe.assert_not_called()
+
+        require_jdk.cache_clear()
+        with patch("port_test_fixture.shutil.which", return_value="/jdk/bin/javac"), \
+             patch("port_test_fixture.subprocess.check_output",
+                   side_effect=subprocess.CalledProcessError(1, ["javac", "-version"])):
+            with self.assertRaises(subprocess.CalledProcessError):
+                require_jdk()
 
 
 class MethodDescriptorProof(unittest.TestCase):
