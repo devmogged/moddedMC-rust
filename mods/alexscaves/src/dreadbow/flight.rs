@@ -12,7 +12,7 @@ use crate::abyssal_water_bolt::segment_box;
 use crate::abyssal_waves::{read_uuid, uuid_words};
 
 pub(crate) const PROJECTILE: &str = "alexscaves:dark_arrow";
-const DAMAGE: &str = PROJECTILE;
+const DAMAGE: &str = crate::release_damage_keys::DARK_ARROW;
 
 #[derive(serde::Deserialize, serde::Serialize)]
 pub(super) struct DarkArrow {

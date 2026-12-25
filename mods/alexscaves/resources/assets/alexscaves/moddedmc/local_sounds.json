@@ -217,5 +217,10 @@
   "drain_start",
   "drain_stop",
   "magnetron_assemble",
-  "magnetron_attack"
+  "magnetron_attack",
+  "acid_burn",
+  "desolate_dagger_hit",
+  "desolate_dagger_summon",
+  "dreadbow_rain",
+  "dreadbow_release"
 ]

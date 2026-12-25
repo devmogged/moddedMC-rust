@@ -397,7 +397,7 @@ fn discharge(world: World<'_>, p: Pos, face: u8) {
                 return;
             }
             e.hurt(
-                "createaddition:tesla_coil",
+                crate::release_damage_keys::TESLA_COIL,
                 if player {
                     cfg.tesla_player_damage
                 } else {

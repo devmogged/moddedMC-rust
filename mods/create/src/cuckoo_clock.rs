@@ -233,7 +233,13 @@ pub(crate) fn detonate(world: World<'_>, states: &StateIds, pos: Pos) {
     let Some(effects) = EFFECTS.get() else { return };
     let center = [pos.x, pos.y, pos.z].map(|coordinate| f64::from(coordinate) + 0.5);
     world.destroy(pos, false);
-    effects.block_explosion(world, center, 3.0, false, "create:cuckoo_surprise");
+    effects.block_explosion(
+        world,
+        center,
+        3.0,
+        false,
+        crate::release_damage_keys::CUCKOO_SURPRISE,
+    );
 }
 
 impl Clock {
