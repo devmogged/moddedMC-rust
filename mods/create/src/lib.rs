@@ -128,6 +128,7 @@ mod release_machine_owners;
 mod release_machine_recipes;
 mod release_repair;
 mod release_saved_fields;
+mod release_scalar_components;
 mod release_settings;
 mod release_stress;
 mod release_support;

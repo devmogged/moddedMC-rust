@@ -19,6 +19,10 @@ use moddedmc_api::{
     stacks::ItemDisplay,
 };
 
+// Original Java registration includes the existing banktank_air spelling.
+use crate::release_scalar_components::{
+    BACKTANK_AIR as AIR_COMPONENT, read_backtank_air, write_backtank_air,
+};
 use crate::{
     CONTENT, CRAFTING, DIRECTIONS, EFFECTS, KineticData, StateIds, WRENCH, advancements,
     belt_tunnel::read,
@@ -32,8 +36,6 @@ pub(crate) const COPPER: &str = "create:copper_backtank";
 pub(crate) const NETHERITE: &str = "create:netherite_backtank";
 const CHEST_SLOT: u32 = 38;
 const CUSTOM_DATA: &str = "minecraft:custom_data";
-// The release registers the component under this spelling.
-const AIR_COMPONENT: &str = "create:banktank_air";
 const AIR_WARNING: &str = "create:backtank_warning";
 const ROTATIONS: [i16; 4] = [0, 180, 270, 90];
 const SHAPE: [ShapeBox; 2] = [
@@ -240,7 +242,7 @@ pub(crate) fn placed_stack(context: &mut BlockItemPlaced<'_>) {
     let capacity = compound(components.get("minecraft:enchantments"))
         .map_or(0, |enchants| integer(enchants.get("create:capacity")));
     let air = compound(components.get(CUSTOM_DATA))
-        .map_or(0, |custom| integer(custom.get(AIR_COMPONENT)));
+        .map_or(0, |custom| read_backtank_air(custom).flatten().unwrap_or(0));
     if let Some(Value::Compound(custom)) = components.get_mut(CUSTOM_DATA) {
         custom.remove(AIR_COMPONENT);
         custom.remove(AIR_WARNING);
@@ -347,7 +349,7 @@ impl AirSource {
         let Value::Compound(custom) = parts.get_mut(CUSTOM_DATA)? else {
             return None;
         };
-        custom.insert(AIR_COMPONENT.into(), Value::Int((self.air - units).max(0)));
+        write_backtank_air(custom, (self.air - units).max(0));
         if warnings == 0 {
             custom.remove(AIR_WARNING);
         } else {
@@ -414,7 +416,7 @@ fn pressure(stack: &Compound) -> Option<(i32, i32)> {
     let capacity = compound(parts.get("minecraft:enchantments"))
         .map_or(0, |levels| integer(levels.get("create:capacity")));
     let maximum = capacity_air(capacity);
-    let air = integer(custom.get(AIR_COMPONENT)).min(maximum);
+    let air = read_backtank_air(custom).flatten().unwrap_or(0).min(maximum);
     (air > 0).then_some((air, maximum))
 }
 
@@ -631,7 +633,7 @@ fn tank_stack(id: &str, data: &Compound) -> Option<Vec<u8>> {
         .entry(CUSTOM_DATA.into())
         .or_insert_with(|| Value::Compound(Compound::new()));
     if let Value::Compound(fields) = custom {
-        fields.insert(AIR_COMPONENT.into(), Value::Int(integer(data.get("Air"))));
+        write_backtank_air(fields, integer(data.get("Air")));
     }
     fastnbt::to_bytes(&fastnbt::nbt!({
         "id": id,

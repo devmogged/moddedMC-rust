@@ -1,0 +1,64 @@
+# Real paid standalone craft, recolor, exact item scalar and cold restart.
+properties save-player-data=true
+seed 3005
+area -6 145 -6 6 157 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd setblock 0 149 0 minecraft:crafting_table
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.1 with minecraft:red_wool 3
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:upgrade_base
+cmd item replace entity TestClient hotbar.3 with minecraft:blue_dye
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":22}
+client look_at {"pos":[0.5,149.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.CraftingScreen"}
+client-step 12 slot_click {"slot":38,"button":0}
+client-step 12 slot_click {"slot":1,"button":1}
+client-step 12 slot_click {"slot":2,"button":1}
+client-step 12 slot_click {"slot":3,"button":0}
+client-step 12 slot_click {"slot":39,"button":0}
+client-step 12 slot_click {"slot":5,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":38,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:sleeping_bag_color":11546150}}}] unless data entity TestClient Inventory[{id:"minecraft:red_wool"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:upgrade_base"}]
+expect ^Test passed$
+client-step 12 slot_click {"slot":38,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":40,"button":0}
+client-step 12 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":38,"button":0}
+client close_screen
+client-step 12 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:sleeping_bag_color":11359128}}}] unless data entity TestClient Inventory[{id:"minecraft:blue_dye"}]
+expect ^Test passed$
+cmd clear TestClient sophisticatedbackpacks:sleeping_upgrade 0
+expect Found 1 matching item
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:sleeping_bag_color":11359128}}}] unless data entity TestClient Inventory[{id:"minecraft:blue_dye"}]
+expect ^Test passed$
+cmd clear TestClient sophisticatedbackpacks:sleeping_upgrade 0
+expect Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop
