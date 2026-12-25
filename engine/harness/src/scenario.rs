@@ -826,10 +826,12 @@ mod one_tunnel_scenario_tests {
         ));
         assert!(parse(scenario).is_err());
         assert!(
-            parse_client(&scenario.replace("expect-startup loaded demo", "expect-startup")).is_err()
+            parse_client(&scenario.replace("expect-startup loaded demo", "expect-startup"))
+                .is_err()
         );
         assert!(
-            parse_client(&scenario.replace("expect-startup loaded demo", "expect-startup [")).is_err()
+            parse_client(&scenario.replace("expect-startup loaded demo", "expect-startup ["))
+                .is_err()
         );
         assert!(
             parse_client("area 0 0 0 1 1 1\nexpect-startup loaded\nstart\nexpect ordinary\nstop")

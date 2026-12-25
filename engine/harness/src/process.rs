@@ -774,7 +774,9 @@ fn consume_startup(
         .skip(*cursor)
         .find(|(_, line)| regex.is_match(line))
         .map(|(index, line)| (index, line.clone()));
-    *cursor = result.as_ref().map_or(startup.len(), |(index, _)| index + 1);
+    *cursor = result
+        .as_ref()
+        .map_or(startup.len(), |(index, _)| index + 1);
     result.map(|(_, line)| line)
 }
 
@@ -955,7 +957,9 @@ mod tests {
         let restarted_end = restarted.len();
         restarted.push(loaded.into());
         let mut restarted_cursor = 0;
-        assert!(consume_startup(&restarted, restarted_end, &mut restarted_cursor, &regex).is_none());
+        assert!(
+            consume_startup(&restarted, restarted_end, &mut restarted_cursor, &regex).is_none()
+        );
         assert_eq!(restarted_cursor, restarted_end);
         let fresh = collect(&[loaded, "Started server; took 1s"])?;
         let mut fresh_cursor = 0;
