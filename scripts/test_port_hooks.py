@@ -121,6 +121,37 @@ class BindingSelectionTest(unittest.TestCase):
         for owner in ("Client", "Truncated", "Overload"):
             self.assertNotIn("effect_candidates", result[f"demo/{owner}.use()V"])
 
+    def test_exact_player_stop_is_only_a_possible_body_effect(self):
+        owner = "net/minecraft/world/entity/player/Player"
+        stop = owner + ".stopUsingItem()V"
+        server = "net/minecraft/server/level/ServerPlayer.stopUsingItem()V"
+        operation = "moddedmc:player_use_cancel.cancel_matching"
+        def hook(name, call=stop, **kwargs):
+            return dict(owner="demo/" + name, method="strike()V", kind="subscriber",
+                        targets=["event"], calls=[call], **kwargs)
+
+        cases = [hook("Food", phase="play"), hook("Server", server), hook("Potion", phase="play"),
+                 hook("Disabled", phase="play"), hook("Client", client_only=True),
+                 hook("Mixed", phase="play"), hook("Mixed", phase="load"), hook("Setup", phase="load"),
+                 hook("Partial", truncated_calls=True), hook("WrongReceiver", "other/Player.stopUsingItem()V"),
+                 hook("AnyLiving", "net/minecraft/world/entity/LivingEntity.stopUsingItem()V"),
+                 hook("Release", stop.replace("stopUsing", "releaseUsing")),
+                 hook("Overload", stop.replace("()V", "(I)V"))]
+        gap = {"heading": "Example", "label": "Conditional attacks"}
+        action = {"mechanic": gap, "scenarios": ["existing-generic-attack"]}
+        row = dict(hooks=cases, modules={"demo/Food": {"enabledByDefault": True}, "demo/Potion": {},
+                                        "demo/Mixed": {}, "demo/Disabled": {"enabledByDefault": False}},
+                   actions={"demo/Food.strike()V": action, "demo/Potion.strike()V": action},
+                   stale=["demo/Potion.strike()V: scenario changed"])
+        row["triage"] = port_hooks.triage(row, {"event": {"candidate": "sdk.event"}})
+        review = dict(port_plan.body_effect_review(row))
+        self.assertEqual(set(review), {"demo/" + name + ".strike()V" for name in ["Food", "Server", "Potion"]})
+        self.assertEqual(review["demo/Food.strike()V"], dict(candidates=[operation],
+                         activity="default_on", gap=gap, handler_evidence="linked", effect_evidence="review_only"))
+        self.assertIsNone(review["demo/Potion.strike()V"]["gap"])
+        self.assertEqual(review["demo/Server.strike()V"]["handler_evidence"], "unobserved")
+        self.assertEqual(row["triage"]["demo/Food.strike()V"]["operations"], ["sdk.event"])
+
     def test_triage_separates_release_defaults_from_review_and_live_proof(self):
         hooks = [dict(owner="demo/" + owner, method="apply()V", targets=["event"], phase="play")
                  for owner in ("On", "Off", "Overlap", "Ordinary", "Client", "Stale", "Mixed")]

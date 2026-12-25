@@ -443,6 +443,19 @@ def item_ray_plan(events):
                          gap=action.get("mechanic"), checks=action.get("scenarios", []))
 
 
+def body_effect_review(events):
+    """Report candidate body effects separately from registration and runnable actions."""
+    for site, entry in events.get("triage", {}).items():
+        if not (candidates := entry.get("effect_candidates")):
+            continue
+        # Only an existing, nonstale binding can supply a mechanic label. Even its
+        # scenarios establish evidence for the handler, not these individual effects.
+        action = events.get("actions", {}).get(site, {}) if entry["evidence"] != "stale" else {}
+        yield site, dict(candidates=candidates, activity=entry["activity"],
+                         gap=action.get("mechanic"), handler_evidence=entry["evidence"],
+                         effect_evidence="review_only")
+
+
 def setting_read_plan(events, chosen):
     """Relate inspected field reads to generated values. Never credit a sibling hook."""
     selected = {f"{row['declaring']}.{row['keys'][0]}:{row['descriptor'].partition(':')[2]}": name
@@ -635,6 +648,8 @@ def _build(data, native, entries):
             drift.append(dict(problem, port=port))
             outputs.append(problem)
         event_counts["client_only"] = sum(hook["client_only"] for hook in events["hooks"])
+        if effects := dict(body_effect_review(events)):
+            event_counts["body_effect_review"] = effects
         if rays := dict(item_ray_plan(events)):
             event_counts["item_rays"] = rays
         bindings = dict(setting_read_plan(events, settings))

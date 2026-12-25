@@ -50,6 +50,12 @@ BODY_EFFECTS = {
         "moddedmc:interaction.add_exhaustion",
     "net/minecraft/server/level/ServerPlayer.causeFoodExhaustion(F)V":
         "moddedmc:interaction.add_exhaustion",
+    # A caller can interrupt only after checking the actual hand and expected stack.
+    # This is neither releaseUsingItem (which may fire an item) nor a food policy.
+    "net/minecraft/world/entity/player/Player.stopUsingItem()V":
+        "moddedmc:player_use_cancel.cancel_matching",
+    "net/minecraft/server/level/ServerPlayer.stopUsingItem()V":
+        "moddedmc:player_use_cancel.cancel_matching",
 }
 
 

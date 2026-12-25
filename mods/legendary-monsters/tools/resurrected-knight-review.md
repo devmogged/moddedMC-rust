@@ -20,6 +20,10 @@ Do not drop the first stab's hit because `MathUtils.toTicks(0.88f)` truncates to
 
 After a successful state 3 hit, `EntityUtil.cancelBuffs` operates on players only. The pinned release defaults enable both branches: interrupt active food with a 20-tick item cooldown, and replace Resistance above amplifier 1 with amplifier 0 at the remaining duration. The existing `equipment.stop_living_use` [explicitly excludes player entities](../../../api/src/equipment.rs), and `disable_active_shield` is not a substitute. Verify that the player can no longer finish consuming the food, the correct item is cooled down, and Resistance I retains the original remaining duration before treating a native gambit as complete.
 
+Direct inspection of the pinned release shows four callers: straight and side attacks on Beheaded, and the gambit straight attack and side attack on Resurrected. Resurrected’s ordinary straight attack does not call the helper. The food branch checks `BossesCancelEating`, gives the active item a 20-tick cooldown, then calls `Player.stopUsingItem()`. The independent `BossesReduceResistanceEffect` branch removes and recreates Resistance only above amplifier 1, preserving the remaining duration but not copying custom display flags. These are source observations, not native combat results.
+
+The [standalone player-use fixture](../../../tests/scenarios/host-player-use-cancel.txt) passed on the [exact hosted candidate](https://github.com/devmogged/moddedMC-rust/actions/runs/51847090891/job/160291465964): both hands, stale and wrong-hand requests, cooldown groups, stack counts after the full use window, and uninterrupted food and non-food controls. It exercises the native `player_use_cancel` operation directly, not a Knight causing a hit or a Resistance change. The importer’s direct `Player.stopUsingItem()V` hint is likewise for manual review, not automatic attack binding.
+
 The egg remains unbound. Natural structure spawning, attack selection, the duo, drop parity and graphical acceptance are still open. No original template or game asset is included in this note or the synthetic fixture.
 
 ## Beheaded Knight companion case
