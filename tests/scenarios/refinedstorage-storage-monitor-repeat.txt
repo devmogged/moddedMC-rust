@@ -34,7 +34,8 @@ bot inventory-click 82 left
 wait 0.3
 bot inventory-click 0 left
 wait 0.3
-bot-await 10 expect inventory-within 8 cursor minecraft:iron_ingot 3
+bot expect inventory-within 8 cursor minecraft:iron_ingot 3
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:iron_ingot 3$
 bot inventory-click 82 left
 wait 0.3
 bot inventory-close
@@ -45,19 +46,25 @@ bot use 1026 100 1025
 wait 0.5
 expect Inserted 3 items
 expect Inserted 9 items
-bot-await 10 expect inventory-within 8 slot 37 minecraft:air 0
-bot-await 10 expect inventory-within 8 slot 38 minecraft:air 0
-bot-await 10 expect inventory-within 8 slot 39 minecraft:iron_ingot 5
-bot-await 10 expect inventory-within 8 slot 45 minecraft:air 0
+bot expect inventory-within 8 slot 37 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 37 minecraft:air 0$
+bot expect inventory-within 8 slot 38 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 38 minecraft:air 0$
+bot expect inventory-within 8 slot 39 minecraft:iron_ingot 5
+await 10 ^\[bot\] did: expect inventory-within 8 slot 39 minecraft:iron_ingot 5$
+bot expect inventory-within 8 slot 45 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 45 minecraft:air 0$
 await-cmd 5 following block data: 12L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
 cmd item replace entity tester hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={Marker:1}] 4
 await Replaced a slot on tester
 wait 0.6
 bot use 1026 100 1025
 wait 0.5
-bot-await 10 expect inventory-within 8 slot 0 minecraft:iron_ingot 1
+bot expect inventory-within 8 slot 0 minecraft:iron_ingot 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:iron_ingot 1$
 bot inventory-close
-bot-await 10 expect inventory-within 8 slot 38 minecraft:iron_ingot 4
+bot expect inventory-within 8 slot 38 minecraft:iron_ingot 4
+await 10 ^\[bot\] did: expect inventory-within 8 slot 38 minecraft:iron_ingot 4$
 await-cmd 5 following block data: 12L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
 bot quit
 stop
@@ -70,10 +77,13 @@ wait 2
 bot hotbar 1
 bot use 1026 100 1025
 wait 0.5
-bot-await 10 expect inventory-within 8 slot 0 minecraft:iron_ingot 1
+bot expect inventory-within 8 slot 0 minecraft:iron_ingot 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:iron_ingot 1$
 bot inventory-close
-bot-await 10 expect inventory-within 8 slot 38 minecraft:iron_ingot 4
-bot-await 10 expect inventory-within 8 slot 39 minecraft:iron_ingot 5
+bot expect inventory-within 8 slot 38 minecraft:iron_ingot 4
+await 10 ^\[bot\] did: expect inventory-within 8 slot 38 minecraft:iron_ingot 4$
+bot expect inventory-within 8 slot 39 minecraft:iron_ingot 5
+await 10 ^\[bot\] did: expect inventory-within 8 slot 39 minecraft:iron_ingot 5$
 await-cmd 5 following block data: 12L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
 # The tracker remembers the filled container identity, not the returned bucket.
 cmd setblock 1025 100 1026 refinedstorage:64b_fluid_storage_block
@@ -93,7 +103,8 @@ bot inventory-click 82 left
 wait 0.3
 bot inventory-click 0 left
 wait 0.3
-bot-await 10 expect inventory-within 8 cursor minecraft:water_bucket 1
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:water_bucket 1$
 bot inventory-click 82 left
 wait 0.3
 bot inventory-close
@@ -105,9 +116,12 @@ bot use 1026 100 1025
 wait 0.5
 # Wait for the actual repeat settlement and all three exact physical carrier slots before requiring current client receipts.
 await-cmd 12 RF_MONITOR_REPEAT_FLUID_PAID$ && execute if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1025 100 1026 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{Marker:1}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{Marker:2}}}] run say RF_MONITOR_REPEAT_FLUID_PAID
-bot-await 10 expect inventory-within 8 slot 37 minecraft:bucket 1
-bot-await 10 expect inventory-within 8 slot 40 minecraft:bucket 1
-bot-await 10 expect inventory-within 8 slot 41 minecraft:lava_bucket 1
+bot expect inventory-within 8 slot 37 minecraft:bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 37 minecraft:bucket 1$
+bot expect inventory-within 8 slot 40 minecraft:bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 40 minecraft:bucket 1$
+bot expect inventory-within 8 slot 41 minecraft:lava_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 41 minecraft:lava_bucket 1$
 await-cmd 5 following block data: 2000L$ && data get block 1025 100 1026 refinedstorage_storage_block.fluids[0].amount
 reject (?i)panicked|\[bot\] error:
 bot quit
