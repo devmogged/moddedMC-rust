@@ -21,7 +21,9 @@ use moddedmc_api::{
 };
 
 use crate::{
-    API, MENU, blocks::{Family, Storage}, inventory::{Compound, Inventory},
+    API, MENU,
+    blocks::{Family, Storage},
+    inventory::{Compound, Inventory},
     pages, stack_upgrades, upgrade_slots, within_storage_reach,
 };
 
@@ -64,9 +66,9 @@ pub(crate) fn is_upgrade(stack: &Compound) -> bool {
 }
 
 pub(crate) fn has(data: &Compound) -> bool {
-    stack_upgrades::installed(data).iter().any(|item| {
-        matches!(item, Value::Compound(stack) if is_upgrade(stack))
-    })
+    stack_upgrades::installed(data)
+        .iter()
+        .any(|item| matches!(item, Value::Compound(stack) if is_upgrade(stack)))
 }
 
 pub(crate) fn has_bytes(bytes: &[u8]) -> bool {
@@ -81,9 +83,13 @@ fn paid_upgrade(stack: &Compound) -> bool {
 
 fn owner(world: World<'_>, player: &Player<'_>) -> Option<Owner> {
     let mobs = moddedmc_api::mobs::require().ok()?;
-    let uuid = player.with_entity_context(|_, actor| {
-        (mobs.game_mode(actor)? == 0).then(|| mobs.uuid(actor)).flatten()
-    }).flatten()?;
+    let uuid = player
+        .with_entity_context(|_, actor| {
+            (mobs.game_mode(actor)? == 0)
+                .then(|| mobs.uuid(actor))
+                .flatten()
+        })
+        .flatten()?;
     Some((world.id(), uuid))
 }
 
@@ -114,7 +120,9 @@ pub(crate) fn prune(world: World<'_>) {
         return;
     };
     let sessions = SESSIONS.lock().ok().map(|sessions| {
-        sessions.iter().filter_map(|(&key, s)| (key.0 == world.id()).then_some((key, s.id)))
+        sessions
+            .iter()
+            .filter_map(|(&key, s)| (key.0 == world.id()).then_some((key, s.id)))
             .collect::<Vec<_>>()
     });
     // No session lock is held across a native query or callback.
@@ -133,12 +141,16 @@ fn natural(raw: &[u8], count: u32) -> Option<u32> {
     // Do not extend the initial finite-seed route to portable contents,
     // model/stack-limit overrides, or an embedded mod archive identity.
     if let Some(value) = item.get("components") {
-        let Value::Compound(components) = value else { return None; };
+        let Value::Compound(components) = value else {
+            return None;
+        };
         if components.keys().any(|key| key != "minecraft:custom_data") {
             return None;
         }
         if let Some(value) = components.get("minecraft:custom_data") {
-            let Value::Compound(data) = value else { return None; };
+            let Value::Compound(data) = value else {
+                return None;
+            };
             if data.keys().any(|key| key.starts_with("moddedmc:")) {
                 return None;
             }
@@ -148,7 +160,10 @@ fn natural(raw: &[u8], count: u32) -> Option<u32> {
     ((2..=64).contains(&max) && (1..=max).contains(&count)).then_some(max)
 }
 
-fn eligible(storage: &Storage, inventory: &Inventory) -> Option<(pages::Page, Vec<Option<Compound>>)> {
+fn eligible(
+    storage: &Storage,
+    inventory: &Inventory,
+) -> Option<(pages::Page, Vec<Option<Compound>>)> {
     let data = inventory.entity_data();
     if storage.family != Family::Barrel
         || storage.is_limited()
@@ -160,7 +175,8 @@ fn eligible(storage: &Storage, inventory: &Inventory) -> Option<(pages::Page, Ve
         || crate::locking::is_locked(data)
         || crate::memory::configured(data)
         || !inventory.occupied().all(|slot| {
-            inventory.preview(slot as usize)
+            inventory
+                .preview(slot as usize)
                 .is_some_and(|(count, template)| natural(&template, count).is_some())
         })
     {
@@ -174,11 +190,15 @@ fn eligible(storage: &Storage, inventory: &Inventory) -> Option<(pages::Page, Ve
     Some((page, stack_upgrades::movable_slots(data, count)?))
 }
 
-fn active(storage: &Storage, inventory: &Inventory) -> Option<(pages::Page, usize, Vec<Option<Compound>>)> {
+fn active(
+    storage: &Storage,
+    inventory: &Inventory,
+) -> Option<(pages::Page, usize, Vec<Option<Compound>>)> {
     let (page, upgrades) = eligible(storage, inventory)?;
-    let mut installed = upgrades.iter().enumerate().filter_map(|(slot, stack)| {
-        stack.as_ref().map(|stack| (slot, stack))
-    });
+    let mut installed = upgrades
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, stack)| stack.as_ref().map(|stack| (slot, stack)));
     let (slot, wrapper) = installed.next()?;
     if !paid_upgrade(wrapper) || installed.next().is_some() {
         return None;
@@ -190,7 +210,10 @@ pub(crate) fn comparator(storage: &Storage, inventory: &Inventory) -> Option<u8>
     active(storage, inventory)?;
     // Each occupied Infinity slot has maximum count and maximum capacity
     // in the original comparator fraction, while its physical seed is finite.
-    Some(crate::inventory::signal(inventory.occupied().count() as f64, inventory.capacity()))
+    Some(crate::inventory::signal(
+        inventory.occupied().count() as f64,
+        inventory.capacity(),
+    ))
 }
 
 pub(crate) fn use_storage(
@@ -202,10 +225,15 @@ pub(crate) fn use_storage(
         if event.with_item || !event.main_hand {
             return Some(BlockUseResult::Fail);
         }
-        let opened = event.player.and_then(|actor| actor.as_player()).is_some_and(|player| {
-            open(event.world, &player, event.position).is_some()
+        let opened = event
+            .player
+            .and_then(|actor| actor.as_player())
+            .is_some_and(|player| open(event.world, &player, event.position).is_some());
+        return Some(if opened {
+            BlockUseResult::Consume
+        } else {
+            BlockUseResult::Fail
         });
-        return Some(if opened { BlockUseResult::Consume } else { BlockUseResult::Fail });
     }
     if !event.with_item || !event.main_hand {
         return None;
@@ -238,7 +266,9 @@ pub(crate) fn use_storage(
         }
         *upgrades.first_mut()? = Some(wrapper);
         stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
-        event.compare_hand_block(&hand, &[], snapshot, &inventory.encode()?).then_some(())
+        event
+            .compare_hand_block(&hand, &[], snapshot, &inventory.encode()?)
+            .then_some(())
     };
     Some(if install().is_some() {
         event.world.update_comparator_output(event.position);
@@ -258,33 +288,56 @@ fn open(world: World<'_>, player: &Player<'_>, position: Pos) -> Option<()> {
     let storage = crate::blocks::storage(snapshot.state)?;
     let inventory = Inventory::read_storage(&snapshot.nbt, storage)?;
     let (page, wrapper, upgrades) = active(storage, &inventory)?;
-    let seq = NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
-        (next < NEXT_LIMIT).then_some(next + 1)
-    }).ok()?;
+    let seq = NEXT
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+            (next < NEXT_LIMIT).then_some(next + 1)
+        })
+        .ok()?;
     let id = seq * pages::ID_STRIDE + OFFSET;
     let slots = page.menu_slots();
     let wrapper_slot = inventory.capacity() + wrapper;
     let mut stacks = inventory.page_stacks(0..inventory.capacity())?;
     for bytes in stacks.iter_mut().flatten() {
         let stack = crate::inventory::decode_stack(bytes)?;
-        let Some(Value::Int(count)) = stack.get("count") else { return None; };
+        let Some(Value::Int(count)) = stack.get("count") else {
+            return None;
+        };
         let max = natural(bytes, u32::try_from(*count).ok()?)?;
         *bytes = crate::limited::remainder(bytes, i32::try_from(max).ok()?)?;
     }
     stacks.resize_with(slots, || None);
-    *stacks.get_mut(wrapper_slot)? = Some(fastnbt::to_bytes(upgrades.get(wrapper)?.as_ref()?).ok()?);
+    *stacks.get_mut(wrapper_slot)? =
+        Some(fastnbt::to_bytes(upgrades.get(wrapper)?.as_ref()?).ok()?);
     let controls: Vec<_> = (0..inventory.capacity())
         .chain(std::iter::once(wrapper_slot))
-        .map(|slot| Control { slot: slot as u8, tag: slot as u64 })
+        .map(|slot| Control {
+            slot: slot as u8,
+            tag: slot as u64,
+        })
         .collect();
-    let mask = controls.iter().fold(0, |mask, control| mask | (1u64 << control.slot));
-    let access = vec![Access { take: false, insert: false }; slots];
+    let mask = controls
+        .iter()
+        .fold(0, |mask, control| mask | (1u64 << control.slot));
+    let access = vec![
+        Access {
+            take: false,
+            insert: false
+        };
+        slots
+    ];
     let context = context(id);
     let api = API.get()?;
     let &menu = MENU.get()?;
     {
         let mut sessions = SESSIONS.lock().ok()?;
-        sessions.insert(key, Session { id, position, snapshot });
+        sessions.insert(
+            key,
+            Session {
+                id,
+                position,
+                snapshot,
+            },
+        );
         HAS_SESSIONS.store(true, Ordering::Relaxed);
     }
     let opened = api.menus.open(
@@ -292,10 +345,17 @@ fn open(world: World<'_>, player: &Player<'_>, position: Pos) -> Option<()> {
         menu,
         id,
         "Survival Infinity Upgrade",
-        ManagedSlots { world, access: &access, controls: &controls, context: &context },
+        ManagedSlots {
+            world,
+            access: &access,
+            controls: &controls,
+            context: &context,
+        },
         || Some(stacks),
-    ) && inventory_menu::require_result_actions().is_ok_and(|actions| actions.allow(player, menu, id, mask))
-      && inventory_menu::require_hotbar_actions().is_ok_and(|actions| actions.allow(player, menu, id, mask));
+    ) && inventory_menu::require_result_actions()
+        .is_ok_and(|actions| actions.allow(player, menu, id, mask))
+        && inventory_menu::require_hotbar_actions()
+            .is_ok_and(|actions| actions.allow(player, menu, id, mask));
     if opened {
         Some(())
     } else {
@@ -311,7 +371,10 @@ pub(crate) fn valid(event: &Validity<'_>) -> bool {
     let Some((_, session)) = session(event.world, &event.player, event.inventory) else {
         return false;
     };
-    event.world.entity_snapshot(session.position).is_some_and(|current| same(&current, &session.snapshot))
+    event
+        .world
+        .entity_snapshot(session.position)
+        .is_some_and(|current| same(&current, &session.snapshot))
 }
 
 /// Deferred registered result actions only: actual primary cursor, or
@@ -340,7 +403,9 @@ pub(crate) fn action(
     let menu = *MENU.get()?;
     let cursor_api = inventory_menu::require_cursor().ok()?;
     let cursor = cursor_api.get(player, menu, id)?;
-    let before = player_transactions::require_archive_transfers().ok()?.snapshot(actor)?;
+    let before = player_transactions::require_archive_transfers()
+        .ok()?
+        .snapshot(actor)?;
     if before.cursor != cursor {
         return None;
     }
@@ -357,10 +422,15 @@ pub(crate) fn action(
                 return None;
             }
             let max = natural(&template, count)?;
-            (crate::limited::remainder(&template, i32::try_from(max).ok()?)?, false)
+            (
+                crate::limited::remainder(&template, i32::try_from(max).ok()?)?,
+                false,
+            )
         } else {
             let item = crate::inventory::decode_stack(source)?;
-            let Some(Value::Int(count)) = item.get("count") else { return None; };
+            let Some(Value::Int(count)) = item.get("count") else {
+                return None;
+            };
             let max = natural(source, u32::try_from(*count).ok()?)?;
             if inventory.insert_slot(slot, source, max, false)? != 0 {
                 return None;
@@ -374,7 +444,11 @@ pub(crate) fn action(
     } else {
         return None;
     };
-    let changed_cell = if changed { Some(inventory.encode()?) } else { None };
+    let changed_cell = if changed {
+        Some(inventory.encode()?)
+    } else {
+        None
+    };
     let cells = [Participant {
         position,
         expected: &snapshot,
@@ -399,18 +473,22 @@ pub(crate) fn action(
             slots.push(payer);
         }
     }
-    let committed = multi_entity_cas::require_menu().ok()?.compare(world, actor, MenuEdit {
-        menu: (menu, id),
-        selected: before.selected,
-        cursor: StackEdit {
-            expected: &cursor,
-            replacement: if hotbar.is_some() { &cursor } else { &after },
+    let committed = multi_entity_cas::require_menu().ok()?.compare(
+        world,
+        actor,
+        MenuEdit {
+            menu: (menu, id),
+            selected: before.selected,
+            cursor: StackEdit {
+                expected: &cursor,
+                replacement: if hotbar.is_some() { &cursor } else { &after },
+            },
+            slots: &slots,
+            cells: &cells,
+            archive: None,
+            drops: &[],
         },
-        slots: &slots,
-        cells: &cells,
-        archive: None,
-        drops: &[],
-    });
+    );
     if !committed {
         return None;
     }
@@ -419,14 +497,18 @@ pub(crate) fn action(
         crate::upgrade_visual::refresh(world, position);
         // Only reopen the same current registered view with an empty cursor.
         // A retained native cursor is recovered by the normal close path.
-        if cursor_api.get(player, menu, id).is_some_and(|value| value.is_empty()) {
+        if cursor_api
+            .get(player, menu, id)
+            .is_some_and(|value| value.is_empty())
+        {
             let Some(current) = world.entity_snapshot(position) else {
                 retire(key, id);
                 return Some(());
             };
             if has_bytes(&current.nbt) {
                 let _ = open(world, player, position);
-            } else if let Some(container) = crate::double_chests::Container::from_snapshot(world, position, current)
+            } else if let Some(container) =
+                crate::double_chests::Container::from_snapshot(world, position, current)
                 && let Some(page) = container.page(0)
             {
                 let _ = crate::open_view(world, player, page, &container);

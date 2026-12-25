@@ -480,7 +480,9 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                         current_id,
                         tag,
                         quick,
-                        hotbar.as_ref().map(|(slot, stack, _)| (*slot, stack.as_slice())),
+                        hotbar
+                            .as_ref()
+                            .map(|(slot, stack, _)| (*slot, stack.as_slice())),
                     );
                 }
                 return;
