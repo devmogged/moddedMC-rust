@@ -18,6 +18,9 @@ from port_jar import CONDITIONS, Release, canonical, decode, local_data, safe_pa
 
 MAX_TEMPLATE = 8 << 20  # pack-mod.ps1 and the host's per-resource limit
 MAX_BATCH = 32 << 20
+# Structure-set selection draws a signed i32 bound in the engine's weighted
+# order. Jigsaw pool elements have a separate narrower per-entry limit.
+MAX_SET_WEIGHT = (1 << 31) - 1
 VANILLA = ASSETS / "datapack/data"
 PROCESSORS = {"rule", "block_rot", "block_age", "block_ignore", "gravity", "protected_blocks", "blackstone_replace",
               "jigsaw_replacement", "lava_submerged_block", "capped", "nop"}
@@ -130,11 +133,16 @@ def obj(value):
     return value
 
 
-def weighted(rows, field):
+def weighted(rows, field, *, maximum=150, default=1, total_limit=None):
+    total = 0
     for row in entries(rows):
-        weight = obj(row).get("weight", 1)
-        if type(weight) is not int or not 1 <= weight <= 150:
+        weight = obj(row).get("weight", default)
+        if type(weight) is not int or not 1 <= weight <= maximum:
             raise ValueError("invalid weight")
+        if total_limit is not None:
+            total += weight
+            if total > total_limit:
+                raise ValueError("structure-set total weight exceeds signed 32-bit range")
         yield row.get(field)
 
 
@@ -209,7 +217,11 @@ def children(kind, value, *, known_optional):
         placement = obj(value.get("placement"))
         if not value.get("structures"):
             raise ValueError("empty structure set")
-        for name in weighted(value["structures"], "structure"):
+        # The runtime StructureSetStruct requires an explicit u32 weight.
+        # Its weighted order consumes a positive signed i32 aggregate, not
+        # the Jigsaw pool's 1..150 element range.
+        for name in weighted(value["structures"], "structure", maximum=MAX_SET_WEIGHT,
+                             default=None, total_limit=MAX_SET_WEIGHT):
             yield STRUCTURE, name
         if key(placement.get("type")) != "minecraft:random_spread":
             raise ValueError("custom structure placement")

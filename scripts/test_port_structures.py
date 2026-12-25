@@ -119,7 +119,7 @@ class TestStructures(unittest.TestCase):
     def test_minecraft_update_and_shared_dependency_reassignment(self):
         rows = data()
         rows["worldgen/structure_set/second.json"] = dict(
-            rows["worldgen/structure_set/town.json"], structures=[dict(structure="demo:second")])
+            rows["worldgen/structure_set/town.json"], structures=[dict(structure="demo:second", weight=1)])
         rows["worldgen/structure/second.json"] = dict(rows["worldgen/structure/town.json"], biomes="minecraft:desert")
         desert = self.root / "minecraft/worldgen/biome/desert.json"
         desert.write_bytes(b"{}")
@@ -136,6 +136,47 @@ class TestStructures(unittest.TestCase):
             "minecraft/worldgen/biome/desert.json", "minecraft/worldgen/biome/plains.json"])
         self.assertEqual(town["changed"], [])
         self.assertEqual(town["engine_changed"], [])
+
+    def test_structure_set_accepts_large_explicit_weights_at_rng_limit(self):
+        rows = data()
+        rows["worldgen/structure/second.json"] = dict(rows["worldgen/structure/town.json"])
+        entries = rows["worldgen/structure_set/town.json"]["structures"]
+        entries[0]["weight"] = 151
+        entries.append(dict(structure="demo:second", weight=structures.MAX_SET_WEIGHT - 151))
+        release = self.jar("wide-weights.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        self.assertIn("demo/worldgen/structure/second.json", row["resources"])
+        path = self.root / "wide-weights.zip"
+        structures.stage(path, release, report, files)
+        with zipfile.ZipFile(path) as archive:
+            staged = json.loads(archive.read("data/demo/worldgen/structure_set/town.json"))
+            self.assertEqual(staged["structures"], entries)
+
+        entries[1]["weight"] += 1
+        overflow = self.jar("overflow-weights.jar", rows)
+        blocked, files = structures.inspect(overflow)
+        row, = blocked["sets"]
+        self.assertIn("total weight", row["review"]["demo/worldgen/structure_set/town.json"])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "blocked-weights.zip", overflow, blocked, files)
+
+    def test_structure_set_requires_explicit_positive_integer_weight(self):
+        template = data()["worldgen/structure_set/town.json"]
+        invalid = [dict(structure="demo:town")]
+        invalid += [dict(structure="demo:town", weight=value)
+                    for value in (None, 0, -1, True, 1.5, "1", structures.MAX_SET_WEIGHT + 1)]
+        for entry in invalid:
+            with self.subTest(entry=entry), self.assertRaisesRegex(ValueError, "invalid weight"):
+                value = dict(template, structures=[entry])
+                list(structures.children(structures.SET, value, known_optional=lambda *_: False))
+
+    def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
+        self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])
+        self.assertEqual(list(structures.weighted([dict(element="x")], "element")), ["x"])
+        with self.assertRaisesRegex(ValueError, "invalid weight"):
+            list(structures.weighted([dict(element="x", weight=151)], "element"))
 
     def test_optional_biome_members_trace_present_entries_and_ignore_absent_ones(self):
         rows = data()
