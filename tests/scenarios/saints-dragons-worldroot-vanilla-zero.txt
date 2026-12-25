@@ -56,16 +56,19 @@ await 10 \[bot\] did: attack
 await-cmd 10 following entity data: 94(?:\.0)?f$ && data get entity @e[tag=sd_wr_plain,limit=1] Health
 
 # A tagged offhand does not affect a direct mainhand diamond-sword strike.
-cmd item replace entity tester weapon.offhand from entity tester hotbar.0
-await 10 Replaced a slot on tester
+bot swap-hands
+bot expect inventory-within 10 slot 45 minecraft:iron_sword 1
+await 12 \[bot\] expect inventory ok slot 45 (?:minecraft:)?iron_sword 1
 cmd item replace entity tester hotbar.0 with minecraft:diamond_sword
 await 10 Replaced a slot on tester
-await-cmd 10 ^Test passed && execute if items entity tester weapon.offhand minecraft:iron_sword[minecraft:custom_data={sd_worldroot_probe:1b}]
-await-cmd 10 ^Test passed && execute if items entity tester weapon.mainhand minecraft:diamond_sword
+await-cmd 10 Found 1 matching item && clear tester minecraft:iron_sword[minecraft:custom_data={sd_worldroot_probe:1b}] 0
+bot expect inventory-within 10 slot 36 minecraft:diamond_sword 1
+await 12 \[bot\] expect inventory ok slot 36 (?:minecraft:)?diamond_sword 1
 steps saints-worldroot-grounded-sword-hit
 await-cmd 10 following entity data: 443(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
-cmd item replace entity tester hotbar.0 from entity tester weapon.offhand
-await 10 Replaced a slot on tester
+bot swap-hands
+bot expect inventory-within 10 slot 36 minecraft:iron_sword 1
+await 12 \[bot\] expect inventory ok slot 36 (?:minecraft:)?iron_sword 1
 cmd item replace entity tester weapon.offhand with minecraft:air
 await 10 Replaced a slot on tester
 await-cmd 10 Found 1 matching item && clear tester minecraft:iron_sword[minecraft:custom_data={sd_worldroot_probe:1b}] 0
