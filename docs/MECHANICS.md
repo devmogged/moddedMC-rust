@@ -623,6 +623,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [three-machine Survival case](../tests/client/create-processing-unit-rolls.txt) checks the press pickup, paid Tesla and energiser depots, preserved result data and collection.
 - [x] The mechanical press, Tesla Coil and energiser deliver recipe outputs with their custom data, explicit glint overrides, removed components and released enchantment tooltip policy intact.
 - [ ] The mechanical press, Tesla Coil and energiser choose recipes by actual input-stack components, including exact and selected-component predicates, and leave rejected inputs and energy untouched.
+- [ ] The ordinary Spout and explicit Basin processing recipes select the released typed input-stack components before paying an item or fluid, including exact and selected-component predicates; wrong inputs remain untouched.
 - [x] Crushing wheels crush living entities
 - [x] Crushing wheels transfer outputs directly into a Basin at their release output position and retain the unpaid amount when it is full.
   - Downward output: [full Basin and cold restart](../tests/scenarios/create-crusher-to-basin.txt) and [stock Java collection](../tests/client/create-crusher-to-basin.txt). The same native case verifies horizontal output reaches the forward-and-down Basin, not the one directly below.

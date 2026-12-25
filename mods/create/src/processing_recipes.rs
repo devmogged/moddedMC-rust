@@ -13,7 +13,7 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{Pos, content::World, multi_entity_cas::Participant, tags::Tags};
-use moddedmc_processing_ingredients::SizedFluidInput;
+use moddedmc_processing_ingredients::{Candidates, RecipeInput, SizedFluidInput};
 use serde::Deserialize;
 use serde_json::Value as Json;
 
@@ -345,10 +345,10 @@ impl Process {
 #[derive(Default)]
 pub struct RecipeBook {
     milling_guide: Vec<milling_guide::MillingRow>,
-    by_item: HashMap<Process, moddedmc_processing_ingredients::Candidates<Recipe>>,
+    by_item: HashMap<Process, Candidates<Recipe>>,
     basin: Vec<RoutedBasinRecipe>,
     basin_inputs: [BasinInputs; 2],
-    filling: Vec<FillingRecipe>,
+    filling: Candidates<FillingRecipe>,
     emptying: Vec<addon_emptying::EmptyingRecipe>,
     assemblies: Vec<Assembly>,
     applications: HashMap<String, Vec<ItemApplication>>,
@@ -365,6 +365,22 @@ struct RoutedBasinRecipe {
 struct BasinInputs {
     by_first_item: HashMap<String, Vec<usize>>,
     fluids_only: Vec<usize>,
+}
+
+impl BasinInputs {
+    fn index_group<'a>(
+        &mut self,
+        rank: usize,
+        group: Option<impl IntoIterator<Item = &'a String>>,
+    ) {
+        let Some(group) = group else {
+            self.fluids_only.push(rank);
+            return;
+        };
+        for item in group {
+            self.by_first_item.entry(item.clone()).or_default().push(rank);
+        }
+    }
 }
 
 /// The admitted serializer and row in the immutable recipe book. The two
@@ -408,10 +424,14 @@ impl BoundBasinRow {
         }
     }
 
-    fn first_item_group(&self) -> Option<&HashSet<String>> {
+    fn index_first_group(&self, index: &mut BasinInputs, rank: usize) {
         match self {
-            Self::Explicit(recipe) => recipe.items.first(),
-            Self::Ordinary(recipe) => recipe.cells.iter().flatten().next(),
+            Self::Explicit(recipe) => {
+                index.index_group(rank, recipe.items.first().map(RecipeInput::candidate_ids));
+            }
+            Self::Ordinary(recipe) => {
+                index.index_group(rank, recipe.cells.iter().flatten().next());
+            }
         }
     }
 }
@@ -505,7 +525,7 @@ impl BasinProcess {
 struct BasinRecipe {
     id: String,
     minimum_heat: Heat,
-    items: Vec<HashSet<String>>,
+    items: Vec<RecipeInput>,
     fluids: Vec<SizedFluidInput>,
     fluid_results: Vec<FluidStack>,
     recipe: Recipe,
@@ -527,10 +547,12 @@ impl BasinRecipe {
     }
 
     fn consume(&self, basin: &mut Basin) -> bool {
-        self.items
-            .iter()
-            .all(|items| basin.consume(|item| items.contains(item)))
-            && self.fluids.iter().all(|ingredient| {
+        self.items.iter().all(|input| {
+            // The released greedy extraction tests the real stack, not just its item ID.
+            basin.consume(|stack| {
+                input.matches_stack(&stack.id, || fastnbt::to_bytes(&stack.nbt()).ok())
+            })
+        }) && self.fluids.iter().all(|ingredient| {
                 basin.consume_fluid(
                     |fluid| ingredient.matches_kind(&fluid.id, fluid.components.as_ref()),
                     ingredient.amount,
@@ -560,7 +582,6 @@ impl ItemApplication {
 }
 
 struct FillingRecipe {
-    items: HashSet<String>,
     fluid: SizedFluidInput,
     output: Value,
 }
@@ -803,17 +824,7 @@ impl RecipeBook {
             .sort_by_key(|entry| std::cmp::Reverse(entry.recipe.item_count()));
         for (rank, entry) in self.basin.iter().enumerate() {
             let index = &mut self.basin_inputs[entry.process.index()];
-            if let Some(group) = entry.recipe.first_item_group() {
-                for item in group {
-                    index
-                        .by_first_item
-                        .entry(item.clone())
-                        .or_default()
-                        .push(rank);
-                }
-            } else {
-                index.fluids_only.push(rank);
-            }
+            entry.recipe.index_first_group(index, rank);
         }
     }
 
@@ -854,14 +865,16 @@ impl RecipeBook {
                 fluids.push(fluid);
                 continue;
             }
-            let mut accepted = HashSet::new();
-            if kind == Some("neoforge:block_tag")
+            let accepted = if kind == Some("neoforge:block_tag")
                 && let Some(tag) = tag
             {
-                accepted.extend(tag_api.values("block", tag).unwrap_or_default());
+                RecipeInput::plain(tag_api.values("block", tag).unwrap_or_default())
             } else {
-                read_ingredient(ingredient, tags, &mut accepted);
-            }
+                let Some(input) = crate::release_machine_recipes::recipe_input(ingredient, tags) else {
+                    return;
+                };
+                input
+            };
             if accepted.is_empty() {
                 return;
             }
@@ -967,7 +980,9 @@ impl RecipeBook {
         // Large dye palettes share very few input groups. Reject impossible
         // matches before cloning the basin, including its saved tank data.
         if let Some(accepted) = recipe.items.first()
-            && !basin.stacks().any(|stack| accepted.contains(&stack.id))
+            && !basin
+                .stacks()
+                .any(|stack| accepted.candidate_ids().binary_search(&stack.id).is_ok())
         {
             return false;
         }
@@ -993,14 +1008,11 @@ impl RecipeBook {
         let Some(output) = result.clone().into_nbt() else {
             return;
         };
-        let mut items = HashSet::new();
-        read_ingredient(item, tags, &mut items);
-        if !items.is_empty() && is_registered_output(&output) {
-            self.filling.push(FillingRecipe {
-                items,
-                fluid,
-                output,
-            });
+        let Some(input) = crate::release_machine_recipes::recipe_input(item, tags) else {
+            return;
+        };
+        if !input.is_empty() && is_registered_output(&output) {
+            self.filling.insert(input, FillingRecipe { fluid, output });
         }
     }
 
@@ -1124,8 +1136,12 @@ impl RecipeBook {
         self.assemblies
             .iter()
             .any(|assembly| matches!(assembly.next(item), Some((Step::Fill(_), _))))
-            || item_id(item)
-                .is_some_and(|id| self.filling.iter().any(|recipe| recipe.items.contains(id)))
+            || item_id(item).is_some_and(|id| {
+                self.filling
+                    .matching(id, || fastnbt::to_bytes(item).ok().map(Into::into))
+                    .next()
+                    .is_some()
+            })
     }
 
     pub fn fill(&self, item: &Value, fluid: &FluidStack) -> Option<(u32, FillingResult<'_>)> {
@@ -1137,18 +1153,19 @@ impl RecipeBook {
             }
         }
         let id = item_id(item)?;
-        self.filling.iter().find_map(|recipe| {
-            (recipe.items.contains(id)
-                && recipe
+        self.filling
+            .matching(id, || fastnbt::to_bytes(item).ok().map(Into::into))
+            .find_map(|recipe| {
+                recipe
                     .fluid
-                    .matches_kind(&fluid.id, fluid.components.as_ref()))
-            .then(|| {
-                (
-                    recipe.fluid.amount,
-                    FillingResult::Item(recipe.output.clone()),
-                )
+                    .matches_kind(&fluid.id, fluid.components.as_ref())
+                    .then(|| {
+                        (
+                            recipe.fluid.amount,
+                            FillingResult::Item(recipe.output.clone()),
+                        )
+                    })
             })
-        })
     }
 
     fn assembly_press(&self, item: &Value) -> Option<Advance<'_>> {

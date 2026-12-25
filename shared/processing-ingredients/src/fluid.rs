@@ -14,20 +14,20 @@ pub struct SizedFluidInput {
 
 impl SizedFluidInput {
     pub fn is_fluid(raw: &Json) -> bool {
-        matches!(
-            raw.get("type").and_then(Json::as_str),
-            Some(
-                "neoforge:single"
-                    | "neoforge:tag"
-                    | "neoforge:components"
-                    | "fluid_stack"
-                    | "fluid_tag"
-            )
-        )
+        match raw.get("type").and_then(Json::as_str) {
+            // NeoForge uses this name for both item and fluid predicates.
+            // An item holder belongs to the item decoder, which rejects mixed fields.
+            Some("neoforge:components") => raw.get("items").is_none(),
+            Some("neoforge:single" | "neoforge:tag" | "fluid_stack" | "fluid_tag") => true,
+            _ => false,
+        }
     }
 
     pub fn parse(raw: &Json, tag: impl FnOnce(&str) -> Option<Vec<String>>) -> Option<Self> {
         let kind = raw.get("type")?.as_str()?;
+        if kind == "neoforge:components" && raw.get("items").is_some() {
+            return None;
+        }
         let legacy = matches!(kind, "fluid_stack" | "fluid_tag");
         let amount = match raw.get("amount") {
             None if !legacy => 1000,
@@ -158,6 +158,36 @@ mod tests {
                 SizedFluidInput::parse(&raw, |_| Some(vec!["minecraft:water".into()])).is_none()
             );
         }
+    }
+
+    #[test]
+    fn component_item_holders_are_not_fluid_operands() {
+        let item = json!({
+            "type": "neoforge:components",
+            "items": "minecraft:echo_shard",
+            "components": {"minecraft:custom_data": {"grade": 9}},
+            "strict": false
+        });
+        let fluid = json!({
+            "type": "neoforge:components",
+            "fluids": "minecraft:water",
+            "amount": 250,
+            "components": {},
+            "strict": false
+        });
+        let mut mixed = fluid.clone();
+        mixed["items"] = json!("minecraft:echo_shard");
+        let mut missing = fluid.clone();
+        let _ = missing.as_object_mut().unwrap().remove("fluids");
+        let parse = |raw: &Json| SizedFluidInput::parse(raw, |_| panic!("direct holders"));
+        assert!(!SizedFluidInput::is_fluid(&item));
+        assert!(parse(&item).is_none());
+        assert!(SizedFluidInput::is_fluid(&fluid));
+        assert_eq!(parse(&fluid).unwrap().amount, 250);
+        assert!(!SizedFluidInput::is_fluid(&mixed));
+        assert!(parse(&mixed).is_none());
+        assert!(SizedFluidInput::is_fluid(&missing));
+        assert!(parse(&missing).is_none());
     }
 
     #[test]
