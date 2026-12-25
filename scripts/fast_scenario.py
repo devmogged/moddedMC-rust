@@ -182,7 +182,7 @@ def _stage_mods(run_dir: Path, mods: list[Path]) -> None:
 
 def run_scenario(
     scenario_path: Path, *, server_exe: Path, bot_exe: Path,
-    mods: list[Path] | None = None, mods_dir: Path | None = None, port: int | None = None,
+    mods: list[Path] | None = None, mods_dir: Path | None = None, port: int | None = None, run_dir_override: Path | None = None,
     seed: str | None = None, view_distance: int = 4,
     simulation_distance: int | None = None, max_players: int | None = None,
     compression: bool = False, keep_run_dir: bool = False,
@@ -191,7 +191,11 @@ def run_scenario(
     t0 = time.monotonic()
     allocated_port = port is None
     actual_port = find_free_port_pair() if allocated_port else port
-    run_dir = Path(tempfile.mkdtemp(prefix=f"mmc-fast-{scenario_path.stem}-"))
+    if run_dir_override is not None:
+        run_dir_override.mkdir(parents=True, exist_ok=True)
+        run_dir = run_dir_override
+    else:
+        run_dir = Path(tempfile.mkdtemp(prefix=f"mmc-fast-{scenario_path.stem}-"))
     stream = LineStream()
     cursor = 0
     failures: list[str] = []
@@ -557,6 +561,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mods-dir", default=None)
     parser.add_argument("--exe", default=None)
     parser.add_argument("--bot-exe", default=None)
+    parser.add_argument("--port", type=int, default=None)
+    parser.add_argument("--run-dir", default=None)
     parser.add_argument("--seed", default=None)
     parser.add_argument("--view-distance", type=int, default=4)
     parser.add_argument("--simulation-distance", type=int, default=None)
@@ -573,11 +579,12 @@ def main(argv: list[str] | None = None) -> int:
     mods = [Path(m) if Path(m).is_absolute() else (ROOT / m) for m in args.mod]
     mods_dir = (Path(args.mods_dir) if Path(args.mods_dir).is_absolute() else (ROOT / args.mods_dir)) if args.mods_dir else None
     scenario_paths = [Path(s) if Path(s).is_absolute() else (ROOT / s) for s in args.scenarios]
+    run_dir_override = (Path(args.run_dir) if Path(args.run_dir).is_absolute() else (ROOT / args.run_dir)) if args.run_dir else None
     jobs = max(1, min(args.jobs, len(scenario_paths)))
     quiet = args.quiet or jobs > 1
     t_start = time.monotonic()
     kwargs = dict(
-        server_exe=server_exe, bot_exe=bot_exe, mods=mods, mods_dir=mods_dir, seed=args.seed,
+        server_exe=server_exe, bot_exe=bot_exe, mods=mods, mods_dir=mods_dir, port=args.port, run_dir_override=run_dir_override, seed=args.seed,
         view_distance=args.view_distance, simulation_distance=args.simulation_distance,
         max_players=args.max_players, compression=args.compression,
         keep_run_dir=args.keep_run_dir, fail_fast=args.fail_fast, quiet=quiet,
