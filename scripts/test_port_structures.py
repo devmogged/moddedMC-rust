@@ -232,6 +232,52 @@ class TestStructures(unittest.TestCase):
                 value = dict(template, structures=[entry])
                 list(structures.children(structures.SET, value, known_optional=lambda *_: False))
 
+    def test_random_spread_parameters_require_positive_native_divisor_and_bound(self):
+        town = "demo/worldgen/structure_set/town.json"
+        maximum = structures.MAX_NATIVE_I32
+        for spacing, separation in ((1, 0), (30, 8), (maximum, 0), (maximum, maximum - 1)):
+            with self.subTest(spacing=spacing, separation=separation):
+                rows = data()
+                placement = rows["worldgen/structure_set/town.json"]["placement"]
+                placement.update(spacing=spacing, separation=separation)
+                release = self.jar("valid-spacing.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                output = self.root / "valid-spacing.zip"
+                output.unlink(missing_ok=True)
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(json.loads(archive.read("data/" + town))["placement"], placement)
+
+        invalid = [
+            (dict(spacing=0, separation=-1), "spacing"),
+            (dict(spacing=-1, separation=-2), "spacing"),
+            (dict(spacing=30, separation=-1), "separation"),
+            (dict(spacing=maximum, separation=-maximum - 1), "separation"),
+            (dict(spacing=1, separation=1), "separation"),
+            (dict(spacing=1, separation=2), "separation"),
+            (dict(spacing=maximum + 1, separation=0), "spacing"),
+            (dict(separation=0), "spacing"),
+            (dict(spacing=30), "separation"),
+        ]
+        invalid += [(dict(spacing=value, separation=0), "spacing")
+                    for value in (None, True, 1.5, "30")]
+        invalid += [(dict(spacing=30, separation=value), "separation")
+                    for value in (None, False, 1.5, "8", maximum + 1)]
+        for placement_values, field in invalid:
+            with self.subTest(placement=placement_values):
+                rows = data()
+                placement = rows["worldgen/structure_set/town.json"]["placement"]
+                del placement["spacing"], placement["separation"]
+                placement.update(placement_values)
+                release = self.jar("invalid-spacing.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("invalid random-spread " + field, row["review"][town])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "blocked-spacing.zip", release, report, files)
+
     def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
         self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])
         self.assertEqual(list(structures.weighted([dict(element="x")], "element")), ["x"])
