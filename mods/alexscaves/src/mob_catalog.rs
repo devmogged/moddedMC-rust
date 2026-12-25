@@ -32,7 +32,7 @@ pub(crate) fn before_hurt(world: World<'_>, mob: Entity<'_>, source: &str, amoun
         }
         crate::forsaken::ID => crate::forsaken::before_hurt(mob, source),
         crate::underzealot::ID => source != "minecraft:in_wall",
-        crate::corrodent::ID => source != "minecraft:in_wall",
+        crate::corrodent::ID => crate::corrodent::before_hurt(mob, source, amount),
         crate::luxtructosaurus::ID => crate::luxtructosaurus::mitigate(world, mob, source, amount),
         crate::gum_worm::ID => crate::gum_worm::vulnerable(source),
         crate::hullbreaker::ID => crate::hullbreaker::before_hurt(mob, source, amount),

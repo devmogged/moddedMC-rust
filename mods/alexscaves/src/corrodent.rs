@@ -39,6 +39,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
     entities::require()?.require_extension(EntitiesExtension::RidingQueries)?;
     entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
+    entities::require()?.require_extension(EntitiesExtension::IncomingDamage)?;
     entities::require()?.require_extension(EntitiesExtension::CombatRandom)?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     mobs::require_physics()?;
@@ -56,6 +57,21 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mob_ai::require_timed_goals()?;
     mob_ai::require_stateful_goals()?;
     effects::require()?.require_entity_sound()
+}
+
+/// A released Corrodent subtracts five from the inherited integer fall damage.
+/// The native hurt callback is after fall calculation and before mitigation.
+pub(crate) fn before_hurt(mob: Entity<'_>, source: &str, amount: f32) -> bool {
+    match source {
+        "minecraft:in_wall" => false,
+        "minecraft:fall" if amount.is_finite() && amount <= 5. => false,
+        "minecraft:fall" if amount.is_finite() => {
+            // A failed optional write leaves the native amount unchanged.
+            let _ = mob.set_incoming_damage(amount - 5.);
+            true
+        }
+        _ => true,
+    }
 }
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
