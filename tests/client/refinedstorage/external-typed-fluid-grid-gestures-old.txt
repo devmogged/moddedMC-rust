@@ -1,0 +1,308 @@
+# Refined Storage Fabric 3.2.1 ordinary local foreign Fluid Grid old discriminator.
+# All actual fluid funding and recovery use marked Survival Pitchers and exact registered ordinary Tanks.
+# The two physical shape/policy fixtures use the previously qualified typed-provider composition; no saved fluid is authored.
+# The genuine old legacy result surface ignores Right and lacks carried Control insertion; Left and Shift remain paid controls.
+seed 20261225
+area 1020 95 1020 1031 107 1031
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+config-file ../../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+tick 65
+cmd execute if loaded 1020 99 1020 if loaded 1020 99 1031 if loaded 1031 99 1020 if loaded 1031 99 1031
+expect ^Test passed$
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
+cmd setblock 1024 100 1025 refinedstorage:external_storage[facing=west]
+cmd setblock 1023 100 1025 sophisticatedstorage:tank[facing=east]
+cmd data merge block 1024 100 1025 {refinedstorage_external:{priority:50,allow:1b,insert:1b,extract:1b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+cmd setblock 1026 100 1025 refinedstorage:external_storage[facing=east]
+cmd setblock 1027 100 1025 sophisticatedstorage:tank[facing=west]
+cmd data merge block 1026 100 1025 {refinedstorage_external:{priority:20,allow:1b,insert:1b,extract:1b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"blue"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+cmd setworldspawn 1025 100 1023
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[1025.5,100,1022.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd data merge block 1025 100 1025 {stored:90000L}
+tick 24
+cmd execute if loaded 1020 99 1020 if loaded 1020 99 1031 if loaded 1031 99 1020 if loaded 1031 99 1031 if block 1025 99 1023 minecraft:stone if block 1025 100 1023 minecraft:air if block 1025 101 1023 minecraft:air if block 1025 99 1022 minecraft:stone if block 1025 100 1022 minecraft:air if block 1025 101 1022 minecraft:air if block 1025 100 1024 refinedstorage:grid if block 1025 100 1025 refinedstorage:controller if block 1024 100 1025 refinedstorage:external_storage[facing=west] if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 sophisticatedstorage:tank if block 1027 100 1025 sophisticatedstorage:tank if data block 1024 100 1025 {refinedstorage_external:{priority:50,allow:1b,insert:1b,extract:1b,signal:0b,fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L}]}} if data block 1026 100 1025 {refinedstorage_external:{priority:20,allow:1b,insert:1b,extract:1b,signal:0b,fluid_filters:[{id:"railways:paint",components:{Color:"blue"},amount:1000L}]}} if block 1025 100 1024 refinedstorage:grid[active=true] unless data block 1023 100 1025 tankFluid unless data block 1027 100 1025 tankFluid run say RF_FGF_OLD_PHYSICAL_EMPTY_ARENA
+expect RF_FGF_OLD_PHYSICAL_EMPTY_ARENA$
+cmd item replace entity TestClient hotbar.0 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:8,ForeignGridMark:7401}]
+cmd item replace entity TestClient hotbar.1 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2,ForeignGridMark:7402}]
+cmd item replace entity TestClient hotbar.2 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:12,ForeignGridMark:7403}]
+cmd item replace entity TestClient hotbar.3 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,ForeignGridMark:7404}]
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:8,ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:12,ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,ForeignGridMark:7404}}}] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say RF_FGF_OLD_MARKED_PHYSICAL_FUNDS
+expect RF_FGF_OLD_MARKED_PHYSICAL_FUNDS$
+client look_at {"pos":[1025.5,100.5,1024.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Fluid storage - page 1 / 1"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/81/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"railways:blue_paint_pitcher"}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/84/properties/model","equals":"railways:red_paint_pitcher"}
+# Positive empty-row Left uses the actual red payer and leaves the marked replacement.
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 1000 mB"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/81/properties/model","equals":"railways:empty_paint_pitcher"}
+cmd execute if data block 1023 100 1025 {tankFluid:{id:"railways:paint",amount:1000,components:{Color:"red"}}} unless data block 1027 100 1025 tankFluid if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:12,ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,ForeignGridMark:7404}}}] run say RF_FGF_OLD_LEFT_EMPTY_ROW_PAID
+expect RF_FGF_OLD_LEFT_EMPTY_ROW_PAID$
+# Positive real physical Shift deposits a marked blue Pitcher in the other registered Tank.
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=blue]: 250 mB"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 1000 mB"}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"railways:empty_paint_pitcher"}
+cmd execute if data block 1023 100 1025 {tankFluid:{id:"railways:paint",amount:1000,components:{Color:"red"}}} if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:12,ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,ForeignGridMark:7404}}}] run say RF_FGF_OLD_SHIFT_PAID_SEPARATE_VARIANT
+expect RF_FGF_OLD_SHIFT_PAID_SEPARATE_VARIANT$
+# Released Right on incompatible blue would pay 1000 mB from the real red1500 payer. Old legacy ignores the Right packet.
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=blue]: 250 mB"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 1000 mB"}
+client-step 12 screen_click {"slot":0,"button":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=blue]: 250 mB"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 1000 mB"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"railways:red_paint_pitcher"}
+cmd execute if data block 1023 100 1025 {tankFluid:{id:"railways:paint",amount:1000,components:{Color:"red"}}} if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:12,ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,ForeignGridMark:7404}}}] run say RF_FGF_OLD_RIGHT_CAP_UNPAID
+expect RF_FGF_OLD_RIGHT_CAP_UNPAID$
+# Actual ordinary incompatible Left pays all1500 with the same exact marked container.
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=blue]: 250 mB"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 2500 mB"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"railways:empty_paint_pitcher"}
+cmd execute if data block 1023 100 1025 {tankFluid:{id:"railways:paint",amount:2500,components:{Color:"red"}}} if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,ForeignGridMark:7404}}}] run say RF_FGF_OLD_LEFT_INCOMPATIBLE_PAID
+expect RF_FGF_OLD_LEFT_INCOMPATIBLE_PAID$
+# Released Right would withdraw 1250 mB into this exact empty payer; old fallback ignores it.
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
+client-step 12 screen_click {"slot":1,"button":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=blue]: 250 mB"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 2500 mB"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"railways:empty_paint_pitcher"}
+cmd execute if data block 1023 100 1025 {tankFluid:{id:"railways:paint",amount:2500,components:{Color:"red"}}} if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,ForeignGridMark:7404}}}] run say RF_FGF_OLD_RIGHT_HALF_UNPAID
+expect RF_FGF_OLD_RIGHT_HALF_UNPAID$
+# Actual ordinary Left extracts all2500 then actual incompatible Left returns it, proving the provider remains live.
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=blue]: 250 mB"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"railways:red_paint_pitcher"}
+cmd execute unless data block 1023 100 1025 tankFluid if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:20,ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,ForeignGridMark:7404}}}] run say RF_FGF_OLD_LEFT_WITHDRAW_PAID
+expect RF_FGF_OLD_LEFT_WITHDRAW_PAID$
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=blue]: 250 mB"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 2500 mB"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"railways:empty_paint_pitcher"}
+cmd execute if data block 1023 100 1025 {tankFluid:{id:"railways:paint",amount:2500,components:{Color:"red"}}} if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,ForeignGridMark:7404}}}] run say RF_FGF_OLD_LEFT_RETURN_PAID
+expect RF_FGF_OLD_LEFT_RETURN_PAID$
+# Old Control-right still ignores a compatible marked red500 carried payer instead of depositing it.
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 2500 mB"}
+client set_control_key {"down":true}
+client-step 12 screen_click {"slot":1,"button":1,"control":true}
+client set_control_key {"down":false}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=blue]: 250 mB"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 2500 mB"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/84/properties/model","equals":"railways:red_paint_pitcher"}
+cmd execute if data block 1023 100 1025 {tankFluid:{id:"railways:paint",amount:2500,components:{Color:"red"}}} if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,ForeignGridMark:7404}}}] run say RF_FGF_OLD_CONTROL_RIGHT_UNPAID
+expect RF_FGF_OLD_CONTROL_RIGHT_UNPAID$
+# Actual old Control-left is ordinary filling, not the released forced deposit. Both physical directions are distinguishable.
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client set_control_key {"down":true}
+client-step 12 screen_click {"slot":1,"button":0,"control":true}
+client set_control_key {"down":false}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=blue]: 250 mB"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/84/properties/model","equals":"railways:red_paint_pitcher"}
+cmd execute unless data block 1023 100 1025 tankFluid if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:24,ForeignGridMark:7404}}}] run say RF_FGF_OLD_CONTROL_LEFT_WRONG_DIRECTION_PAID
+expect RF_FGF_OLD_CONTROL_LEFT_WRONG_DIRECTION_PAID$
+# Exact paid recovery, not admin-written fluid: ordinary incompatible Left restores the full red3000.
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=blue]: 250 mB"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 3000 mB"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/84/properties/model","equals":"railways:empty_paint_pitcher"}
+client close_screen
+cmd execute if data block 1023 100 1025 {tankFluid:{id:"railways:paint",amount:3000,components:{Color:"red"}}} if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7404}}}] if data block 1024 100 1025 {refinedstorage_external:{priority:50,allow:1b,insert:1b,extract:1b,signal:0b,fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L}]}} if data block 1026 100 1025 {refinedstorage_external:{priority:20,allow:1b,insert:1b,extract:1b,signal:0b,fluid_filters:[{id:"railways:paint",components:{Color:"blue"},amount:1000L}]}} unless data entity TestClient Inventory[{id:"railways:red_paint_pitcher"}] unless data entity TestClient Inventory[{id:"railways:blue_paint_pitcher"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:red_paint_pitcher"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:blue_paint_pitcher"}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".FillLevel unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".FillLevel unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".FillLevel unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".FillLevel run say RF_FGF_OLD_WARM_ALL_PHYSICAL
+expect RF_FGF_OLD_WARM_ALL_PHYSICAL$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add 1020 1020 1031 1031
+client camera {"pos":[1025.5,100,1022.5],"yaw":0,"pitch":24}
+client wait_chunks
+tick 30
+cmd execute if loaded 1020 99 1020 if loaded 1020 99 1031 if loaded 1031 99 1020 if loaded 1031 99 1031 if block 1025 99 1023 minecraft:stone if block 1025 100 1023 minecraft:air if block 1025 101 1023 minecraft:air if block 1025 99 1022 minecraft:stone if block 1025 100 1022 minecraft:air if block 1025 101 1022 minecraft:air if block 1025 100 1024 refinedstorage:grid if block 1025 100 1025 refinedstorage:controller if block 1024 100 1025 refinedstorage:external_storage[facing=west] if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1023 100 1025 sophisticatedstorage:tank if block 1027 100 1025 sophisticatedstorage:tank if data block 1024 100 1025 {refinedstorage_external:{priority:50,allow:1b,insert:1b,extract:1b,signal:0b,fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L}]}} if data block 1026 100 1025 {refinedstorage_external:{priority:20,allow:1b,insert:1b,extract:1b,signal:0b,fluid_filters:[{id:"railways:paint",components:{Color:"blue"},amount:1000L}]}} if data block 1023 100 1025 {tankFluid:{id:"railways:paint",amount:3000,components:{Color:"red"}}} if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7404}}}] if block 1025 100 1024 refinedstorage:grid[active=true] run say RF_FGF_OLD_COLD_ARENA_AND_PHYSICAL
+expect RF_FGF_OLD_COLD_ARENA_AND_PHYSICAL$
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1025.5,100.5,1024.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Fluid storage - page 1 / 1"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=blue]: 250 mB"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 3000 mB"}
+client assert_result {"pointer":"/slots/84/properties/model","equals":"railways:empty_paint_pitcher"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
+client-step 12 screen_click {"slot":1,"button":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 3000 mB"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1023 100 1025 {tankFluid:{id:"railways:paint",amount:3000,components:{Color:"red"}}} if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7404}}}] run say RF_FGF_OLD_COLD_RIGHT_HALF_UNPAID
+expect RF_FGF_OLD_COLD_RIGHT_HALF_UNPAID$
+# A subsequent true ordinary full withdrawal and return prove both registered owners are still live after cold.
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=blue]: 250 mB"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/84/properties/model","equals":"railways:red_paint_pitcher"}
+cmd execute unless data block 1023 100 1025 tankFluid if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:24,ForeignGridMark:7404}}}] run say RF_FGF_OLD_COLD_LEFT_WITHDRAW_PAID
+expect RF_FGF_OLD_COLD_LEFT_WITHDRAW_PAID$
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=blue]: 250 mB"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 3000 mB"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/84/properties/model","equals":"railways:empty_paint_pitcher"}
+client close_screen
+cmd execute if data block 1023 100 1025 {tankFluid:{id:"railways:paint",amount:3000,components:{Color:"red"}}} if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7402}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7403}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ForeignGridMark:7404}}}] if data block 1024 100 1025 {refinedstorage_external:{priority:50,allow:1b,insert:1b,extract:1b,signal:0b,fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L}]}} if data block 1026 100 1025 {refinedstorage_external:{priority:20,allow:1b,insert:1b,extract:1b,signal:0b,fluid_filters:[{id:"railways:paint",components:{Color:"blue"},amount:1000L}]}} unless data entity TestClient Inventory[{id:"railways:red_paint_pitcher"}] unless data entity TestClient Inventory[{id:"railways:blue_paint_pitcher"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:red_paint_pitcher"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:blue_paint_pitcher"}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".FillLevel unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".FillLevel unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".FillLevel unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".FillLevel run say RF_FGF_OLD_FINAL_EXACT_COLD
+expect RF_FGF_OLD_FINAL_EXACT_COLD$
+cmd clear TestClient railways:empty_paint_pitcher 0
+expect Found 4 matching item
+client assert_no_render_errors
+client disconnect
+stop
