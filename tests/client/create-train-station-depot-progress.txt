@@ -58,6 +58,25 @@ client-step 8 use {"ticks":1}
 cmd execute if block 4 152 0 create:small_bogey[axis=x]
 expect ^Test passed$
 cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd execute if block 4 152 0 create:small_bogey[axis=x] if block 4 153 0 create:controls[facing=east,open=false,waterlogged=false] if block 5 152 0 minecraft:air if block 5 153 0 minecraft:air unless entity @e[type=minecraft:marker,x=5,y=152,z=0.5,distance=..0.2] run say CrewStockCab_4_0Free
+expect CrewStockCab_4_0Free$
+cmd setblock 5 152 0 minecraft:oak_planks
+cmd setblock 5 153 0 create:blaze_burner[blaze=smouldering,facing=east]
+cmd execute if block 5 152 0 minecraft:oak_planks if block 5 153 0 create:blaze_burner[blaze=smouldering,facing=east] if block 4 153 0 create:controls[facing=east,open=false,waterlogged=false] run say CrewStockCab_4_0Physical
+expect CrewStockCab_4_0Physical$
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client-step 10 wait_ticks {"ticks":6}
+client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":10}
+client look_at {"pos":[5.5,152.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,152,0]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockCab_4_0Selected
+expect CrewStockCab_4_0Selected$
+client look_at {"pos":[4.5,153.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,0]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=5,y=152,z=0.5,distance=..0.2] unless data entity TestClient Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockCab_4_0Glued
+expect CrewStockCab_4_0Glued$
 cmd item replace entity TestClient hotbar.0 with create:super_glue
 client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":10}
 client look_at {"pos":[4.5,152.5,0.98]}
@@ -71,6 +90,8 @@ client look_at {"pos":[5.5,151.5,1.5]}
 client-step 8 use {"ticks":1,"sneaking":true}
 cmd station 5 151 1
 expect Docked Carriages=1 WheelPoints=2$
+cmd execute if block 5 152 0 minecraft:air if block 5 153 0 minecraft:air if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air run say CrewStockCab_4_0Captured
+expect CrewStockCab_4_0Captured$
 tick 8
 cmd execute if block -4 151 1 minecraft:redstone_wire[power=0] if block 7 151 1 minecraft:redstone_wire[power=15]
 expect ^Test passed$

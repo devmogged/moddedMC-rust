@@ -74,6 +74,25 @@ client-step 8 use {"ticks":1}
 cmd execute if block 10 152 1 create:small_bogey[axis=x]
 expect ^Test passed$
 cmd setblock 10 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd execute if block 10 152 1 create:small_bogey[axis=x] if block 10 153 1 create:controls[facing=east,open=false,waterlogged=false] if block 11 152 1 minecraft:air if block 11 153 1 minecraft:air unless entity @e[type=minecraft:marker,x=11,y=152,z=1.5,distance=..0.2] run say CrewStockCab_10_1Free
+expect CrewStockCab_10_1Free$
+cmd setblock 11 152 1 minecraft:oak_planks
+cmd setblock 11 153 1 create:blaze_burner[blaze=smouldering,facing=east]
+cmd execute if block 11 152 1 minecraft:oak_planks if block 11 153 1 create:blaze_burner[blaze=smouldering,facing=east] if block 10 153 1 create:controls[facing=east,open=false,waterlogged=false] run say CrewStockCab_10_1Physical
+expect CrewStockCab_10_1Physical$
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client-step 10 wait_ticks {"ticks":6}
+client camera {"pos":[10.5,151,3.5],"yaw":180,"pitch":10}
+client look_at {"pos":[11.5,152.5,1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,152,1]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockCab_10_1Selected
+expect CrewStockCab_10_1Selected$
+client look_at {"pos":[10.5,153.5,1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,153,1]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=11,y=152,z=1.5,distance=..0.2] unless data entity TestClient Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockCab_10_1Glued
+expect CrewStockCab_10_1Glued$
 cmd item replace entity TestClient hotbar.0 with create:super_glue
 client-step 10 wait_ticks {"ticks":6}
 client camera {"pos":[10.5,151,3.5],"yaw":180,"pitch":10}
@@ -91,6 +110,8 @@ client look_at {"pos":[11.5,151.5,2.5]}
 client-step 8 use {"ticks":1,"sneaking":true}
 cmd station 11 151 2
 expect Docked Carriages=1 WheelPoints=2$
+cmd execute if block 11 152 1 minecraft:air if block 11 153 1 minecraft:air if block 10 152 1 minecraft:air if block 10 153 1 minecraft:air run say CrewStockCab_10_1Captured
+expect CrewStockCab_10_1Captured$
 cmd item replace entity TestClient hotbar.0 with create:schedule
 client camera {"pos":[-11.5,151,4.5],"yaw":180,"pitch":35}
 client look_at {"pos":[-11.5,151.5,2.5]}

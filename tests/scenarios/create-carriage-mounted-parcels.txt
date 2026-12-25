@@ -9,7 +9,7 @@ steps create-track-and-bogey
 cmd kill @e[type=minecraft:item,x=2445,y=102,z=2452,distance=..12,nbt={Item:{id:"minecraft:wheat_seeds"}}]
 cmd kill @e[type=minecraft:item,x=2445,y=102,z=2452,distance=..12,nbt={Item:{id:"minecraft:closed_eyeblossom"}}]
 await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2445,y=102,z=2452,distance=..12]
-steps create-carriage-paid-parcels
+steps create-carriage-staffed-paid-parcels
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with create:schedule
 cmd tp tester 2440.5 101 2451.5 180 35

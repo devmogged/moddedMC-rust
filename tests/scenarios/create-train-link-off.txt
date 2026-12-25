@@ -2,7 +2,7 @@
 mods target/mods/create.mmc
 start
 steps create-track-and-bogey
-steps create-assemble-train
+steps create-assemble-staffed-train
 # Two transmitters share the empty pair. Removing the first must not release the train.
 cmd setblock 2448 100 2453 create:redstone_link[receiver=false,powered=false,facing=up]
 cmd setblock 2452 100 2453 create:redstone_link[receiver=false,powered=false,facing=up]

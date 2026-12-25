@@ -3,7 +3,7 @@
 mods target/mods/create.mmc
 start
 steps create-track-and-bogey
-steps create-assemble-train
+steps create-assemble-staffed-train
 steps create-two-named-platforms
 cmd gamemode survival tester
 cmd item replace entity tester weapon.mainhand with create:schedule 1

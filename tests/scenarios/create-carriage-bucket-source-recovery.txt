@@ -30,7 +30,7 @@ cmd item replace block 2450 102 2447 container.8 with minecraft:bucket[minecraft
 cmd setblock 2450 103 2450 minecraft:dispenser[facing=up,triggered=false]
 cmd item replace block 2450 103 2450 container.2 with minecraft:water_bucket[minecraft:max_stack_size=16,minecraft:custom_data={WideFare:93}]
 cmd item replace block 2450 103 2448 container.1 with minecraft:water_bucket[minecraft:max_stack_size=16,minecraft:custom_data={WideFare:93}] 2
-steps create-assemble-train
+steps create-assemble-staffed-train
 await-cmd 8 ^Test passed$ && execute if block 2450 102 2447 minecraft:air if block 2450 103 2448 minecraft:air
 # Keep the single Lava block from receiving another source; the mouth itself
 # remains open, not replaced with a wall intersecting the moving carriage.

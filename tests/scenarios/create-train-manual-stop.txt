@@ -3,7 +3,7 @@ mods target/mods/create.mmc
 config-file ../fixtures/create-train-manual-stop/server.toml create/server.toml
 start
 steps create-track-and-bogey
-steps create-assemble-train
+steps create-assemble-staffed-train
 cmd gamemode survival tester
 cmd tp tester 2451.5 101 2452.5 180 35
 await 8 \[bot\] teleported to .*2451\.5.*2452\.5

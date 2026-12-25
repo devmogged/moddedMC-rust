@@ -1,0 +1,313 @@
+# Candidate: Create 6.0.10 ordinary forward automatic crew authority. Real funded bare hold/owner warning/cold return versus same actual paid physical staffed positive.
+# Old genuine bare @32590 + staff-only @32720; no artificial archived crew or fake movement. Same original physical routes, two separately paid run-once schedules and one real coal.
+mods target/mods/create.mmc
+start
+cmd forceload add 2434 2442 2459 2455
+await-cmd 35 CrewCandidateBareArenaLoaded$ && execute if loaded 2434 99 2442 if loaded 2459 99 2442 if loaded 2434 108 2455 if loaded 2459 108 2455 run say CrewCandidateBareArenaLoaded
+steps create-track-and-bogey
+await-cmd 12 CrewCandidateBareTwoBlockPreimage$ && execute if block 2450 101 2449 create:small_bogey[axis=x] if block 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false] if block 2449 101 2449 minecraft:air if block 2451 101 2449 minecraft:air if block 2450 101 2448 minecraft:air if block 2450 101 2450 minecraft:air if block 2449 102 2449 minecraft:air if block 2451 102 2449 minecraft:air if block 2450 102 2448 minecraft:air if block 2450 102 2450 minecraft:air if block 2450 103 2449 minecraft:air run say CrewCandidateBareTwoBlockPreimage
+# The existing real two-block glue/assembly helper requires the one actual marker and native station dock.
+steps create-assemble-train
+await-cmd 20 CrewCandidateBarePhysicalAssembled$ && execute if block 2450 101 2449 minecraft:air if block 2450 102 2449 minecraft:air if block 2449 101 2449 minecraft:air if block 2451 101 2449 minecraft:air if block 2450 101 2448 minecraft:air if block 2450 101 2450 minecraft:air if block 2449 102 2449 minecraft:air if block 2451 102 2449 minecraft:air if block 2450 102 2448 minecraft:air if block 2450 102 2450 minecraft:air if block 2450 103 2449 minecraft:air if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=2450.5,y=100,z=2449.5,distance=..3] run say CrewCandidateBarePhysicalAssembled
+cmd gamemode survival tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+await-cmd 12 CrewCandidateManualBareEmptyHands$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:0} unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:-106b}] run say CrewCandidateManualBareEmptyHands
+bot use 2451 100 2450
+await 8 ^\[bot\] did: use 2451 100 2450$
+await-cmd 12 CrewCandidateManualBareActuallyRiding$ && execute as tester on vehicle if entity @s[type=minecraft:item_display] run say CrewCandidateManualBareActuallyRiding
+bot expect riding minecraft:item_display
+await 8 ^\[bot\] expect riding ok minecraft:item_display$
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+wait 0.4
+bot input none
+await 8 ^\[bot\] did: input none$
+bot expect riding none
+await 8 ^\[bot\] expect riding ok none$
+await-cmd 12 ^Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+# Real paid bare itinerary; choose and author the destination in the ordinary held schedule editor.
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+cmd item replace entity tester hotbar.0 with create:schedule[minecraft:custom_data={BareCrewTicket:1101}]
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 12 CrewCandidateBareExactPayer$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BareCrewTicket:1101}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateBareExactPayer
+bot expect inventory-within 10 slot 36 create:schedule 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 create:schedule 1$
+bot use 2440 100 2450
+await-all 12 ^\[bot\] did: use 2440 100 2450$ && Destination selected
+bot use-item main
+await-all 12 ^\[bot\] did: use-item main$ && \[bot\] dialog button: Run itinerary once
+bot click-label Run itinerary once
+await-all 12 ^\[bot\] did: click-label Run itinerary once$ && Schedule will run once
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 12 CrewCandidateBareRealInstallPreimage$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BareCrewTicket:1101}}}] if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateBareRealInstallPreimage
+await-cmd 12 ^Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=2450.5,y=100,z=2449.5,distance=..3,sort=nearest,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["CrewBarePosition"]}
+await-cmd 10 CrewCandidateBareActualInitialPosition$ && execute at @e[type=minecraft:marker,tag=CrewBarePosition,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] run say CrewCandidateBareActualInitialPosition
+bot use 2451 100 2450
+await 8 ^\[bot\] did: use 2451 100 2450$
+await-cmd 12 CrewCandidateBareScheduleActuallyPaid$ && execute unless data entity tester Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateBareScheduleActuallyPaid
+await-cmd 12 ^Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 && station 2451 100 2450
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 240t
+await-all 20 create\.train\.status\.missing_driver && create\.train\.unnamed && \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+# A genuine unstaffed forward trip owns the schedule but must not move its paid physical body.
+await-cmd 12 ^Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 One-way schedule$ && station 2451 100 2450
+await-cmd 12 ^Track Station targets 2439 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+await-cmd 20 CrewCandidateBareWarmHeldAtExactOrigin$ && execute at @e[type=minecraft:marker,tag=CrewBarePosition,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=2440.5,y=100,z=2449.5,distance=..3] unless data entity tester Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateBareWarmHeldAtExactOrigin
+bot quit
+stop
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2434 2442 2459 2455
+await-cmd 35 CrewCandidateBareColdArenaLoaded$ && execute if loaded 2434 99 2442 if loaded 2459 99 2442 if loaded 2434 108 2455 if loaded 2459 108 2455 run say CrewCandidateBareColdArenaLoaded
+cmd tick sprint 4t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 12 ^Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 One-way schedule$ && station 2451 100 2450
+await-cmd 12 ^Track Station targets 2439 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+await-cmd 20 CrewCandidateBareColdHeldAtExactOrigin$ && execute at @e[type=minecraft:marker,tag=CrewBarePosition,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=2440.5,y=100,z=2449.5,distance=..3] unless data entity tester Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateBareColdHeldAtExactOrigin
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 12 CrewCandidateBareRealReturnPreimage$ && execute if data entity tester {SelectedItemSlot:0} unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:-106b}] run say CrewCandidateBareRealReturnPreimage
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+wait 0.5
+bot use 2451 100 2450
+await-all 12 ^\[bot\] did: use 2451 100 2450$ && Reclaimed the Train Schedule
+bot input none
+await 8 ^\[bot\] did: input none$
+await-cmd 12 CrewCandidateBareReturnedOneFreshProgram$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"create:schedule"}].components."minecraft:custom_data".BareCrewTicket unless data entity tester Inventory[{id:"create:schedule"}].components."minecraft:custom_data".StaffedCrewTicket unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateBareReturnedOneFreshProgram
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await 8 following entity data: \[B;.*\]$
+# Leave the real returned bare itinerary in slot0 and still-docked origin train undisturbed. Build the separate actual staff-positive route 32 blocks south.
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 12 CrewCandidateStaffedSetupSeparatePayer$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateStaffedSetupSeparatePayer
+cmd tick unfreeze
+cmd forceload add 2434 2474 2459 2487
+await-cmd 35 CrewCandidateStaffedArenaLoaded$ && execute if loaded 2434 99 2474 if loaded 2459 99 2474 if loaded 2434 108 2487 if loaded 2459 108 2487 run say CrewCandidateStaffedArenaLoaded
+cmd gamemode creative tester
+cmd tp tester 2451.5 102 2479.5 90 35
+await-cmd 20 ^Test passed$ && execute if loaded 2434 99 2474 if loaded 2459 108 2487
+cmd fill 2434 100 2474 2459 108 2487 minecraft:air
+cmd fill 2434 99 2474 2459 99 2487 minecraft:stone
+cmd fill 2440 100 2475 2443 100 2479 minecraft:stone
+cmd fill 2450 100 2475 2453 100 2479 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:track 32
+await 6 Replaced a slot on tester with .*Train Track
+cmd tp tester 2454.5 101 2479.5 90 35
+await 6 \[bot\] teleported to .*2454\.5.*2479\.5
+bot use 2456 99 2481 up
+await-cmd 8 ^Test passed$ && execute if block 2456 100 2481 create:track
+cmd tp tester 2437.5 101 2479.5 90 35
+await 6 \[bot\] teleported to .*2437\.5.*2479\.5
+bot use 2436 99 2481 up
+await-cmd 8 ^Test passed$ && execute if block 2436 100 2481 create:track
+await-cmd 12 CrewCandidateStaffedPhysicalTrackEndpoints$ && execute if block 2436 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2456 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2436 99 2481 minecraft:stone if block 2456 99 2481 minecraft:stone if block 2440 99 2482 minecraft:stone if block 2451 99 2482 minecraft:stone if block 2440 100 2482 minecraft:air if block 2451 100 2482 minecraft:air if block 2437 100 2481 minecraft:air if block 2438 100 2481 minecraft:air if block 2439 100 2481 minecraft:air if block 2440 100 2481 minecraft:air if block 2441 100 2481 minecraft:air if block 2442 100 2481 minecraft:air if block 2443 100 2481 minecraft:air if block 2444 100 2481 minecraft:air if block 2445 100 2481 minecraft:air if block 2446 100 2481 minecraft:air if block 2447 100 2481 minecraft:air if block 2448 100 2481 minecraft:air if block 2449 100 2481 minecraft:air if block 2450 100 2481 minecraft:air if block 2451 100 2481 minecraft:air if block 2452 100 2481 minecraft:air if block 2453 100 2481 minecraft:air if block 2454 100 2481 minecraft:air if block 2455 100 2481 minecraft:air run say CrewCandidateStaffedPhysicalTrackEndpoints
+# The previous global graph check saw the other bare route. Actual selected Track metadata and all 21 local rail cells are mandatory before trying a real Station selection.
+cmd item replace entity tester hotbar.8 with create:track 32
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 10 CrewCandidateStaffedTrackSelectedPhysical$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:8b,id:"create:track",count:32}] unless data entity tester Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" run say CrewCandidateStaffedTrackSelectedPhysical
+cmd tp tester 2437.5 101 2479.5 90 35
+await 8 \[bot\] teleported to .*2437\.5.*2479\.5
+bot look 90 35
+await 8 ^\[bot\] did: look 90 35$
+bot use 2436 100 2481 up
+await 8 ^\[bot\] did: use 2436 100 2481 up$
+await-cmd 12 CrewCandidateStaffedActualTrackSelection$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:8b,id:"create:track",count:32}].components."minecraft:custom_data"."moddedmc:data" run say CrewCandidateStaffedActualTrackSelection
+cmd data get entity tester Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data"
+await 8 following entity data: \[B;.*\]$
+cmd tp tester 2454.5 101 2479.5 90 35
+await 8 \[bot\] teleported to .*2454\.5.*2479\.5
+bot look 90 35
+await 8 ^\[bot\] did: look 90 35$
+bot use 2456 100 2481 up
+await 8 ^\[bot\] did: use 2456 100 2481 up$
+await-cmd 15 CrewCandidateStaffedActualLocalRouteConnected$ && execute if block 2436 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2437 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2438 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2439 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2440 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2441 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2442 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2443 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2444 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2445 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2446 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2447 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2448 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2449 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2450 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2451 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2452 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2453 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2454 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2455 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if block 2456 100 2481 create:track[shape=xo,turn=false,waterlogged=false] if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:8b,id:"create:track",count:32}] unless data entity tester Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data" run say CrewCandidateStaffedActualLocalRouteConnected
+await-cmd 15 ^Create railway: Graphs=2 Nodes=[1-9][0-9]* DirectedEdges=[1-9][0-9]* && railway 2448 100 2481
+# Same real station item and actual endpoints, exact selected target receipt before physical placement.
+cmd tp tester 2440.5 101 2479.5 90 35
+await 8 \[bot\] teleported to .*2440\.5.*2479\.5
+cmd item replace entity tester hotbar.8 with create:track_station
+await-cmd 10 CrewCandidateStaffedFirstStationPhysicalPayer$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:8b,id:"create:track_station",count:1}] unless data entity tester Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data" run say CrewCandidateStaffedFirstStationPhysicalPayer
+bot use 2439 100 2481 up
+await 8 ^\[bot\] did: use 2439 100 2481 up$
+await-cmd 12 CrewCandidateStaffedFirstStationActualSelected$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:8b,id:"create:track_station",count:1}].components."minecraft:custom_data"."moddedmc:data" run say CrewCandidateStaffedFirstStationActualSelected
+cmd data get entity tester Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data"
+await 8 following entity data: \[B;.*\]$
+bot use 2440 99 2482 up
+await 8 ^\[bot\] did: use 2440 99 2482 up$
+await-cmd 12 CrewCandidateStaffedFirstStationActuallyPlaced$ && execute if block 2440 100 2482 create:track_station if data entity tester Inventory[{Slot:8b,id:"create:track_station",count:1}] unless data entity tester Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data" run say CrewCandidateStaffedFirstStationActuallyPlaced
+await-cmd 12 Track Station targets 2439 100 2481 Connected && station 2440 100 2482
+cmd tp tester 2451.5 101 2479.5 90 35
+await 8 \[bot\] teleported to .*2451\.5.*2479\.5
+bot use 2449 100 2481 up
+await 8 ^\[bot\] did: use 2449 100 2481 up$
+await-cmd 12 CrewCandidateStaffedSecondStationActualSelected$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:8b,id:"create:track_station",count:1}].components."minecraft:custom_data"."moddedmc:data" run say CrewCandidateStaffedSecondStationActualSelected
+cmd data get entity tester Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data"
+await 8 following entity data: \[B;.*\]$
+bot use 2451 99 2482 up
+await 8 ^\[bot\] did: use 2451 99 2482 up$
+await-cmd 12 CrewCandidateStaffedSecondStationActuallyPlaced$ && execute if block 2451 100 2482 create:track_station if data entity tester Inventory[{Slot:8b,id:"create:track_station",count:1}] unless data entity tester Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data" run say CrewCandidateStaffedSecondStationActuallyPlaced
+await-cmd 12 Track Station targets 2449 100 2481 Connected && station 2451 100 2482
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2451 100 2482
+await-cmd 8 Assembling$ && station 2451 100 2482
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+await 6 Replaced a slot on tester with \[Train Casing\]
+bot use 2450 100 2481
+await-cmd 8 ^Test passed$ && execute if block 2450 101 2481 create:small_bogey
+cmd setblock 2450 102 2481 create:controls[facing=east,open=false,waterlogged=false]
+# Same actual forward Controls, a real block conductor on its pointing side; pay a real coal before assembly.
+cmd setblock 2451 101 2481 minecraft:oak_planks
+cmd setblock 2451 102 2481 create:blaze_burner[blaze=smouldering,facing=east]
+cmd gamemode survival tester
+cmd tp tester 2451.5 101 2483.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2483\.5
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+cmd item replace entity tester hotbar.8 with minecraft:coal[minecraft:custom_data={CrewCoal:1103}]
+await-cmd 12 CrewCandidateStaffedCoalPreimage$ && execute if block 2450 101 2481 create:small_bogey[axis=x] if block 2450 102 2481 create:controls[facing=east,open=false,waterlogged=false] if block 2451 101 2481 minecraft:oak_planks if block 2451 102 2481 create:blaze_burner[blaze=smouldering,facing=east] if block 2449 102 2481 minecraft:air if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:8b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CrewCoal:1103}}}] if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateStaffedCoalPreimage
+bot expect inventory-within 10 slot 44 minecraft:coal 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 44 minecraft:coal 1$
+bot use 2451 102 2481 south
+await 8 ^\[bot\] did: use 2451 102 2481 south$
+await-cmd 12 CrewCandidateStaffedCoalActuallyPaid$ && execute if block 2451 102 2481 create:blaze_burner[blaze=kindled] unless data entity tester Inventory[{id:"minecraft:coal",components:{"minecraft:custom_data":{CrewCoal:1103}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",components:{"minecraft:custom_data":{CrewCoal:1103}}}}] if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateStaffedCoalActuallyPaid
+await-cmd 8 following block data: (1600|1[0-5][0-9]{2})$ && data get block 2451 102 2481 burnTimeRemaining
+cmd item replace entity tester hotbar.8 with create:super_glue
+bot expect inventory-within 10 slot 44 create:super_glue 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 44 create:super_glue 1$
+bot use 2451 101 2481 south
+await 8 ^\[bot\] did: use 2451 101 2481 south$
+wait 0.5
+bot use 2450 102 2481 south
+await 8 ^\[bot\] did: use 2450 102 2481 south$
+await-cmd 12 CrewCandidateStaffedRealGlue$ && execute if entity @e[type=minecraft:marker,x=2451,y=101,z=2481.5,distance=..0.9] run say CrewCandidateStaffedRealGlue
+cmd item replace entity tester hotbar.8 with minecraft:air
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+wait 0.5
+bot use 2451 100 2482
+await 8 ^\[bot\] did: use 2451 100 2482$
+bot input none
+await 8 ^\[bot\] did: input none$
+await-cmd 12 ^Track Station targets 2449 100 2481 Connected .* Docked Carriages=1 WheelPoints=2$ && station 2451 100 2482
+await-cmd 20 CrewCandidateStaffedPhysicalAssembled$ && execute if block 2450 101 2481 minecraft:air if block 2450 102 2481 minecraft:air if block 2451 101 2481 minecraft:air if block 2451 102 2481 minecraft:air if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=2450.5,y=100,z=2481.5,distance=..3] if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateStaffedPhysicalAssembled
+cmd setblock 2440 100 2483 minecraft:stone
+cmd setblock 2451 100 2483 minecraft:stone
+cmd tp tester 2440.5 101 2483.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2483\.5
+cmd item replace entity tester hotbar.8 with create:schedule[minecraft:custom_data={StaffedCrewTicket:1102}]
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 12 CrewCandidateStaffedSecondExactPayer$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:8b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StaffedCrewTicket:1102}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateStaffedSecondExactPayer
+bot expect inventory-within 10 slot 44 create:schedule 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 44 create:schedule 1$
+bot use 2440 100 2482
+await-all 12 ^\[bot\] did: use 2440 100 2482$ && Destination selected
+bot use-item main
+await-all 12 ^\[bot\] did: use-item main$ && \[bot\] dialog button: Run itinerary once
+bot click-label Run itinerary once
+await-all 12 ^\[bot\] did: click-label Run itinerary once$ && Schedule will run once
+cmd tp tester 2451.5 101 2483.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2483\.5
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 12 CrewCandidateStaffedInstallPreimage$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:8b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StaffedCrewTicket:1102}}}] if data entity tester Inventory[{Slot:8b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateStaffedInstallPreimage
+await-cmd 12 ^Track Station targets 2449 100 2481 Connected .* Docked Carriages=1 WheelPoints=2$ && station 2451 100 2482
+bot use 2451 100 2482
+await 8 ^\[bot\] did: use 2451 100 2482$
+await-cmd 12 CrewCandidateStaffedScheduleActuallyPaid$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"create:schedule",components:{"minecraft:custom_data":{StaffedCrewTicket:1102}}}] unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateStaffedScheduleActuallyPaid
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 240t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 12 ^Track Station targets 2439 100 2481 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2482
+await-cmd 20 CrewCandidateStaffedActuallyMoved$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=2440.5,y=100,z=2481.5,distance=..3] if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateStaffedActuallyMoved
+bot quit
+stop
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2434 2442 2459 2455
+cmd forceload add 2434 2474 2459 2487
+await-cmd 35 CrewCandidateBothColdArenas$ && execute if loaded 2434 99 2442 if loaded 2459 99 2442 if loaded 2434 108 2455 if loaded 2459 108 2455 if loaded 2434 99 2474 if loaded 2459 99 2474 if loaded 2434 108 2487 if loaded 2459 108 2487 run say CrewCandidateBothColdArenas
+cmd tick sprint 4t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 12 ^Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 && station 2451 100 2450
+await-cmd 12 ^Track Station targets 2439 100 2481 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2482
+await-cmd 20 CrewCandidateStaffedColdAndBareSeparate$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=2450.5,y=100,z=2449.5,distance=..3] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=2440.5,y=100,z=2481.5,distance=..3] if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateStaffedColdAndBareSeparate
+cmd tp tester 2440.5 101 2483.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2483\.5
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 12 CrewCandidateStaffedRealReturnPreimage$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateStaffedRealReturnPreimage
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+wait 0.5
+bot use 2440 100 2482
+await-all 12 ^\[bot\] did: use 2440 100 2482$ && Reclaimed the Train Schedule
+bot input none
+await 8 ^\[bot\] did: input none$
+await-cmd 12 CrewCandidateBothFreshPaidPrograms$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"create:schedule"}].components."minecraft:custom_data".BareCrewTicket unless data entity tester Inventory[{id:"create:schedule"}].components."minecraft:custom_data".StaffedCrewTicket unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateBothFreshPaidPrograms
+await-cmd 8 Found 2 matching item && clear tester create:schedule 0
+cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await 8 following entity data: \[B;.*\]$
+cmd data get entity tester Inventory
+await 8 following entity data: \[
+# Disassemble only the staffed train after recovering its actual paid program; original bare train stays independent.
+bot hotbar 7
+await 8 ^\[bot\] did: hotbar 7$
+await-cmd 12 CrewCandidateStaffedDisassemblyHands$ && execute if data entity tester {SelectedItemSlot:7} unless data entity tester Inventory[{Slot:7b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"create:schedule"}].components."minecraft:custom_data".BareCrewTicket unless data entity tester Inventory[{id:"create:schedule"}].components."minecraft:custom_data".StaffedCrewTicket unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateStaffedDisassemblyHands
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+wait 0.4
+bot use 2440 100 2482
+await 8 ^\[bot\] did: use 2440 100 2482$
+bot input none
+await 8 ^\[bot\] did: input none$
+await-cmd 20 CrewCandidateStaffedPaidConductorReturned$ && execute if block 2440 101 2481 create:small_bogey[axis=x] if block 2440 102 2481 create:controls if block 2441 101 2481 minecraft:oak_planks if block 2441 102 2481 create:blaze_burner[blaze=kindled] if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"create:schedule"}].components."minecraft:custom_data".BareCrewTicket unless data entity tester Inventory[{id:"create:schedule"}].components."minecraft:custom_data".StaffedCrewTicket unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateStaffedPaidConductorReturned
+await-cmd 8 following block data: [1-9][0-9]*$ && data get block 2441 102 2481 burnTimeRemaining
+await-cmd 8 Found 2 matching item && clear tester create:schedule 0
+await-cmd 12 ^Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 && station 2451 100 2450
+bot quit
+stop
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2434 2442 2459 2455
+cmd forceload add 2434 2474 2459 2487
+await-cmd 35 CrewCandidateFinalColdArena$ && execute if loaded 2434 99 2442 if loaded 2459 99 2442 if loaded 2434 108 2455 if loaded 2459 108 2455 if loaded 2434 99 2474 if loaded 2459 99 2474 if loaded 2434 108 2487 if loaded 2459 108 2487 run say CrewCandidateFinalColdArena
+cmd tick sprint 4t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 20 CrewCandidateFinalColdPhysicalCustody$ && execute if block 2440 101 2481 create:small_bogey[axis=x] if block 2440 102 2481 create:controls if block 2441 101 2481 minecraft:oak_planks if block 2441 102 2481 create:blaze_burner[blaze=kindled] if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"create:schedule"}].components."minecraft:custom_data".BareCrewTicket unless data entity tester Inventory[{id:"create:schedule"}].components."minecraft:custom_data".StaffedCrewTicket unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateFinalColdPhysicalCustody
+await-cmd 8 following block data: [1-9][0-9]*$ && data get block 2441 102 2481 burnTimeRemaining
+await-cmd 8 Found 2 matching item && clear tester create:schedule 0
+await-cmd 12 ^Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 && station 2451 100 2450
+await-cmd 20 CrewCandidateBareFinalColdStillExactOrigin$ && execute at @e[type=minecraft:marker,tag=CrewBarePosition,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewCandidateBareFinalColdStillExactOrigin
+cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await 8 following entity data: \[B;.*\]$
+cmd data get entity tester Inventory
+await 8 following entity data: \[
+reject-log (?i)panicked|trapped|failed to register|could not save|\[bot\] error:
+bot quit
+stop

@@ -124,11 +124,15 @@ impl<'g> Frontier<'g> {
     }
 }
 
-/// A rearward service may only start from the true trailing wheel when an
-/// original directional conductor is present. Existing forward-only tickets
-/// retain their established admission when no directional crew is modeled.
+/// Ordinary scheduled searches require the corresponding actual conductor.
+/// Explicitly portable vehicles retain their established forward admission.
+fn admitted_directions([front, rear]: [bool; 2], portable: bool) -> [bool; 2] {
+    [front || (portable && !rear), rear]
+}
+
+/// A scheduled service searches from the actual wheel in each admitted direction.
 pub(super) fn for_train<'g>(
-    [front, rear]: [bool; 2],
+    occupied: [bool; 2],
     content: Content,
     train: &Train,
     graph: &'g TrackGraph,
@@ -148,7 +152,8 @@ pub(super) fn for_train<'g>(
             price,
         )
     };
-    let forward = (front || !rear).then(|| search(false)).flatten();
+    let [front, rear] = admitted_directions(occupied, train.portable_definition().is_some());
+    let forward = front.then(|| search(false)).flatten();
     let reverse = rear.then(|| search(true)).flatten();
     match (forward, reverse) {
         (Some(f), Some(r)) if f.cost < r.cost => Some((f, false)),
@@ -244,4 +249,24 @@ pub(super) fn nearest_within<'g>(
         frontier.expand(graph, edge, cost, Some(key), permitted, price);
     }
     frontier.finish(initial)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::admitted_directions;
+
+    #[test]
+    fn ordinary_schedule_never_invents_a_directional_conductor() {
+        for occupied in [[false, false], [true, false], [false, true], [true, true]] {
+            assert_eq!(admitted_directions(occupied, false), occupied);
+        }
+    }
+
+    #[test]
+    fn explicit_portable_admission_keeps_the_existing_forward_fallback() {
+        assert_eq!(admitted_directions([false, false], true), [true, false]);
+        assert_eq!(admitted_directions([true, false], true), [true, false]);
+        assert_eq!(admitted_directions([false, true], true), [false, true]);
+        assert_eq!(admitted_directions([true, true], true), [true, true]);
+    }
 }

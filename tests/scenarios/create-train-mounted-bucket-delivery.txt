@@ -13,7 +13,7 @@ cmd setblock 2453 103 2449 minecraft:dispenser[facing=north,triggered=false]
 cmd item replace block 2451 102 2449 container.4 with minecraft:water_bucket
 cmd item replace block 2452 102 2449 container.4 with minecraft:water_bucket[minecraft:custom_data={RefusedCarriageBucket:1b}]
 cmd item replace block 2453 103 2449 container.4 with minecraft:bucket 2
-steps create-assemble-train
+steps create-assemble-staffed-mounted-outlets
 cmd tp tester 2451.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2451\.5.*2451\.5
 cmd gamemode survival tester

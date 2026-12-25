@@ -4,7 +4,7 @@
 mods target/mods/create.mmc
 start
 steps create-track-and-bogey
-steps create-assemble-cargo
+steps create-assemble-staffed-cargo
 steps create-open-schedule
 await 10 \[bot\] dialog button: Item Cargo Condition
 bot click-label Item Cargo Condition

@@ -2,7 +2,7 @@
 mods target/mods/create.mmc
 start
 steps create-track-and-bogey
-steps create-assemble-train
+steps create-assemble-staffed-train
 steps create-open-schedule
 await 10 \[bot\] dialog button: Redstone Link -> create:mail_schedule/1/condition/6$
 bot click create:mail_schedule/1/condition_value/6/powered minecraft:iron_ingot minecraft:gold_ingot

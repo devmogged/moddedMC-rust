@@ -27,7 +27,7 @@ bot use 2411 104 2449
 wait 0.5
 bot use 2412 103 2450
 await-cmd 8 Track Station targets 2411 104 2449 Connected && station 2412 104 2450
-steps create-carriage-grade-body
+steps create-carriage-staffed-grade-body
 cmd fill 2428 102 2452 2428 109 2452 minecraft:barrel[facing=up,open=false]
 cmd setblock 2451 100 2451 minecraft:stone
 cmd gamemode survival tester

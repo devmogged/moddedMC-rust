@@ -123,6 +123,21 @@ bot Builder await-teleport
 cmd fill 2450 102 2450 2455 102 2450 minecraft:slime_block
 cmd setblock 2455 102 2451 minecraft:dropper[facing=south,triggered=false]
 cmd item replace block 2455 102 2451 container.4 with minecraft:copper_ingot[minecraft:custom_data={GradeCargo:71}] 64
+cmd execute if block 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false] if block 2451 102 2449 minecraft:air unless entity @e[type=minecraft:marker,x=2451,y=102,z=2449.5,distance=..0.2] run say CrewStockCargo_2450_2449Free
+expect CrewStockCargo_2450_2449Free$
+cmd setblock 2451 102 2449 create:blaze_burner[blaze=smouldering,facing=east]
+cmd execute if block 2451 102 2449 create:blaze_burner[blaze=smouldering,facing=east] if block 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false] run say CrewStockCargo_2450_2449Physical
+expect CrewStockCargo_2450_2449Physical$
+cmd item replace entity Builder weapon.mainhand with create:super_glue
+tick 10
+bot Builder use 2450 102 2449 south
+tick 10
+cmd execute if data entity Builder Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockCargo_2450_2449Selected
+expect CrewStockCargo_2450_2449Selected$
+bot Builder use 2451 102 2449 south
+tick 10
+cmd execute if entity @e[type=minecraft:marker,x=2451,y=102,z=2449.5,distance=..0.2] unless data entity Builder Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockCargo_2450_2449Glued
+expect CrewStockCargo_2450_2449Glued$
 cmd item replace entity Builder weapon.mainhand with create:super_glue
 bot Builder use 2450 101 2449 south
 tick 8
@@ -141,6 +156,8 @@ tick 8
 tick 12
 cmd station 2451 100 2450
 expect Docked Carriages=1 WheelPoints=2$
+cmd execute if block 2451 102 2449 minecraft:air if block 2450 102 2449 minecraft:air run say CrewStockCargo_2450_2449Captured
+expect CrewStockCargo_2450_2449Captured$
 bot Builder input none
 tick 8
 cmd tag @e[type=minecraft:block_display,x=2450.5,y=101.5,z=2449.5,distance=..0.13,nbt={transformation:{translation:[4.5f,0.5f,1.5f]}}] add rear_grade_dropper

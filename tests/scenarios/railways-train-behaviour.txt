@@ -71,16 +71,40 @@ bot use 2451 101 2447 up
 await-cmd 10 ^Test passed$ && execute if block 2451 101 2447 railways:invisible_bogey[axis=x]
 bot input none
 cmd setblock 2451 101 2447 minecraft:air
-cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+await-cmd 10 CrewWhistleCabGeometryFree$ && execute if block 2450 101 2449 railways:doubleaxle_bogey[axis=x] if block 2450 102 2449 minecraft:air if block 2449 102 2449 minecraft:air if block 2450 103 2449 minecraft:air if block 2450 102 2448 minecraft:air unless entity @e[type=minecraft:iron_golem,x=2450.5,y=102,z=2448.5,distance=..2] run say CrewWhistleCabGeometryFree
+cmd setblock 2449 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 2450 102 2449 create:red_seat
+await-cmd 10 CrewWhistlePhysicalCabReady$ && execute if block 2449 102 2449 create:controls[facing=east,open=false,waterlogged=false] if block 2450 102 2449 create:red_seat if block 2450 103 2449 minecraft:air run say CrewWhistlePhysicalCabReady
 cmd item replace entity tester weapon.mainhand with create:super_glue
 wait 0.5
 bot use 2450 101 2449 south
+await 8 ^\[bot\] did: use 2450 101 2449 south$
+await-cmd 8 CrewWhistlePhysicalGlueSelected$ && execute if data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewWhistlePhysicalGlueSelected
 wait 0.5
-bot use 2450 102 2449 south
+bot use 2449 102 2449 south
+await 8 ^\[bot\] did: use 2449 102 2449 south$
 wait 0.5
-cmd execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25]
+cmd execute if entity @e[type=minecraft:marker,x=2450,y=101,z=2449.5,distance=..0.25]
 wait 0.5
 expect Test passed
+cmd setblock 2450 102 2448 create:andesite_casing
+cmd tp tester 2450.5 101 2446.5
+await Teleported tester
+cmd item replace entity tester weapon.mainhand with railways:blue_conductor_cap[minecraft:custom_data={CrewWhistleCap:1105}] 1
+await-cmd 12 CrewWhistleExactCapPayer$ && execute if entity @a[name=tester,gamemode=survival] if block 2450 102 2448 create:andesite_casing if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewWhistleCap:1105}}}] run say CrewWhistleExactCapPayer
+bot use 2450 102 2448 north
+await 8 ^\[bot\] did: use 2450 102 2448 north$
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=2450.5,y=102,z=2448.5,distance=..2]
+cmd tag @e[type=minecraft:iron_golem,x=2450.5,y=102,z=2448.5,distance=..2,limit=1] add CrewWhistlePhysicalDriver
+await-cmd 12 CrewWhistleCapActuallyPaid$ && execute if block 2450 102 2448 minecraft:air if entity @e[type=minecraft:iron_golem,tag=CrewWhistlePhysicalDriver,limit=1,nbt={data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewWhistleCap:1105}}}}}] unless data entity tester Inventory[{id:"railways:blue_conductor_cap"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:blue_conductor_cap"}}] run say CrewWhistleCapActuallyPaid
+cmd data get entity @e[tag=CrewWhistlePhysicalDriver,limit=1] UUID
+await 8 following entity data: \[I;.*\]$
+cmd data merge entity @e[tag=CrewWhistlePhysicalDriver,limit=1] {NoGravity:0b,NoAI:0b}
+cmd tp @e[tag=CrewWhistlePhysicalDriver,limit=1] 2450.5 104.5 2449.5
+await-cmd 12 CrewWhistlePaidConductorOnPhysicalSeat$ && execute as @e[type=minecraft:iron_golem,tag=CrewWhistlePhysicalDriver,limit=1,nbt={data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewWhistleCap:1105}}}}}] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say CrewWhistlePaidConductorOnPhysicalSeat
+cmd data merge entity @e[tag=CrewWhistlePhysicalDriver,limit=1] {NoGravity:1b,NoAI:1b}
+cmd tp tester 2451.5 101 2447.5 90 35
+await Teleported tester
 cmd item replace entity tester weapon.mainhand with minecraft:air
 bot input sneak
 wait 0.5
@@ -89,6 +113,10 @@ wait 0.5
 cmd station 2451 100 2450
 wait 0.5
 expect Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2$
+await-cmd 12 CrewWhistleRealMountedRider$ && execute if block 2450 101 2449 minecraft:air if block 2450 102 2449 minecraft:air if block 2449 102 2449 minecraft:air run say CrewWhistleRealMountedRider
+await-cmd 12 CrewWhistlePhysicalTrainSeat$ && execute as @e[type=minecraft:iron_golem,tag=CrewWhistlePhysicalDriver,limit=1,nbt={data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewWhistleCap:1105}}}}}] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say CrewWhistlePhysicalTrainSeat
+cmd data get entity @e[tag=CrewWhistlePhysicalDriver,limit=1] UUID
+await 8 following entity data: \[I;.*\]$
 bot input none
 wait 0.5
 
@@ -98,17 +126,13 @@ await Teleported tester
 cmd item replace entity tester weapon.mainhand with railways:buffer
 bot use 2444 100 2449 up
 await-cmd 10 ^Test passed$ && execute if block 2444 101 2449 railways:buffer
-cmd setblock 2450 102 2448 create:andesite_casing
-cmd tp tester 2450.5 101 2446.5
+cmd tp tester 2450.5 101 2447.5 0 15
 await Teleported tester
-cmd item replace entity tester weapon.mainhand with railways:blue_conductor_cap
-bot use 2450 102 2448 north
-await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=2450.5,y=102,z=2448.5,distance=..2]
-cmd data merge entity @e[type=minecraft:iron_golem,x=2450.5,y=102,z=2448.5,distance=..2,limit=1] {NoGravity:1b,NoAI:1b}
-cmd tp @e[type=minecraft:iron_golem,x=2450.5,y=102,z=2448.5,distance=..2,limit=1] 2450.5 102 2448.5
+await-cmd 12 CrewWhistleActualRiderBeforeBind$ && execute as @e[type=minecraft:iron_golem,tag=CrewWhistlePhysicalDriver,limit=1,nbt={data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewWhistleCap:1105}}}}}] on vehicle if entity @s[type=minecraft:item_display,x=2450.5,y=102,z=2449.5,distance=..1,nbt={data:{"create:train_seat":{active:1b}}}] run say CrewWhistleActualRiderBeforeBind
 cmd item replace entity tester weapon.mainhand with railways:conductor_whistle
 wait 0.5
-bot use-entity minecraft:iron_golem 2450.5 102 2448.5 main
+bot use-entity minecraft:iron_golem 2450.5 102 2449.5 main
+await 8 ^\[bot\] did: use-entity minecraft:iron_golem 2450\.5 102 2449\.5 main$
 await 10 \[bot\] sound: create:peculiar_bell_use
 await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{id:"railways:conductor_whistle"}].components."minecraft:custom_data"."moddedmc:data"
 bot quit
@@ -118,6 +142,9 @@ start
 botstart tester
 await 20 \[bot\] joined as tester
 await-cmd 10 Track Station targets .* Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+await-cmd 15 CrewWhistleColdBoundRider$ && execute as @e[type=minecraft:iron_golem,tag=CrewWhistlePhysicalDriver,limit=1,nbt={data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewWhistleCap:1105}}}}}] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say CrewWhistleColdBoundRider
+cmd data get entity @e[tag=CrewWhistlePhysicalDriver,limit=1] UUID
+await 8 following entity data: \[I;.*\]$
 cmd tp tester 2441.5 101 2451.5 90 35
 await Teleported tester
 bot use 2441 100 2449 up
@@ -134,6 +161,9 @@ botstart tester
 await 20 \[bot\] joined as tester
 await-cmd 15 ^Test passed$ && execute if block 2441 100 2448 railways:conductor_whistle[color=blue]
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=2445,y=101,z=2449,dx=4,dy=3,dz=1]
+await-cmd 15 CrewWhistleColdFlagSameRider$ && execute as @e[type=minecraft:iron_golem,tag=CrewWhistlePhysicalDriver,limit=1,nbt={data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewWhistleCap:1105}}}}}] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say CrewWhistleColdFlagSameRider
+cmd data get entity @e[tag=CrewWhistlePhysicalDriver,limit=1] UUID
+await 8 following entity data: \[I;.*\]$
 # Change the destination while the train waits at the buffer on its first route.
 cmd tp tester 2442.5 101 2451.5 90 35
 await Teleported tester
@@ -148,6 +178,9 @@ await Teleported tester
 bot use 2440 100 2450
 await-cmd 20 Track Station targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=2440.5,y=102,z=2449.5,distance=..1.5]
+await-cmd 12 CrewWhistleTerminalSamePaidRider$ && execute as @e[type=minecraft:iron_golem,tag=CrewWhistlePhysicalDriver,limit=1,nbt={data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewWhistleCap:1105}}}}}] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say CrewWhistleTerminalSamePaidRider
+cmd data get entity @e[tag=CrewWhistlePhysicalDriver,limit=1] UUID
+await 8 following entity data: \[I;.*\]$
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

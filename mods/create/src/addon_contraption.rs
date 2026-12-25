@@ -267,6 +267,13 @@ pub(crate) fn registered(id: &str) -> bool {
     hooks(id).is_some()
 }
 
+/// Create: More Recipes 1.2.1 attaches its unconditional conductor behaviour
+/// to this block. Require the actual native add-on registration; presentation
+/// resources and arbitrary datapack IDs cannot authorize a train.
+pub(crate) fn train_conductor(id: &str) -> bool {
+    id == "cmr:snowman_cooler" && registered(id)
+}
+
 pub(crate) fn capture(world: World<'_>, position: Pos, entry: &PaletteEntry) -> Option<Tag> {
     let snapshot = world.entity_snapshot(position)?;
     if snapshot.state != entry.state()? {

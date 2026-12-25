@@ -4,7 +4,7 @@
 mods target/mods/create.mmc target/mods/railways.mmc
 start
 steps create-track-and-bogey
-steps create-assemble-train
+steps create-assemble-staffed-train
 await-cmd 20 ^Test passed$ && execute if loaded 2515 100 2451
 cmd fill 2514 101 2450 2516 105 2452 minecraft:air
 cmd setblock 2515 100 2451 minecraft:stone

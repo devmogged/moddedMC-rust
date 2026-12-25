@@ -62,7 +62,9 @@ expect ^Test passed$
 cmd setblock 10 153 1 create:controls[facing=east,open=false,waterlogged=false]
 cmd item replace entity TestClient hotbar.0 with create:super_glue
 cmd setblock 11 152 1 minecraft:barrel
-cmd setblock 11 153 1 minecraft:stone
+cmd setblock 11 153 1 create:blaze_burner[blaze=smouldering,facing=east]
+cmd execute if block 11 153 1 create:blaze_burner[blaze=smouldering,facing=east] if block 10 153 1 create:controls[facing=east,open=false,waterlogged=false] if block 11 152 1 minecraft:barrel run say CrewFixturePhysicalDecorativeCab
+expect CrewFixturePhysicalDecorativeCab$
 # The first fuel burns for 50 ticks. The release consumes the lava bucket on the long rail trip.
 cmd item replace block 11 152 1 container.0 with minecraft:bamboo
 cmd item replace block 11 152 1 container.1 with minecraft:lava_bucket
@@ -93,6 +95,8 @@ cmd station 11 151 2
 expect Docked Carriages=1 WheelPoints=2$
 cmd execute if block 11 152 1 minecraft:air
 expect ^Test passed$
+cmd execute if block 11 153 1 minecraft:air if block 11 152 1 minecraft:air run say CrewFixtureDecorativeCabCaptured
+expect CrewFixtureDecorativeCabCaptured$
 cmd item replace entity TestClient hotbar.0 with create:schedule
 client camera {"pos":[-35.5,151,4.5],"yaw":180,"pitch":35}
 client look_at {"pos":[-35.5,151.5,2.5]}

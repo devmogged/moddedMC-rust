@@ -1,0 +1,44 @@
+cmd tp tester 2451.5 102 2447.5 90 35
+await 8 \[bot\] teleported to .*2451\.5.*2447\.5
+# Four wheel points bound one long body. Unlike the single bogey in the
+# stock client case, its grade follows the two bogey centres, not one axle.
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+await 8 Replaced a slot on tester with \[Train Casing\]
+bot use 2454 100 2449
+await-cmd 8 ^Test passed$ && execute if block 2454 101 2449 create:small_bogey[axis=x]
+cmd setblock 2454 102 2449 minecraft:slime_block
+cmd fill 2450 102 2450 2455 102 2450 minecraft:slime_block
+cmd setblock 2455 102 2451 minecraft:dropper[facing=south,triggered=false]
+cmd item replace block 2455 102 2451 container.4 with minecraft:copper_ingot[minecraft:custom_data={GradeCargo:71}] 64
+await-cmd 10 CrewCargoCab_2450_2449Free$ && execute if block 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false] if block 2451 102 2449 minecraft:air unless entity @e[type=minecraft:marker,x=2451,y=102,z=2449.5,distance=..0.2] run say CrewCargoCab_2450_2449Free
+cmd setblock 2451 102 2449 create:blaze_burner[blaze=smouldering,facing=east]
+await-cmd 10 CrewCargoCab_2450_2449Physical$ && execute if block 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false] if block 2451 102 2449 create:blaze_burner[blaze=smouldering,facing=east] run say CrewCargoCab_2450_2449Physical
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 8 Replaced a slot on tester with \[Super Glue\]
+bot use 2450 102 2449 south
+await 8 ^\[bot\] did: use 2450 102 2449 south$
+await-cmd 10 CrewCargoCab_2450_2449Selected$ && execute if data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewCargoCab_2450_2449Selected
+bot use 2451 102 2449 south
+await 8 ^\[bot\] did: use 2451 102 2449 south$
+await-cmd 10 CrewCargoCab_2450_2449Glued$ && execute if entity @e[type=minecraft:marker,x=2451,y=102,z=2449.5,distance=..0.2] unless data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewCargoCab_2450_2449Glued
+cmd item replace entity tester weapon.mainhand with create:super_glue
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2450 102 2449 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25]
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+await-cmd 12 Docked Carriages=1 WheelPoints=4$ && station 2451 100 2450
+await-cmd 10 CrewCargoCab_2450_2449Captured$ && execute if block 2451 102 2449 minecraft:air if block 2450 102 2449 minecraft:air run say CrewCargoCab_2450_2449Captured
+bot input none
+# Native block-display NBT encodes its pack's numeric state. Identify the
+# original rear model in local coordinates while the carriage is still level.
+cmd tag @e[type=minecraft:block_display,x=2450.5,y=101.5,z=2449.5,distance=..0.13,nbt={transformation:{translation:[4.5f,0.5f,1.5f]}}] add rear_grade_dropper
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:block_display,tag=rear_grade_dropper]
+await-cmd 8 entity data: -?0(?:\.0+)?f$ && data get entity @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1] transformation.left_rotation[2]
+cmd tag @e[type=minecraft:item_display,x=2450.5,y=100,z=2449.5,distance=..0.25,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] add front_truck_frame
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,tag=front_truck_frame]
+cmd tag @e[type=minecraft:item_display,x=2454.5,y=100,z=2449.5,distance=..0.25,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] add trailing_truck_frame
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,tag=trailing_truck_frame]

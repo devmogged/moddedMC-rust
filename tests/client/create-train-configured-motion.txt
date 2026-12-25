@@ -113,7 +113,9 @@ tick 4
 cmd station 11 151 2
 expect Assembling$
 cmd setblock 11 152 1 minecraft:barrel
-cmd setblock 11 153 1 minecraft:stone
+cmd setblock 11 153 1 create:blaze_burner[blaze=smouldering,facing=east]
+cmd execute if block 11 153 1 create:blaze_burner[blaze=smouldering,facing=east] if block 10 153 1 create:controls[facing=east,open=false,waterlogged=false] if block 11 152 1 minecraft:barrel run say CrewFixturePhysicalDecorativeCab
+expect CrewFixturePhysicalDecorativeCab$
 # The first fuel burns for 50 ticks. The release consumes the lava bucket on the slower final approach.
 cmd item replace block 11 152 1 container.0 with minecraft:bamboo
 cmd item replace block 11 152 1 container.1 with minecraft:lava_bucket
@@ -144,6 +146,8 @@ cmd station 11 151 2
 expect Docked Carriages=1 WheelPoints=2$
 cmd execute if block 11 152 1 minecraft:air
 expect ^Test passed$
+cmd execute if block 11 153 1 minecraft:air if block 11 152 1 minecraft:air run say CrewFixtureDecorativeCabCaptured
+expect CrewFixtureDecorativeCabCaptured$
 cmd tag @e[type=minecraft:block_display,x=10.5,y=152.5,z=1.5,distance=..0.3,sort=nearest,limit=1] add motion_charge
 cmd execute if entity @e[type=minecraft:block_display,tag=motion_charge]
 expect ^Test passed\. Count: 1$

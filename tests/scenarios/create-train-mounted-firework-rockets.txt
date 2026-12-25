@@ -6,7 +6,7 @@ steps create-track-and-bogey
 cmd setblock 2451 101 2449 minecraft:slime_block
 cmd setblock 2451 102 2449 minecraft:dispenser[facing=north,triggered=false]
 cmd item replace block 2451 102 2449 container.4 with minecraft:firework_rocket[minecraft:fireworks={flight_duration:3,explosions:[{shape:"burst",colors:[I;65280],fade_colors:[I;16777215],has_twinkle:true}]},minecraft:custom_data={TrainRocketMark:81}] 2
-steps create-assemble-train
+steps create-assemble-staffed-mounted-outlets
 cmd forceload add 2437 2424 2457 2451
 cmd tp tester 2451.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2451\.5.*2451\.5

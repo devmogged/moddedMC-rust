@@ -162,6 +162,17 @@ wait 0.5
 bot use 2454 100 2440
 wait 0.5
 cmd setblock 2454 102 2440 create:controls[facing=east,open=false,waterlogged=false]
+await-cmd 10 CrewCargoCab_2454_2440Free$ && execute if block 2454 102 2440 create:controls[facing=east,open=false,waterlogged=false] if block 2455 102 2440 minecraft:air unless entity @e[type=minecraft:marker,x=2455,y=102,z=2440.5,distance=..0.2] run say CrewCargoCab_2454_2440Free
+cmd setblock 2455 102 2440 create:blaze_burner[blaze=smouldering,facing=east]
+await-cmd 10 CrewCargoCab_2454_2440Physical$ && execute if block 2454 102 2440 create:controls[facing=east,open=false,waterlogged=false] if block 2455 102 2440 create:blaze_burner[blaze=smouldering,facing=east] run say CrewCargoCab_2454_2440Physical
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 8 Replaced a slot on tester with \[Super Glue\]
+bot use 2454 102 2440 south
+await 8 ^\[bot\] did: use 2454 102 2440 south$
+await-cmd 10 CrewCargoCab_2454_2440Selected$ && execute if data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewCargoCab_2454_2440Selected
+bot use 2455 102 2440 south
+await 8 ^\[bot\] did: use 2455 102 2440 south$
+await-cmd 10 CrewCargoCab_2454_2440Glued$ && execute if entity @e[type=minecraft:marker,x=2455,y=102,z=2440.5,distance=..0.2] unless data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewCargoCab_2454_2440Glued
 cmd item replace entity tester weapon.mainhand with create:super_glue
 wait 0.5
 bot use 2454 101 2440 south
@@ -183,6 +194,7 @@ wait 0.5
 cmd station 2454 100 2441
 wait 0.5
 expect Track Station targets 2453 100 2440 Connected .* Docked Carriages=1 WheelPoints=2$
+await-cmd 10 CrewCargoCab_2454_2440Captured$ && execute if block 2455 102 2440 minecraft:air if block 2454 102 2440 minecraft:air run say CrewCargoCab_2454_2440Captured
 bot input none
 cmd tp tester 2454.5 101 2442.5 180 35
 cmd gamemode survival tester

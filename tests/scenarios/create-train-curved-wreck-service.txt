@@ -2,7 +2,7 @@
 mods target/mods/create.mmc
 start
 botstart tester
-steps create-train-freight-collision-room
+steps create-train-staffed-freight-collision-room
 cmd item replace entity tester weapon.mainhand with create:wrench
 cmd tp tester 2443.5 101 2452.5 180 5
 await 8 \[bot\] teleported to .*2443\.5.*2452\.5

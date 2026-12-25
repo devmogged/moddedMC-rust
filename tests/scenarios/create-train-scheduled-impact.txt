@@ -3,7 +3,7 @@ mods target/mods/create.mmc
 config-file ../fixtures/create-train-impact/server.toml create/server.toml
 start
 steps create-track-and-bogey
-steps create-assemble-train
+steps create-assemble-staffed-train
 steps create-grounded-train-impact-witness
 cmd item replace entity tester weapon.mainhand with create:schedule
 cmd tp tester 2440.5 101 2451.5 180 30

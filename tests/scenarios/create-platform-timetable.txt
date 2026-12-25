@@ -3,7 +3,7 @@
 mods target/mods/create.mmc
 start
 steps create-track-and-bogey
-steps create-assemble-train
+steps create-assemble-staffed-train
 steps create-two-named-platforms
 cmd fill 2442 101 2453 2448 101 2453 create:display_board[facing=north]
 cmd setblock 2449 101 2453 create:cogwheel[axis=z]

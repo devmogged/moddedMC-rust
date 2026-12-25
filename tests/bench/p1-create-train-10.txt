@@ -202,6 +202,17 @@ await-cmd 8 Test passed && execute if block 2481 101 2440 create:small_bogey
 cmd tp bench 2454.5 101 2438.5 90 35
 await 5 \[bot\] teleported to .*2454\.5.*2438\.5
 cmd setblock 2454 102 2440 create:controls[facing=east,open=false,waterlogged=false]
+await-cmd 8 CrewBenchForwardFree$ && execute if block 2455 102 2440 minecraft:air if block 2454 102 2440 create:controls[facing=east,open=false,waterlogged=false] run say CrewBenchForwardFree
+cmd setblock 2455 102 2440 create:blaze_burner[blaze=smouldering,facing=east]
+await-cmd 8 CrewBenchForwardPhysical$ && execute if block 2455 102 2440 create:blaze_burner[blaze=smouldering,facing=east] run say CrewBenchForwardPhysical
+cmd item replace entity bench weapon.mainhand with create:super_glue
+await 8 Replaced a slot on bench with \[Super Glue\]
+bot use 2454 102 2440 south
+await 8 ^\[bot\] did: use 2454 102 2440 south$
+await-cmd 8 CrewBenchGlueSelected$ && execute if data entity bench Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewBenchGlueSelected
+bot use 2455 102 2440 south
+await 8 ^\[bot\] did: use 2455 102 2440 south$
+await-cmd 8 CrewBenchForwardGlued$ && execute if entity @e[type=minecraft:marker,x=2455,y=102,z=2440.5,distance=..0.2] unless data entity bench Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewBenchForwardGlued
 cmd item replace entity bench weapon.mainhand with create:super_glue
 wait 0.5
 bot use 2454 101 2440 south
@@ -281,6 +292,7 @@ wait 0.5
 cmd station 2454 100 2441
 wait 0.5
 expect Track Station targets 2453 100 2440 Connected .* Docked Carriages=10 WheelPoints=20$
+await-cmd 8 CrewBenchForwardCaptured$ && execute if block 2455 102 2440 minecraft:air if block 2454 102 2440 minecraft:air run say CrewBenchForwardCaptured
 bot input none
 
 cmd tp bench 2453.5 101 2462.5 180 35

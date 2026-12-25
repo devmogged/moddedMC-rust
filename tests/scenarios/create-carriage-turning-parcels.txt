@@ -36,6 +36,17 @@ cmd setblock 2450 102 2451 minecraft:dropper[facing=south,triggered=false]
 cmd setblock 2450 103 2451 minecraft:dispenser[facing=south,triggered=false]
 cmd item replace block 2450 102 2451 container.2 with minecraft:iron_ingot[minecraft:custom_data={BentDelivery:49}] 32
 cmd item replace block 2450 103 2451 container.4 with minecraft:glass_bottle 2
+await-cmd 10 CrewCargoCab_2450_2449Free$ && execute if block 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false] if block 2451 102 2449 minecraft:air unless entity @e[type=minecraft:marker,x=2451,y=102,z=2449.5,distance=..0.2] run say CrewCargoCab_2450_2449Free
+cmd setblock 2451 102 2449 create:blaze_burner[blaze=smouldering,facing=east]
+await-cmd 10 CrewCargoCab_2450_2449Physical$ && execute if block 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false] if block 2451 102 2449 create:blaze_burner[blaze=smouldering,facing=east] run say CrewCargoCab_2450_2449Physical
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 8 Replaced a slot on tester with \[Super Glue\]
+bot use 2450 102 2449 south
+await 8 ^\[bot\] did: use 2450 102 2449 south$
+await-cmd 10 CrewCargoCab_2450_2449Selected$ && execute if data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewCargoCab_2450_2449Selected
+bot use 2451 102 2449 south
+await 8 ^\[bot\] did: use 2451 102 2449 south$
+await-cmd 10 CrewCargoCab_2450_2449Glued$ && execute if entity @e[type=minecraft:marker,x=2451,y=102,z=2449.5,distance=..0.2] unless data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewCargoCab_2450_2449Glued
 cmd item replace entity tester weapon.mainhand with create:super_glue
 cmd tp tester 2451.5 101 2447.5 90 35
 await 8 \[bot\] teleported to .*2451\.5.*2447\.5
@@ -48,6 +59,7 @@ bot input sneak
 wait 0.5
 bot use 2451 100 2450
 await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+await-cmd 10 CrewCargoCab_2450_2449Captured$ && execute if block 2451 102 2449 minecraft:air if block 2450 102 2449 minecraft:air run say CrewCargoCab_2450_2449Captured
 bot input none
 cmd fill 2433 102 2438 2433 102 2441 minecraft:barrel[facing=up,open=false]
 cmd fill 2439 102 2438 2439 102 2441 minecraft:barrel[facing=up,open=false]

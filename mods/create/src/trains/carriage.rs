@@ -103,16 +103,15 @@ pub(super) struct Carriage {
 /// a live query; irrelevant carriage cargo is never rescanned per tick.
 #[derive(Default)]
 struct ConductorSites {
-    burners: [bool; 2],
+    blocks: [bool; 2],
+    seat_sides: [bool; 2],
     seats: std::collections::HashMap<[i32; 3], [bool; 2]>,
 }
 
-/// Actual release cab geometry is distinct from a bare controls-only extension
-/// train, which still has its legacy forward service.
+/// Actual directional conductor authority of the captured physical carriages.
 #[derive(Clone, Copy, Default)]
 pub(super) struct CabCrew {
     pub(super) occupied: [bool; 2],
-    pub(super) has_station: bool,
 }
 
 impl ConductorSites {
@@ -134,14 +133,14 @@ impl ConductorSites {
             .collect();
         for (&local, &entry) in &blocks {
             let is_seat = crate::seat::is_seat(&entry.name);
-            let burner = entry.name == crate::blaze_burner::ID
+            let block_conductor = (entry.name == crate::blaze_burner::ID
                 && entry.properties.get("blaze").is_some_and(|heat| {
                     matches!(
                         heat.as_str(),
                         "smouldering" | "fading" | "kindled" | "seething"
                     )
-                });
-            if !is_seat && !burner {
+                })) || crate::addon_contraption::train_conductor(&entry.name);
+            if !is_seat && !block_conductor {
                 continue;
             }
             let sides = cab_sides(local, axis, |at| blocks.get(&at).copied());
@@ -150,8 +149,11 @@ impl ConductorSites {
             }
             if is_seat {
                 sites.seats.insert(local, sides);
+                for (side, present) in sites.seat_sides.iter_mut().zip(sides) {
+                    *side |= present;
+                }
             } else {
-                for (side, present) in sites.burners.iter_mut().zip(sides) {
+                for (side, present) in sites.blocks.iter_mut().zip(sides) {
                     *side |= present;
                 }
             }
@@ -469,18 +471,21 @@ impl Train {
         }
     }
 
-    /// Original conductor seats are directional, as are nonempty Blaze
-    /// Burners next to controls. A nearby mob or a bare second cab is not
-    /// authority to drive an itinerary backwards.
+    /// Original conductor seats and registered block conductors are directional.
+    /// A nearby mob or bare Controls cannot authorize an ordinary itinerary.
     pub(super) fn staffed_cabs(&self) -> CabCrew {
         let mut crew = CabCrew::default();
         for carriage in &self.carriages {
             let sites = carriage
                 .conductor_sites
                 .get_or_init(|| ConductorSites::collect(carriage));
-            crew.has_station |= sites.burners != [false; 2] || !sites.seats.is_empty();
-            crew.occupied[0] |= sites.burners[0] || carriage.front_conductor;
-            crew.occupied[1] |= sites.burners[1] || carriage.back_conductor;
+            // A last verified passenger observation belongs only to an actual
+            // captured, directionally eligible seat. Block conductors own their
+            // physical direction directly, even before passengers are restored.
+            crew.occupied[0] |=
+                sites.blocks[0] || (sites.seat_sides[0] && carriage.front_conductor);
+            crew.occupied[1] |=
+                sites.blocks[1] || (sites.seat_sides[1] && carriage.back_conductor);
             if crew.occupied == [true; 2] {
                 break;
             }
@@ -1154,7 +1159,7 @@ impl Carriage {
         let sites = self
             .conductor_sites
             .get_or_init(|| ConductorSites::collect(self));
-        let mut observed = sites.burners;
+        let mut observed = sites.blocks;
         for seat in &self.seats {
             let Some(sides) = sites.seats.get(&seat.local) else {
                 continue;

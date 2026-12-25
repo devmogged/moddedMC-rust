@@ -4,7 +4,7 @@
 mods target/mods/create.mmc
 start
 steps create-track-and-bogey
-steps create-assemble-cargo
+steps create-assemble-staffed-cargo
 steps create-open-schedule
 await 8 \[bot\] dialog button: Wait at destination 1 -> create:mail_schedule/1/stop_groups$
 bot click create:mail_schedule/1/stop_groups/item_threshold >10 & delay 1s

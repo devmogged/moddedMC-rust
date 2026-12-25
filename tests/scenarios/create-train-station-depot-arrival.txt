@@ -2,7 +2,7 @@
 mods target/mods/create.mmc
 start
 steps create-track-and-bogey
-steps create-assemble-train
+steps create-assemble-staffed-train
 cmd fill 2444 100 2446 2446 100 2447 minecraft:stone
 cmd setblock 2445 100 2451 minecraft:stone
 cmd tp tester 2445.5 101 2447.5 90 35

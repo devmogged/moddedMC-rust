@@ -99,7 +99,9 @@ expect ^Test passed$
 cmd setblock 2 153 1 create:controls[facing=east,open=false,waterlogged=false]
 # Match the solid roof face used by the native recovery and the stock relocation case.
 cmd setblock 3 152 1 minecraft:barrel
-cmd setblock 3 153 1 minecraft:stone
+cmd setblock 3 153 1 create:blaze_burner[blaze=smouldering,facing=east]
+cmd execute if block 3 153 1 create:blaze_burner[blaze=smouldering,facing=east] if block 2 153 1 create:controls[facing=east,open=false,waterlogged=false] if block 3 152 1 minecraft:barrel run say CrewFixturePhysicalDecorativeCab
+expect CrewFixturePhysicalDecorativeCab$
 cmd item replace block 3 152 1 container.0 with minecraft:iron_ingot[minecraft:custom_data={FreightCargo:75}] 5
 cmd execute if data block 3 152 1 Items[{Slot:0b,id:"minecraft:iron_ingot",count:5}]
 expect ^Test passed$

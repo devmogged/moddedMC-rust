@@ -3,7 +3,7 @@
 mods target/mods/create.mmc target/mods/railways.mmc
 start
 steps create-track-and-bogey
-steps create-assemble-train
+steps create-assemble-staffed-train
 steps create-open-schedule
 await 10 \[bot\] dialog button: Wait groups -> create:mail_schedule/1/groups$
 bot click create:mail_schedule/1/groups/powered | railways:loaded & delay 3s

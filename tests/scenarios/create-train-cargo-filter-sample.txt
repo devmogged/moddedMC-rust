@@ -3,7 +3,7 @@
 mods target/mods/create.mmc
 start
 steps create-track-and-bogey
-steps create-assemble-cargo
+steps create-assemble-staffed-cargo
 cmd item replace entity tester weapon.offhand with create:filter[minecraft:custom_data={"create:list_filter":{Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainCargo:19}}}],Deny:0b,RespectComponents:1b}}] 1
 await-cmd 5 entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
 steps create-open-schedule

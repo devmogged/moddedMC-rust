@@ -1637,10 +1637,8 @@ pub(super) struct InstructionStep<'a, 'g> {
 
 impl InstructionStep<'_, '_> {
     fn lacks_crew(&mut self, train: &Train) -> bool {
-        let crew = train.staffed_cabs();
-        let missing = crew.has_station
-            && train.portable_definition().is_none()
-            && crew.occupied == [false; 2];
+        let missing = train.portable_definition().is_none()
+            && train.staffed_cabs().occupied == [false; 2];
         if missing {
             self.status.observe(true, false);
         }
@@ -2529,10 +2527,14 @@ impl ScheduleRunner {
         status: &mut super::train_status::TrainStatus,
     ) -> (bool, bool) {
         status.observe(true, opposite);
+        // Always clear any durable movement even while a route retry is pending.
+        // Retain an already scheduled retry so an absent crew cannot renew it every tick.
+        if self.route.is_some() || time >= self.retry_at {
+            self.retry_at = time.saturating_add(RETRY_TICKS);
+        }
         self.route = None;
         self.waypoint_speed = None;
         self.speed = 0.0;
-        self.retry_at = time.saturating_add(RETRY_TICKS);
         self.signal_wait_subticks = 0;
         let changed = train.schedule.as_mut().is_some_and(|schedule| {
             schedule.clear_reservations() | schedule.clear_motion() | schedule.clear_signal_wait()
@@ -2624,6 +2626,8 @@ impl ScheduleRunner {
                 .flatten()
         });
         let train_id = train.id;
+        let crew = train.staffed_cabs();
+        let require_driver = train.portable_definition().is_none();
         let Some(schedule) = train.schedule.as_mut() else {
             return (false, false);
         };
@@ -2668,6 +2672,13 @@ impl ScheduleRunner {
             self.speed = 0.0;
             return (false, false);
         }
+        // DestinationInstruction requires crew before starting an ordinary
+        // leg, including a new entry already at its physical destination.
+        // Completed entries, existing dwell and immediate instructions above
+        // keep their separately owned release progression.
+        if require_driver && crew.occupied == [false; 2] {
+            return self.stop_without_driver(train, time, false, status);
+        }
         if repeat_here || (schedule.named.is_some() && dock.as_ref() == Some(&destination)) {
             if waypoint {
                 self.finish_waypoint(train, destination, world, content);
@@ -2705,11 +2716,6 @@ impl ScheduleRunner {
         };
         if self.route.is_none() && time < self.retry_at {
             return (false, false);
-        }
-        let crew = train.staffed_cabs();
-        let require_driver = crew.has_station && train.portable_definition().is_none();
-        if require_driver && crew.occupied == [false; 2] {
-            return self.stop_without_driver(train, time, false, status);
         }
         if self.route.is_none() {
             if !available {

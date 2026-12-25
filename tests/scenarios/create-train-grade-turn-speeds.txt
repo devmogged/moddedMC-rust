@@ -48,7 +48,7 @@ bot use 2436 99 2412
 wait 0.5
 bot use 2438 98 2412
 await-cmd 8 Track Station targets 2436 99 2412 Connected && station 2438 99 2412
-steps create-carriage-grade-body
+steps create-carriage-staffed-grade-body
 cmd fill 2433 99 2427 2433 106 2427 minecraft:barrel[facing=up,open=false]
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with create:schedule

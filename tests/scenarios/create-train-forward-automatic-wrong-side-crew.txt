@@ -1,0 +1,196 @@
+# Direct active forward-service directional conductor regression. Real two distinct ordinary physical seats and living riders, one paid schedule, removal of leading rider while opposite remains, genuine relief, cold one return.
+# Real train/cab and original signal source; no fake archived crew, no cmd ride mount. Payload positions read from actual native seat/bogey in straight route.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+await-cmd 10 CrewWrongPhysicalCabPreimage$ && execute if block 2450 101 2449 create:small_bogey[axis=x] if block 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false] if block 2451 101 2449 minecraft:air if block 2451 102 2449 minecraft:air if block 2450 102 2450 minecraft:air if block 2449 101 2450 minecraft:air if block 2449 102 2450 minecraft:air if block 2451 103 2449 minecraft:air if block 2449 103 2450 minecraft:air run say CrewWrongPhysicalCabPreimage
+cmd setblock 2451 101 2449 minecraft:oak_planks
+cmd setblock 2451 102 2449 create:red_seat
+cmd setblock 2449 101 2450 minecraft:oak_planks
+cmd setblock 2449 102 2450 create:blue_seat
+cmd setblock 2450 102 2450 create:controls[facing=west,open=false,waterlogged=false]
+await-cmd 10 CrewWrongActualOpposedCabGeometry$ && execute if block 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false] if block 2451 102 2449 create:red_seat if block 2450 102 2450 create:controls[facing=west,open=false,waterlogged=false] if block 2449 102 2450 create:blue_seat run say CrewWrongActualOpposedCabGeometry
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 6 Replaced a slot on tester with \[Super Glue\]
+bot use 2451 101 2449 south
+await 8 ^\[bot\] did: use 2451 101 2449 south$
+wait 0.5
+bot use 2450 102 2449 south
+await 8 ^\[bot\] did: use 2450 102 2449 south$
+await-cmd 10 CrewWrongFrontPhysicalGlue$ && execute if entity @e[type=minecraft:marker,x=2451,y=101,z=2449.5,distance=..0.2] run say CrewWrongFrontPhysicalGlue
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 6 Replaced a slot on tester with \[Super Glue\]
+bot use 2449 101 2450 south
+await 8 ^\[bot\] did: use 2449 101 2450 south$
+wait 0.5
+bot use 2450 102 2449 south
+await 8 ^\[bot\] did: use 2450 102 2449 south$
+await-cmd 10 CrewWrongRearPhysicalGlue$ && execute if entity @e[type=minecraft:marker,x=2450,y=101,z=2450,distance=..0.2] run say CrewWrongRearPhysicalGlue
+cmd summon minecraft:pig 2451.5 104.5 2449.5 {PersistenceRequired:1b,Tags:["CrewWrongFront"]}
+cmd summon minecraft:pig 2449.5 104.5 2450.5 {PersistenceRequired:1b,Tags:["CrewWrongRear"]}
+await-cmd 10 CrewWrongFrontNaturallySeated$ && execute as @e[type=minecraft:pig,tag=CrewWrongFront,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}},x=2451.5,y=102,z=2449.5,distance=..0.5] run say CrewWrongFrontNaturallySeated
+cmd data merge entity @e[type=minecraft:pig,tag=CrewWrongFront,limit=1] {NoAI:1b}
+await-cmd 10 CrewWrongRearNaturallySeated$ && execute as @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}},x=2449.5,y=102,z=2450.5,distance=..0.5] run say CrewWrongRearNaturallySeated
+cmd data merge entity @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] {NoAI:1b}
+cmd data get entity @e[type=minecraft:pig,tag=CrewWrongFront,limit=1] UUID
+await 8 following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] UUID
+await 8 following entity data: \[I;.*\]$
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+wait 0.4
+bot use 2451 100 2450
+await 8 ^\[bot\] did: use 2451 100 2450$
+bot input none
+await 8 ^\[bot\] did: input none$
+await-cmd 12 ^Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+await-cmd 10 CrewWrongBothPhysicalSeatsCaptured$ && execute if block 2450 102 2449 minecraft:air if block 2451 102 2449 minecraft:air if block 2450 102 2450 minecraft:air if block 2449 102 2450 minecraft:air run say CrewWrongBothPhysicalSeatsCaptured
+await-cmd 10 CrewWrongFrontCorrectMountedCab$ && execute as @e[type=minecraft:pig,tag=CrewWrongFront,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}},x=2451.5,y=102,z=2449.5,distance=..0.6] run say CrewWrongFrontCorrectMountedCab
+await-cmd 10 CrewWrongRearOppositeMountedCab$ && execute as @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}},x=2449.5,y=102,z=2450.5,distance=..0.6] run say CrewWrongRearOppositeMountedCab
+cmd setblock 2451 100 2451 minecraft:stone
+cmd setblock 2453 100 2451 minecraft:stone
+cmd setblock 2440 100 2451 minecraft:stone
+cmd gamemode survival tester
+cmd tp tester 2444.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2444\.5.*2447\.5
+cmd item replace entity tester weapon.mainhand with create:track_signal
+bot use 2444 100 2449 up
+wait 0.5
+bot use 2444 99 2451
+await-cmd 8 Train Signal targets 2444 100 2449 Entry Green Powered=false$ && trainsignal 2444 100 2451
+cmd setblock 2444 100 2452 minecraft:redstone_block
+await-cmd 8 Train Signal targets 2444 100 2449 Entry Red Powered=true$ && trainsignal 2444 100 2451
+cmd item replace entity tester hotbar.0 with create:schedule[minecraft:custom_data={WrongCrewTicket:1104}] 1
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+await-cmd 10 CrewWrongExactMarkedPayer$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{WrongCrewTicket:1104}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewWrongExactMarkedPayer
+bot use 2440 100 2450
+await-all 12 ^\[bot\] did: use 2440 100 2450$ && Destination selected
+bot use-item main
+await-all 12 ^\[bot\] did: use-item main$ && \[bot\] dialog button: Run itinerary once
+bot click-label Run itinerary once
+await-all 12 ^\[bot\] did: click-label Run itinerary once$ && Schedule will run once
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+await-cmd 10 CrewWrongActualInstallPreimage$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{WrongCrewTicket:1104}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewWrongActualInstallPreimage
+bot use 2451 100 2450
+await 8 ^\[bot\] did: use 2451 100 2450$
+await-cmd 10 CrewWrongActuallyPaid$ && execute unless data entity tester Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewWrongActuallyPaid
+await-cmd 30 ^Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
+await-cmd 30 CrewWrongRealForwardReachedRed$ && execute as @e[tag=CrewWrongFront,limit=1] on vehicle if entity @s[x=2443,y=100,z=2448,dx=3,dy=4,dz=3,nbt={data:{"create:train_seat":{active:1b}}}] run say CrewWrongRealForwardReachedRed
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 40t
+await 15 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 8 Train Signal targets 2444 100 2449 Entry Red Powered=true$ && trainsignal 2444 100 2451
+cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["CrewWrongAtRed"]}
+await-cmd 10 CrewWrongRedObservedPosition$ && execute at @e[type=minecraft:marker,tag=CrewWrongAtRed,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] run say CrewWrongRedObservedPosition
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 10t
+await 15 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 10 CrewWrongRedStableWithBoth$ && execute at @e[type=minecraft:marker,tag=CrewWrongAtRed,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] if entity @e[type=minecraft:pig,tag=CrewWrongFront,limit=1] if entity @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewWrongRedStableWithBoth
+await-cmd 10 CrewWrongRearStillRidingBeforeLoss$ && execute as @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say CrewWrongRearStillRidingBeforeLoss
+reject create\.train\.status\.missing_driver
+cmd kill @e[tag=CrewWrongFront,limit=1]
+await-cmd 10 CrewWrongLeadingActualHealthZero$ && execute at @e[type=minecraft:marker,tag=CrewWrongAtRed,limit=1] if entity @e[type=minecraft:pig,tag=CrewWrongFront,limit=1,nbt={Health:0.0f}] if entity @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] unless data entity tester Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewWrongLeadingActualHealthZero
+cmd data get entity @e[type=minecraft:pig,tag=CrewWrongFront,limit=1] UUID
+await 8 following entity data: \[I;.*\]$
+await-cmd 8 Train Signal targets 2444 100 2449 Entry Red Powered=true$ && trainsignal 2444 100 2451
+await-cmd 10 CrewWrongOppositeRealSeatRetained$ && execute as @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say CrewWrongOppositeRealSeatRetained
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 22t
+await-all 18 create\.train\.status\.missing_driver && create\.train\.unnamed && \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 8 Train Signal targets 2444 100 2449 Entry Red Powered=true$ && trainsignal 2444 100 2451
+await-cmd 10 CrewWrongLeadingGoneOppositeAlive$ && execute at @e[type=minecraft:marker,tag=CrewWrongAtRed,limit=1] unless entity @e[type=minecraft:pig,tag=CrewWrongFront,limit=1] if entity @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] run say CrewWrongLeadingGoneOppositeAlive
+await-cmd 10 CrewWrongWarnedNoMotion$ && execute at @e[type=minecraft:marker,tag=CrewWrongAtRed,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] unless entity @e[type=minecraft:pig,tag=CrewWrongFront,limit=1] if entity @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] unless data entity tester Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewWrongWarnedNoMotion
+cmd setblock 2444 100 2452 minecraft:air
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 160t
+await 18 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 8 Train Signal targets 2444 100 2449 Entry .* Powered=false$ && trainsignal 2444 100 2451
+await-cmd 8 ^Track Station targets 2439 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+await-cmd 10 CrewWrongOppositeCannotDriveForward$ && execute at @e[type=minecraft:marker,tag=CrewWrongAtRed,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] unless entity @e[type=minecraft:pig,tag=CrewWrongFront,limit=1] unless data entity tester Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewWrongOppositeCannotDriveForward
+await-cmd 10 CrewWrongOppositeStillActuallyRiding$ && execute as @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say CrewWrongOppositeStillActuallyRiding
+cmd data get entity @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] UUID
+await 8 following entity data: \[I;.*\]$
+cmd execute as @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] on vehicle at @s positioned ~2 ~ ~-1 at @e[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}},distance=..0.35,sort=nearest,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["CrewWrongFrontSeat"]}
+await-cmd 10 CrewWrongExactVacantCorrectSeat$ && execute at @e[type=minecraft:marker,tag=CrewWrongFrontSeat,limit=1] if entity @e[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}},distance=..0.05] unless entity @e[type=minecraft:pig,distance=..0.5] run say CrewWrongExactVacantCorrectSeat
+cmd tick unfreeze
+await 8 The game is running normally
+cmd setblock 2445 100 2451 minecraft:stone
+cmd setblock 2445 100 2453 minecraft:stone
+cmd summon minecraft:pig 2445.5 101 2451.5 {NoAI:1b,PersistenceRequired:1b,Tags:["CrewWrongRelief"]}
+cmd tp tester 2445.5 101 2453.5 180 15
+await 8 \[bot\] teleported to .*2445\.5.*2453\.5
+cmd item replace entity tester hotbar.0 with minecraft:lead 1
+await-cmd 10 CrewWrongRealReliefLeadPayer$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:lead",count:1}] if entity @e[type=minecraft:pig,tag=CrewWrongRelief,x=2445.5,y=101,z=2451.5,distance=..0.5] run say CrewWrongRealReliefLeadPayer
+bot use-entity minecraft:pig 2445.5 101 2451.5 main
+await 8 ^\[bot\] did: use-entity minecraft:pig 2445\.5 101 2451\.5 main$
+await-cmd 8 following entity data: && data get entity @e[tag=CrewWrongRelief,limit=1] leash.UUID
+await-cmd 8 No items were found && clear tester minecraft:lead 0
+await-cmd 10 CrewWrongReliefFloorPreimage$ && execute at @e[type=minecraft:marker,tag=CrewWrongFrontSeat,limit=1] positioned ~ ~-2 ~3 if block ~ ~ ~ minecraft:air run say CrewWrongReliefFloorPreimage
+cmd execute at @e[type=minecraft:marker,tag=CrewWrongFrontSeat,limit=1] positioned ~ ~-2 ~3 run setblock ~ ~ ~ minecraft:stone
+await-cmd 10 CrewWrongReliefRealFloor$ && execute at @e[type=minecraft:marker,tag=CrewWrongFrontSeat,limit=1] positioned ~ ~-2 ~3 if block ~ ~ ~ minecraft:stone run say CrewWrongReliefRealFloor
+cmd execute at @e[type=minecraft:marker,tag=CrewWrongFrontSeat,limit=1] run tp tester ~ ~-1 ~3 180 10
+await 8 \[bot\] teleported to .*
+await-cmd 10 CrewWrongRealReliefRayOrigin$ && execute at @e[type=minecraft:marker,tag=CrewWrongFrontSeat,limit=1] positioned ~ ~-1 ~3 if entity @a[name=tester,distance=..0.2] run say CrewWrongRealReliefRayOrigin
+bot look 180 10
+await 8 ^\[bot\] did: look 180 10$
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+await 20 create\.train\.status\.found_driver
+await-cmd 10 CrewWrongActualCorrectReliefRiding$ && execute as @e[type=minecraft:pig,tag=CrewWrongRelief,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say CrewWrongActualCorrectReliefRiding
+await-cmd 10 CrewWrongSameRearAfterRelief$ && execute as @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say CrewWrongSameRearAfterRelief
+cmd data get entity @e[type=minecraft:pig,tag=CrewWrongRelief,limit=1] UUID
+await 8 following entity data: \[I;.*\]$
+await-cmd 35 ^Track Station targets 2439 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 10 CrewWrongPaidTripResumedByRealFront$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=2440.5,y=100,z=2449.5,distance=..3] unless data entity tester Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewWrongPaidTripResumedByRealFront
+bot quit
+stop
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2434 2442 2459 2455
+await-cmd 30 CrewWrongColdArenaLoaded$ && execute if loaded 2434 99 2442 if loaded 2459 99 2442 if loaded 2434 108 2455 if loaded 2459 108 2455 run say CrewWrongColdArenaLoaded
+cmd tick sprint 4t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 12 ^Track Station targets 2439 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 10 CrewWrongColdSameRearRiding$ && execute as @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say CrewWrongColdSameRearRiding
+await-cmd 10 CrewWrongColdSameReliefRiding$ && execute as @e[type=minecraft:pig,tag=CrewWrongRelief,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say CrewWrongColdSameReliefRiding
+cmd data get entity @e[type=minecraft:pig,tag=CrewWrongRear,limit=1] UUID
+await 8 following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:pig,tag=CrewWrongRelief,limit=1] UUID
+await 8 following entity data: \[I;.*\]$
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot hotbar 7
+await 8 ^\[bot\] did: hotbar 7$
+await-cmd 10 CrewWrongEmptyRealReturnHands$ && execute if data entity tester {SelectedItemSlot:7} unless data entity tester Inventory[{Slot:7b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewWrongEmptyRealReturnHands
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+wait 0.4
+bot use 2440 100 2450
+await-all 12 ^\[bot\] did: use 2440 100 2450$ && Reclaimed the Train Schedule
+bot input none
+await 8 ^\[bot\] did: input none$
+await-cmd 10 CrewWrongFreshOnePaidReturn$ && execute if data entity tester Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"create:schedule"}].components."minecraft:custom_data".WrongCrewTicket unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewWrongFreshOnePaidReturn
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

@@ -86,6 +86,18 @@ wait 0.4
 bot use 2454 100 2440 up
 await-cmd 8 ^Test passed$ && execute if block 2454 101 2440 create:small_bogey[axis=x]
 cmd setblock 2454 102 2440 create:controls[facing=east,open=false,waterlogged=false]
+await-cmd 10 CrewFixtureFreeForwardCab_2454_2440$ && execute if block 2454 101 2440 create:small_bogey[axis=x] if block 2454 102 2440 create:controls[facing=east,open=false,waterlogged=false] if block 2455 101 2440 minecraft:air if block 2455 102 2440 minecraft:air unless entity @e[type=minecraft:marker,x=2455,y=101,z=2440.5,distance=..0.2] run say CrewFixtureFreeForwardCab_2454_2440
+cmd setblock 2455 101 2440 minecraft:oak_planks
+cmd setblock 2455 102 2440 create:blaze_burner[blaze=smouldering,facing=east]
+await-cmd 10 CrewFixturePhysicalForwardCab_2454_2440$ && execute if block 2455 101 2440 minecraft:oak_planks if block 2455 102 2440 create:blaze_burner[blaze=smouldering,facing=east] if block 2454 102 2440 create:controls[facing=east,open=false,waterlogged=false] run say CrewFixturePhysicalForwardCab_2454_2440
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 8 Replaced a slot on tester with \[Super Glue\]
+bot use 2455 101 2440 south
+await 8 ^\[bot\] did: use 2455 101 2440 south$
+await-cmd 10 CrewFixtureGlueSelection_2454_2440$ && execute if data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewFixtureGlueSelection_2454_2440
+bot use 2454 102 2440 south
+await 8 ^\[bot\] did: use 2454 102 2440 south$
+await-cmd 10 CrewFixturePhysicalCabGlued_2454_2440$ && execute if entity @e[type=minecraft:marker,x=2455,y=101,z=2440.5,distance=..0.2] unless data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewFixturePhysicalCabGlued_2454_2440
 cmd item replace entity tester weapon.mainhand with create:super_glue
 wait 0.4
 bot use 2454 101 2440 south
@@ -97,6 +109,7 @@ bot input sneak
 wait 0.4
 bot use 2454 100 2441
 await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2454 100 2441
+await-cmd 10 CrewFixtureForwardCabCaptured_2454_2440$ && execute if block 2455 101 2440 minecraft:air if block 2455 102 2440 minecraft:air if block 2454 101 2440 minecraft:air if block 2454 102 2440 minecraft:air run say CrewFixtureForwardCabCaptured_2454_2440
 bot input none
 # A paid service starts turning, then waits before crossing the forced-red
 # half-block. Reopening the world still holds it; release once without rebuying.

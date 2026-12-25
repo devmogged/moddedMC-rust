@@ -88,16 +88,32 @@ cmd tp tester 2451.5 101 2451.5 180 35
 wait 0.75
 bot use 2451 100 2450
 await 8 One-way schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/idle","minecraft:custom_data":{"moddedmc:display_motion":{camera:1b,travel_axis:0}}}}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/train_hat","minecraft:custom_data":{"moddedmc:display_motion":{camera:1b,travel_axis:0}}}}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/idle","minecraft:custom_data":{"moddedmc:display_motion":{camera:1b,travel_axis:-1}}}}}]
 cmd tp tester 2440.5 101 2451.5 180 35
 await-cmd 30 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/train_hat","minecraft:custom_data":{"moddedmc:display_motion":{camera:1b,travel_axis:0}}}}}]
+bot quit
+stop
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2434 2442 2459 2455
+await-cmd 30 CrewCoolerColdArenas$ && execute if loaded 2434 99 2442 if loaded 2459 99 2442 if loaded 2434 108 2455 if loaded 2459 108 2455 run say CrewCoolerColdArenas
+cmd tick sprint 4t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 12 ^Track Station targets 2439 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/train_hat","minecraft:custom_data":{"moddedmc:display_motion":{camera:1b,travel_axis:0}}}}}]
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
 bot input sneak
 wait 0.5
 bot use 2440 100 2450
 await 8 Reclaimed the Train Schedule
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
 await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/idle","minecraft:custom_data":{"moddedmc:display_motion":{camera:1b,travel_axis:-1}}}}}]
 await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/train_hat"}}}]
 reject (?i)panicked|trapped|could not save|\[bot\] error

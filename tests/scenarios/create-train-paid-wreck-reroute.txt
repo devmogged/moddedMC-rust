@@ -2,7 +2,7 @@
 mods target/mods/create.mmc
 start
 botstart tester
-steps create-train-freight-collision-room
+steps create-train-staffed-freight-collision-room
 # Only the near western stop matches before the crash. The parked standard
 # train lies before it; the destination itself is unoccupied.
 cmd item replace entity tester weapon.mainhand with create:wrench

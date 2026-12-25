@@ -1,0 +1,410 @@
+# Stock 26.3: actual ordinary missing forward crew warns the owner, cannot move, and a separate marked Survival-paid conductor can complete and return the same kind of itinerary.
+# Same two genuinely old-proven Native route shapes translated to stock fixture lanes, real client actions for station/bogey/glue/coal/editor/itinerary/cold. No synthetic body or driver archive.
+seed 20261210
+area -15 145 -8 15 160 42
+gamerules deterministic
+properties save-player-data=true
+start
+client join
+client wait_resource_pack
+client wait_chunks
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+client camera {"pos":[0.5,151,0.5],"yaw":180,"pitch":35}
+cmd forceload add -15 -8 15 10
+cmd forceload add -15 24 15 42
+tick 8
+cmd execute if loaded -15 150 -8 if loaded 15 150 -8 if loaded -15 157 10 if loaded 15 157 10 if loaded -15 150 24 if loaded 15 150 24 if loaded -15 157 42 if loaded 15 157 42 run say CrewStockBothPhysicalArenasLoaded
+expect CrewStockBothPhysicalArenasLoaded$
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+expect Successfully filled 21 block
+tick 20
+cmd execute if block -10 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block -9 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block -8 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block -7 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block -6 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block -5 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block -4 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block -3 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block -2 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block -1 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block 0 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block 1 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block 2 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block 3 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block 4 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block 5 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block 6 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block 7 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block 8 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block 9 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block 10 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block -6 150 1 minecraft:smooth_stone if block 5 150 1 minecraft:smooth_stone if block -6 151 1 minecraft:air if block 5 151 1 minecraft:air run say CrewStockBare21PhysicalRails
+expect CrewStockBare21PhysicalRails$
+cmd railway 0 151 0
+expect Create railway: Graphs=1
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:track_station",count:2}] run say CrewStockBareStationPayer
+expect CrewStockBareStationPayer$
+client camera {"pos":[-4.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-6.5,151.1,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-7,151,0]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:track_station",count:2}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockBareFirstSelected
+expect CrewStockBareFirstSelected$
+client look_at {"pos":[-5.5,150.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,150,1]}
+client-step 8 use {"ticks":1}
+cmd station -6 151 1
+expect ^Track Station targets -7 151 0 Connected
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,151,0]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:track_station",count:1}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockBareSecondSelected
+expect CrewStockBareSecondSelected$
+client look_at {"pos":[5.5,150.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,1]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected
+cmd execute if block -6 151 1 create:track_station if block 5 151 1 create:track_station unless data entity TestClient Inventory[{Slot:0b}] run say CrewStockBareStationsPaid
+expect CrewStockBareStationsPaid$
+client look_at {"pos":[5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[4.5,151.1,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 0 create:small_bogey[axis=x] unless data entity TestClient Inventory[{Slot:0b}] run say CrewStockBareActualBogeyPayment
+expect CrewStockBareActualBogeyPayment$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd execute if block 4 152 0 create:small_bogey[axis=x] if block 4 153 0 create:controls[facing=east,open=false,waterlogged=false] if block 3 152 0 minecraft:air if block 5 152 0 minecraft:air if block 4 152 -1 minecraft:air if block 4 152 1 minecraft:air if block 3 153 0 minecraft:air if block 5 153 0 minecraft:air if block 4 153 -1 minecraft:air if block 4 153 1 minecraft:air if block 4 154 0 minecraft:air run say CrewStockBareCabInitiallyBare
+expect CrewStockBareCabInitiallyBare$
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":10}
+client look_at {"pos":[4.5,152.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,152,0]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockBareActualGlueSelected
+expect CrewStockBareActualGlueSelected$
+client look_at {"pos":[4.5,153.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,0]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=4.5,y=152,z=0.5,distance=..0.25] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockBarePhysicalGlued
+expect CrewStockBarePhysicalGlued$
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected .* Docked Carriages=1 WheelPoints=2$
+cmd execute if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 5 152 0 minecraft:air if block 5 153 0 minecraft:air if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=4.5,y=151,z=0.5,distance=..3] run say CrewStockBarePhysicalAssembled
+expect CrewStockBarePhysicalAssembled$
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:-106b}] run say CrewStockBareManualBothHandsEmpty
+expect CrewStockBareManualBothHandsEmpty$
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say CrewStockBareActualManualRider
+expect CrewStockBareActualManualRider$
+client-step 12 key_press {"mapping":"key.sneak","ticks":5}
+client-step 12 wait_ticks {"ticks":6}
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected .* Docked Carriages=1 WheelPoints=2$
+cmd item replace entity TestClient hotbar.0 with create:schedule[minecraft:custom_data={BareCrewTicket:1101}] 1
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BareCrewTicket:1101}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockBareMarkedPayer
+expect CrewStockBareMarkedPayer$
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BareCrewTicket:1101}}}] run say CrewStockBareAuthoredDestination
+expect CrewStockBareAuthoredDestination$
+client camera {"pos":[-5.5,151,3.5],"yaw":0,"pitch":0}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client-step 8 screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+cmd data get entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data:.*99b, 121b, 99b, 108b, 101b, 95b, 99b, 104b, 111b, 105b, 99b, 101b, 0b
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BareCrewTicket:1101}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockBareActualInstallPreimage
+expect CrewStockBareActualInstallPreimage$
+cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=4.5,y=151,z=0.5,distance=..3,sort=nearest,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["CrewStockBarePosition"]}
+cmd execute at @e[type=minecraft:marker,tag=CrewStockBarePosition,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] run say CrewStockBareInitialPosition
+expect CrewStockBareInitialPosition$
+client-step 8 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockBareActuallyPaid
+expect CrewStockBareActuallyPaid$
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 240
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_chat {"text":"Driver has gone missing"}
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected .* Docked Carriages=1 WheelPoints=2 One-way schedule$
+cmd station -6 151 1
+expect ^Track Station targets -7 151 0 Connected at [0-9.]+/[0-9.]+$
+cmd execute at @e[type=minecraft:marker,tag=CrewStockBarePosition,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=-5.5,y=151,z=0.5,distance=..3] unless data entity TestClient Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockBareWarmHeld
+expect CrewStockBareWarmHeld$
+client screenshot {"name":"crew-bare-paid-missing-driver-warm"}
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add -15 -8 15 10
+cmd forceload add -15 24 15 42
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client wait_chunks
+tick 4
+cmd execute if loaded -15 150 -8 if loaded 15 150 -8 if loaded -15 157 10 if loaded 15 157 10 if loaded -15 150 24 if loaded 15 150 24 if loaded -15 157 42 if loaded 15 157 42 run say CrewStockBareColdLoaded
+expect CrewStockBareColdLoaded$
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected .* Docked Carriages=1 WheelPoints=2 One-way schedule$
+cmd station -6 151 1
+expect ^Track Station targets -7 151 0 Connected at [0-9.]+/[0-9.]+$
+cmd execute at @e[type=minecraft:marker,tag=CrewStockBarePosition,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=-5.5,y=151,z=0.5,distance=..3] unless data entity TestClient Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockBareColdHeld
+expect CrewStockBareColdHeld$
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockBareReturnHands
+expect CrewStockBareReturnHands$
+client look_at {"pos":[5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"create:schedule"}].components."minecraft:custom_data".BareCrewTicket unless data entity TestClient Inventory[{id:"create:schedule"}].components."minecraft:custom_data".StaffedCrewTicket unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockBareOneFreshReturn
+expect CrewStockBareOneFreshReturn$
+cmd data get entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;.*\]$
+client hotbar_select {"slot":8}
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockStaffSeparatePayer
+expect CrewStockStaffSeparatePayer$
+cmd fill -15 151 24 15 157 42 minecraft:air
+cmd fill -15 150 24 15 150 42 minecraft:smooth_stone
+cmd fill -10 151 32 10 151 32 create:track[shape=xo,turn=false,waterlogged=false]
+expect Successfully filled 21 block
+tick 20
+cmd execute if block -10 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block -9 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block -8 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block -7 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block -6 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block -5 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block -4 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block -3 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block -2 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block -1 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block 0 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block 1 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block 2 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block 3 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block 4 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block 5 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block 6 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block 7 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block 8 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block 9 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block 10 151 32 create:track[shape=xo,turn=false,waterlogged=false] if block -6 150 33 minecraft:smooth_stone if block 5 150 33 minecraft:smooth_stone if block -6 151 33 minecraft:air if block 5 151 33 minecraft:air run say CrewStockStaff21PhysicalRails
+expect CrewStockStaff21PhysicalRails$
+cmd railway 0 151 32
+expect Create railway: Graphs=2
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.8 with create:track_station 2
+client hotbar_select {"slot":8}
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:8b,id:"create:track_station",count:2}] run say CrewStockStaffStationPayer
+expect CrewStockStaffStationPayer$
+client camera {"pos":[-4.5,151,31.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-6.5,151.1,32.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-7,151,32]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"create:track_station",count:2}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockStaffFirstSelected
+expect CrewStockStaffFirstSelected$
+client look_at {"pos":[-5.5,150.99,33.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,150,33]}
+client-step 8 use {"ticks":1}
+cmd station -6 151 33
+expect ^Track Station targets -7 151 32 Connected
+client camera {"pos":[5.5,151,31.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,32.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,151,32]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"create:track_station",count:1}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockStaffSecondSelected
+expect CrewStockStaffSecondSelected$
+client look_at {"pos":[5.5,150.99,33.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,33]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 33
+expect ^Track Station targets 3 151 32 Connected
+cmd execute if block -6 151 33 create:track_station if block 5 151 33 create:track_station unless data entity TestClient Inventory[{Slot:8b}] run say CrewStockStaffStationsPaid
+expect CrewStockStaffStationsPaid$
+client look_at {"pos":[5.5,151.5,33.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,33]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 33
+expect ^Track Station targets 3 151 32 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.8 with create:railway_casing
+client look_at {"pos":[4.5,151.1,32.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,32]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 32 create:small_bogey[axis=x] unless data entity TestClient Inventory[{Slot:8b}] run say CrewStockStaffActualBogeyPayment
+expect CrewStockStaffActualBogeyPayment$
+cmd setblock 4 153 32 create:controls[facing=east,open=false,waterlogged=false]
+cmd execute if block 4 152 32 create:small_bogey[axis=x] if block 4 153 32 create:controls[facing=east,open=false,waterlogged=false] if block 3 152 32 minecraft:air if block 5 152 32 minecraft:air if block 4 152 31 minecraft:air if block 4 152 33 minecraft:air if block 3 153 32 minecraft:air if block 5 153 32 minecraft:air if block 4 153 31 minecraft:air if block 4 153 33 minecraft:air if block 4 154 32 minecraft:air run say CrewStockStaffCabInitiallyBare
+expect CrewStockStaffCabInitiallyBare$
+cmd setblock 5 152 32 minecraft:oak_planks
+cmd setblock 5 153 32 create:blaze_burner[blaze=smouldering,facing=east]
+cmd item replace entity TestClient hotbar.8 with minecraft:coal[minecraft:custom_data={CrewCoal:1103}] 1
+client camera {"pos":[5.5,151,34.5],"yaw":180,"pitch":10}
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CrewCoal:1103}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if block 5 152 32 minecraft:oak_planks if block 5 153 32 create:blaze_burner[blaze=smouldering,facing=east] run say CrewStockStaffExactCoalPayer
+expect CrewStockStaffExactCoalPayer$
+client look_at {"pos":[5.5,153.5,32.925]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,153,32]}
+client-step 8 use {"ticks":1}
+cmd execute if block 5 153 32 create:blaze_burner[blaze=kindled] unless data entity TestClient Inventory[{id:"minecraft:coal",components:{"minecraft:custom_data":{CrewCoal:1103}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",components:{"minecraft:custom_data":{CrewCoal:1103}}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockStaffCoalActuallyPaid
+expect CrewStockStaffCoalActuallyPaid$
+cmd data get block 5 153 32 burnTimeRemaining
+expect following block data: (1600|1[0-5][0-9]{2})$
+cmd item replace entity TestClient hotbar.8 with create:super_glue
+client camera {"pos":[4.5,151,34.5],"yaw":180,"pitch":10}
+client look_at {"pos":[5.5,152.5,32.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,152,32]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockStaffActualGlueSelected
+expect CrewStockStaffActualGlueSelected$
+client look_at {"pos":[4.5,153.5,32.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,32]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=5,y=152,z=32.5,distance=..0.2] unless data entity TestClient Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockStaffPhysicalGlued
+expect CrewStockStaffPhysicalGlued$
+cmd item replace entity TestClient hotbar.8 with minecraft:air
+client look_at {"pos":[5.5,151.5,33.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,33]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 5 151 33
+expect ^Track Station targets 3 151 32 Connected .* Docked Carriages=1 WheelPoints=2$
+cmd execute if block 4 152 32 minecraft:air if block 4 153 32 minecraft:air if block 5 152 32 minecraft:air if block 5 153 32 minecraft:air if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=4.5,y=151,z=32.5,distance=..3] run say CrewStockStaffPhysicalAssembled
+expect CrewStockStaffPhysicalAssembled$
+cmd item replace entity TestClient hotbar.8 with create:schedule[minecraft:custom_data={StaffedCrewTicket:1102}] 1
+client hotbar_select {"slot":8}
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:8b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StaffedCrewTicket:1102}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockStaffMarkedPayer
+expect CrewStockStaffMarkedPayer$
+client camera {"pos":[-5.5,151,35.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,33.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,33]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StaffedCrewTicket:1102}}}] run say CrewStockStaffAuthoredDestination
+expect CrewStockStaffAuthoredDestination$
+client camera {"pos":[-5.5,151,35.5],"yaw":0,"pitch":0}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client-step 8 screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+cmd data get entity TestClient Inventory[{Slot:8b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data:.*99b, 121b, 99b, 108b, 101b, 95b, 99b, 104b, 111b, 105b, 99b, 101b, 0b
+client camera {"pos":[5.5,151,35.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,33.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,33]}
+cmd execute if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:8b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StaffedCrewTicket:1102}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockStaffActualInstallPreimage
+expect CrewStockStaffActualInstallPreimage$
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{id:"create:schedule",components:{"minecraft:custom_data":{StaffedCrewTicket:1102}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockStaffActuallyPaid
+expect CrewStockStaffActuallyPaid$
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 240
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station -6 151 33
+expect ^Track Station targets -7 151 32 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=-5.5,y=151,z=32.5,distance=..3] if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockStaffActualTerminal
+expect CrewStockStaffActualTerminal$
+client camera {"pos":[-5.5,151,35.5],"yaw":180,"pitch":35}
+client screenshot {"name":"crew-staffed-paid-terminal"}
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add -15 -8 15 10
+cmd forceload add -15 24 15 42
+client camera {"pos":[5.5,151,35.5],"yaw":180,"pitch":35}
+client wait_chunks
+tick 4
+cmd execute if loaded -15 150 -8 if loaded 15 150 -8 if loaded -15 157 10 if loaded 15 157 10 if loaded -15 150 24 if loaded 15 150 24 if loaded -15 157 42 if loaded 15 157 42 run say CrewStockStaffColdLoaded
+expect CrewStockStaffColdLoaded$
+cmd station -6 151 33
+expect ^Track Station targets -7 151 32 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected .* Docked Carriages=1 WheelPoints=2$
+cmd execute at @e[type=minecraft:marker,tag=CrewStockBarePosition,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=-5.5,y=151,z=32.5,distance=..3] if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockBothColdBodiesSeparate
+expect CrewStockBothColdBodiesSeparate$
+client hotbar_select {"slot":8}
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockStaffReturnHands
+expect CrewStockStaffReturnHands$
+client camera {"pos":[-5.5,151,35.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,33.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,33]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:schedule 0
+expect Found 2 matching item
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"create:schedule"}].components."minecraft:custom_data".BareCrewTicket unless data entity TestClient Inventory[{id:"create:schedule"}].components."minecraft:custom_data".StaffedCrewTicket unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockBothFreshReturns
+expect CrewStockBothFreshReturns$
+cmd data get entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;.*\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[
+client hotbar_select {"slot":7}
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient {SelectedItemSlot:7} unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockStaffDisassemblyHands
+expect CrewStockStaffDisassemblyHands$
+client look_at {"pos":[-5.5,151.5,33.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,33]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd execute if block -6 152 32 create:small_bogey[axis=x] if block -6 153 32 create:controls if block -5 152 32 minecraft:oak_planks if block -5 153 32 create:blaze_burner[blaze=kindled] if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"create:schedule"}].components."minecraft:custom_data".BareCrewTicket unless data entity TestClient Inventory[{id:"create:schedule"}].components."minecraft:custom_data".StaffedCrewTicket unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockStaffPaidConductorReturned
+expect CrewStockStaffPaidConductorReturned$
+cmd data get block -5 153 32 burnTimeRemaining
+expect following block data: [1-9][0-9]*$
+cmd clear TestClient create:schedule 0
+expect Found 2 matching item
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add -15 -8 15 10
+cmd forceload add -15 24 15 42
+client camera {"pos":[5.5,151,35.5],"yaw":180,"pitch":35}
+client wait_chunks
+tick 4
+cmd execute if loaded -15 150 -8 if loaded 15 150 -8 if loaded -15 157 10 if loaded 15 157 10 if loaded -15 150 24 if loaded 15 150 24 if loaded -15 157 42 if loaded 15 157 42 run say CrewStockFinalColdLoaded
+expect CrewStockFinalColdLoaded$
+cmd execute if block -6 152 32 create:small_bogey[axis=x] if block -6 153 32 create:controls if block -5 152 32 minecraft:oak_planks if block -5 153 32 create:blaze_burner[blaze=kindled] if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"create:schedule"}].components."minecraft:custom_data".BareCrewTicket unless data entity TestClient Inventory[{id:"create:schedule"}].components."minecraft:custom_data".StaffedCrewTicket unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockFinalColdPaidCustody
+expect CrewStockFinalColdPaidCustody$
+cmd data get block -5 153 32 burnTimeRemaining
+expect following block data: [1-9][0-9]*$
+cmd clear TestClient create:schedule 0
+expect Found 2 matching item
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected .* Docked Carriages=1 WheelPoints=2$
+cmd execute at @e[type=minecraft:marker,tag=CrewStockBarePosition,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.05] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say CrewStockFinalBareStillExactOrigin
+expect CrewStockFinalBareStillExactOrigin$
+cmd data get entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;.*\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[
+client screenshot {"name":"crew-final-cold-paid-programs-and-burner"}
+client assert_no_render_errors
+client disconnect
+stop

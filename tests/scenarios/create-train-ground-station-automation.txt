@@ -8,7 +8,7 @@ cmd setblock 2453 100 2450 minecraft:redstone_wire
 cmd setblock 2441 100 2450 minecraft:comparator[facing=west,mode=compare,powered=false]
 cmd setblock 2442 100 2450 minecraft:redstone_wire
 await-cmd 8 ^Test passed$ && execute if block 2453 100 2450 minecraft:redstone_wire[power=0] if block 2442 100 2450 minecraft:redstone_wire[power=0]
-steps create-assemble-train
+steps create-assemble-staffed-train
 await-cmd 12 ^Test passed$ && execute if block 2453 100 2450 minecraft:redstone_wire[power=15] if block 2442 100 2450 minecraft:redstone_wire[power=0]
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with minecraft:cobblestone 1

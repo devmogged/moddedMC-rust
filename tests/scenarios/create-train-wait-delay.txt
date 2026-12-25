@@ -4,7 +4,7 @@
 mods target/mods/create.mmc
 start
 steps create-track-and-bogey
-steps create-assemble-train
+steps create-assemble-staffed-train
 steps create-open-schedule
 await 10 \[bot\] dialog button: Scheduled Delay
 bot click-label Scheduled Delay
