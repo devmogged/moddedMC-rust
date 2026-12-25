@@ -47,6 +47,16 @@ class NativeBatchTest(unittest.TestCase):
                          packages={"sample.mmc": hashlib.sha256(b"sample").hexdigest()}, asset_jars=[],
                          cases=[dict(name="good", seed=4, port=29600), dict(name="bad", seed=4, port=29610)])
 
+    def test_importer_native_profile(self):
+        plan = dict(self.plan, version=2, profile="importer")
+        batch.validate(plan)
+        with self.assertRaisesRegex(ValueError, "importer default seed"):
+            batch.freeze(self.repo, self.rev, self.repo / "wrong-default", plan["cases"], plan["packages"], "importer")
+        with self.assertRaises(ValueError):
+            batch.validate(dict(plan, profile="custom"))
+        with self.assertRaises(ValueError):
+            batch.validate(dict(self.plan, profile="importer"))
+
     def test_freeze_only_exact_tracked_closure(self):
         self.write("tests/fixtures/batch.conf", "dirty unrelated checkout")
         self.write("tests/fixtures/scenario-steps/check.txt", "reject unexpected mutable text")
@@ -133,6 +143,16 @@ for line in sys.stdin:
         self.assertEqual(read("result.json")["passed"], 1)
         with self.assertRaises(FileExistsError):
             batch.run(self.plan, self.repo, "pwsh", 2, False)
+        profile = dict(self.plan, version=2, profile="importer", cases=[dict(self.plan["cases"][0], seed=12345)])
+        with patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": ceiling}):
+            self.assertEqual(batch.run(profile, self.repo, "pwsh", 1, True), 0)
+        import tomllib
+        run = self.repo / "run/native-batches" / hashlib.sha256(json.dumps(
+            profile, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        with (run / "snapshot/run/good/pumpkin.toml").open("rb") as stream:
+            native = tomllib.load(stream)["networking"]["java"]
+        self.assertTrue(native["compression"]["enabled"])
+        self.assertEqual(native["simulation_distance"], 4)
 
 
 if __name__ == "__main__":

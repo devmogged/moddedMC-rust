@@ -72,9 +72,13 @@ def inputs(plan):
 
 
 def validate(plan):
-    exact_keys(plan, "version revision pwsh_sha256 server bot mods_directory packages asset_jars cases")
+    version = plan.get("version") if isinstance(plan, dict) else None
+    need(type(version) is int and version in (1, 2), "unknown plan version")
+    fields = "version revision pwsh_sha256 server bot mods_directory packages asset_jars cases"
+    exact_keys(plan, fields + (" profile" if version == 2 else ""))
+    if version == 2:
+        need(plan["profile"] == "importer", "unknown Native execution profile")
     need(isinstance(plan["pwsh_sha256"], str) and STAMP.fullmatch(plan["pwsh_sha256"]), "expected PowerShell SHA-256")
-    need(type(plan["version"]) is int and plan["version"] == 1, "unknown plan version")
     need(re.fullmatch(r"[0-9a-f]{40}", plan["revision"]), "expected a full reviewed commit")
     seen, ports = set(), set()
     need(isinstance(plan["cases"], list) and plan["cases"], "no cases")
@@ -98,7 +102,7 @@ def allowed(path):
         part not in ("", ".", "..") for part in path.split("/"))
 
 
-def freeze(repo, rev, folder, cases, packages):
+def freeze(repo, rev, folder, cases, packages, profile=None):
     """Select only regular tracked input blobs. Unhandled file-bearing directives fail closed."""
     need(git(repo, "rev-parse", "--verify", rev + "^{commit}").decode().strip() == rev, "not a local commit")
     seen = {}
@@ -179,6 +183,8 @@ def freeze(repo, rev, folder, cases, packages):
                 need(op in NO_FILES, f"unsupported capsule operation: {op}; use ordinary scenario.ps1")
                 if op in {"start", "start-crash", "recover-crash"}:
                     booted = True
+        if profile == "importer" and authored_seed is None:
+            need(row["seed"] == 12345, f"{path}: importer default seed is 12345")
         need(booted and declared == set(packages),
              f"{path}: declare the exact kit before boot; use ordinary runner for implicit dependencies")
     return seen
@@ -213,7 +219,7 @@ def run(plan, root, shell, jobs, keep):
     put(out / "plan.json", plan)
     snap = out / "snapshot"
     try:
-        blobs = freeze(root, plan["revision"], snap, plan["cases"], plan["packages"])
+        blobs = freeze(root, plan["revision"], snap, plan["cases"], plan["packages"], plan.get("profile"))
         # Only this child environment changes. Never let source checks consult the user's launcher's assets.
         env = os.environ.copy()
         env["PATH"] = str(Path(shell).parent) + os.pathsep + env.get("PATH", "")
@@ -247,6 +253,8 @@ def run(plan, root, shell, jobs, keep):
                "-Exe", str(server), "-BotExe", str(bot), "-ModsDirectory", str(mods),
                "-RequiredMmcCount", str(len(plan["packages"])), "-Port", str(row["port"]), "-Seed", str(row["seed"]),
                "-Fresh", "-NoCache", "-FailFast"]
+        if plan["version"] == 2:
+            cmd += ["-Compression", "-DefaultSimulationDistance", "4"]
         # For explicit original assets keep each owned run until its exact postflight has inspected it.
         if keep or jars:
             cmd.append("-Keep")
