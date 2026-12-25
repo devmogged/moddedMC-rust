@@ -601,9 +601,14 @@ fn classify_mixed<'w>(
             Provider::Physical(_, policy) => {
                 classify_barrel_slots(&slots, policy, stack, disk, state)?
             }
-            Provider::Digital(target) => {
-                classify(world, stack, disk, state, std::slice::from_ref(target), false)?
-            }
+            Provider::Digital(target) => classify(
+                world,
+                stack,
+                disk,
+                state,
+                std::slice::from_ref(target),
+                false,
+            )?,
         };
         match result {
             result @ (InputResult::Transfer(..) | InputResult::Pending) => return Some(result),
