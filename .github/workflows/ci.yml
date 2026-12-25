@@ -387,9 +387,9 @@ jobs:
     permissions:
       contents: read
     env:
-      PAIR_HEAD: 'b036348b75fc06f9c6cc7a83ffbaba3378df1537'
-      PAIR_TREE: '06de3be5e5491dd72ed211d20f97ee78ca219e11'
-      PAIR_ENGINE: 'd7b1308cfc2ddbb50352e453ff077b33359b5a2d'
+      PAIR_HEAD: '12e50b38de05ee6921f9bd1e5d47ccd36276bf74'
+      PAIR_TREE: '65920263204f2a60ec5b258f2a6522abc170b15c'
+      PAIR_ENGINE: '4fdc3b9e7374953927fea3405f6b6496216e7f30'
       CARGO_INCREMENTAL: '0'
     steps:
       - name: Read only the immutable acceptance subject
@@ -443,20 +443,46 @@ jobs:
           set -euo pipefail
           status=0
           port=30420
-          for scenario in bed-neighbor-witness vanilla-rest-control ordered-rest-night ordered-rest-day ordered-rest-handoff ordered-rest-replacement ordered-rest-unload ordered-rest-boundary ordered-rest-occupied-crash; do
-            root="run/paired-recruits-$scenario"
-            if pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/recruits-$scenario.txt" -RunDir "$root" -Port "$port" -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$PWD/engine/target/debug/pack-dev" -BotExe "$PWD/engine/target/debug/moddedmc-bot" -ModsDirectory "$RUNNER_TEMP/recruits-ordered-bed-mods" | tee "$RUNNER_TEMP/$scenario.log"; then
+          for trial in bed-neighbor-witness vanilla-rest-control ordered-rest-night ordered-rest-day ordered-rest-handoff ordered-rest-replacement ordered-rest-unload ordered-rest-boundary ordered-rest-occupied-crash:pump ordinary-bed-cold-snapshot:pump ordered-rest-occupied-crash:anvil ordinary-bed-cold-snapshot:anvil; do
+            scenario="${trial%%:*}"
+            format="${trial#*:}"
+            root="$PWD/run/paired-recruits-${trial//:/-}"
+            keep=()
+            if [[ "$trial" == *:* ]]; then
+              # Force the format and retain only the crash controls to verify real disk output.
+              test ! -e "$root"
+              mkdir -p "$root"
+              printf '%s\n' 'seed = "1799152104185914547"' 'allow_flight = true' \
+                '[world.chunk]' "type = \"$format\"" '[telemetry]' 'enabled = false' \
+                '[networking.java]' "address = \"127.0.0.1:$port\"" 'online_mode = false' \
+                'encryption = false' 'view_distance = 6' 'simulation_distance = 6' \
+                '[networking.java.compression]' 'enabled = true' '[networking.bedrock]' \
+                'enabled = false' 'online_mode = false' '[networking.bedrock.authentication]' \
+                'enabled = false' '[plugins]' 'allowed_permissions = ["fs.read.data", "fs.write.data"]' \
+                > "$root/pumpkin.toml"
+              keep=(-Keep)
+            fi
+            if pwsh -NoProfile -File scripts/scenario.ps1 "${keep[@]}" -Scenario "tests/scenarios/recruits-$scenario.txt" -RunDir "$root" -Port "$port" -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$PWD/engine/target/debug/pack-dev" -BotExe "$PWD/engine/target/debug/moddedmc-bot" -ModsDirectory "$RUNNER_TEMP/recruits-ordered-bed-mods" | tee "$RUNNER_TEMP/${trial//:/-}.log"; then
+              if [[ "$trial" == *:* ]]; then
+                extension=pump
+                if [[ "$format" == anvil ]]; then extension=mca; fi
+                if [[ -z "$(find "$root/world/dimensions/minecraft/overworld/region" -maxdepth 1 -type f -name "r.*.$extension" -print -quit)" ]]; then
+                  printf '%s: expected terrain file absent\n' "$trial" >> "$GITHUB_STEP_SUMMARY"
+                  status=1
+                  continue
+                fi
+              fi
               case "$scenario" in
                 ordered-rest-night|ordered-rest-day|ordered-rest-handoff|ordered-rest-replacement|ordered-rest-unload|ordered-rest-occupied-crash)
-                  if ! python3 scripts/check_recruits_rest_subject.py "$RUNNER_TEMP/$scenario.log"; then
-                    printf '%s: health gate failed\n' "$scenario" >> "$GITHUB_STEP_SUMMARY"
+                  if ! python3 scripts/check_recruits_rest_subject.py "$RUNNER_TEMP/${trial//:/-}.log"; then
+                    printf '%s: health gate failed\n' "$trial" >> "$GITHUB_STEP_SUMMARY"
                     status=1
                     continue
                   fi ;;
               esac
-              printf '%s: passed\n' "$scenario" >> "$GITHUB_STEP_SUMMARY"
+              printf '%s: passed\n' "$trial" >> "$GITHUB_STEP_SUMMARY"
             else
-              printf '%s: failed\n' "$scenario" >> "$GITHUB_STEP_SUMMARY"
+              printf '%s: failed\n' "$trial" >> "$GITHUB_STEP_SUMMARY"
               status=1
             fi
             port=$((port + 1))
