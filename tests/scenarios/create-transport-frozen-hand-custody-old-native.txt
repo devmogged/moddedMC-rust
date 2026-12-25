@@ -41,31 +41,54 @@ cmd tp tester 2061.5 100 2022.5 0 20
 await 8 \[bot\] teleported to .*2061\.5.*2022\.5
 await-cmd 15 ^create:creative_motor\[facing=east\] at 2059 100 2020 Speed=16(?:\.0)?\s && kinetics 2059 100 2020
 await-cmd 15 TransportCustodyBeltShaftReady$ && execute if block 2060 100 2020 create:shaft[axis=x,waterlogged=false] if block 2060 100 2024 create:shaft[axis=x,waterlogged=false] run say TransportCustodyBeltShaftReady
+await-cmd 12 ^create:shaft\[axis=x,waterlogged=false\] at 2060 100 2020 Speed=16(?:\.0)?\s && kinetics 2060 100 2020
+await-cmd 12 ^create:shaft\[axis=x,waterlogged=false\] at 2060 100 2024 Speed=0(?:\.0)?\s && kinetics 2060 100 2024
 cmd item replace entity tester hotbar.0 with create:belt_connector[minecraft:custom_data={FrozenBeltConnector:84}]
 bot hotbar 0
 await 8 ^\[bot\] did: hotbar
 await-cmd 8 TransportCustodyConnectorPayer$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{FrozenBeltConnector:84}}}]} run say TransportCustodyConnectorPayer
-cmd tick freeze
-await 8 The game is frozen
+bot expect inventory-within 10 slot 36 create:belt_connector 1
+await 15 ^\[bot\] expect inventory ok slot 36
 bot look-at 2060.5 100.5 2020.5
 await 8 ^\[bot\] did: look-at
 bot use 2060 100 2020 up
-await 8 ^\[bot\] did: use 
+await 8 ^\[bot\] did: use 2060 100 2020 up$
 await-cmd 8 TransportCustodyConnectorFirstUnspent$ && execute if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{FrozenBeltConnector:84}}}] run say TransportCustodyConnectorFirstUnspent
-cmd tick step 10
-await 8 Stepping 10 tick\(s\)
+await-cmd 12 TransportCustodyConnectorFirstExactSelection$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{FrozenBeltConnector:84,"moddedmc:data":[B;12b,8b,0b,0b,100b,0b,0b,0b,-28b,7b,0b,0b,109b,105b,110b,101b,114b,97b,102b,116b,58b,111b,118b,101b,114b,119b,111b,114b,108b,100b]}}}]} run say TransportCustodyConnectorFirstExactSelection
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 10t
+await 15 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 12 ^create:shaft\[axis=x,waterlogged=false\] at 2060 100 2020 Speed=16(?:\.0)?\s && kinetics 2060 100 2020
+await-cmd 12 ^create:shaft\[axis=x,waterlogged=false\] at 2060 100 2024 Speed=0(?:\.0)?\s && kinetics 2060 100 2024
+await-cmd 12 TransportCustodyConnectorSecondExactPreimage$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{FrozenBeltConnector:84,"moddedmc:data":[B;12b,8b,0b,0b,100b,0b,0b,0b,-28b,7b,0b,0b,109b,105b,110b,101b,114b,97b,102b,116b,58b,111b,118b,101b,114b,119b,111b,114b,108b,100b]}}}]} run say TransportCustodyConnectorSecondExactPreimage
 bot look-at 2060.5 100.5 2024.5
 await 8 ^\[bot\] did: look-at
 bot use 2060 100 2024 up
-await 8 ^\[bot\] did: use 
-cmd tick step 8
-await 8 Stepping 8 tick\(s\)
+await 8 ^\[bot\] did: use 2060 100 2024 up$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 8t
+await 15 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
 await-cmd 12 TransportCustodyPhysicalBeltPaid$ && execute if block 2060 100 2020 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 2060 100 2022 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 2060 100 2024 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if data block 2060 100 2020 {IsController:1b,Length:5} unless data entity tester Inventory[{id:"create:belt_connector"}] run say TransportCustodyPhysicalBeltPaid
+await-cmd 12 ^create:belt\[facing=south,part=start,slope=horizontal,waterlogged=false\] at 2060 100 2020 Speed=16(?:\.0)?\s && kinetics 2060 100 2020
+await-cmd 12 ^create:belt\[facing=south,part=middle,slope=horizontal,waterlogged=false\] at 2060 100 2022 Speed=16(?:\.0)?\s && kinetics 2060 100 2022
+await-cmd 12 ^create:belt\[facing=south,part=end,slope=horizontal,waterlogged=false\] at 2060 100 2024 Speed=16(?:\.0)?\s && kinetics 2060 100 2024
 cmd kinetics 2059 100 2020 0
-cmd tick step 4
-await 8 Stepping 4 tick\(s\)
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 4t
+await 15 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
 await-cmd 12 ^create:creative_motor\[facing=east\] at 2059 100 2020 Speed=0(?:\.0)?\s && kinetics 2059 100 2020
 await-cmd 12 ^create:belt\[facing=south,part=middle,slope=horizontal,waterlogged=false\] at 2060 100 2022 Speed=0(?:\.0)?\s && kinetics 2060 100 2022
+cmd tick freeze
+await 8 The game is frozen
 # A real selected player inventory Throw supplies the physical marked source. The saved belt remains empty until normal item landing.
 cmd tp tester 2060.5 101 2022.5 0 90
 await 8 \[bot\] teleported to .*2060\.5.*2022\.5
@@ -82,9 +105,15 @@ await 8 ^\[bot\] did: inventory-click 39 drop-stack
 await-cmd 12 TransportCustodyPhysicalDroppedPayer$ && execute unless data entity tester Inventory[{id:"minecraft:amethyst_shard"}] if entity @e[type=minecraft:item,x=2060.5,y=102.32,z=2022.5,distance=..0.6,nbt={Item:{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] run say TransportCustodyPhysicalDroppedPayer
 cmd tp tester 2062.5 100 2022.5 0 20
 await 8 \[bot\] teleported to .*2062\.5.*2022\.5
-cmd tick step 20
-await 8 Stepping 20 tick\(s\)
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 20t
+await 15 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
 await-cmd 12 TransportCustodyBeltSavedPaid$ && execute if data block 2060 100 2020 Inventory.Items[{Item:{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] if entity @e[type=minecraft:item_display,x=2060.5,y=100.85,z=2022.5,distance=..0.45,nbt={item:{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] unless data entity tester Inventory[{id:"minecraft:amethyst_shard"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{FrozenBeltReturn:83}}}}] run say TransportCustodyBeltSavedPaid
+cmd tick freeze
+await 8 The game is frozen
 # No further server game tick is allowed until the actual normal cold restart.
 cmd time query gametime
 await 8 ^The game time is [0-9]+ tick\(s\)$
