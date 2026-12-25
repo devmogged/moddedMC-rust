@@ -3279,7 +3279,9 @@ pub(crate) unsafe extern "C" fn capture_living_snapshot(
     let Some(hand) = matching_entity_hand(player, world, raw_stack, target) else {
         return abi::USE_FAIL;
     };
-    if !crate::player_transactions::living_snapshot::bind(world, player, target, &before, hand, fields) {
+    if !crate::player_transactions::living_snapshot::bind(
+        world, player, target, &before, hand, fields,
+    ) {
         return abi::USE_FAIL;
     }
     player.swing_hand(hand.hand, true);

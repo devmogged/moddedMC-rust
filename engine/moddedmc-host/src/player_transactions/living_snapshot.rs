@@ -147,7 +147,9 @@ fn admitted(world: &World, player: &Player, target: &dyn EntityBase) -> bool {
         && !source.is_removed()
         && !actor.is_removed()
         && actor.entity_type != &EntityType::ARMOR_STAND
-        && target.get_living_entity().is_some_and(|living| living.is_alive())
+        && target
+            .get_living_entity()
+            .is_some_and(|living| living.is_alive())
         && actor.get_vehicle().is_none()
         && !actor.has_passengers()
         && ptr::eq(world, player.world().as_ref())
@@ -203,68 +205,72 @@ fn settle_capture(
     if ptr::eq(actor, player_actor) {
         return None;
     }
-    server.player_data_storage.with_transfer_save(player, |save| {
-        let _gate = world.try_entity_checkpoint()?;
-        // Both actual participants stay indexed and current. Never block on
-        // participant locks while holding the lifecycle and save fences.
-        let (first, second) = if player_actor.entity_uuid < actor.entity_uuid {
-            (player_actor, actor)
-        } else {
-            (actor, player_actor)
-        };
-        let _first = first.try_checkpoint_mutation()?;
-        let _second = second.try_checkpoint_mutation()?;
-        if !admitted(world, player, target) || !hand.matches(player, hand.slot, before) {
-            return None;
-        }
-        let mut image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
-        let record = capture_record(target)?;
-        let output = returned_card(before, actor.entity_uuid, record, fields)?;
-        // The released capture debits even in Creative; insertion happens
-        // after debit, and may return into an earlier empty main slot.
-        let (edits, remaining) = plan_ordinary_hand_exchange(
-            &mut image, hand.slot, before, &output, false,
-        )?;
-        let publications = match remaining {
-            0 => Vec::new(),
-            1 => vec![capture_overflow(world, player, output)?],
-            _ => return None,
-        };
-        let prepared = prepare(player.inventory(), &edits)?;
-        let path = saved_data::world_save_path(world);
-        let (checkpoint, metadata) =
-            direct_player_checkpoint(player, &prepared, save, &edits, path.clone())?;
-        let persisted = server
-            .player_data_storage
-            .save_menu_preimage(
-                &checkpoint.player,
-                checkpoint.before_order,
-                checkpoint.before_nbt,
-            )
-            .ok()?;
-        if Image::from_nbt(checkpoint.player, &persisted)?.encode()? != checkpoint.before {
-            return None;
-        }
-        // Observation is not a target edit: the durable decision contains only
-        // the player's exact slots and the optional real loose card.
-        let transfer = player_spawn_transfer(
-            checkpoint.player, checkpoint.before, checkpoint.after, publications,
-        );
-        let mut storage = PlayerStorage(&server.player_data_storage);
-        let mut storage = PublicationStorage {
-            world,
-            server: &server,
-            edits: &transfer.edits,
-            inner: &mut storage,
-        };
-        commit_actor_decision(&path, &transfer, &mut storage)?;
-        player.menu_checkpoint.store(metadata);
-        prepared.commit(&edits);
-        for edit in &edits {
-            hand.mirror(edit.slot, &edit.replacement);
-        }
-        Some(edits)
-    })
+    server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            let _gate = world.try_entity_checkpoint()?;
+            // Both actual participants stay indexed and current. Never block on
+            // participant locks while holding the lifecycle and save fences.
+            let (first, second) = if player_actor.entity_uuid < actor.entity_uuid {
+                (player_actor, actor)
+            } else {
+                (actor, player_actor)
+            };
+            let _first = first.try_checkpoint_mutation()?;
+            let _second = second.try_checkpoint_mutation()?;
+            if !admitted(world, player, target) || !hand.matches(player, hand.slot, before) {
+                return None;
+            }
+            let mut image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+            let record = capture_record(target)?;
+            let output = returned_card(before, actor.entity_uuid, record, fields)?;
+            // The released capture debits even in Creative; insertion happens
+            // after debit, and may return into an earlier empty main slot.
+            let (edits, remaining) =
+                plan_ordinary_hand_exchange(&mut image, hand.slot, before, &output, false)?;
+            let publications = match remaining {
+                0 => Vec::new(),
+                1 => vec![capture_overflow(world, player, output)?],
+                _ => return None,
+            };
+            let prepared = prepare(player.inventory(), &edits)?;
+            let path = saved_data::world_save_path(world);
+            let (checkpoint, metadata) =
+                direct_player_checkpoint(player, &prepared, save, &edits, path.clone())?;
+            let persisted = server
+                .player_data_storage
+                .save_menu_preimage(
+                    &checkpoint.player,
+                    checkpoint.before_order,
+                    checkpoint.before_nbt,
+                )
+                .ok()?;
+            if Image::from_nbt(checkpoint.player, &persisted)?.encode()? != checkpoint.before {
+                return None;
+            }
+            // Observation is not a target edit: the durable decision contains only
+            // the player's exact slots and the optional real loose card.
+            let transfer = player_spawn_transfer(
+                checkpoint.player,
+                checkpoint.before,
+                checkpoint.after,
+                publications,
+            );
+            let mut storage = PlayerStorage(&server.player_data_storage);
+            let mut storage = PublicationStorage {
+                world,
+                server: &server,
+                edits: &transfer.edits,
+                inner: &mut storage,
+            };
+            commit_actor_decision(&path, &transfer, &mut storage)?;
+            player.menu_checkpoint.store(metadata);
+            prepared.commit(&edits);
+            for edit in &edits {
+                hand.mirror(edit.slot, &edit.replacement);
+            }
+            Some(edits)
+        })
 }
 
 pub(crate) fn bind(
@@ -310,8 +316,8 @@ mod tests {
             uuid: "BoundEntityUUID".into(),
             record: "BoundEntityTag".into(),
         };
-        let filled = returned_card(&before, uuid, record.clone(), &fields)
-            .ok_or("complete native card")?;
+        let filled =
+            returned_card(&before, uuid, record.clone(), &fields).ok_or("complete native card")?;
         let captured = filled
             .get_data_component::<CustomDataImpl>()
             .ok_or("actual custom compound")?;
@@ -321,7 +327,9 @@ mod tests {
         assert_eq!(filled.item, before.item);
         assert_eq!(filled.item_count, 1);
         assert_eq!(
-            before.get_data_component::<CustomDataImpl>().map(|data| &data.data),
+            before
+                .get_data_component::<CustomDataImpl>()
+                .map(|data| &data.data),
             Some(&custom)
         );
         Ok(())
@@ -330,7 +338,10 @@ mod tests {
     #[test]
     fn oversized_or_overdeep_native_records_are_refused_not_truncated() {
         let mut huge = NbtCompound::new();
-        huge.put("large", NbtTag::ByteArray(vec![0; abi::MAX_STACK_BYTES].into_boxed_slice()));
+        huge.put(
+            "large",
+            NbtTag::ByteArray(vec![0; abi::MAX_STACK_BYTES].into_boxed_slice()),
+        );
         assert!(!bounded_record(&huge));
         let mut nested = NbtCompound::new();
         for _ in 0..=MAX_CAPTURE_DEPTH {

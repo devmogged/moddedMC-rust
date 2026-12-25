@@ -15525,7 +15525,9 @@ pub static LIVING_SNAPSHOT_CAPTURE: abi::LivingSnapshotCaptureV1 = abi::LivingSn
 
 fn capture_field(name: &str) -> bool {
     (1..=64).contains(&name.len())
-        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
         && !name.eq_ignore_ascii_case("moddedmc")
 }
 
@@ -15534,9 +15536,8 @@ unsafe extern "C" fn register_living_snapshot(reg: Reg, item: Str, uuid: Str, re
         return code::INVALID_DEFINITION;
     }
     // SAFETY: the registrar and strings are borrowed for this call.
-    let (staging, item, uuid, record) = unsafe {
-        (native::staging(reg), item.str(), uuid.str(), record.str())
-    };
+    let (staging, item, uuid, record) =
+        unsafe { (native::staging(reg), item.str(), uuid.str(), record.str()) };
     if uuid == record || !capture_field(uuid) || !capture_field(record) {
         return code::INVALID_DEFINITION;
     }
@@ -15558,7 +15559,8 @@ pub(crate) fn living_snapshot_fields(item: u16) -> Option<&'static LivingSnapsho
 }
 
 pub(crate) fn living_snapshot_callback(item: u16) -> Option<abi::UseMobFn> {
-    living_snapshot_fields(item).map(|_| crate::interaction::capture_living_snapshot as abi::UseMobFn)
+    living_snapshot_fields(item)
+        .map(|_| crate::interaction::capture_living_snapshot as abi::UseMobFn)
 }
 
 pub fn use_living_callback(item: u16) -> Option<abi::UseMobFn> {
