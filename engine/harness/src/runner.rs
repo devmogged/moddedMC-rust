@@ -278,6 +278,7 @@ impl Pair {
             Action::Bot { name, input } => self.bot(name, input),
             Action::Snapshot { packets, .. } => self.capture(check, last, perturb, *packets),
             Action::Client(_)
+            | Action::ExpectStartup(_)
             | Action::Live(_)
             | Action::Freeze
             | Action::Restart

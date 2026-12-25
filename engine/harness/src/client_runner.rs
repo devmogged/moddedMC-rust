@@ -265,6 +265,17 @@ impl Run<'_> {
                 }
                 Some(json!({"line":found}))
             }
+            Action::ExpectStartup(regex) => {
+                let server = self.server.as_mut().ok_or("server is not running")?;
+                let Some(line) = server.expect_startup(regex) else {
+                    return Ok((
+                        Status::Fail,
+                        None,
+                        Some(format!("current startup console did not match {regex}")),
+                    ));
+                };
+                Some(json!({"line":line}))
+            }
             Action::Tick(count) => {
                 let server = self.server.as_mut().ok_or("server is not running")?;
                 advance(server, &mut self.elapsed, *count)?;

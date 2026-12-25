@@ -7,7 +7,7 @@ properties save-player-data=true
 gamerules deterministic
 config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
 start
-expect moddedmc: loaded refinedstorage
+expect-startup \bmoddedmc: loaded refinedstorage 0\.1\.0 from mods/refinedstorage\.mmc$
 cmd difficulty peaceful
 cmd forceload add 1020 1020 1034 1034
 cmd execute in minecraft:the_nether run forceload add 1020 1020 1034 1034
@@ -845,7 +845,7 @@ cmd data get block 1025 101 1025 refinedstorage_autocrafting.tasks[0].id
 expect following block data: [0-9]+L$
 client disconnect
 restart
-expect moddedmc: loaded refinedstorage
+expect-startup \bmoddedmc: loaded refinedstorage 0\.1\.0 from mods/refinedstorage\.mmc$
 cmd forceload add 1020 1020 1034 1034
 cmd execute in minecraft:the_nether run forceload add 1020 1020 1034 1034
 tick 60

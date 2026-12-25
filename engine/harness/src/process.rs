@@ -308,6 +308,8 @@ pub struct Server {
     fence: u64,
     pub history: Vec<String>,
     pub expect_cursor: usize,
+    startup_end: usize,
+    startup_expect_cursor: usize,
 }
 
 impl Server {
@@ -492,6 +494,8 @@ impl Server {
             fence: 0,
             history: Vec::new(),
             expect_cursor: 0,
+            startup_end: 0,
+            startup_expect_cursor: 0,
         };
         server.history = wait_for_server_ready(
             &server.process.events,
@@ -500,6 +504,8 @@ impl Server {
             server.vanilla,
             cfg!(windows) && isolated_client,
         )?;
+        // Only the current process's pre-ready console belongs to startup receipts.
+        server.startup_end = server.history.len();
         let version_line =
             advertised_java.map(|version| format!("Starting minecraft server version {version}"));
         if !server.history.iter().any(|line| {
@@ -577,6 +583,16 @@ impl Server {
         self.verify_clock(0)?;
         self.expect_cursor = self.history.len();
         Ok(())
+    }
+
+    /// Consume a receipt from this boot, independently of the scenario console cursor.
+    pub fn expect_startup(&mut self, regex: &regex::Regex) -> Option<String> {
+        consume_startup(
+            &self.history,
+            self.startup_end,
+            &mut self.startup_expect_cursor,
+            regex,
+        )
     }
 
     pub fn command(&mut self, command: &str) -> Result<Vec<String>, String> {
@@ -745,6 +761,23 @@ impl Server {
     }
 }
 
+fn consume_startup(
+    history: &[String],
+    startup_end: usize,
+    cursor: &mut usize,
+    regex: &regex::Regex,
+) -> Option<String> {
+    let startup = history.get(..startup_end)?;
+    let result = startup
+        .iter()
+        .enumerate()
+        .skip(*cursor)
+        .find(|(_, line)| regex.is_match(line))
+        .map(|(index, line)| (index, line.clone()));
+    *cursor = result.as_ref().map_or(startup.len(), |(index, _)| index + 1);
+    result.map(|(_, line)| line)
+}
+
 // 26.1 uses modern command names but still prints command replies directly
 // through MinecraftServer, without the newer "System chat: " prefix.
 fn uses_legacy_console(version: &str) -> bool {
@@ -879,8 +912,59 @@ fn upper_first(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{feedback, uses_legacy_console, wait_for_server_ready};
+    use super::{consume_startup, feedback, uses_legacy_console, wait_for_server_ready};
     use std::{path::Path, sync::mpsc, time::Duration};
+
+    #[test]
+    fn startup_receipts_are_pre_ready_current_boot_and_consumed_once() -> Result<(), String> {
+        let loaded =
+            "18:30:11 INFO moddedmc: loaded refinedstorage 0.1.0 from mods/refinedstorage.mmc";
+        let regex = regex::Regex::new(
+            r"moddedmc: loaded refinedstorage 0\.1\.0 from mods/refinedstorage\.mmc$",
+        )
+        .map_err(|error| error.to_string())?;
+        let collect = |lines: &[&str]| {
+            let (send, events) = mpsc::channel();
+            for line in lines {
+                assert!(send.send((*line).into()).is_ok());
+            }
+            drop(send);
+            wait_for_server_ready(
+                &events,
+                Path::new("console.log"),
+                Duration::ZERO,
+                false,
+                false,
+            )
+        };
+        let mut history = collect(&[loaded, "Started server; took 1s"])?;
+        let startup_end = history.len();
+        history.push("gamerule was prepared".into());
+        history.push(loaded.into());
+        let mut cursor = 0;
+        assert_eq!(
+            consume_startup(&history, startup_end, &mut cursor, &regex).as_deref(),
+            Some(loaded)
+        );
+        assert_eq!(cursor, startup_end);
+        assert!(consume_startup(&history, startup_end, &mut cursor, &regex).is_none());
+
+        // A fresh process that did not load the mod cannot reuse the prior receipt
+        // or a matching line appended after the ready boundary.
+        let mut restarted = collect(&["other startup", "Started server; took 1s"])?;
+        let restarted_end = restarted.len();
+        restarted.push(loaded.into());
+        let mut restarted_cursor = 0;
+        assert!(consume_startup(&restarted, restarted_end, &mut restarted_cursor, &regex).is_none());
+        assert_eq!(restarted_cursor, restarted_end);
+        let fresh = collect(&[loaded, "Started server; took 1s"])?;
+        let mut fresh_cursor = 0;
+        assert_eq!(
+            consume_startup(&fresh, fresh.len(), &mut fresh_cursor, &regex).as_deref(),
+            Some(loaded)
+        );
+        Ok(())
+    }
 
     #[test]
     fn world_open_hint_requires_windows_client_failure() -> Result<(), &'static str> {

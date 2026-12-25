@@ -40,6 +40,7 @@ pub enum Action {
     Bot { name: String, input: String },
     Snapshot { name: String, packets: bool },
     Expect(Regex),
+    ExpectStartup(Regex),
     Probe(String),
     Client(ClientAction),
     Live(u64),
@@ -140,7 +141,10 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         return Err("scenario must end with stop".into());
     }
     if !parser.steps.iter().any(|step| match &step.action {
-        Action::Snapshot { .. } | Action::Probe(_) | Action::Expect(_) => true,
+        Action::Snapshot { .. }
+        | Action::Probe(_)
+        | Action::Expect(_)
+        | Action::ExpectStartup(_) => true,
         Action::Bot { input, .. } => input.starts_with("expect "),
         Action::Client(action) => action.command.starts_with("assert_"),
         _ => false,
@@ -210,6 +214,9 @@ impl Parser {
             ),
             "expect" if !rest.is_empty() => {
                 Action::Expect(Regex::new(rest).map_err(|error| error.to_string())?)
+            }
+            "expect-startup" if self.client_mode && !rest.is_empty() => {
+                Action::ExpectStartup(Regex::new(rest).map_err(|error| error.to_string())?)
             }
             "snapshot" => {
                 let (name, suffix) = split(rest);
@@ -796,7 +803,40 @@ fn uncomment(raw: &str) -> (&str, &str) {
 
 #[cfg(test)]
 mod one_tunnel_scenario_tests {
-    use super::{Action, Path, parse_client};
+    use super::{Action, Path, parse, parse_client};
+
+    #[test]
+    fn startup_expectation_is_an_explicit_client_receipt() -> Result<(), String> {
+        let scenario = concat!(
+            "area 0 0 0 1 1 1\nstart\nexpect-startup loaded demo\n",
+            "restart\nexpect-startup loaded demo\nexpect ordinary\nstop"
+        );
+        let parsed = parse_client(scenario)?;
+        assert!(matches!(
+            &parsed.steps[1].action,
+            Action::ExpectStartup(regex) if regex.as_str() == "loaded demo"
+        ));
+        assert!(matches!(
+            &parsed.steps[3].action,
+            Action::ExpectStartup(regex) if regex.as_str() == "loaded demo"
+        ));
+        assert!(matches!(
+            &parsed.steps[4].action,
+            Action::Expect(regex) if regex.as_str() == "ordinary"
+        ));
+        assert!(parse(scenario).is_err());
+        assert!(
+            parse_client(&scenario.replace("expect-startup loaded demo", "expect-startup")).is_err()
+        );
+        assert!(
+            parse_client(&scenario.replace("expect-startup loaded demo", "expect-startup [")).is_err()
+        );
+        assert!(
+            parse_client("area 0 0 0 1 1 1\nexpect-startup loaded\nstart\nexpect ordinary\nstop")
+                .is_err()
+        );
+        Ok(())
+    }
 
     #[test]
     fn config_update_only_replaces_an_existing_server_config() -> Result<(), String> {
