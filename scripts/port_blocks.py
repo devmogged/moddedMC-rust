@@ -1157,7 +1157,7 @@ def comparator_module(jar, policy, expected):
     shape = policy["shape"]
     from port_factory_receivers import ClassIndex
 
-    release = Release(jar, normalize=False)
+    release = Release.members(jar)
     if release.sha256 != expected:
         raise ValueError("release changed during comparator analysis")
     mode = "--typed-tables" if shape == "wide-fluid" else "--tables"
@@ -1548,7 +1548,7 @@ def select_saved_fields(jar, policy, *, expected):
     from port_factory_receivers import ClassIndex
 
     owners = {_saved_policy(profile)[0] for profile in profiles}
-    release = Release(jar, normalize=False)
+    release = Release.members(jar)
     if release.sha256 != expected:
         raise ValueError("release changed during saved-field analysis")
     mode = ("--tables", "--private-members") if any("read_via" in profile for profile in profiles) else "--tables"
@@ -1778,7 +1778,7 @@ def support_module(jar, policy, expected):
         raise ValueError("invalid released block support selection")
     if "archive" in policy:
         jar, expected = reviewed_gameplay_archive(jar, policy["archive"])
-    release = Release(jar, normalize=False)
+    release = Release.members(jar)
     if release.sha256 != expected:
         raise ValueError("changed block support release")
     bindings = policy["bindings"]

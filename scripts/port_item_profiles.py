@@ -164,7 +164,7 @@ def released_drink_module(jar, policy, expected=None):
         jar, expected = reviewed_gameplay_archive(jar, policy["archive"])
     if not expected:
         raise ValueError("drink timeline requires an exact release pin")
-    release = Release(jar, normalize=False)
+    release = Release.members(jar)
     if release.sha256 != expected:
         raise ValueError("source release does not match the drink timeline pin")
 
@@ -825,7 +825,7 @@ def released_cooldown_module(jar, policy, expected=None):
     wear = policy.get("wear_profiles", {})
     if not policy["profiles"] and not wear:
         raise ValueError("empty item action profiles")
-    release = Release(jar, normalize=False)
+    release = Release.members(jar)
     if release.sha256 != policy["sha256"]:
         raise ValueError("source release differs from exact cooldown pin")
     owners = set()

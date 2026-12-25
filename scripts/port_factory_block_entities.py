@@ -364,7 +364,7 @@ def machine_owners(jar, policy, *, expected):
     if "archive" in policy:
         from port_hooks import reviewed_gameplay_archive
         jar, expected = reviewed_gameplay_archive(jar, policy["archive"])
-    release = Release(jar, normalize=False)
+    release = Release.members(jar)
     if release.sha256 != expected or java_ids(jar) != {namespace}:
         raise ValueError("machine owner release or namespace changed")
     results = {}
