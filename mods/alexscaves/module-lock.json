@@ -23,6 +23,13 @@
       "rules": {},
       "sha256": "bd44db177cfea9a72bb30a5478384c1e58c871c2ebdb646df9966d0c5a6e02f0"
     },
+    "damage_keys": {
+      "path": "src/release_damage_keys.rs",
+      "rules": {
+        "damage_keys-rules.json": "e1be46cabae95829df416c96976daf1d3a95f06bfd605ed9786ccac00694e31e"
+      },
+      "sha256": "71851fb5542602beb84c6b61101bce3f6bc8ea09d8a98d9b0ca2eca48befa285"
+    },
     "diet": {
       "path": "src/release_diets.rs",
       "rules": {
