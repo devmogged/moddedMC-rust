@@ -69,13 +69,14 @@ cmd effect clear drinkqa
 wait 0.25
 await-cmd 8 ^Test passed && execute unless data entity drinkqa active_effects[{id:"minecraft:water_breathing"}] unless data entity drinkqa active_effects[{id:"minecraft:dolphins_grace"}] unless data entity drinkqa active_effects[{id:"minecraft:poison"}]
 await-cmd 6 has the following entity data: (?=.*"?2:\d+"?: 2(?=[,}])) && data get entity drinkqa Statistics
-# Survival altered: record actual applied identity, do not call poison source parity.
+# Survival altered: only potion contents are fixed. A separate stack component must still apply Luck.
 cmd gamemode survival drinkqa
 await 10 Set|Already
-cmd item replace entity drinkqa hotbar.0 with saintsdragons:potion_of_tideguard[minecraft:potion_contents={potion:"minecraft:poison"}]
+cmd item replace entity drinkqa hotbar.0 with saintsdragons:potion_of_tideguard[minecraft:potion_contents={potion:"minecraft:poison"},minecraft:suspicious_stew_effects=[{id:"minecraft:luck",duration:600}]]
 await-cmd 8 minecraft:poison && data get entity drinkqa Inventory[{Slot:0b}].components."minecraft:potion_contents"
+await-cmd 8 minecraft:luck && data get entity drinkqa Inventory[{Slot:0b}].components."minecraft:suspicious_stew_effects"
 bot use-item main
-await-cmd 9 has the following entity data: (?=.*minecraft:water_breathing)(?=.*minecraft:dolphins_grace)(?!.*minecraft:poison) && data get entity drinkqa active_effects
+await-cmd 9 has the following entity data: (?=.*minecraft:water_breathing)(?=.*minecraft:dolphins_grace)(?=.*minecraft:luck)(?!.*minecraft:poison) && data get entity drinkqa active_effects
 await-cmd 6 (?:11\d\d|1200)$ && data get entity drinkqa active_effects[{id:"minecraft:water_breathing"}].duration
 await-cmd 6 (?:11\d\d|1200)$ && data get entity drinkqa active_effects[{id:"minecraft:dolphins_grace"}].duration
 await-cmd 8 No items were found && clear drinkqa saintsdragons:potion_of_tideguard 0
@@ -84,10 +85,11 @@ await-cmd 6 has the following entity data: (?=.*"?2:\d+"?: 3(?=[,}])) && data ge
 # Matched ordinary potion controls: this item's own default receipt is a glass bottle, effect stays stack-selected.
 cmd effect clear drinkqa
 cmd clear drinkqa
-cmd item replace entity drinkqa hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:poison"}]
+cmd item replace entity drinkqa hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:poison"},minecraft:suspicious_stew_effects=[{id:"minecraft:luck",duration:600}]]
 await-cmd 8 minecraft:poison && data get entity drinkqa Inventory[{Slot:0b}].components."minecraft:potion_contents"
+await-cmd 8 minecraft:luck && data get entity drinkqa Inventory[{Slot:0b}].components."minecraft:suspicious_stew_effects"
 bot use-item main
-await-cmd 9 has the following entity data: (?=.*minecraft:poison)(?!.*minecraft:water_breathing)(?!.*minecraft:dolphins_grace) && data get entity drinkqa active_effects
+await-cmd 9 has the following entity data: (?=.*minecraft:poison)(?=.*minecraft:luck)(?!.*minecraft:water_breathing)(?!.*minecraft:dolphins_grace) && data get entity drinkqa active_effects
 await-cmd 8 Found 1 matching item && clear drinkqa minecraft:glass_bottle 0
 await-cmd 8 No items were found && clear drinkqa minecraft:potion 0
 await-cmd 6 has the following entity data: (?=.*"?2:\d+"?: 3(?=[,}])) && data get entity drinkqa Statistics
