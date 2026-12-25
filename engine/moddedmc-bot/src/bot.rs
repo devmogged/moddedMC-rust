@@ -361,17 +361,7 @@ impl HeadlessBot {
             .and_then(|value| value.parse::<u16>().ok());
         // Default to the companion, but allow protocol probes and vanilla-client tests.
         let companion_version = companion_override.unwrap_or(1);
-        let companion_flags = match std::env::var("MODDEDMC_BOT_COMPANION_FLAGS") {
-            Ok(flags) => flags.parse::<u32>().map_err(|error| error.to_string())?,
-            Err(std::env::VarError::NotPresent) => {
-                if self.traffic.is_some() {
-                    BENCH_COMPANION_FLAGS
-                } else {
-                    DEFAULT_COMPANION_FLAGS
-                }
-            }
-            Err(error) => return Err(error.to_string()),
-        };
+        let companion_flags = requested_companion_flags(self.traffic.is_some())?;
         let mut challenged = false;
         let mut active_flags: Option<u32> = None;
         let mut whole_offer = None;
@@ -526,6 +516,18 @@ pub async fn send_framed_packet<P: ClientPacket + MultiVersionJavaPacket, W: Asy
         .flush()
         .await
         .map_err(|err| format!("Failed to flush socket: {err}"))
+}
+
+fn requested_companion_flags(benchmark: bool) -> Result<u32, String> {
+    match std::env::var("MODDEDMC_BOT_COMPANION_FLAGS") {
+        Ok(flags) => flags.parse::<u32>().map_err(|error| error.to_string()),
+        Err(std::env::VarError::NotPresent) => Ok(if benchmark {
+            BENCH_COMPANION_FLAGS
+        } else {
+            DEFAULT_COMPANION_FLAGS
+        }),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 async fn download_config_pack(

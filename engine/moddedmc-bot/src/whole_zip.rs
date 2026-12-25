@@ -23,22 +23,22 @@ use uuid::Uuid;
 
 use crate::bot::HeadlessBot;
 
-pub(crate) const GAME_PACK: u32 = 0x0002_0000;
-pub(crate) const WHOLE_ZIP: u32 = 0x0020_0000;
+pub const GAME_PACK: u32 = 0x0002_0000;
+pub const WHOLE_ZIP: u32 = 0x0020_0000;
 const CHANNEL: &str = "moddedmc:game_pack";
 const SLICE: usize = 4 * 1024 * 1024;
 const MAX_SIZE: usize = 128 * 1024 * 1024;
 const FRAME: usize = 64 * 1024;
 
 #[derive(Clone, Copy)]
-pub(crate) struct Offer {
+pub struct Offer {
     sha1: [u8; 20],
     sha256: [u8; 32],
     size: usize,
 }
 
 impl Offer {
-    pub(crate) fn parse(details: &[u8]) -> Result<Self, String> {
+    pub fn parse(details: &[u8]) -> Result<Self, String> {
         let [digests @ .., a, b, c, d] = details else {
             return Err("truncated whole ZIP offer".into());
         };
@@ -224,7 +224,7 @@ async fn fetch_cold(
     clippy::print_stdout,
     reason = "explicit bot probe evidence for its owned test run"
 )]
-pub(crate) async fn receive(
+pub async fn receive(
     bot: &mut HeadlessBot,
     mut payload: &[u8],
     offer: Offer,

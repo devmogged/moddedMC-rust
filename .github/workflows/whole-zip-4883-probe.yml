@@ -1,5 +1,7 @@
 name: Whole ZIP game transport draft diagnosis
 
+# Temporary exact-head fixture for draft #4883; removed before readiness.
+# Only isolated loopback game and HTTP paths, with a read-only token.
 on:
   pull_request:
     types: [synchronize]
@@ -17,7 +19,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
       MC_VERSION: '26.3'
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           submodules: recursive
@@ -28,7 +30,7 @@ jobs:
             . -> target
             engine -> target
           save-if: false
-      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: cache/mc-26.3/server.jar
           key: mojang-server-26.3
@@ -47,11 +49,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo build --manifest-path engine/Cargo.toml --locked --profile pack -p pack-dev -p moddedmc-bot
+          (cd engine && cargo build --locked --profile pack -p pack-dev -p moddedmc-bot)
+          target_dir=$(cd engine && cargo metadata --no-deps --format-version 1 | jq -er .target_directory)
+          host="$target_dir/pack/pack-dev"
+          bot="$target_dir/pack/moddedmc-bot"
+          test -x "$host" && test -x "$bot"
+          echo "WHOLE_HOST=$host" >> "$GITHUB_ENV"
+          echo "WHOLE_BOT=$bot" >> "$GITHUB_ENV"
           pwsh -NoProfile -File scripts/pack-mod.ps1 -Release -Crate host-whole-zip-fixture -ManifestPath tests/fixtures/host-whole-zip/Cargo.toml -OutDir target/whole-zip-native
           mkdir -p target/whole-zip-staged
           python3 scripts/stage-whole-zip-witness.py target/whole-zip-native/host-whole-zip-fixture.mmc target/whole-zip-staged/host-whole-zip-fixture.mmc
-          sha256sum engine/target/pack/pack-dev engine/target/pack/moddedmc-bot target/whole-zip-staged/host-whole-zip-fixture.mmc
+          sha256sum "$host" "$bot" target/whole-zip-staged/host-whole-zip-fixture.mmc
       - name: Real TCP game-only cold and warm restart, then older HTTP client
         shell: bash
         run: |
@@ -62,7 +70,7 @@ jobs:
           export MODDEDMC_PACK_TRANSPORT=game
           export MODDEDMC_PACK_URL=http://127.0.0.1:1/dead.zip
           export RUST_LOG=info,pumpkin_core::net::java::pending=debug
-          common=(-NoCache -Keep -FailFast -Seed 4123 -SimulationDistance 4 -ModsDirectory "$GITHUB_WORKSPACE/target/whole-zip-staged" -RequiredMmcCount 1 -Exe "$GITHUB_WORKSPACE/engine/target/pack/pack-dev" -BotExe "$GITHUB_WORKSPACE/engine/target/pack/moddedmc-bot")
+          common=(-NoCache -Keep -FailFast -Seed 4123 -SimulationDistance 4 -ModsDirectory "$GITHUB_WORKSPACE/target/whole-zip-staged" -RequiredMmcCount 1 -Exe "$WHOLE_HOST" -BotExe "$WHOLE_BOT")
           pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/whole-zip-game-transport.txt -RunDir run/whole-zip-cold-warm -Port 28578 "${common[@]}"
           unset MODDEDMC_PACK_TRANSPORT MODDEDMC_PACK_URL MODDEDMC_BOT_WHOLE_ZIP_CACHE
           export MODDEDMC_BOT_COMPANION_FLAGS=8200
