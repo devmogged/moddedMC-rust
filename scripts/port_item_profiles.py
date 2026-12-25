@@ -3,7 +3,9 @@
 import struct
 from typing import NamedTuple
 
-from port_classfile import dense_array_rows, method_parameters as java_parameters, owner_method_items, parameter_slots
+from port_classfile import (control_edges, control_predecessors, control_reachable, dense_array_rows,
+                            linear_predecessors, method_parameters as java_parameters, owner_method_items,
+                            parameter_slots)
 
 ITEM = "net/minecraft/world/item/Item"
 PROPS = ITEM + "$Properties"
@@ -216,35 +218,19 @@ def _cooldown_arg(params, kind):
 
 
 def _cooldown_edges(body):
-    from port_blocks import _saved_control
-
-    return _saved_control([("RETURN",) if op[0] in {"ARETURN", "IRETURN", "FRETURN",
-                                                   "DRETURN", "LRETURN"} else op for op in body])
+    return control_edges(body, value_returns=True)
 
 
 def _cooldown_reach(edges, start, *, omit=None, forward=False):
-    seen, todo = set(), [start]
-    while todo:
-        i = todo.pop()
-        if i in seen or i == omit:
-            continue
-        seen.add(i)
-        todo.extend(j for j in edges[i] if not forward or j > i)
-    return seen
+    return control_reachable(edges, start, omit, forward=forward)
 
 
 def _cooldown_straight(body, start, stop):
-    from collections import defaultdict
-
     if start < 0 or stop > len(body):
         raise ValueError("truncated item cooldown operands")
     edges = _cooldown_edges(body)
-    incoming = defaultdict(set)
-    for pc, jumps in enumerate(edges):
-        for jump in jumps:
-            incoming[jump].add(pc)
-    if start not in _cooldown_reach(edges, 0) or any(
-            incoming[pc] != {pc - 1} for pc in range(start + 1, stop)):
+    incoming = control_predecessors(edges)
+    if start not in _cooldown_reach(edges, 0) or not linear_predecessors(incoming, start, stop):
         raise ValueError("unreachable or branched item cooldown operands")
 
 
@@ -645,8 +631,8 @@ def _wear_choice(body, start, hand):
             or branch[0] not in {"IF_ACMPNE", "IF_ACMPEQ"}):
         raise ValueError("changed released opposite-hand choice")
     edges = _cooldown_edges(body)
-    incoming = [{pc for pc, nexts in enumerate(edges) if i in nexts}
-                for i in range(start + 1, start + 7)]
+    predecessors = control_predecessors(edges)
+    incoming = [predecessors[i] for i in range(start + 1, start + 7)]
     expected = [{start}, {start + 1}, {start + 2}, {start + 3},
                 {start + 2}, {start + 4, start + 5}]
     if incoming != expected or start not in _cooldown_reach(edges, 0):

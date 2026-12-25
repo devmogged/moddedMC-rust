@@ -6,6 +6,7 @@ import struct
 from collections import Counter
 
 import port_entities
+from port_classfile import control_edges, control_predecessors, control_reachable, linear_predecessors
 from port_crafting import item
 from port_goals import GoalMethods, species_classes
 from port_items import MAX_REGISTRATION_BYTES, method_groups
@@ -302,10 +303,6 @@ def _cue_pitch(code, *, sampled):
 
 
 def _world_cue(methods, rule):
-    from collections import defaultdict
-
-    from port_blocks import _saved_control, _saved_reachable
-
     owner, names, descriptor = rule["owner"], rule["methods"], rule["descriptor"]
     bodies = [methods[owner, name, descriptor] for name in names if (owner, name, descriptor) in methods]
     if len(bodies) != 1 or not 2 <= len(bodies[0]) <= 16384 or bodies[0][0] not in {("STATIC",), ("INSTANCE",)}:
@@ -330,14 +327,9 @@ def _world_cue(methods, rule):
             or category[:2] != ("GETSTATIC", _CUE_SOURCE) or category[3] != f"L{_CUE_SOURCE};"
             or category[2] not in _CUE_CATEGORIES):
         raise ValueError("unreviewed released world cue event or category")
-    edges = _saved_control([("RETURN",) if op[0] in {"ARETURN", "IRETURN", "FRETURN", "DRETURN", "LRETURN"}
-                            else op for op in body])
-    predecessors = defaultdict(set)
-    for i, jumps in enumerate(edges):
-        for target in jumps:
-            predecessors[target].add(i)
-    if start not in _saved_reachable(edges, 0) or any(
-            predecessors[pc] != {pc - 1} for pc in range(start + 1, call + 1)):
+    edges = control_edges(body, value_returns=True)
+    predecessors = control_predecessors(edges)
+    if start not in control_reachable(edges, 0) or not linear_predecessors(predecessors, start, call + 1):
         raise ValueError("branched or unreachable released world cue operands")
     pitch = _cue_pitch(body[start + 3:call], sampled=rule["sample"])
     return dict(event=event, category=category[2], volume=_cue_float(body[start + 2]),
