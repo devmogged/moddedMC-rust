@@ -1,0 +1,41 @@
+# Original EntitySkelewag.isPushedByFluid() returns false. Each covered channel
+# flows east from its west source; the third channel contains still source water.
+# Neither the fish nor the ordinary control is steered, mounted, or teleported.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1055
+botstart witness
+await 40 \[bot\] joined as witness
+bot physics manual
+cmd gamemode spectator witness
+cmd tp witness 1035.5 193 1038.5
+await-cmd 30 ^Test passed && execute if loaded 1028 185 1031 if loaded 1028 185 1047
+cmd fill 1024 184 1024 1037 189 1053 minecraft:stone
+cmd fill 1026 185 1028 1035 187 1033 minecraft:air
+cmd fill 1026 185 1037 1035 187 1042 minecraft:air
+cmd fill 1026 185 1046 1035 187 1051 minecraft:air
+cmd fill 1026 185 1028 1026 185 1033 minecraft:water
+cmd fill 1026 185 1037 1026 185 1042 minecraft:water
+cmd fill 1026 185 1046 1035 185 1051 minecraft:water
+await-cmd 25 ^Test passed && execute if block 1028 185 1030 minecraft:water[level=2] if block 1028 185 1039 minecraft:water[level=2] if block 1028 185 1048 minecraft:water[level=0]
+cmd tick freeze
+await 12 The game is frozen
+cmd summon alexsmobs:skelewag 1028.5 185 1030.5 {PersistenceRequired:1b,Tags:["CurrentFish"]}
+cmd summon minecraft:pig 1028.5 185 1039.5 {PersistenceRequired:1b,Tags:["CurrentControl"]}
+cmd summon alexsmobs:skelewag 1028.5 185 1048.5 {PersistenceRequired:1b,Tags:["StillFish"]}
+cmd attribute @e[tag=CurrentFish,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=CurrentControl,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=StillFish,limit=1] minecraft:movement_speed base set 0
+await-cmd 7 following entity data: \[1028\.5d, 185(?:\.0)?d, 1030\.5d\]$ && data get entity @e[tag=CurrentFish,limit=1] Pos
+await-cmd 7 following entity data: \[1028\.5d, 185(?:\.0)?d, 1039\.5d\]$ && data get entity @e[tag=CurrentControl,limit=1] Pos
+await-cmd 7 following entity data: \[1028\.5d, 185(?:\.0)?d, 1048\.5d\]$ && data get entity @e[tag=StillFish,limit=1] Pos
+cmd tick sprint 30t
+await 45 commands\.tick\.sprint\.report
+await-cmd 5 following entity data: (?:103[0-5]|1029)\.[0-9]+d$ && data get entity @e[tag=CurrentControl,limit=1] Pos[0]
+await-cmd 5 following entity data: 1028\.5d$ && data get entity @e[tag=CurrentFish,limit=1] Pos[0]
+await-cmd 5 following entity data: 1028\.5d$ && data get entity @e[tag=StillFish,limit=1] Pos[0]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

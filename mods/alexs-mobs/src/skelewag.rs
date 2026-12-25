@@ -531,6 +531,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::ProjectileImpactActions)?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
+    mobs::require_environment()?;
     effects::require()?.require_mob_sounds()?;
     Ok(())
 }
@@ -552,6 +553,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             ],
         },
     )?;
+    // The original swims under its own power, never from passive fluid pushes.
+    mobs::require_environment()
+        .map_err(missing)?
+        .set_pushed_by_fluids(reg, KIND, false)?;
     entities::require()
         .map_err(missing)?
         .mob_geometry(reg, KIND, [2., 1.2, 1.02], false, "")?;
