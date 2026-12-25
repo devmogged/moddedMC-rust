@@ -89,6 +89,11 @@ pub(super) fn first(
     find(world, player, at, |_| true)
 }
 
+// The released PlayerInventoryProvider prepends handlers: chest, offhand, then main.
+pub(super) fn inventory_order() -> impl Iterator<Item = u32> {
+    [38, 40].into_iter().chain(0..36)
+}
+
 pub(super) fn find(
     world: World<'_>,
     player: Entity<'_>,
@@ -98,10 +103,7 @@ pub(super) fn find(
     let worn = carried(world, player)
         .into_iter()
         .map(|bag| (Location::Accessory(bag.slot, bag.index), bag.raw));
-    let inventory = [38, 40]
-        .into_iter()
-        .chain(0..36)
-        .filter_map(|slot| Some((Location::Inventory(slot), at(slot)?)));
+    let inventory = inventory_order().filter_map(|slot| Some((Location::Inventory(slot), at(slot)?)));
     worn.chain(inventory).find_map(|(location, raw)| {
         let (tier, identity) = carrier(&raw)?;
         let selected = Selected {
@@ -319,8 +321,16 @@ pub(super) fn guest_click(event: &mut interaction::UseMob<'_>) -> interaction::U
 
 #[cfg(test)]
 mod tests {
-    use super::rear_torso_hit;
+    use super::{inventory_order, rear_torso_hit};
     use moddedmc_api::abi::{EntityUseHit, Vec3};
+
+    #[test]
+    fn native_handler_order_is_chest_offhand_then_main() {
+        let mut order = inventory_order();
+        assert_eq!(order.next(), Some(38));
+        assert_eq!(order.next(), Some(40));
+        assert!(order.eq(0..36));
+    }
 
     #[test]
     fn worn_access_uses_rear_torso_and_live_facing() {
