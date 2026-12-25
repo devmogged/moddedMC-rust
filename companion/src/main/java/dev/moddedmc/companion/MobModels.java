@@ -59,7 +59,15 @@ public final class MobModels {
     public record Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
                         float walk, float speed, float headYaw, float headPitch, boolean baby,
                         Identifier kind, String variant, Map<String, MobPresentation.PartTransform> parts,
-                        String material, Frame baseFrame, float gameTime, MobPresentation.ScatterFrame scatter, List<Attachment> attachments) {
+                        String material, Frame baseFrame, float gameTime, MobPresentation.ScatterFrame scatter, List<Attachment> attachments, float entityAge) {
+        public Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
+                     float walk, float speed, float headYaw, float headPitch, boolean baby, Identifier kind,
+                     String variant, Map<String, MobPresentation.PartTransform> parts, String material,
+                     Frame baseFrame, float gameTime, MobPresentation.ScatterFrame scatter, List<Attachment> attachments) {
+            this(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch, baby, kind,
+                    variant, parts, material, baseFrame, gameTime, scatter, attachments, 0);
+        }
+
         public Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
                      float walk, float speed, float headYaw, float headPitch, boolean baby,
                      Identifier kind, String variant, Map<String, MobPresentation.PartTransform> parts,
@@ -91,7 +99,7 @@ public final class MobModels {
 
         public Frame forMaterial(String material) {
             return new Frame(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch,
-                    baby, kind, variant, parts, material, baseFrame == null ? this : baseFrame, gameTime, scatter, List.of());
+                    baby, kind, variant, parts, material, baseFrame == null ? this : baseFrame, gameTime, scatter, List.of(), entityAge);
         }
     }
     /** A baked model in block coordinates, relative to a posed native bone. */
@@ -182,7 +190,7 @@ public final class MobModels {
                 presentation.pose(), presentation.age() + delta,
                 state.walkAnimationPos, state.walkAnimationSpeed, state.yRot, state.xRot, state.isBaby,
                 presentation.kind(), presentation.variant(), presentation.sampledParts(delta), "", null, gameTime(delta),
-                presentation.sampledScatter(delta), definition.overlayAttachments().getOrDefault(presentation.overlay(), List.of()));
+                presentation.sampledScatter(delta), definition.overlayAttachments().getOrDefault(presentation.overlay(), List.of()), state.ageInTicks);
     }
 
     private static float gameTime(float delta) {
@@ -511,7 +519,7 @@ public final class MobModels {
         }
         var ambient = json.has("ambient_particles")
                 ? MobAmbientEmitter.parse(json.getAsJsonObject("ambient_particles"), parts.keySet()) : null;
-        return new Definition(new NativeModel(root, models, animations, holdFinal, parents), base,
+        return new Definition(new NativeModel(root, models, animations, holdFinal, parents, RigCycles.parse(json, models.keySet())), base,
                 textureKeys(json, textures, "variant_textures"), textureKeys(json, textures, "overlay_textures"),
                 scale, hidden, Map.copyOf(variantHidden), baseParts,
                 java.util.Collections.unmodifiableMap(materials), scatter, Map.copyOf(overlayAttachments), shadowRadius, ambient);
@@ -561,6 +569,7 @@ public final class MobModels {
         private final Map<String, ModelPart> parts;
         private final Map<String, List<Keyframe>> animations;
         private final Set<String> holdFinal;
+        private final List<RigCycle> cycles;
         private MobVertexWave vertexWave;
         private float waveTime;
         private ScatterModel scatterModel;
@@ -569,11 +578,12 @@ public final class MobModels {
         private final Map<String, String> parents;
 
         NativeModel(ModelPart root, Map<String, ModelPart> parts, Map<String, List<Keyframe>> animations,
-                    Set<String> holdFinal, Map<String, String> parents) {
+                    Set<String> holdFinal, Map<String, String> parents, List<RigCycle> cycles) {
             super(root, RenderTypes::entityCutout);
             this.parts = Map.copyOf(parts);
             this.animations = Map.copyOf(animations);
             this.holdFinal = Set.copyOf(holdFinal);
+            this.cycles = cycles;
             this.parents = Map.copyOf(parents);
         }
 
@@ -624,6 +634,7 @@ public final class MobModels {
                 parts.get(id).visible = false;
             }
             applyAnimation(frame);
+            RigCycles.apply(cycles, parts, frame.entityAge(), frame.walk(), frame.speed());
             frame.parts().forEach((name, sample) -> {
                 var part = parts.get(name);
                 if (part == null) return;

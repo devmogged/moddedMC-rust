@@ -79,6 +79,8 @@ public final class EntityPresentationProbe {
                     "custom", false, "pose", living.pose.name().toLowerCase(Locale.ROOT),
                     "animation", null, "elapsed_ticks", null, "duration_ticks", null,
                     "animation_progress", null, "keyframe_index", null, "keyframe_progress", null,
+                    "entity_age", living.ageInTicks, "stride_phase", living.walkAnimationPos,
+                    "stride_amount", living.walkAnimationSpeed,
                     "visible", bodySubmitted, "invisible", living.isInvisible,
                     "invisible_to_player", living.isInvisibleToPlayer, "hurt_overlay", living.hasRedOverlay,
                     "layers", layers, "hidden_parts", null, "client_tick", Observations.clientTick(),

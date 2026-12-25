@@ -16,6 +16,7 @@ import sys
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
 
+from alexs_mobs_rig_cycles import lobster_cycles
 from legacy_spawn_eggs import egg_assets, release_colors
 
 
@@ -106,6 +107,8 @@ def emit_variant_rig(kind, rig, output, model, renderer, textures, load_texture,
     text = checked_java(model, rig["model"])
     checked_java(renderer, rig["renderer"])
     data = model_data(text, cls, tuple(stem for _, stem, _ in rig["textures"]))
+    if kind == "lobster":
+        data["cycles"] = lobster_cycles(data["parts"])
     data["shadow_radius"] = rig["shadow"]
     data["variant_textures"] = {
         label: path for (label, _, _), path in zip(rig["textures"], data["textures"], strict=True)

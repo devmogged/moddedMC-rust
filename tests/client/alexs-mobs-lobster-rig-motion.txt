@@ -1,0 +1,26 @@
+# Actual rendered transforms are in the harness report, not inferred from entity NBT.
+# Check the report independently with scripts/check_alex_lobster_motion.py.
+seed 3778
+area -12 144 -12 12 164 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -9 149 -4 9 149 10 minecraft:stone
+cmd fill -9 150 -4 9 158 10 minecraft:air
+cmd fill -7 150 1 7 151 7 minecraft:water
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4],"yaw":0,"pitch":5}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:lobster -2.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17160],data:{"alexsmobs:lobster_variant":{variant:1b}}}
+client-step 14 entity_presentation {"entity":"00000000-0000-0000-0000-000000004308","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:lobster"},"ranges":{"stride_amount":[0,0.01]}}
+client-step 9 entity_presentation {"entity":"00000000-0000-0000-0000-000000004308","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:lobster"}}
+# Isolate the rendering clock from AI. Motion below is a controlled physical
+# push, not a claim that the mod's upstream movement AI chose this direction.
+cmd data merge entity 00000000-0000-0000-0000-000000004308 {Motion:[0.55d,0d,0d]}
+client-step 4 entity_presentation {"entity":"00000000-0000-0000-0000-000000004308","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:lobster"},"ranges":{"stride_amount":[0.05,2]}}
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-000000004308","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:lobster"}}
+client assert_no_render_errors
+stop
