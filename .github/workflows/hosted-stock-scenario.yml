@@ -37,14 +37,14 @@ jobs:
       MC_VERSION: '26.3'
     steps:
       - name: Check out trusted main admission code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
           submodules: false
       - name: Confirm the independently approved exact draft
         id: admit
-        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
         with:
           script: |
             const { pathToFileURL } = require("node:url");
@@ -61,7 +61,7 @@ jobs:
         run: |
           test ! -e candidate && test ! -L candidate
       - name: Check out the exact admitted product with no submodules yet
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ steps.admit.outputs.head }}
           path: candidate
@@ -88,7 +88,7 @@ jobs:
           verifyEngine(enabledProfile(process.env.SUITE), join(process.cwd(), "candidate"));
           JS
       - name: Recheck draft and reviewer before building
-        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
         with:
           script: |
             const { pathToFileURL } = require("node:url");
