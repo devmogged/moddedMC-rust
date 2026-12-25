@@ -97,7 +97,8 @@ mod tests {
     }
 
     #[test]
-    fn archive_slice_request_is_fixed_and_progress_identity_ignores_wire_id() -> Result<(), &'static str> {
+    fn archive_slice_request_is_fixed_and_progress_identity_ignores_wire_id()
+    -> Result<(), &'static str> {
         let mut bytes = [0u8; super::SLICE_REQUEST_SIZE];
         bytes[..4].copy_from_slice(&7u32.to_be_bytes());
         bytes[4] = 2;
@@ -114,7 +115,9 @@ mod tests {
         );
         bytes[REQUEST_SIZE..].copy_from_slice(&14u32.to_be_bytes());
         assert_ne!(
-            Request::decode(&bytes).ok_or("other slice")?.object_identity(),
+            Request::decode(&bytes)
+                .ok_or("other slice")?
+                .object_identity(),
             request.object_identity()
         );
         bytes[REQUEST_SIZE..].copy_from_slice(&16u32.to_be_bytes());

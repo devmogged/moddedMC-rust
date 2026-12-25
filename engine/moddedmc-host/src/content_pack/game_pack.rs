@@ -199,10 +199,12 @@ pub(super) fn configure(catalog: &CatalogFiles, zip: &Path, resource: &Archive) 
         manifest_hash: catalog.manifest_hash,
         index: catalog.blob_index_path.clone(),
         zip: zip.to_owned(),
-        archive: (resource.size > 0 && resource.size <= MAX_ARCHIVE_SIZE).then_some(ArchiveWitness {
-            digest: resource.sha256,
-            size: resource.size,
-        }),
+        archive: (resource.size > 0 && resource.size <= MAX_ARCHIVE_SIZE).then_some(
+            ArchiveWitness {
+                digest: resource.sha256,
+                size: resource.size,
+            },
+        ),
         resident: Arc::new(Semaphore::new(RESIDENT_KIB)),
         state: Arc::new(Mutex::new(Reader::default())),
     }));
@@ -477,7 +479,10 @@ mod tests {
         assert!(source.prepare(request(4, 2, digest), &mut state).is_err());
         assert!(source.prepare(request(5, 0, [0; 32]), &mut state).is_err());
         drop(repeated);
-        fs::OpenOptions::new().write(true).open(&source.zip)?.set_len(1)?;
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&source.zip)?
+            .set_len(1)?;
         assert!(source.prepare(request(6, 0, digest), &mut state).is_err());
         Ok(())
     }

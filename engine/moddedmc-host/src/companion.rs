@@ -356,8 +356,11 @@ mod tests {
         assert_eq!(&http[2..6], &ASSETS.to_be_bytes());
         let no_game = super::answer_with_pack(
             &hello(ASSETS | super::GAME_PACK_ARCHIVE_SLICES),
-            Some(&catalog), true, Some(20_688_184),
-        ).ok_or("hashed HTTP pack offer rejected")?;
+            Some(&catalog),
+            true,
+            Some(20_688_184),
+        )
+        .ok_or("hashed HTTP pack offer rejected")?;
         assert_eq!(no_game.len(), 58);
         assert_eq!(&no_game[2..6], &ASSETS.to_be_bytes());
         Ok(())
