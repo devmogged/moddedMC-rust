@@ -1,0 +1,59 @@
+# Clearing one player-bound linker at a Survival crafting table must make it
+# stack with an untouched blank, without losing or creating an item on restart.
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 20 sophisticated_backpacks ready
+cmd difficulty peaceful
+botstart linker
+await 30 \[bot\] joined as linker
+cmd gamemode survival linker
+cmd tp linker 1025.5 100 1028.5 180 30
+await 10 teleported to .*1025\.5.*1028\.5
+cmd forceload add 1020 1020 1039 1039
+await-cmd 25 ^Test passed && execute if loaded 1020 99 1020 if loaded 1031 99 1032
+cmd fill 1020 99 1020 1031 99 1032 minecraft:stone
+cmd fill 1020 100 1020 1031 103 1032 minecraft:air
+cmd setblock 1026 100 1026 minecraft:crafting_table
+await-cmd 10 ^Test passed && execute if block 1025 99 1026 minecraft:stone if block 1025 100 1026 minecraft:air if block 1026 100 1026 minecraft:crafting_table
+cmd item replace entity linker hotbar.0 with sophisticatedbackpacks:netherite_backpack
+bot hotbar 0
+bot input sneak
+bot place 1025 99 1026 up
+await-cmd 10 ^Test passed && execute if block 1025 100 1026 sophisticatedbackpacks:netherite_backpack_block
+bot input none
+cmd item replace entity linker hotbar.2 with sophisticatedcore:ender_linker 2
+bot hotbar 2
+bot use 1025 100 1026 south
+await-cmd 12 ^Test passed && execute if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:1}] unless data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data"
+
+# Open the table with an empty hand. Its first hotbar slot is menu slot 37.
+bot hotbar 8
+bot use 1026 100 1026 south
+bot expect inventory-within 8 slot 37 sophisticatedcore:ender_linker 1
+bot expect inventory-within 8 slot 39 sophisticatedcore:ender_linker 1
+bot inventory-click 37 left
+bot expect inventory-within 8 cursor sophisticatedcore:ender_linker 1
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 0 sophisticatedcore:ender_linker 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor sophisticatedcore:ender_linker 1
+bot expect inventory-within 8 slot 1 minecraft:air 0
+bot inventory-click 39 left
+bot expect inventory-within 8 slot 39 sophisticatedcore:ender_linker 2
+bot expect inventory-within 8 cursor minecraft:air 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 ^Test passed && execute if data entity linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:2}] unless data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity linker Inventory[{Slot:0b}]
+await-cmd 10 Found 2 matching item && clear linker sophisticatedcore:ender_linker 0
+bot quit
+stop
+
+start
+await 20 sophisticated_backpacks ready
+botstart linker
+await 30 \[bot\] joined as linker
+await-cmd 10 ^Test passed && execute if data entity linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:2}] unless data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity linker Inventory[{Slot:0b}]
+await-cmd 10 Found 2 matching item && clear linker sophisticatedcore:ender_linker 0
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,18 @@
+{
+  "namespace": "create_new_age",
+  "owner": "org/antarcticgardens/cna/CNABlocks",
+  "blocks": [
+    "copper_wire_block",
+    "overcharged_diamond_wire_block",
+    "overcharged_golden_wire_block",
+    "overcharged_iron_wire_block",
+    "lamp_post"
+  ],
+  "dependency": {
+    "jar": "create-1.21.1-6.0.10.jar",
+    "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+    "classes": [
+      "com/simibubi/create/foundation/data/SharedProperties"
+    ]
+  }
+}

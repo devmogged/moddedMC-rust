@@ -10,6 +10,9 @@ use std::{
     collections::{BinaryHeap, HashMap, HashSet},
 };
 
+use super::carriage::Train;
+use moddedmc_api::content::Content;
+
 type Edge<'a> = (&'a TrackNodeLocation, &'a TrackNodeLocation);
 type Price<'a> = dyn Fn(&TrackEdge, f64, f64, &mut u16) -> f64 + 'a;
 type Queue<'a> = BinaryHeap<Reverse<(u64, Edge<'a>)>>;
@@ -17,7 +20,6 @@ type Queue<'a> = BinaryHeap<Reverse<(u64, Edge<'a>)>>;
 pub(super) struct Arrival {
     pub dest: usize,
     pub path: Vec<(TrackNodeLocation, TrackNodeLocation)>,
-    #[cfg(test)]
     pub cost: f64,
 }
 
@@ -35,6 +37,7 @@ struct Frontier<'g> {
     visited: HashSet<Edge<'g>>,
     best: Option<Choice<'g>>,
     remaining: u16,
+    window: std::ops::RangeInclusive<f64>,
 }
 
 impl<'g> Frontier<'g> {
@@ -57,6 +60,7 @@ impl<'g> Frontier<'g> {
                 let mut trial = self.remaining;
                 let cost = paid + at - start + price(edge, start, at, &mut trial);
                 if cost.is_finite()
+                    && self.window.contains(&cost)
                     && self
                         .best
                         .as_ref()
@@ -78,7 +82,10 @@ impl<'g> Frontier<'g> {
         permitted: impl Fn(&&TrackEdge) -> bool,
         price: &Price<'_>,
     ) {
-        if !paid.is_finite() || self.best.as_ref().is_some_and(|goal| paid > goal.cost) {
+        if !paid.is_finite()
+            || paid > *self.window.end()
+            || self.best.as_ref().is_some_and(|goal| paid > goal.cost)
+        {
             return;
         }
         for next in next_edges(graph, edge, true).filter(permitted) {
@@ -108,13 +115,46 @@ impl<'g> Frontier<'g> {
         path.reverse();
         Some(Arrival {
             dest: choice.dest,
-            #[cfg(test)]
             cost: choice.cost,
             path: path
                 .into_iter()
                 .map(|(a, b)| (a.clone(), b.clone()))
                 .collect(),
         })
+    }
+}
+
+/// A rearward service may only start from the true trailing wheel when an
+/// original directional conductor is present. Existing forward-only tickets
+/// retain their established admission when no directional crew is modeled.
+pub(super) fn for_train<'g>(
+    [front, rear]: [bool; 2],
+    content: Content,
+    train: &Train,
+    graph: &'g TrackGraph,
+    targets: &[(&'g TrackEdge, f64)],
+    remaining: u16,
+    price: &Price<'_>,
+) -> Option<(Arrival, bool)> {
+    let gauges = train.pathfinding_gauges();
+    let search = |backwards: bool| {
+        let start = train.end_wheel(!backwards)?.directed(graph, backwards)?;
+        nearest_from(
+            graph,
+            start,
+            targets,
+            |edge| super::runtime::permits_pathfinding(content, &edge.material, gauges),
+            remaining,
+            price,
+        )
+    };
+    let forward = (front || !rear).then(|| search(false)).flatten();
+    let reverse = rear.then(|| search(true)).flatten();
+    match (forward, reverse) {
+        (Some(f), Some(r)) if f.cost < r.cost => Some((f, false)),
+        (_, Some(r)) => Some((r, true)),
+        (Some(f), None) => Some((f, false)),
+        (None, None) => None,
     }
 }
 
@@ -125,6 +165,48 @@ pub(super) fn nearest<'g>(
     permitted: impl Fn(&&TrackEdge) -> bool + Copy,
     remaining: u16,
     price: &Price<'_>,
+) -> Option<Arrival> {
+    nearest_from(
+        graph,
+        start.directed(graph, false)?,
+        candidates,
+        permitted,
+        remaining,
+        price,
+    )
+}
+
+/// Search in the orientation of the actual leading (or reversed trailing)
+/// wheel. Signal boxes and turn costs see this same directed edge.
+pub(super) fn nearest_from<'g>(
+    graph: &'g TrackGraph,
+    (edge, offset): (&'g TrackEdge, f64),
+    candidates: &[(&'g TrackEdge, f64)],
+    permitted: impl Fn(&&TrackEdge) -> bool + Copy,
+    remaining: u16,
+    price: &Price<'_>,
+) -> Option<Arrival> {
+    nearest_within(
+        graph,
+        (edge, offset),
+        candidates,
+        permitted,
+        remaining,
+        price,
+        0.0..=f64::INFINITY,
+    )
+}
+
+/// Bounded manual approach uses physical travel cost and its released braking window.
+/// Existing scheduled searches retain their full weighted frontier.
+pub(super) fn nearest_within<'g>(
+    graph: &'g TrackGraph,
+    (edge, offset): (&'g TrackEdge, f64),
+    candidates: &[(&'g TrackEdge, f64)],
+    permitted: impl Fn(&&TrackEdge) -> bool + Copy,
+    remaining: u16,
+    price: &Price<'_>,
+    window: std::ops::RangeInclusive<f64>,
 ) -> Option<Arrival> {
     let mut goals: HashMap<_, Vec<_>> = HashMap::new();
     for (index, &(edge, offset)) in candidates.iter().enumerate() {
@@ -140,15 +222,15 @@ pub(super) fn nearest<'g>(
     }
     let mut frontier = Frontier {
         goals,
+        window,
         remaining,
         best: None,
         visited: HashSet::new(),
         queue: BinaryHeap::new(),
         reached: HashMap::new(),
     };
-    let edge = start.edge(graph)?;
     let initial = (&edge.from, &edge.to);
-    let paid = frontier.traverse(edge, start.offset(), 0.0, None, price);
+    let paid = frontier.traverse(edge, offset, 0.0, None, price);
     frontier.expand(graph, edge, paid, None, permitted, price);
     while let Some(Reverse((cost, key))) = frontier.queue.pop() {
         let cost = f64::from_bits(cost);

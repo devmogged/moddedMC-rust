@@ -21,6 +21,11 @@ const FILLING_TIME: i32 = 20;
 const FILL_TICK: i32 = 5;
 const IDLE: i32 = -1;
 const PROCESSING_TICKS: &str = "ProcessingTicks";
+const FOOD_MARKERS: [(&str, &str); 3] = [
+    ("create:chocolate_glazed_berries", "ChocolateBerries"),
+    ("create:honeyed_apple", "HoneyApple"),
+    ("create:sweet_roll", "SweetRoll"),
+];
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     content.add_block(
@@ -145,16 +150,32 @@ impl Spout {
         }
         let mut request = fluid.clone();
         request.amount = amount;
-        if tank.drain(&request, false).is_none()
-            || !smart_tank::store(&mut data, &tank)
-            || !smart_tank::write(world, pos, &data)
-        {
+        if tank.drain(&request, false).is_none() || !smart_tank::store(&mut data, &tank) {
             return Hold;
+        }
+        let output = output.finish();
+        let placer = crate::advancements::owner(&data);
+        if let Some(id) = placer.and_then(|_| output.as_ref().and_then(item_id))
+            && let Some((_, marker)) = FOOD_MARKERS.iter().find(|(food, _)| *food == id)
+        {
+            data.insert((*marker).to_owned(), Value::Byte(1));
+        }
+        if !smart_tank::write(world, pos, &data) {
+            return Hold;
+        }
+        if let Some(placer) = placer {
+            crate::advancements::award(world, placer, "create:spout");
+            if FOOD_MARKERS
+                .iter()
+                .all(|(_, marker)| data.contains_key(*marker))
+            {
+                crate::advancements::award(world, placer, "create:foods");
+            }
         }
         self.filled_this_tick = true;
         Convert {
             consumed: 1,
-            outputs: vec![output.finish()],
+            outputs: output.into_iter().collect(),
             lock_belt_outputs: false,
             hold_remainder: false,
         }

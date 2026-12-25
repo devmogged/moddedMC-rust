@@ -1,0 +1,283 @@
+# A paid linked Inception child funds both real placed water and FE.
+seed 2091
+area 1 146 1 15 157 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd setworldspawn 5 150 3
+cmd fill 1 149 1 15 149 15 minecraft:smooth_stone
+cmd fill 1 150 1 15 157 15 minecraft:air
+cmd setblock 5 150 7 minecraft:crafting_table
+bot join Wearer
+cmd tp Wearer 5.5 150 5.5 0 25
+bot Wearer await-teleport
+cmd item replace entity Wearer hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={CampShell:930}]
+cmd item replace entity Wearer hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={CampUpgrade:931}]
+cmd item replace entity Wearer hotbar.2 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={CampChild:932}]
+cmd item replace entity Wearer hotbar.3 with minecraft:water_bucket
+cmd item replace entity Wearer hotbar.4 with sophisticatedbackpacks:backpack[minecraft:custom_data={CampRemote:935}]
+cmd item replace entity Wearer hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={CampKey:934}]
+bot Wearer hotbar 8
+bot Wearer use 5 150 7 north
+tick 16
+bot Wearer expect slot 42 minecraft:paper 1
+bot Wearer inventory-click 42 left
+tick 6
+bot Wearer inventory-click 1 left
+tick 6
+bot Wearer inventory-click 39 left
+tick 6
+bot Wearer inventory-click 2 left
+tick 8
+bot Wearer expect slot 0 minecraft:paper 1
+bot Wearer inventory-click 0 left
+tick 6
+bot Wearer inventory-click 42 left
+tick 6
+bot Wearer inventory-click 2 left
+tick 6
+bot Wearer inventory-click 39 left
+tick 8
+cmd execute if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{CampChild:932}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Wearer Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{CampKey:934}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+bot Wearer inventory-click 42 left
+tick 6
+bot Wearer inventory-click 1 left
+tick 6
+bot Wearer inventory-click 41 left
+tick 6
+bot Wearer inventory-click 2 left
+tick 8
+bot Wearer expect slot 0 minecraft:paper 1
+bot Wearer inventory-click 0 left
+tick 6
+bot Wearer inventory-click 41 left
+tick 8
+cmd execute if data entity Wearer Inventory[{Slot:4b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{CampRemote:935}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity Wearer Inventory[{Slot:5b}]
+expect ^Test passed$
+bot Wearer inventory-close
+tick 8
+# Pay a Tank and a Battery in the same real linked Iron child.
+cmd item replace entity Wearer hotbar.7 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={ChildTank:960}]
+cmd item replace entity Wearer hotbar.8 with sophisticatedbackpacks:battery_upgrade[minecraft:custom_data={ChildBattery:964}]
+bot Wearer hotbar 2
+bot Wearer use-item main
+tick 18
+bot Wearer inventory-click 49 left
+tick 10
+bot Wearer inventory-click 88 shift-left
+tick 12
+bot Wearer expect slot 10 minecraft:bucket 1
+bot Wearer inventory-click 89 shift-left
+tick 12
+bot Wearer expect slot 11 minecraft:redstone 1
+bot Wearer inventory-click 10 left
+tick 12
+bot Wearer expect slot 13 minecraft:glass_bottle 1
+bot Wearer inventory-click 84 left
+tick 8
+bot Wearer inventory-click 13 left
+tick 22
+cmd execute if data entity Wearer Inventory[{id:"minecraft:bucket",count:1}] unless data entity Wearer Inventory[{id:"minecraft:water_bucket"}]
+expect ^Test passed$
+bot Wearer inventory-click 45 left
+tick 12
+bot Wearer inventory-click 11 left
+tick 12
+bot Wearer expect slot 13 minecraft:redstone 1
+cmd item replace entity Wearer hotbar.7 with createaddition:capacitor[minecraft:custom_data={energy:37,ChildFE:965},minecraft:max_stack_size=1]
+tick 8
+bot Wearer inventory-click 88 left
+tick 8
+bot Wearer inventory-click 0 left
+tick 24
+bot Wearer inventory-click 0 left
+tick 8
+bot Wearer inventory-click 88 left
+tick 10
+cmd execute if data entity Wearer Inventory[{Slot:7b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{ChildFE:965}}}] unless data entity Wearer Inventory[{Slot:7b}].components."minecraft:custom_data".energy
+expect ^Test passed$
+bot Wearer inventory-close
+tick 8
+bot Wearer hotbar 0
+bot Wearer use-item main
+tick 15
+bot Wearer inventory-click 49 left
+tick 8
+bot Wearer inventory-click 82 shift-left
+tick 8
+bot Wearer expect slot 0 minecraft:paper 1
+bot Wearer inventory-click 45 left
+tick 8
+bot Wearer inventory-click 83 shift-left
+tick 8
+bot Wearer expect slot 0 minecraft:paper 1
+bot Wearer inventory-close
+tick 8
+# Pay the parent and a distinct smaller alias, without spending the child's link.
+cmd item replace entity Wearer hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={ParentKey:950}]
+bot Wearer hotbar 8
+bot Wearer use 5 150 7 north
+tick 16
+bot Wearer expect slot 42 minecraft:paper 1
+bot Wearer inventory-click 42 left
+tick 7
+bot Wearer inventory-click 1 left
+tick 7
+bot Wearer inventory-click 37 left
+tick 7
+bot Wearer inventory-click 2 left
+tick 9
+bot Wearer expect slot 0 minecraft:paper 1
+bot Wearer inventory-click 0 left
+tick 9
+bot Wearer inventory-click 42 left
+tick 7
+bot Wearer inventory-click 2 left
+tick 7
+bot Wearer inventory-click 37 left
+tick 9
+cmd execute if data entity Wearer Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{ParentKey:950}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{CampShell:930}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+cmd item replace entity Wearer hotbar.6 with sophisticatedbackpacks:backpack[minecraft:custom_data={ParentAlias:951}]
+bot Wearer inventory-click 42 left
+tick 7
+bot Wearer inventory-click 1 left
+tick 7
+bot Wearer inventory-click 43 left
+tick 7
+bot Wearer inventory-click 2 left
+tick 9
+bot Wearer expect slot 0 minecraft:paper 1
+bot Wearer inventory-click 0 left
+tick 9
+bot Wearer inventory-click 43 left
+tick 9
+cmd execute if data entity Wearer Inventory[{Slot:6b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{ParentAlias:951}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity Wearer Inventory[{Slot:5b}]
+expect ^Test passed$
+bot Wearer inventory-close
+tick 8
+# Put the paid smaller alias at the campsite and install an adjacent pump.
+cmd tp Wearer 7.5 150 8.5 180 25
+bot Wearer await-teleport
+bot Wearer hotbar 6
+bot Wearer input sneak
+tick 8
+bot Wearer place 7 149 6 up
+tick 20
+cmd execute if block 7 150 6 sophisticatedbackpacks:backpack_block unless data entity Wearer Inventory[{Slot:6b}]
+expect ^Test passed$
+bot Wearer input none
+cmd item replace entity Wearer hotbar.6 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={PumpCarrier:961}]
+cmd item replace entity Wearer hotbar.1 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={ReturnTank:962}]
+cmd item replace entity Wearer hotbar.2 with sophisticatedbackpacks:pump_upgrade[minecraft:custom_data={ReturnPump:963}]
+bot Wearer hotbar 6
+bot Wearer use-item main
+tick 16
+bot Wearer inventory-click 49 left
+tick 10
+bot Wearer inventory-click 82 shift-left
+tick 12
+bot Wearer expect slot 10 minecraft:bucket 1
+bot Wearer inventory-click 83 shift-left
+tick 12
+bot Wearer expect slot 11 minecraft:bucket 1
+bot Wearer inventory-close
+tick 8
+cmd tp Wearer 8.5 150 8.5 180 25
+bot Wearer await-teleport
+bot Wearer input sneak
+tick 8
+bot Wearer place 8 149 6 up
+tick 20
+cmd execute if block 8 150 6 sophisticatedbackpacks:netherite_backpack_block unless data entity Wearer Inventory[{Slot:6b}]
+expect ^Test passed$
+bot Wearer input none
+
+# Different physical receiver of the one battery payment, via a real wire.
+cmd item replace entity Wearer hotbar.6 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={Receiver:966}]
+cmd item replace entity Wearer hotbar.1 with sophisticatedbackpacks:battery_upgrade[minecraft:custom_data={ReceiverBattery:967}]
+bot Wearer use-item main
+tick 16
+bot Wearer inventory-click 49 left
+tick 10
+bot Wearer inventory-click 82 shift-left
+tick 12
+bot Wearer expect slot 10 minecraft:redstone 1
+bot Wearer inventory-close
+tick 8
+cmd tp Wearer 11.5 150 8.5 180 25
+bot Wearer await-teleport
+bot Wearer input sneak
+tick 8
+bot Wearer place 11 149 6 up
+tick 20
+cmd execute if block 11 150 6 sophisticatedbackpacks:netherite_backpack_block unless data entity Wearer Inventory[{Slot:6b}]
+expect ^Test passed$
+bot Wearer input none
+cmd setblock 7 150 5 create_new_age:electrical_connector[facing=north,mode=pull]
+cmd setblock 11 150 5 create_new_age:electrical_connector[facing=north,mode=inert]
+cmd tp Wearer 9.5 150 3.5 0 25
+bot Wearer await-teleport
+cmd item replace entity Wearer hotbar.6 with create_new_age:copper_wire 2
+bot Wearer use 7 150 5 north
+tick 12
+cmd data get entity Wearer Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+bot Wearer use 11 150 5 north
+tick 60
+cmd data get block 7 150 5 connections[0].wire
+expect block data: "COPPER"$
+
+# A stock participant can withdraw the transferred water at the actual Pump receiver.
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client camera {"pos":[8.5,150,8.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[8.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,6]}
+cmd item replace entity TestClient hotbar.3 with minecraft:bucket
+client-step 18 use {"ticks":1}
+client-step 18 slot_click {"slot":49,"button":0}
+client-step 18 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client-step 18 slot_click {"slot":84,"button":0}
+client-step 18 slot_click {"slot":13,"button":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+
+# The separate Battery receiver yields 37 FE after cold, not a second payout.
+bot join Wearer
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client camera {"pos":[11.5,150,8.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[11.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,150,6]}
+cmd item replace entity TestClient hotbar.4 with createaddition:capacitor[minecraft:custom_data={ReceiverFE:968},minecraft:max_stack_size=1]
+client-step 18 use {"ticks":1}
+client-step 18 slot_click {"slot":49,"button":0}
+client-step 18 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:redstone"}
+client-step 18 slot_click {"slot":85,"button":0}
+client-step 18 slot_click {"slot":1,"button":0}
+tick 24
+client-step 18 slot_click {"slot":1,"button":0}
+client-step 18 slot_click {"slot":85,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{energy:37,ReceiverFE:968}}}] if data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] unless data entity Wearer Inventory[{Slot:7b}].components."minecraft:custom_data".energy
+expect ^Test passed$
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

@@ -1,0 +1,59 @@
+# Real Survival mining charges the original marked tool once. The linked lower
+# endpoint retains the single funded water; the detached upper holds its own lava.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+steps sophisticated-storage-link-paid-tank-column
+cmd item replace entity mason hotbar.6 with sophisticatedstorage:tank
+bot hotbar 6
+bot place 1033 99 1026 up
+await-cmd 8 ^Test passed$ && execute if block 1033 100 1026 sophisticatedstorage:tank unless data entity mason Inventory[{Slot:6b,id:"sophisticatedstorage:tank"}]
+cmd item replace entity mason hotbar.7 with minecraft:diamond_pickaxe[minecraft:custom_data={SplitTool:1}]
+bot hotbar 7
+bot dig start 1033 100 1026 north
+wait 4
+bot dig finish
+await-cmd 8 ^Test passed$ && execute if block 1033 100 1026 minecraft:air if data entity mason Inventory[{Slot:7b,id:"minecraft:diamond_pickaxe",components:{"minecraft:custom_data":{SplitTool:1},"minecraft:damage":1}}]
+cmd tp mason 1033.5 100 1026.5 0 20
+await-cmd 12 ^Test passed$ && execute if data entity mason Inventory[{id:"sophisticatedstorage:tank",count:1}] unless entity @e[type=minecraft:item,x=1033,y=100,z=1026,distance=..4,nbt={Item:{id:"sophisticatedstorage:tank"}}]
+cmd tp mason 1033.5 100 1025.5 0 25
+bot dig start 1034 102 1028 north
+wait 4
+bot dig finish
+await-cmd 8 ^Test passed$ && execute if block 1034 102 1028 minecraft:air if data block 1034 101 1028 tankFluid.Member unless data block 1034 103 1028 tankFluid.Member if data entity mason Inventory[{Slot:7b,id:"minecraft:diamond_pickaxe",components:{"minecraft:damage":2,"minecraft:custom_data":{SplitTool:1}}}]
+await-cmd 10 \bMIDDLE_REMOVED$ && execute if block 1034 102 1028 minecraft:air if block 1034 100 1028 sophisticatedstorage:tank[form=bottom] if block 1034 101 1028 sophisticatedstorage:tank[form=top] if data block 1034 100 1028 tankFluid.Member if data block 1034 101 1028 tankFluid.Member if block 1034 103 1028 sophisticatedstorage:tank unless data block 1034 103 1028 tankJoints unless data block 1034 103 1028 tankFluid.Member unless data block 1034 103 1028 tankFluid.amount run say MIDDLE_REMOVED
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1034,y=101,z=1028,distance=..4,nbt={Item:{id:"sophisticatedstorage:tank",count:1}}]
+await-cmd 10 \bNO_PORTABLE$ && execute unless data entity @e[type=minecraft:item,x=1034,y=101,z=1028,distance=..4,limit=1] Item.components."minecraft:custom_data"."pumpkin:portable_block_entity" unless data entity @e[type=minecraft:item,x=1034,y=101,z=1028,distance=..4,limit=1] Item.components."minecraft:custom_data"."sophisticatedstorage:packed_group" run say NO_PORTABLE
+cmd item replace entity mason hotbar.2 with minecraft:lava_bucket
+bot hotbar 2
+bot use 1034 103 1028 north
+await-cmd 10 \bINDEPENDENT_LAVA$ && execute if data entity mason Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 1034 103 1028 {tankFluid:{id:"minecraft:lava",amount:1000}} unless data block 1034 100 1028 tankFluid.amount run say INDEPENDENT_LAVA
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart mason
+await 20 joined as mason
+await-cmd 10 ^Test passed$ && execute if block 1034 102 1028 minecraft:air if data block 1034 100 1028 tankFluid.Member if data block 1034 101 1028 tankFluid.Member unless data block 1034 103 1028 tankFluid.Member if data entity mason Inventory[{Slot:7b,id:"minecraft:diamond_pickaxe",components:{"minecraft:custom_data":{SplitTool:1},"minecraft:damage":2}}]
+bot hotbar 0
+bot use 1034 100 1028 north
+await-cmd 10 \bLOWER_PAYS_WATER$ && execute if data entity mason Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data block 1034 100 1028 tankFluid.Member unless data block 1034 100 1028 tankFluid.amount if data block 1034 103 1028 {tankFluid:{id:"minecraft:lava",amount:1000}} run say LOWER_PAYS_WATER
+bot hotbar 2
+bot use 1032 100 1028 north
+await-cmd 10 \bPRIMARY_EMPTY$ && execute if data entity mason Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 1032 100 1028 tankFluid.Member run say PRIMARY_EMPTY
+bot use 1034 103 1028 north
+await-cmd 10 \bUPPER_PAYS_LAVA$ && execute if data entity mason Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1}] unless data block 1034 103 1028 tankFluid.amount run say UPPER_PAYS_LAVA
+# Collect the first split's real shell alongside the ordinary mining control.
+cmd execute at @e[type=minecraft:item,x=1034,y=101,z=1028,distance=..4,nbt={Item:{id:"sophisticatedstorage:tank",count:1}},limit=1] run tp mason ~ ~ ~
+await-cmd 12 Found 2 matching items? && clear mason sophisticatedstorage:tank 0
+cmd tp mason 1033.5 100 1025.5 0 25
+cmd gamerule minecraft:block_drops false
+bot hotbar 7
+bot dig start 1034 101 1028 north
+wait 4
+bot dig finish
+await-cmd 8 ^Test passed$ && execute if block 1034 101 1028 minecraft:air if data block 1034 100 1028 tankFluid.Member unless data block 1034 100 1028 tankJoints if data entity mason Inventory[{Slot:7b,id:"minecraft:diamond_pickaxe",components:{"minecraft:damage":3,"minecraft:custom_data":{SplitTool:1}}}]
+await-cmd 8 Found 2 matching items? && clear mason sophisticatedstorage:tank 0
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1034,y=101,z=1028,distance=..4,nbt={Item:{id:"sophisticatedstorage:tank"}}]
+cmd gamerule minecraft:block_drops true
+bot quit
+stop

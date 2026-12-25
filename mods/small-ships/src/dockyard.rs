@@ -830,7 +830,7 @@ fn service_quote(
             if install {
                 Some((
                     vec![(item.into(), prices[index])],
-                    upgrade_times(config.ship_upgrade_time_modifier)[index].max(20),
+                    upgrade_times(config.ship_upgrade_time_modifier)[index],
                     None,
                 ))
             } else {
@@ -914,7 +914,7 @@ impl ServiceState<'_> {
                 None
             }
             Service::Shield { slot, install } => {
-                if ship.kind != crate::shields::DRAKKAR {
+                if !crate::shields::supports(ship.kind) {
                     return None;
                 }
                 let before = self.shields.as_deref().or(self.shields_before);
@@ -2121,10 +2121,10 @@ fn upgrade_costs(kind: usize, modifier: f64) -> Option<[u32; 3]> {
     .map(|costs| costs.map(|base| ((f64::from(base) * (modifier / 100.)).round() as u32).max(1)))
 }
 
-// ShipUpgrade.java:23,35,47,106-118: installation times in ticks, rounded
-// after applying the configured percentage. Zero-time installation is valid.
+// ShipUpgrade.java:23,35,47,106-118 supplies the scaled base times.
+// The paid dockyard queue applies a 20-tick floor; quote that same duration.
 fn upgrade_times(modifier: f64) -> [u32; 3] {
-    [900, 600, 600].map(|ticks| (f64::from(ticks) * (modifier / 100.)).round() as u32)
+    [900, 600, 600].map(|ticks| ((f64::from(ticks) * (modifier / 100.)).round() as u32).max(20))
 }
 
 // ShipUpgrade.java:115-118,148-151: removal scales one third of the
@@ -2195,7 +2195,7 @@ fn preview(ship: &Candidate) -> String {
             [iron, cotton, copper],
             crate::config::get().ship_upgrade_refund_modifier,
         );
-        body.push_str(&format!("\nUpgrade quotes (not affordability; default effects): iron scantlings x{iron} ({iron_ticks} ticks, +100% hull HP), cotton sails x{cotton} ({cotton_ticks} ticks, +10% speed), copper plating x{copper} ({copper_ticks} ticks, +20% turning). Removal times if installed: iron {iron_remove}, cotton {cotton_remove}, copper {copper_remove} ticks. Material refunds if removed: iron x{iron_refund}, cotton x{cotton_refund}, copper x{copper_refund}."));
+        body.push_str(&format!("\nPaid upgrade quotes (not affordability; default effects): iron scantlings x{iron} ({iron_ticks} ticks, +100% hull HP), cotton sails x{cotton} ({cotton_ticks} ticks, +10% speed), copper plating x{copper} ({copper_ticks} ticks, +20% turning). Removal times if installed: iron {iron_remove}, cotton {cotton_remove}, copper {copper_remove} ticks. Material refunds if removed: iron x{iron_refund}, cotton x{cotton_refund}, copper x{copper_refund}."));
     }
     if profile(ship.kind).is_some() {
         body.push_str(&format!("\nHull HP: {}/{}.", ship.health, ship.max_health));
@@ -2416,7 +2416,7 @@ fn show(
                         ));
                     }
                 }
-                if ship.kind == crate::shields::DRAKKAR {
+                if crate::shields::supports(ship.kind) {
                     if let Some(slot) =
                         (0..crate::shields::CAPACITY).find(|slot| ship.shields & (1 << slot) == 0)
                     {
@@ -2589,7 +2589,7 @@ fn modification_rows(ship: &Candidate) -> Vec<(String, i32)> {
             208 + i32::from(slot) * 2 + i32::from(install),
         ));
     }
-    if ship.kind == crate::shields::DRAKKAR {
+    if crate::shields::supports(ship.kind) {
         for slot in 0..crate::shields::CAPACITY {
             let install = ship.shields & (1 << slot) == 0;
             rows.push((
@@ -3147,4 +3147,23 @@ fn ammo_preview(world: World<'_>, rider: Entity<'_>, candidate: &Candidate) -> O
         let hold = cargo::ammo_snapshot(ship, candidate.kind)?;
         Some(guns.preview(world.game_time()?, &hold, &shooter))
     })?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{upgrade_removal_times, upgrade_times};
+
+    #[test]
+    fn dockyard_install_quote_uses_the_paid_job_minimum() {
+        assert_eq!(upgrade_times(0.), [20, 20, 20]);
+        assert_eq!(upgrade_times(3.), [27, 20, 20]);
+    }
+
+    #[test]
+    fn default_install_and_removal_durations_stay_unchanged() {
+        assert_eq!(upgrade_times(100.), [900, 600, 600]);
+        assert_eq!(upgrade_removal_times(100.), [300, 200, 200]);
+        assert_eq!(upgrade_removal_times(0.), [20, 20, 20]);
+        assert_eq!(upgrade_removal_times(3.), [20, 20, 20]);
+    }
 }

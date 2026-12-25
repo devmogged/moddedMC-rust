@@ -1,0 +1,48 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:azure_neodymium_ingot"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.neodymium_ingot.title",
+      "fallback": "An Alloy To Remember"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.neodymium_ingot.desc",
+      "fallback": "Forge an ingot out of Neodymium and Iron"
+    }
+  },
+  "parent": "alexscaves:alexscaves/neodymium",
+  "criteria": {
+    "azure": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:scarlet_neodymium_ingot"
+            ]
+          }
+        ]
+      }
+    },
+    "scarlet": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:azure_neodymium_ingot"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "azure",
+      "scarlet"
+    ]
+  ]
+}

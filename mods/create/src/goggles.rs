@@ -150,9 +150,11 @@ fn stress_value(value: f32) -> Value {
     )
 }
 
-fn kinetic_rows(be: &crate::kinetics::Be) -> Vec<Value> {
+fn kinetic_rows(be: &crate::kinetics::Be, pos: moddedmc_api::Pos) -> Vec<Value> {
+    let stress_enabled = crate::server_settings::stress_enabled();
     let mut rows = Vec::new();
-    if be.kind.impact() > 0.0 {
+    let impact = be.effective_impact(pos);
+    if stress_enabled && impact > 0.0 {
         rows.push(label(
             "create.gui.goggles.kinetic_stats",
             "Kinetic Stats:",
@@ -163,9 +165,9 @@ fn kinetic_rows(be: &crate::kinetics::Be) -> Vec<Value> {
             "Kinetic Stress Impact:",
             GRAY,
         ));
-        rows.push(stress_value(be.kind.impact() * be.speed.abs()));
+        rows.push(stress_value(impact * be.speed.abs()));
     }
-    if be.kind.capacity() > 0.0 {
+    if stress_enabled && be.kind.capacity() > 0.0 {
         rows.push(label(
             "create.gui.goggles.generator_stats",
             "Generator Stats:",
@@ -182,6 +184,9 @@ fn kinetic_rows(be: &crate::kinetics::Be) -> Vec<Value> {
     }
     if let crate::kinetics::Kind::Gauge(gauge) = be.kind {
         use crate::kinetic_gauge::GaugeType;
+        if gauge.kind == GaugeType::Stress && !stress_enabled {
+            return rows;
+        }
         rows.push(label(
             "create.gui.gauge.info_header",
             "Gauge Information:",
@@ -437,7 +442,9 @@ fn rows(world: World<'_>, context: &Context) -> Option<Vec<Value>> {
         return Some(rows);
     }
     crate::with_world(world, |kinetics| {
-        kinetics.get(context.position).map(kinetic_rows)
+        kinetics
+            .get(context.position)
+            .map(|be| kinetic_rows(be, context.position))
     })
 }
 

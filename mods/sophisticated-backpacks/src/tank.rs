@@ -877,7 +877,7 @@ pub(super) fn exchange_cursor(
                         && !snapshot
                             .slots
                             .iter()
-                            .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == root))
+                            .any(|raw| guest_resource_carrier(ctx, raw))
                 },
             );
             if !held {

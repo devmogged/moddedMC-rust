@@ -1,0 +1,293 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "alexscaves:abyssmarine",
+      "required": false
+    },
+    {
+      "id": "alexscaves:block_of_chiseled_chocolate",
+      "required": false
+    },
+    {
+      "id": "alexscaves:block_of_chocolate_frosting",
+      "required": false
+    },
+    {
+      "id": "alexscaves:block_of_frosting",
+      "required": false
+    },
+    {
+      "id": "alexscaves:block_of_pearl",
+      "required": false
+    },
+    {
+      "id": "alexscaves:block_of_polished_chocolate",
+      "required": false
+    },
+    {
+      "id": "alexscaves:block_of_vanilla_frosting",
+      "required": false
+    },
+    {
+      "id": "alexscaves:cinder_block",
+      "required": false
+    },
+    {
+      "id": "alexscaves:cookie_block",
+      "required": false
+    },
+    {
+      "id": "alexscaves:coprolith",
+      "required": false
+    },
+    {
+      "id": "alexscaves:coprolith_coal_ore",
+      "required": false
+    },
+    {
+      "id": "alexscaves:dough_block",
+      "required": false
+    },
+    {
+      "id": "alexscaves:fern_thatch",
+      "required": false
+    },
+    {
+      "id": "alexscaves:frosted_gingerbread_block",
+      "required": false
+    },
+    {
+      "id": "alexscaves:frosted_gingerbread_bricks",
+      "required": false
+    },
+    {
+      "id": "alexscaves:galena",
+      "required": false
+    },
+    {
+      "id": "alexscaves:galena_bricks",
+      "required": false
+    },
+    {
+      "id": "alexscaves:galena_iron_ore",
+      "required": false
+    },
+    {
+      "id": "alexscaves:gingerbread_block",
+      "required": false
+    },
+    {
+      "id": "alexscaves:gingerbread_bricks",
+      "required": false
+    },
+    {
+      "id": "alexscaves:guanostone",
+      "required": false
+    },
+    {
+      "id": "alexscaves:guanostone_bricks",
+      "required": false
+    },
+    {
+      "id": "alexscaves:guanostone_chiseled",
+      "required": false
+    },
+    {
+      "id": "alexscaves:guanostone_tiles",
+      "required": false
+    },
+    {
+      "id": "alexscaves:limestone",
+      "required": false
+    },
+    {
+      "id": "alexscaves:packed_galena",
+      "required": false
+    },
+    {
+      "id": "alexscaves:peering_coprolith",
+      "required": false
+    },
+    {
+      "id": "alexscaves:pewen_planks",
+      "required": false
+    },
+    {
+      "id": "alexscaves:porous_coprolith",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_black",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_blue",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_brown",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_cyan",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_gray",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_green",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_light_blue",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_light_gray",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_lime",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_magenta",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_orange",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_pink",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_purple",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_red",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_white",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radon_lamp_yellow",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radrock",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radrock_bricks",
+      "required": false
+    },
+    {
+      "id": "alexscaves:radrock_chiseled",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_black",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_blue",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_brown",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_cyan",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_gray",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_green",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_light_blue",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_light_gray",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_lime",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_magenta",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_orange",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_pink",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_purple",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_red",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_white",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rock_candy_yellow",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rusty_scrap_metal",
+      "required": false
+    },
+    {
+      "id": "alexscaves:rusty_scrap_metal_plate",
+      "required": false
+    },
+    {
+      "id": "alexscaves:scrap_metal",
+      "required": false
+    },
+    {
+      "id": "alexscaves:scrap_metal_plate",
+      "required": false
+    },
+    {
+      "id": "alexscaves:smooth_bone",
+      "required": false
+    },
+    {
+      "id": "alexscaves:smooth_coprolith",
+      "required": false
+    },
+    {
+      "id": "alexscaves:thornwood_planks",
+      "required": false
+    },
+    {
+      "id": "alexscaves:wafer_cookie_block",
+      "required": false
+    }
+  ]
+}

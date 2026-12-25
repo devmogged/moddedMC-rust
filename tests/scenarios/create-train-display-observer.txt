@@ -43,6 +43,29 @@ wait 0.4
 bot expect entity minecraft:item_display near 2440.5 100.5 2449.5 within 0.1 count 1
 await 5 \[bot\] expect entity ok minecraft:item_display .*\(1 visible\)
 cmd setblock 2439 100 2448 minecraft:redstone_lamp
+# The observer is also a real Display Link source, not just a console measurement.
+cmd setblock 2438 100 2446 minecraft:oak_sign[rotation=0]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:display_link
+wait 0.5
+bot use 2438 100 2446 north
+await 6 Display Link target selected
+bot use 2440 100 2448 east
+await-cmd 8 Test passed && execute if block 2441 100 2448 create:display_link[facing=east]
+await-cmd 8 No items were found && clear tester create:display_link 0
+bot use 2441 100 2448 north
+await 8 \[bot\] dialog button: Detected Train Name ->
+bot click-label Detected Train Name
+await-cmd 8 following block data: "create:observed_train_name" && data get block 2441 100 2448 Source.Id
+bot screen-enable
+wait 0.5
+bot use 2441 100 2448 north
+await 6 \[bot\] dialog button: Edit Label
+bot click-label Edit Label
+wait 0.5
+bot screen-click set_label Passing
+await-cmd 8 following block data: "Passing" && data get block 2441 100 2448 Source.Label
+cmd gamemode creative tester
 await-cmd 6 ^Test passed && execute if block 2440 100 2448 create:track_observer[powered=false] if block 2439 100 2448 minecraft:redstone_lamp[lit=false]
 
 cmd tp tester 2440.5 101 2447.5 90 35
@@ -109,9 +132,10 @@ expect ^\[bot\] expect riding ok minecraft:item_display
 bot input forward
 wait 1
 bot input jump
-await 12 Train arrived at the station
+await 12 (?:Train arrived at the station|create\.train\.arrived_at\b)
 bot input none
 await-cmd 5 Train display: .*"observed":"Unnamed Train" && traindisplay 2440 100 2448
+await-cmd 12 following block data: .*Passing.*Unnamed Train && data get block 2438 100 2446 front_text.messages[0]
 await-cmd 5 Train display: .*"present":null && traindisplay 2451 100 2450
 await-cmd 5 Train display: .*"present":\{"id":[1-9][0-9]*,"name":"Unnamed Train","waiting_status":null\} && traindisplay 2440 100 2450
 await-cmd 10 ^Test passed && execute if block 2440 100 2448 create:track_observer[powered=true] if block 2439 100 2448 minecraft:redstone_lamp[lit=true]
@@ -127,6 +151,7 @@ bot use 2440 100 2448 up main 0.5 1 0.5
 await 5 Filter: minecraft:gold_ingot
 await-cmd 8 ^Test passed && execute if block 2440 100 2448 create:track_observer[powered=false] if block 2439 100 2448 minecraft:redstone_lamp[lit=false]
 await-cmd 5 Train display: .*"observed":null && traindisplay 2440 100 2448
+await-cmd 12 following block data: (""|\{text: ""\})$ && data get block 2438 100 2446 front_text.messages[0]
 cmd save-all flush
 await 10 Saved the game
 stop
@@ -146,6 +171,7 @@ bot use 2440 100 2448 up main 0.5 1 0.5
 await 5 Filter: minecraft:iron_ingot
 await-cmd 6 ^Test passed && execute if block 2440 100 2448 create:track_observer[powered=true] if block 2439 100 2448 minecraft:redstone_lamp[lit=true]
 await-cmd 5 Train display: .*"observed":"Unnamed Train" && traindisplay 2440 100 2448
+await-cmd 12 following block data: .*Passing.*Unnamed Train && data get block 2438 100 2446 front_text.messages[0]
 cmd item replace entity tester weapon.mainhand with minecraft:air
 cmd tp tester 2440.5 101 2452.5 180 35
 await 5 \[bot\] teleported to .*2440\.5.*2452\.5
@@ -154,6 +180,7 @@ await 5 Drive with W/S
 bot input back
 await-cmd 10 ^Test passed && execute if block 2440 100 2448 create:track_observer[powered=false]
 await-cmd 5 Train display: .*"observed":null && traindisplay 2440 100 2448
+await-cmd 12 following block data: (""|\{text: ""\})$ && data get block 2438 100 2446 front_text.messages[0]
 bot input none
 cmd setblock 2440 100 2448 minecraft:air
 await-cmd 5 ^Test passed && execute if block 2440 100 2448 minecraft:air

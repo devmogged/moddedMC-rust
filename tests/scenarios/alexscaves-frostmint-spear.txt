@@ -1,0 +1,72 @@
+# A real paid throw impacts a solid wall. Released Frostmint keeps the wall
+# and loose items; exposure changes knockback, not freezing or splash damage.
+start
+cmd difficulty normal
+# Cold still accumulates; its periodic vanilla damage is not spear-wave damage.
+cmd gamerule minecraft:freeze_damage false
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 0 31 15
+await-cmd 16 Test passed && execute if loaded 6 150 6
+cmd fill 1 149 1 30 149 14 minecraft:smooth_stone
+cmd fill 1 150 1 30 156 14 minecraft:air
+cmd fill 16 150 3 16 155 10 minecraft:stone
+cmd summon minecraft:cow 14.1 150 8.2 {NoAI:1b,PersistenceRequired:1b,Tags:["mint_open"]}
+cmd summon minecraft:cow 17.55 151 6.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["mint_screened"]}
+cmd summon minecraft:cow 22.5 150 7.2 {NoAI:1b,PersistenceRequired:1b,Tags:["mint_far"]}
+cmd summon minecraft:enderman 14.4 150 4.2 {NoAI:1b,PersistenceRequired:1b,Tags:["mint_ender"]}
+cmd summon minecraft:item 14.5 151 8.9 {Item:{id:"minecraft:diamond",count:2},PickupDelay:32767s}
+cmd attribute @e[tag=mint_open,limit=1] minecraft:max_health base set 60
+cmd attribute @e[tag=mint_screened,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=mint_open,limit=1] {Health:60f}
+cmd data merge entity @e[tag=mint_screened,limit=1] {Health:60f}
+botstart striker
+await 22 \[bot\] joined as striker
+bot physics on
+cmd gamemode survival striker
+cmd tp striker 6.5 150 6.5 -90 0
+await 8 \[bot\] teleported to .*6\.5.*6\.5
+cmd item replace entity striker hotbar.0 with alexscaves:frostmint_spear[minecraft:custom_data={MintSource:77}] 2
+bot hotbar 0
+bot look -90 0
+bot use-item main
+wait 1.25
+bot release-item
+await-cmd 10 frost-throw-paid-and-lodged$ && execute if data entity striker Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintSource:77}}}] if entity @e[type=alexscaves:frostmint_spear,x=15,y=149,z=4,dx=1,dy=5,dz=5] run say frost-throw-paid-and-lodged
+await-cmd 8 keeps-real-wall$ && execute if block 16 151 6 minecraft:stone run say keeps-real-wall
+await-cmd 8 keeps-loose-diamonds$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}}] run say keeps-loose-diamonds
+await-cmd 8 does-not-hurt-far-or-enderman$ && execute if entity @e[tag=mint_ender,nbt={Health:40f}] if entity @e[tag=mint_far,nbt={Health:10f}] run say does-not-hurt-far-or-enderman
+await-cmd 6 no-damage-from-either-wave-path$ && execute if entity @e[tag=mint_screened,nbt={Health:60f}] if entity @e[tag=mint_open,nbt={Health:60f}] run say no-damage-from-either-wave-path
+await-cmd 6 following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$ && data get entity @e[tag=mint_open,limit=1] TicksFrozen
+await-cmd 6 following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$ && data get entity @e[tag=mint_screened,limit=1] TicksFrozen
+cmd execute at @e[type=alexscaves:frostmint_spear,limit=1] run tp striker ~ ~ ~
+await-cmd 8 released-plain-frostmint-recovered-once$ && execute if data entity striker Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:1}] unless data entity striker Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=alexscaves:frostmint_spear] run say released-plain-frostmint-recovered-once
+# At one block, contact is on the first loaded flight tick: the original
+# burst is not eligible yet, so this isolates the accepted direct hit.
+cmd fill 7 146 11 12 149 14 minecraft:air
+cmd summon minecraft:cow 7.8 150 12.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["mint_direct"]}
+cmd attribute @e[tag=mint_direct,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=mint_direct,limit=1] {Health:60f}
+cmd tp striker 6.5 150 12.5 -90 0
+await 8 \[bot\] teleported to .*6\.5.*12\.5
+bot look -90 0.8
+cmd item replace entity striker weapon.offhand with alexscaves:frostmint_spear 1
+bot use-item off
+wait 1.25
+bot release-item
+await-cmd 8 immediate-direct-spear-hit-six$ && execute if entity @e[tag=mint_direct,nbt={Health:54f}] unless data entity striker Inventory[{Slot:-106b}] run say immediate-direct-spear-hit-six
+await-cmd 6 following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$ && data get entity @e[tag=mint_direct,limit=1] TicksFrozen
+# A successful ordinary held-item strike freezes independently of either
+# projectile route. Existing Frostmint items and components are unchanged.
+cmd summon minecraft:cow 8.8 150 3.5 {NoAI:1b,PersistenceRequired:1b,Tags:["mint_melee"]}
+cmd tp striker 6.5 150 3.5 -90 0
+await 8 \[bot\] teleported to .*6\.5.*3\.5
+bot look -90 0
+bot hotbar 0
+wait 1.15
+bot attack minecraft:cow 8.8 150 3.5
+await 8 \[bot\] did: attack minecraft:cow
+await-cmd 8 melee-keeps-held-frostmint$ && execute unless entity @e[tag=mint_melee,nbt={Health:10f}] if data entity striker Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintSource:77}}}] run say melee-keeps-held-frostmint
+await-cmd 6 following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$ && data get entity @e[tag=mint_melee,limit=1] TicksFrozen
+bot quit
+stop

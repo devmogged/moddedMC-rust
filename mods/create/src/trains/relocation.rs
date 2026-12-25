@@ -78,8 +78,7 @@ pub(crate) fn pre_use_ray(ctx: &PreUseRay<'_>) -> bool {
 
 fn hit(carriage: &Carriage, ctx: &PreUseRay<'_>) -> Option<f64> {
     let (transform, translation) = carriage.transform();
-    let frame = crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
-        .with_offset(translation.map(f64::from));
+    let frame = transform.physical_frame(translation);
     let eye = frame.to_local(ctx.eye);
     let end = frame.to_local(ctx.end);
     carriage
@@ -536,6 +535,7 @@ pub(super) fn relocate(
     let train = &mut data.trains[index];
     train.install_relocation(world, graph, wheels)?;
     train.derailed = false;
+    train.manual_speed = 0.0;
     train.stopped_at = dock;
     if let Some(schedule) = &mut train.schedule {
         schedule.interrupt_navigation();

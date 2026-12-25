@@ -1,0 +1,26 @@
+# A newly acquired stick cannot re-award an already held, pre-update item.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd clear tester
+# On pack adoption an existing inventory isn't a new pickup. Isolate the same
+# state using revoke on an existing vanilla-trigger advancement, not an award.
+cmd give tester create:precision_mechanism
+await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={create:precision_mechanism=true}]
+cmd advancement revoke tester only create:root
+cmd advancement revoke tester only create:precision_mechanism
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create:precision_mechanism=false}]
+cmd execute at tester run summon minecraft:item ~ ~ ~ {Item:{id:"minecraft:stick",count:8},PickupDelay:0s}
+await-cmd 10 Found 8 matching item && clear tester minecraft:stick 0
+# An unrestricted inventory event should fire from the same physical pickup.
+await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={create:root=true}]
+wait 2
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create:precision_mechanism=false}]
+cmd execute at tester run summon minecraft:item ~ ~ ~ {Item:{id:"create:precision_mechanism",count:1},PickupDelay:0s}
+await-cmd 10 Found 2 matching item && clear tester create:precision_mechanism 0
+await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={create:precision_mechanism=true}]
+bot quit
+stop

@@ -1,0 +1,65 @@
+# Survival: one cable to a compound chest, with the requested input and output in opposite halves.
+seed 46
+area -7 145 -7 7 159 7
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd setworldspawn 0 150 3
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 154 5 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock -1 150 1 refinedstorage:grid
+cmd setblock 0 150 -1 refinedstorage:external_storage[facing=north]
+cmd setblock 0 150 -2 minecraft:chest[facing=north,type=left]
+cmd setblock 1 150 -2 minecraft:chest[facing=north,type=right]
+cmd data merge block 0 150 -2 {Items:[{Slot:13b,id:"minecraft:oak_planks",count:60}]}
+cmd data merge block 1 150 -2 {Items:[{Slot:7b,id:"minecraft:oak_log",count:2}]}
+cmd data merge block 0 150 1 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:oak_log",count:1},{},{},{},{},{},{},{},{}]}}
+tick 30
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":25}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_planks"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 5 close_screen
+tick 65
+cmd execute if data block 1 150 -2 Items[{Slot:7b,id:"minecraft:oak_log",count:1}] if data block 0 150 -2 Items[{Slot:13b,id:"minecraft:oak_planks",count:64}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":25}
+client look_at {"pos":[0.5,150.5,-1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-2]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/40/count","equals":64}
+client screenshot {"name":"refined-paid-double-chest-after-rejoin"}
+client-step 5 close_screen
+client assert_no_render_errors
+client disconnect
+stop

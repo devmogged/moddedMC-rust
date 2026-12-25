@@ -1,0 +1,27 @@
+{
+  "namespace": "create",
+  "owner": "com/simibubi/create/AllPartialModels",
+  "groups": {
+    "portable_fluid_interface": {
+      "mode": "renderer",
+      "fields": {
+        "middle": "PORTABLE_FLUID_INTERFACE_MIDDLE",
+        "middle_powered": "PORTABLE_FLUID_INTERFACE_MIDDLE_POWERED",
+        "top": "PORTABLE_FLUID_INTERFACE_TOP"
+      }
+    },
+    "portable_storage_interface": {
+      "mode": "renderer",
+      "fields": {
+        "middle": "PORTABLE_STORAGE_INTERFACE_MIDDLE",
+        "middle_powered": "PORTABLE_STORAGE_INTERFACE_MIDDLE_POWERED",
+        "top": "PORTABLE_STORAGE_INTERFACE_TOP"
+      }
+    }
+  },
+  "collar": {
+    "controller": "com/simibubi/create/content/contraptions/actors/psi/PortableStorageInterfaceBlockEntity",
+    "renderer": "com/simibubi/create/content/contraptions/actors/psi/PortableStorageInterfaceRenderer",
+    "movement": "com/simibubi/create/content/contraptions/actors/psi/PortableStorageInterfaceMovement"
+  }
+}

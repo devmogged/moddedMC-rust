@@ -1,7 +1,7 @@
 //! Feeding upgrades: persistent food filters, hunger policy and retry intervals.
 use super::*;
-use moddedmc_api::interaction::FoodArchiveResult;
 use moddedmc_api::stacks::{FoodInfo, StacksExtension};
+use moddedmc_api::{Pos, interaction::FoodArchiveResult};
 
 type Schedule = HashMap<(usize, u64, usize), u64>;
 static NEXT: LazyLock<Mutex<Schedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -91,15 +91,18 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     let Some(host) = HOST.get() else { return };
     let Ok(mut next) = NEXT.lock() else { return };
     next.retain(|(w, _, _), due| *w != world.id() || *due > now);
-    if closed_root(host, world, entity, id) != Some(true) {
-        return;
-    }
-    let Ok(_lock) = STORE_LOCK.try_lock() else {
+    let Ok(lock) = STORE_LOCK.try_lock() else {
         return;
     };
-    let Some(mut store) = read(world) else { return };
+    let Some(&key) = KEY.get() else { return };
+    let Some(Some(mut expected)) = host.transfers.read(world, key) else {
+        return;
+    };
+    let Some(mut store) = Store::decode(&expected) else {
+        return;
+    };
     if store.root_lockout(id, tier).is_some()
-        || !store.idle_upgrade_root(id)
+        || store.canonical(id) != id
         || !no_foreign_carrier(world, Some(entity), id)
     {
         return;
@@ -112,7 +115,13 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     {
         return;
     }
-    let members = inception::held_members(&store, id, &snapshot);
+    let members = inception::held_passive_members(&store, id, &snapshot, |child| {
+        no_foreign_carrier(world, None, child)
+    });
+    // The native paid-food transaction checks the exact image used by the
+    // selector. Do not take a native player lock while holding STORE_LOCK:
+    // the player's open menu can already hold that lock on a click.
+    drop(lock);
     for upgrade in inception::upgrade_bags(&members) {
         let Some(bag) = store.bags.get(&upgrade) else {
             continue;
@@ -125,19 +134,30 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
             if next.contains_key(&key) {
                 continue;
             }
-            let hungry = feed(world, entity, &sources, &mut store, &filter);
+            let hungry = feed(
+                world,
+                entity,
+                &sources,
+                &mut store,
+                &filter,
+                &mut expected,
+                None,
+            );
             next.insert(key, now.saturating_add(if hungry { 10 } else { 100 }));
         }
     }
 }
 
-// Caller owns STORE_LOCK and has validated the carrier and archive.
+// Draft against the same archive image and physical carrier that supplied the
+// route, without taking the native player lock while holding STORE_LOCK.
 fn feed(
     world: World<'_>,
     entity: Entity<'_>,
     sources: &[u64],
     store: &mut Store,
     filter: &filters::Filter,
+    image: &mut Vec<u8>,
+    placed: Option<(Pos, &moddedmc_api::content::EntitySnapshot)>,
 ) -> bool {
     let Some(host) = HOST.get() else { return false };
     let (Ok(inspection), Ok(archive)) = (
@@ -172,7 +192,7 @@ fn feed(
                     max_health,
                     filter.feeding,
                     |raw| {
-                        (processing::safe_stack(raw)
+                        (processing::consumable_dose(raw)
                             && host.stacks.component(raw, "minecraft:consumable").is_some()
                             && filter.matches(raw, &bag.items, &bag.settings, &host.stacks)
                                 == Some(true))
@@ -185,23 +205,66 @@ fn feed(
                 let consumed =
                     processing::with_amount(store.bags.get(&id)?.items[slot].as_deref()?, 1)?;
                 let key = *KEY.get()?;
-                let expected = host.saved.read(&world, key)?;
+                let mut next = None;
                 let original = store.bags.get(&id)?.items.clone();
                 let revision = store.transfer_revision;
                 let next_revision = revision.checked_add(1)?;
-                let result = archive.finish(world, entity, &consumed, key, &expected, |rest| {
+                let mut plan = |rest: &[u8]| {
                     let bag = store.bags.get_mut(&id)?;
                     bag.items[slot].clone_from(&remaining);
                     let give = !rest.is_empty() && !insert_remainder(bag, rest, host.stacks);
                     store.transfer_revision = next_revision;
                     Some((store.encode()?, give))
-                });
+                };
+                let result = if let Some((position, expected)) = placed {
+                    let native = interaction::require_placed_consumable_archive_cells().ok()?;
+                    let use_info = interaction::require_durable_consumable()
+                        .ok()?
+                        .describe(&consumed)?;
+                    let Some((replacement, return_food)) = plan(&use_info.remainder) else {
+                        store.bags.get_mut(&id)?.items = original;
+                        store.transfer_revision = revision;
+                        return None;
+                    };
+                    let cells = [moddedmc_api::multi_entity_cas::Participant {
+                        position,
+                        expected,
+                        replacement: &expected.nbt,
+                    }];
+                    if native.finish(
+                        world,
+                        entity,
+                        &consumed,
+                        &cells,
+                        moddedmc_api::block_output::ArchiveEdit {
+                            key,
+                            expected: Some(image),
+                            replacement: &replacement,
+                        },
+                        return_food,
+                    ) {
+                        next = Some(replacement);
+                        FoodArchiveResult::Applied
+                    } else {
+                        FoodArchiveResult::Rejected
+                    }
+                } else {
+                    archive.finish(world, entity, &consumed, key, image, |rest| {
+                        let (after, give) = plan(rest)?;
+                        next = Some(after.clone());
+                        Some((after, give))
+                    })
+                };
                 if result == FoodArchiveResult::Applied {
+                    *image = next?;
+                    queue_cargo_refresh(world, store, id);
                     return Some(true);
                 }
                 store.bags.get_mut(&id)?.items = original;
                 store.transfer_revision = revision;
-                (result != FoodArchiveResult::SaveFailed).then_some(false)
+                (result != FoodArchiveResult::SaveFailed
+                    && host.saved.read(&world, key).as_ref() == Some(&*image))
+                .then_some(false)
             },
         );
     let after = inspection
@@ -245,10 +308,29 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
     };
     let Ok(mut next) = NEXT.lock() else { return };
     next.retain(|(w, _, _), due| *w != world.id() || *due > now);
-    let Ok(_lock) = STORE_LOCK.try_lock() else {
+    let Ok(lock) = STORE_LOCK.try_lock() else {
         return;
     };
-    let Some(mut store) = read(world) else { return };
+    let Some(&key) = KEY.get() else { return };
+    let Some(Some(mut image)) = host.transfers.read(world, key) else {
+        return;
+    };
+    let Some(mut store) = STORE_CACHE
+        .lock()
+        .ok()
+        .and_then(|cache| {
+            cache
+                .get(&world.id())
+                .filter(|entry| entry.bytes == image)
+                .map(|entry| entry.store.as_ref().clone())
+        })
+        .or_else(|| Store::decode(&image))
+    else {
+        return;
+    };
+    // A viewer can be inside a managed menu callback when the world ticks.
+    // The guarded native consume rechecks the source and archive together.
+    drop(lock);
     let candidates: Vec<_> = store
         .placed
         .iter()
@@ -266,13 +348,19 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
     }
     let players = host.entities.players(world);
     for (id, tier, position) in candidates {
-        if !store.idle_upgrade_root(id)
-            || !no_foreign_carrier(world, None, id)
-            || placed_transfer::live_carrier_snapshot(world, &store, id, tier, position).is_none()
-        {
+        if !no_foreign_carrier(world, None, id) {
             continue;
         }
-        let members = inception::members(&store, id);
+        let Some(observed) =
+            placed_transfer::live_carrier_snapshot(world, &store, id, tier, position)
+        else {
+            continue;
+        };
+        let [x, y, z] = position;
+        let source = Pos { x, y, z };
+        let members = inception::placed_passive_members(&store, id, tier, |child| {
+            no_foreign_carrier(world, None, child)
+        });
         for upgrade in inception::upgrade_bags(&members) {
             let Some(bag) = store.bags.get(&upgrade) else {
                 continue;
@@ -290,7 +378,15 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
                     if host.entities.with_entity(world, player, |entity| {
                         entity.as_player().is_some()
                             && entity.body().is_some_and(|body| in_range(body, position))
-                            && feed(world, entity, &sources, &mut store, &filter)
+                            && feed(
+                                world,
+                                entity,
+                                &sources,
+                                &mut store,
+                                &filter,
+                                &mut image,
+                                Some((source, &observed)),
+                            )
                     }) == Some(true)
                     {
                         hungry = true;

@@ -9,6 +9,7 @@ description = "Partial Sophisticated Backpacks 26.3-3.26.23.2266 port with 26.3-
 crate-type = ["cdylib"]
 
 [dependencies]
+moddedmc-recipe-conditions = { path = "../../shared/recipe-conditions" }
 moddedmc-api.workspace = true
 fastnbt = "2.6.3"
 serde = { version = "1", features = ["derive"] }

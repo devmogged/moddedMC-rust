@@ -135,18 +135,7 @@ pub async fn listening_ports() -> HashMap<u32, Vec<u16>> {
         let Some(text) = run("netstat", &["-ano"]).await else {
             return out;
         };
-        // "  TCP    0.0.0.0:25565    0.0.0.0:0    LISTENING    1234"
-        // The state column is localized; a listener is the only TCP row with remote port 0.
-        for line in text.lines() {
-            let fields: Vec<&str> = line.split_whitespace().collect();
-            if fields.len() == 5
-                && fields[0] == "TCP"
-                && fields[2].ends_with(":0")
-                && let (Some(port), Ok(pid)) = (port_of(fields[1]), fields[4].parse())
-            {
-                out.entry(pid).or_default().push(port);
-            }
-        }
+        collect_netstat_listeners(&text, &mut out);
     } else {
         let Some(text) = run("ss", &["-Hltnp"]).await else {
             return out;
@@ -164,11 +153,60 @@ pub async fn listening_ports() -> HashMap<u32, Vec<u16>> {
             }
         }
     }
+    normalize_listener_ports(&mut out);
+    out
+}
+
+fn collect_netstat_listeners(text: &str, out: &mut HashMap<u32, Vec<u16>>) {
+    // "  TCP    0.0.0.0:25565    0.0.0.0:0    LISTENING    1234"
+    // The state column is localized; a listener is the only TCP row with remote port 0.
+    for line in text.lines() {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        if fields.len() == 5
+            && fields[0] == "TCP"
+            && fields[2].ends_with(":0")
+            && let (Some(port), Ok(pid)) = (port_of(fields[1]), fields[4].parse())
+        {
+            out.entry(pid).or_default().push(port);
+        }
+    }
+}
+
+fn normalize_listener_ports(out: &mut HashMap<u32, Vec<u16>>) {
     for ports in out.values_mut() {
         ports.sort_unstable();
         ports.dedup();
     }
-    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{collect_netstat_listeners, normalize_listener_ports};
+    use std::collections::HashMap;
+
+    #[test]
+    fn netstat_groups_tcp_listeners_by_pid_without_matching_the_state_word() {
+        let text = concat!(
+            "Active Connections\r\n",
+            "TCP 0.0.0.0:25566 0.0.0.0:0 LISTENING 42\r\n",
+            "TCP [::]:25564 [::]:0 ABHÖREN 42\r\n",
+            "TCP [::]:25566 [::]:0 ABHÖREN 42\r\n",
+            "TCP 127.0.0.1:25565 0.0.0.0:0 LISTENING 7\r\n",
+            "TCP 127.0.0.1:25562 127.0.0.1:60000 ESTABLISHED 42\r\n",
+            "UDP 0.0.0.0:25563 *:* 42\r\n",
+            "UDP 0.0.0.0:25567 0.0.0.0:0 LISTENING 42\r\n",
+            "TCP 0.0.0.0:25568 0.0.0.0:0 42\r\n",
+            "TCP 0.0.0.0:25569 0.0.0.0:0 LISTENING bad-pid\r\n",
+            "TCP [::]:65536 [::]:0 LISTENING 42\r\n",
+        );
+        let mut ports = HashMap::new();
+        collect_netstat_listeners(text, &mut ports);
+        normalize_listener_ports(&mut ports);
+        assert_eq!(
+            ports,
+            HashMap::from([(7, vec![25565]), (42, vec![25564, 25566])])
+        );
+    }
 }
 
 /// A server folder found while its server isn't running.

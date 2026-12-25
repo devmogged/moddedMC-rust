@@ -1,0 +1,36 @@
+# Isolate the original ruin table and the paid native barrel menu before
+# exercising a naturally generated marker in the dedicated generation case.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 2700 2700 2720 2720
+await-cmd 25 ^Test passed$ && execute if loaded 2708 105 2710
+cmd fill 2705 104 2706 2713 104 2712 minecraft:smooth_stone
+cmd fill 2705 105 2706 2713 110 2712 minecraft:air
+cmd setblock 2708 105 2710 alexscaves:metal_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/magnetic_ruins",LootTableSeed:4L}
+cmd setblock 2710 105 2710 alexscaves:rusty_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/toxic_ruins",LootTableSeed:73L}
+cmd setblock 2712 105 2710 alexscaves:metal_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/magnetic_ruins",LootTableSeed:457588302982564L}
+await-cmd 10 ^Test passed$ && execute if data block 2708 105 2710 LootTable if data block 2710 105 2710 LootTable if data block 2712 105 2710 LootTable unless data block 2708 105 2710 Items[0] unless data block 2710 105 2710 Items[0] unless data block 2712 105 2710 Items[0]
+botstart ruinreader
+await 20 \[bot\] joined as ruinreader
+bot physics manual
+cmd gamemode survival ruinreader
+cmd tp ruinreader 2709.5 105 2708.5
+await 12 \[bot\] teleported
+bot use 2708 105 2710 north
+await-cmd 8 ^Test passed$ && execute if data block 2708 105 2710 Items[{id:"alexscaves:cave_tablet",components:{"minecraft:custom_data":{CaveBiome:"alexscaves:magnetic_caves"}}}] unless data block 2708 105 2710 LootTable if data block 2710 105 2710 LootTable
+bot inventory-close
+bot use 2710 105 2710 north
+await-cmd 8 ^Test passed$ && execute if data block 2710 105 2710 Items[{id:"alexscaves:cave_tablet",components:{"minecraft:custom_data":{CaveBiome:"alexscaves:toxic_caves"}}}] unless data block 2710 105 2710 LootTable
+bot inventory-close
+bot use 2712 105 2710 north
+await-cmd 8 ^Test passed$ && execute if data block 2712 105 2710 Items[{id:"minecraft:iron_boots",count:1,components:{"minecraft:damage":5,"minecraft:enchantments":{"minecraft:unbreaking":3}}}] unless data block 2712 105 2710 LootTable
+bot inventory-close
+bot quit
+stop
+
+start
+cmd forceload add 2700 2700 2720 2720
+await-cmd 40 ^Test passed$ && execute if data block 2708 105 2710 Items[{id:"alexscaves:cave_tablet",components:{"minecraft:custom_data":{CaveBiome:"alexscaves:magnetic_caves"}}}] if data block 2710 105 2710 Items[{id:"alexscaves:cave_tablet",components:{"minecraft:custom_data":{CaveBiome:"alexscaves:toxic_caves"}}}] unless data block 2708 105 2710 LootTable unless data block 2710 105 2710 LootTable
+await-cmd 8 ^Test passed$ && execute if data block 2712 105 2710 Items[{id:"minecraft:iron_boots",count:1,components:{"minecraft:damage":5,"minecraft:enchantments":{"minecraft:unbreaking":3}}}] unless data block 2712 105 2710 LootTable
+stop

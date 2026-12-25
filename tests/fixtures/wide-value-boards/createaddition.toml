@@ -1,0 +1,5 @@
+[electric_pump]
+pump_rpm_range = 2147483647
+
+[electric_motor]
+motor_rpm_range = 2000000

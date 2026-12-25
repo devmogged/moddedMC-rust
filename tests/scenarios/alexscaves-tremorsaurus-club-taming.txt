@@ -1,0 +1,86 @@
+# Real charged hits and paid Salads take one wild Tremorsaurus through
+# Stunned to ownership; no effect, attempt count or owner is assigned.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 -8 31 8
+await-cmd 40 ^Test passed$ && execute if loaded 15 150 0
+cmd fill 3 149 -5 28 149 5 minecraft:smooth_stone
+cmd fill 3 150 -5 28 163 5 minecraft:air
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 12.5 150 0.5
+await 10 \[bot\] teleported to .*12\.5.*150\.0.*0\.5
+cmd summon alexscaves:tremorsaurus 15.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["prehistoric_subject"]}
+cmd attribute @e[tag=prehistoric_subject,limit=1] minecraft:max_health base set 200
+cmd attribute @e[tag=prehistoric_subject,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=prehistoric_subject,limit=1] {Health:200f}
+bot expect entity-within 8 minecraft:ravager near 15.5 150 0.5 within 0.2 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
+cmd item replace entity keeper weapon.mainhand with alexscaves:primitive_club
+wait 4.75
+bot attack minecraft:ravager 15.5 150 0.5
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=prehistoric_subject,nbt=!{Health:200f}]
+await-cmd 4 ^Test passed$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":1}}]
+# A raw ordinary attack packet also reaches the server when sent too early.
+# It must leave health and wear unchanged, and not consume the accrued charge.
+cmd data merge entity @e[tag=prehistoric_subject,limit=1] {Health:150f}
+wait 1.8
+bot attack minecraft:ravager 15.5 150 0.5
+wait 0.25
+await-cmd 2 club-early-hit-refused$ && execute if entity @e[tag=prehistoric_subject,nbt={Health:150f}] if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":1}}] run say club-early-hit-refused
+wait 2.65
+bot attack minecraft:ravager 15.5 150 0.5
+wait 0.25
+await-cmd 3 club-refusal-kept-charge$ && execute if entity @e[tag=prehistoric_subject,nbt=!{Health:150f}] if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":2}}] run say club-refusal-kept-charge
+wait 4.75
+bot attack minecraft:ravager 15.5 150 0.5
+wait 4.75
+bot attack minecraft:ravager 15.5 150 0.5
+wait 4.75
+bot attack minecraft:ravager 15.5 150 0.5
+wait 4.75
+bot attack minecraft:ravager 15.5 150 0.5
+wait 4.75
+bot attack minecraft:ravager 15.5 150 0.5
+await-cmd 6 ^Test passed$ && execute if data entity @e[tag=prehistoric_subject,limit=1] active_effects[{id:"alexscaves:stunned"}]
+await-cmd 4 is 0(?:\.0+)?$ && attribute @e[tag=prehistoric_subject,limit=1] minecraft:movement_speed get
+cmd item replace entity keeper weapon.mainhand with alexscaves:serene_salad
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+await-cmd 6 ^Test passed$ && execute if data entity keeper Inventory[{id:"minecraft:bowl",count:1}] unless data entity @e[tag=prehistoric_subject,limit=1] active_effects[{id:"alexscaves:stunned"}]
+await-cmd 6 entity data: \[B; 1b, 0b, 0b, 0b\]$ && data get entity @e[tag=prehistoric_subject,limit=1] data."alexscaves:tremorsaurus_tame_attempts"
+await-cmd 4 is 0\.[1-9][0-9]*$ && attribute @e[tag=prehistoric_subject,limit=1] minecraft:movement_speed get
+# Keep the single subject alive across the release's several genuine
+# attempts. Only additional confirmed Stunned windows are offered Salads.
+cmd attribute @e[tag=prehistoric_subject,limit=1] minecraft:max_health base set 500
+cmd data merge entity @e[tag=prehistoric_subject,limit=1] {Health:500f}
+steps alexscaves-club-paid-taming-round
+steps alexscaves-club-paid-taming-round
+steps alexscaves-club-paid-taming-round
+steps alexscaves-club-paid-taming-round
+steps alexscaves-club-paid-taming-round
+steps alexscaves-club-paid-taming-round
+steps alexscaves-club-paid-taming-round
+steps alexscaves-club-paid-taming-round
+steps alexscaves-club-paid-taming-round
+steps alexscaves-club-paid-taming-round
+steps alexscaves-club-paid-taming-round
+steps alexscaves-club-paid-taming-round
+steps alexscaves-club-paid-taming-round
+steps alexscaves-club-paid-taming-round
+steps alexscaves-club-paid-taming-round
+await-cmd 10 prehistoric-tamed-by-real-feeding$ && execute if data entity @e[tag=prehistoric_subject,limit=1] "moddedmc:PetOwner" run say prehistoric-tamed-by-real-feeding
+await-cmd 4 entity data: \[B; [4-9]b, 0b, 0b, 0b\]$ && data get entity @e[tag=prehistoric_subject,limit=1] data."alexscaves:tremorsaurus_tame_attempts"
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop
+start
+botstart keeper
+await 30 \[bot\] joined as keeper
+await-cmd 8 prehistoric-owner-after-cold$ && execute if data entity @e[tag=prehistoric_subject,limit=1] "moddedmc:PetOwner" run say prehistoric-owner-after-cold
+await-cmd 4 entity data: \[B; [4-9]b, 0b, 0b, 0b\]$ && data get entity @e[tag=prehistoric_subject,limit=1] data."alexscaves:tremorsaurus_tame_attempts"
+bot quit
+stop

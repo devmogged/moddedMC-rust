@@ -7,6 +7,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 mod release_aliases;
+pub mod sophisticated;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Loader {

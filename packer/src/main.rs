@@ -1,9 +1,10 @@
-//! `moddedmc-pack build <pack.toml> [--target <name>]... [--profile pack|release] [--force]`
+//! Command-line pack builds, optionally using an explicitly pinned public catalog.
 //!
 //! Builds every target in the pack (or the ones named) into
 //! `target/packs/<id>/<target>/`: `pack-<id>[.exe]`, `mods/*.mmc` and `pack.lock`.
 
 mod build;
+mod catalog;
 mod manifest;
 
 use std::{path::PathBuf, process::ExitCode};
@@ -18,9 +19,16 @@ fn main() -> ExitCode {
     }
 }
 
-const USAGE: &str = "usage: moddedmc-pack build <pack.toml> [--target <name>]... [--profile pack|release] [--force]";
+const USAGE: &str = concat!(
+    "usage: moddedmc-pack build <pack.toml> [--target <name>]... [--profile pack|release] [--force]",
+    "\n    [--public-index-dir <dir> --public-index-sha256 <hex>]",
+);
 
 fn run(args: Vec<String>) -> Result<(), String> {
+    build::build(&parse(args)?)
+}
+
+fn parse(args: Vec<String>) -> Result<build::Options, String> {
     let mut args = args.into_iter();
     match args.next().as_deref() {
         Some("build") => {}
@@ -30,11 +38,19 @@ fn run(args: Vec<String>) -> Result<(), String> {
     let mut targets = Vec::new();
     let mut profile = "pack".to_string();
     let mut force = false;
+    let mut index_dir = None;
+    let mut index_pin = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--target" => targets.push(args.next().ok_or(USAGE)?),
             "--profile" => profile = args.next().ok_or(USAGE)?,
             "--force" => force = true,
+            "--public-index-dir" if index_dir.is_none() => {
+                index_dir = Some(PathBuf::from(args.next().ok_or(USAGE)?));
+            }
+            "--public-index-sha256" if index_pin.is_none() => {
+                index_pin = Some(args.next().ok_or(USAGE)?);
+            }
             _ if pack_file.is_none() && !arg.starts_with("--") => {
                 pack_file = Some(PathBuf::from(arg))
             }
@@ -45,10 +61,51 @@ fn run(args: Vec<String>) -> Result<(), String> {
         return Err(format!("profile must be pack or release, not {profile}"));
     }
     let pack_file = pack_file.ok_or(USAGE)?;
-    build::build(&build::Options {
+    let public_index = match (index_dir, index_pin) {
+        (None, None) => None,
+        (Some(directory), Some(trusted_sha256)) => Some(build::PublicIndex {
+            directory,
+            trusted_sha256,
+        }),
+        _ => return Err("use both --public-index-dir and --public-index-sha256 together".into()),
+    };
+    Ok(build::Options {
         pack_file,
         targets,
         profile,
         force,
+        public_index,
     })
+}
+
+#[cfg(test)]
+mod option_tests {
+    use super::*;
+
+    fn fixture(args: &[&str]) -> Result<build::Options, String> {
+        parse(
+            ["build", "fixture.toml"]
+                .into_iter()
+                .chain(args.iter().copied())
+                .map(str::to_string)
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn the_catalog_is_never_implicitly_enabled() {
+        assert!(fixture(&[]).unwrap().public_index.is_none());
+        assert!(fixture(&["--public-index-dir", "explicit-fixture"]).is_err());
+        assert!(fixture(&["--public-index-sha256", "digest-provided-separately"]).is_err());
+        let opts = fixture(&[
+            "--public-index-dir",
+            "explicit-fixture",
+            "--public-index-sha256",
+            "digest-provided-separately",
+        ])
+        .unwrap();
+        let index = opts.public_index.unwrap();
+        assert_eq!(index.directory, PathBuf::from("explicit-fixture"));
+        assert_eq!(index.trusted_sha256, "digest-provided-separately");
+    }
 }

@@ -148,7 +148,9 @@ impl Mod for CreateNewAge {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         crate::config::load();
         let _ = ITEMS_API.set(items::require()?);
-        let _ = CONTENT.set(content::require()?);
+        let content = content::require()?;
+        content.require_block_entityless()?;
+        let _ = CONTENT.set(content);
         let _ = PHYSICS.set(block_physics::require()?);
         let _ = COMMANDS.set(commands::require()?);
         let _ = KINETICS.set(moddedmc_api::services::create_kinetics::require()?);
@@ -263,7 +265,15 @@ impl Mod for CreateNewAge {
                 content.skip_tick_events(registry, &id)?;
             }
         }
+        for &id in crate::release_simple_terrain::ENTITYLESS {
+            content.set_block_entityless(registry, id)?;
+        }
         crate::wiring::register(*items, *content, registry)?;
+        block_physics::MaterialProfile::register(
+            crate::release_materials::MATERIALS,
+            *content,
+            registry,
+        )?;
         crate::value_settings::register(registry)?;
         crate::goggles::register(registry)?;
         crate::stationary::register()?;
@@ -273,35 +283,6 @@ impl Mod for CreateNewAge {
         for (id, hardness, resistance, tool, sound) in [
             ("electrical_connector", 0.4, 0.4, false, "minecraft:stone"),
             ("street_light", 0.3, 0.3, true, "minecraft:lantern"),
-            ("lamp_post", 3.0, 6.0, true, "minecraft:netherite_block"),
-            (
-                "copper_wire_block",
-                3.0,
-                6.0,
-                true,
-                "minecraft:copper_block",
-            ),
-            (
-                "overcharged_iron_wire_block",
-                5.0,
-                6.0,
-                true,
-                "minecraft:copper_block",
-            ),
-            (
-                "overcharged_golden_wire_block",
-                3.0,
-                6.0,
-                true,
-                "minecraft:copper_block",
-            ),
-            (
-                "overcharged_diamond_wire_block",
-                5.0,
-                6.0,
-                true,
-                "minecraft:copper_block",
-            ),
         ] {
             physics.set(
                 registry,

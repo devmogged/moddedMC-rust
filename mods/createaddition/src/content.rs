@@ -29,18 +29,12 @@ fn item_use(
     unsafe { context.forward(service.item_use) }
 }
 
-// BiomassPelletItem#getBurnTime returns 6400 ticks in the released mod.
-// Use the native cooking-fuel component, not a fuel-like carrier with a
-// different duration. The block item burns nine times as long.
 const BIOMASS_PELLET: &str = "createaddition:biomass_pellet";
-const BIOMASS_PELLET_BURN_TICKS: i32 = 6400;
 
 fn pellet_defaults() -> Result<Vec<u8>, RegistrationError> {
-    fuel_defaults(BIOMASS_PELLET_BURN_TICKS)
-}
-
-fn fuel_defaults(burn_time: i32) -> Result<Vec<u8>, RegistrationError> {
     use fastnbt::Value;
+    let burn_time = crate::release_item_maps::item_fuel(BIOMASS_PELLET)
+        .ok_or(RegistrationError::InvalidDefinition)?;
     fastnbt::to_bytes(&HashMap::from([
         ("id", Value::String("minecraft:paper".into())),
         (
@@ -61,6 +55,7 @@ impl Mod for CreateAddition {
         crate::config::load();
         let content = content::require()?;
         content.require_block_material()?;
+        content.require_block_entityless()?;
         crate::machines::require(content)?;
         crate::amulet::require()?;
         crate::shocking::require()?;
@@ -73,9 +68,10 @@ impl Mod for CreateAddition {
         item_api.require_item_gauge()?;
         let _ = ITEM_API.set(item_api);
         let _ = DEFAULTS.set(items::require_defaults()?);
-        items::require_block_defaults()?;
+        crate::release_item_maps::start()?;
         moddedmc_api::fluid_world::require_registration()?;
         moddedmc_api::fluid_world::require_native()?;
+        crate::release_fluids::start_bucket_items()?;
         let _ = POLISHING.set(moddedmc_api::services::create_polishing::require()?);
         let interaction = moddedmc_api::interaction::require()?;
         interaction.require_extension(moddedmc_api::interaction::InteractionExtension::ItemUse)?;
@@ -91,31 +87,8 @@ impl Mod for CreateAddition {
         // Both release fluids have native world levels and distinct bucket identities.
         let native_fluids = moddedmc_api::fluid_world::require_native()
             .map_err(|_| RegistrationError::InvalidDefinition)?;
-        let bucket_defaults = fastnbt::to_bytes(&HashMap::from([
-            ("id", fastnbt::Value::String("minecraft:paper".into())),
-            (
-                "components",
-                fastnbt::Value::Compound(HashMap::from([(
-                    "minecraft:max_stack_size".into(),
-                    fastnbt::Value::Int(1),
-                )])),
-            ),
-        ]))
-        .map_err(|_| RegistrationError::InvalidDefinition)?;
-        for (fluid, _, model, display_name) in crate::release_fluids::RELEASE_FLUIDS {
-            DEFAULTS
-                .get()
-                .ok_or(RegistrationError::InvalidDefinition)?
-                .add_item(
-                    registry,
-                    &Item {
-                        id: fluid.bucket,
-                        display_name,
-                        carrier: "minecraft:paper",
-                        model,
-                    },
-                    &bucket_defaults,
-                )?;
+        crate::release_fluids::register_bucket_items(registry)?;
+        for fluid in crate::release_fluids::RELEASE_FLUIDS {
             native_fluids.register(registry, fluid)?;
         }
         let sandpaper_defaults = fastnbt::to_bytes(&HashMap::from([
@@ -279,38 +252,11 @@ impl Mod for CreateAddition {
                 },
                 None,
             )?;
-        for (id, template, color) in [
-            (
-                "createaddition:electrum_block",
-                "minecraft:gold_block",
-                "terracotta_yellow",
-            ),
-            (
-                "createaddition:biomass_pellet_block",
-                "minecraft:dried_kelp_block",
-                "color_green",
-            ),
-        ] {
-            CONTENT
-                .get()
-                .ok_or(RegistrationError::InvalidDefinition)?
-                .set_block_material(
-                    registry,
-                    id,
-                    &content::BlockMaterial {
-                        template,
-                        hardness: None,
-                        map_color: Some(color),
-                    },
-                )?;
+        let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
+        for &id in crate::release_simple_terrain::ENTITYLESS {
+            content.set_block_entityless(registry, id)?;
         }
-        items::require_block_defaults()
-            .map_err(|_| RegistrationError::InvalidDefinition)?
-            .set(
-                registry,
-                "createaddition:biomass_pellet_block",
-                &fuel_defaults(BIOMASS_PELLET_BURN_TICKS * 9)?,
-            )?;
+        crate::release_item_maps::register(registry)?;
         // The released adapter has no state properties or autonomous tick.
         // Its sixteen text lines are transient, initially empty, and are
         // populated by the optional ComputerCraft peripheral.
@@ -320,7 +266,7 @@ impl Mod for CreateAddition {
             .add_block(
                 registry,
                 &Block {
-                    id: "createaddition:digital_adapter",
+                    id: crate::release_machine_owners::DIGITAL_ADAPTER[0],
                     display_name: "Digital Adapter",
                     entity: "createaddition:digital_adapter",
                     item_model: "createaddition:item/digital_adapter",
@@ -338,6 +284,11 @@ impl Mod for CreateAddition {
                 None,
             )?;
         crate::machines::register(registry)?;
+        moddedmc_api::block_physics::MaterialProfile::register(
+            crate::release_materials::MATERIALS,
+            *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
+            registry,
+        )?;
         crate::display_sources::register(registry)?;
         crate::goggles::register(registry)?;
         crate::threshold_observables::register(registry)

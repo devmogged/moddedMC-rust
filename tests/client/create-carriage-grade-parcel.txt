@@ -1,0 +1,220 @@
+# An inclined physical train pays a rear Dropper into the lower receiver. The yaw-only
+# baseline paid Y106. The stock client loads the program, sees the train climb and opens the actual Y104 Barrel after restart.
+seed 20261207
+area 2404 97 2438 2460 111 2458
+gamerules deterministic
+config-file ../fixtures/create-train-mounted-actors/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd time set 41
+bot join Builder
+cmd op Builder
+cmd gamemode creative Builder
+cmd tp Builder 2451.5 102 2447.5 90 35
+tick 12
+cmd execute if loaded 2434 99 2442 if loaded 2459 108 2455
+expect ^Test passed$
+cmd fill 2434 100 2442 2459 108 2455 minecraft:air
+cmd fill 2434 99 2442 2459 99 2455 minecraft:stone
+cmd fill 2440 100 2443 2443 100 2447 minecraft:stone
+cmd fill 2450 100 2443 2453 100 2447 minecraft:stone
+cmd item replace entity Builder weapon.mainhand with create:track 32
+expect Replaced a slot on Builder with .*Train Track
+cmd tp Builder 2454.5 101 2447.5 90 35
+bot Builder await-teleport
+bot Builder use 2456 99 2449 up
+tick 8
+tick 12
+cmd execute if block 2456 100 2449 create:track
+expect ^Test passed$
+cmd tp Builder 2437.5 101 2447.5 90 35
+bot Builder await-teleport
+bot Builder use 2436 99 2449 up
+tick 8
+tick 12
+cmd execute if block 2436 100 2449 create:track
+expect ^Test passed$
+bot Builder use 2436 100 2449
+tick 8
+tick 10
+cmd tp Builder 2454.5 101 2447.5 90 35
+bot Builder await-teleport
+bot Builder use 2456 100 2449
+tick 8
+tick 12
+cmd railway 2448 100 2449
+expect Create railway: Graphs=1 Nodes=3 DirectedEdges=4
+cmd tp Builder 2440.5 101 2447.5 90 35
+bot Builder await-teleport
+cmd item replace entity Builder weapon.mainhand with create:track_station
+expect Replaced a slot on Builder with \[Train Station\]
+bot Builder use 2439 100 2449
+tick 8
+tick 10
+bot Builder use 2440 99 2450
+tick 8
+tick 12
+cmd station 2440 100 2450
+expect Track Station targets 2439 100 2449 Connected
+cmd tp Builder 2451.5 101 2447.5 90 35
+bot Builder await-teleport
+bot Builder use 2449 100 2449
+tick 8
+tick 10
+bot Builder use 2451 99 2450
+tick 8
+tick 12
+cmd station 2451 100 2450
+expect Track Station targets 2449 100 2449 Connected
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+tick 10
+bot Builder use 2451 100 2450
+tick 8
+tick 12
+cmd station 2451 100 2450
+expect Assembling$
+cmd item replace entity Builder weapon.mainhand with create:railway_casing
+expect Replaced a slot on Builder with \[Train Casing\]
+bot Builder use 2450 100 2449
+tick 8
+tick 12
+cmd execute if block 2450 101 2449 create:small_bogey
+expect ^Test passed$
+cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd tp Builder 2423.5 104 2447.5 90 35
+tick 12
+cmd execute if loaded 2406 103 2448 if loaded 2437 100 2452
+expect ^Test passed$
+cmd fill 2406 103 2447 2420 103 2452 minecraft:stone
+cmd fill 2406 104 2447 2433 110 2452 minecraft:air
+cmd fill 2407 104 2449 2418 104 2449 create:track[shape=xo,turn=false,waterlogged=false]
+tick 12
+cmd railway 2415 104 2449
+expect Create railway: Graphs=2
+cmd item replace entity Builder weapon.mainhand with create:track 64
+cmd tp Builder 2438.5 101 2447.5 90 35
+bot Builder await-teleport
+bot Builder use 2436 100 2449 up
+tick 8
+tick 12
+cmd data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+cmd tp Builder 2416.5 105 2447.5 -90 35
+bot Builder await-teleport
+bot Builder use 2418 104 2449 up
+tick 8
+tick 12
+cmd railway 2436 100 2449
+expect Create railway: Graphs=1 .* Curves=1$
+cmd tp Builder 2412.5 105 2447.5 90 35
+bot Builder await-teleport
+cmd item replace entity Builder weapon.mainhand with create:track_station
+bot Builder use 2411 104 2449
+tick 8
+tick 10
+bot Builder use 2412 103 2450
+tick 8
+tick 12
+cmd station 2412 104 2450
+expect Track Station targets 2411 104 2449 Connected
+cmd tp Builder 2451.5 102 2447.5 90 35
+bot Builder await-teleport
+cmd fill 2450 102 2450 2455 102 2450 minecraft:slime_block
+cmd setblock 2455 102 2451 minecraft:dropper[facing=south,triggered=false]
+cmd item replace block 2455 102 2451 container.4 with minecraft:copper_ingot[minecraft:custom_data={GradeCargo:71}] 64
+cmd item replace entity Builder weapon.mainhand with create:super_glue
+bot Builder use 2450 101 2449 south
+tick 8
+tick 10
+bot Builder use 2450 102 2449 south
+tick 8
+tick 12
+cmd execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25]
+expect ^Test passed\. Count: 1$
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+bot Builder input sneak
+tick 8
+tick 10
+bot Builder use 2451 100 2450
+tick 8
+tick 12
+cmd station 2451 100 2450
+expect Docked Carriages=1 WheelPoints=2$
+bot Builder input none
+tick 8
+cmd tag @e[type=minecraft:block_display,x=2450.5,y=101.5,z=2449.5,distance=..0.13,nbt={transformation:{translation:[4.5f,0.5f,1.5f]}}] add rear_grade_dropper
+cmd execute if entity @e[type=minecraft:block_display,tag=rear_grade_dropper]
+expect ^Test passed\. Count: 1$
+cmd fill 2428 102 2452 2428 109 2452 minecraft:barrel[facing=up,open=false]
+cmd setblock 2451 100 2451 minecraft:stone
+cmd setblock 2428 102 2455 minecraft:stone
+cmd setblock 2412 104 2451 minecraft:stone
+cmd tp Builder 2448.5 101 2444.5
+bot Builder await-teleport
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:schedule
+client hotbar_select {"slot":0}
+cmd tp TestClient 2412.5 105 2451.5 180 35
+tick 10
+client camera {"pos":[2412.5,105,2451.5],"yaw":180,"pitch":35}
+client look_at {"pos":[2412.5,104.5,2450.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2412,104,2450]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+cmd tp TestClient 2451.5 101 2451.5 180 35
+tick 10
+client camera {"pos":[2451.5,101,2451.5],"yaw":180,"pitch":35}
+client look_at {"pos":[2451.5,100.5,2450.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2451,100,2450]}
+client-step 8 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b,id:"create:schedule"}]
+expect ^Test passed$
+# Step clear of the paid timetable before the train departs. The real Survival
+# observer has a standing floor at the side camera; client-only interpolation
+# must not show a falling or dead cameraman instead of the grade.
+cmd fill 2431 105 2438 2434 105 2440 minecraft:smooth_stone
+cmd tp TestClient 2432.5 106 2438.5
+# The paid timetable dwells before departure; the first 100 ticks are not the climb.
+tick 200
+cmd data get entity @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1] Pos
+cmd data get entity @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1] transformation.left_rotation[2]
+expect entity data: -0\.0*[1-9][0-9]*f$
+# Look across the track at the very same moving body, not through the tall
+# receiver column on the other side. The camera does not move the train.
+cmd execute at @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1] run tp TestClient ~3 ~4 ~-11 facing entity @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1]
+client wait_ticks {"ticks":25}
+cmd data get entity @e[type=minecraft:block_display,tag=rear_grade_dropper,limit=1] Pos
+client assert_display_mesh {"pos":[2432,100,2449],"model":"create:moddedmc/parts/standard_curve/tie","carrier_model":"create:moddedmc/parts/standard_curve/span","count":11,"layers":[{"texture":"create:textures/block/standard_track.png","quads":6,"full_bright":false},{"texture":"create:textures/block/standard_track_mip.png","quads":4,"full_bright":false}]}
+client assert_display_mesh {"pos":[2432,100,2449],"model":"create:moddedmc/parts/standard_curve/left","carrier_model":"create:moddedmc/parts/standard_curve/span","count":11,"layers":[{"texture":"create:textures/block/standard_track.png","quads":8,"full_bright":false}]}
+client assert_display_mesh {"pos":[2432,100,2449],"model":"create:moddedmc/parts/standard_curve/right","carrier_model":"create:moddedmc/parts/standard_curve/span","count":11,"layers":[{"texture":"create:textures/block/standard_track.png","quads":8,"full_bright":false}]}
+client screenshot {"name":"off-center-dropper-on-the-four-block-climb"}
+tick 240
+cmd station 2412 104 2450
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd execute if data block 2428 104 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{GradeCargo:71}}}]} if data block 2428 105 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{GradeCargo:71}}}]} unless data block 2428 106 2452 Items[0] run say grade_paid_the_pitched_receiver
+expect grade_paid_the_pitched_receiver$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd station 2412 104 2450
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd tp TestClient 2428.5 103 2455.5 180 -10
+tick 15
+client camera {"pos":[2428.5,103,2455.5],"yaw":180,"pitch":-10}
+client look_at {"pos":[2428.5,104.5,2452.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[2428,104,2452]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client close_screen
+client assert_no_render_errors
+stop

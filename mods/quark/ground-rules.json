@@ -1,0 +1,10 @@
+{
+  "namespace": "quark",
+  "groups": {
+    "tiny_potato_drop": {
+      "block": "org/violetmoon/quark/addons/oddities/block/TinyPotatoBlock",
+      "item": "org/violetmoon/quark/addons/oddities/item/TinyPotatoBlockItem",
+      "handler": "updateData"
+    }
+  }
+}

@@ -1,0 +1,80 @@
+# Genuine paid Network Card, local registered sided Barrels, remote digital bank.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 40 ^Test passed && execute if loaded 1021 99 1021 in minecraft:the_nether if loaded 1021 99 1021
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1031 106 1031 minecraft:stone hollow
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:95000L}
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ReceiverProvider:73}}},amount:6L},{item:{id:"minecraft:cobblestone",count:1},amount:1015L}]}}
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd execute in minecraft:the_nether run tp tester 1026.5 100 1023.5
+await Teleported tester
+wait 1
+cmd item replace entity tester hotbar.0 with refinedstorage:network_card
+bot hotbar 0
+bot use 1025 100 1025
+await 8 Network Card bound to 1025, 100, 1025
+cmd execute in minecraft:overworld run tp tester 1026.5 100 1023.5
+await Teleported tester
+wait 1
+bot use 1026 100 1025
+await 8 Network Card installed
+await-cmd 8 ^Test passed && execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity tester Inventory[{id:"refinedstorage:network_card"}]
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+# Both real machine handlers live beside the Receiver in its own Nether tick.
+cmd execute in minecraft:the_nether run setblock 1026 100 1024 refinedstorage:importer[facing=north]
+cmd execute in minecraft:the_nether run setblock 1026 100 1023 sophisticatedstorage:barrel[facing=up]
+cmd execute in minecraft:the_nether run data merge block 1026 100 1023 {Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{ReceiverProvider:74}}},{Slot:1b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{WrongVariant:74}}}]}
+cmd execute in minecraft:the_nether run data merge block 1026 100 1024 {refinedstorage_port:{allow:1b,signal:1b,rate:64,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverProvider:74}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1}]}}
+cmd execute in minecraft:the_nether run setblock 1027 100 1024 refinedstorage:exporter[facing=north]
+cmd execute in minecraft:the_nether run setblock 1027 100 1023 sophisticatedstorage:barrel[facing=up]
+cmd execute in minecraft:the_nether run data merge block 1027 100 1024 {refinedstorage_port:{allow:1b,signal:1b,rate:1,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ReceiverProvider:73}}}]}}
+cmd setblock 1027 100 1023 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:emerald",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:73}}}]}
+cmd data merge block 1025 100 1025 {stored:0L}
+await-cmd 10 following block data: 0L$ && data get block 1025 100 1025 stored
+cmd execute in minecraft:the_nether run setblock 1026 101 1024 minecraft:redstone_block
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+wait 2
+await-cmd 10 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:6L}] in minecraft:the_nether unless data block 1027 100 1023 Items[0] if data block 1026 100 1023 Items[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{ReceiverProvider:74}}}]
+cmd data merge block 1025 100 1025 {stored:95000L}
+# The Stack Upgrade offers seven, but the paid digital bank has room for only
+# three. The local owner must re-quote exactly three and keep the other four.
+await-cmd 20 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{ReceiverProvider:74}}},amount:3L}] in minecraft:the_nether if data block 1026 100 1023 Items[{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{ReceiverProvider:74}}}]
+wait 2
+await-cmd 8 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"},amount:3L}] in minecraft:the_nether if data block 1026 100 1023 Items[{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{ReceiverProvider:74}}}]
+cmd data remove block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"}}]
+cmd execute in minecraft:the_nether run setblock 1027 101 1024 minecraft:redstone_block
+await-cmd 20 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{ReceiverProvider:74}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"}}] if data block 1027 100 1023 Items[{id:"minecraft:emerald",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:73}}}] in minecraft:the_nether if data block 1027 100 1023 Items[{id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{ReceiverProvider:73}}}] unless data block 1026 100 1023 Items[{components:{"minecraft:custom_data":{ReceiverProvider:74}}}] if data block 1026 100 1023 Items[{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{WrongVariant:74}}}]
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+cmd execute in minecraft:the_nether run data modify block 1026 100 1023 Items append value {Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ReceiverProvider:74}}}
+wait 2
+await-cmd 10 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"},amount:7L}] in minecraft:the_nether if data block 1026 100 1023 Items[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ReceiverProvider:74}}}]
+bot quit
+stop
+
+start
+await-cmd 40 ^Test passed && execute if loaded 1025 100 1025 in minecraft:the_nether if loaded 1025 100 1025
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_network_transmitter.card if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"},amount:7L}] in minecraft:the_nether if data block 1027 100 1023 Items[{id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{ReceiverProvider:73}}}] if data block 1026 100 1023 Items[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ReceiverProvider:74}}}]
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+await-cmd 20 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{ReceiverProvider:74}}},amount:10L}] in minecraft:the_nether unless data block 1026 100 1023 Items[{components:{"minecraft:custom_data":{ReceiverProvider:74}}}] if data block 1026 100 1023 Items[{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{WrongVariant:74}}}] if data block 1027 100 1023 Items[{id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{ReceiverProvider:73}}}]
+# The same real registered ingress also works for an ordinary local Exporter.
+cmd data modify block 1024 100 1025 refinedstorage_storage_block.items append value {item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LocalProvider:75}}},amount:4L}
+cmd setblock 1025 100 1026 refinedstorage:exporter[facing=south]
+cmd setblock 1025 100 1027 sophisticatedstorage:barrel[facing=up]
+cmd data merge block 1025 100 1026 {refinedstorage_port:{allow:1b,signal:1b,rate:1,filters:[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LocalProvider:75}}}]}}
+cmd setblock 1025 101 1026 minecraft:redstone_block
+await-cmd 20 ^Test passed$ && execute if data block 1025 100 1027 Items[{id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{LocalProvider:75}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_ingot"}}]
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

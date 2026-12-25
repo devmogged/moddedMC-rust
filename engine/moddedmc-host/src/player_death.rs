@@ -186,7 +186,7 @@ unsafe extern "C" fn claim(transaction: *mut c_void, key: u64, value: Str) -> bo
         return false;
     }
     let Some((key, expected)) =
-        saved_data::death_claim_archive(transaction.world, transaction.owner, key)
+        saved_data::owned_archive_image(transaction.world, transaction.owner, key)
     else {
         return false;
     };
@@ -268,7 +268,7 @@ impl Inventories {
             let Callback::Inventory { key, plan, .. } = callback else {
                 continue;
             };
-            let Some((name, Some(before))) = saved_data::death_claim_archive(world, owner, key)
+            let Some((name, Some(before))) = saved_data::owned_archive_image(world, owner, key)
             else {
                 continue;
             };

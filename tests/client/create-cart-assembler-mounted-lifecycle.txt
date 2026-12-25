@@ -76,8 +76,35 @@ client camera {"pos":[7.2,151,-2.5],"yaw":39,"pitch":15}
 client look_at {"pos":[4.7,152.25,1.5]}
 client screenshot {"name":"normal-gravity-cart-still-carries-body-after-cold-reconnect"}
 
+# Original closed Barrel paid in Survival. Pack the physical named body after cold
+# mount recovery, check what the player actually received, then replace it once.
+cmd data merge entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] {CustomName:"Copper Courier"}
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client hotbar_select {"slot":0}
+client camera {"pos":[4.5,151,-0.8],"yaw":0,"pitch":30}
+client look_at {"pos":[4.5,151.36,1.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:minecart_contraption 0
+expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Copper Courier"}}] if data entity TestClient Inventory[{Slot:0b,id:"create:wrench",count:1}] unless entity @e[type=minecraft:minecart,tag=cart_candidate] unless entity @e[type=minecraft:block_display,x=3,y=152,z=1,dx=3,dy=3,dz=1] unless entity @e[type=minecraft:item,x=0,y=151,z=-2,dx=14,dy=5,dz=6,nbt={Item:{id:"create:minecart_contraption"}}]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,150.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,0]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:minecart_contraption 0
+expect Found 1 matching item
+client look_at {"pos":[4.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,1]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:minecart_contraption 0
+expect No items were found
+cmd execute if entity @e[type=minecraft:minecart,name="Copper Courier",tag=!cart_candidate,x=4,y=151,z=1,dx=1,dy=1,dz=1] unless entity @e[tag=cart_candidate] if entity @e[type=minecraft:block_display,x=3,y=152,z=1,dx=3,dy=3,dz=1]
+expect ^Test passed\. Count: 2$
+client screenshot {"name":"named-wrench-cart-replaced-on-the-real-braking-rail"}
 cmd setblock 4 151 2 minecraft:redstone_block
-cmd data merge entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+cmd data merge entity @e[type=minecraft:minecart,name="Copper Courier",limit=1] {Motion:[0.4d,0.0d,0.0d]}
 tick 70
 cmd execute if block 7 152 1 minecraft:stone if block 7 153 1 minecraft:air if block 10 152 1 minecraft:slime_block if block 10 153 1 minecraft:barrel[facing=up,open=false] if data block 10 153 1 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] if block 0 153 1 minecraft:air
 expect ^Test passed$

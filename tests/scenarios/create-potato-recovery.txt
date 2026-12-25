@@ -1,0 +1,41 @@
+# Create 6.0.10 Potato Recovery: a split volley admits one marked food stack.
+# Level VII is an explicit test component so the released formula guarantees the roll.
+mods target/mods/create.mmc
+start
+cmd tick freeze
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 0 16 32
+await-cmd 20 ^Test passed && execute if loaded 8 150 16
+cmd fill 1 150 1 15 158 20 minecraft:air
+cmd fill 1 149 1 15 149 20 minecraft:smooth_stone
+cmd fill 1 150 16 15 157 16 minecraft:smooth_stone
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+cmd gamemode survival Gunner
+cmd tp Gunner 8.5 150 4.5 0 0
+cmd item replace entity Gunner hotbar.0 with create:potato_cannon[minecraft:enchantments={"create:potato_recovery":7}]
+cmd item replace entity Gunner hotbar.1 with minecraft:sweet_berries[minecraft:custom_data={Recovery:97}] 2
+wait 0.5
+bot use-item main
+wait 0.2
+cmd tick step 5
+await-cmd 10 data: 1$ && data get entity Gunner Inventory[{Slot:1b}].count
+await-cmd 10 data: 1$ && data get entity Gunner Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 5 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:interaction]
+bot quit
+stop
+start
+cmd tick freeze
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+cmd tick step 28
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:interaction]
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 8.5 152 16 if entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:sweet_berries",count:1,components:{"minecraft:custom_data":{Recovery:97}}}}]
+cmd execute positioned 8.5 152 16 at @e[type=minecraft:item,distance=..6,limit=1] run tp Gunner ~ ~ ~
+cmd tick step 25
+await-cmd 10 data: 2$ && data get entity Gunner Inventory[{Slot:1b}].count
+await-cmd 10 ^Test passed$ && execute positioned 8.5 152 16 unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:sweet_berries",components:{"minecraft:custom_data":{Recovery:97}}}}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

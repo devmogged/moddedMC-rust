@@ -1,0 +1,46 @@
+# Game world inputs: -Seed 12345
+# The roof and floor isolate natural spawn columns inside the genuine Forlorn
+# Hollows. Only the manually placed negative control is a summoned mob.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 10208 960 10255 1007
+await-cmd 55 ^Test passed$ && execute if loaded 10212 3 980 if loaded 10243 13 971 if biome 10218 11 983 alexscaves:forlorn_hollows
+cmd fill 10209 2 974 10229 25 998 minecraft:stone
+cmd fill 10210 3 975 10228 24 997 minecraft:air
+cmd fill 10240 12 968 10245 17 973 minecraft:stone
+cmd fill 10241 13 969 10244 16 972 minecraft:air
+cmd summon alexscaves:vesper 10244.5 13 971.5 {Tags:["authored_vesper"],NoAI:1b,PersistenceRequired:1b}
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 10244.5 13 971.5 if entity @e[type=alexscaves:vesper,tag=authored_vesper,distance=..0.3]
+await-cmd 10 Found no elements matching && data get entity @e[tag=authored_vesper,limit=1] data."alexscaves:vesper_birth_ceiling"
+botstart delver
+await 30 \[bot\] joined as delver
+bot physics manual
+cmd gamemode survival delver
+cmd tp delver 10242.5 13 970.5
+await 20 \[bot\] teleported to .*10242\.5.*970\.5
+cmd gamerule minecraft:spawn_mobs true
+cmd tick rate 60
+await-cmd 65 ^Test passed\. Count: [1-9][0-9]*$ && execute positioned 10242.5 13 970.5 if entity @e[type=alexscaves:vesper,tag=!authored_vesper,distance=..128]
+# A naturally chosen roof may be outside the authored sample chamber. Read
+# the actual active roost marker, then measure the native ceiling over it.
+await-cmd 75 ^Test passed.*$ && execute positioned 10242.5 13 970.5 as @e[type=alexscaves:vesper,tag=!authored_vesper,distance=..128] if data entity @s data."alexscaves:vesper_birth_ceiling"
+# Moths also use actual surrounding chambers; the open position moves as the
+# carrier flies. The exact initial height sampler has a separate unit test.
+await-cmd 60 ^Test passed\. Count: [1-9][0-9]*$ && execute positioned 10242.5 13 970.5 if entity @e[type=alexscaves:gloomoth,distance=..128,nbt={NoGravity:1b}]
+cmd gamerule minecraft:spawn_mobs false
+cmd tick rate 20
+cmd execute positioned 10242.5 13 970.5 as @e[type=alexscaves:vesper,tag=!authored_vesper,distance=..128] if data entity @s data."alexscaves:vesper_birth_ceiling" run tag @s add near_roost
+cmd tag @e[tag=near_roost,limit=1,sort=nearest] add birth_roost
+await-cmd 12 following entity data: \[B; && data get entity @e[tag=birth_roost,limit=1] data."alexscaves:vesper_birth_ceiling"
+wait 2
+await-cmd 8 ^Test passed$ && execute at @e[tag=birth_roost,limit=1] unless block ~ ~1.8 ~ minecraft:air unless block ~ ~1.8 ~ minecraft:cave_air if data entity @e[tag=birth_roost,limit=1] data."alexscaves:vesper_birth_ceiling"
+cmd execute at @e[tag=birth_roost,limit=1] run setblock ~ ~1.8 ~ minecraft:air
+await-cmd 8 Found no elements matching && data get entity @e[tag=birth_roost,limit=1] data."alexscaves:vesper_birth_ceiling"
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vesper,tag=birth_roost]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

@@ -14,6 +14,54 @@ pub(super) fn advance_angles(angles: &mut [f32; 2], travelled: f64) {
     }
 }
 
+pub(super) fn advance_belt(angle: f32, travelled: f64) -> [f32; 2] {
+    let step = -(travelled / RADII[1]).to_degrees();
+    [((f64::from(angle) + step) % 360.0) as f32, step as f32]
+}
+
+/// The large wheel's signed angle, as used by the release sprite shift.
+#[derive(Default)]
+struct BeltClock {
+    anchor: Option<(i64, f32, f32)>,
+    key: String,
+}
+
+impl BeltClock {
+    fn observe(&mut self, now: i64, angle: f32, step: f32) {
+        if let Some((tick, initial, old_step)) = self.anchor {
+            let predicted =
+                (f64::from(initial) + (now - tick) as f64 * f64::from(old_step)) % 360.0;
+            if now >= tick
+                && (old_step - step).abs() <= 0.001
+                && (predicted - f64::from(angle)).abs() <= 0.02
+            {
+                return;
+            }
+        }
+        self.anchor = Some((now, angle, step));
+        self.key = format!("belt@{now}:{}:{}", angle.to_bits(), step.to_bits());
+    }
+
+    fn show(&self, shown: &mut ModelDisplay, world: World<'_>, pose: &ItemDisplay, model: &str) {
+        let Some((tick, phase, step)) = self.anchor else {
+            shown.show_interpolated(world, model, pose, 1);
+            return;
+        };
+        shown.show_item(world, &self.key, pose, Some(1), || {
+            fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": "minecraft:paper", "count": 1i32,
+                "components": {
+                    "minecraft:item_model": model,
+                    "minecraft:custom_data": {"moddedmc:display_sheet": {
+                        "scale": 1.0f32, "scale_v": 0.5f32, "v": 0.005_454_153_8f32,
+                        "phase_clock": {"tick": tick, "phase": phase, "step": step, "span": 360.0f32}
+                    }}
+                }
+            })).ok()
+        });
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Part {
     Frame,
@@ -75,13 +123,18 @@ impl Part {
 }
 
 pub(super) struct BogeyDisplay {
-    local: [i32; 3],
+    pub(super) local: [i32; 3],
     axis_x: bool,
     large: bool,
     parts: Vec<ModelDisplay>,
+    belt: BeltClock,
 }
 
 impl BogeyDisplay {
+    pub(super) fn event_source(&self) -> Option<i32> {
+        self.parts.iter().find_map(ModelDisplay::entity_id)
+    }
+
     pub(super) fn new(local: [i32; 3], kind: &str, axis_x: bool) -> Option<Self> {
         let large = match kind {
             "create:small_bogey" => false,
@@ -92,6 +145,7 @@ impl BogeyDisplay {
             local,
             axis_x,
             large,
+            belt: BeltClock::default(),
             parts: vec![ModelDisplay::default(); if large { LARGE.len() } else { SMALL.len() }],
         })
     }
@@ -102,7 +156,13 @@ impl BogeyDisplay {
         frame: StructureTransform,
         translation: [f32; 3],
         phases: [f32; 2],
+        [belt_angle, belt_step]: [f32; 2],
     ) {
+        if self.large
+            && let Some(now) = world.game_time()
+        {
+            self.belt.observe(now, belt_angle, belt_step);
+        }
         let [x, y, z] = self.local.map(f64::from);
         let yaw = if self.axis_x {
             [0.0, HALF_SQRT, 0.0, HALF_SQRT]
@@ -129,11 +189,20 @@ impl BogeyDisplay {
                 },
                 translation,
             );
-            shown.show_interpolated(world, part.model(self.large), &shown_at, 1);
+            if matches!(part, Part::Belt) {
+                self.belt.show(shown, world, &shown_at, part.model(true));
+            } else {
+                shown.show_interpolated(world, part.model(self.large), &shown_at, 1);
+            }
         }
     }
 
+    pub(super) fn belt_moving(&self) -> bool {
+        self.belt.anchor.is_some_and(|(_, _, step)| step != 0.0)
+    }
+
     pub(super) fn clear(&mut self, world: World<'_>) {
+        self.belt = BeltClock::default();
         for shown in &mut self.parts {
             shown.clear(world);
         }
@@ -156,6 +225,29 @@ mod tests {
                 .into_iter()
                 .all(|angle| angle.abs().min((360.0 - angle).abs()) < 1e-4)
         );
+    }
+
+    #[test]
+    fn belt_clock_uses_signed_phase_then_coasts_stops_and_reverses() {
+        let mut b = BeltClock::default();
+        b.observe(10, 0.0, 0.0);
+        b.observe(11, -10.0, -10.0);
+        let key = b.key.clone();
+        for i in 2..=40 {
+            b.observe(i + 10, (-10.0 * i as f32) % 360.0, -10.0);
+        }
+        assert_eq!(key, b.key);
+        b.observe(51, -40.0, 0.0);
+        b.observe(71, -40.0, 0.0);
+        assert_eq!(b.anchor, Some((51, -40.0, 0.0)));
+        b.observe(72, -30.0, 10.0);
+        assert_eq!(b.anchor, Some((72, -30.0, 10.0)));
+        // A wheel travelling more than half a revolution in one tick must
+        // not reverse its belt just because two wrapped samples alias.
+        let [angle, step] = advance_belt(-30.0, RADII[1] * 1.5 * std::f64::consts::PI);
+        b.observe(73, angle, step);
+        assert_eq!(b.anchor, Some((73, -300.0, -270.0)));
+        assert!((advance_belt(0.0, RADII[1] * std::f64::consts::FRAC_PI_2)[0] + 90.0).abs() < 1e-5);
     }
 
     #[test]

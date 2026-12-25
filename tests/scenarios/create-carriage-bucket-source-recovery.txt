@@ -1,0 +1,94 @@
+# The first visit fills from a wet slab. The next empties that bucket into a distinct dry slab.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-mounted-actors/server.toml create/server.toml
+start
+steps create-track-and-bogey
+cmd setblock 2450 102 2450 minecraft:slime_block
+cmd setblock 2450 102 2451 minecraft:dispenser[facing=south,triggered=false]
+cmd item replace block 2450 102 2451 container.6 with minecraft:bucket[minecraft:custom_data={WaterFare:31}] 2
+# The north dispenser has only one selectable stack. Each other single
+# bucket is a differently marked exemplar with no matching supply. Its full
+# private slots send the filled lava bucket to the attached ordinary Barrel.
+cmd setblock 2450 102 2448 minecraft:slime_block
+cmd setblock 2450 102 2447 minecraft:dispenser[facing=north,triggered=false]
+cmd setblock 2450 103 2448 minecraft:barrel[facing=up,open=false]
+# Fund the service before departure. Otherwise the running locomotive quite
+# correctly burns the newly collected lava in this same accessible Barrel.
+cmd item replace block 2450 103 2448 container.0 with minecraft:coal
+cmd item replace block 2450 102 2447 container.0 with minecraft:bucket[minecraft:custom_data={LavaFare:0}] 1
+cmd item replace block 2450 102 2447 container.1 with minecraft:bucket[minecraft:custom_data={LavaFare:1}] 1
+cmd item replace block 2450 102 2447 container.2 with minecraft:bucket[minecraft:custom_data={LavaFare:2}] 1
+cmd item replace block 2450 102 2447 container.3 with minecraft:bucket[minecraft:custom_data={LavaFare:3}] 1
+cmd item replace block 2450 102 2447 container.4 with minecraft:bucket[minecraft:custom_data={LavaFare:4}] 1
+cmd item replace block 2450 102 2447 container.5 with minecraft:bucket[minecraft:custom_data={LavaFare:5}] 2
+cmd item replace block 2450 102 2447 container.6 with minecraft:bucket[minecraft:custom_data={LavaFare:6}] 1
+cmd item replace block 2450 102 2447 container.7 with minecraft:bucket[minecraft:custom_data={LavaFare:7}] 1
+cmd item replace block 2450 102 2447 container.8 with minecraft:bucket[minecraft:custom_data={LavaFare:8}] 1
+# This distinct outlet would be allowed to pour upward into air, but the
+# custom singleton refills to three from matching shared cargo. One returned
+# container cannot replace them: leave the original slot and reserves intact.
+cmd setblock 2450 103 2450 minecraft:dispenser[facing=up,triggered=false]
+cmd item replace block 2450 103 2450 container.2 with minecraft:water_bucket[minecraft:max_stack_size=16,minecraft:custom_data={WideFare:93}]
+cmd item replace block 2450 103 2448 container.1 with minecraft:water_bucket[minecraft:max_stack_size=16,minecraft:custom_data={WideFare:93}] 2
+steps create-assemble-train
+await-cmd 8 ^Test passed$ && execute if block 2450 102 2447 minecraft:air if block 2450 103 2448 minecraft:air
+# Keep the single Lava block from receiving another source; the mouth itself
+# remains open, not replaced with a wall intersecting the moving carriage.
+cmd fill 2449 101 2445 2451 102 2446 minecraft:stone
+cmd setblock 2450 102 2446 minecraft:lava[level=0]
+await-cmd 8 ^Test passed$ && execute if block 2450 102 2446 minecraft:lava[level=0]
+await-cmd 8 ^Test passed$ && execute if block 2450 102 2451 minecraft:air
+# The first two real outlet visits each have a supported action: the newly
+# filled bucket is eligible on visit two, the single tagged empty is not.
+cmd setblock 2450 102 2452 minecraft:oak_slab[type=bottom,waterlogged=true]
+cmd setblock 2449 102 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
+await-cmd 8 ^Test passed$ && execute if block 2450 102 2452 minecraft:oak_slab[type=bottom,waterlogged=true] if block 2449 102 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schedule
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot hotbar 0
+bot use 2440 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 22 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 8 ^Test passed$ && execute if block 2450 102 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
+await-cmd 8 ^Test passed$ && execute if block 2449 102 2452 minecraft:oak_slab[type=bottom,waterlogged=true]
+await-cmd 8 ^Test passed$ && execute unless block 2450 102 2446 minecraft:lava[level=0]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+bot hotbar 8
+bot input sneak
+wait 0.5
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 \bfree_hand_for_unloading$ && execute unless data entity tester Inventory[{Slot:7b}] run say free_hand_for_unloading
+bot hotbar 7
+wait 0.5
+bot use 2440 100 2450
+await-cmd 10 ^Track Station targets 2439 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+bot input none
+cmd data get block 2440 102 2451 Items
+cmd data get block 2440 102 2447 Items
+cmd data get block 2440 103 2448 Items
+cmd data get block 2440 103 2450 Items
+await-cmd 8 ^Test passed$ && execute if block 2440 102 2451 minecraft:dispenser[facing=south] if data block 2440 102 2451 {Items:[{Slot:6b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WaterFare:31}}},{Slot:0b,id:"minecraft:bucket",count:1}]} unless data block 2440 102 2451 Items[{id:"minecraft:water_bucket"}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2445,y=102,z=2452,distance=..12,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,x=2445,y=102,z=2452,distance=..12,nbt={Item:{id:"minecraft:water_bucket"}}]
+await-cmd 8 ^Test passed$ && execute if block 2450 102 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
+await-cmd 8 ^Test passed$ && execute if block 2449 102 2452 minecraft:oak_slab[type=bottom,waterlogged=true]
+await-cmd 8 ^Test passed$ && execute unless block 2450 102 2446 minecraft:lava[level=0] if data block 2440 103 2448 {Items:[{Slot:0b,id:"minecraft:lava_bucket",count:1}]} unless data block 2440 103 2448 Items[{Slot:2b}]
+await-cmd 8 ^Test passed$ && execute if data block 2440 102 2447 {Items:[{Slot:5b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LavaFare:5}}}]} unless data block 2440 102 2447 Items[{id:"minecraft:lava_bucket"}] unless entity @e[type=minecraft:item,x=2445,y=102,z=2446,distance=..12,nbt={Item:{id:"minecraft:lava_bucket"}}]
+await-cmd 8 ^Test passed$ && execute if block 2450 104 2450 minecraft:air if block 2449 104 2450 minecraft:air if data block 2440 103 2450 {Items:[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{WideFare:93}}}]} unless data block 2440 103 2450 Items[{id:"minecraft:bucket"}]
+await-cmd 8 ^Test passed$ && execute if data block 2440 103 2448 {Items:[{Slot:1b,id:"minecraft:water_bucket",count:2,components:{"minecraft:custom_data":{WideFare:93}}}]}
+bot quit
+stop
+reject-log (?i)panicked|could not save

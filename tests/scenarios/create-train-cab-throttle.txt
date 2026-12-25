@@ -1,0 +1,81 @@
+# The current driver, not a player off the controls, sets the real speed cap using the wheel detents.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+cmd gamemode survival tester
+cmd tp tester 2451.5 101 2452.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 100 2450
+await 8 Drive with W/S
+await-cmd 8 cab_driver_mounted$ && execute as tester on vehicle if entity @s[type=minecraft:item_display] run say cab_driver_mounted
+# The power output is physical, not a local client preview. Hit the minimum.
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+bot action create:train_throttle_down pressed
+wait 0.17
+await-cmd 8 entity data: 0\.05555555[0-9]*f$ && execute as tester on vehicle run data get entity @s item.components."minecraft:custom_data"."create:cab_throttle"
+# A wheel action while off the controls cannot change the train's saved throttle.
+bot input sneak
+wait 0.4
+bot input none
+await-cmd 8 cab_released$ && execute as tester unless data entity @s RootVehicle run say cab_released
+bot action create:train_throttle_up pressed
+bot quit
+stop
+start
+botstart tester
+await 18 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2451.5 101 2452.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+bot use 2451 100 2450
+await 8 Drive with W/S
+await-cmd 8 entity data: 0\.05555555[0-9]*f$ && execute as tester on vehicle run data get entity @s item.components."minecraft:custom_data"."create:cab_throttle"
+bot input forward
+wait 1.6
+bot input none
+wait 0.8
+cmd data get entity tester Pos
+await-cmd 8 cab_minimum_moves_slowly$ && execute if entity @a[name=tester,x=2447.5,y=101,z=2448.75,dx=2.3,dy=5,dz=1.5] run say cab_minimum_moves_slowly
+bot input sneak
+wait 0.4
+bot input none
+await-cmd 8 cab_released$ && execute as tester unless data entity @s RootVehicle run say cab_released
+bot quit
+stop

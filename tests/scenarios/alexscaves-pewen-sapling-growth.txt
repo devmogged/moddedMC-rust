@@ -1,0 +1,90 @@
+# Grow a release-shaped Pewen with real bonemeal; a second sapling may advance but not eat a hard ceiling.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1055 1039
+await-cmd 60 ^Test passed$ && execute if loaded 1032 201 1032 if loaded 1044 221 1032
+cmd fill 1026 200 1027 1050 200 1037 minecraft:stone
+cmd fill 1026 201 1027 1050 223 1037 minecraft:air
+cmd setblock 1032 200 1032 minecraft:dirt
+cmd setblock 1032 201 1032 alexscaves:pewen_sapling[stage=1]
+cmd setblock 1044 200 1032 minecraft:dirt
+cmd setblock 1044 201 1032 alexscaves:pewen_sapling[stage=0]
+cmd setblock 1044 203 1032 minecraft:obsidian
+botstart gardener
+await 25 \[bot\] joined as gardener
+bot physics manual
+cmd gamemode survival gardener
+cmd tp gardener 1032.5 201 1035.0
+await 15 \[bot\] teleported to .*1032\.5.*1035
+cmd item replace entity gardener hotbar.0 with minecraft:bone_meal 64
+bot hotbar 0
+bot use 1032 201 1032 south
+wait 0.15
+bot use 1032 201 1032 south
+wait 0.15
+bot use 1032 201 1032 south
+wait 0.15
+bot use 1032 201 1032 south
+wait 0.15
+bot use 1032 201 1032 south
+wait 0.15
+bot use 1032 201 1032 south
+wait 0.15
+bot use 1032 201 1032 south
+wait 0.15
+bot use 1032 201 1032 south
+wait 0.15
+bot use 1032 201 1032 south
+wait 0.15
+bot use 1032 201 1032 south
+wait 0.15
+bot use 1032 201 1032 south
+wait 0.15
+bot use 1032 201 1032 south
+wait 0.15
+await-cmd 12 ^Test passed$ && execute if block 1032 201 1032 alexscaves:pewen_log[axis=y] if block 1032 211 1032 alexscaves:pewen_log[axis=y]
+cmd scoreboard objectives add pewen_proof dummy
+cmd scoreboard players set #canopy pewen_proof 0
+cmd execute if block 1032 212 1032 alexscaves:pewen_wood[axis=y] if block 1032 213 1032 alexscaves:pewen_pines if block 1033 212 1032 alexscaves:pewen_branch[pines=true,rotation=2,waterlogged=false] run scoreboard players add #canopy pewen_proof 1
+cmd execute if block 1032 213 1032 alexscaves:pewen_wood[axis=y] if block 1032 214 1032 alexscaves:pewen_pines if block 1033 213 1032 alexscaves:pewen_branch[pines=true,rotation=2,waterlogged=false] run scoreboard players add #canopy pewen_proof 1
+cmd execute if block 1032 214 1032 alexscaves:pewen_wood[axis=y] if block 1032 215 1032 alexscaves:pewen_pines if block 1033 214 1032 alexscaves:pewen_branch[pines=true,rotation=2,waterlogged=false] run scoreboard players add #canopy pewen_proof 1
+cmd execute if block 1032 215 1032 alexscaves:pewen_wood[axis=y] if block 1032 216 1032 alexscaves:pewen_pines if block 1033 215 1032 alexscaves:pewen_branch[pines=true,rotation=2,waterlogged=false] run scoreboard players add #canopy pewen_proof 1
+cmd execute if block 1032 216 1032 alexscaves:pewen_wood[axis=y] if block 1032 217 1032 alexscaves:pewen_pines if block 1033 216 1032 alexscaves:pewen_branch[pines=true,rotation=2,waterlogged=false] run scoreboard players add #canopy pewen_proof 1
+cmd execute if block 1032 217 1032 alexscaves:pewen_wood[axis=y] if block 1032 218 1032 alexscaves:pewen_pines if block 1033 217 1032 alexscaves:pewen_branch[pines=true,rotation=2,waterlogged=false] run scoreboard players add #canopy pewen_proof 1
+cmd execute if block 1032 218 1032 alexscaves:pewen_wood[axis=y] if block 1032 219 1032 alexscaves:pewen_pines if block 1033 218 1032 alexscaves:pewen_branch[pines=true,rotation=2,waterlogged=false] run scoreboard players add #canopy pewen_proof 1
+cmd execute if block 1032 219 1032 alexscaves:pewen_wood[axis=y] if block 1032 220 1032 alexscaves:pewen_pines if block 1033 219 1032 alexscaves:pewen_branch[pines=true,rotation=2,waterlogged=false] run scoreboard players add #canopy pewen_proof 1
+cmd execute if block 1032 220 1032 alexscaves:pewen_wood[axis=y] if block 1032 221 1032 alexscaves:pewen_pines if block 1033 220 1032 alexscaves:pewen_branch[pines=true,rotation=2,waterlogged=false] run scoreboard players add #canopy pewen_proof 1
+cmd execute if block 1032 221 1032 alexscaves:pewen_wood[axis=y] if block 1032 222 1032 alexscaves:pewen_pines if block 1033 221 1032 alexscaves:pewen_branch[pines=true,rotation=2,waterlogged=false] run scoreboard players add #canopy pewen_proof 1
+await-cmd 10 ^Test passed$ && execute if score #canopy pewen_proof matches 1
+cmd tp gardener 1044.5 201 1035.0
+await 15 \[bot\] teleported to .*1044\.5.*1035
+bot use 1044 201 1032 south
+wait 0.15
+bot use 1044 201 1032 south
+wait 0.15
+bot use 1044 201 1032 south
+wait 0.15
+bot use 1044 201 1032 south
+wait 0.15
+bot use 1044 201 1032 south
+wait 0.15
+bot use 1044 201 1032 south
+wait 0.15
+bot use 1044 201 1032 south
+wait 0.15
+bot use 1044 201 1032 south
+wait 0.15
+bot use 1044 201 1032 south
+wait 0.15
+bot use 1044 201 1032 south
+wait 0.15
+bot use 1044 201 1032 south
+wait 0.15
+bot use 1044 201 1032 south
+wait 0.15
+await-cmd 12 ^Test passed$ && execute if block 1044 201 1032 alexscaves:pewen_sapling[stage=1] if block 1044 202 1032 minecraft:air if block 1044 203 1032 minecraft:obsidian
+reject-log (?i)panicked|failed to register
+bot quit
+stop

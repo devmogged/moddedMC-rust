@@ -1,0 +1,188 @@
+# A charged Ender Linker enrolls exactly one of three ordinary Storage endpoints.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart linker
+await 25 \[bot\] joined as linker
+cmd gamemode survival linker
+cmd tp linker 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity linker hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_name="Starting key",minecraft:custom_data={HeldKey:801}]
+cmd item replace entity linker hotbar.2 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Starting box",minecraft:custom_data={HeldShell:802,"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{HeldCargo:803}}},{Slot:1b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ColdWitness:814}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{HeldUpgrade:804}}}]}}]
+cmd item replace entity linker hotbar.1 with sophisticatedstorage:copper_barrel[minecraft:custom_name="Split barrel",minecraft:custom_data={SplitShell:805}] 3
+bot inventory-click 36 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 38 right
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+bot inventory-click 36 left
+await-cmd 12 ^Test passed$ && execute if data entity linker Inventory[{Slot:0b,components:{"minecraft:custom_data":{HeldKey:801}}}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:2b,components:{"minecraft:custom_data":{HeldShell:802,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}}}}}] unless data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items unless data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems
+# A real charged key on the cursor funds one singleton separately from the untouched remainder.
+bot inventory-click 36 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 37 right
+await-cmd 12 \bRS_STORAGE_SPLIT_NEW_MEMBER$ && execute if data entity linker Inventory[{Slot:1b,id:"sophisticatedstorage:copper_barrel",count:2,components:{"minecraft:custom_data":{SplitShell:805}}}] unless data entity linker Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data entity linker Inventory[{Slot:0b,id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{SplitShell:805,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L}}}}}] run say RS_STORAGE_SPLIT_NEW_MEMBER
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+# Full main inventory, other orientation: the charged singleton in the clicked slot is
+# consumed before payout, so the linked endpoint fills that now-free physical slot.
+cmd item replace entity linker hotbar.3 with sophisticatedcore:ender_linker[minecraft:custom_data={HeldKey:806}]
+cmd item replace entity linker hotbar.4 with sophisticatedstorage:copper_chest[minecraft:custom_data={SplitShell:806}] 3
+bot inventory-click 38 left
+bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
+await 10 expect inventory ok cursor .*iron_shulker_box 1
+bot inventory-click 39 right
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data"
+bot inventory-click 38 left
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data"
+cmd give linker minecraft:cobblestone 1984
+bot expect inventory-within 10 slot 44 minecraft:cobblestone 64
+await 10 expect inventory ok slot 44 cobblestone 64
+bot inventory-click 40 left
+bot expect inventory-within 10 cursor sophisticatedstorage:copper_chest 3
+await 10 expect inventory ok cursor .*copper_chest 3
+cmd item replace entity linker hotbar.4 with minecraft:cobblestone 64
+bot expect inventory-within 10 slot 40 minecraft:cobblestone 64
+await 10 expect inventory ok slot 40 cobblestone 64
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor sophisticatedstorage:copper_chest 2
+await 10 expect inventory ok cursor .*copper_chest 2
+await-cmd 12 \bRS_STORAGE_SPLIT_REUSES_PAID_SLOT$ && execute if data entity linker Inventory[{Slot:3b,id:"sophisticatedstorage:copper_chest",count:1,components:{"minecraft:custom_data":{SplitShell:806,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L}}}}}] positioned 1028.5 100 1025.5 unless entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:copper_chest"}}] run say RS_STORAGE_SPLIT_REUSES_PAID_SLOT
+cmd item replace entity linker hotbar.4 with minecraft:air
+bot expect inventory-within 10 slot 40 minecraft:air 0
+await 10 expect inventory ok slot 40 air 0
+bot inventory-click 40 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:4b,id:"sophisticatedstorage:copper_chest",count:2,components:{"minecraft:custom_data":{SplitShell:806}}}] unless data entity linker Inventory[{Slot:4b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
+cmd clear linker minecraft:cobblestone
+
+# The limited-width bank accepts only equally wide empty secondaries. Saved cargo and
+# the other width do not consume the charged key or join the bank, regardless of count.
+cmd item replace entity linker hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={HeldKey:807}]
+cmd item replace entity linker hotbar.6 with sophisticatedstorage:limited_copper_barrel_2[minecraft:custom_data={SplitShell:807}] 3
+cmd item replace entity linker hotbar.7 with sophisticatedstorage:limited_barrel_2[minecraft:custom_data={"pumpkin:portable_block_entity":{id:"sophisticatedstorage:limited_barrel_2",Items:[{Slot:0b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SplitCargo:808}}}]}}]
+cmd item replace entity linker hotbar.8 with sophisticatedstorage:limited_barrel_1[minecraft:custom_data={SplitReject:809}] 2
+cmd item replace entity linker inventory.0 with sophisticatedstorage:limited_copper_barrel_2[minecraft:custom_data={SplitReject:810,"pumpkin:portable_block_entity":{id:"sophisticatedstorage:limited_copper_barrel_2",Items:[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SplitForeign:811}}}]}}] 2
+bot inventory-click 41 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 43 right
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+bot inventory-click 41 left
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:7b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+bot inventory-click 41 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 44 right
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 9 right
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 41 left
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:8b,id:"sophisticatedstorage:limited_barrel_1",count:2,components:{"minecraft:custom_data":{SplitReject:809}}}] if data entity linker Inventory[{Slot:9b,count:2}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SplitForeign:811}}}]
+cmd item replace entity linker hotbar.8 with minecraft:air
+cmd item replace entity linker inventory.0 with minecraft:air
+
+# A key on the cursor cannot free a main-inventory slot. Pay exactly one native drop.
+cmd give linker minecraft:cobblestone 1792
+bot expect inventory-within 10 slot 44 minecraft:cobblestone 64
+await 10 expect inventory ok slot 44 cobblestone 64
+bot inventory-click 41 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+cmd item replace entity linker hotbar.5 with minecraft:cobblestone 64
+bot expect inventory-within 10 slot 41 minecraft:cobblestone 64
+await 10 expect inventory ok slot 41 cobblestone 64
+bot inventory-click 42 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 12 ^Test passed\. Count: 1$ && execute if data entity linker Inventory[{Slot:6b,id:"sophisticatedstorage:limited_copper_barrel_2",count:2,components:{"minecraft:custom_data":{SplitShell:807}}}] unless data entity linker Inventory[{Slot:6b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" positioned 1028.5 100 1025.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:limited_copper_barrel_2",count:1,components:{"minecraft:custom_data":{SplitShell:807}}}}]
+bot quit
+stop
+
+# Reopen the world before freeing one slot and physically picking up the one paid drop.
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart linker
+await 25 \[bot\] joined as linker
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1028.5 100 1025.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:limited_copper_barrel_2",count:1,components:{"minecraft:custom_data":{SplitShell:807}}}}]
+cmd item replace entity linker hotbar.8 with minecraft:air
+cmd execute positioned 1028.5 100 1025.5 at @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"sophisticatedstorage:limited_copper_barrel_2",components:{"minecraft:custom_data":{SplitShell:807}}}}] run tp linker ~ ~ ~
+await-cmd 20 ^Test passed$ && execute if data entity linker Inventory[{Slot:8b,id:"sophisticatedstorage:limited_copper_barrel_2",count:1,components:{"minecraft:custom_data":{SplitShell:807}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" positioned 1028.5 100 1025.5 unless entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:limited_copper_barrel_2",components:{"minecraft:custom_data":{SplitShell:807}}}}]
+cmd clear linker minecraft:cobblestone
+cmd tp linker 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+bot hotbar 0
+bot place 1028 99 1028 up
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity linker Inventory[{Slot:0b}]
+cmd tp linker 1032.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1032\.5.*1025\.5
+bot hotbar 3
+bot place 1032 99 1028 up
+await-cmd 10 ^Test passed$ && execute if data block 1032 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity linker Inventory[{Slot:3b}]
+bot hotbar 0
+bot use 1032 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+await 10 expect inventory ok slot 0 diamond 7
+bot inventory-click 0 swap-0
+bot inventory-close
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{HeldCargo:803}}}] if data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+cmd tp linker 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+bot hotbar 3
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 1 minecraft:stick 1
+await 10 expect inventory ok slot 1 stick 1
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-close
+cmd tp linker 1036.5 100 1025.5 0 19.2
+await 10 \[bot\] teleported to .*1036\.5.*1025\.5
+bot hotbar 8
+bot place 1036 99 1028 up
+await-cmd 12 ^Test passed$ && execute if data block 1036 100 1028 "sophisticatedstorage:shared_bank" unless data entity linker Inventory[{Slot:8b}]
+bot hotbar 8
+bot look 0 19.2
+bot dig start 1036 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data entity linker Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitCargo:808}}}] if block 1036 100 1028 sophisticatedstorage:limited_copper_barrel_2
+bot dig abort
+# TARGET keys are stackable in the release. Retarget two truly identical blanks
+# through the same carried primary, merge via vanilla Pickup, and spend one of two.
+cmd item replace entity linker inventory.4 with sophisticatedcore:ender_linker[minecraft:custom_data={StackCharge:812}]
+cmd item replace entity linker inventory.5 with sophisticatedcore:ender_linker[minecraft:custom_data={StackCharge:812}]
+cmd item replace entity linker inventory.6 with sophisticatedstorage:copper_barrel[minecraft:custom_data={SplitShell:813}] 3
+bot inventory-click 38 left
+bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
+await 10 expect inventory ok cursor .*iron_shulker_box 1
+bot inventory-click 13 right
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:13b}].components."minecraft:custom_data"."moddedmc:data"
+bot inventory-click 14 right
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:14b}].components."minecraft:custom_data"."moddedmc:data"
+bot inventory-click 38 left
+await-cmd 12 ^Test passed$ && execute if data entity linker Inventory[{Slot:13b}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:14b}].components."minecraft:custom_data"."moddedmc:data"
+bot inventory-click 13 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 14 left
+bot expect inventory-within 10 slot 14 sophisticatedcore:ender_linker 2
+await 10 expect inventory ok slot 14 .*ender_linker 2
+bot inventory-click 15 left
+bot expect inventory-within 10 cursor sophisticatedstorage:copper_barrel 3
+await 10 expect inventory ok cursor .*copper_barrel 3
+bot inventory-click 14 right
+bot expect inventory-within 10 cursor sophisticatedstorage:copper_barrel 2
+await 10 expect inventory ok cursor .*copper_barrel 2
+bot inventory-click 15 left
+await-cmd 12 \bRS_STORAGE_SPLIT_PAYS_ONE_CHARGED_STACK_UNIT$ && execute if data entity linker Inventory[{Slot:14b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StackCharge:812}}}].components."minecraft:custom_data"."moddedmc:data" if data entity linker Inventory[{Slot:15b,id:"sophisticatedstorage:copper_barrel",count:2,components:{"minecraft:custom_data":{SplitShell:813}}}] unless data entity linker Inventory[{Slot:15b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data entity linker Inventory[{id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{SplitShell:813,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L}}}}}] run say RS_STORAGE_SPLIT_PAYS_ONE_CHARGED_STACK_UNIT
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

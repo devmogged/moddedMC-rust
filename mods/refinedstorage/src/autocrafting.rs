@@ -8,8 +8,8 @@ use crate::{
     stack::Stack,
     storage_policy::Redstone,
     task::{
-        External, Ingredient, Layout, List, Progress, SinkDetails, SinkResult, Task, TaskPattern,
-        TaskState,
+        External, Ingredient, Layout, List, MappingId, Progress, SinkDetails, SinkResult, Task,
+        TaskPattern, TaskState,
     },
 };
 use fastnbt::{ByteArray, Value};
@@ -161,14 +161,6 @@ impl RecipePattern {
         let data = fastnbt::to_bytes(&self.fields()?).ok()?;
         (data.len() <= moddedmc_api::interaction::MAX_STACK_DATA).then_some(data)
     }
-    pub fn from_item_data(bytes: &[u8]) -> Option<Self> {
-        if bytes.len() > moddedmc_api::interaction::MAX_STACK_DATA {
-            return None;
-        }
-        let fields: Compound = fastnbt::from_bytes(bytes).ok()?;
-        Self::decode(&fields)
-    }
-
     pub fn item_stack(&self) -> Option<Vec<u8>> {
         pattern_item(&self.item_data()?)
     }
@@ -206,18 +198,43 @@ pub enum Installed {
 }
 
 impl Installed {
-    pub fn from_item_data(data: &[u8]) -> Option<Self> {
+    /// Decode the card once: the very same layout and original UUID determine
+    /// who may supply the running step. An explicit malformed mapping cannot
+    /// silently become a legacy layout-only card.
+    fn read_card(data: &[u8]) -> Option<(Self, Option<MappingId>)> {
         if data.len() > moddedmc_api::interaction::MAX_STACK_DATA {
             return None;
         }
-        if let Ok(fields) = fastnbt::from_bytes::<Compound>(data)
-            && (fields.contains_key(STONECUTTER) || fields.contains_key(SMITHING_TABLE))
-        {
-            return Self::decode(&fields);
+        let mut fields: Compound = fastnbt::from_bytes(data).ok()?;
+        let mapping = fields.remove("mapping");
+        let recipe = if fields.contains_key(STONECUTTER) || fields.contains_key(SMITHING_TABLE) {
+            Self::decode(&fields)?
+        } else if let Some(crafting) = RecipePattern::decode(&fields) {
+            Self::Crafting(crafting)
+        } else {
+            Self::Processing(ProcessingPattern::from_item_fields(&fields)?)
+        };
+        let id = match mapping {
+            None => None,
+            Some(Value::Compound(fields)) if fields.len() == 2 => {
+                if !matches!(fields.get("type"), Some(Value::String(kind)) if kind == recipe.mapping_type())
+                {
+                    return None;
+                }
+                Some(mapping_id(fields.get("id")?)?)
+            }
+            Some(_) => return None,
+        };
+        Some((recipe, id))
+    }
+
+    const fn mapping_type(&self) -> &'static str {
+        match self {
+            Self::Crafting(_) => "crafting",
+            Self::Processing(_) => PROCESSING,
+            Self::Stonecutter(_) => STONECUTTER,
+            Self::SmithingTable(_) => "smithing_table",
         }
-        RecipePattern::from_item_data(data)
-            .map(Self::Crafting)
-            .or_else(|| ProcessingPattern::from_item_data(data).map(Self::Processing))
     }
     /// The Pattern item's mod data.
     pub fn item_data(&self) -> Option<Vec<u8>> {
@@ -229,6 +246,36 @@ impl Installed {
                 (data.len() <= moddedmc_api::interaction::MAX_STACK_DATA).then_some(data)
             }
         }
+    }
+    /// The original creates a new PatternState on every successful encode, even
+    /// when replacing the output with a second mapping of the same recipe.
+    pub fn fresh_item_data(&self) -> Option<Vec<u8>> {
+        let mut data: Compound = fastnbt::from_bytes(&self.item_data()?).ok()?;
+        let mut uuid = rand::random::<[u8; 16]>();
+        uuid[6] = (uuid[6] & 0x0f) | 0x40;
+        uuid[8] = (uuid[8] & 0x3f) | 0x80;
+        data.insert(
+            "mapping".into(),
+            Value::Compound(Compound::from([
+                (
+                    "id".into(),
+                    Value::IntArray(fastnbt::IntArray::new(
+                        uuid.as_chunks::<4>()
+                            .0
+                            .iter()
+                            .map(|v| i32::from_be_bytes(*v))
+                            .collect(),
+                    )),
+                ),
+                ("type".into(), Value::String(self.mapping_type().into())),
+            ])),
+        );
+        let encoded = fastnbt::to_bytes(&data).ok()?;
+        (encoded.len() <= moddedmc_api::interaction::MAX_STACK_DATA).then_some(encoded)
+    }
+
+    pub fn fresh_item_stack(&self) -> Option<Stack> {
+        Stack::parse(&pattern_item(&self.fresh_item_data()?)?)
     }
     /// The output shown and requested for this pattern: a processing
     /// pattern's first output.
@@ -306,6 +353,91 @@ impl Installed {
             .map(Self::Processing),
             Some(_) => None,
             None => RecipePattern::decode(fields).map(Self::Crafting),
+        }
+    }
+}
+
+/// A real installed item. Its recipe drives planning; the unmodified paid
+/// stack drives all inventory, ejection and break paths. Old saves stored
+/// recipe fields only, so they keep that representation until physically moved.
+#[derive(Clone, Debug)]
+pub(crate) struct MappedCard {
+    pub recipe: Installed,
+    pub mapping: Option<MappingId>,
+    stack: Stack,
+    legacy: bool,
+}
+
+impl std::ops::Deref for MappedCard {
+    type Target = Installed;
+
+    fn deref(&self) -> &Self::Target {
+        &self.recipe
+    }
+}
+
+impl MappedCard {
+    pub(crate) fn parse(bytes: &[u8]) -> Option<Self> {
+        let stack = Stack::parse(bytes)?;
+        if stack.id != "refinedstorage:pattern" || stack.count != 1 {
+            return None;
+        }
+        let Value::Compound(components) = stack.key.get("components")? else {
+            return None;
+        };
+        let Value::Compound(custom) = components.get("minecraft:custom_data")? else {
+            return None;
+        };
+        let Value::ByteArray(bytes) = custom.get("moddedmc:data")? else {
+            return None;
+        };
+        let data: Vec<_> = bytes.iter().copied().map(i8::cast_unsigned).collect();
+        let (recipe, mapping) = Installed::read_card(&data)?;
+        Some(Self {
+            recipe,
+            stack,
+            mapping,
+            legacy: false,
+        })
+    }
+
+    fn from_legacy(recipe: Installed) -> Option<Self> {
+        let stack = Stack::parse(&recipe.item_stack()?)?;
+        Some(Self {
+            recipe,
+            stack,
+            mapping: None,
+            legacy: true,
+        })
+    }
+
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.stack.raw
+    }
+
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        if self.legacy && other.legacy {
+            self.recipe.same(&other.recipe)
+        } else {
+            self.stack.same_item(&other.stack)
+        }
+    }
+
+    fn fields(&self) -> Option<Compound> {
+        if self.legacy {
+            return self.recipe.fields();
+        }
+        Some(Compound::from([(
+            "card".into(),
+            fastnbt::from_bytes(self.bytes()).ok()?,
+        )]))
+    }
+
+    fn decode(fields: &Compound) -> Option<Self> {
+        match fields.get("card") {
+            None => Self::from_legacy(Installed::decode(fields)?),
+            Some(value @ Value::Compound(_)) => Self::parse(&fastnbt::to_bytes(value).ok()?),
+            Some(_) => None,
         }
     }
 }
@@ -410,6 +542,138 @@ mod resource_tests {
     }
 
     #[test]
+    fn separately_encoded_cards_keep_distinct_v4_mapping_ids_and_paid_slots() {
+        let check = || -> Option<()> {
+            let recipe = super::Installed::Stonecutter(super::StonecutterPattern {
+                input: Stack::of("minecraft:stone")?,
+                output: Stack::of("minecraft:stone_slab")?,
+            });
+            let mapping = |bytes: &[u8]| {
+                let root: Compound = fastnbt::from_bytes(bytes).ok()?;
+                let Value::Compound(state) = root.get("mapping")? else {
+                    return None;
+                };
+                assert_eq!(
+                    state.get("type"),
+                    Some(&Value::String("stonecutter".into()))
+                );
+                let Value::IntArray(id) = state.get("id")? else {
+                    return None;
+                };
+                let bytes: Vec<_> = id.iter().flat_map(|x| x.to_be_bytes()).collect();
+                assert_eq!(bytes.len(), 16);
+                assert_eq!(bytes[6] >> 4, 4);
+                assert_eq!(bytes[8] >> 6, 2);
+                Some(bytes)
+            };
+            let a = recipe.fresh_item_data()?;
+            let b = recipe.fresh_item_data()?;
+            assert_ne!(mapping(&a)?, mapping(&b)?);
+            let a = super::MappedCard::parse(&super::pattern_item(&a)?)?;
+            let b = super::MappedCard::parse(&super::pattern_item(&b)?)?;
+            assert!(a.recipe.same(&b.recipe));
+            assert_ne!(a.mapping?, b.mapping?);
+            assert!(!a.same(&b));
+            let mut state = super::Autocrafter::default();
+            assert!(state.install(a.clone()));
+            assert!(state.install(b.clone()));
+            let mut root = Compound::new();
+            state.encode(&mut root)?;
+            let mut reloaded = super::Autocrafter::decode(&root)?;
+            assert!(reloaded.eject(1)?.same(&b));
+            assert!(reloaded.eject(0)?.same(&a));
+            Some(())
+        };
+        assert!(check().is_some());
+    }
+
+    #[test]
+    fn running_pattern_mapping_survives_reload_and_only_missing_means_legacy()
+    -> Result<(), &'static str> {
+        let key = Resource::Item(Stack::of("minecraft:oak_log").ok_or("log")?);
+        let result = Resource::Item(Stack::of("minecraft:oak_planks").ok_or("planks")?);
+        let id = [-17, 1, 2, i32::MAX];
+        let layout = Layout {
+            ingredients: vec![Ingredient {
+                amount: 1,
+                inputs: vec![key],
+            }],
+            outputs: vec![(result.clone(), 4)],
+            byproducts: Vec::new(),
+            external: false,
+        };
+        let task = Task {
+            resource: result,
+            amount: 4,
+            id: 1,
+            started: 1,
+            completed_weight: 0,
+            initial_requirements: List::default(),
+            internal: List::default(),
+            state: TaskState::Running,
+            cancelled: false,
+            measured_chain: false,
+            guarded_items: true,
+            patterns: vec![TaskPattern {
+                mapping: Some(id),
+                layout,
+                root: true,
+                ingredients: Default::default(),
+                progress: Progress::Internal {
+                    original: 1,
+                    remaining: 1,
+                },
+            }],
+        };
+        let mut saved = encode_task(&task).ok_or("saved task")?;
+        let mapped = decode_task(&saved).ok_or("mapped")?;
+        assert_eq!(mapped.patterns[0].mapping, Some(id));
+        assert!(mapped.guarded_items);
+        let Value::Compound(fields) = &mut saved else {
+            return Err("saved fields");
+        };
+        fields.insert("guardedItems".into(), Value::String("invalid".into()));
+        assert!(decode_task(&saved).is_none());
+        let Value::Compound(fields) = &mut saved else {
+            return Err("saved fields");
+        };
+        fields.remove("guardedItems");
+        assert!(
+            !decode_task(&saved)
+                .ok_or("legacy guarded flag")?
+                .guarded_items
+        );
+        let change = |value: &mut Value, replacement: Option<Value>| -> Option<()> {
+            let Value::Compound(root) = value else {
+                return None;
+            };
+            let Value::List(rows) = root.get_mut("patterns")? else {
+                return None;
+            };
+            let Value::Compound(row) = rows.first_mut()? else {
+                return None;
+            };
+            row.remove("patternId");
+            if let Some(new) = replacement {
+                row.insert("patternId".into(), new);
+            }
+            Some(())
+        };
+        change(
+            &mut saved,
+            Some(Value::IntArray(fastnbt::IntArray::new(vec![2]))),
+        )
+        .ok_or("bad id")?;
+        assert!(decode_task(&saved).is_none());
+        change(&mut saved, None).ok_or("legacy")?;
+        assert_eq!(
+            decode_task(&saved).ok_or("loaded legacy task")?.patterns[0].mapping,
+            None
+        );
+        Ok(())
+    }
+
+    #[test]
     fn same_fluid_id_with_different_components_stays_a_distinct_task_key() {
         let key = |potion: &str| {
             Resource::Fluid(crate::fluid_storage::Resource {
@@ -505,9 +769,10 @@ pub fn from_nbt(nbt: &[u8]) -> Option<Autocrafter> {
 /// like the source's `tasks` tag.
 #[derive(Clone, Debug, Default)]
 pub struct Autocrafter {
-    pub patterns: Vec<Installed>,
+    pub patterns: Vec<MappedCard>,
     pub(crate) pattern_slots: Vec<u8>,
     pub(crate) hidden_from_manager: bool,
+    pub(crate) priority: i32,
     pub tasks: Vec<Task<Resource>>,
     pub redstone: Redstone,
     pub lock_mode: LockMode,
@@ -617,6 +882,7 @@ impl Autocrafter {
                 .iter()
                 .zip(&other.upgrades)
                 .all(|(a, b)| a.same_item(b))
+            && self.priority == other.priority
             && self.hidden_from_manager == other.hidden_from_manager
             && self.pattern_slots == other.pattern_slots
             && self.patterns.len() == other.patterns.len()
@@ -626,10 +892,8 @@ impl Autocrafter {
                 .zip(&other.patterns)
                 .all(|(a, b)| a.same(b))
     }
-    pub fn install(&mut self, pattern: Installed) -> bool {
-        if self.patterns.len() >= MAX_PATTERNS
-            || self.patterns.iter().any(|saved| saved.same(&pattern))
-        {
+    pub fn install(&mut self, pattern: MappedCard) -> bool {
+        if self.patterns.len() >= MAX_PATTERNS {
             return false;
         }
         let Some(slot) = (0..MAX_PATTERNS as u8).find(|slot| !self.pattern_slots.contains(slot))
@@ -643,7 +907,7 @@ impl Autocrafter {
     }
     /// Running tasks keep their own copy of each layout, so a pattern can
     /// always be taken out.
-    pub fn eject(&mut self, index: usize) -> Option<Installed> {
+    pub fn eject(&mut self, index: usize) -> Option<MappedCard> {
         if index >= self.patterns.len() {
             return None;
         }
@@ -651,31 +915,26 @@ impl Autocrafter {
         Some(self.patterns.remove(index))
     }
 
-    pub(crate) fn replace_patterns(
-        &mut self,
-        slots: [Option<Installed>; MAX_PATTERNS],
-    ) -> Option<()> {
-        let mut found: Vec<Installed> = Vec::new();
+    pub(crate) fn replace_patterns(&mut self, slots: [Option<MappedCard>; MAX_PATTERNS]) {
+        let mut found = Vec::new();
         let mut indexes = Vec::new();
         for (slot, pattern) in slots.into_iter().enumerate() {
             let Some(pattern) = pattern else {
                 continue;
             };
-            if found.iter().any(|other| other.same(&pattern)) {
-                return None;
-            }
             found.push(pattern);
             indexes.push(slot as u8);
         }
         self.patterns = found;
         self.pattern_slots = indexes;
-        Some(())
     }
 
-    pub fn add_task(&mut self, task: Task<Resource>) -> bool {
+    pub fn add_task(&mut self, mut task: Task<Resource>) -> bool {
         if self.tasks.len() >= MAX_TASKS {
             return false;
         }
+        task.measured_chain = task.patterns.iter().any(|p| !p.layout.external)
+            && crate::fluid_processing::uses_fluid(&task);
         self.tasks.push(task);
         true
     }
@@ -724,7 +983,9 @@ impl Autocrafter {
                     let Some(Value::Compound(pattern)) = fields.get("pattern") else {
                         return None;
                     };
-                    patterns.push(Installed::Crafting(RecipePattern::decode(pattern)?));
+                    patterns.push(MappedCard::from_legacy(Installed::Crafting(
+                        RecipePattern::decode(pattern)?,
+                    ))?);
                 }
                 (patterns, Vec::new())
             }
@@ -734,7 +995,7 @@ impl Autocrafter {
                     let Value::Compound(pattern) = entry else {
                         return None;
                     };
-                    patterns.push(Installed::decode(pattern)?);
+                    patterns.push(MappedCard::decode(pattern)?);
                 }
                 let Some(Value::List(saved_tasks)) = saved.get("tasks") else {
                     return None;
@@ -789,6 +1050,11 @@ impl Autocrafter {
         let mut state = Self {
             patterns: Vec::new(),
             pattern_slots: Vec::new(),
+            priority: match saved.get("pri") {
+                None => 0,
+                Some(Value::Int(priority)) => *priority,
+                _ => return None,
+            },
             hidden_from_manager: matches!(saved.get("vaum"), Some(Value::Byte(0))),
             tasks,
             redstone,
@@ -841,6 +1107,7 @@ impl Autocrafter {
             Value::Compound(Compound::from([
                 ("version".into(), Value::Int(VERSION)),
                 ("needsSignal".into(), Value::Byte(self.redstone.id())),
+                ("pri".into(), Value::Int(self.priority)),
                 ("patterns".into(), Value::List(patterns)),
                 (
                     "patternSlots".into(),
@@ -1010,6 +1277,13 @@ fn decode_layout(fields: &Compound) -> Option<Layout<Resource>> {
     })
 }
 
+fn mapping_id(value: &Value) -> Option<MappingId> {
+    let Value::IntArray(id) = value else {
+        return None;
+    };
+    id.as_ref().try_into().ok()
+}
+
 fn encode_task(task: &Task<Resource>) -> Option<Value> {
     let patterns = task
         .patterns
@@ -1079,15 +1353,22 @@ fn encode_task(task: &Task<Resource>) -> Option<Value> {
                     ])),
                 );
             }
-            Some(Value::Compound(Compound::from([
+            let mut saved = Compound::from([
                 ("layout".into(), encode_layout(&pattern.layout)?),
                 ("root".into(), Value::Byte(i8::from(pattern.root))),
                 ("ingredients".into(), Value::List(ingredients)),
                 ("progress".into(), Value::Compound(progress)),
-            ])))
+            ]);
+            if let Some(id) = pattern.mapping {
+                saved.insert(
+                    "patternId".into(),
+                    Value::IntArray(fastnbt::IntArray::new(id.to_vec())),
+                );
+            }
+            Some(Value::Compound(saved))
         })
         .collect::<Option<Vec<_>>>()?;
-    Some(Value::Compound(Compound::from([
+    let mut fields = Compound::from([
         ("resource".into(), task.resource.encode()),
         ("amount".into(), long(task.amount)?),
         ("patterns".into(), Value::List(patterns)),
@@ -1098,7 +1379,14 @@ fn encode_task(task: &Task<Resource>) -> Option<Value> {
         ("id".into(), long(task.id)?),
         ("started".into(), long(task.started)?),
         ("completedWeight".into(), long(task.completed_weight)?),
-    ])))
+    ]);
+    if task.measured_chain {
+        fields.insert("measuredChain".into(), Value::Byte(1));
+    }
+    if task.guarded_items {
+        fields.insert("guardedItems".into(), Value::Byte(1));
+    }
+    Some(Value::Compound(fields))
 }
 
 fn decode_task(value: &Value) -> Option<Task<Resource>> {
@@ -1170,6 +1458,10 @@ fn decode_task(value: &Value) -> Option<Task<Resource>> {
                 }
             };
             let mut pattern = TaskPattern {
+                mapping: match entry.get("patternId") {
+                    Some(id) => Some(mapping_id(id)?),
+                    None => None,
+                },
                 layout,
                 root: get_flag(entry, "root")?,
                 ingredients,
@@ -1196,6 +1488,8 @@ fn decode_task(value: &Value) -> Option<Task<Resource>> {
         internal: decode_list(fields, "internal")?,
         state: task_state(*state)?,
         cancelled: get_flag(fields, "cancelled")?,
+        measured_chain: fields.get("measuredChain").is_some() && get_flag(fields, "measuredChain")?,
+        guarded_items: fields.get("guardedItems").is_some() && get_flag(fields, "guardedItems")?,
         id: get_long(fields, "id").unwrap_or_else(new_task_id),
         started: get_long(fields, "started").unwrap_or_else(now_millis),
         completed_weight: get_long(fields, "completedWeight").unwrap_or(0),

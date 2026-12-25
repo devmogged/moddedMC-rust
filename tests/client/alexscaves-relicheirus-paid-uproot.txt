@@ -1,0 +1,86 @@
+# Alex's Caves 2.0.2 Survival: the player pays actual Primordial Soup, then
+# its live Relicheirus moves one real tree into a falling terrain owner.
+seed 12345
+area 3309 198 3287 3332 212 3320
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 3296 3280 3343 3327
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if loaded 3320 201 3300 if loaded 3324 206 3303 run say paid-tree-area-loaded
+expect paid-tree-area-loaded$
+cmd fill 3310 200 3288 3331 200 3319 minecraft:stone
+cmd fill 3310 201 3288 3331 212 3319 minecraft:air
+cmd fill 3324 201 3303 3324 206 3303 alexscaves:pewen_log[axis=y]
+cmd fill 3323 206 3302 3325 206 3304 minecraft:oak_leaves[persistent=true] replace minecraft:air
+cmd setblock 3324 207 3303 minecraft:oak_leaves[persistent=true]
+cmd setblock 3328 203 3303 minecraft:bedrock
+cmd gamemode spectator TestClient
+client camera {"pos":[3317.4,201,3300.5],"yaw":-90,"pitch":0}
+client wait_chunks
+cmd tp TestClient 3317.4 201 3300.5 -90 0
+cmd summon alexscaves:relicheirus 3320.5 201 3300.5 {Tags:["paid_tree_relicheirus"],PersistenceRequired:1b,Health:90f}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with alexscaves:primordial_soup[minecraft:custom_data={TreeMeal:1}]
+client-step 6 wait_ticks {"ticks":4}
+client wait_position {"pos":[3317.4,201,3300.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client look_at {"pos":[3320.5,202.6,3300.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+live 12000
+client use {"phase":"hold","ticks":2}
+client use {"phase":"release"}
+client wait_ticks {"ticks":6}
+freeze
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"alexscaves:primordial_soup",components:{"minecraft:custom_data":{TreeMeal:1}}}] if data entity TestClient Inventory[{id:"minecraft:bowl"}] run say paid-stock-bowl
+expect paid-stock-bowl$
+cmd data get entity @e[tag=paid_tree_relicheirus,limit=1] Health
+expect following entity data: 96(?:\.0)?f$
+cmd gamemode spectator TestClient
+client camera {"pos":[3331.5,205,3296.5],"yaw":42,"pitch":11}
+client wait_chunks
+# Stop the world on the heard takeoff, rather than stepping a batch large
+# enough to let the tree finish falling before testing its carried shape.
+live 45000
+client assert_sound {"id":"alexscaves:relicheirus_topple","timeout_ms":40000}
+freeze
+tick 4
+cmd execute if entity @e[type=alexscaves:falling_tree_block] if entity @e[type=minecraft:block_display,x=3319,y=200,z=3299,dx=10,dy=10,dz=10] if block 3324 201 3303 minecraft:air if block 3324 207 3303 minecraft:air if block 3328 203 3303 minecraft:bedrock run say one-physical-tree-witness
+expect one-physical-tree-witness$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:pewen_log"}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+tick 60
+cmd execute unless entity @e[type=alexscaves:falling_tree_block] unless entity @e[type=minecraft:block_display,x=3319,y=200,z=3299,dx=10,dy=10,dz=10] if block 3328 203 3303 minecraft:bedrock if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:pewen_log"}}] run say original-tree-settled-once
+expect original-tree-settled-once$
+# Move only the actual cold drops to a flat pickup spot. This leaves
+# counts unchanged and proves all five items are physically collectable.
+cmd tp TestClient 3314.5 201 3306.5
+cmd gamemode survival TestClient
+client wait_position {"pos":[3314.5,201,3306.5],"tolerance":0.2}
+cmd tp @e[type=minecraft:item,nbt={Item:{id:"alexscaves:pewen_log"}}] 3314.5 201.1 3306.5
+tick 24
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:pewen_log"}}]
+expect ^Test passed$
+cmd clear TestClient alexscaves:pewen_log 0
+expect ^Found 5 matching item\(s\) on player TestClient$
+cmd clear TestClient minecraft:bowl 0
+expect Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop

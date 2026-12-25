@@ -1,9 +1,10 @@
 // Freeze the inputs for a Windows rehearsal. No downloads, installs or publishing here.
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import { createGunzip } from 'node:zlib';
 import { Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -11,6 +12,9 @@ import { pipeline } from 'node:stream/promises';
 const target = 'windows-x86_64';
 const download = 'https://github.com/devmogged/moddedMC-rust/releases/download/';
 const sha256 = /^[0-9a-f]{64}$/;
+const companion = 'moddedmc-companion.jar';
+const run = promisify(execFile);
+const companionCheck = fileURLToPath(new URL('./check-release-companion.py', import.meta.url));
 
 function check(ok, message) {
   if (!ok) throw new Error(message);
@@ -80,6 +84,16 @@ async function inventory(assets, dir, base) {
   return { files, listed, use, text, transfer };
 }
 
+async function checkCompanion(path) {
+  try {
+    await run('python', ['-I', companionCheck, path], { timeout: 15_000, windowsHide: true, maxBuffer: 8192 });
+  } catch (error) {
+    const message = error.code === 'ENOENT' ? 'Python 3 (python on PATH) is required for the JAR check'
+      : (error.stderr?.trim() || 'JAR structure check did not complete');
+    throw new Error(companion + ': ' + message);
+  }
+}
+
 function checkInstaller({ use, text }, tag, base) {
   const installer = 'moddedMC_' + tag.slice(1) + '_x64-setup.exe';
   use(installer);
@@ -123,6 +137,14 @@ async function checkRuntime({ text, transfer, files }, dir, tag, legacy, previou
   }
 }
 
+// A prerelease on the same core is older than the verified stable baseline.
+function newerCore(tag, stableTag) {
+  const parts = value => value.slice(1).split('-', 1)[0].split('.').map(part => BigInt(part));
+  const [next, base] = [parts(tag), parts(stableTag)];
+  const firstDifference = next.findIndex((part, index) => part !== base[index]);
+  return firstDifference !== -1 && next[firstDifference] > base[firstDifference];
+}
+
 // A stable input may predate companion and gzip support. Never relax the candidate checks.
 export async function inspectRelease(release, directory, previous) {
   const { id, tag_name: tag, draft, prerelease, assets } = release;
@@ -131,8 +153,9 @@ export async function inspectRelease(release, directory, previous) {
   if (previous) {
     check(draft || prerelease, 'Expected a draft or prerelease candidate');
     check(id !== previous.id && tag !== previous.tag, 'Candidate must differ from the previous release');
+    check(newerCore(tag, previous.tag), 'Candidate must be newer than the previous stable release');
   } else {
-    check(!draft && !prerelease, 'Expected the previous stable release');
+    check(!draft && !prerelease && !tag.includes('-'), 'Expected the previous stable release');
   }
 
   const dir = resolve(directory);
@@ -140,7 +163,10 @@ export async function inspectRelease(release, directory, previous) {
   const bundle = await inventory(assets, dir, base);
   const { files, listed } = bundle;
   const legacy = !previous && tag === 'v0.1.0';
-  if (!legacy || listed.has('moddedmc-companion.jar')) bundle.use('moddedmc-companion.jar');
+  if (!legacy || listed.has(companion)) {
+    bundle.use(companion);
+    await checkCompanion(resolve(dir, companion));
+  }
   checkInstaller(bundle, tag, base);
   await checkRuntime(bundle, dir, tag, legacy, previous);
   check(!listed.size, 'Unreferenced assets: ' + [...listed.keys()].join(', '));

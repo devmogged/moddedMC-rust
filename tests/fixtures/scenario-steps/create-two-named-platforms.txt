@@ -1,0 +1,27 @@
+cmd fill 2444 100 2446 2446 100 2447 minecraft:stone
+cmd setblock 2445 100 2451 minecraft:stone
+cmd tp tester 2445.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2445\.5.*2447\.5
+cmd item replace entity tester weapon.mainhand with create:track_station
+await 6 Replaced a slot on tester with \[Train Station\]
+bot use 2444 100 2449
+wait 0.5
+bot use 2445 99 2450
+await-cmd 8 Track Station targets 2444 100 2449 Connected && station 2445 100 2450
+cmd item replace entity tester weapon.mainhand with create:wrench
+cmd tp tester 2445.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2445\.5.*2451\.5
+bot use 2445 100 2450
+await 8 \[bot\] dialog button: Rename station -> create:train_name/1/open_station$
+bot click create:train_name/1/open_station
+await 8 \[bot\] dialog button: Save station name -> create:train_name/1/set_station$
+bot click create:train_name/1/set_station/Ore West
+await 8 Station name saved
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 \[bot\] dialog button: Rename station -> create:train_name/2/open_station$
+bot click create:train_name/2/open_station
+await 8 \[bot\] dialog button: Save station name -> create:train_name/2/set_station$
+bot click create:train_name/2/set_station/Depot North
+await 8 Station name saved

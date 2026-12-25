@@ -247,7 +247,12 @@ pub fn resolve(registry: Str, tag: Str) -> Option<Arc<BTreeSet<String>>> {
 fn tag_registry(registry: &str) -> Option<(Option<RegistryKey>, &str)> {
     let registry = registry.strip_prefix("minecraft:").unwrap_or(registry);
     let key = RegistryKey::from_string(registry);
-    if key.is_none() && !matches!(registry, "recipe_serializer" | "block_entity_type") {
+    if key.is_none()
+        && !matches!(
+            registry,
+            "recipe_serializer" | "block_entity_type" | "mob_effect"
+        )
+    {
         return None;
     }
     Some((key, registry))
@@ -268,6 +273,10 @@ fn resolve_uncached_with_manager(
     collect(manager, (key, registry), tag, 0, &mut out).then_some(out)
 }
 
+fn known_effect(id: &str) -> bool {
+    pumpkin_core::entity::effect::resolve_status_effect(id).is_some()
+}
+
 pub fn resolve_with_manager(
     manager: &DatapackManager,
     registry: &str,
@@ -275,7 +284,11 @@ pub fn resolve_with_manager(
 ) -> Option<BTreeSet<String>> {
     let (key, registry) = tag_registry(registry)?;
     let tag = full_id_cow(tag.strip_prefix('#').unwrap_or(tag));
-    resolve_uncached_with_manager(manager, key, registry, tag.as_ref())
+    let mut entries = resolve_uncached_with_manager(manager, key, registry, tag.as_ref())?;
+    if registry == "mob_effect" {
+        entries.retain(|id| known_effect(id));
+    }
+    Some(entries)
 }
 
 fn resolve_cached_with_manager(
@@ -285,7 +298,7 @@ fn resolve_cached_with_manager(
 ) -> Option<Arc<BTreeSet<String>>> {
     let (key, registry) = tag_registry(registry)?;
     let tag = full_id_cow(tag.strip_prefix('#').unwrap_or(tag));
-    cached_tag_lookup(
+    let mut result = cached_tag_lookup(
         &TAG_CACHE,
         std::ptr::from_ref(manager) as usize,
         || manager.generation(),
@@ -293,7 +306,14 @@ fn resolve_cached_with_manager(
         registry,
         tag.as_ref(),
         || resolve_uncached_with_manager(manager, key, registry, tag.as_ref()),
-    )
+    )?;
+    // Cache the declared membership, not negative registry lookups. Optional
+    // missing entries never become gameplay holders; later registered mod
+    // effects can still appear without a second datapack reload.
+    if registry == "mob_effect" && result.iter().any(|id| !known_effect(id)) {
+        Arc::make_mut(&mut result).retain(|id| known_effect(id));
+    }
+    Some(result)
 }
 
 unsafe extern "C" fn values(registry: Str, tag: Str, out: Sink) -> bool {
@@ -349,6 +369,9 @@ fn tags_containing_cached(
 ) -> Option<Arc<BTreeSet<String>>> {
     let (_, registry) = tag_registry(registry)?;
     let entry = full_id_cow(entry);
+    if registry == "mob_effect" && !known_effect(entry.as_ref()) {
+        return Some(Arc::default());
+    }
     cached_tag_lookup(
         &TAG_CACHE,
         std::ptr::from_ref(manager) as usize,

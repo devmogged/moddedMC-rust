@@ -1,0 +1,86 @@
+# Actual Create Milling uses both its own wheat recipe and Farmer's Delight rice panicle recipe.
+# The stock-only Companion guide lets the player discover these without optional JEI.
+seed 12345
+area -8 95 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/machine-recipe-guide/pack.mcmeta datapacks/machine-guide/pack.mcmeta
+world-file ../fixtures/machine-recipe-guide/data/moddedmc/recipe/guide_stick.json datapacks/machine-guide/data/moddedmc/recipe/guide_stick.json
+start
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:stone
+cmd fill -8 100 -8 8 108 8 minecraft:air
+cmd setblock 0 99 0 create:creative_motor[facing=up]
+cmd setblock 0 100 0 create:millstone
+client join
+client wait_resource_pack
+client-step 5 open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client-step 10 screen_click {"label":"Machine recipes"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Machine recipes"}
+client-step 20 type_text {"text":"farmersdelight:rice_panicle"}
+client screenshot {"name":"machine-guide-live-rice-recipe"}
+client read_screen {"button_label":"Rice Panicle → Rice","include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"farmersdelight:rice_panicle"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client assert_result {"pointer":"/button/tooltip","equals":"Milling · 50 base ticks\nfarmersdelight:integration/create/milling/rice_panicle\nInput (one): Rice Panicle\nResults (independent rolls):\n1 × Rice (100%)\n1 × Straw (100%)"}
+client-step 5 screen_click {"label":"Rice Panicle → Rice"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Rice Panicle → Rice"}
+client-step 5 screen_click {"label":"Back"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"create:milling/wheat"}
+client read_screen {"button_label":"Wheat → Wheat Flour"}
+client assert_result {"pointer":"/button/tooltip","equals":"Milling · 150 base ticks\ncreate:milling/wheat\nInput (one): Wheat\nResults (independent rolls):\n1 × Wheat Flour (100%)\n2 × Wheat Flour (25%)\n1 × Wheat Seeds (25%)"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"moddedmc:guide_stick"}
+client read_screen {"button_label":"Stick → Paper"}
+client assert_result {"pointer":"/button/tooltip","equals":"Milling · 73 base ticks\nmoddedmc:guide_stick\nInput (one): Stick\nResults (independent rolls):\n2 × Paper (100%)"}
+client-step 5 screen_click {"label":"Back"}
+client close_screen
+cmd datapack disable "file/machine-guide"
+tick 30
+client open_screen {"screen":"inventory"}
+client-step 20 screen_click {"label":"Machine recipes"}
+client type_text {"text":"moddedmc:guide_stick"}
+client read_screen {"button_label":"Stick → Paper"}
+client assert_result {"pointer":"/button","equals":null}
+client screen_key {"key":"select_all"}
+client type_text {"text":"farmersdelight:rice_panicle"}
+client read_screen {"button_label":"Rice Panicle → Rice"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 10 screen_click {"label":"Back"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_log
+client-step 8 slot_click {"slot":36,"button":0}
+client-step 8 slot_click {"slot":1,"button":0}
+client read_screen {"button_label":"Machine recipes"}
+client assert_result {"pointer":"/button/active","equals":false}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] run say GUIDE_VANILLA_CRAFT_PAID
+expect GUIDE_VANILLA_CRAFT_PAID$
+cmd kinetics 0 99 0 128
+cmd tp TestClient 0.5 102 0.5 0 90
+client-step 3 wait_ticks {"ticks":3}
+cmd item replace entity TestClient hotbar.1 with farmersdelight:rice_panicle[minecraft:custom_data={PaidMillGuide:4750}]
+client hotbar_select {"slot":1}
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 0.5 100 -2.5
+tick 100
+cmd execute unless data entity TestClient Inventory[{id:"farmersdelight:rice_panicle"}] if data block 0 100 0 OutputInventory.Items[{id:"farmersdelight:rice",count:1}] if data block 0 100 0 OutputInventory.Items[{id:"farmersdelight:straw",count:1}] run say GUIDE_REAL_MILL_PAID
+expect GUIDE_REAL_MILL_PAID$
+client look_at {"pos":[0.5,100.35,0.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
+client-step 8 use
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if data entity TestClient Inventory[{id:"farmersdelight:rice",count:1}] if data entity TestClient Inventory[{id:"farmersdelight:straw",count:1}] run say GUIDE_PLAYER_COLLECTED
+expect GUIDE_PLAYER_COLLECTED$
+client assert_no_render_errors
+stop

@@ -1,0 +1,82 @@
+# Paid normal player placements from one steep east-facing position deliberately resolve differently.
+seed 12345
+area 4 148 1 11 155 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill 4 149 1 11 149 6 minecraft:stone
+cmd fill 4 150 1 11 154 6 minecraft:air
+cmd fill 6 151 3 6 151 4 stone
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[6.90,152,3.5],"yaw":-90,"pitch":80}
+cmd gamemode survival TestClient
+client wait_position {"pos":[6.90,152,3.5],"tolerance":0.15}
+cmd item replace entity TestClient hotbar.1 with minecraft:cobblestone
+tick 5
+client hotbar_select {"slot":1}
+client look_at {"pos":[7.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 minecraft:cobblestone unless data entity TestClient Inventory[{id:"minecraft:cobblestone"}]
+expect ^Test passed
+cmd setblock 7 150 3 air
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:barrel
+tick 5
+client hotbar_select {"slot":0}
+client look_at {"pos":[7.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 sophisticatedstorage:barrel[facing=up] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}]
+expect ^Test passed
+cmd setblock 7 150 3 air
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:limited_barrel_1
+tick 5
+client hotbar_select {"slot":0}
+client look_at {"pos":[7.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 sophisticatedstorage:limited_barrel_1[facing=west,vertical_facing=up] unless data entity TestClient Inventory[{id:"sophisticatedstorage:limited_barrel_1"}]
+expect ^Test passed
+cmd setblock 7 150 3 air
+cmd item replace entity TestClient hotbar.0 with refinedstorage:red_autocrafter_manager
+tick 5
+client hotbar_select {"slot":0}
+client look_at {"pos":[7.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 refinedstorage:red_autocrafter_manager[direction=up_east] unless data entity TestClient Inventory[{id:"refinedstorage:red_autocrafter_manager"}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wrench
+tick 5
+client hotbar_select {"slot":1}
+client look_at {"pos":[7.5,150.97,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 refinedstorage:red_autocrafter_manager[direction=up_south] if data entity TestClient Inventory[{id:"refinedstorage:wrench"}]
+expect ^Test passed
+client look_at {"pos":[7.5,150.97,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 refinedstorage:red_autocrafter_manager[direction=up_west] if data entity TestClient Inventory[{id:"refinedstorage:wrench"}]
+expect ^Test passed
+client look_at {"pos":[7.5,150.97,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 refinedstorage:red_autocrafter_manager[direction=down_north] if data entity TestClient Inventory[{id:"refinedstorage:wrench"}]
+expect ^Test passed
+client camera {"pos":[6.90,152,4.5],"yaw":-90,"pitch":80}
+client wait_position {"pos":[6.90,152,4.5],"tolerance":0.15}
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:backpack
+tick 5
+client hotbar_select {"slot":0}
+client look_at {"pos":[7.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,4]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd execute if block 7 150 4 sophisticatedbackpacks:backpack_block[facing=west] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:backpack"}]
+expect ^Test passed
+client assert_no_render_errors
+stop

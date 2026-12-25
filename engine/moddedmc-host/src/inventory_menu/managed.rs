@@ -130,6 +130,20 @@ pub(super) fn allow_result_actions(
         .is_some_and(|screen| screen.allow_result_actions(slots))
 }
 
+pub(super) fn allow_hotbar_actions(
+    handler: &mut dyn pumpkin_inventory::screen_handler::ScreenHandler,
+    id: InventoryId,
+    slots: u64,
+) -> bool {
+    if !is_open_view(handler, id) {
+        return false;
+    }
+    handler
+        .as_any_mut()
+        .downcast_mut::<ManagedScreen>()
+        .is_some_and(|screen| screen.allow_hotbar_actions(slots))
+}
+
 pub(super) unsafe extern "C" fn restrict_routes(
     raw: abi::PlayerRef,
     kind: u64,
@@ -247,7 +261,22 @@ enum Close {
 
 pub(super) unsafe extern "C" fn open(raw: *const abi::InventoryMenuManagedOpen) -> bool {
     open_impl(
-        raw,
+        (raw, None),
+        ptr::null(),
+        ptr::null(),
+        None,
+        None,
+        false,
+        Close::Keep,
+    )
+}
+
+pub(super) unsafe extern "C" fn open_named(
+    raw: *const abi::InventoryMenuManagedOpen,
+    title: Str,
+) -> bool {
+    open_impl(
+        (raw, super::display_name(title)),
         ptr::null(),
         ptr::null(),
         None,
@@ -264,7 +293,15 @@ pub(super) unsafe extern "C" fn open_limited(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, limits, ptr::null(), None, None, false, Close::Keep)
+    open_impl(
+        (raw, None),
+        limits,
+        ptr::null(),
+        None,
+        None,
+        false,
+        Close::Keep,
+    )
 }
 
 pub(super) unsafe extern "C" fn open_returning(
@@ -276,7 +313,7 @@ pub(super) unsafe extern "C" fn open_returning(
         return false;
     }
     open_impl(
-        raw,
+        (raw, None),
         limits,
         ptr::null(),
         None,
@@ -295,7 +332,7 @@ pub(super) unsafe extern "C" fn open_dropping(
         return false;
     }
     open_impl(
-        raw,
+        (raw, None),
         limits,
         ptr::null(),
         None,
@@ -312,7 +349,15 @@ pub(super) unsafe extern "C" fn open_wide(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, ptr::null(), limits, None, None, false, Close::Keep)
+    open_impl(
+        (raw, None),
+        ptr::null(),
+        limits,
+        None,
+        None,
+        false,
+        Close::Keep,
+    )
 }
 
 pub(super) unsafe extern "C" fn open_capacity(
@@ -324,7 +369,7 @@ pub(super) unsafe extern "C" fn open_capacity(
         return false;
     }
     open_impl(
-        raw,
+        (raw, None),
         ptr::null(),
         limits,
         Some(capacity),
@@ -344,7 +389,7 @@ pub(super) unsafe extern "C" fn open_conversion(
         return false;
     }
     open_impl(
-        raw,
+        (raw, None),
         ptr::null(),
         limits,
         Some(capacity),
@@ -364,7 +409,7 @@ pub(super) unsafe extern "C" fn open_recovery(
         return false;
     }
     open_impl(
-        raw,
+        (raw, None),
         ptr::null(),
         limits,
         capacity,
@@ -376,7 +421,10 @@ pub(super) unsafe extern "C" fn open_recovery(
 
 #[expect(clippy::too_many_lines, reason = "one checked open transaction")]
 fn open_impl(
-    raw: *const abi::InventoryMenuManagedOpen,
+    (raw, title): (
+        *const abi::InventoryMenuManagedOpen,
+        Option<pumpkin_util::text::TextComponent>,
+    ),
     limits: *const u8,
     wide_limits: *const u32,
     capacity: Option<abi::InventoryMenuCapacity>,
@@ -593,7 +641,7 @@ fn open_impl(
         &rule,
         route,
         &limits,
-        Arc::new(move |player, transfer, wide, operation| {
+        Arc::new(move |player, transfer, wide, operation, earned| {
             persist_managed(
                 kind,
                 callback,
@@ -603,6 +651,7 @@ fn open_impl(
                 transfer,
                 wide,
                 operation,
+                earned,
             )
         }),
         Arc::new(move |sync_id, counts| {
@@ -617,7 +666,7 @@ fn open_impl(
     };
     menu.context = context;
     // SAFETY: title is borrowed through the open request.
-    let title = super::menu_title(unsafe { request.title.str() });
+    let title = title.unwrap_or_else(|| super::menu_title(unsafe { request.title.str() }));
     player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &title);
     true
 }
@@ -995,6 +1044,7 @@ fn persist_managed(
     transfer: &super::MenuTransfer<'_>,
     wide: Option<(&[WideStack], &[WideStack])>,
     operation: screen::Operation,
+    earned: &mut Option<super::cooking_awards::Award>,
 ) -> bool {
     let (converted, return_slot, ground) = match operation {
         screen::Operation::Edit { converted } => (converted, None, false),
@@ -1071,6 +1121,7 @@ fn persist_managed(
         invoke_callback(|| unsafe { callback(&raw const change) });
     });
     transaction.publish_checkpoint(player);
+    *earned = transaction.take_cooking();
     transaction.committed
 }
 

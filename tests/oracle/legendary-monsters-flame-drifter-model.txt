@@ -1,0 +1,26 @@
+# Original Legendary Monsters 2.2.4 on NeoForge 21.1.219 with the 1.21.1 test client.
+seed 12345
+area -12 145 -12 12 162 12
+properties gamemode=creative
+start
+cmd time set noon
+cmd weather clear
+cmd difficulty normal
+cmd fill -10 150 -10 10 160 10 minecraft:air
+cmd fill -10 149 -10 10 149 10 minecraft:smooth_stone
+cmd fill -10 150 6 10 160 6 minecraft:light_gray_concrete
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":false,"timeout_ms":60000}
+client assert_result {"pointer":"/reload_completed","equals":true}
+client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":2,"timeout_ms":30000}
+cmd summon legendary_monsters:flame_drifter 0.5 150 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1516],Rotation:[180.0f,0.0f]}
+cmd execute if entity @e[type=legendary_monsters:flame_drifter]
+expect Test passed.*[Cc]ount: 1$
+client-step 6 wait_chunks
+client screenshot {"name":"flame-drifter-front","hide_hud":true}
+client-step 14 wait_chunks
+client screenshot {"name":"flame-drifter-idle","hide_hud":true}
+client camera {"pos":[4.5,150,-3.5],"yaw":45,"pitch":3,"timeout_ms":30000}
+client-step 10 wait_chunks
+client screenshot {"name":"flame-drifter-side","hide_hud":true}
+stop

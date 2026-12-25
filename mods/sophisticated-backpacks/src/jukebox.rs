@@ -161,9 +161,28 @@ fn inline_song(fields: &HashMap<String, Value>) -> Option<Song> {
     })
 }
 
+fn effective_playable(raw: &[u8]) -> Option<Vec<u8>> {
+    HOST.get()?
+        .stacks
+        .component(raw, "minecraft:jukebox_playable")
+}
+
+fn default_inline_song(raw: &[u8], lookup: &impl Fn(&[u8]) -> Option<Vec<u8>>) -> Option<Song> {
+    let value = stack_fields(&lookup(raw)?)?;
+    let Value::Compound(song) = value.get("value")? else {
+        // Named dynamic songs are not inline definitions.
+        return None;
+    };
+    inline_song(song)
+}
+
 // Vanilla 26.3 jukebox registry durations. The drop-in mod cannot depend on
 // Pumpkin's generated registry. Explicit song overrides take precedence.
 pub(super) fn song(raw: &[u8]) -> Option<Song> {
+    song_with_default(raw, effective_playable)
+}
+
+fn song_with_default(raw: &[u8], lookup: impl Fn(&[u8]) -> Option<Vec<u8>>) -> Option<Song> {
     let fields = stack_fields(raw)?;
     let id = single_item_id(raw)?;
     let name = match fields.get("components") {
@@ -180,9 +199,15 @@ pub(super) fn song(raw: &[u8]) -> Option<Song> {
                     _ => return None,
                 },
                 Some(_) => return None,
-                None => id.strip_prefix("minecraft:music_disc_")?,
+                None => {
+                    if !id.starts_with("minecraft:") {
+                        return default_inline_song(raw, &lookup);
+                    }
+                    id.strip_prefix("minecraft:music_disc_")?
+                }
             }
         }
+        None if !id.starts_with("minecraft:") => return default_inline_song(raw, &lookup),
         _ => id.strip_prefix("minecraft:music_disc_")?,
     };
     let seconds = match name {
@@ -241,10 +266,13 @@ pub(super) fn advanced(raw: &[u8]) -> bool {
     single_item_id(raw).as_deref() == Some("sophisticatedbackpacks:advanced_jukebox_upgrade")
 }
 
-// The host does not expose resolved jukebox song components yet. Recognize
-// the vanilla record defaults and explicit playable components; do not
-// mistake an explicitly removed component for a playable default.
+// Keep explicit stack patches and vanilla records authoritative. Registered
+// add-on records can also carry a self-contained song in their item defaults.
 pub(super) fn accepts_disc(raw: &[u8]) -> bool {
+    accepts_disc_with_default(raw, effective_playable)
+}
+
+fn accepts_disc_with_default(raw: &[u8], lookup: impl Fn(&[u8]) -> Option<Vec<u8>>) -> bool {
     let Some(id) = single_item_id(raw) else {
         return false;
     };
@@ -258,6 +286,12 @@ pub(super) fn accepts_disc(raw: &[u8]) -> bool {
         if components.contains_key("minecraft:jukebox_playable") {
             return true;
         }
+    }
+    if !id.starts_with("minecraft:") {
+        return fields
+            .get("components")
+            .is_none_or(|value| matches!(value, Value::Compound(_)))
+            && default_inline_song(raw, &lookup).is_some();
     }
     matches!(
         id.strip_prefix("minecraft:music_disc_"),
@@ -1019,5 +1053,131 @@ pub(super) fn tick(world: World<'_>, now: u64) {
                 write(world, &store);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod inline_default_tests {
+    use super::*;
+
+    fn saved(id: &str, patch: Option<(&str, Value)>) -> Vec<u8> {
+        let mut fields = HashMap::from([
+            ("id".to_string(), Value::String(id.into())),
+            ("count".to_string(), Value::Int(1)),
+        ]);
+        if let Some((key, value)) = patch {
+            fields.insert(
+                "components".into(),
+                Value::Compound(HashMap::from([(key.into(), value)])),
+            );
+        }
+        fastnbt::to_bytes(&fields).unwrap()
+    }
+
+    fn inline(sound: &str, seconds: f32) -> Value {
+        Value::Compound(HashMap::from([
+            (
+                "sound_event".into(),
+                Value::Compound(HashMap::from([(
+                    "sound_id".into(),
+                    Value::String(sound.into()),
+                )])),
+            ),
+            ("length_in_seconds".into(), Value::Float(seconds)),
+        ]))
+    }
+
+    fn fixture_native_default(raw: &[u8]) -> Option<Vec<u8>> {
+        let value = match single_item_id(raw)?.as_str() {
+            // Exact inline value from the native Alex's Mobs record prototype.
+            "alexsmobs:music_disc_thime" => inline("alexsmobs:music_disc_thime", 314.0),
+            "fixture:named_record" => Value::String("fixture:unresolved".into()),
+            _ => return None,
+        };
+        fastnbt::to_bytes(&HashMap::from([("value".to_string(), value)])).ok()
+    }
+
+    fn admitted(raw: &[u8]) -> bool {
+        accepts_disc_with_default(raw, fixture_native_default)
+    }
+
+    fn resolved(raw: &[u8]) -> Option<Song> {
+        song_with_default(raw, fixture_native_default)
+    }
+
+    #[test]
+    fn registered_inline_record_is_admitted_without_a_stack_patch() {
+        let record = saved("alexsmobs:music_disc_thime", None);
+        let original = record.clone();
+        assert!(admitted(&record));
+        assert_eq!(record, original);
+    }
+
+    #[test]
+    fn registered_inline_record_keeps_its_exact_sound_key_and_duration() {
+        let record = saved("alexsmobs:music_disc_thime", None);
+        assert_eq!(
+            resolved(&record),
+            Some(Song {
+                sound: "alexsmobs:music_disc_thime".into(),
+                ticks: 6_280,
+            }),
+        );
+    }
+
+    #[test]
+    fn explicit_inline_patch_overrides_the_registered_song() {
+        let record = saved(
+            "alexsmobs:music_disc_thime",
+            Some((
+                "minecraft:jukebox_playable",
+                inline("fixture:short_record", 0.75),
+            )),
+        );
+        assert!(admitted(&record));
+        assert_eq!(
+            resolved(&record),
+            Some(Song {
+                sound: "fixture:short_record".into(),
+                ticks: 15,
+            }),
+        );
+    }
+
+    #[test]
+    fn explicit_removal_does_not_fall_back_to_a_registered_song() {
+        let record = saved(
+            "alexsmobs:music_disc_thime",
+            Some((
+                "!minecraft:jukebox_playable",
+                Value::Compound(HashMap::new()),
+            )),
+        );
+        assert!(!admitted(&record));
+        assert_eq!(resolved(&record), None);
+    }
+
+    #[test]
+    fn regular_vanilla_record_and_unrelated_item_keep_existing_behavior() {
+        let record = saved("minecraft:music_disc_cat", None);
+        assert!(admitted(&record));
+        assert_eq!(
+            resolved(&record),
+            Some(Song {
+                sound: "minecraft:music_disc.cat".into(),
+                ticks: 3_700,
+            }),
+        );
+
+        let other = saved("alexsmobs:ordinary_item", None);
+        assert!(!admitted(&other));
+        assert_eq!(resolved(&other), None);
+    }
+
+    #[test]
+    fn named_default_is_not_guessed_from_an_unknown_registry_key() {
+        let record = saved("fixture:named_record", None);
+        assert!(!admitted(&record));
+        assert_eq!(resolved(&record), None);
     }
 }

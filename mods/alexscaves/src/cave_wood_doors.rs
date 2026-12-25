@@ -1,6 +1,4 @@
-use moddedmc_api::{
-    RegistrationError, Registry, block_physics::BlockPhysics, content::Content, items,
-};
+use moddedmc_api::{RegistrationError, Registry, block_physics::BlockPhysics, content::Content};
 
 use crate::galena::{Material, register_block, whole_block};
 
@@ -9,14 +7,6 @@ pub(crate) fn register(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    let defaults =
-        items::require_block_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
-    let fuel = fastnbt::to_bytes(&fastnbt::nbt!({
-        "id": "minecraft:paper",
-        "count": 1i32,
-        "components": {"minecraft:cooking_fuel": {"burn_time": 200i32}},
-    }))
-    .map_err(|_| RegistrationError::InvalidDefinition)?;
     for (path, label, template) in [
         ("pewen_door", "Pewen Door", "minecraft:cherry_door"),
         ("thornwood_door", "Thornwood Door", "minecraft:oak_door"),
@@ -66,7 +56,6 @@ pub(crate) fn register(
         )?;
         let id = format!("alexscaves:{path}");
         content.set_block_entityless(registry, &id)?;
-        defaults.set(registry, &id, &fuel)?;
     }
     Ok(())
 }

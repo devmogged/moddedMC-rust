@@ -1,0 +1,111 @@
+# Real Survival right-clicks on native Minecarts: one paid link, no loop,
+# the rear follows a real moving cart; cold reload retains the link and
+# Wrench release pays back exactly one coupling.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd tp tester 2570.5 101 2568.5
+await-cmd 20 ^Test passed && execute if loaded 2565 100 2568 if loaded 2588 105 2572
+cmd fill 2565 100 2568 2588 100 2572 minecraft:stone
+cmd fill 2565 101 2568 2588 105 2572 minecraft:air
+cmd fill 2566 101 2570 2587 101 2570 minecraft:rail[shape=east_west]
+cmd gamemode survival tester
+cmd summon minecraft:minecart 2569.5 101.0625 2570.5 {Tags:["link_rear"]}
+cmd summon minecraft:minecart 2571.5 101.0625 2570.5 {Tags:["link_lead"]}
+wait 1.4
+cmd item replace entity tester hotbar.0 with create:minecart_coupling 2
+bot hotbar 0
+bot look-at 2569.5 101.35 2570.5
+wait 0.4
+bot use-entity minecraft:minecart 2569.5 101.0625 2570.5 main
+await-cmd 8 Found 2 matching item && clear tester create:minecart_coupling 0
+bot look-at 2571.5 101.35 2570.5
+wait 0.4
+bot use-entity minecraft:minecart 2571.5 101.0625 2570.5 main
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+bot look-at 2569.5 101.35 2570.5
+wait 0.4
+bot use-entity minecraft:minecart 2569.5 101.0625 2570.5 main
+bot look-at 2571.5 101.35 2570.5
+wait 0.4
+bot use-entity minecraft:minecart 2571.5 101.0625 2570.5 main
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+cmd data merge entity @e[type=minecraft:minecart,tag=link_lead,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=link_rear,x=2572,y=101,z=2570,dx=12,dy=1,dz=1]
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+cmd tick freeze
+await 5 The game is frozen
+cmd tp @e[type=minecraft:minecart,tag=link_rear,limit=1] 2569.5 101.0625 2570.5
+cmd tp @e[type=minecraft:minecart,tag=link_lead,limit=1] 2571.5 101.0625 2570.5
+cmd data merge entity @e[type=minecraft:minecart,tag=link_rear,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd data merge entity @e[type=minecraft:minecart,tag=link_lead,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+cmd tick step 36
+wait 2.1
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=link_rear,x=2572,y=101,z=2570,dx=12,dy=1,dz=1]
+cmd tp @e[type=minecraft:minecart,tag=link_rear,limit=1] 2569.5 101.0625 2570.5
+cmd tp @e[type=minecraft:minecart,tag=link_lead,limit=1] 2571.5 101.0625 2570.5
+cmd tp tester 2570.5 101 2568.5
+cmd data merge entity @e[type=minecraft:minecart,tag=link_rear,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd data merge entity @e[type=minecraft:minecart,tag=link_lead,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd item replace entity tester hotbar.1 with create:wrench
+bot hotbar 1
+bot look-at 2569.5 101.35 2570.5
+wait 0.4
+bot use-entity minecraft:minecart 2569.5 101.0625 2570.5 main
+await-cmd 8 Found 2 matching item && clear tester create:minecart_coupling 0
+bot use-entity minecraft:minecart 2569.5 101.0625 2570.5 main
+await-cmd 8 Found 2 matching item && clear tester create:minecart_coupling 0
+cmd data merge entity @e[type=minecraft:minecart,tag=link_lead,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+cmd tick step 32
+wait 1.9
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=link_lead,x=2575,y=101,z=2570,dx=12,dy=1,dz=1] if entity @e[type=minecraft:minecart,tag=link_rear,x=2569,y=101,z=2570,dx=1,dy=1,dz=1]
+# Distinct fresh carts isolate the released two-ended capacity and two refunds.
+cmd fill 2565 100 2573 2578 100 2575 minecraft:stone
+cmd fill 2565 101 2573 2578 105 2575 minecraft:air
+cmd fill 2566 101 2574 2577 101 2574 minecraft:rail[shape=east_west]
+cmd tp tester 2570.5 101 2572.5
+cmd summon minecraft:minecart 2567.5 101.0625 2574.5 {Tags:["capacity_left"]}
+cmd summon minecraft:minecart 2569.5 101.0625 2574.5 {Tags:["capacity_middle"]}
+cmd summon minecraft:minecart 2571.5 101.0625 2574.5 {Tags:["capacity_right"]}
+cmd summon minecraft:minecart 2573.5 101.0625 2574.5 {Tags:["capacity_excluded"]}
+wait 1.4
+cmd item replace entity tester hotbar.0 with create:minecart_coupling 3
+bot hotbar 0
+bot look-at 2567.5 101.35 2574.5
+wait 0.4
+bot use-entity minecraft:minecart 2567.5 101.0625 2574.5 main
+bot look-at 2569.5 101.35 2574.5
+wait 0.4
+bot use-entity minecraft:minecart 2569.5 101.0625 2574.5 main
+await-cmd 8 Found 2 matching item && clear tester create:minecart_coupling 0
+bot look-at 2569.5 101.35 2574.5
+wait 0.4
+bot use-entity minecraft:minecart 2569.5 101.0625 2574.5 main
+bot look-at 2571.5 101.35 2574.5
+wait 0.4
+bot use-entity minecraft:minecart 2571.5 101.0625 2574.5 main
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+bot look-at 2573.5 101.35 2574.5
+wait 0.4
+bot use-entity minecraft:minecart 2573.5 101.0625 2574.5 main
+bot look-at 2569.5 101.35 2574.5
+wait 0.4
+bot use-entity minecraft:minecart 2569.5 101.0625 2574.5 main
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+bot hotbar 1
+bot use-entity minecraft:minecart 2569.5 101.0625 2574.5 main
+await-cmd 8 Found 3 matching item && clear tester create:minecart_coupling 0
+bot use-entity minecraft:minecart 2569.5 101.0625 2574.5 main
+await-cmd 8 Found 3 matching item && clear tester create:minecart_coupling 0
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,72 @@
+# Fabric 3.2.1 sends a two-fluid-only Processing Pattern to one real Create
+# 6.0.10 Basin. A separate leaf supply feeds the released 500 mB tea recipe.
+mods target/mods/refinedstorage.mmc target/mods/create.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -7 -7 7 7
+await-cmd 30 ^Test passed$ && execute if loaded 2 150 0
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 2 150 0 create:basin
+cmd data merge block 2 150 0 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}],TeaBasin:91}
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:milk",amount:250L},{id:"minecraft:water",amount:250L},{id:"minecraft:lava",amount:3000L}]}}
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:milk",components:{}},amount:20250L},{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:20250L},{},{},{},{},{},{},{}],outputs:[{resource:{type:"refinedstorage:fluid",fluid:"create:tea",components:{}},amount:40500L},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5 180 25
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 0 150 1 south
+await 8 Refined Storage processing Pattern encoded
+bot use 1 150 0 south
+await 8 Autocrafter Pattern installed
+bot use 1 150 0 south
+wait 0.6
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+wait 1
+await-cmd 10 ^Test passed$ && execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:milk"},amount:250L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:250L}] if data block 2 150 0 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 2 150 0 InputTanks[1].TankContent.Fluid
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2.5 150 3.5 180 30
+await-cmd 15 ^Test passed$ && execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:milk"},amount:250L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:250L}] if data block 2 150 0 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000}
+cmd item replace entity tester hotbar.0 with minecraft:bucket
+bot hotbar 0
+bot use 2 150 0 south main 0.2 0.4 1.0
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+await-cmd 18 ^Test passed$ && execute if data block 2 150 0 InputTanks[{TankContent:{Fluid:{id:"minecraft:milk",amount:250}}}] if data block 2 150 0 InputTanks[{TankContent:{Fluid:{id:"minecraft:water",amount:250}}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{fluid:"create:tea"},amount:500L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[0] if data block 2 150 0 {TeaBasin:91}
+# The leaf line supplies the solid separately. The real heated Mixer, not a
+# synthetic output edit, combines that leaf with the two paid fluid measures.
+cmd data merge block 2 150 0 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:oak_leaves",count:1}]}}
+cmd setblock 2 149 0 create:blaze_burner[blaze=kindled,facing=north]
+cmd setblock 2 152 0 create:mechanical_mixer
+cmd setblock 1 151 0 create:creative_motor[facing=up]
+cmd setblock 1 152 0 create:cogwheel[axis=y,waterlogged=false]
+wait 1
+cmd kinetics 1 151 0 64
+await 8 create:creative_motor.*Speed=64
+await-cmd 25 ^Test passed$ && execute if data block 2 150 0 OutputTanks[0].TankContent.Fluid{id:"create:tea",amount:500} unless data block 2 150 0 InputItems.Items[0] unless data block 2 150 0 InputTanks[0].TankContent.Fluid unless data block 2 150 0 InputTanks[1].TankContent.Fluid if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{fluid:"create:tea"},amount:500L}]
+cmd setblock 1 150 1 refinedstorage:cable
+cmd setblock 2 150 1 refinedstorage:importer[facing=north]
+await-cmd 22 ^Test passed$ && execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"create:tea",amount:500L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:3000L}] unless data block 2 150 0 OutputTanks[0].TankContent.Fluid unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+await-cmd 20 ^Test passed$ && execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"create:tea",amount:500L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:3000L}] unless data block 2 150 0 OutputTanks[0].TankContent.Fluid unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

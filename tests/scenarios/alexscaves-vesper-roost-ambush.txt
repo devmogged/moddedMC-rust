@@ -1,0 +1,103 @@
+# Alex's Caves 2.0.2. A wild Vesper chooses and retains its own ceiling.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 10208 960 10255 1007
+await-cmd 55 ^Test passed$ && execute if loaded 10212 3 980 if loaded 10243 13 971 if biome 10218 11 983 alexscaves:forlorn_hollows
+cmd fill 10209 2 974 10229 25 998 minecraft:stone
+cmd fill 10210 3 975 10228 24 997 minecraft:air
+cmd fill 10240 12 968 10245 17 973 minecraft:stone
+cmd fill 10241 13 969 10244 16 972 minecraft:air
+botstart delver
+await 30 \[bot\] joined as delver
+bot physics manual
+cmd gamemode survival delver
+cmd tp delver 10242.5 13 970.5
+await 20 \[bot\] teleported to .*10242\.5.*970\.5
+cmd gamerule minecraft:spawn_mobs true
+cmd tick rate 60
+await-cmd 80 ^Test passed.*$ && execute positioned 10242.5 13 970.5 as @e[type=alexscaves:vesper,distance=..128] if data entity @s data."alexscaves:vesper_birth_ceiling"
+cmd gamerule minecraft:spawn_mobs false
+cmd tick rate 20
+cmd gamemode spectator delver
+cmd execute positioned 10242.5 13 970.5 as @e[type=alexscaves:vesper,distance=..128] if data entity @s data."alexscaves:vesper_birth_ceiling" run tag @s add wild_roost
+cmd execute at delver run tag @e[tag=wild_roost,sort=nearest,limit=1] add ambush_vesper
+cmd kill @e[type=alexscaves:vesper,tag=!ambush_vesper]
+cmd kill @e[type=alexscaves:gloomoth]
+cmd kill @e[type=alexscaves:underzealot]
+cmd kill @e[type=alexscaves:corrodent]
+# Cut only underneath the chosen natural roof. Its held block stays in place.
+cmd execute at @e[tag=ambush_vesper,limit=1] run fill ~-7 ~-7 ~-7 ~7 ~-7 ~7 minecraft:smooth_stone
+cmd execute at @e[tag=ambush_vesper,limit=1] run fill ~-7 ~-6 ~-7 ~7 ~1 ~7 minecraft:air
+await-cmd 9 ^Test passed$ && execute as @e[tag=ambush_vesper,limit=1] at @s unless block ~ ~1.8 ~ minecraft:air unless block ~ ~1.8 ~ minecraft:cave_air if data entity @s data."alexscaves:vesper_birth_ceiling"
+cmd execute at @e[tag=ambush_vesper,limit=1] run tp delver ~5 ~-5.35 ~ facing entity @e[tag=ambush_vesper,limit=1] eyes
+cmd gamemode survival delver
+wait 2
+await-cmd 9 following entity data: \[B; && data get entity @e[tag=ambush_vesper,limit=1] data."alexscaves:vesper_birth_ceiling"
+await-cmd 9 data: 20(?:\.0)?f$ && data get entity delver Health
+# Enter the narrow verified roost column with the same real Survival player.
+cmd execute at @e[tag=ambush_vesper,limit=1] run tp delver ~ ~-5.35 ~ facing entity @e[tag=ambush_vesper,limit=1] eyes
+await-cmd 30 Found no elements matching && data get entity @e[tag=ambush_vesper,limit=1] data."alexscaves:vesper_birth_ceiling"
+await-cmd 25 data: 17(?:\.0)?f$ && data get entity delver Health
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vesper,tag=ambush_vesper]
+cmd kill @e[tag=ambush_vesper]
+# In open terrain the post-hit path should move the same live attacker away
+# without leaving it on the ground. This authored actor isolates the orbit.
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1033 216 1031
+cmd fill 1025 215 1025 1054 215 1038 minecraft:smooth_stone
+cmd fill 1026 216 1026 1053 236 1037 minecraft:air
+cmd tp delver 1032.5 216 1030.5 270 0
+await 20 \[bot\] teleported to .*1032\.5.*216\.0.*1030\.5
+cmd effect give delver minecraft:instant_health 1 6 true
+await-cmd 10 data: 20(?:\.0)?f$ && data get entity delver Health
+cmd summon alexscaves:vesper 1034.7 216 1030.5 {Tags:["orbit_vesper"],PersistenceRequired:1b}
+await-cmd 12 data: 17(?:\.0)?f$ && data get entity delver Health
+await-cmd 7 ^Test passed\. Count: 1$ && execute positioned 1032.5 216 1030.5 if entity @e[tag=orbit_vesper,distance=4..12,nbt={NoGravity:1b}] if entity @e[tag=orbit_vesper,x=1025,y=219,z=1025,dx=25,dy=12,dz=12]
+await-cmd 5 data: 17(?:\.0)?f$ && data get entity delver Health
+cmd kill @e[tag=orbit_vesper]
+# Right-facing health and physical shield wear are separate from the visual.
+cmd fill 1030 216 1029 1038 219 1029 minecraft:smooth_stone
+cmd fill 1030 216 1032 1038 219 1032 minecraft:smooth_stone
+cmd fill 1030 218 1030 1038 219 1031 minecraft:smooth_stone
+cmd fill 1031 216 1030 1031 217 1031 minecraft:smooth_stone
+cmd tp delver 1032.5 216 1031.0 270 0
+cmd effect give delver minecraft:instant_health 1 6 true
+await-cmd 10 data: 20(?:\.0)?f$ && data get entity delver Health
+cmd item replace entity delver hotbar.0 with minecraft:shield[minecraft:damage=100] 1
+bot hotbar 0
+bot look 270 0
+bot use-item main
+await 10 \[bot\] did: use-item main
+wait 0.5
+cmd damage delver 4 minecraft:mob_attack at 1037 216 1031
+await-cmd 8 data: 105$ && data get entity delver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 data: 20(?:\.0)?f$ && data get entity delver Health
+wait 1.2
+cmd summon alexscaves:vesper 1034.7 216 1031.0 {Tags:["shield_vesper"],PersistenceRequired:1b,NoAI:1b}
+cmd attribute @e[tag=shield_vesper,limit=1] minecraft:attack_damage modifier add moddedmc:bite_control 2 add_value
+await-cmd 5 value of attribute .* is 5(?:\.0)?$ && attribute @e[tag=shield_vesper,limit=1] minecraft:attack_damage get
+cmd data merge entity @e[tag=shield_vesper,limit=1] {NoAI:0b}
+# Native blocked 5 damage costs six wear; original extra wear still uses base three.
+await-cmd 10 data: 115$ && data get entity delver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 7 data: 20(?:\.0)?f$ && data get entity delver Health
+await-cmd 5 ^Test passed$ && execute if entity @e[tag=shield_vesper] unless entity @e[tag=shield_vesper,nbt={NoGravity:1b}]
+cmd kill @e[tag=shield_vesper]
+cmd fill 1030 216 1029 1038 219 1032 minecraft:air
+# A nearer vanilla Bat carrier is not the released quarry. The real registered
+# Gloomoth is eligible here without making a light-attraction or kill claim.
+cmd gamemode spectator delver
+cmd summon minecraft:bat 1034.6 216 1030.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["vanilla_bat_control"]}
+cmd summon alexscaves:gloomoth 1035.5 216 1030.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["real_gloomoth_quarry"]}
+await-cmd 7 data: 4(?:\.0)?f$ && data get entity @e[tag=real_gloomoth_quarry,limit=1] Health
+cmd summon alexscaves:vesper 1034.0 216 1030.5 {PersistenceRequired:1b,Tags:["moth_hunting_vesper"]}
+await-cmd 20 data: 1(?:\.0)?f$ && data get entity @e[tag=real_gloomoth_quarry,limit=1] Health
+await-cmd 7 data: 6(?:\.0)?f$ && data get entity @e[tag=vanilla_bat_control,limit=1] Health
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

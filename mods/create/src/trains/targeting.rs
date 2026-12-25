@@ -1,13 +1,17 @@
-//! Common straight-track targeting for stations and signals.
+//! Common straight- and curved-track targeting for ordered railway edge points.
 use super::{
-    curve_target::CurvePoint, graph::TrackEdge, math::Vec3, railway, runtime, save::RailwayData,
+    curve_target::{self, CurvePoint},
+    graph::TrackEdge,
+    math::Vec3,
+    railway, runtime,
+    save::RailwayData,
 };
 use fastnbt::IntArray;
 use moddedmc_api::{
     Pos,
     content::{self, BlockUpdate, Content, World},
     effects::SOUND_BLOCKS,
-    interaction::{UseOnBlock, UseResult},
+    interaction::{ItemUse, ItemUsePhase, ItemUseResult, Stack, UseOnBlock, UseResult},
 };
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +22,85 @@ pub(super) struct Selection {
     pub front: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub curve: Option<CurvePoint>,
+}
+
+/// The released placement window is 0.75 blocks. Neighboring half-block curve
+/// points overlap even if the owner selected the opposite direction.
+pub(super) fn same_track_window(left: &Selection, right: &Selection) -> bool {
+    if left.dimension != right.dimension || left.target != right.target {
+        return false;
+    }
+    match (left.curve, right.curve) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.end == b.end && a.segment.abs_diff(b.segment) <= 1,
+        _ => false,
+    }
+}
+
+fn select_curve(
+    world: World<'_>,
+    selection: &Selection,
+    stack: &mut Stack<'_>,
+    sneaking: bool,
+    available: impl FnOnce() -> bool,
+) -> bool {
+    let changed = if sneaking && stack.data().is_some() {
+        stack.set_data(&[])
+    } else {
+        available() && fastnbt::to_bytes(selection).is_ok_and(|bytes| stack.set_data(&bytes))
+    };
+    if changed {
+        sound(
+            world,
+            pos(selection.target),
+            "minecraft:block.lever.click",
+            if sneaking { 0.5 } else { 1.0 },
+        );
+    }
+    changed
+}
+
+/// The air and ordinary block packets can both point through a curved rail's
+/// virtual hitbox. Deliberately opt in only released curve-targeting items.
+pub(super) fn use_curve_item(
+    context: &mut ItemUse<'_>,
+    available: impl FnOnce(World<'_>, &Selection) -> bool,
+) -> ItemUseResult {
+    if context.phase != ItemUsePhase::Start || !context.main_hand {
+        return ItemUseResult::Pass;
+    }
+    let Some(player) = context.player else {
+        return ItemUseResult::Pass;
+    };
+    let world = context.world;
+    let Some(target) = curve_target::pick(world, player, context.creative) else {
+        return ItemUseResult::Pass;
+    };
+    select_curve(
+        world,
+        &target,
+        &mut context.stack,
+        player.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0,
+        || available(world, &target),
+    );
+    ItemUseResult::Handled
+}
+
+pub(super) fn use_curve_on_block(
+    context: &mut UseOnBlock<'_>,
+    available: impl FnOnce(World<'_>, &Selection) -> bool,
+) -> Option<UseResult> {
+    let world = context.world;
+    let target = curve_target::pick(world, context.player?, context.creative)?;
+    Some(
+        if select_curve(world, &target, &mut context.stack, context.sneaking, || {
+            available(world, &target)
+        }) {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        },
+    )
 }
 
 pub(super) fn pos([x, y, z]: [i32; 3]) -> Pos {
@@ -177,9 +260,8 @@ pub(super) fn placement(
     clicked: u32,
 ) -> Option<(Pos, u32, [i32; 3])> {
     const TARGET_PLACEMENT_RANGE: i64 = 16;
-    const DEFAULT_MAX_TRACK_PLACEMENT_LENGTH: i64 = 32;
     let range = if selection.curve.is_some() {
-        TARGET_PLACEMENT_RANGE + DEFAULT_MAX_TRACK_PLACEMENT_LENGTH
+        TARGET_PLACEMENT_RANGE + i64::from(super::build_limits::LIMITS.track)
     } else {
         TARGET_PLACEMENT_RANGE
     };
@@ -220,6 +302,16 @@ struct TargetNbt {
     target: IntArray,
     #[serde(rename = "TargetDirection")]
     front: bool,
+    #[serde(rename = "Bezier", skip_serializing_if = "Option::is_none")]
+    bezier: Option<BezierNbt>,
+}
+
+#[derive(Serialize)]
+struct BezierNbt {
+    #[serde(rename = "Key")]
+    key: IntArray,
+    #[serde(rename = "Segment")]
+    segment: i32,
 }
 
 pub(super) fn place_block(
@@ -231,9 +323,18 @@ pub(super) fn place_block(
 ) -> UseResult {
     let (position, previous, offsets) = placement;
     let world = context.world;
+    let bezier = selection.curve.map(|curve| {
+        let at = coords(position);
+        let key: [i32; 3] = std::array::from_fn(|axis| curve.end[axis] - at[axis]);
+        BezierNbt {
+            key: IntArray::new(key.to_vec()),
+            segment: i32::from(curve.segment),
+        }
+    });
     let Ok(nbt) = fastnbt::to_bytes(&TargetNbt {
         target: IntArray::new(offsets.to_vec()),
         front: selection.front,
+        bezier,
     }) else {
         return UseResult::Fail;
     };

@@ -8,6 +8,518 @@ pub use abi::{
 };
 
 #[derive(Clone, Copy)]
+pub struct FluidReactions(&'static abi::FluidReactionsV1);
+
+pub fn require_reactions() -> Result<FluidReactions, InterfaceUnavailable> {
+    // SAFETY: v1 is the complete resident reaction table.
+    unsafe { require_interface(abi::FLUID_REACTIONS, 1) }.map(FluidReactions)
+}
+
+/// Registration for reactions with different products at source and flowing residents.
+#[derive(Clone, Copy)]
+pub struct FluidReactionVariants(&'static abi::FluidReactionsV2);
+
+pub fn require_reaction_variants() -> Result<FluidReactionVariants, InterfaceUnavailable> {
+    // SAFETY: v2 appends registration of state-specific products to the complete v1 table.
+    unsafe { require_interface(abi::FLUID_REACTIONS, 2) }.map(FluidReactionVariants)
+}
+
+impl FluidReactionVariants {
+    /// Use different products for a resident source and a flowing resident of the same family.
+    pub fn register(
+        self,
+        registry: &mut crate::Registry<'_>,
+        resident: &str,
+        neighbor: &str,
+        source_product: &str,
+        flowing_product: &str,
+    ) -> Result<(), crate::RegistrationError> {
+        // SAFETY: the staging handle and all four names are borrowed through registration.
+        crate::RegistrationError::from_code(unsafe {
+            (self.0.register_by_state)(
+                registry.reg,
+                resident.into(),
+                neighbor.into(),
+                source_product.into(),
+                flowing_product.into(),
+            )
+        })
+    }
+}
+
+unsafe extern "C" fn after_fluid_update<T: ResidentFluid>(world: abi::WorldRef, pos: Pos) {
+    crate::guard("native resident fluid update", (), || {
+        if let Some(world) = World::borrowed(world) {
+            T::after_update(world, pos);
+        }
+    });
+}
+
+pub trait ResidentFluid {
+    fn after_update(world: World<'_>, pos: Pos);
+}
+
+impl FluidReactions {
+    /// At least one family must be a native fluid defined by this package.
+    /// The product replaces only the resident and the neighbor is unchanged.
+    pub fn register(
+        self,
+        registry: &mut crate::Registry<'_>,
+        resident: &str,
+        neighbor: &str,
+        product: &str,
+    ) -> Result<(), crate::RegistrationError> {
+        // SAFETY: the staging handle and all strings are live for the call.
+        crate::RegistrationError::from_code(unsafe {
+            (self.0.register)(
+                registry.reg,
+                resident.into(),
+                neighbor.into(),
+                product.into(),
+            )
+        })
+    }
+
+    pub fn after_update<T: ResidentFluid>(
+        self,
+        registry: &mut crate::Registry<'_>,
+        family: &str,
+    ) -> Result<(), crate::RegistrationError> {
+        // SAFETY: the staging handle and source ID live through the call.
+        crate::RegistrationError::from_code(unsafe {
+            (self.0.after_update)(registry.reg, family.into(), after_fluid_update::<T>)
+        })
+    }
+}
+
+/// An ordinary vanilla bucket action paid by an existing archive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ArchiveBucketAction {
+    EmptyWater = 0,
+    EmptyLava = 1,
+    FillWater = 2,
+    FillLava = 3,
+}
+
+#[derive(Clone, Copy)]
+pub struct ArchiveBucket(&'static abi::ArchiveBucketV1);
+
+/// Optional. Older hosts do not enlist the archive or change the fluid cell.
+pub fn require_archive_bucket() -> Result<ArchiveBucket, InterfaceUnavailable> {
+    // SAFETY: the versioned table has the complete v1 signature.
+    unsafe { require_interface(abi::ARCHIVE_BUCKET, 1) }.map(ArchiveBucket)
+}
+
+impl ArchiveBucket {
+    /// Settle the archive and one exact loaded native cell together. The owner
+    /// encodes a single bucket and remainder in its archive; the host selects
+    /// the allowed state transition. Do not retry a refusal as a separate
+    /// world action or archive debit.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        target: (Pos, u32),
+        action: ArchiveBucketAction,
+        edit: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if edit.expected.is_none() {
+            return false;
+        }
+        let raw = crate::block_output::raw_archive(edit);
+        // SAFETY: the world and bounded archive slices are borrowed for this call.
+        unsafe { (self.0.compare)(world.raw(), target.0, target.1, action as u8, &raw) }
+    }
+}
+
+/// The physical outlet of a filled return if the moving inventories are full.
+pub type ArchiveBucketOverflow = ([f64; 3], [f64; 3]);
+
+#[derive(Clone, Copy)]
+pub struct RegisteredArchiveBucket(&'static abi::ArchiveBucketV2);
+
+pub fn require_registered_archive_bucket() -> Result<RegisteredArchiveBucket, InterfaceUnavailable>
+{
+    // SAFETY: v2 contains the complete v1 table and its registered-source suffix.
+    unsafe { require_interface(abi::ARCHIVE_BUCKET, 2) }.map(RegisteredArchiveBucket)
+}
+
+impl RegisteredArchiveBucket {
+    /// Place/remove one ordinary or registered source with its privately funded
+    /// archive. On pickup, the host can publish the exact native-derived filled
+    /// bucket once if neither private slots nor carried cargo can accept it.
+    pub fn compare_source(
+        self,
+        world: World<'_>,
+        target: (Pos, u32),
+        source: &str,
+        place: bool,
+        overflow: Option<ArchiveBucketOverflow>,
+        edit: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if edit.expected.is_none() {
+            return false;
+        }
+        let raw = crate::block_output::raw_archive(edit);
+        let overflow = overflow.map(|(position, velocity)| abi::ArchiveBucketOverflow {
+            position: abi::Vec3(position),
+            velocity: abi::Vec3(velocity),
+        });
+        // SAFETY: the world, id, outlet and bounded archive slices are borrowed for this call.
+        unsafe {
+            (self.0.compare_source)(
+                world.raw(),
+                target.0,
+                target.1,
+                source.into(),
+                place,
+                overflow
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+                &raw,
+            )
+        }
+    }
+}
+
+/// Exact plain liquid transfer with an adjacent native cauldron. Its selected
+/// face points from the cauldron back toward the registered machine.
+pub struct LinkedNativeFluidCell<'a> {
+    pub position: Pos,
+    pub face: u8,
+    pub expected_state: u32,
+    pub fluid: &'a str,
+    pub amount: u32,
+    /// True if the cauldron receives the liquid.
+    pub insert: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedFluidTransfer(&'static abi::LinkedFluidTransferV1);
+
+pub fn require_linked_fluid_transfer() -> Result<LinkedFluidTransfer, InterfaceUnavailable> {
+    // SAFETY: v1 validates the complete exact linked cauldron capability.
+    unsafe { require_interface(abi::LINKED_FLUID_TRANSFER, 1) }.map(LinkedFluidTransfer)
+}
+
+impl LinkedFluidTransfer {
+    /// Commit the selected native cauldron and owned digital delta together.
+    /// The caller must be the adjacent machine's actual local world tick. It
+    /// supplies unchanged local machine/receiver witnesses and accounts for
+    /// the same amount in its exact remote stock edit and route witnesses.
+    /// Absent, stale, full or busy participants spend nothing. No chunks load.
+    pub fn compare_native_cell(
+        self,
+        local: World<'_>,
+        tank: LinkedNativeFluidCell<'_>,
+        local_guards: &[crate::multi_entity_cas::Participant<'_>],
+        remote: World<'_>,
+        remote_cells: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        compare_linked_native(
+            self.0.compare_native_cell,
+            local,
+            tank,
+            local_guards,
+            remote,
+            remote_cells,
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedMachineSourcePlacement(&'static abi::LinkedFluidTransferV2);
+
+pub fn require_linked_machine_source_placement()
+-> Result<LinkedMachineSourcePlacement, InterfaceUnavailable> {
+    // SAFETY: v2 adds the complete constructor call after the original cauldron prefix.
+    unsafe { require_interface(abi::LINKED_FLUID_TRANSFER, 2) }.map(LinkedMachineSourcePlacement)
+}
+
+impl LinkedMachineSourcePlacement {
+    /// Settle one full native source and the actual linked owned digital debit.
+    ///
+    /// The target face points toward the calling machine on its actual world
+    /// tick. Both loaded worlds and all route/stock witnesses are rechecked.
+    /// This is not permission for another action, partial payment, or a chunk load.
+    pub fn compare(
+        self,
+        local: World<'_>,
+        placement: LinkedNativeFluidCell<'_>,
+        local_guards: &[crate::multi_entity_cas::Participant<'_>],
+        remote: World<'_>,
+        remote_cells: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        if !placement.insert || placement.amount != 1000 {
+            return false;
+        }
+        compare_linked_native(
+            self.0.compare_machine_source,
+            local,
+            placement,
+            local_guards,
+            remote,
+            remote_cells,
+        )
+    }
+}
+
+/// An exact native plain source facing a real local linked Destructor.
+pub struct LinkedNativeSourceDrain<'a> {
+    pub position: Pos,
+    pub face: u8,
+    pub expected_state: u32,
+    pub fluid: &'a str,
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedMachineSourceDrain(&'static abi::LinkedFluidTransferV3);
+
+pub fn require_linked_machine_source_drain()
+-> Result<LinkedMachineSourceDrain, InterfaceUnavailable> {
+    // SAFETY: v3 adds a complete, new drain call after the existing prefixes.
+    unsafe { require_interface(abi::LINKED_FLUID_TRANSFER, 3) }.map(LinkedMachineSourceDrain)
+}
+
+impl LinkedMachineSourceDrain {
+    /// Remove one native full source only with the same 1,000 mB exact owned
+    /// remote credit. All route witnesses stay pinned through that decision.
+    /// Flowing, waterlogged, registered and unloaded cells cannot be drained.
+    pub fn compare(
+        self,
+        local: World<'_>,
+        source: LinkedNativeSourceDrain<'_>,
+        local_guards: &[crate::multi_entity_cas::Participant<'_>],
+        remote: World<'_>,
+        remote_cells: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        compare_linked_native(
+            self.0.compare_machine_drain,
+            local,
+            LinkedNativeFluidCell {
+                position: source.position,
+                face: source.face,
+                expected_state: source.expected_state,
+                fluid: source.fluid,
+                amount: 1000,
+                insert: false,
+            },
+            local_guards,
+            remote,
+            remote_cells,
+        )
+    }
+}
+
+/// Place or drain one plain native source against digital stock in both worlds.
+#[derive(Clone, Copy)]
+pub struct LinkedMachineSourceCohort(&'static abi::LinkedFluidTransferV6);
+
+pub fn require_linked_machine_source_cohort()
+-> Result<LinkedMachineSourceCohort, InterfaceUnavailable> {
+    // SAFETY: v6 lends the complete appended two-world source operation.
+    unsafe { require_interface(abi::LINKED_FLUID_TRANSFER, 6) }.map(LinkedMachineSourceCohort)
+}
+
+impl LinkedMachineSourceCohort {
+    /// Settle a complete ordinary source in the actual adjacent machine tick.
+    ///
+    /// An insertion uses the linked Constructor's native placement rules; a
+    /// removal accepts only a matching literal source. Include two unchanged
+    /// route witnesses and at least one changed owned cell in each world, with
+    /// room in the existing budget for the native source itself.
+    pub fn compare(
+        self,
+        local: World<'_>,
+        source: LinkedNativeFluidCell<'_>,
+        local_cells: &[crate::multi_entity_cas::Participant<'_>],
+        remote: World<'_>,
+        remote_cells: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        if source.amount != 1000 || local_cells.len() < 3 || remote_cells.len() < 3 {
+            return false;
+        }
+        compare_linked_native(
+            self.0.compare_machine_source_cohort,
+            local,
+            source,
+            local_cells,
+            remote,
+            remote_cells,
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedCauldronProvider(&'static abi::LinkedFluidTransferV4);
+
+pub fn require_linked_cauldron_provider() -> Result<LinkedCauldronProvider, InterfaceUnavailable> {
+    // SAFETY: v4 validates the complete optional provider suffix.
+    unsafe { require_interface(abi::LINKED_FLUID_TRANSFER, 4) }.map(LinkedCauldronProvider)
+}
+
+impl LinkedCauldronProvider {
+    /// Pay one whole measure of plain water or lava through an adjacent native cauldron.
+    /// The other world lends one opted-in physical provider, not a digital cell or archive.
+    /// Exact unchanged witnesses include the local machine and remote provider-facing station.
+    pub fn compare(
+        self,
+        local: World<'_>,
+        tank: LinkedNativeFluidCell<'_>,
+        local_guards: &[crate::multi_entity_cas::Participant<'_>],
+        remote: World<'_>,
+        remote_guards: &[crate::multi_entity_cas::Participant<'_>],
+        provider: crate::containers::LinkedFluidProvider<'_>,
+    ) -> bool {
+        if tank.amount != 1000
+            || provider.amount != tank.amount
+            || provider.insert == tank.insert
+            || provider.fluid.id != tank.fluid
+            || !provider.fluid.components.is_empty()
+            || local_guards.len().saturating_add(remote_guards.len())
+                >= abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - 1
+        {
+            return false;
+        }
+        let (Some(local_guards), Some(remote_guards)) = (
+            crate::multi_entity_cas::encode_participants(local_guards),
+            crate::multi_entity_cas::encode_participants(remote_guards),
+        ) else {
+            return false;
+        };
+        let tank = linked_native_edit(tank);
+        let provider = provider_edit(
+            provider.target,
+            provider.fluid,
+            provider.amount,
+            provider.insert,
+        );
+        // SAFETY: the worlds and the exact bounded descriptors are borrowed through this call.
+        unsafe {
+            (self.0.compare_cauldron_provider)(
+                local.raw(),
+                &tank,
+                local_guards.as_ptr(),
+                local_guards.len(),
+                remote.raw(),
+                remote_guards.as_ptr(),
+                remote_guards.len(),
+                &provider,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedLocalFluidProvider(&'static abi::LinkedFluidTransferV5);
+
+pub fn require_linked_local_fluid_provider()
+-> Result<LinkedLocalFluidProvider, InterfaceUnavailable> {
+    // SAFETY: v5 adds one complete local provider call after the previous prefixes.
+    unsafe { require_interface(abi::LINKED_FLUID_TRANSFER, 5) }.map(LinkedLocalFluidProvider)
+}
+
+impl LinkedLocalFluidProvider {
+    /// Settle one opted-in local provider against exact owned remote digital stock.
+    ///
+    /// The provider's face points toward the calling machine in its owned local
+    /// tick. The caller supplies unchanged local machine and Receiver witnesses,
+    /// unchanged far Controller and Transmitter witnesses, and the exact opposite
+    /// typed amount in far digital cells. The participant bound includes the
+    /// entire provider cohort. No archive, partial payment or fallback is admitted.
+    pub fn compare(
+        self,
+        local: World<'_>,
+        provider: crate::containers::LinkedFluidProvider<'_>,
+        local_guards: &[crate::multi_entity_cas::Participant<'_>],
+        remote: World<'_>,
+        remote_cells: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        if provider.amount == 0
+            || local_guards.len() < 2
+            || remote_cells.len() < 3
+            || local_guards.len().saturating_add(remote_cells.len())
+                >= abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        {
+            return false;
+        }
+        let (Some(local_guards), Some(remote_cells)) = (
+            crate::multi_entity_cas::encode_participants(local_guards),
+            crate::multi_entity_cas::encode_participants(remote_cells),
+        ) else {
+            return false;
+        };
+        let provider = provider_edit(
+            provider.target,
+            provider.fluid,
+            provider.amount,
+            provider.insert,
+        );
+        // SAFETY: the worlds and bounded exact descriptors are borrowed through this call.
+        unsafe {
+            (self.0.compare_local_provider)(
+                local.raw(),
+                &provider,
+                local_guards.as_ptr(),
+                local_guards.len(),
+                remote.raw(),
+                remote_cells.as_ptr(),
+                remote_cells.len(),
+            )
+        }
+    }
+}
+
+fn linked_native_edit(cell: LinkedNativeFluidCell<'_>) -> abi::LinkedNativeFluidEdit {
+    abi::LinkedNativeFluidEdit {
+        position: cell.position,
+        face: cell.face,
+        expected_state: cell.expected_state,
+        fluid: abi::Str::from(cell.fluid),
+        amount: cell.amount,
+        insert: cell.insert,
+    }
+}
+
+fn compare_linked_native(
+    compare: abi::LinkedNativeFluidFn,
+    local: World<'_>,
+    cell: LinkedNativeFluidCell<'_>,
+    local_guards: &[crate::multi_entity_cas::Participant<'_>],
+    remote: World<'_>,
+    remote_cells: &[crate::multi_entity_cas::Participant<'_>],
+) -> bool {
+    if local_guards.is_empty()
+        || remote_cells.is_empty()
+        || local_guards.len().saturating_add(remote_cells.len())
+            >= abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+    {
+        return false;
+    }
+    let cell = linked_native_edit(cell);
+    let local_guards = local_guards
+        .iter()
+        .map(crate::multi_entity_cas::Participant::raw)
+        .collect::<Vec<_>>();
+    let remote_cells = remote_cells
+        .iter()
+        .map(crate::multi_entity_cas::Participant::raw)
+        .collect::<Vec<_>>();
+    // SAFETY: both worlds, bounded participant arrays and the target are borrowed.
+    unsafe {
+        compare(
+            local.raw(),
+            &cell,
+            local_guards.as_ptr(),
+            local_guards.len(),
+            remote.raw(),
+            remote_cells.as_ptr(),
+            remote_cells.len(),
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MixedFluidTransfer(&'static abi::MixedFluidTransferV1);
 
 pub fn require_mixed_transfer() -> Result<MixedFluidTransfer, InterfaceUnavailable> {
@@ -125,6 +637,278 @@ impl PlayerFluidTransfer {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct FluidStockView(&'static abi::FluidStockViewV1);
+
+pub fn require_stock_view() -> Result<FluidStockView, InterfaceUnavailable> {
+    // SAFETY: this interface is the exact versioned read-only table.
+    unsafe { require_interface(abi::FLUID_STOCK_VIEW, 1) }.map(FluidStockView)
+}
+
+pub enum KnownFluidStock {
+    Unsupported,
+    Refused,
+    Loaded { bank: Pos, amount: u32 },
+}
+
+fn stock_request<'a>(
+    (position, face, state): (Pos, u8, u32),
+    expected: Option<&'a crate::content::EntitySnapshot>,
+    id: &'a str,
+    components: &'a [u8],
+) -> abi::FluidStockRequest {
+    abi::FluidStockRequest {
+        position,
+        face,
+        state,
+        incarnation: expected.map_or(0, |cell| cell.incarnation),
+        expected: abi::Str::new(expected.map_or(&[], |cell| cell.nbt.as_slice())),
+        fluid: abi::Str::from(id),
+        components: abi::Str::new(components),
+    }
+}
+
+impl FluidStockView {
+    /// Read one exact resource in an opted-in reservoir in the caller's
+    /// loaded save. The caller is in its real world tick; the provider is not
+    /// granted that tick even when it lends current stock in a different world.
+    pub fn read(
+        &self,
+        caller: World<'_>,
+        provider: World<'_>,
+        (position, face, state): (Pos, u8, u32),
+        expected: Option<&crate::content::EntitySnapshot>,
+        resource: &crate::services::item_fluid::Fluid,
+    ) -> KnownFluidStock {
+        let request = stock_request(
+            (position, face, state),
+            expected,
+            &resource.id,
+            &resource.components,
+        );
+        // SAFETY: the descriptors and loaded world handles are lent synchronously.
+        let result = unsafe { (self.0.read)(caller.raw(), provider.raw(), &request) };
+        match result.status {
+            abi::FLUID_STOCK_UNSUPPORTED => KnownFluidStock::Unsupported,
+            abi::FLUID_STOCK_LOADED => KnownFluidStock::Loaded {
+                bank: result.bank,
+                amount: result.amount,
+            },
+            _ => KnownFluidStock::Refused,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct FluidStockVariants(&'static abi::FluidStockViewV2);
+
+pub fn require_stock_variants() -> Result<FluidStockVariants, InterfaceUnavailable> {
+    // SAFETY: this interface is the optional size-checked read-only V2 table.
+    unsafe { require_interface(abi::FLUID_STOCK_VIEW, 2) }.map(FluidStockVariants)
+}
+
+pub enum KnownFluidVariants {
+    Unsupported,
+    Refused,
+    Loaded {
+        bank: Pos,
+        tanks: Vec<crate::services::item_fluid::Tank>,
+    },
+}
+
+impl FluidStockVariants {
+    /// Observe all exact variants of one base fluid that this side exposes.
+    pub fn read(
+        &self,
+        caller: World<'_>,
+        provider: World<'_>,
+        cell: (Pos, u8, u32),
+        expected: Option<&crate::content::EntitySnapshot>,
+        id: &str,
+    ) -> KnownFluidVariants {
+        let request = stock_request(cell, expected, id, &[]);
+        let mut observed = None;
+        let tanks = crate::services::item_fluid::inspect_tanks(|context, visit| {
+            // SAFETY: handles and the bounded inspection callback are borrowed through this call.
+            let result = unsafe {
+                (self.0.variants)(caller.raw(), provider.raw(), &request, context, visit)
+            };
+            let loaded = result.status == abi::FLUID_STOCK_LOADED;
+            observed = Some(result);
+            loaded
+        });
+        match (observed, tanks) {
+            (Some(result), _) if result.status == abi::FLUID_STOCK_UNSUPPORTED => {
+                KnownFluidVariants::Unsupported
+            }
+            (Some(result), Some(tanks)) if result.status == abi::FLUID_STOCK_LOADED => {
+                KnownFluidVariants::Loaded {
+                    bank: result.bank,
+                    tanks,
+                }
+            }
+            _ => KnownFluidVariants::Refused,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct LiveProviderTransfer(&'static abi::MixedFluidTransferV6);
+
+/// Require the optional same-world typed physical provider settlement.
+pub fn require_live_provider_transfer() -> Result<LiveProviderTransfer, InterfaceUnavailable> {
+    // SAFETY: this requests the complete V6 table and validates its size.
+    unsafe { require_interface(abi::MIXED_FLUID_TRANSFER, 6) }.map(LiveProviderTransfer)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LiveFluidQuote {
+    Unsupported,
+    Refused,
+    Amount { amount: u32, provider_cells: usize },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LiveFluidOutcome {
+    Unsupported,
+    Refused,
+    Applied,
+}
+
+type ProviderCell<'a> = (Pos, u8, &'a crate::content::EntitySnapshot);
+
+pub(crate) fn provider_edit(
+    (position, face, before): ProviderCell<'_>,
+    fluid: &crate::services::item_fluid::Fluid,
+    amount: u32,
+    insert: bool,
+) -> abi::FluidProviderEdit {
+    abi::FluidProviderEdit {
+        position,
+        face,
+        state: before.state,
+        incarnation: before.incarnation,
+        expected: abi::Str::new(&before.nbt),
+        fluid: abi::Str::from(fluid.id.as_str()),
+        components: abi::Str::new(&fluid.components),
+        amount,
+        insert,
+    }
+}
+
+fn live_fluid_quote(quote: abi::LiveFluidQuote, limit: u32) -> LiveFluidQuote {
+    match quote.status {
+        abi::LIVE_FLUID_UNSUPPORTED => LiveFluidQuote::Unsupported,
+        abi::LIVE_FLUID_ADMITTED
+            if (1..=limit).contains(&quote.amount)
+                && (1..abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS)
+                    .contains(&usize::from(quote.provider_cells)) =>
+        {
+            LiveFluidQuote::Amount {
+                amount: quote.amount,
+                provider_cells: usize::from(quote.provider_cells),
+            }
+        }
+        _ => LiveFluidQuote::Refused,
+    }
+}
+
+/// Same-world opted-in typed refund insertion; never reports accepted Void as stock.
+#[derive(Clone, Copy)]
+pub struct LiveRetainedProviderTransfer(&'static abi::MixedFluidTransferV7);
+
+/// Negotiate the retained-only suffix without changing ordinary provider transfers.
+pub fn require_live_retained_provider_transfer()
+-> Result<LiveRetainedProviderTransfer, InterfaceUnavailable> {
+    // SAFETY: v7 has both complete retained-only calls after the prior prefixes.
+    unsafe { require_interface(abi::MIXED_FLUID_TRANSFER, 7) }.map(LiveRetainedProviderTransfer)
+}
+
+impl LiveRetainedProviderTransfer {
+    /// Quote only the exact positive retained prefix and its physical participant count.
+    pub fn quote(
+        self,
+        world: World<'_>,
+        target: ProviderCell<'_>,
+        fluid: &crate::services::item_fluid::Fluid,
+        limit: u32,
+    ) -> LiveFluidQuote {
+        let edit = provider_edit(target, fluid, limit, true);
+        // SAFETY: the exact descriptor and world borrow last until return.
+        live_fluid_quote(
+            unsafe { (self.0.quote_retained)(world.raw(), &raw const edit) },
+            limit,
+        )
+    }
+
+    /// Replan the exact quoted retained amount and settle with caller-owned loaded cells.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        target: ProviderCell<'_>,
+        fluid: &crate::services::item_fluid::Fluid,
+        amount: u32,
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> LiveFluidOutcome {
+        let Some(edits) = crate::multi_entity_cas::encode_participants(participants) else {
+            return LiveFluidOutcome::Refused;
+        };
+        let edit = provider_edit(target, fluid, amount, true);
+        // SAFETY: the typed descriptor and exact settlement images are borrowed to return.
+        match unsafe {
+            (self.0.compare_retained)(world.raw(), &raw const edit, edits.as_ptr(), edits.len())
+        } {
+            abi::LIVE_FLUID_UNSUPPORTED => LiveFluidOutcome::Unsupported,
+            abi::LIVE_FLUID_ADMITTED => LiveFluidOutcome::Applied,
+            _ => LiveFluidOutcome::Refused,
+        }
+    }
+}
+
+impl LiveProviderTransfer {
+    /// Read only: quotes at most `limit` and the exact number of provider cell
+    /// participants (including its touched alias). An optional archive does
+    /// not consume this cell budget. Only Unsupported permits legacy fallback.
+    pub fn quote(
+        self,
+        world: World<'_>,
+        target: ProviderCell<'_>,
+        fluid: &crate::services::item_fluid::Fluid,
+        limit: u32,
+        insert: bool,
+    ) -> LiveFluidQuote {
+        let edit = provider_edit(target, fluid, limit, insert);
+        // SAFETY: the world and typed resource descriptor are borrowed to return.
+        let quote = unsafe { (self.0.quote_live)(world.raw(), &raw const edit) };
+        live_fluid_quote(quote, limit)
+    }
+
+    /// Re-plan this exact resource and amount jointly with the consumer-owned
+    /// cells. Refusal leaves both participants untouched.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        target: ProviderCell<'_>,
+        fluid: &crate::services::item_fluid::Fluid,
+        amount: u32,
+        insert: bool,
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> LiveFluidOutcome {
+        let Some(edits) = crate::multi_entity_cas::encode_participants(participants) else {
+            return LiveFluidOutcome::Refused;
+        };
+        let edit = provider_edit(target, fluid, amount, insert);
+        // SAFETY: the world, typed resource and exact settlement images are borrowed.
+        match unsafe {
+            (self.0.compare_live)(world.raw(), &raw const edit, edits.as_ptr(), edits.len())
+        } {
+            abi::LIVE_FLUID_UNSUPPORTED => LiveFluidOutcome::Unsupported,
+            abi::LIVE_FLUID_ADMITTED => LiveFluidOutcome::Applied,
+            _ => LiveFluidOutcome::Refused,
+        }
+    }
+}
+
 impl FluidProviderPlans {
     /// Plan only. Compare this replacement with the provider preimage during settlement.
     pub fn plan(
@@ -135,18 +919,7 @@ impl FluidProviderPlans {
         amount: u32,
         insert: bool,
     ) -> Option<Vec<u8>> {
-        let (position, face, expected) = endpoint;
-        let edit = abi::FluidProviderEdit {
-            position,
-            face,
-            state: expected.state,
-            incarnation: expected.incarnation,
-            expected: abi::Str::new(&expected.nbt),
-            fluid: abi::Str::from(fluid.id.as_str()),
-            components: abi::Str::new(&fluid.components),
-            amount,
-            insert,
-        };
+        let edit = provider_edit(endpoint, fluid, amount, insert);
         let mut result = Vec::new();
         // SAFETY: the descriptors and sink borrow their contents for this call.
         unsafe {
@@ -316,6 +1089,32 @@ impl NativeFluids {
             still_texture,
             flow_texture,
             properties,
+        })
+    }
+}
+
+/// Author ordinary source-bearing states without supplying a mutable fluid callback.
+#[derive(Clone, Copy)]
+pub struct RetainedSources(&'static abi::FluidWorldV1RetainedSources);
+
+pub fn require_retained_sources() -> Result<RetainedSources, InterfaceUnavailable> {
+    // SAFETY: this requires the complete append-only registration suffix.
+    unsafe { require_interface(abi::FLUID_WORLD, 1) }.map(RetainedSources)
+}
+
+impl RetainedSources {
+    /// Register already staged entityless states owned by the same block. The native
+    /// bucket owns the payment, the state transition, and the filled-item publication.
+    pub fn register(
+        self,
+        registry: &mut crate::Registry<'_>,
+        dry: &str,
+        wet: &str,
+        still: &str,
+    ) -> Result<(), crate::RegistrationError> {
+        // SAFETY: registration borrows the valid handle and selectors only here.
+        crate::RegistrationError::from_code(unsafe {
+            (self.0.register_retained_source)(registry.reg, dry.into(), wet.into(), still.into())
         })
     }
 }

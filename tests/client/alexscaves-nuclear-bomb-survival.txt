@@ -1,0 +1,99 @@
+# Real Survival crafting, paid placement and ignition, stock entity selection,
+# Shears, a single recovered block and rejoining with the original award.
+seed 12345
+area 1025 146 1025 1062 158 1040
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing true
+cmd fill 1025 149 1025 1062 149 1040 minecraft:bedrock
+cmd fill 1025 150 1025 1062 155 1040 minecraft:air
+cmd setblock 1028 150 1032 minecraft:crafting_table
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1030.5,150,1033.5],"yaw":180,"pitch":25}
+client wait_chunks
+cmd tp TestClient 1030.5 150 1033.5 180 25
+client wait_position {"pos":[1030.5,150,1033.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+cmd setblock 1032 150 1030 alexscaves:nuclear_siren[powered=false,waterlogged=false]
+cmd setblock 1032 150 1031 minecraft:comparator[facing=north]
+cmd setblock 1032 150 1032 minecraft:redstone_wire
+tick 4
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_block 4
+cmd item replace entity TestClient hotbar.1 with alexscaves:fissile_core 2
+cmd item replace entity TestClient hotbar.2 with alexscaves:uranium_rod 2
+cmd item replace entity TestClient hotbar.3 with alexscaves:block_of_uranium
+client hotbar_select {"slot":4}
+client look_at {"pos":[1028.99,150.55,1032.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1032]}
+client-step 6 use {"phase":"tap"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":9,"button":1}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":8,"button":1}
+client slot_click {"slot":39,"button":0}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":40,"button":0}
+client slot_click {"slot":5,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":41,"button":0}
+client close_screen
+tick 5
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:nuclear_bomb",count:1}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/nuclear_bomb=true}]
+expect ^Test passed. Count: 1$
+client hotbar_select {"slot":4}
+client look_at {"pos":[1030.5,149.99,1030.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,149,1030]}
+client-step 7 use {"phase":"tap"}
+cmd execute if block 1030 150 1030 alexscaves:nuclear_bomb unless data entity TestClient Inventory[{id:"alexscaves:nuclear_bomb"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:flint_and_steel
+client hotbar_select {"slot":0}
+client look_at {"pos":[1030.5,150.7,1030.999]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1030]}
+client-step 9 use {"phase":"tap"}
+cmd execute if block 1030 150 1030 minecraft:air if entity @e[type=alexscaves:nuclear_bomb] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:flint_and_steel",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+client assert_sound {"id":"minecraft:entity.tnt.primed","since_tick":0}
+tick 32
+cmd execute if block 1032 150 1030 alexscaves:nuclear_siren[powered=false,waterlogged=false] if block 1032 150 1032 minecraft:redstone_wire[power=15]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with minecraft:shears
+client hotbar_select {"slot":1}
+client look_at {"pos":[1030.5,150.6,1030.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 7 use {"phase":"tap"}
+cmd execute unless entity @e[type=alexscaves:nuclear_bomb] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shears",components:{"minecraft:damage":1}}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defuse_nuclear_bomb=true}]
+expect ^Test passed. Count: 1$
+client assert_sound {"id":"alexscaves:nuclear_bomb_defuse","since_tick":0}
+tick 16
+cmd execute if block 1032 150 1032 minecraft:redstone_wire[power=0]
+expect ^Test passed$
+cmd tp TestClient 1030.5 150 1030.5 180 25
+client wait_position {"pos":[1030.5,150,1030.5],"tolerance":0.2}
+tick 15
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:nuclear_bomb",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:nuclear_bomb"}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:nuclear_bomb",count:1}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defuse_nuclear_bomb=true}] unless entity @e[type=alexscaves:nuclear_bomb]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

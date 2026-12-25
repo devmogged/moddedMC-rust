@@ -12,7 +12,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::ProceduralStructureStart,
-    content::{Content, World, WorldExtension},
+    content::{Block, Content, State as BlockState, World, WorldExtension},
     mobs::{self, Spawn, SpawnCategory, SpawnLocation, SpawnRule},
     resources::{self, RecipeCache},
     structure_cells::{self, Mirror, Rotation},
@@ -22,6 +22,9 @@ use moddedmc_api::{
 
 pub(super) const ID: &str = "alexscaves:abyssal_ruins";
 pub(crate) const MINE_GUARDIAN: &str = "alexscaves:mine_guardian";
+pub(crate) const PENDING_WRECK: &str = "alexscaves:pending_abyssal_wreck";
+const CAVE_AIR: &str = "minecraft:cave_air";
+const FLOAT_STEPS: i32 = 1 << 24;
 const LOOT: &str = "alexscaves:chests/abyssal_ruins";
 const BARREL: &str = "alexscaves:rusty_barrel";
 const MARKER: &str = "minecraft:structure_block";
@@ -43,9 +46,20 @@ const DIGESTS: [&str; 4] = [
     "2024f57e32abf6d95def076c17509856ffb2325c62be35deb88d7ff3c1daea0c",
 ];
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Marker {
+    Loot([i32; 3]),
+    Submarine([i32; 3], bool),
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Wreck {
+    damaged: bool,
+}
+
 struct Template {
     raw: RawTemplate,
-    loot: Vec<[i32; 3]>,
+    markers: Vec<Marker>,
 }
 
 impl Template {
@@ -62,7 +76,7 @@ impl Template {
             return None;
         }
         let mut states = BTreeMap::new();
-        let mut loot = Vec::new();
+        let mut markers = Vec::new();
         for cell in &raw.blocks {
             if cell
                 .pos
@@ -90,23 +104,24 @@ impl Template {
                 match kind.as_str() {
                     "loot_chest" => {
                         let [x, y, z] = cell.pos;
-                        loot.push([x, y - 1, z]);
+                        markers.push(Marker::Loot([x, y - 1, z]));
                     }
-                    // The native Submarine is a separate missing actor. Remove its
-                    // authoring marker, never substitute a vanilla boat.
-                    "submarine" | "submarine_damaged" => {}
+                    "submarine" => markers.push(Marker::Submarine(cell.pos, false)),
+                    "submarine_damaged" => markers.push(Marker::Submarine(cell.pos, true)),
                     _ => return None,
                 }
             }
         }
-        if loot.is_empty()
-            || loot
-                .iter()
-                .any(|cell| states.get(cell).copied() != Some((BARREL, true)))
-        {
-            return None;
+        let mut found_loot = false;
+        for &marker in &markers {
+            if let Marker::Loot(cell) = marker {
+                if states.get(&cell).copied() != Some((BARREL, true)) {
+                    return None;
+                }
+                found_loot = true;
+            }
         }
-        Some(Self { raw, loot })
+        found_loot.then_some(Self { raw, markers })
     }
 }
 
@@ -117,6 +132,80 @@ impl Cell {
             Some(Value::String(kind)) if kind == "alexscaves:metal_barrel"
         )
     }
+}
+
+pub(crate) fn require_wreck(content: Content) -> Result<(), InterfaceUnavailable> {
+    content.require_active_entity_tick_end()?;
+    content.require_block_itemless()?;
+    content.require_state_shapes()?;
+    content.require_extension(WorldExtension::ContentEntityReplacement)
+}
+
+pub(crate) fn register_wreck(
+    content: Content,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    // Worldgen workers cannot spawn live entities. Their handoff belongs only to
+    // the marker's chunk, survives chunk unload, and is never a player item.
+    content.add_block(
+        registry,
+        &Block {
+            id: PENDING_WRECK,
+            display_name: "Pending Abyssal Wreck",
+            entity: PENDING_WRECK,
+            item_model: "",
+            states: &[BlockState {
+                properties: "",
+                physical: "minecraft:structure_void",
+                model: "moddedmc:block/empty",
+                rotating_model: "",
+                x: 0,
+                y: 0,
+                orientation: [0.0, 0.0, 0.0, 1.0],
+                shape: &[],
+            }],
+        },
+        None,
+    )?;
+    content.set_state_shapes(registry, PENDING_WRECK, &[], &[], None)?;
+    content.set_block_itemless(registry, PENDING_WRECK, None)
+}
+
+pub(crate) fn is_wreck(state: u32) -> bool {
+    crate::CONTENT
+        .get()
+        .and_then(|content| content.state(PENDING_WRECK))
+        == Some(state)
+}
+
+pub(crate) fn tick_wreck(world: World<'_>, now: i64, pos: Pos, state: u32, incarnation: u64) {
+    // A marker usually exits on its first active tick. A chunk-edge target can
+    // wait for the containing hull volume without keeping any neighbor loaded.
+    if now % 5 != 0 {
+        return;
+    }
+    let Some(current) = world.entity_snapshot(pos) else {
+        return;
+    };
+    if current.state != state || current.incarnation != incarnation {
+        return;
+    }
+    let Some(air) = crate::CONTENT
+        .get()
+        .and_then(|content| content.state(CAVE_AIR))
+    else {
+        return;
+    };
+    let Ok(wreck) = fastnbt::from_bytes::<Wreck>(&current.nbt) else {
+        return;
+    };
+    if crate::submarine::from_ruin(world, pos, wreck.damaged) {
+        world.compare_replace_entity(pos, &current, air, None);
+    }
+}
+
+fn damaged_wreck(roll: i32) -> bool {
+    roll > FLOAT_STEPS / 2
 }
 
 type Catalog = [Template; DIGESTS.len()];
@@ -323,12 +412,9 @@ fn resolve_floor(
 fn runtime_state(state: &State, rotation: Rotation) -> Option<u32> {
     let content = crate::CONTENT.get()?;
     if state.name == MARKER {
-        return content.state("minecraft:cave_air");
+        return content.state(CAVE_AIR);
     }
-    let name = match state.name.as_str() {
-        "minecraft:chain" => "minecraft:iron_chain",
-        name => name,
-    };
+    let name = super::templates::release_block_name(&state.name);
     let native = name.starts_with("alexscaves:");
     let selector = if state.properties.is_empty() {
         name.to_owned()
@@ -429,15 +515,50 @@ pub(super) fn place(piece: &mut Piece<'_>, context: PieceContext<'_>) {
         }
     }
     let mut loot_seeds = BTreeMap::new();
-    for &local in &template.loot {
-        if piece.read(world_pos(local)).is_some() {
-            let Some(seed) = piece.next_i64() else { return };
-            loot_seeds.insert(local, seed);
+    let mut wrecks = BTreeMap::new();
+    for &marker in &template.markers {
+        let local = match marker {
+            Marker::Loot(local) | Marker::Submarine(local, _) => local,
+        };
+        if piece.read(world_pos(local)).is_none() {
+            continue;
+        }
+        match marker {
+            Marker::Loot(local) => {
+                let Some(seed) = piece.next_i64() else { return };
+                loot_seeds.insert(local, seed);
+            }
+            Marker::Submarine(local, damaged) => {
+                // RandomSource.nextFloat() supplies a 24-bit sample. Exactly
+                // 0.5 is a no-spawn result in the original damaged branch.
+                if damaged {
+                    let Some(roll) = piece.next_int(FLOAT_STEPS) else {
+                        return;
+                    };
+                    if !damaged_wreck(roll) {
+                        continue;
+                    }
+                }
+                let Some(state) = crate::CONTENT
+                    .get()
+                    .and_then(|content| content.state(PENDING_WRECK))
+                else {
+                    return;
+                };
+                let Ok(data) = fastnbt::to_bytes(&Wreck { damaged }) else {
+                    return;
+                };
+                wrecks.insert(local, (state, data));
+            }
         }
     }
     for cell in &template.raw.blocks {
         let pos = world_pos(cell.pos);
         let Some(old) = piece.read(pos) else { continue };
+        if let Some((state, data)) = wrecks.get(&cell.pos) {
+            piece.replace_with_block_entity(pos, old, *state, data);
+            continue;
+        }
         let state = palette[cell.state];
         match &cell.nbt {
             Some(data) if template.raw.palette[cell.state].name != MARKER => {
@@ -467,6 +588,14 @@ mod tests {
 
     fn pos(x: i32, y: i32, z: i32) -> Pos {
         Pos { x, y, z }
+    }
+
+    #[test]
+    fn the_damaged_marker_requires_strictly_more_than_half() {
+        assert!(!damaged_wreck(0));
+        assert!(!damaged_wreck(FLOAT_STEPS / 2));
+        assert!(damaged_wreck(FLOAT_STEPS / 2 + 1));
+        assert!(damaged_wreck(FLOAT_STEPS - 1));
     }
 
     #[test]
@@ -532,7 +661,29 @@ mod tests {
             }
         }
         let ruin = Template::new(template(BARREL, "loot_chest")).unwrap();
-        assert_eq!(ruin.loot, vec![[0, 0, 0]]);
+        assert_eq!(ruin.markers, [Marker::Loot([0, 0, 0])]);
+        for (name, damaged) in [("submarine", false), ("submarine_damaged", true)] {
+            let mut with_wreck = template(BARREL, "loot_chest");
+            with_wreck.size[1] = 3;
+            with_wreck.blocks.insert(
+                1,
+                Cell {
+                    pos: [0, 2, 0],
+                    state: 1,
+                    nbt: Some(HashMap::from([
+                        ("mode".to_owned(), Value::String("DATA".to_owned())),
+                        ("metadata".to_owned(), Value::String(name.to_owned())),
+                    ])),
+                },
+            );
+            assert_eq!(
+                Template::new(with_wreck).unwrap().markers,
+                [
+                    Marker::Submarine([0, 2, 0], damaged),
+                    Marker::Loot([0, 0, 0])
+                ],
+            );
+        }
         assert!(Template::new(template("minecraft:chest", "loot_chest")).is_none());
         assert!(Template::new(template(BARREL, "submarine_damaged")).is_none());
         let mut unhydrated = template(BARREL, "loot_chest");

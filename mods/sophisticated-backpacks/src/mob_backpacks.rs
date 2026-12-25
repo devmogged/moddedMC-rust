@@ -635,6 +635,14 @@ fn add_armor(
     }
 }
 
+/// Unopened mob bags can already own generated loot. Their separate opening
+/// policy must run before any inventory-over-item interaction can use them.
+pub(super) fn plain_for_stash(raw: &[u8]) -> bool {
+    [SPAWNED, CONTENTS, LEGACY_SPAWNED, LEGACY_CONTENTS]
+        .iter()
+        .all(|key| matches!(tank::field(raw, key), Some(None)))
+}
+
 /// Take the bounded loot image from an uninitialized carrier. The replacement
 /// and the archive are committed together by the caller.
 fn spawned_marker(raw: &[u8]) -> Option<Option<Value>> {

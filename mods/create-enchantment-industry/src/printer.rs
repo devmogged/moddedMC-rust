@@ -1105,3 +1105,114 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         BlockUseResult::Fail
     }
 }
+
+#[cfg(test)]
+mod template_selection_tests {
+    use super::*;
+
+    fn template(marker: i32, file: &str) -> Value {
+        fastnbt::nbt!({
+            "id": "create:schematic",
+            "count": 1,
+            "components": {"minecraft:custom_data": {"Marker": marker, "File": file}}
+        })
+    }
+
+    fn blanks(count: i32) -> Tag {
+        Tag::from([
+            ("id".into(), Value::String("create:empty_schematic".into())),
+            ("count".into(), Value::Int(count)),
+        ])
+    }
+
+    fn offer(state: &Tag, input: &Tag, held: bool) -> Proposal {
+        let state = fastnbt::to_bytes(state).unwrap();
+        let input = fastnbt::to_bytes(input).unwrap();
+        process(Offer {
+            world_id: 1,
+            position: Pos { x: 0, y: 100, z: 0 },
+            state: 1,
+            incarnation: 1,
+            rpm: 32.,
+            held,
+            entity: &state,
+            stack: &input,
+        })
+    }
+
+    fn pending(proposal: Proposal) -> Tag {
+        let Proposal::Hold {
+            entity: Some(state),
+        } = proposal
+        else {
+            panic!("expected a held input with an updated plan");
+        };
+        fastnbt::from_bytes(&state).unwrap()
+    }
+
+    fn finish(mut state: Tag, input: &Tag, charged_template: &Value, before: i32) -> Tag {
+        for remaining in (6..=50).rev() {
+            assert_eq!(state.get(TICKS), Some(&Value::Int(remaining)));
+            assert_eq!(amount(fluid(&state).unwrap()), Some(before));
+            assert_eq!(
+                compound(state.get(ACTIVE)).unwrap().get("Template"),
+                Some(charged_template)
+            );
+            state = pending(offer(&state, input, true));
+        }
+        assert_eq!(state.get(TICKS), Some(&Value::Int(5)));
+        assert_eq!(amount(fluid(&state).unwrap()), Some(before));
+        let Proposal::Convert {
+            entity,
+            consumed,
+            outputs,
+        } = offer(&state, input, true)
+        else {
+            panic!("expected one ordinary paid conversion");
+        };
+        assert_eq!(consumed, 1);
+        assert_eq!(outputs.len(), 1);
+        assert_eq!(
+            fastnbt::from_bytes::<Tag>(&outputs[0]).unwrap(),
+            compound(Some(charged_template)).unwrap().clone()
+        );
+        let result = fastnbt::from_bytes::<Tag>(&entity).unwrap();
+        assert_eq!(amount(fluid(&result).unwrap()), Some(before - 10));
+        assert!(!result.contains_key(ACTIVE));
+        assert_eq!(result.get(TICKS), Some(&Value::Int(-1)));
+        result
+    }
+
+    #[test]
+    fn a_new_selected_schematic_only_applies_to_the_next_paid_print() {
+        // Begin with the same synthetic component shape as the checked-in
+        // cei-printer-schematic fixture; File is only item data, not an input.
+        let first = template(69, "station.nbt");
+        let next = template(70, "workshop.nbt");
+        let original = Tag::from([
+            (TEMPLATE.into(), first.clone()),
+            (
+                "Tanks".into(),
+                fastnbt::nbt!([{"TankContent": {"Fluid": {
+                    "id": "create_enchantment_industry:ink",
+                    "amount": 25
+                }}}]),
+            ),
+        ]);
+        let two = blanks(2);
+        assert!(matches!(
+            offer(&original, &two, false),
+            Proposal::Hold { entity: None }
+        ));
+        let mut active = pending(offer(&original, &two, true));
+        // The template selection can change while the original is printing.
+        active.insert(TEMPLATE.into(), next.clone());
+        let settled = finish(active, &two, &first, 25);
+        assert_eq!(settled.get(TEMPLATE), Some(&next));
+
+        let remaining = blanks(1);
+        let active = pending(offer(&settled, &remaining, true));
+        let settled = finish(active, &remaining, &next, 15);
+        assert_eq!(settled.get(TEMPLATE), Some(&next));
+    }
+}

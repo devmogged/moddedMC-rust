@@ -8,7 +8,6 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             "tectonic_shard",
             "Tectonic Shard",
             nbt!({
-                "minecraft:damage_resistant": { "types": "#minecraft:is_fire" },
                 "minecraft:custom_name": {
                     "text": "Tectonic Shard",
                     "color": "dark_red",

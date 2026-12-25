@@ -1,0 +1,32 @@
+# Exact Volcanic Core contact with no adjacent lava or suffocation at head height.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 0 0 15 15
+await-cmd 30 ^Test passed$ && execute if loaded 10 151 6
+cmd fill 2 149 3 15 155 9 minecraft:air
+cmd fill 2 150 3 15 150 9 minecraft:stone
+cmd tick freeze
+await 8 The game is frozen
+cmd summon minecraft:husk 4.5 151.95 6.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["core_plain"]}
+cmd summon minecraft:husk 7.5 151.95 6.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["core_frost"]}
+cmd summon minecraft:blaze 10.5 151.95 6.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["core_immune"]}
+cmd summon item 13.5 151.95 6.5 {NoGravity:1b,PickupDelay:32767s,Item:{id:"minecraft:stick",count:1},Tags:["core_not_living"]}
+cmd item replace entity @e[tag=core_frost,limit=1] armor.feet with minecraft:iron_boots[minecraft:enchantments={"minecraft:frost_walker":1}]
+cmd setblock 4 151 6 alexscaves:volcanic_core
+cmd setblock 7 151 6 alexscaves:volcanic_core
+cmd setblock 10 151 6 alexscaves:volcanic_core
+cmd setblock 13 151 6 alexscaves:volcanic_core
+cmd tick step 2
+await-cmd 8 following entity data: 19\.06f$ && data get entity @e[tag=core_plain,limit=1] Health
+await-cmd 8 following entity data: (?:5[7-9]|60)s$ && data get entity @e[tag=core_plain,limit=1] Fire
+await-cmd 8 following entity data: 20f$ && data get entity @e[tag=core_frost,limit=1] Health
+await-cmd 8 following entity data: (?:0|-1|-20)s$ && data get entity @e[tag=core_frost,limit=1] Fire
+await-cmd 8 following entity data: 20f$ && data get entity @e[tag=core_immune,limit=1] Health
+await-cmd 8 following entity data: (?:0|-1|-20)s$ && data get entity @e[tag=core_immune,limit=1] Fire
+await-cmd 8 following entity data: (?:0|-1|-20)s$ && data get entity @e[tag=core_not_living,limit=1] Fire
+reject-log (?i)panic|failed to register
+stop

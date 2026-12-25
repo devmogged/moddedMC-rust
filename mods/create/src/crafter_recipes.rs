@@ -1,7 +1,10 @@
 //! Create's mechanical crafting recipe type.
 use super::{Json, ResultStack, Value, read_ingredient};
 use serde::Deserialize;
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 pub(crate) const MAX_GRID_SIDE: usize = 9;
 
@@ -97,6 +100,7 @@ impl AutomaticCraft {
         path: &str,
         bytes: &[u8],
         tags: &mut impl FnMut(&str) -> Vec<String>,
+        ordered: &mut impl FnMut(&str) -> Option<Arc<[String]>>,
     ) -> Option<Self> {
         let (namespace, path) = path.split_once(":recipe/")?;
         let path = path.strip_suffix(".json")?;
@@ -153,15 +157,7 @@ impl AutomaticCraft {
                 (!values.is_empty()).then_some(Some(values))
             })
             .collect::<Option<Vec<_>>>()?;
-        let square_compression = if !matches!(raw.len(), 4 | 9) || raw.iter().any(Option::is_none) {
-            Some(false)
-        } else if raw.iter().all(|cell| *cell == raw[0]) {
-            Some(true)
-        } else if cells.iter().any(|cell| *cell != cells[0]) {
-            Some(false)
-        } else {
-            None
-        };
+        let square_compression = square_from_raw(&raw, &cells, ordered);
         cells.resize(width * height, None);
         Some(Self {
             id: format!("{namespace}:{path}"),
@@ -174,6 +170,42 @@ impl AutomaticCraft {
             square_compression,
         })
     }
+}
+
+fn square_from_raw(
+    raw: &[Option<&Json>],
+    cells: &[Option<HashSet<String>>],
+    ordered: &mut impl FnMut(&str) -> Option<Arc<[String]>>,
+) -> Option<bool> {
+    if !matches!(raw.len(), 4 | 9) || raw.iter().any(Option::is_none) {
+        return Some(false);
+    }
+    if raw.iter().all(|cell| *cell == raw[0]) {
+        return Some(true);
+    }
+    let decoded = raw
+        .iter()
+        .flatten()
+        .map(|cell| moddedmc_processing_ingredients::ordered_plain_items(cell, ordered))
+        .collect::<Option<Vec<_>>>();
+    if let Some(real) = decoded {
+        // Create ItemHelper.matchAllIngredients compares the exact ordered ItemStack
+        // identities, not sets, and ignores their count and components.
+        return Some(real.iter().all(|cell| *cell == real[0]));
+    }
+    if cells.iter().any(|cell| *cell != cells[0]) {
+        return Some(false);
+    }
+    // A direct item and a single-member tag give the same one-entry Java list.
+    // The legacy unordered index cannot prove order or multiplicity beyond this.
+    (cells[0].as_ref()?.len() == 1
+        && raw.iter().flatten().all(|ingredient| {
+            !ingredient.is_array()
+                || ingredient
+                    .as_array()
+                    .is_some_and(|values| values.len() == 1)
+        }))
+    .then_some(true)
 }
 
 fn ordinary_ingredient(value: &Json, allow_list: bool) -> bool {
@@ -305,6 +337,7 @@ mod automation_tests {
             "minecraft:recipe/orange_dye_from_red_yellow.json",
             br#"{"type":"minecraft:crafting_shapeless","ingredients":["minecraft:red_dye","minecraft:yellow_dye"]}"#,
             &mut tags,
+            &mut |_: &str| None,
         ).unwrap();
         assert!(recipe.matches_source(None, Some(id)));
         assert!(!recipe.matches_source(Some(id), Some(synthetic)));
@@ -321,21 +354,42 @@ mod automation_tests {
         let path = "example:recipe/proof.json";
         let mut tags = |_: &str| vec!["minecraft:iron_ingot".to_owned()];
         let shaped = br#"{"type":"minecraft:crafting_shaped","pattern":["   "," XX"," XX"],"key":{"X":{"item":"minecraft:iron_ingot"}}}"#;
-        let shape = AutomaticCraft::parse(path, shaped, &mut tags).unwrap();
+        let shape = AutomaticCraft::parse(path, shaped, &mut tags, &mut |_: &str| None).unwrap();
         assert_eq!((shape.width, shape.height), (2, 2));
         assert_eq!(shape.square_compression, Some(true));
         let holed = br#"{"type":"minecraft:crafting_shaped","pattern":["XX","X "],"key":{"X":{"item":"minecraft:iron_ingot"}}}"#;
-        let shape = AutomaticCraft::parse(path, holed, &mut tags).unwrap();
+        let shape = AutomaticCraft::parse(path, holed, &mut tags, &mut |_: &str| None).unwrap();
         assert!(shape.cells[3].is_none());
         assert_eq!(shape.square_compression, Some(false));
-        let ambiguous = br##"{"type":"minecraft:crafting_shapeless","ingredients":["minecraft:iron_ingot","minecraft:iron_ingot","minecraft:iron_ingot","#example:iron"]}"##;
-        let shape = AutomaticCraft::parse(path, ambiguous, &mut tags).unwrap();
-        assert_eq!(shape.square_compression, None);
+        let aliases = br##"{"type":"minecraft:crafting_shapeless","ingredients":["minecraft:iron_ingot","minecraft:iron_ingot","minecraft:iron_ingot","#example:iron"]}"##;
+        let shape = AutomaticCraft::parse(path, aliases, &mut tags, &mut |_: &str| None).unwrap();
+        assert_eq!(shape.square_compression, Some(true));
+        let ordered_aliases = br##"{"type":"minecraft:crafting_shapeless","ingredients":[["minecraft:iron_ingot","minecraft:gold_ingot"],["minecraft:gold_ingot","minecraft:iron_ingot"],["minecraft:iron_ingot","minecraft:gold_ingot"],["minecraft:iron_ingot","minecraft:gold_ingot"]]}"##;
+        let shape =
+            AutomaticCraft::parse(path, ordered_aliases, &mut tags, &mut |_: &str| None).unwrap();
+        assert_eq!(shape.square_compression, Some(false));
+        let tag_aliases = br##"{"type":"minecraft:crafting_shapeless","ingredients":["#demo:aa","#demo:bb","#demo:aa","#demo:bb"]}"##;
+        let first = [
+            "minecraft:iron_ingot".to_owned(),
+            "minecraft:gold_ingot".to_owned(),
+        ];
+        let mut members = |_: &str| first.to_vec();
+        let unresolved =
+            AutomaticCraft::parse(path, tag_aliases, &mut members, &mut |_| None).unwrap();
+        assert_eq!(unresolved.square_compression, None);
+        let proof = |_: &str| Some(Arc::<[String]>::from(first.clone()));
+        let exact = AutomaticCraft::parse(path, tag_aliases, &mut members, &mut { proof }).unwrap();
+        assert_eq!(exact.square_compression, Some(true));
         assert!(
-            AutomaticCraft::parse("example:recipe/proof_manual_only.json", shaped, &mut tags)
-                .is_none()
+            AutomaticCraft::parse(
+                "example:recipe/proof_manual_only.json",
+                shaped,
+                &mut tags,
+                &mut |_: &str| None
+            )
+            .is_none()
         );
         let custom = br#"{"type":"minecraft:crafting_shapeless","ingredients":[{"type":"neoforge:components","item":"minecraft:iron_ingot"}]}"#;
-        assert!(AutomaticCraft::parse(path, custom, &mut tags).is_none());
+        assert!(AutomaticCraft::parse(path, custom, &mut tags, &mut |_: &str| None).is_none());
     }
 }

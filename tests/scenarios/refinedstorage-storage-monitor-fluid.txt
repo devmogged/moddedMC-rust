@@ -41,9 +41,11 @@ wait 0.5
 expect Inserted 1 items
 bot expect slot 37 minecraft:air 0
 await-cmd 5 following block data: 1L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+# A second use inside 500 ms repeats insertion instead of opening the monitor.
+wait 0.75
 bot hotbar 8
 bot use 1026 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
 bot inventory-click 46 left
 wait 0.5
 expect Extracted 1 items

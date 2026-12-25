@@ -9,13 +9,23 @@ use pumpkin_world::generation::structure::native::{
     self, Context, FloorPlan, Handler, Pieces, Region,
 };
 
-pub static TERRAIN: abi::WorldgenStructureTerrainV1 = abi::WorldgenStructureTerrainV1 {
-    size: size_of::<abi::WorldgenStructureTerrainV1>(),
-    sample,
-    ocean_floor,
-    floor,
-    align_floor,
+pub static TERRAIN: abi::WorldgenStructureTerrainV1Solid = abi::WorldgenStructureTerrainV1Solid {
+    base: abi::WorldgenStructureTerrainV1 {
+        size: size_of::<abi::WorldgenStructureTerrainV1Solid>(),
+        sample,
+        ocean_floor,
+        floor,
+        align_floor,
+    },
+    solid,
 };
+
+unsafe extern "C" fn solid(raw: *mut c_void, pos: Pos) -> i32 {
+    // SAFETY: this bounded read borrows the same active piece as sample.
+    unsafe { raw.cast::<Region<'_>>().as_ref() }
+        .and_then(|region| region.terrain(vector(pos)))
+        .map_or(-1, |id| i32::from(id.to_state().is_solid()))
+}
 
 unsafe extern "C" fn sample(
     raw: *mut c_void,
@@ -422,11 +432,138 @@ fn positions(bounds: BlockBox) -> [Pos; 2] {
     })
 }
 
+const BIOME_L1_SLOTS: usize = 4096;
+const BIOME_L2_SHARDS: usize = 64;
+const BIOME_L2_SLOTS_PER_SHARD: usize = 1024;
+
+#[derive(Clone, Copy)]
+struct BiomeCacheEntry {
+    seed: i64,
+    dim_tag: u64,
+    quart: [i32; 3],
+    biome: &'static str,
+    valid: bool,
+}
+
+impl BiomeCacheEntry {
+    const EMPTY: Self = Self {
+        seed: 0,
+        dim_tag: 0,
+        quart: [0; 3],
+        biome: "",
+        valid: false,
+    };
+
+    #[inline]
+    const fn matches(&self, seed: i64, dim_tag: u64, quart: [i32; 3]) -> bool {
+        self.valid
+            && self.seed == seed
+            && self.dim_tag == dim_tag
+            && self.quart[0] == quart[0]
+            && self.quart[1] == quart[1]
+            && self.quart[2] == quart[2]
+    }
+}
+
+thread_local! {
+    static START_BIOME_CACHE: std::cell::RefCell<Box<[BiomeCacheEntry]>> =
+        std::cell::RefCell::new(vec![BiomeCacheEntry::EMPTY; BIOME_L1_SLOTS].into_boxed_slice());
+}
+
+type BiomeL2Shard = std::sync::RwLock<Box<[BiomeCacheEntry]>>;
+
+fn shared_biome_cache() -> &'static [BiomeL2Shard; BIOME_L2_SHARDS] {
+    static SHARED: std::sync::OnceLock<Box<[BiomeL2Shard; BIOME_L2_SHARDS]>> =
+        std::sync::OnceLock::new();
+    SHARED.get_or_init(|| {
+        Box::new(std::array::from_fn(|_| {
+            std::sync::RwLock::new(
+                vec![BiomeCacheEntry::EMPTY; BIOME_L2_SLOTS_PER_SHARD].into_boxed_slice(),
+            )
+        }))
+    })
+}
+
+#[inline]
+const fn biome_cache_hash(seed: i64, dim_tag: u64, quart: [i32; 3]) -> usize {
+    let mut h = (seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ dim_tag;
+    h = h.wrapping_mul(0x517C_C1B7_2722_0A95) ^ (quart[0] as u32 as u64);
+    h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (quart[1] as u32 as u64);
+    h = h.wrapping_mul(0x517C_C1B7_2722_0A95) ^ (quart[2] as u32 as u64);
+    (h ^ (h >> 32)) as usize
+}
+
 unsafe extern "C" fn start_biome(raw: *mut c_void, pos: Pos) -> Str {
     // SAFETY: this call borrows the start context.
-    unsafe { raw.cast::<Start<'_, '_, '_>>().as_mut() }
-        .and_then(|start| start.context.biome_at([pos.x, pos.y, pos.z]))
-        .map_or(Str::EMPTY, |biome| Str::from(biome.registry_id))
+    let Some(start) = (unsafe { raw.cast::<Start<'_, '_, '_>>().as_mut() }) else {
+        return Str::EMPTY;
+    };
+    let quart = [pos.x, pos.y, pos.z];
+    let generation = &start.context.generation;
+    let seed = generation.seed;
+    let dim_tag = ((generation.min_y as u32 as u64) << 32)
+        | ((u64::from(generation.height)) << 16)
+        | ((generation.sea_level as u16) as u64);
+    let hash = biome_cache_hash(seed, dim_tag, quart);
+    let l1_slot = hash & (BIOME_L1_SLOTS - 1);
+    let cached = START_BIOME_CACHE.with(|cell| {
+        let entry = cell.borrow()[l1_slot];
+        entry.matches(seed, dim_tag, quart).then_some(entry.biome)
+    });
+    if let Some(biome) = cached {
+        return if biome.is_empty() {
+            Str::EMPTY
+        } else {
+            Str::from(biome)
+        };
+    }
+
+    let l2_shard = (hash >> 12) & (BIOME_L2_SHARDS - 1);
+    let l2_slot = hash & (BIOME_L2_SLOTS_PER_SHARD - 1);
+    let shared = &shared_biome_cache()[l2_shard];
+    let l2_hit = shared.try_read().ok().and_then(|guard| {
+        let entry = guard[l2_slot];
+        entry.matches(seed, dim_tag, quart).then_some(entry.biome)
+    });
+    if let Some(biome) = l2_hit {
+        START_BIOME_CACHE.with(|cell| {
+            cell.borrow_mut()[l1_slot] = BiomeCacheEntry {
+                seed,
+                dim_tag,
+                quart,
+                biome,
+                valid: true,
+            };
+        });
+        return if biome.is_empty() {
+            Str::EMPTY
+        } else {
+            Str::from(biome)
+        };
+    }
+
+    let biome_id = start
+        .context
+        .biome_at(quart)
+        .map_or("", |biome| biome.registry_id);
+    let entry = BiomeCacheEntry {
+        seed,
+        dim_tag,
+        quart,
+        biome: biome_id,
+        valid: true,
+    };
+    START_BIOME_CACHE.with(|cell| {
+        cell.borrow_mut()[l1_slot] = entry;
+    });
+    if let Ok(mut guard) = shared.try_write() {
+        guard[l2_slot] = entry;
+    }
+    if biome_id.is_empty() {
+        Str::EMPTY
+    } else {
+        Str::from(biome_id)
+    }
 }
 
 unsafe extern "C" fn start_ocean_floor(raw: *mut c_void, x: i32, z: i32) -> i32 {

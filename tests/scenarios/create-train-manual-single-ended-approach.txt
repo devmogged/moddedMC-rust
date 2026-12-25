@@ -1,0 +1,36 @@
+# Reversing a real single-ended Controls block does not offer a free platform behind the train.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2453.5 101 2447.5 -90 35
+await 8 \[bot\] teleported to .*2453\.5.*2447\.5
+bot use 2454 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2453 99 2450
+await-cmd 8 Track Station targets 2454 100 2449 Connected && station 2453 100 2450
+cmd item replace entity tester weapon.mainhand with minecraft:air
+cmd tp tester 2451.5 101 2452.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 100 2450
+await 8 Drive with W/S
+bot expect riding minecraft:item_display
+cmd tick freeze
+await 8 The game is frozen
+bot input back
+wait 0.3
+cmd tick sprint 7t
+await 10 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
+bot input jump
+wait 0.3
+cmd tick sprint 90t
+await 12 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Track Station targets 2454 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2453 100 2450
+await-cmd 8 ^Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+bot expect riding minecraft:item_display
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

@@ -1,0 +1,104 @@
+# In a real external-result menu, the Player pays before network providers.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -6 -6 6 6
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded -1 150 0
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:grid
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd setblock 1 150 0 refinedstorage:external_storage[facing=east]
+cmd setblock 2 150 0 minecraft:barrel
+cmd item replace block 2 150 0 container.0 with minecraft:bucket[minecraft:custom_data={NetworkMarker:4462}]
+cmd item replace block 2 150 0 container.1 with minecraft:bucket 3
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5 180 28
+await 10 \[bot\] teleported to .*3\.5
+cmd item replace entity tester hotbar.1 with minecraft:bucket[minecraft:custom_data={PlayerMarker:4462}]
+cmd item replace entity tester hotbar.2 with minecraft:bucket 2
+bot hotbar 0
+bot use 0 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 0 water_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok cursor water_bucket 1
+# The ordinary result is on the cursor and only one real carried bucket paid.
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:water_bucket"}] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",components:{"minecraft:custom_data":{PlayerMarker:4462}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:3}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0]
+bot inventory-click 81 left
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+bot inventory-close
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded -1 150 0
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:3}]
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:999L}]}}
+bot hotbar 7
+bot use 0 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:lava_bucket 1
+await 8 \[bot\] expect inventory ok slot 0 lava_bucket 1
+bot inventory-click 0 shift-left
+wait 1
+bot expect cursor minecraft:air 0
+await-cmd 8 ^Test passed$ && execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:999L}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}]
+cmd data modify block -1 150 0 refinedstorage_storage_block.fluids[0].amount set value 1000L
+bot inventory-click 0 shift-left
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[{Slot:2b,id:"minecraft:bucket"}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:3}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0]
+bot expect cursor minecraft:air 0
+bot inventory-close
+# Offhand is still player inventory and takes precedence over the wired Barrel.
+cmd item replace entity tester weapon.offhand with minecraft:bucket
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L}]}}
+bot use 0 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 0 water_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok cursor water_bucket 1
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{Slot:-106b,id:"minecraft:bucket"}] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",components:{"minecraft:custom_data":{PlayerMarker:4462}}}] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",components:{"minecraft:custom_data":{NetworkMarker:4462}}}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:3}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0]
+bot inventory-click 88 left
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:7b,id:"minecraft:water_bucket",count:1}]
+bot inventory-close
+# The same legacy screen pays a Wireless device's last FE without returning the cursor.
+cmd setblock 0 151 0 refinedstorage:wireless_transmitter[facing=down]
+cmd tp tester 0.5 150 -2.5 0 21
+await Teleported tester
+cmd item replace entity tester hotbar.6 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":10L,GridMarker:4462}]
+cmd item replace entity tester hotbar.3 with minecraft:bucket
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L}]}}
+bot hotbar 6
+bot use 0 150 0 north
+await 10 Wireless Grid bound to this Controller
+bot use-item main
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:6b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":5L,GridMarker:4462}}}]
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 0 water_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok cursor water_bucket 1
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:6b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":0L,GridMarker:4462}}}] unless data entity tester Inventory[{Slot:3b,id:"minecraft:bucket"}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:3}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0]
+bot inventory-close
+bot quit
+stop
+reject (?i)panicked|trapped|\[bot\] error:

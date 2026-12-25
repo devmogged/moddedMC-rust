@@ -1,0 +1,123 @@
+# Refined 3.2.1: live jobs retain their selected mapped Pattern ID, not just its recipe.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add -5 -5 5 5
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
+cmd difficulty peaceful
+cmd fill -5 149 -5 5 149 5 minecraft:bedrock
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock -1 150 0 refinedstorage:autocrafter[facing=west]
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock -1 150 -1 refinedstorage:autocrafter[facing=west]
+cmd setblock 0 150 -1 refinedstorage:grid
+cmd setblock 1 150 -1 refinedstorage:1k_storage_block
+cmd data merge block 1 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:oak_log",count:1},amount:64L}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 2.5
+await 10 \[bot\] teleported to
+bot hotbar 0
+cmd data merge block 0 150 1 {refinedstorage_grid:{cursor:9,slots:[{id:"minecraft:oak_log",count:1},{},{},{},{},{},{},{},{}]}}
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+await Replaced a slot on tester
+bot use 0 150 1
+wait 0.35
+await 6 Pattern encoded with actual recipe identity and output
+bot use -1 150 0
+wait 0.35
+await 6 Autocrafter Pattern installed
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+await Replaced a slot on tester
+bot use 0 150 1
+wait 0.35
+await 6 Pattern encoded with actual recipe identity and output
+bot use 1 150 0
+wait 0.35
+await 6 Autocrafter Pattern installed
+# Two distinct paid cards with the same output. Choose the positive-X machine.
+cmd data merge block 1 150 0 {refinedstorage_autocrafting:{pri:10}}
+cmd tp tester 0.5 150 -3.5
+await 8 \[bot\] teleported to
+bot use 0 150 -1
+wait 0.5
+bot expect inventory-within 7 slot 50 minecraft:chest 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 50 minecraft:crafting_table 1
+bot inventory-close
+wait 0.4
+bot use 0 150 -1
+bot expect inventory-within 12 slot 50 minecraft:crafting_table 1
+bot expect inventory-within 12 slot 0 minecraft:oak_planks 1
+bot inventory-click 0 left
+wait 0.5
+bot expect inventory-within 7 slot 4 minecraft:oak_planks 1
+bot inventory-click 45 left
+wait 0.5
+bot expect inventory-within 7 slot 49 minecraft:lime_dye 1
+bot inventory-click 49 left
+wait 0.3
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{original:64L}
+bot use 1 150 0
+bot expect inventory-within 7 slot 0 minecraft:oak_planks 4
+bot inventory-click 18 left
+wait 0.4
+await 8 Installed Pattern returned
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:pattern"}] unless data block 1 150 0 refinedstorage_autocrafting.patterns[0] if data block -1 150 0 refinedstorage_autocrafting.patterns[0]
+# An independently encoded matching card is still installed. Old code silently
+# advances using that other provider. The selected job must stop where it was.
+cmd data modify block 0 150 1 rs_test_remaining set from block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 6 Modified block data
+cmd tick sprint 70t
+await 30 commands.tick.sprint.report
+cmd data modify block 0 150 1 rs_test_remaining set from block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 6 Nothing changed\. The specified properties already have these values$
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 0.5 150 1.5
+await 8 \[bot\] teleported to
+wait 1
+cmd data modify block 0 150 1 rs_test_remaining set from block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 6 Nothing changed\. The specified properties already have these values$
+await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+# Move four actual Speed Upgrades to the new provider and reinstall the paid
+# original somewhere else. The task owner is still the original root machine.
+bot hotbar 1
+cmd item replace entity tester hotbar.1 with refinedstorage:speed_upgrade 4
+await Replaced a slot on tester
+bot use -1 150 -1
+wait 0.15
+bot use -1 150 -1
+wait 0.15
+bot use -1 150 -1
+wait 0.15
+bot use -1 150 -1
+wait 0.15
+bot hotbar 0
+# The destination mode requires a signal. All four upgrades and the real card
+# stay physically installed, yet this still cannot advance an unpowered step.
+cmd data merge block -1 150 -1 {refinedstorage_autocrafting:{needsSignal:1b}}
+bot use -1 150 -1
+wait 0.4
+await 6 Autocrafter Pattern installed
+await-cmd 7 ^Test passed$ && execute if data block -1 150 -1 refinedstorage_autocrafting{speedUpgrades:4b,needsSignal:1b} if data block -1 150 -1 refinedstorage_autocrafting.patterns[0]
+cmd tick sprint 60t
+await 30 commands.tick.sprint.report
+cmd data modify block 0 150 1 rs_test_remaining set from block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.remaining
+await 6 Nothing changed\. The specified properties already have these values$
+cmd setblock -2 150 -1 minecraft:redstone_block
+await-cmd 10 ^Test passed$ && execute if data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_planks"},amount:256L}] unless data block 1 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"}}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
+reject (?i)panicked|Autocrafter task progress could not be saved|\[bot\] error:
+bot quit
+stop

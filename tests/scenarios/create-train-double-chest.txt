@@ -108,7 +108,7 @@ await 5 Drive with W/S
 bot input forward
 wait 1
 bot input jump
-await 12 Train arrived at the station
+await 12 (?:Train arrived at the station|create\.train\.arrived_at\b)
 bot input none
 bot input sneak
 wait 0.5

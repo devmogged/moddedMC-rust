@@ -141,6 +141,8 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     record_held_item_use,
     powder_snow_boot_marker,
     on_player_equipment_admission,
+    living_slot_stack,
+    wear_armor_slot,
 };
 
 unsafe extern "C" fn powder_snow_boot_marker(reg: Reg, marker: Str) -> i32 {
@@ -336,6 +338,10 @@ unsafe extern "C" fn disable_active_shield(raw: abi::EntityRef, ticks: u32) -> b
     ) else {
         return false;
     };
+    disable_blocking_player(player, ticks)
+}
+
+pub fn disable_blocking_player(player: &Player, ticks: i32) -> bool {
     let living = &player.living_entity;
     let Some((_, stack)) = active_player_shield(player).filter(|_| ticks > 0) else {
         return false;
@@ -1455,6 +1461,64 @@ fn non_player_living(base: &dyn EntityBase) -> Option<&LivingEntity> {
 
 fn active_hand(living: &LivingEntity) -> Option<Hand> {
     *lock(&living.active_hand)
+}
+
+unsafe extern "C" fn living_slot_stack(raw: abi::EntityRef, slot: i32, out: abi::Sink) -> bool {
+    // SAFETY: the entity is borrowed for the current synchronous world callback.
+    let (Some(base), Some(slot)) = (
+        unsafe { crate::content::entity(raw) },
+        EquipmentSlot::from_slot_index(slot),
+    ) else {
+        return false;
+    };
+    let stack = if let Some(player) = base.get_player() {
+        let Some(index) = player.inventory.equipment_slot_index(slot) else {
+            return false;
+        };
+        player.inventory.get_slot(index)
+    } else if let Some(living) = base.get_living_entity() {
+        lock(&living.entity_equipment).get(slot)
+    } else {
+        return false;
+    };
+    let Some(saved) = stack.to_nbt() else {
+        return false;
+    };
+    let bytes = Nbt::from(saved).write_canonical();
+    if bytes.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: bounded canonical bytes live until the sink returns.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+unsafe extern "C" fn wear_armor_slot(
+    raw: abi::EntityRef,
+    slot: i32,
+    expected: Str,
+    amount: u32,
+) -> bool {
+    if !(1..=1024).contains(&amount)
+        || !(1..=abi::MAX_STACK_BYTES).contains(&expected.len)
+        || expected.ptr.is_null()
+    {
+        return false;
+    }
+    // SAFETY: the living entity and bounded canonical preimage are borrowed for this callback.
+    let (Some(base), Some(slot)) = (
+        unsafe { crate::content::entity(raw) },
+        EquipmentSlot::from_slot_index(slot),
+    ) else {
+        return false;
+    };
+    // SAFETY: the caller lends the checked nonempty bytes for this synchronous roll.
+    pumpkin_core::entity::living::damage_equipped_armor_exact(
+        base,
+        slot,
+        unsafe { expected.bytes() },
+        amount as i32,
+    )
 }
 
 unsafe extern "C" fn set_living_equipment(

@@ -32,7 +32,7 @@ impl Animation {
     }
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     animation: Animation,
@@ -44,10 +44,10 @@ struct State {
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        crate::load_mob_state(e)
+        crate::load_mob_state_cached(e)
     }
     fn save(&self, e: Entity<'_>) {
-        crate::save_mob_state(e, self);
+        crate::save_mob_state_cached(e, self);
     }
     fn start(&mut self, animation: Animation) {
         if self.animation != animation {

@@ -1,0 +1,77 @@
+# Real Survival placements use incoming shafts, the release iteration order and ordinary item payment.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 6.5 150 3.5 -90 25
+await-cmd 15 ^Test passed && execute if loaded 6 149 3 if loaded 9 150 4
+cmd fill 4 149 1 11 149 6 minecraft:stone
+cmd fill 4 150 1 11 154 6 minecraft:air
+bot hotbar 0
+# Opposing native shafts: Catnip visits south before north, so the Clock faces south.
+cmd setblock 8 150 2 create:shaft[axis=z,waterlogged=false]
+cmd setblock 8 150 4 create:shaft[axis=z,waterlogged=false]
+cmd item replace entity tester hotbar.0 with create:cuckoo_clock
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 create:cuckoo_clock[facing=south] unless data entity tester Inventory[{id:"create:cuckoo_clock"}]
+cmd setblock 8 150 3 air
+# The CAA Mill exposes both axial ends. The south CNA motor points away and is not eligible.
+cmd setblock 8 150 2 createaddition:rolling_mill[facing=north]
+cmd setblock 8 150 4 create_new_age:basic_motor[facing=south]
+cmd item replace entity tester hotbar.0 with create:mysterious_cuckoo_clock
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 create:mysterious_cuckoo_clock[facing=south] unless data entity tester Inventory[{id:"create:mysterious_cuckoo_clock"}]
+cmd setblock 8 150 3 air
+# Turning the CNA motor inward adds an equally valid preferred south side.
+# Directional motor rules visit north first and south last, opposite from the Clock scan.
+cmd setblock 8 150 4 create_new_age:basic_motor[facing=north]
+cmd item replace entity tester hotbar.0 with create:creative_motor
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 create:creative_motor[facing=south] unless data entity tester Inventory[{id:"create:creative_motor"}]
+cmd setblock 8 150 3 air
+cmd item replace entity tester hotbar.0 with createaddition:alternator
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 createaddition:alternator[facing=south] unless data entity tester Inventory[{id:"createaddition:alternator"}]
+cmd setblock 8 150 3 air
+cmd item replace entity tester hotbar.0 with createaddition:electric_motor
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 createaddition:electric_motor[facing=south] unless data entity tester Inventory[{id:"createaddition:electric_motor"}]
+cmd setblock 8 150 3 air
+cmd item replace entity tester hotbar.0 with createaddition:servo_motor
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 createaddition:servo_motor[facing=south] unless data entity tester Inventory[{id:"createaddition:servo_motor"}]
+cmd setblock 8 150 3 air
+cmd item replace entity tester hotbar.0 with create_new_age:basic_motor
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 create_new_age:basic_motor[facing=south] unless data entity tester Inventory[{id:"create_new_age:basic_motor"}]
+cmd setblock 8 150 3 air
+cmd item replace entity tester hotbar.0 with create_new_age:advanced_motor
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 create_new_age:advanced_motor[facing=south] unless data entity tester Inventory[{id:"create_new_age:advanced_motor"}]
+cmd setblock 8 150 3 air
+cmd item replace entity tester hotbar.0 with create_new_age:reinforced_motor
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 create_new_age:reinforced_motor[facing=south] unless data entity tester Inventory[{id:"create_new_age:reinforced_motor"}]
+cmd setblock 8 150 3 air
+# The Carbon Brushes inherit the directional base without the motor inversion.
+cmd item replace entity tester hotbar.0 with create_new_age:carbon_brushes
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 create_new_age:carbon_brushes[facing=north] unless data entity tester Inventory[{id:"create_new_age:carbon_brushes"}]
+cmd setblock 8 150 3 air
+# A crossing axis discards all shaft preferences; the player still looks east.
+cmd setblock 9 150 3 create:shaft[axis=x,waterlogged=false]
+cmd item replace entity tester hotbar.0 with create:mysterious_cuckoo_clock
+bot use 8 149 3 up
+await-cmd 12 ^Test passed && execute if block 8 150 3 create:mysterious_cuckoo_clock[facing=west] unless data entity tester Inventory[{id:"create:mysterious_cuckoo_clock"}]
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 6.5 150 3.5 -90 25
+await-cmd 12 ^Test passed && execute if block 8 150 3 create:mysterious_cuckoo_clock[facing=west] if block 8 150 4 create_new_age:basic_motor[facing=north] if block 8 150 2 createaddition:rolling_mill[facing=north]
+bot quit
+stop

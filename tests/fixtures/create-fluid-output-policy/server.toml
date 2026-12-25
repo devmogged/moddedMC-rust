@@ -1,0 +1,3 @@
+[fluids]
+fluidFillPlaceFluidSourceBlocks = false
+pipesPlaceFluidSourceBlocks = false

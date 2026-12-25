@@ -3,7 +3,9 @@ use moddedmc_api::{
     abi::{BlockUpdate, CollisionBox},
     block_physics::BlockPhysics,
     content::{self, Content, World, placement},
-    effects, entities, items, mobs, tags,
+    effects,
+    entities::{self, Entity},
+    items, mobs, tags,
 };
 
 use crate::{
@@ -388,5 +390,75 @@ fn hatch(world: World<'_>, pos: Pos, state: u32, egg: &Clutch, nearest: Option<(
                 }
             });
         }
+    }
+}
+
+pub(crate) fn tremorzilla_states() -> Option<[u32; 6]> {
+    let content = CONTENT.get()?;
+    let mut states = [0; 6];
+    for hatch in 0..3 {
+        for (i, needs_player) in [false, true].into_iter().enumerate() {
+            states[hatch * 2 + i] = content.state(&format!(
+                "alexscaves:tremorzilla_egg[hatch={hatch},needs_player={needs_player}]",
+            ))?;
+        }
+    }
+    Some(states)
+}
+
+fn hatch_credit_box(pos: Pos) -> ([f64; 3], [f64; 3]) {
+    let base = [pos.x, pos.y, pos.z].map(f64::from);
+    (base.map(|n| n - 200.), base.map(|n| n + 201.))
+}
+
+pub(crate) fn nuclear_hatch(world: World<'_>, source: Entity<'_>, pos: Pos, state: u32) {
+    if matches!(
+        world.difficulty(),
+        None | Some(content::Difficulty::Peaceful)
+    ) || !clutch(state).is_some_and(|egg| egg.id == "alexscaves:tremorzilla_egg")
+        || world.block_state(pos) != Some(state)
+    {
+        return;
+    }
+    let (Ok(mobs), Ok(api)) = (mobs::require(), entities::require()) else {
+        return;
+    };
+    let at = [
+        f64::from(pos.x) + 0.3,
+        f64::from(pos.y),
+        f64::from(pos.z) + 0.3,
+    ];
+    let Some(child) = mobs.spawn(world, "alexscaves:tremorzilla", at) else {
+        return;
+    };
+    let juvenile = api.with_entity(world, child, |entity| {
+        if !mobs.set_age(entity, -24000) {
+            return false;
+        }
+        mobs.make_persistent(entity);
+        true
+    }) == Some(true);
+    if !juvenile || world.break_block_as_entity(source, pos, state, false) != Some(true) {
+        api.with_entity(world, child, |entity| entity.discard());
+        return;
+    }
+    sound(world, pos, "minecraft:entity.turtle.egg_hatch", 0.7);
+    let (min, max) = hatch_credit_box(pos);
+    for id in api.players(world) {
+        api.with_entity(world, id, |player| {
+            if mobs.game_mode(player) == Some(3) {
+                return;
+            }
+            if player
+                .body()
+                .is_some_and(|body| (0..3).all(|i| body.max[i] > min[i] && body.min[i] < max[i]))
+            {
+                mobs.award_advancement(
+                    player,
+                    "alexscaves:alexscaves/hatch_tremorzilla_egg",
+                    "hatch_tremorzilla_egg",
+                );
+            }
+        });
     }
 }

@@ -1,0 +1,74 @@
+# Stock Java 26.3: an actual cold-faction Survival sword hit rouses the released Knight and Mage.
+seed 12345
+area 1026 148 1026 1052 160 1048
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+tick 45
+cmd fill 1026 149 1026 1052 149 1048 minecraft:stone
+cmd fill 1026 150 1026 1052 158 1048 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1031.5 151.5 1030.7 0 0
+client wait_position {"pos":[1031.5,151.5,1030.7],"tolerance":0.2}
+client wait_chunks
+cmd tp TestClient 1031.5 150.25 1030.7 0 0
+cmd gamemode survival TestClient
+tick 10
+client wait_position {"pos":[1031.5,150,1030.7],"tolerance":0.25}
+cmd attribute TestClient minecraft:max_health base set 100
+cmd effect give TestClient minecraft:instant_health 1 6 true
+cmd item replace entity TestClient hotbar.0 with minecraft:stone_sword[minecraft:custom_data={FactionAlarm:13}]
+client hotbar_select {"slot":0}
+cmd setblock 1031 151 1032 minecraft:dispenser[facing=down]
+cmd item replace block 1031 151 1032 container.0 with alexscaves:spawn_egg_deep_one
+cmd setblock 1031 152 1032 minecraft:redstone_block
+tick 8
+cmd tag @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] add alarm_victim
+cmd setblock 1031 152 1032 minecraft:air
+cmd setblock 1031 151 1032 minecraft:air
+cmd attribute @e[tag=alarm_victim,limit=1] minecraft:movement_speed base set 0
+cmd setblock 1049 151 1034 minecraft:dispenser[facing=down]
+cmd item replace block 1049 151 1034 container.0 with alexscaves:spawn_egg_deep_one_knight
+cmd setblock 1049 152 1034 minecraft:redstone_block
+tick 8
+cmd tag @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}},limit=1] add alarm_knight
+cmd setblock 1049 152 1034 minecraft:air
+cmd setblock 1049 151 1034 minecraft:air
+cmd item replace entity @e[tag=alarm_knight,limit=1] weapon.mainhand with minecraft:trident
+cmd attribute @e[tag=alarm_knight,limit=1] minecraft:movement_speed base set 0
+cmd setblock 1039 151 1040 minecraft:dispenser[facing=down]
+cmd item replace block 1039 151 1040 container.0 with alexscaves:spawn_egg_deep_one_mage
+cmd setblock 1039 152 1040 minecraft:redstone_block
+tick 8
+cmd tag @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] add alarm_mage
+cmd setblock 1039 152 1040 minecraft:air
+cmd setblock 1039 151 1040 minecraft:air
+tick 30
+cmd execute if entity @e[tag=alarm_victim] if entity @e[tag=alarm_knight] if entity @e[tag=alarm_mage] unless entity @e[type=minecraft:trident] unless entity @e[type=alexscaves:wave] unless entity @e[type=alexscaves:water_bolt]
+expect ^Test passed(?:\. Count: 1)?$
+cmd data get entity TestClient Health
+expect data: 100(?:\.0)?f$
+client look_at {"pos":[1031.5,150.95,1032.5]}
+client-step 4 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stone_sword",components:{"minecraft:damage":1,"minecraft:custom_data":{FactionAlarm:13}}}]
+expect ^Test passed$
+cmd data get entity @e[tag=alarm_victim,limit=1] Health
+expect data: (?:1[0-9]|2[0-9])(?:\.\d+)?f$
+tick 75
+client assert_sound {"id":"minecraft:entity.drowned.shoot","since_tick":0}
+client assert_sound {"id":"alexscaves:deep_one_mage_attack","since_tick":0}
+cmd execute if data entity @e[tag=alarm_knight,limit=1] data."alexscaves:deep_one_knight_trident".LastTridentUUID
+expect ^Test passed$
+client look_at {"pos":[1045,151.6,1035]}
+client screenshot {"name":"deep-one-family-counterattack"}
+cmd data get entity TestClient Health
+expect data: (?:[0-9]|[1-9][0-9])(?:\.\d+)?f$
+client assert_no_render_errors
+stop

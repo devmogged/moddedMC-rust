@@ -1,5 +1,5 @@
 //! Release 2.5.4 Fabric GrindstoneHelper arithmetic, independent of the host.
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable,
@@ -8,13 +8,15 @@ use moddedmc_api::{
 };
 use serde_json::Value as Json;
 
-use crate::recipe_data::{self, Ingredient, UNITS_PER_MB};
+use crate::{
+    recipe_data::{Ingredient, UNITS_PER_MB},
+    release_machine_recipes::grinding,
+};
 
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
-static RECIPES: Mutex<Option<(u64, Vec<Recipe>)>> = Mutex::new(None);
 
-struct Recipe {
+pub(crate) struct Recipe {
     input: Ingredient,
     amount: u32,
     duration: f32,
@@ -22,7 +24,7 @@ struct Recipe {
 
 impl Recipe {
     fn parse(json: &Json) -> Option<Self> {
-        if json.get("type")?.as_str()? != "create_enchantment_industry:grinding"
+        if json.get("type")?.as_str()? != grinding::RECIPE_TYPE
             || json.get("fabric:load_conditions").is_some()
         {
             return None;
@@ -54,6 +56,14 @@ impl Recipe {
     }
 }
 
+pub(crate) type Book = Vec<Recipe>;
+
+pub(crate) fn add_recipe(book: &mut Book, raw: &Json) {
+    if let Some(recipe) = Recipe::parse(raw) {
+        book.push(recipe);
+    }
+}
+
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = RESOURCES.set(resources::require()?);
     let _ = TAGS.set(tags::require()?);
@@ -61,21 +71,9 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn material(id: &str) -> Option<(u32, f32)> {
-    let resources = *RESOURCES.get()?;
+    let recipes = grinding::current(*RESOURCES.get()?)?;
     let tags = TAGS.get()?;
-    let generation = resources.generation();
-    if generation == 0 {
-        return None;
-    }
-    let mut recipes = RECIPES.lock().unwrap_or_else(PoisonError::into_inner);
-    if recipes.as_ref().is_none_or(|(old, _)| *old != generation) {
-        let parsed = recipe_data::paths(resources)
-            .iter()
-            .filter_map(|path| Recipe::parse(&serde_json::from_slice(&resources.read(path)?).ok()?))
-            .collect();
-        *recipes = Some((generation, parsed));
-    }
-    let recipe = recipes.as_ref()?.1.iter().find(|recipe| {
+    let recipe = recipes.iter().find(|recipe| {
         recipe.input.matches("item", id, &|registry, tag, item| {
             tags.contains(registry, tag, item)
         })

@@ -1,0 +1,192 @@
+# A real paid Backpack battery becomes a sided stationary source after placement.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/refinedstorage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 25 moddedmc: loaded sophisticated-backpacks
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 101 1029
+cmd fill 1024 100 1024 1039 100 1039 minecraft:smooth_stone
+cmd fill 1024 101 1024 1039 105 1039 minecraft:air
+botstart Charger
+await 25 \[bot\] joined as Charger
+cmd gamemode survival Charger
+cmd tp Charger 1028.5 101 1026.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1026\.5
+cmd item replace entity Charger hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity Charger hotbar.1 with sophisticatedbackpacks:battery_upgrade[minecraft:custom_data={BatteryTrial:71}]
+cmd item replace entity Charger hotbar.2 with createaddition:capacitor[minecraft:custom_data={energy:37,BatteryDonor:72},minecraft:max_stack_size=1]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 .*smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 .*arrow 1
+bot expect inventory-within 10 slot 82 sophisticatedbackpacks:battery_upgrade 1
+await 10 expect inventory ok slot 82 .*battery_upgrade 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 10 minecraft:redstone 1
+await 10 expect inventory ok slot 10 .*redstone 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 13 minecraft:redstone 1
+await 10 expect inventory ok slot 13 .*redstone 1
+bot inventory-click 83 left
+bot expect inventory-within 10 cursor createaddition:capacitor 1
+await 10 expect inventory ok cursor .*capacitor 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 createaddition:capacitor 1
+await 10 expect inventory ok slot 0 .*capacitor 1
+wait 1
+bot inventory-click 0 left
+bot inventory-click 83 left
+await-cmd 12 ^Test passed$ && execute if data entity Charger Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{BatteryDonor:72}}}] unless data entity Charger Inventory[{Slot:2b}].components."minecraft:custom_data".energy
+bot inventory-close
+wait 0.5
+bot input sneak
+bot place 1028 100 1029 up
+await-cmd 12 ^Test passed$ && execute if block 1028 101 1029 sophisticatedbackpacks:netherite_backpack_block unless data entity Charger Inventory[{Slot:0b}]
+bot input none
+bot quit
+stop
+
+# The new native receiver is empty. The wire must transfer the exact retained
+# 37 FE, neither merely advertise a capability nor manufacture new power.
+start
+await 25 moddedmc: loaded sophisticated-backpacks
+botstart Charger
+await 25 \[bot\] joined as Charger
+cmd tp Charger 1030.5 101 1026.5 0 25
+await 10 \[bot\] teleported to .*1030\.5.*1026\.5
+cmd setblock 1033 101 1029 refinedstorage:controller
+await-cmd 12 ^Test passed$ && execute if block 1033 101 1029 refinedstorage:controller
+await-cmd 12 (?:block data: 0L|Found no elements matching stored)$ && data get block 1033 101 1029 stored
+cmd item replace entity Charger hotbar.0 with createaddition:connector 2
+bot hotbar 0
+bot input sneak
+bot use 1028 101 1029 east
+wait 0.5
+bot use 1033 101 1029 west
+wait 0.5
+bot input none
+await-cmd 12 ^createaddition wire facing=west,mode=pull,.*adjacent_mode=1 && createaddition_wire 1029 101 1029
+await-cmd 12 ^createaddition wire facing=east,mode=push,.*adjacent_mode=2 && createaddition_wire 1032 101 1029
+cmd item replace entity Charger hotbar.0 with createaddition:copper_spool 2
+bot use 1029 101 1029
+wait 0.5
+bot use 1032 101 1029
+await 12 \[bot\] sound: block\.note_block\.xylophone
+await-cmd 18 block data: 37L$ && data get block 1033 101 1029 stored
+await-cmd 10 ^Test passed$ && execute if data entity Charger Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{BatteryDonor:72}}}] unless data entity Charger Inventory[{Slot:2b}].components."minecraft:custom_data".energy
+
+# Charge the same placed Battery from a separate finite alternator.
+# Disconnect the spent outgoing wire so fresh FE cannot escape to the first Grid.
+cmd setblock 1029 101 1029 minecraft:air
+cmd forceload add 1008 1024 1023 1039
+await-cmd 12 ^Test passed$ && execute if loaded 1023 101 1029
+cmd setblock 1023 101 1029 create:creative_motor[facing=east]
+cmd setblock 1024 101 1029 createaddition:alternator[facing=east]
+await-cmd 12 rpm=16 && createaddition_energy 1024 101 1029
+cmd kinetics 1023 101 1029 256
+await-cmd 25 energy=5000 .*rpm=256 && createaddition_energy 1024 101 1029
+cmd setblock 1023 101 1029 minecraft:air
+await-cmd 12 energy=5000 .*rpm=0 && createaddition_energy 1024 101 1029
+cmd tp Charger 1026.5 101 1026.5 0 25
+await 10 \[bot\] teleported to .*1026\.5.*1026\.5
+cmd item replace entity Charger hotbar.0 with createaddition:connector 2
+bot hotbar 0
+bot input sneak
+bot use 1024 101 1029 east
+wait 0.5
+bot use 1028 101 1029 west
+wait 0.5
+bot input none
+await-cmd 12 ^createaddition wire facing=west,mode=pull,.*adjacent_mode=1 && createaddition_wire 1025 101 1029
+# An extract-and-receive battery defaults to pull. The original wrench
+# changes the physical connector's mode without changing its endpoint.
+await-cmd 12 ^createaddition wire facing=east,mode=pull,.*adjacent_mode=1 && createaddition_wire 1027 101 1029
+cmd item replace entity Charger hotbar.0 with create:wrench
+bot expect inventory-within 10 slot 36 create:wrench 1
+await 10 expect inventory ok slot 36 .*wrench 1
+bot use 1027 101 1029
+await-cmd 12 ^createaddition wire facing=east,mode=push, && createaddition_wire 1027 101 1029
+cmd item replace entity Charger hotbar.0 with createaddition:copper_spool 2
+bot use 1025 101 1029
+wait 0.5
+bot use 1027 101 1029
+await 12 \[bot\] sound: block\.note_block\.xylophone
+# Native connectors pull 10 FE per tick; 5000 takes 500 ticks at normal TPS.
+await-cmd 75 energy=0 .*rpm=0 && createaddition_energy 1024 101 1029
+await-cmd 20 nodes=1 healthy=true input=0 output=0 && createaddition_wire 1027 101 1029
+cmd setblock 1025 101 1029 minecraft:air
+await-cmd 10 block data: 37L$ && data get block 1033 101 1029 stored
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-backpacks
+botstart Charger
+await 25 \[bot\] joined as Charger
+cmd tp Charger 1028.5 101 1026.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1026\.5
+cmd item replace entity Charger hotbar.3 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":3L,BatteryReceiver:73}]
+bot hotbar 8
+bot use 1028 101 1029 north
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 .*smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:redstone 1
+await 10 expect inventory ok slot 10 .*redstone 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 13 minecraft:redstone 1
+await 10 expect inventory ok slot 13 .*redstone 1
+bot inventory-click 84 left
+bot expect inventory-within 10 cursor refinedstorage:wireless_grid 1
+await 10 expect inventory ok cursor .*wireless_grid 1
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 1 refinedstorage:wireless_grid 1
+await 10 expect inventory ok slot 1 .*wireless_grid 1
+wait 1.5
+bot inventory-click 1 left
+bot expect inventory-within 10 cursor refinedstorage:wireless_grid 1
+await 10 expect inventory ok cursor .*wireless_grid 1
+bot inventory-click 84 left
+await-cmd 12 ^Test passed$ && execute if data entity Charger Inventory[{Slot:3b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":1000L,BatteryReceiver:73}}}]
+await-cmd 12 energy=0 .*rpm=0 && createaddition_energy 1024 101 1029
+await-cmd 8 block data: 37L$ && data get block 1033 101 1029 stored
+
+# Recover every last paid unit in the same annotated Capacitor that funded the first direction.
+bot inventory-click 83 left
+bot expect inventory-within 10 cursor createaddition:capacitor 1
+await 10 expect inventory ok cursor .*capacitor 1
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 1 createaddition:capacitor 1
+await 10 expect inventory ok slot 1 .*capacitor 1
+wait 3.5
+bot inventory-click 1 left
+bot expect inventory-within 10 cursor createaddition:capacitor 1
+await 10 expect inventory ok cursor .*capacitor 1
+bot inventory-click 83 left
+await-cmd 12 ^Test passed$ && execute if data entity Charger Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{energy:4003,BatteryDonor:72}}}]
+# Leave it in the same slot and see that the empty placed Battery has no second payout.
+bot inventory-click 83 left
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 1 createaddition:capacitor 1
+await 10 expect inventory ok slot 1 .*capacitor 1
+wait 0.5
+bot inventory-click 1 left
+bot expect inventory-within 10 cursor createaddition:capacitor 1
+await 10 expect inventory ok cursor .*capacitor 1
+bot inventory-click 83 left
+await-cmd 12 ^Test passed$ && execute if data entity Charger Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{energy:4003,BatteryDonor:72}}}]
+bot inventory-close
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-backpacks
+botstart Charger
+await 25 \[bot\] joined as Charger
+await-cmd 12 ^Test passed$ && execute if data entity Charger Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{energy:4003,BatteryDonor:72}}}] if data entity Charger Inventory[{Slot:3b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":1000L,BatteryReceiver:73}}}] if data block 1033 101 1029 {stored:37L}
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

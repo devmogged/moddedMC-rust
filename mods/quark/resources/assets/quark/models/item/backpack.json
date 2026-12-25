@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "quark:item/backpack",
+    "layer1": "quark:item/backpack_overlay"
+  }
+}

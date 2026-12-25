@@ -1,0 +1,329 @@
+# One canonical water supply, paid from a placed Tank and withdrawn at its linked partner.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 20 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart plumber
+await 20 joined as plumber
+cmd gamemode survival plumber
+cmd tp plumber 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028
+cmd item replace entity plumber hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 1028 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1028 sophisticatedstorage:tank
+bot place 1030 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1030 100 1028 sophisticatedstorage:tank unless data entity plumber Inventory[{id:"sophisticatedstorage:tank"}]
+cmd item replace entity plumber hotbar.0 with minecraft:water_bucket
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity plumber Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+# The genuine paid primary already has a disabled, filtered Void upgrade.
+cmd item replace entity plumber hotbar.7 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={LinkedTankUpgrade:711,"sophisticatedstorage:filter_settings":{enabled:0b,is_allow_list:1b,filter_fluids:{"0":"minecraft:lava"}}}]
+bot hotbar 7
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_void_upgrade"}] unless data entity plumber Inventory[{Slot:7b}]
+cmd item replace entity plumber hotbar.1 with sophisticatedcore:ender_linker
+bot hotbar 1
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+# The same physical field as native fluid is now membership only, not a hidden paid copy.
+await-cmd 10 \bSS_TANK_PRIMARY_SHELL_DATA$ && execute if data block 1028 100 1028 tankFluid.Group if data block 1028 100 1028 tankFluid.Member unless data block 1028 100 1028 tankFluid.id unless data block 1028 100 1028 tankFluid.amount unless data block 1028 100 1028 tankContainerQueue[] unless data block 1028 100 1028 UpgradeItems[] run say SS_TANK_PRIMARY_SHELL_DATA
+# A filled prospective member cannot be enrolled. The original Linker and both supplies stay paid.
+cmd item replace entity plumber hotbar.3 with minecraft:lava_bucket
+bot hotbar 3
+bot use 1030 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1030 100 1028 {tankFluid:{id:"minecraft:lava",amount:1000}}
+bot hotbar 1
+bot use 1030 100 1028 north
+wait 1
+await-cmd 10 ^Test passed$ && execute if data block 1030 100 1028 {tankFluid:{id:"minecraft:lava",amount:1000}} if data entity plumber Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1}]
+bot hotbar 3
+bot use 1030 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1}] unless data block 1030 100 1028 tankFluid
+# An empty-fluid Tank with a genuinely paid pending fill queue still refuses
+# enrollment. Recover that exact bucket through the ordinary native menu.
+cmd item replace entity plumber hotbar.6 with minecraft:bucket
+bot hotbar 8
+bot use 1030 100 1028 north
+bot expect inventory-within 10 slot 16 minecraft:bucket 1
+bot inventory-click 51 left
+bot expect inventory-within 10 cursor minecraft:bucket 1
+bot inventory-click 13 left
+bot expect inventory-within 10 slot 13 minecraft:bucket 1
+bot inventory-close
+await-cmd 10 \bSS_TANK_QUEUED_SLOT$ && execute if data block 1030 100 1028 tankContainerQueue[{slot:1b,item:{id:"minecraft:bucket",count:1}}] unless data entity plumber Inventory[{Slot:6b}] run say SS_TANK_QUEUED_SLOT
+bot hotbar 1
+bot use 1030 100 1028 north
+await 10 Could not link this tank
+await-cmd 10 \bSS_TANK_QUEUE_REFUSED$ && execute if data block 1030 100 1028 tankContainerQueue[{slot:1b,item:{id:"minecraft:bucket",count:1}}] unless data block 1030 100 1028 tankFluid.Member if data entity plumber Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" run say SS_TANK_QUEUE_REFUSED
+bot hotbar 8
+bot use 1030 100 1028 north
+bot expect inventory-within 10 slot 13 minecraft:bucket 1
+bot inventory-click 13 swap-6
+await-cmd 10 \bSS_TANK_RETURNED_QUEUE$ && execute if data entity plumber Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data block 1030 100 1028 tankContainerQueue[] run say SS_TANK_RETURNED_QUEUE
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# A different upgraded target is not empty. The bound linker must not consume
+# this secondary's physical tool; its owner recovers it before enrollment.
+cmd item replace entity plumber hotbar.7 with sophisticatedstorage:void_upgrade[minecraft:custom_data={LinkedTankUpgrade:712}]
+bot hotbar 7
+bot use 1030 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:void_upgrade"}] unless data entity plumber Inventory[{Slot:7b}]
+bot hotbar 1
+bot use 1030 100 1028 north
+await 10 Could not link this tank
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}] unless data block 1030 100 1028 tankFluid.Member
+bot hotbar 7
+await-cmd 10 ^Test passed$ && execute if data entity plumber {SelectedItemSlot:7} unless data entity plumber Inventory[{Slot:7b}]
+wait 0.5
+bot use 1030 100 1028 north
+# An empty hand opens the unlinked Tank's ordinary Void editor; its return
+# barrel goes back to the real upgrade slot rather than clicking a ghost sample.
+bot expect inventory-within 10 slot 36 minecraft:barrel 1
+await 12 expect inventory ok slot 36 barrel 1
+bot inventory-click 36 left
+bot expect inventory-within 10 slot 17 minecraft:comparator 1
+await 12 expect inventory ok slot 17 comparator 1
+bot inventory-click 0 swap-7
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{id:"sophisticatedstorage:void_upgrade",components:{"minecraft:custom_data":{LinkedTankUpgrade:712}}}] unless data block 1030 100 1028 UpgradeItems[]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot hotbar 1
+bot use 1030 100 1028 north
+await-cmd 10 ^Test passed$ && execute unless data entity plumber Inventory[{id:"sophisticatedcore:ender_linker"}]
+await-cmd 10 \bSS_TANK_SECONDARY_SHELL_DATA$ && execute if data block 1030 100 1028 tankFluid.Group if data block 1030 100 1028 tankFluid.Member unless data block 1030 100 1028 tankFluid.id unless data block 1030 100 1028 tankFluid.amount unless data block 1030 100 1028 tankContainerQueue[] run say SS_TANK_SECONDARY_SHELL_DATA
+# The clicked remote now sees the primary water. It cannot mix the just-recovered lava.
+bot hotbar 3
+bot use 1030 100 1028 north
+wait 1
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1}] unless data block 1030 100 1028 tankFluid.id
+# The real guest-visible Tank gauge pays the cursor, never a forged copy or a decorated bucket.
+cmd item replace entity plumber hotbar.5 with minecraft:bucket[minecraft:custom_data={CampPail:71}]
+bot hotbar 8
+await-cmd 10 ^Test passed$ && execute if data entity plumber {SelectedItemSlot:8}
+bot use 1030 100 1028 north
+bot expect inventory-within 10 slot 16 minecraft:water_bucket 1
+bot inventory-click 50 left
+bot expect inventory-within 10 cursor minecraft:bucket 1
+bot inventory-click 16 left
+wait 1
+bot expect inventory-within 10 cursor minecraft:bucket 1
+bot inventory-click 50 left
+bot inventory-click 45 left
+bot expect inventory-within 10 cursor minecraft:bucket 1
+bot inventory-click 16 left
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+bot expect inventory-within 10 slot 16 minecraft:bucket 1
+bot inventory-click 45 left
+bot inventory-close
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity plumber Inventory[{Slot:5b,id:"minecraft:bucket",components:{"minecraft:custom_data":{CampPail:71}}}]
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 20 joined as plumber
+cmd item replace entity plumber hotbar.2 with minecraft:bucket
+bot hotbar 2
+bot use 1028 100 1028 north
+wait 1
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity plumber Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+# Return the recovered water into the secondary, then take its real mined shell elsewhere.
+bot hotbar 0
+bot use 1030 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:0b,id:"minecraft:bucket"}]
+cmd item replace entity plumber hotbar.4 with minecraft:diamond_pickaxe
+bot hotbar 4
+bot dig start 1030 100 1028 north
+wait 2
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 1030 100 1028 minecraft:air
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank",count:1}}]
+cmd tp plumber 1030.5 100 1028.5
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member
+await-cmd 10 \bSS_TANK_PORTABLE_SHELL_DATA$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Group if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member unless data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.id unless data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.amount unless data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankContainerQueue[] run say SS_TANK_PORTABLE_SHELL_DATA
+# Mine the actual member at home, then use it where neither home Tank is loaded.
+cmd forceload add 2048 2048 2063 2063
+await-cmd 20 ^Test passed$ && execute if loaded 2052 100 2052
+cmd fill 2050 99 2048 2055 99 2054 minecraft:stone
+cmd fill 2050 100 2048 2055 104 2054 minecraft:air
+cmd tp plumber 2052.5 100 2049.5 0 25
+await 10 teleported to .*2052
+cmd item replace entity plumber hotbar.5 with sophisticatedstorage:copper_tank
+bot hotbar 5
+bot place 2052 99 2052 up
+await-cmd 10 \bSS_DISTANT_TANK$ && execute if block 2052 100 2052 sophisticatedstorage:copper_tank unless data entity plumber Inventory[{id:"sophisticatedstorage:copper_tank"}] run say SS_DISTANT_TANK
+cmd forceload remove 1024 1024 1039 1039
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 20 joined as plumber
+await-cmd 15 \bSS_HOME_UNLOADED$ && execute unless loaded 1028 100 1028 if loaded 2052 100 2052 if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank"}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_HOME_UNLOADED
+bot hotbar 1
+bot input sneak
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 10 \bSS_CARRIED_DISPENSE$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}] run say SS_CARRIED_DISPENSE
+bot input none
+cmd gamemode adventure plumber
+bot use 2052 100 2052 north
+wait 0.5
+await-cmd 8 \bSS_CARRIED_DENIED$ && execute unless data block 2052 100 2052 tankFluid.amount if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:tank"}] run say SS_CARRIED_DENIED
+cmd gamemode survival plumber
+bot use 2052 100 2052 north
+await-cmd 10 \bSS_CARRIED_WATER$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:1000}} unless loaded 1028 100 1028 unless data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.amount run say SS_CARRIED_WATER
+bot input sneak
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 10 \bSS_CARRIED_COLLECT$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}] run say SS_CARRIED_COLLECT
+bot input none
+bot use 2052 100 2052 north
+await-cmd 10 \bSS_CARRIED_RETURN$ && execute unless data block 2052 100 2052 tankFluid.amount if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_CARRIED_RETURN
+# A survival-placed column must also be a single fluid handler, whichever
+# half is clicked. The bank starts with the one bucket just recovered above.
+cmd item replace entity plumber hotbar.5 with sophisticatedstorage:copper_tank
+bot hotbar 5
+bot place 2052 100 2052 up
+await-cmd 10 \bSS_PAID_COLUMN$ && execute if block 2052 100 2052 sophisticatedstorage:copper_tank[form=bottom] if block 2052 101 2052 sophisticatedstorage:copper_tank[form=top] unless data entity plumber Inventory[{id:"sophisticatedstorage:copper_tank"}] run say SS_PAID_COLUMN
+# A paid lava bucket is really in the ordinary column: water must not
+# replace it, nor should a refused transfer place the bank on the ground.
+cmd item replace entity plumber hotbar.5 with minecraft:lava_bucket
+bot hotbar 5
+bot use 2052 100 2052 north
+await-cmd 10 \bSS_COLUMN_LAVA_PAID$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:lava",amount:1000}} if data entity plumber Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] run say SS_COLUMN_LAVA_PAID
+bot hotbar 1
+bot input sneak
+bot action sophisticatedstorage:tank_next_mode pressed
+await-cmd 10 \bSS_COLUMN_DISPENSE$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}] run say SS_COLUMN_DISPENSE
+bot input none
+bot use 2052 101 2052 north
+wait 0.5
+await-cmd 10 \bSS_COLUMN_NO_MIX$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:lava",amount:1000}} unless data block 2052 101 2052 tankFluid.amount if block 2052 101 2051 minecraft:air if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_COLUMN_NO_MIX
+bot hotbar 5
+bot use 2052 101 2052 north
+await-cmd 10 \bSS_COLUMN_LAVA_BACK$ && execute if data entity plumber Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] unless data block 2052 100 2052 tankFluid.amount run say SS_COLUMN_LAVA_BACK
+# Put the recovered control bucket aside before testing the home bank's
+# independent single lava payout later in the same playthrough.
+cmd setblock 2051 100 2049 minecraft:barrel
+bot hotbar 4
+bot use 2051 100 2049 up
+bot expect inventory-within 10 slot 59 minecraft:lava_bucket 1
+bot inventory-click 59 shift-left
+bot expect inventory-within 10 slot 0 minecraft:lava_bucket 1
+bot inventory-close
+await-cmd 10 \bSS_COLUMN_LAVA_SAVED$ && execute if data block 2051 100 2049 Items[{id:"minecraft:lava_bucket",count:1}] unless data entity plumber Inventory[{Slot:5b,id:"minecraft:lava_bucket"}] run say SS_COLUMN_LAVA_SAVED
+# Start just below the released 12,000 mB per Copper segment. The paid
+# carried bucket must publish both new physical amounts together.
+cmd data merge block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:11750}}
+bot hotbar 1
+bot input none
+cmd gamemode adventure plumber
+bot use 2052 101 2052 north
+wait 0.5
+await-cmd 8 \bSS_COLUMN_DENIED$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:11750}} unless data block 2052 101 2052 tankFluid.amount if block 2052 101 2051 minecraft:air if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_COLUMN_DENIED
+cmd gamemode survival plumber
+bot use 2052 101 2052 north
+await-cmd 10 \bSS_COLUMN_FILL$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:12000}} if data block 2052 101 2052 {tankFluid:{id:"minecraft:water",amount:750}} unless loaded 1028 100 1028 run say SS_COLUMN_FILL
+bot use 2052 100 2052 north
+wait 0.5
+await-cmd 10 \bSS_COLUMN_NO_EXTRA$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:12000}} if data block 2052 101 2052 {tankFluid:{id:"minecraft:water",amount:750}} if block 2052 100 2051 minecraft:air if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_COLUMN_NO_EXTRA
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart plumber
+await 20 joined as plumber
+bot hotbar 1
+await-cmd 15 \bSS_COLD_COLUMN$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:12000}} if data block 2052 101 2052 {tankFluid:{id:"minecraft:water",amount:750}} unless loaded 1028 100 1028 if data entity plumber {SelectedItemSlot:1} if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_COLD_COLUMN
+cmd scoreboard objectives add tankgesture trigger
+cmd scoreboard players enable plumber tankgesture
+bot input sneak
+bot cmd trigger tankgesture set 1
+await-cmd 10 ^plumber has 1 tankgesture$ && scoreboard players get plumber tankgesture
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 10 \bSS_COLUMN_COLLECT$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}] run say SS_COLUMN_COLLECT
+bot input none
+bot use 2052 100 2052 north
+await-cmd 10 \bSS_COLUMN_RETURN$ && execute if data block 2052 100 2052 {tankFluid:{id:"minecraft:water",amount:11750}} unless data block 2052 101 2052 tankFluid.amount if data entity plumber Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SS_COLUMN_RETURN
+bot input sneak
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 10 \bSS_CARRIED_PLACE$ && execute if data entity plumber Inventory[{Slot:1b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"place_tank"}}}] run say SS_CARRIED_PLACE
+bot input none
+cmd tp plumber 1030.5 100 1028.5
+await 10 teleported to .*1030
+await-cmd 15 \bSS_HOME_BACK$ && execute if data block 1028 100 1028 tankFluid.Member run say SS_HOME_BACK
+bot hotbar 1
+bot place 1031 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1031 100 1028 sophisticatedstorage:tank unless data entity plumber Inventory[{id:"sophisticatedstorage:tank"}]
+bot hotbar 0
+bot use 1031 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+bot hotbar 2
+bot use 1028 100 1028 north
+wait 1
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity plumber Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1}]
+# After a real paid break, return and third boot, edit the primary's original
+# Void filter through the re-placed secondary. The real lava is consumed but
+# deliberately not stored. No second shell gains an upgrade or a local fluid.
+bot hotbar 8
+bot use 1031 100 1028 north
+bot expect inventory-within 10 slot 0 sophisticatedstorage:advanced_void_upgrade 1
+bot expect inventory-within 10 slot 17 minecraft:comparator 1
+bot inventory-click 17 left
+bot expect inventory-within 10 slot 0 minecraft:lava_bucket 1
+await 12 expect inventory ok slot 0 lava_bucket 1
+bot inventory-click 41 left
+wait 0.5
+bot inventory-click 36 left
+bot expect inventory-within 10 slot 17 minecraft:comparator 1
+bot inventory-close
+bot hotbar 3
+bot use 1031 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data block 1031 100 1028 UpgradeItems[] unless data block 1028 100 1028 UpgradeItems[]
+bot hotbar 2
+bot use 1028 100 1028 north
+wait 0.5
+await-cmd 10 ^Test passed$ && execute if data entity plumber Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity plumber Inventory[{id:"minecraft:lava_bucket"}]
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 0 sophisticatedstorage:advanced_void_upgrade 1
+await-cmd 10 ^Test passed$ && execute unless data entity plumber Inventory[{Slot:1b}] unless data entity plumber Inventory[{Slot:8b}]
+bot inventory-click 0 swap-1
+await-cmd 10 \bSS_ADVANCED_PAID_BACK$ && execute if data entity plumber Inventory[{Slot:1b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{LinkedTankUpgrade:711,"sophisticatedstorage:filter_settings":{enabled:1b}}}}] run say SS_ADVANCED_PAID_BACK
+bot inventory-close
+await 10 did: inventory-close
+# Hand insertion spends exactly one of a real stack; no permission or no free
+# slot cannot debit the second. The other linked side returns the one paid copy.
+cmd item replace entity plumber hotbar.5 with sophisticatedstorage:void_upgrade[minecraft:custom_data={LinkedTankUpgrade:713}] 2
+bot hotbar 5
+await-cmd 10 \bSS_BASIC_SELECTED$ && execute if data entity plumber {SelectedItemSlot:5} if data entity plumber Inventory[{Slot:5b,id:"sophisticatedstorage:void_upgrade",count:2}] run say SS_BASIC_SELECTED
+cmd gamemode adventure plumber
+await 10 Set plumber.s game mode to Adventure Mode
+bot use 1031 100 1028 north
+wait 0.5
+await-cmd 10 \bSS_BASIC_ADVENTURE$ && execute if data entity plumber Inventory[{Slot:5b,id:"sophisticatedstorage:void_upgrade",count:2}] run say SS_BASIC_ADVENTURE
+cmd gamemode survival plumber
+await 10 Set plumber.s game mode to Survival Mode
+bot use 1031 100 1028 north
+await-cmd 10 \bSS_BASIC_ONE_PAID$ && execute if data entity plumber Inventory[{Slot:5b,id:"sophisticatedstorage:void_upgrade",count:1}] unless data block 1031 100 1028 UpgradeItems[] run say SS_BASIC_ONE_PAID
+bot use 1028 100 1028 north
+wait 0.5
+await-cmd 10 \bSS_BASIC_SECOND_REFUSED$ && execute if data entity plumber Inventory[{Slot:5b,id:"sophisticatedstorage:void_upgrade",count:1}] unless data block 1028 100 1028 UpgradeItems[] run say SS_BASIC_SECOND_REFUSED
+bot hotbar 8
+await-cmd 10 \bSS_BASIC_EMPTY_SELECTED$ && execute if data entity plumber {SelectedItemSlot:8} unless data entity plumber Inventory[{Slot:8b}] run say SS_BASIC_EMPTY_SELECTED
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 17 minecraft:comparator 1
+bot expect inventory-within 10 slot 0 sophisticatedstorage:void_upgrade 1
+await 12 expect inventory ok slot 0 .*void_upgrade 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedstorage:void_upgrade 1
+bot inventory-click 50 left
+await-cmd 10 \bSS_BASIC_BOTH_BACK$ && execute if data entity plumber Inventory[{Slot:5b,id:"sophisticatedstorage:void_upgrade",count:2,components:{"minecraft:custom_data":{LinkedTankUpgrade:713}}}] run say SS_BASIC_BOTH_BACK
+bot inventory-close
+bot quit
+stop

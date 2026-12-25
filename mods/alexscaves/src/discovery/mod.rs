@@ -80,6 +80,38 @@ static CONFIG: LazyLock<Config> = LazyLock::new(|| {
     }
 });
 
+pub(crate) fn integer_setting(setting: release::StartupScalar<i32>) -> i32 {
+    startup_setting(setting)
+}
+
+pub(crate) fn startup_setting<T: moddedmc_startup_settings::TomlScalar>(
+    setting: release::StartupScalar<T>,
+) -> T {
+    match setting.read(&CONFIG.root) {
+        Ok(value) => value,
+        Err(key) => {
+            moddedmc_api::warn(&format!(
+                "Invalid startup setting {key}; using its release default"
+            ));
+            setting.default
+        }
+    }
+}
+
+fn configure_enchantment_acquisition(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    // Filter only this mod's contribution; never replace shared tags or remove
+    // the equipment's ordinary offers. Forge uses this setting for both Book
+    // admission and the enchantment's librarian tradeability.
+    let disabled_resource = if startup_setting(release::ENCHANTMENTS_IN_LOOT) {
+        "moddedmc:tags/enchantment/enchanting/no_plain_book_acquisition.json"
+    } else {
+        "minecraft:tags/enchantment/tradeable.json"
+    };
+    moddedmc_api::resources::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .disable_pack_resource(registry, disabled_resource)
+}
+
 const CODEX: &str = "alexscaves:cave_codex";
 const MAX_JOBS: usize = 64;
 const JOBS_PER_TICK: usize = 2;
@@ -121,6 +153,7 @@ enum Phase {
 }
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::resources::require()?.require_pack_resource_filter()?;
     codex::require(CONFIG.only_one_research_needed)?;
     spelunkery::require()?;
     moddedmc_api::container_loot::require()?;
@@ -150,6 +183,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
 }
 
 pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    configure_enchantment_acquisition(registry)?;
     codex::register(registry)?;
     spelunkery::register(registry)?;
     tablets::register(registry, &CONFIG)?;
@@ -265,11 +299,15 @@ pub(crate) fn use_item(use_item: &mut UseItem<'_>) -> UseResult {
         player: entity.id(),
         owner: player.name().to_owned(),
         dimension,
-        phase: Phase::Search(Search::new(Pos {
-            x: position.x.floor() as i32,
-            y: position.y.floor() as i32,
-            z: position.z.floor() as i32,
-        })),
+        phase: Phase::Search(Search::new(
+            Pos {
+                x: position.x.floor() as i32,
+                y: position.y.floor() as i32,
+                z: position.z.floor() as i32,
+            },
+            integer_setting(release::CAVE_MAP_SEARCH_ATTEMPTS) as usize,
+            integer_setting(release::CAVE_MAP_SEARCH_WIDTH),
+        )),
     });
     HAS_PENDING.store(true, Ordering::Relaxed);
     UseResult::Success

@@ -1,0 +1,91 @@
+# Java Survival pays the Receiver and Void Upgrade, then collects the exact kept reserve cold.
+seed 59
+area -7 144 -7 7 158 7
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add -5 -5 5 5
+cmd execute in minecraft:the_nether run forceload add -5 -5 5 5
+tick 45
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd execute in minecraft:the_nether run fill -7 149 -7 7 157 7 minecraft:stone hollow
+cmd setblock 0 150 0 storagenetwork:master
+cmd setblock 2 150 0 minecraft:barrel
+cmd item replace block 2 150 0 container.0 with minecraft:diamond[minecraft:custom_data={CoordinateDecoy:59}] 11
+cmd setblock 0 150 2 minecraft:barrel
+cmd setblock 0 150 1 storagenetwork:import_filter_kabel[south=inventory]
+cmd data merge block 0 150 1 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ReceiverVoid:59}}}],upgrades:["storagenetwork:stock_upgrade"]}}
+cmd execute in minecraft:the_nether run setblock 1 150 0 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 2 150 0 sophisticatedstorage:controller
+cmd setworldspawn 0 150 4
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with storagenetwork:receiver
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 12 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"
+expect moddedmc:data
+cmd execute in minecraft:the_nether run tp TestClient 0.5 150 -2.5 0 15
+client wait_position {"pos":[0.5,150,-2.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[0.5,149.95,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory unless data entity TestClient Inventory[{id:"storagenetwork:receiver"}] in minecraft:the_nether if data block 0 150 0 boundMaster{Version:1,Dimension:"minecraft:overworld",X:0,Y:150,Z:0}
+expect ^Test passed$
+cmd execute in minecraft:overworld run tp TestClient -2.5 150 1.5 -90 18
+client wait_position {"pos":[-2.5,150,1.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with storagenetwork:void_upgrade
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 14 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"storagenetwork:void_upgrade"}] if data block 0 150 1 storagenetwork_filter.upgrades[1]
+expect ^Test passed$
+cmd item replace block 0 150 2 container.0 with minecraft:diamond[minecraft:custom_data={ReceiverVoid:59}] 7
+cmd item replace block 0 150 2 container.1 with minecraft:diamond[minecraft:custom_data={Unrelated:59}] 9
+tick 140
+cmd execute if data block 0 150 2 Items[{Slot:0b,count:7}] if data block 0 150 2 Items[{Slot:1b,count:9}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 150 0 minecraft:air
+tick 140
+cmd execute if data block 0 150 2 Items[{Slot:0b,count:7}] if data block 0 150 2 Items[{Slot:1b,count:9}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 150 0 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 2 150 0 sophisticatedstorage:barrel[facing=south]
+cmd execute in minecraft:the_nether run data merge block 2 150 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:63,components:{"minecraft:custom_data":{ReceiverVoid:59}}},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+tick 240
+cmd execute if data block 0 150 2 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{ReceiverVoid:59}}}] if data block 0 150 2 Items[{Slot:1b,count:9}] if data block 2 150 0 Items[{Slot:0b,count:11,components:{"minecraft:custom_data":{CoordinateDecoy:59}}}] in minecraft:the_nether if data block 2 150 0 Items[{Slot:0b,count:64,components:{"minecraft:custom_data":{ReceiverVoid:59}}}]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd tp TestClient 0.5 150 4.5 180 18
+client wait_position {"pos":[0.5,150,4.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,2.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,2]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ReceiverVoid:59}}}] if data block 0 150 2 Items[{Slot:1b,count:9}] in minecraft:the_nether if data block 2 150 0 Items[{Slot:0b,count:64}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

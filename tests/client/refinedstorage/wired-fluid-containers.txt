@@ -33,6 +33,15 @@ client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:l
 client-step 12 slot_click {"slot":81,"button":0,"mode":"quick_move"}
 cmd execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:375L}] if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:1,Marker:71}}}]
 expect ^Test passed$
+# The carried pitcher and selected row contain the same paint. An ordinary
+# click could fill it, but a Command/Control deposit cannot fit one more level.
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"dx":-72,"dy":-84,"button":0,"control":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+cmd execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:375L}] if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:1,Marker:71}}}]
+expect ^Test passed$
 client-step 12 slot_click {"slot":83,"button":0,"mode":"quick_move"}
 cmd execute unless data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,Marker:73}}}]
 expect ^Test passed$
@@ -119,6 +128,27 @@ cmd execute unless data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucke
 expect ^Test passed$
 cmd clear TestClient minecraft:water_bucket 0
 expect Found 2 matching item
+# The release's screen checks the modifier before its usual extraction path.
+# Reopen the unfiltered Grid and select the exact red result. It can accept
+# the remaining marked 125 mB in the very same pitcher that could also be filled.
+client close_screen
+client look_at {"pos":[0.5,150.5,1.5]}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"paint"}
+client-step 10 wait_ticks {"ticks":6}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 375 mB"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"dx":-54,"dy":-84,"button":0,"control":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 500 mB"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Marker:71}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}]
+expect ^Test passed$
 client close_screen
 client assert_no_render_errors
 client disconnect

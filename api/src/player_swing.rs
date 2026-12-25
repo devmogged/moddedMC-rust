@@ -11,6 +11,7 @@ pub fn require() -> Result<PlayerSwing, InterfaceUnavailable> {
 
 impl PlayerSwing {
     /// Show the swing to the player and observers after a successful interaction.
+    /// Returns false if the request is unavailable or a native swing policy suppresses it.
     pub fn swing(self, player: Player<'_>, main_hand: bool) -> bool {
         // SAFETY: the player is borrowed for this synchronous call.
         unsafe { (self.0.swing)(player.raw, main_hand) }

@@ -1,0 +1,17 @@
+{
+  "namespace": "alexscaves",
+  "release_fuels": {
+    "forge_1_20_1_item_tags": [
+      "wooden_doors",
+      "wooden_trapdoors",
+      "fence_gates",
+      "wooden_fences",
+      "planks",
+      "wooden_stairs",
+      "wooden_slabs",
+      "wooden_buttons",
+      "wooden_pressure_plates"
+    ]
+  },
+  "item_fuels": []
+}

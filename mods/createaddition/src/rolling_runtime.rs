@@ -23,13 +23,16 @@ use moddedmc_api::{
     services,
     services::create_kinetics::{Drive, Kinetics},
     stacks::{self, ItemStacks},
-    tags::{self, Tags},
+    tags,
 };
 use serde_json::Value as Json;
 
-use crate::rolling_mill::{MISSING_RECIPE_RETRY, OUTPUT_SLOTS, RollingMill};
+use crate::{
+    release_machine_recipes::rolling,
+    rolling_mill::{MISSING_RECIPE_RETRY, OUTPUT_SLOTS, RollingMill},
+};
 
-pub const ID: &str = "createaddition:rolling_mill";
+pub const ID: &str = crate::release_machine_owners::ROLLING_MILL[0];
 const FACES: [&str; 4] = ["north", "south", "west", "east"];
 const HALF: f32 = std::f32::consts::FRAC_1_SQRT_2;
 type Compound = HashMap<String, Value>;
@@ -42,7 +45,6 @@ static PARTICLE_RANDOM: OnceLock<RandomState> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static INPUT: OnceLock<ItemInput> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
-static TAGS: OnceLock<Tags> = OnceLock::new();
 // Create's direct transport service accepts a pure NBT proposal. Its caller
 // commits the destination snapshot before debiting the transported stack.
 type DirectOffer = unsafe extern "C" fn(abi::Str, abi::Str, u8, abi::Sink) -> u32;
@@ -64,7 +66,6 @@ struct LoadedMill {
 type Loaded = HashMap<Pos, LoadedMill>;
 static LOADED: Mutex<Option<HashMap<usize, Loaded>>> = Mutex::new(None);
 static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static RECIPES: Mutex<Option<(u64, Arc<Book>)>> = Mutex::new(None);
 
 pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_replaced()?;
@@ -84,7 +85,7 @@ pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     input.require_output()?;
     let _ = INPUT.set(input);
     let _ = RESOURCES.set(resources::require()?);
-    let _ = TAGS.set(tags::require()?);
+    tags::require()?;
     crate::rolling_visual::require()?;
     // SAFETY: the name and version identify Create's immutable C table.
     let _ = DIRECT_INPUT.set(unsafe { services::require("create:direct_item_input", 1)? });
@@ -114,36 +115,25 @@ fn axis(face: u8) -> u8 {
     if face < 4 { 2 } else { 0 }
 }
 fn drive(face: u8) -> Drive {
+    let (axis, mask) = crate::release_stress::ROLLING_MILL_SHAFT[usize::from(face)];
     Drive::consumer(
-        axis(face),
-        3 << (face & !1),
-        crate::release_stress::rolling_mill_impact(crate::config::get()),
+        axis,
+        mask,
+        crate::release_stress::impact(ID, crate::config::get()),
     )
 }
 
 pub fn placement(args: Placement<'_>, kinetics: Kinetics) -> Option<u32> {
     facing(args.state)?;
-    let mut preferred = None;
-    for (face, step) in [
-        (2, [0, 0, -1]),
-        (3, [0, 0, 1]),
-        (4, [-1, 0, 0]),
-        (5, [1, 0, 0]),
-    ] {
+    let preferred = moddedmc_api::services::create_kinetics::preferred_horizontal_shaft(|face| {
+        let [dx, dy, dz] = [[0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]][usize::from(face - 2)];
         let pos = Pos {
-            x: args.position.x + step[0],
-            y: args.position.y + step[1],
-            z: args.position.z + step[2],
+            x: args.position.x + dx,
+            y: args.position.y + dy,
+            z: args.position.z + dz,
         };
-        if kinetics.shaft_faces(args.world, pos) & (1 << (face ^ 1)) == 0 {
-            continue;
-        }
-        if preferred.is_some_and(|previous| axis(previous) != axis(face)) {
-            preferred = None;
-            break;
-        }
-        preferred = Some(face);
-    }
+        kinetics.shaft_faces(args.world, pos) & (1 << (face ^ 1)) != 0
+    });
     let look = [3, 4, 2, 5][((args.yaw / 90.0 + 0.5).floor() as i32 & 3) as usize];
     Some(states()?[usize::from(preferred.unwrap_or(look ^ 1) - 2)])
 }
@@ -202,7 +192,12 @@ pub fn register(registry: &mut Registry<'_>, place: Place) -> Result<(), Registr
             return Err(RegistrationError::InvalidDefinition);
         }
     }
-    input.register_output(registry, ID, OUTPUT_SLOTS as u32, take)
+    input.register_output(
+        registry,
+        ID,
+        crate::release_layouts::ROLLING_OUTPUT.advertised(),
+        take,
+    )
 }
 
 fn count(item: &Value) -> i32 {
@@ -260,11 +255,14 @@ struct Product {
     limit: i32,
 }
 #[derive(Default)]
-struct Book {
+pub(crate) struct Book {
     by_item: HashMap<String, Product>,
 }
 
-fn item_ids(ingredient: &Json, tag: &mut impl FnMut(&str) -> Vec<String>) -> Vec<String> {
+fn item_ids(
+    ingredient: &Json,
+    tag: &mut (impl FnMut(&str) -> Vec<String> + ?Sized),
+) -> Vec<String> {
     match ingredient {
         Json::String(id) => id.strip_prefix('#').map_or_else(|| vec![id.clone()], tag),
         Json::Array(list) => list.iter().flat_map(|entry| item_ids(entry, tag)).collect(),
@@ -282,64 +280,56 @@ fn item_ids(ingredient: &Json, tag: &mut impl FnMut(&str) -> Vec<String>) -> Vec
 }
 
 impl Book {
-    fn add(
+    pub(crate) fn add(
         &mut self,
-        raw: &Json,
-        tags: &mut impl FnMut(&str) -> Vec<String>,
-        max: impl Fn(&Value) -> i32,
-    ) {
-        if raw.get("type").and_then(Json::as_str) != Some("createaddition:rolling") {
-            return;
+        _id: String,
+        bytes: &[u8],
+        tags: &mut dyn FnMut(&str) -> Vec<String>,
+        _valid: &dyn Fn(&[u8]) -> bool,
+    ) -> Option<()> {
+        let raw: Json = serde_json::from_slice(bytes).ok()?;
+        if raw.get("type")?.as_str()? != rolling::RECIPE_TYPE {
+            return None;
         }
-        let Some(ingredients) = raw.get("ingredients").and_then(Json::as_array) else {
-            return;
+        let [ingredient] = raw.get("ingredients")?.as_array()?.as_slice() else {
+            return None;
         };
-        let Some(results) = raw.get("results").and_then(Json::as_array) else {
-            return;
+        let [result] = raw.get("results")?.as_array()?.as_slice() else {
+            return None;
         };
-        if ingredients.len() != 1 || results.len() != 1 {
-            return;
-        }
-        let result = &results[0];
-        let Some(id) = result.get("id").and_then(Json::as_str) else {
-            return;
-        };
+        let id = result.get("id")?.as_str()?;
         // The published 1.7.2 rolling outputs have only id/count. Do not silently
         // discard components or interpret custom conditions as unconditional.
-        if result.as_object().is_none_or(|fields| {
-            fields
-                .keys()
-                .any(|key| !matches!(key.as_str(), "id" | "count"))
-        }) {
-            return;
-        }
-        if !moddedmc_recipe_conditions::enabled(raw) {
-            return;
+        if result
+            .as_object()?
+            .keys()
+            .any(|key| !matches!(key.as_str(), "id" | "count"))
+            || !moddedmc_recipe_conditions::enabled(&raw)
+        {
+            return None;
         }
         let amount = match result.get("count") {
-            Some(value) => value
-                .as_i64()
-                .and_then(|n| i32::try_from(n).ok())
-                .unwrap_or(0),
+            Some(value) => i32::try_from(value.as_i64()?).ok()?,
             None => 1,
         };
         if !(1..=64).contains(&amount) {
-            return;
+            return None;
         }
         let item = Value::Compound(HashMap::from([
             ("id".into(), Value::String(id.into())),
             ("count".into(), Value::Int(amount)),
         ]));
-        let limit = max(&item);
+        let limit = max_count(&item);
         if limit <= 0 {
-            return;
+            return None;
         }
-        for input in item_ids(&ingredients[0], tags) {
+        for input in item_ids(ingredient, tags) {
             self.by_item.entry(input).or_insert_with(|| Product {
                 item: item.clone(),
                 limit,
             });
         }
+        Some(())
     }
     fn find(&self, item: &Value) -> Option<&Product> {
         self.by_item.get(item_id(item)?)
@@ -347,41 +337,7 @@ impl Book {
 }
 
 fn current() -> Option<Arc<Book>> {
-    let resources = *RESOURCES.get()?;
-    let generation = resources.generation();
-    if generation == 0 {
-        return None;
-    }
-    let mut cache = RECIPES.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((g, book)) = &*cache
-        && *g == generation
-    {
-        return Some(Arc::clone(book));
-    }
-    let mut book = Book::default();
-    let mut tag_cache = HashMap::<String, Vec<String>>::new();
-    let tags = *TAGS.get()?;
-    for path in resources.list("recipe")? {
-        let Some(bytes) = resources.read(&path) else {
-            continue;
-        };
-        let Ok(raw) = serde_json::from_slice::<Json>(&bytes) else {
-            continue;
-        };
-        book.add(
-            &raw,
-            &mut |tag| {
-                tag_cache
-                    .entry(tag.to_owned())
-                    .or_insert_with(|| tags.values("item", tag).unwrap_or_default())
-                    .clone()
-            },
-            max_count,
-        );
-    }
-    let book = Arc::new(book);
-    *cache = Some((generation, Arc::clone(&book)));
-    Some(book)
+    rolling::current(*RESOURCES.get()?)
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -391,68 +347,32 @@ struct Mill {
     output: [Option<Value>; OUTPUT_SLOTS],
 }
 
-fn load_slots<const N: usize>(data: Option<&Value>) -> [Option<Value>; N] {
-    let mut slots = std::array::from_fn(|_| None);
-    if let Some(Value::Compound(data)) = data
-        && let Some(Value::List(items)) = data.get("Items")
-    {
-        for mut item in items.iter().cloned() {
-            let Value::Compound(fields) = &mut item else {
-                continue;
-            };
-            let Some(Value::Int(index)) = fields.remove("Slot") else {
-                continue;
-            };
-            if let Some(slot) = usize::try_from(index).ok().and_then(|i| slots.get_mut(i))
-                && count(&item) > 0
-                && item_id(&item).is_some()
-            {
-                *slot = Some(item);
-            }
-        }
-    }
-    slots
-}
-
-fn save_slots(slots: &[Option<Value>]) -> Value {
-    let items = slots
-        .iter()
-        .enumerate()
-        .filter_map(|(index, item)| {
-            let Value::Compound(mut item) = item.clone()? else {
-                return None;
-            };
-            item.insert("Slot".into(), Value::Int(index as i32));
-            Some(Value::Compound(item))
-        })
-        .collect();
-    Value::Compound(HashMap::from([
-        ("Size".into(), Value::Int(slots.len() as i32)),
-        ("Items".into(), Value::List(items)),
-    ]))
-}
-
 impl Mill {
     fn load(data: &Compound) -> Self {
-        let [input] = load_slots::<{ crate::release_layouts::ROLLING_INPUT_SLOTS }>(
-            data.get("InputInventory"),
-        );
+        let read_item = |fields| {
+            let item = Value::Compound(fields);
+            (count(&item) > 0 && item_id(&item).is_some()).then_some(item)
+        };
+        let [input]: [_; crate::release_layouts::ROLLING_INPUT_SLOTS] =
+            crate::release_layouts::ROLLING_SAVED_INPUT
+                .read(data, read_item)
+                .unwrap_or_default();
         Self {
             timer: match data.get("Timer") {
                 Some(Value::Int(n)) => *n,
                 _ => 0,
             },
             input,
-            output: load_slots(data.get("OutputInventory")),
+            output: crate::release_layouts::ROLLING_SAVED_OUTPUT
+                .read(data, read_item)
+                .unwrap_or_default(),
         }
     }
     fn save(&self, data: &mut Compound) {
         data.insert("Timer".into(), Value::Int(self.timer));
-        data.insert(
-            "InputInventory".into(),
-            save_slots(std::slice::from_ref(&self.input)),
-        );
-        data.insert("OutputInventory".into(), save_slots(&self.output));
+        let _ = crate::release_layouts::ROLLING_SAVED_INPUT
+            .store(data, std::slice::from_ref(&self.input));
+        let _ = crate::release_layouts::ROLLING_SAVED_OUTPUT.store(data, &self.output);
     }
     fn insert(&mut self, item: &Value, limit: i32, book: &Book) -> i32 {
         if book.find(item).is_none() || self.input.as_ref().is_some_and(|old| !same_item(old, item))
@@ -465,19 +385,6 @@ impl Mill {
             self.input = Some(with_count(item, held + accepted));
         }
         accepted
-    }
-    fn take(&mut self, index: usize, expected: Option<&Value>) -> Option<Value> {
-        let slot = self.output.get_mut(index)?;
-        let stack = slot.as_ref()?;
-        let result = with_count(stack, 1);
-        if let Some(expected) = expected {
-            if count(expected) != 1 || !same_item(expected, &result) {
-                return None;
-            }
-            let rest = count(stack) - 1;
-            *slot = (rest > 0).then(|| with_count(stack, rest));
-        }
-        Some(result)
     }
     fn insert_product(&mut self, product: &Product) -> i32 {
         let mut rest = count(&product.item);
@@ -615,22 +522,16 @@ unsafe extern "C" fn direct_offer(
 }
 
 fn take(args: Take<'_>) -> Option<Vec<u8>> {
-    let expected = args
-        .expected
-        .map(fastnbt::from_bytes::<Value>)
-        .transpose()
-        .ok()?;
     let (snapshot, data, mut mill) = snapshot(args.world, args.position)?;
     if snapshot.state != args.state {
         return None;
     }
-    let stack = mill.take(args.slot as usize, expected.as_ref())?;
-    let bytes = fastnbt::to_bytes(&stack).ok()?;
-    if expected.is_none() || commit(args.world, args.position, &snapshot, data, &mill) {
-        Some(bytes)
-    } else {
-        None
-    }
+    let proposal =
+        crate::release_layouts::ROLLING_OUTPUT.quote(args.slot, &mill.output, args.expected)?;
+    proposal.finish(|index, rest| {
+        mill.output[index] = rest;
+        commit(args.world, args.position, &snapshot, data, &mill).then_some(())
+    })
 }
 
 fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {

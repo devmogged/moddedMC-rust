@@ -109,6 +109,16 @@ jobs:
         working-directory: companion
         run: .\gradlew.bat build
 
+      # Validate and stage the Companion before tauri-action can publish the installer.
+      - name: Stage the production Companion JAR
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          $jars = @(Get-ChildItem companion/build/libs -File -Filter 'moddedmc-companion-*.jar' |
+            Where-Object { $_.Name -notmatch '-(sources|dev|javadoc)\.jar$' })
+          if ($jars.Count -ne 1) { throw 'Expected exactly one production companion JAR' }
+          Copy-Item -LiteralPath $jars[0].FullName -Destination out/moddedmc-companion.jar
+
       - name: Use the tag as the app version
         shell: pwsh
         run: |
@@ -196,13 +206,8 @@ jobs:
       - name: Publish the server files and companion
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item engine/target/release/pack-dev.exe out/moddedmc-server-windows-x86_64.exe
           Copy-Item target/release/moddedmc-agent.exe out/moddedmc-agent-windows-x86_64.exe
-          $jars = @(Get-ChildItem companion/build/libs -File -Filter 'moddedmc-companion-*.jar' |
-            Where-Object { $_.Name -notmatch '-(sources|dev|javadoc)\.jar$' })
-          if ($jars.Count -ne 1) { throw 'Expected exactly one production companion JAR' }
-          Copy-Item -LiteralPath $jars[0].FullName -Destination out/moddedmc-companion.jar
           $base = "https://github.com/${{ github.repository }}/releases/download/$env:TAG"
           # Patch from the newest stable release: that's what installed apps have (they never take pre-releases).
           $previous = gh release list --limit 100 --json tagName,isDraft,isPrerelease |

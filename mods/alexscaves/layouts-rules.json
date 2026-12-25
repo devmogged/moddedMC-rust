@@ -1,0 +1,51 @@
+{
+  "constructor_widths": {
+    "NUCLEAR_FURNACE_SLOTS": {
+      "field": [
+        "com/github/alexmodguy/alexscaves/server/block/blockentity/NuclearFurnaceBlockEntity",
+        "items"
+      ],
+      "kind": "fixed_empty_list"
+    }
+  },
+  "device_slots": {
+    "FURNACE": {
+      "entry": [
+        "com/github/alexmodguy/alexscaves/server/inventory/NuclearFurnaceMenu",
+        "<init>",
+        "(ILnet/minecraft/world/entity/player/Inventory;Lnet/minecraft/world/Container;Lnet/minecraft/world/inventory/ContainerData;)V"
+      ],
+      "banks": [
+        [
+          3,
+          0,
+          5
+        ]
+      ],
+      "classes": [
+        "com/github/alexmodguy/alexscaves/server/inventory/NuclearFurnaceMenu$FuelSlot",
+        "com/github/alexmodguy/alexscaves/server/inventory/NuclearFurnaceResultSlot"
+      ]
+    }
+  },
+  "machine_ports": {
+    "FURNACE": {
+      "worldly": {
+        "owner": "com/github/alexmodguy/alexscaves/server/block/blockentity/NuclearFurnaceBlockEntity",
+        "registration": [
+          "com/github/alexmodguy/alexscaves/server/block/ACBlockRegistry",
+          "NUCLEAR_FURNACE"
+        ],
+        "facing": [
+          "com/github/alexmodguy/alexscaves/server/block/NuclearFurnaceBlock",
+          "FACING"
+        ],
+        "bank": "NUCLEAR_FURNACE_SLOTS",
+        "recipe": "getRecipeFor"
+      }
+    }
+  },
+  "saved_banks": {
+    "FURNACE_SAVED_ITEMS": "NUCLEAR_FURNACE_SLOTS"
+  }
+}

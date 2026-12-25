@@ -1,0 +1,36 @@
+# The player has exactly 35 full slots plus the held Wrench. The release drops one
+# portable item if it cannot fit; Creative keeps that same source when placing.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+steps create-cart-assembler-restorable-ride
+cmd tp tester 2575.4 101 2568.4
+await 8 \[bot\] teleported to .*2575\.4.*2568\.4
+cmd item replace entity tester hotbar.0 with create:wrench
+cmd give tester minecraft:cobblestone 2240
+await-cmd 8 Found 2240 matching item && clear tester minecraft:cobblestone 0
+bot hotbar 0
+bot look-at 2575.24 101.32 2570.5
+wait 0.5
+bot use-entity minecraft:minecart 2575.5 101.0625 2570.5 main
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2573,y=100,z=2566,dx=5,dy=5,dz=7,nbt={Item:{id:"create:minecart_contraption",count:1}}]
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute unless entity @e[tag=cart_candidate] unless entity @e[type=minecraft:block_display,x=2573,y=102,z=2570,dx=12,dy=3,dz=1]
+await-cmd 8 No items were found && clear tester create:minecart_contraption 0
+cmd clear tester minecraft:cobblestone
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"create:minecart_contraption"}},limit=1] run tp tester ~ ~ ~
+await-cmd 9 Found 1 matching item && clear tester create:minecart_contraption 0
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:1b,id:"create:minecart_contraption",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_contraption"}}]
+cmd gamemode creative tester
+cmd tp tester 2575.4 101 2568.4
+cmd summon minecraft:minecart 2575.5 101.0625 2570.5 {Tags:["shared_rail_control"]}
+bot hotbar 1
+bot look-at 2575.5 101.07 2570.5
+wait 0.5
+bot use 2575 101 2570 up main 0.5 0.13 0.5
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:minecart,x=2574,y=101,z=2570,dx=3,dy=1,dz=1]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2574,y=102,z=2570,dx=3,dy=3,dz=1]
+await-cmd 8 Found 1 matching item && clear tester create:minecart_contraption 0
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:minecart,tag=shared_rail_control] unless entity @e[tag=cart_candidate] if data entity tester Inventory[{Slot:0b,id:"create:wrench",count:1}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

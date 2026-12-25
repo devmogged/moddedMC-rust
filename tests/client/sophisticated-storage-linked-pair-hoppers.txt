@@ -1,0 +1,118 @@
+# Stock Survival: ordinary hoppers, installed paid upgrade and Controller act on two real joined Chest endpoints.
+properties save-player-data=true
+seed 20261219
+area -5 148 -3 13 156 9
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -3 13 149 9 minecraft:smooth_stone
+cmd fill -5 150 -3 13 156 9 minecraft:air
+cmd setworldspawn 3 150 1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:iron_chest 4
+client camera {"pos":[3.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[3.5,149.99,3.5]}
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,149.99,3.5]}
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+client camera {"pos":[8.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[8.5,149.99,3.5]}
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[9.5,149.99,3.5]}
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+cmd execute if block 3 150 3 sophisticatedstorage:iron_chest[type=left] if block 4 150 3 sophisticatedstorage:iron_chest[type=right] if block 8 150 3 sophisticatedstorage:iron_chest[type=left] if block 9 150 3 sophisticatedstorage:iron_chest[type=right] unless data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:iron_chest"}]
+expect ^Test passed$
+cmd data merge block 3 150 3 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:6,components:{"minecraft:custom_data":{PairLink:1}}}]}
+cmd data merge block 4 150 3 {Items:[{Slot:2b,id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{PairLink:2}}}]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={PairLink:3}]
+client camera {"pos":[3.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[3.5,150.53,3.08]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if data block 4 150 3 "sophisticatedstorage:shared_bank" if data block 3 150 3 "sophisticatedstorage:paired_bank_side" unless data block 3 150 3 Items[0] unless data block 4 150 3 Items[0] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[9.5,150.53,3.08]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if data block 9 150 3 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,150.53,3.08]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":8}
+cmd setblock 8 151 3 minecraft:hopper[facing=down]
+cmd item replace block 8 151 3 container.0 with minecraft:paper[minecraft:custom_data={PairRoute:41}] 4
+tick 100
+cmd execute unless data block 8 151 3 Items[0] unless data block 8 150 3 Items[0] unless data block 9 150 3 Items[0]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+cmd setblock 10 150 3 sophisticatedstorage:controller[opaque=true]
+cmd setblock 10 151 3 minecraft:hopper[facing=down]
+cmd item replace block 10 151 3 container.0 with minecraft:emerald[minecraft:custom_data={PairRoute:42}] 3
+tick 100
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+cmd setblock 3 151 3 minecraft:chest[facing=north,type=single]
+cmd setblock 8 151 3 minecraft:chest[facing=north,type=single]
+cmd item replace block 3 151 3 container.0 with minecraft:copper_ingot[minecraft:custom_data={PairRoute:43}] 2
+cmd item replace block 8 151 3 container.0 with minecraft:lapis_lazuli[minecraft:custom_data={PairRoute:44}] 5
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:hopper_upgrade[minecraft:custom_data={PairRoute:45}]
+client-step 20 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":45,"button":0,"mode":"pickup"}
+tick 120
+cmd execute unless data block 3 151 3 Items[0] if data block 8 151 3 Items[{id:"minecraft:lapis_lazuli",count:5,components:{"minecraft:custom_data":{PairRoute:44}}}] unless data entity TestClient Inventory[{Slot:7b,id:"sophisticatedstorage:hopper_upgrade"}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/3/count","equals":2}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client screenshot {"name":"paired-chest-paid-hopper-upgrade"}
+client close_screen
+client disconnect
+restart
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[9.5,150.53,3.08]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/2/count","equals":8}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":87,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:paper",count:4,components:{"minecraft:custom_data":{PairRoute:41}}}]
+expect ^Test passed$
+cmd setblock 10 149 3 minecraft:hopper[facing=down]
+tick 280
+cmd execute if data block 10 149 3 Items[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PairRoute:42}}}] if data block 10 149 3 Items[{id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{PairLink:2}}}] if data block 10 149 3 Items[{id:"minecraft:gold_ingot",count:6,components:{"minecraft:custom_data":{PairLink:1}}}] if data block 10 149 3 Items[{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{PairRoute:43}}}] unless data block 10 149 3 Items[{id:"minecraft:paper"}] if data block 8 151 3 Items[{id:"minecraft:lapis_lazuli",count:5}] unless data block 3 150 3 Items[0] unless data block 4 150 3 Items[0] unless data block 8 150 3 Items[0] unless data block 9 150 3 Items[0]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_no_render_errors
+client disconnect
+stop

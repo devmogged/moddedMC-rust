@@ -27,6 +27,13 @@ try {
         Release = $Release
     }
     if ($OutDir) { $packArgs.OutDir = $OutDir }
+    if ($SleepingPreviewJar) {
+        # The verified preview stage supplies this exact descriptor. Keep the
+        # checked-in stock model for every other packaging path.
+        $packArgs.ReplaceItemDefinitions = @(
+            'assets/sophisticatedbackpacks/moddedmc/item_definitions/sleeping_bag_preview.json'
+        )
+    }
     & (Join-Path $PSScriptRoot 'pack-mod.ps1') @packArgs
 } finally {
     if (Test-Path -LiteralPath $assetPack) {

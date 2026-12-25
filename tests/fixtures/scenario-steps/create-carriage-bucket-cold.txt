@@ -1,0 +1,8 @@
+# Leave the observed first cell alone. The surviving charge, if any, has
+# only eligible dry slabs along the remaining physical route. The other
+# parcel receivers are isolated by the same actual recovery drive as before.
+await-cmd 8 ^Test passed$ && execute if block 2440 103 2451 minecraft:dispenser[facing=south] if data block 2440 103 2451 {Items:[{Slot:6b,id:"minecraft:bucket",count:1}]} unless data block 2440 103 2451 Items[{id:"minecraft:water_bucket"}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2445,y=103,z=2452,distance=..12,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,x=2445,y=103,z=2452,distance=..12,nbt={Item:{id:"minecraft:bucket"}}]
+# Count without assuming which step a before-cut carriage takes on reload.
+cmd fill 2440 103 2452 2450 103 2452 minecraft:blue_concrete replace minecraft:oak_slab[type=bottom,waterlogged=true]
+await 8 Successfully filled 1 block

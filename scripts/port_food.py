@@ -110,6 +110,9 @@ def food_effect(code, i, methods, holders=None):
 
 
 def named_remainder(op):
+    # Legacy Forge 1.20.1 mapped Items.BUCKET, not a name heuristic.
+    if op == ("GETSTATIC", ITEM + "s", "f_42446_", f"L{ITEM};"):
+        return "minecraft:bucket"
     if (len(op) == 4 and op[:2] == ("GETSTATIC", ITEM + "s")
             and op[2] in NAMED_REMAINDERS and op[3] == f"L{ITEM};"):
         return "minecraft:" + op[2].lower()

@@ -2,7 +2,7 @@
 //! Uses the native transient makeStuckInBlock multiplier.
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    content::{Block, BlockMaterial, Content, Place, Placement, State, World, WorldExtension},
+    content::{Block, Content, Place, Placement, State, World, WorldExtension},
     effects::{self, Effects, SOUND_BLOCKS},
     entities::{self, ENTITY_LIVING, ENTITY_PLAYER, Entity},
 };
@@ -109,19 +109,6 @@ pub fn register(reg: &mut Registry<'_>, placement: Place) -> Result<(), Registra
         },
         Some(placement),
     )?;
-    content.set_block_material(
-        reg,
-        ID,
-        &BlockMaterial {
-            template: "minecraft:cobweb",
-            hardness: Some(4.0),
-            map_color: None,
-        },
-    )?;
-    // CABlocks starts from COBWEB, requires a correct tool and sets strength(4).
-    moddedmc_api::block_physics::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .set(reg, ID, 4.0, 4.0, true, "minecraft:cobweb")?;
     entities::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_entity_inside(reg, inside)
@@ -144,7 +131,7 @@ fn inside(world: World<'_>, _: Pos, state: u32, entity: Entity<'_>) {
             .zip(old)
             .any(|(a, b)| (a - b).abs() > 0.0)
         && entity.hurt(
-            "createaddition:barbed_wire",
+            crate::release_damage_keys::BARBED_WIRE,
             crate::config::get().barbed_wire_damage as f32,
         )
         && let Some(effects) = EFFECTS.get()

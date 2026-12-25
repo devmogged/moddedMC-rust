@@ -7,12 +7,30 @@ steps create-train-freight-collision-room
 # drives west into the parked train on the same loaded straight track.
 await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2443 100 2450
 await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+# A non-driving rider in the parked ordinary carriage genuinely boards a
+# captured seat. No forced /ride, handcar, or invisible bystander recipient.
+botstart passenger
+await 20 \[bot\] joined as passenger
+cmd gamemode survival passenger
+cmd tp passenger 2444.5 101 2451.5 180 12
+await 8 \[bot\] teleported to .*2444\.5.*2451\.5
+# The second client joins away from this railway; allow it to receive the
+# carriage render entities after the actual teleport before interacting.
+wait 1.6
+bot use-display 2443.5 101.5 2449.5 offset 0.5 0.5 -0.5
+wait 0.7
+bot expect riding minecraft:item_display
+await 8 \[bot\] expect riding ok minecraft:item_display
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @a[advancements={create:train_crash=false,create:train_crash_backwards=false}]
+botselect tester
 bot use 2451 100 2450
 await 8 Drive with W/S
 bot expect riding minecraft:item_display
 await 8 \[bot\] expect riding ok minecraft:item_display
 bot input forward
 await 15 Train derailed in a collision
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=passenger,advancements={create:train_crash=true,create:train_crash_backwards=false}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_crash=false,create:train_crash_backwards=false}]
 bot input none
 bot expect riding none
 await 8 \[bot\] expect riding ok none

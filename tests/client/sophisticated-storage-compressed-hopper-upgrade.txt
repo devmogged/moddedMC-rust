@@ -1,0 +1,78 @@
+# Official Java Survival: pay the Hopper first, watch real projected pull and a partial push, then cold withdraw.
+seed 354
+area -6 146 -6 9 157 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 9 156 6 minecraft:air
+cmd fill -6 148 -6 9 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:gold_barrel[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={HopperQuote:881,"sophisticatedstorage:filter_settings":{pull_directions:[5b],push_directions:[4b],input_filter:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:iron_ingot",count:1},"1":{id:"minecraft:gold_ingot",count:1}}},output_filter:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:iron_ingot",count:1}}}}}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={HopperQuote:882}]
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+client hotbar_select {"slot":1}
+client-step 20 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",components:{"minecraft:custom_data":{HopperQuote:881}}}] if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{HopperQuote:882}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_hopper_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":1}
+cmd setblock 1 149 0 minecraft:chest[facing=north]
+cmd item replace block 1 149 0 container.0 with minecraft:iron_ingot 18
+cmd item replace block 1 149 0 container.1 with minecraft:gold_ingot[minecraft:custom_name="Paid sample",minecraft:custom_data={HopperQuote:883}] 4
+cmd item replace block 1 149 0 container.2 with minecraft:copper_ingot 5
+tick 170
+cmd execute unless data block 1 149 0 Items[{Slot:0b}] unless data block 1 149 0 Items[{Slot:1b}] if data block 1 149 0 Items[{Slot:2b,id:"minecraft:copper_ingot",count:5}] if data block 0 149 0 Items[{id:"minecraft:iron_block",count:2}] if data block 0 149 0 Items[{Slot:5b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{HopperQuote:883}}}]
+expect ^Test passed$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":18}
+client assert_result {"pointer":"/slots/5/properties/name","equals":"Paid sample"}
+cmd setblock -1 149 0 minecraft:dropper[facing=west]{Items:[{Slot:0b,id:"minecraft:iron_ingot",count:61},{Slot:1b,id:"minecraft:stone",count:64},{Slot:2b,id:"minecraft:stone",count:64},{Slot:3b,id:"minecraft:stone",count:64},{Slot:4b,id:"minecraft:stone",count:64},{Slot:5b,id:"minecraft:stone",count:64},{Slot:6b,id:"minecraft:stone",count:64},{Slot:7b,id:"minecraft:stone",count:64},{Slot:8b,id:"minecraft:stone",count:64}]}
+tick 100
+cmd execute if data block -1 149 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64}] if data block 0 149 0 Items[{id:"minecraft:iron_block",count:1}] if data block 0 149 0 Items[{id:"minecraft:iron_ingot",count:6}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/count","equals":15}
+client close_screen
+client disconnect
+
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":15}
+client assert_result {"pointer":"/slots/5/count","equals":4}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":15}
+client-step 16 slot_click {"slot":81,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client-step 16 slot_click {"slot":5,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:15}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{HopperQuote:883}}}] if data block -1 149 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64}] if data block 1 149 0 Items[{Slot:2b,id:"minecraft:copper_ingot",count:5}] unless data block 0 149 0 Items[0]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

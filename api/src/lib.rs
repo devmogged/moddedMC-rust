@@ -71,9 +71,11 @@ pub mod native_block_rules;
 pub mod native_entity;
 pub mod native_item_use;
 pub mod native_minecarts;
+pub mod native_mobs;
 pub mod native_screen;
 pub mod placement_presentation;
 pub mod player_actions;
+pub mod player_block_mining;
 pub mod player_block_placements;
 pub mod player_damage;
 pub mod player_death;
@@ -112,6 +114,7 @@ pub mod worldgen_piece_chests;
 pub mod worldgen_procedural_structures;
 pub mod worldgen_sampling;
 pub mod worldgen_structure_replacements;
+pub mod worn_armor;
 
 use std::{
     collections::HashMap,
@@ -121,7 +124,7 @@ use std::{
     path::Path,
     sync::{
         OnceLock, RwLock,
-        atomic::{AtomicPtr, Ordering},
+        atomic::{AtomicPtr, AtomicU32, AtomicUsize, Ordering},
     },
 };
 
@@ -163,6 +166,88 @@ static HOST: AtomicPtr<HostApi> = AtomicPtr::new(std::ptr::null_mut());
 // Only non-null tables are cached so interfaces registered later during startup are still found.
 type InterfaceCache = HashMap<Box<str>, Vec<(u32, usize, usize)>>;
 static INTERFACE_CACHE: OnceLock<RwLock<InterfaceCache>> = OnceLock::new();
+
+const FAST_CACHE_SLOTS: usize = 512;
+
+struct FastInterfaceSlot {
+    name_ptr: AtomicUsize,
+    name_len: AtomicUsize,
+    version: AtomicU32,
+    size: AtomicUsize,
+    ptr: AtomicPtr<c_void>,
+}
+
+impl FastInterfaceSlot {
+    const fn empty() -> Self {
+        Self {
+            name_ptr: AtomicUsize::new(0),
+            name_len: AtomicUsize::new(0),
+            version: AtomicU32::new(0),
+            size: AtomicUsize::new(0),
+            ptr: AtomicPtr::new(std::ptr::null_mut()),
+        }
+    }
+}
+
+static FAST_INTERFACE_CACHE: [FastInterfaceSlot; FAST_CACHE_SLOTS] =
+    [const { FastInterfaceSlot::empty() }; FAST_CACHE_SLOTS];
+
+#[inline]
+fn fast_slot_index(name: &'static str, version: u32) -> usize {
+    let h = (name.as_ptr() as usize).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (version as usize).wrapping_mul(0x517C_C1B7_2722_0A95);
+    (h ^ (h >> 16)) & (FAST_CACHE_SLOTS - 1)
+}
+
+#[inline]
+fn fast_cached_interface(name: &'static str, version: u32) -> Option<(*const c_void, usize)> {
+    let base = fast_slot_index(name, version);
+    let nptr = name.as_ptr() as usize;
+    let nlen = name.len();
+    for probe in 0..2 {
+        let slot = &FAST_INTERFACE_CACHE[(base + probe) & (FAST_CACHE_SLOTS - 1)];
+        let ptr = slot.ptr.load(Ordering::Acquire);
+        if !ptr.is_null()
+            && slot.name_ptr.load(Ordering::Relaxed) == nptr
+            && slot.name_len.load(Ordering::Relaxed) == nlen
+            && slot.version.load(Ordering::Relaxed) == version
+        {
+            return Some((ptr.cast_const(), slot.size.load(Ordering::Relaxed)));
+        }
+    }
+    None
+}
+
+fn fast_cache_insert(name: &'static str, version: u32, ptr: *const c_void, size: usize) {
+    if ptr.is_null() {
+        return;
+    }
+    let lock = INTERFACE_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
+    let Ok(_guard) = lock.write() else {
+        return;
+    };
+    let base = fast_slot_index(name, version);
+    let nptr = name.as_ptr() as usize;
+    let nlen = name.len();
+    for probe in 0..2 {
+        let slot = &FAST_INTERFACE_CACHE[(base + probe) & (FAST_CACHE_SLOTS - 1)];
+        let existing = slot.ptr.load(Ordering::Relaxed);
+        if existing.is_null() {
+            slot.name_ptr.store(nptr, Ordering::Relaxed);
+            slot.name_len.store(nlen, Ordering::Relaxed);
+            slot.version.store(version, Ordering::Relaxed);
+            slot.size.store(size, Ordering::Relaxed);
+            slot.ptr.store(ptr.cast_mut(), Ordering::Release);
+            return;
+        }
+        if slot.name_ptr.load(Ordering::Relaxed) == nptr
+            && slot.name_len.load(Ordering::Relaxed) == nlen
+            && slot.version.load(Ordering::Relaxed) == version
+        {
+            return;
+        }
+    }
+}
 
 fn cached_interface(name: &str, version: u32) -> Option<(*const c_void, usize)> {
     let cache = INTERFACE_CACHE.get()?.read().ok()?;
@@ -290,9 +375,21 @@ impl<T> InterfacePrefix<T> {
         version: u32,
         min_size: usize,
     ) -> Result<Self, InterfaceUnavailable> {
+        if let Some((table, size)) = fast_cached_interface(name, version) {
+            return if size >= min_size {
+                Ok(Self {
+                    ptr: table.cast::<T>(),
+                    size,
+                })
+            } else {
+                Err(InterfaceUnavailable { name, version })
+            };
+        }
         // SAFETY: forwarded from the caller; the name is borrowed only during lookup.
-        unsafe { Self::lookup(name, version, min_size) }
-            .ok_or(InterfaceUnavailable { name, version })
+        let found = unsafe { Self::lookup(name, version, min_size) }
+            .ok_or(InterfaceUnavailable { name, version })?;
+        fast_cache_insert(name, version, found.ptr.cast::<c_void>(), found.size);
+        Ok(found)
     }
 
     /// T must be the ABI table for this name and version, starting with its size.

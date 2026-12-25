@@ -53,6 +53,12 @@ Mods can declare PNG paths and localization keys in
 Set `item_translations` to true to include `item.<namespace>.<path>` names
 for up to 4096 registered items from that namespace. Other keys still need
 an explicit declaration.
+The optional `dispenser_mining_blocks` array names up to 256 registered local
+blocks that use the ordinary Dispenser material. The host verifies the actual
+native registered material, default hardness and harvest requirement before
+binding the exact logical state to its issued remote visual wire. Only that
+loaded logical block uses ordinary vanilla Dispenser mining prediction. The
+server still owns actual native tool admission, wear, drops and completion.
 Texture paths start with `textures/` and are relative to the mod namespace.
 For localized word puzzles, `word_lists` accepts up to 256 explicit namespace-relative
 `.txt` paths such as `words/en_us/treasure.txt`. Each file must be UTF-8 and at most
@@ -106,6 +112,19 @@ namespace. Set `MODDEDMC_ASSET_JARS` to a platform path-list of authorized local
 release JARs when the server's ancestors do not contain the repository cache
 or the release filename otherwise differs from its asset namespace. Managed inventory
 screens fall back to their generic drawing if their chosen texture is absent.
+
+For Create, point `MODDEDMC_ASSET_JARS` at your local `create-1.21.1-6.0.10.jar`
+for the released Station map glyph, Chassis checkerboard, and Train whistle
+audio. These upstream assets are not bundled in the Rust port. Without the
+release JAR, the map uses its native red-X glyph and caption, and the Chassis
+board still draws the terrain outline. The whistles need the release audio.
+
+Create's Quill **Save Locally** writes a structure file under `schematics`
+inside the active client game directory without converting the Quill. In a
+Schematic Table, put an Empty Schematic in the input and choose a file with the
+paper control. Only the selected file is sent to the current server. An
+occupied output or unreadable template does not spend a blank. Unsupported
+entity and block-entity data is rejected rather than silently discarded.
 
 Native equipment can use vanilla layered definitions. List same-namespace
 equipment paths in `assets/<namespace>/moddedmc/local_equipment.json`.
@@ -287,6 +306,8 @@ The Java configuration custom payload channel is `moddedmc:negotiate`. Integers 
 | `0x00004000` | Stable mob identity. Send a registered species ID when the viewer starts tracking the carrier. |
 | `0x00008000` | Distant terrain LODs. No extra configuration bytes. Enables hierarchical clipmap LOD streaming up to 2,048 chunks over `moddedmc:distant_lod_request` (C2S) and `moddedmc:distant_lod_tile` (S2C). |
 | `0x00010000` | Compact chunk payload v5. No extra configuration bytes and no change to negotiation protocol 1. The client must also advertise `0x00000400` and `0x00002000`. V5 uses the same `moddedmc:compact_chunk` channel and chunk/light framing as v4, with an adaptive binary range coder. Without this bit, peers that negotiate compact chunks keep v4; without compact chunk negotiation they use vanilla chunk packets. |
+| `0x00020000` | Game-connection pack transfer. Requires hashed assets. Uses the same manifest and ZIP offer; no new negotiation bytes. Independent of compact chunk V5. |
+| `0x00100000` | Optional cold archive slices. Requires game-connection pack transfer and a bounded current ZIP. After the existing hashed offer, append the ZIP size as a big-endian positive u32 (maximum 64 MiB). Existing clients and HTTP offers retain the old format. |
 
 The ping orders the exchange before the pack offer or known packs. When any mod is loaded, a client that has not supplied a valid hello by the ping's reply is disconnected with installation instructions. Bedrock clients cannot complete the Java exchange and are also disconnected. Servers with no loaded mods still permit vanilla clients. On servers without a challenge the companion sends nothing. Every connection currently uses the stock block, item and display representation. The headless scenario bot responds to the same challenge by default; set `MODDEDMC_BOT_COMPANION=0` to test a vanilla client, or set a nonzero protocol version to require a negotiation response.
 
@@ -296,7 +317,7 @@ The host uses the generated stock pack's file list. A manifest contains `pack_ve
 
 The game status JSON advertises `moddedmc: {"protocol": 1, "pack_url": "...", "manifest_sha256": "..."}` when a catalog exists. Replace `{host}` in the URL with the game handshake host, bracketed for IPv6. Fetch `manifest-<sha256>.json` and `assets/<sha256>` relative to the ZIP URL. All three routes use the same pack listener. When `MODDEDMC_PACK_URL` points to a proxy, forward the manifest and blob routes alongside the ZIP. The status request and pack routes need no device-agent access.
 
-The companion caches `<gameDir>/moddedmc/manifest-<sha256>.json` and `<gameDir>/moddedmc/assets/<sha256>`. It verifies hashes and lengths before using cache entries or publishing replacements. The manifest is limited to 2 MiB and 10,000 paths. Each asset is limited to 8 MiB and the total to 256 MiB. The companion uses verified blobs to assemble the pack locally on vanilla's pack download worker, after vanilla's pack consent. An invalid or missing blob that cannot be repaired fails the required pack load.
+The companion caches `<gameDir>/moddedmc/manifest-<sha256>.json` and `<gameDir>/moddedmc/assets/<sha256>`. It verifies hashes and lengths before using cache entries or publishing replacements. In current source builds, hashed manifests are limited to 24 MiB and 120,000 paths, individual assets to 8 MiB, and the sum of asset sizes to 256 MiB. The companion uses verified blobs to assemble the pack locally on vanilla's pack download worker, after vanilla's pack consent. An invalid or missing blob that cannot be repaired fails the required pack load.
 
 When hashed delivery is unavailable (for example, the pack exceeds the manifest limits), the host can negotiate ZIP assets with a supporting companion instead. Minecraft downloads and verifies the ordinary resource-pack ZIP; the companion loads its catalogs from that same verified file only when its offered SHA-1 matches the negotiated hash. The host prefers hashed assets when both sides support them. Clients without the ZIP capability retain the previous negotiation behavior.
 
@@ -305,6 +326,22 @@ On a ZIP cache miss, the companion requests gzip over HTTP. Minecraft checks the
 The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. When Minecraft opens its download queue, the companion removes its abandoned ZIPs and temporary pack files from earlier runs while leaving active and vanilla downloads alone. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
 
 An untargeted pressed-only player action can use `moddedmc:active_use_attack/<item_model>` as its default key. The companion consumes the existing, rebindable Attack click before vanilla input handling only while the player actively uses the specified non-vanilla item model outside a screen. No new key or packet type is introduced. The server callback must independently validate the current using hand, stack, timer, and any action cooldown before applying a change. Bindings are cleared when the catalog changes or the connection closes.
+
+## Resource packs through a single game tunnel
+
+When no public pack URL is set, a matching host and Companion can serve the generated assets over the same Minecraft connection used for login. Nothing has to expose the adjacent HTTP port to the internet. A configured `MODDEDMC_PACK_URL` keeps the existing HTTP path; `MODDEDMC_PACK_TRANSPORT=http` or `game` overrides automatic selection. Clients without the game capability still use the ordinary resource-pack URL, which must be reachable from their network.
+
+The server starts transfer only after Minecraft reports that the player accepted the pending pack. The configuration channel `moddedmc:game_pack` takes a big-endian request ID (u32), object kind (u8: 0 for manifest, 1 for asset), and the 32-byte digest. Replies carry the same ID, total object size (i32; -1 if unavailable), byte offset (u32), and up to 64 KiB of data. Only the current manifest and its indexed assets are served. Companion verifies the content before publishing it in its usual cache; reconnecting with an unchanged verified pack does not request it again.
+
+The game transport permits 16 in-flight objects and up to 8 MiB of declared assets per window. Clients may send an initial burst of 16 requests and then at most 128 per second on average; no login packet limit is relaxed. Both ends cap a cold transfer at 20 minutes. During a fetch, stalled content is cut off after 20 seconds: only actual payload bytes, not empty frames or repeat acceptance, can count as progress. A server frame write or read preparation is separately bounded to 18 seconds. When no object is being sent, a negotiated client has up to 90 seconds after consent to check its cache. Once the host sends bytes for a previously unseen object, the client may take up to five minutes to verify retained files and assemble the ZIP on disk. Requesting the same object again under a new request ID, an empty or refused reply, and repeating acceptance do not extend this allowance. Neither disk allowance extends the 20-minute total. Minecraft's subsequent pack reload has its own bounded phase. Content limits remain 256 MiB of uncompressed pack entries, a 24 MiB manifest, and 8 MiB per asset. For larger packs or very slow links, use a reachable HTTP endpoint rather than expecting an unbounded game download.
+
+Concurrent players share identical in-flight objects. The host releases the archive reader before sending to a player and limits decoded object storage to 32 MiB of heap across joins. Additional live objects temporarily use private files beside the generated pack; the last reader releases its file. A client assembling already-received objects from disk does not spend its network-stall budget, but the total session deadline still applies.
+
+A mutually supported archive-slice offer may use the same game channel on a truly cold cache only, when at least 1,024 distinct expected blobs are absent and the offered ZIP is no more than twice their total uncompressed size. An existing verified assembly, any expected cached blob (even one needing repair), or an unavailable optional extension retains the original path. The fixed 41-byte slice request is the existing ID, kind 2, the exact manifest ZIP SHA-256, and a big-endian u32 slice index. Each index names its one 4 MiB-aligned immutable range; the final range is shorter. It cannot name arbitrary offsets or a different archive. The optional bit enables the companion's archive selection; the existing base game-pack consent and its limits remain the server's authority for the exact offered content, including these ranges. Only one range is requested at a time, using the same 64 KiB frames, 128-request/s budget, heap/window and session limits. Range identity is stable across wire IDs, so repeated ranges never extend the disk allowance.
+
+The cache worker writes ranges to a private temporary archive, verifies the complete size and exact offered SHA-256 and SHA-1, and then checks every ZIP entry against the verified manifest's exact path set, size and SHA-256 before atomically publishing the pack. Only individually verified digest-named blob entries are retained for future changed catalogs; there is no path extraction and no alternate download on a bad archive. Failed or disconnected partial archives are discarded. All existing resource-pack consent, HTTP and bounded cache lifetime behavior still applies.
+
+For a local acceptance run, stage the checked-in synthetic counter fixture with `scripts/stage-game-pack-witness.py`. Allow the game's normal pack prompt and run `tests/client/game-pack-one-port.txt` for the cold and warm joins. Its one-tunnel-pack directive verifies that the fixed loopback HTTP address refuses connections. The client checks that it received that exact address and rendered the translation on both joins; compare the server's per-join request and byte counters separately to prove cache reuse.
 
 ## Vanilla boat acceleration (version 1)
 
@@ -1020,6 +1057,15 @@ The verified pack can include `assets/moddedmc/moddedmc/scaffolding.json`. Each 
 
 The verified pack can include `assets/moddedmc/moddedmc/sliding_door_shapes.json`. Each numerical door wire-state ID maps to collision and outline boxes in block-local units. Each box lists minimum X, Y and Z followed by maximum X, Y and Z. Coordinates can span from -1 to 2 for doors that extend into adjacent blocks. An empty box list keeps the wire state's vanilla shape and still makes that state eligible for mounted use. The companion applies those boxes only to the listed door states and checks neighboring cells for a selection hit. The mapping belongs to the current connection.
 
+## Use on Note Block carriers
+
+On a negotiated pre-use server, the companion reads the verified server pack's
+Note Block variants. A non-default state with a mod model may be a rendering
+carrier rather than a playable Note Block. The client skips only that carrier's
+vanilla tuning prediction, so normal item use can fall through to the offhand.
+The server still receives the main-hand request first and decides which use
+consumes the click. Vanilla note models and other carrier families are unchanged.
+
 ## Trapdoor shapes and textures
 
 The verified pack can include `assets/moddedmc/moddedmc/trapdoors.json`, an array of trapdoor carrier state IDs. The companion uses these IDs to let the server handle hand toggles and to hide the shared faces of matching trapdoors. The carrier's `powered` value selects the trapdoor material. The server keeps redstone power separately.
@@ -1102,10 +1148,15 @@ Keep each file within 512 KiB and each patch within 16 KiB. Custom data is an ob
 
 Capability bit 32 negotiates position-specific logical block shapes.
 The verified pack's `assets/moddedmc/moddedmc/logical_block_shapes.json`
-contains a deduplicated `shapes` array of outline/collision box pairs and
+contains a deduplicated `shapes` array of outline/collision definitions and
 a `states` object mapping logical state IDs to [wire carrier ID, shape index].
 Empty collision lists are distinct from nonempty selection outlines. This
 extends the existing full-cube carrier fallback without reserving wire IDs.
+An optional `player_collision` list overrides collision only for a real
+player entity's movement context at the same logical state and wire carrier.
+An empty list means pass-through for that context; absent means the normal
+collision. Non-player, context-free, support, visual and selection queries
+retain their previous shapes. Older companions ignore the optional list.
 An optional `hidden_carriers` object maps logical wall states to their wire
 carrier IDs. Native wall overlays replace terrain quads only at matching
 logical positions; vanilla walls, collision and waterlogging are unchanged.
@@ -1147,9 +1198,9 @@ positions in the same local index order. A replacement clears positions not
 covered by a run. The server can still use version 1 for sparse replacements,
 and all deltas use version 1. Clients negotiating only bit 32 receive version 1.
 
-The selection and collision overrides are deliberately separate. This
-protocol carries registered static shape data; entity-dependent collision
-policies remain authoritative on the server.
+The selection and collision overrides are deliberately separate. The optional
+player list predicts one registered server shape; server-side contextual
+collision remains authoritative and the logical state packets are unchanged.
 
 Add renderer capabilities to the configuration answer and carry the negotiated flags into play. Send versioned per-pack definitions and connection-local slot mappings. Keep the stock carrier path until a connection has accepted the relevant definitions. Kinetic rendering needs position, axis, signed RPM and a tick reference. Animated displays already use the item model ID and the server resource pack for rig delivery.
 
@@ -1194,6 +1245,15 @@ every action. Scroll detents use the same action rate limit as key presses.
 The chase and sight camera modes show a fading control guide with the
 player's actual key names. The sight mode hides first-person hands while
 aiming.
+
+The invisible mount can carry its own scope instead of spawning another
+display. A scope with `moddedmc:mount_scroll_mode: "always"` and registered
+up/down actions captures each nonzero wheel detent without holding use.
+Detents stay ordered and only the rider in the controlling seat sees the
+instruments. The Create cab samples live speed and direction and keeps the
+authoritative throttle on the train. Players can supply the original
+`create:textures/gui/widgets.png` in a local resource pack; the public
+pack uses its own fallback shapes and does not redistribute that texture.
 
 ## Patterned cloth on item displays
 

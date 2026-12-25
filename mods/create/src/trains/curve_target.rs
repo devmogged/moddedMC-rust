@@ -1,6 +1,7 @@
 //! Create's BezierTrackPointLocation and TrackBlockOutline segment picking.
 
 use moddedmc_api::{
+    Pos,
     content::{CollisionBox, World},
     entities::Entity,
 };
@@ -22,6 +23,25 @@ pub(super) struct CurvePoint {
 }
 
 impl CurvePoint {
+    /// StationMarker uses the actual connection's Bezier parameter, not the
+    /// train's integrated walking distance or the outline's segment LUT.
+    pub(super) fn map_position(self, world: World<'_>, start: Pos) -> Option<Pos> {
+        let curve = super::curve::read(world, start)?
+            .into_iter()
+            .find(|curve| curve.block_positions[1] == self.end)?;
+        let geometry = curve.geometry()?;
+        let segment = usize::from(self.segment) + 1;
+        if segment > geometry.segment_count() {
+            return None;
+        }
+        let at = geometry.position(segment as f64 / geometry.segment_count() as f64);
+        Some(Pos {
+            x: at.x.floor() as i32,
+            y: at.y.floor() as i32,
+            z: at.z.floor() as i32,
+        })
+    }
+
     pub(super) fn locate<'a>(
         self,
         data: &'a RailwayData,

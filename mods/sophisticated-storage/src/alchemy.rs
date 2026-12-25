@@ -38,7 +38,7 @@ const MATCH_TARGET: usize = 43;
 struct Pending {
     target: i32,
     target_uuid: [u8; 16],
-    incarnation: u64,
+    source: crate::double_chests::PlacedSource,
     upgrade_slot: usize,
     upgrade: Compound,
     source_slot: usize,
@@ -196,15 +196,15 @@ fn activity(condition: Condition, entity: Entity<'_>) -> bool {
             .ok()
             .and_then(|host| host.fall_distance(entity))
             .is_some_and(|distance| distance > 2.0),
-        Condition::OnFire => entity.player_activity().map_or_else(
-            || entity.flags() & abi::ENTITY_NONPLAYER_BURNING != 0,
-            |state| state.burning,
-        ),
-        Condition::Mining => entity.player_activity().is_some_and(|state| state.mining),
-        Condition::Sprinting => entity.player_activity().map_or_else(
-            || entity.flags() & abi::ENTITY_NONPLAYER_SPRINTING != 0,
-            |state| state.sprinting,
-        ),
+        Condition::OnFire | Condition::Mining | Condition::Sprinting => {
+            let activity = sophisticated_consumable_data::living_activity(entity);
+            match condition {
+                Condition::OnFire => activity.burning,
+                Condition::Mining => activity.mining,
+                Condition::Sprinting => activity.sprinting,
+                _ => unreachable!(),
+            }
+        }
         Condition::NegativeEffect => has_harmful_effect(entity),
         _ => false,
     }
@@ -380,8 +380,10 @@ fn consumable_default(effect: &ConsumeEffect) -> Option<Condition> {
                 .map_or(Condition::Never, |effect| Condition::for_effect(&effect.id)),
         ),
         ConsumeEffect::Clear | ConsumeEffect::Remove(_) => Some(Condition::NegativeEffect),
-        // The placed editor still needs exact full holder-set admission for tags.
-        ConsumeEffect::RemoveTag(_) | ConsumeEffect::WorldAction => None,
+        ConsumeEffect::RemoveTag(tag) => sophisticated_consumable_data::removal_tag_values(tag)
+            .is_some_and(|ids| !ids.is_empty())
+            .then_some(Condition::NegativeEffect),
+        ConsumeEffect::WorldAction => None,
     }
 }
 
@@ -395,15 +397,11 @@ fn consumable_target(effect: &ConsumeEffect, entity: Entity<'_>, matching: Effec
                 .is_some_and(|active| !matching.amplifier || active.amplifier >= wanted.amplifier)
         }),
         ConsumeEffect::Clear => true,
-        ConsumeEffect::Remove(ids) => host.active_effects(entity).is_some_and(|active| {
-            let has = |id: &String| active.iter().any(|(_, key)| key == id);
-            if matching.all {
-                ids.iter().all(has)
-            } else {
-                ids.iter().any(has)
-            }
-        }),
-        ConsumeEffect::RemoveTag(_) | ConsumeEffect::WorldAction => false,
+        ConsumeEffect::Remove(_) | ConsumeEffect::RemoveTag(_) => {
+            sophisticated_consumable_data::removal_applies(effect, entity, matching.all)
+                == Some(true)
+        }
+        ConsumeEffect::WorldAction => false,
     }
 }
 
@@ -725,6 +723,7 @@ fn eligible(entity: Entity<'_>) -> Option<([u8; 16], f32, f32)> {
 pub(crate) fn changed(world: World<'_>, pos: Pos) {
     let owns_upgrade = Container::load(world, pos).is_some_and(|c| {
         c.position == pos
+            && c.is_tick_owner()
             && c.inventory()
                 .and_then(|inv| installed(&c, &inv))
                 .is_some_and(|slots| slots.iter().flatten().any(is_alchemy))
@@ -799,7 +798,10 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
 
 fn plan(world: World<'_>, pos: Pos, now: u64) -> Option<Pending> {
     let container = Container::load(world, pos)?;
-    if container.position != pos || crate::compression::blocks_fallback(&container.snapshot.nbt) {
+    if container.position != pos
+        || !container.is_tick_owner()
+        || crate::compression::blocks_fallback(container.data())
+    {
         return None;
     }
     let inventory = container.inventory()?;
@@ -879,7 +881,7 @@ fn plan(world: World<'_>, pos: Pos, now: u64) -> Option<Pending> {
                                 return Some(Pending {
                                     target: entity.id(),
                                     target_uuid,
-                                    incarnation: container.snapshot.incarnation,
+                                    source: container.placed_source(),
                                     upgrade_slot,
                                     upgrade: upgrade.clone(),
                                     source_slot,
@@ -903,8 +905,9 @@ fn finish(world: World<'_>, pos: Pos, entity: Entity<'_>, pending: Pending) -> O
     }
     let container = Container::load(world, pos)?;
     if container.position != pos
-        || container.snapshot.incarnation != pending.incarnation
-        || crate::compression::blocks_fallback(&container.snapshot.nbt)
+        || !container.is_tick_owner()
+        || container.placed_source() != pending.source
+        || crate::compression::blocks_fallback(container.data())
     {
         return None;
     }

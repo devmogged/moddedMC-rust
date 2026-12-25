@@ -1,0 +1,23 @@
+{
+  "sha256": "a7dfcf7613d6a268c4edee29d9b0ccf53c84fc7c94d983ca034dbe4a8e8b0b49",
+  "namespace": "sophisticatedstorage",
+  "owner": "net/p3pp3rf1y/sophisticatedstorage/init/ModItems",
+  "tools": [
+    "packing_tape",
+    "super_packing_tape"
+  ],
+  "forwarded_parent": "net/p3pp3rf1y/sophisticatedcore/util/ItemBase",
+  "fire_opt_ins": {
+    "owner": "net/p3pp3rf1y/sophisticatedstorage/init/ModBlocks",
+    "items": [
+      "limited_netherite_barrel_1",
+      "limited_netherite_barrel_2",
+      "limited_netherite_barrel_3",
+      "limited_netherite_barrel_4",
+      "netherite_barrel",
+      "netherite_chest",
+      "netherite_shulker_box",
+      "netherite_tank"
+    ]
+  }
+}

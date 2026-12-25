@@ -198,6 +198,49 @@ class CapturedVariants(JavaFixture):
             self.assertNotIn("constructor", row)
             self.assertFalse(port_factories.reviewed(row, "trial.Shapes", "register", "trial"))
 
+    def test_versioned_receiver_members_hold_only_dependent_results(self):
+        source = self.assemble()
+        active = b"Manifest-Version: 1.0\r\nMulti-Release: true\r\n\r\n"
+        ordinary = b"Manifest-Version: 1.0\r\nMulti-Release: false\r\n\r\n"
+        per_entry = b"Manifest-Version: 1.0\n\nName: ignored\nMulti-Release: true\n\n"
+        folded = b"Manifest-Version: 1.0\r\nmUlTi-ReLeAsE: tR\r\n uE\r\n\r\n"
+        shape_results = {"trial:accent", "trial:slate_light_3", "trial:slate_dark_8",
+                         "trial:spare", "trial:new_acc", "trial:marked_name"}
+        cases = [
+            ("active parent and exact class", "Shape", "25", active, shape_results),
+            ("folded active exact subtype", "Special", "25", folded, {"trial:accent"}),
+            ("unrelated owner", "Style", "25", active, set()),
+            ("no manifest", "Shape", "25", None, set()),
+            ("ordinary manifest", "Shape", "25", ordinary, set()),
+            ("named manifest section", "Shape", "25", per_entry, set()),
+            ("inactive version directory", "Shape", "025", active, set()),
+            ("pre-multi-release directory", "Shape", "8", active, set()),
+        ]
+        with zipfile.ZipFile(source) as canonical:
+            for i, (label, klass, version, manifest, held) in enumerate(cases):
+                with self.subTest(case=label):
+                    jar = self.root / f"receiver-version-{i}.jar"
+                    member = f"trial/Shapes${klass}.class"
+                    with zipfile.ZipFile(jar, "w") as archive:
+                        for name in canonical.namelist():
+                            archive.writestr(name, canonical.read(name))
+                        # An authored byte-for-byte class copy models alternate selection.
+                        # Nothing from either archive is loaded or executed as Java.
+                        archive.writestr(f"META-INF/versions/{version}/{member}", canonical.read(member))
+                        if manifest is not None:
+                            archive.writestr("META-INF/MANIFEST.MF", manifest)
+                    report, _ = port_factories.scan(jar)
+                    rows = {row["id"]: {**family, **row} for family in report["variant_families"]
+                            for row in family["variants"]}
+                    self.assertEqual(rows.keys(), shape_results | {"trial:swap"})
+                    for key in shape_results:
+                        self.assertIn("allocation", rows[key])
+                        self.assertEqual("result" in rows[key], key not in held, key)
+                        if key in held:
+                            self.assertIn("result_review", rows[key])
+                    self.assertNotIn("result", rows["trial:swap"])
+                    self.assertEqual(report["factories"], [])
+
     def test_only_exact_argument_flow_and_verified_bootstrap_sites_count(self):
         reader = Registrations()
         reader.markers = (b"trial/Shapes",)

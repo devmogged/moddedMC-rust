@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:uranium"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.uranium.title",
+      "fallback": "Uranium Fever"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.uranium.desc",
+      "fallback": "Mine Uranium Ore"
+    }
+  },
+  "parent": "alexscaves:alexscaves/discover_toxic_caves",
+  "criteria": {
+    "uranium": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:uranium"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

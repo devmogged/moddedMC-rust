@@ -1,0 +1,125 @@
+# Three release-owned material donors without replacing the working machine, its paid item, or its shapes.
+seed 12345
+area -8 145 -5 8 156 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 149 -5 8 155 6 minecraft:air
+cmd fill -8 148 -5 8 148 6 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 0.5 149 2.5 180 25
+client wait_position {"pos":[0.5,149,2.5],"tolerance":0.25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:hand_crank
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":6}
+client look_at {"pos":[0.5,148.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,148,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 149 0 create:hand_crank[facing=up,waterlogged=false]
+expect ^Test passed
+cmd clear TestClient create:hand_crank 0
+expect No items were found
+client assert_sound {"id":"minecraft:block.wood.place","since_tick":0}
+cmd new_age_state 0 149 0
+expect new_age_resistance 0 149 0 2$
+# The crank is still a functional machine, not a log substituted to obtain the right sound.
+client look_at {"pos":[0.5,149.28,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use {"ticks":1}
+cmd kinetics 0 149 0
+expect create:hand_crank\[facing=up,waterlogged=false\] at 0 149 0 Speed=-?32
+# One real axe removes one crank, without damaging a backing log or a second machine.
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_axe
+client-step 8 wait_ticks {"ticks":6}
+client-step 23 attack {"ticks":18}
+cmd execute if block 0 149 0 minecraft:air
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1$
+cmd tp TestClient 0.5 149 0.5
+client-step 22 wait_ticks {"ticks":18}
+cmd clear TestClient create:hand_crank 0
+expect Found 1 matching item
+# Electrum keeps the gold donor; an overcharged iron wire pillar keeps iron resistance but emits copper placement.
+cmd tp TestClient 3.5 149 2.5 180 25
+client wait_position {"pos":[3.5,149,2.5],"tolerance":0.25}
+cmd item replace entity TestClient hotbar.2 with createaddition:electrum_block
+client hotbar_select {"slot":2}
+client-step 8 wait_ticks {"ticks":6}
+client look_at {"pos":[3.5,148.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,148,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 3 149 0 createaddition:electrum_block
+expect ^Test passed
+cmd clear TestClient createaddition:electrum_block 0
+expect No items were found
+client assert_sound {"id":"minecraft:block.metal.place","since_tick":0}
+cmd new_age_state 3 149 0
+expect new_age_resistance 3 149 0 6$
+cmd item replace entity TestClient hotbar.2 with create_new_age:overcharged_iron_wire_block
+client-step 8 wait_ticks {"ticks":6}
+client look_at {"pos":[3.5,149.5,0.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 3 149 1 create_new_age:overcharged_iron_wire_block[axis=z]
+expect ^Test passed
+cmd clear TestClient create_new_age:overcharged_iron_wire_block 0
+expect No items were found
+client assert_sound {"id":"minecraft:block.copper.place","since_tick":0}
+cmd new_age_state 3 149 1
+expect new_age_resistance 3 149 1 6$
+# Two addons share a gold donor without flattening their block identity or the Lamp Post sound.
+cmd tp TestClient -3.5 149 1.5 0 25
+client wait_position {"pos":[-3.5,149,1.5],"tolerance":0.25}
+cmd item replace entity TestClient hotbar.6 with create:rotation_speed_controller
+client hotbar_select {"slot":6}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[-3.5,148.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-4,148,4]}
+client-step 8 use {"ticks":1}
+cmd execute if block -4 149 4 create:rotation_speed_controller unless data entity TestClient Inventory[{Slot:6b}]
+expect ^Test passed
+cmd createaddition_material -4 149 4
+expect hardness=3 resistance=6$
+cmd tp TestClient 0.5 149 1.5 0 25
+client wait_position {"pos":[0.5,149,1.5],"tolerance":0.25}
+cmd item replace entity TestClient hotbar.6 with createaddition:electric_pump
+client hotbar_select {"slot":6}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[0.5,148.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,148,4]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 149 4 createaddition:electric_pump unless data entity TestClient Inventory[{Slot:6b}]
+expect ^Test passed
+cmd createaddition_material 0 149 4
+expect hardness=3 resistance=6$
+cmd tp TestClient 4.5 149 1.5 0 25
+client wait_position {"pos":[4.5,149,1.5],"tolerance":0.25}
+cmd item replace entity TestClient hotbar.6 with create_new_age:lamp_post
+client hotbar_select {"slot":6}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[4.5,148.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,148,4]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 149 4 create_new_age:lamp_post unless data entity TestClient Inventory[{Slot:6b}]
+expect ^Test passed
+cmd createaddition_material 4 149 4
+expect hardness=3 resistance=6$
+client assert_sound {"id":"minecraft:block.netherite_block.place","since_tick":0}
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if block 3 149 0 createaddition:electrum_block if block 3 149 1 create_new_age:overcharged_iron_wire_block[axis=z]
+expect ^Test passed
+cmd clear TestClient create:hand_crank 0
+expect Found 1 matching item
+cmd execute if block -4 149 4 create:rotation_speed_controller if block 0 149 4 createaddition:electric_pump if block 4 149 4 create_new_age:lamp_post
+expect ^Test passed
+client assert_no_render_errors
+stop

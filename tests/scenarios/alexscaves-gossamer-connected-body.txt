@@ -1,0 +1,72 @@
+# Native paid arrow path crosses the released linked tail, never the head.
+# The real stock fixture exercises the distinct standard companion melee path.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1032 203 1033
+cmd fill 1025 199 1025 1039 207 1039 minecraft:glass hollow
+cmd fill 1026 200 1026 1038 206 1038 minecraft:water
+botstart diver
+await 22 \[bot\] joined as diver
+bot physics manual
+cmd gamemode spectator diver
+cmd tp diver 1032.5 202 1028.8 0 30
+cmd setblock 1031 203 1033 minecraft:dispenser[facing=east]
+cmd item replace block 1031 203 1033 container.0 with alexscaves:spawn_egg_gossamer_worm
+cmd setblock 1031 204 1033 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gossamer_worm]
+cmd data merge entity @e[type=alexscaves:gossamer_worm,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,CustomName:{text:"Gossamer Tail Witness",color:"aqua"},Pos:[1032.5d,203d,1033.5d],Rotation:[0f,0f],Motion:[0d,0d,0d],Tags:["marked_worm"]}
+cmd setblock 1031 203 1033 minecraft:water
+cmd setblock 1031 204 1033 minecraft:water
+cmd gamemode survival diver
+cmd effect give diver minecraft:water_breathing 120 0 true
+cmd item replace entity diver hotbar.0 with minecraft:bow
+cmd item replace entity diver hotbar.1 with minecraft:arrow[minecraft:custom_data={TailWitness:1b}] 2
+bot hotbar 0
+# Pass beside the opposite, empty flank as a negative control.
+cmd tp diver 1030.1 202 1036.5 -90 7
+bot look -90 7
+bot use-item main
+wait 0.6
+bot release-item
+await-cmd 10 following entity data: 1$ && data get entity diver Inventory[{Slot:1b}].count
+await-cmd 10 following entity data: 10f$ && data get entity @e[tag=marked_worm,limit=1] Health
+# Real arrow is spent through the rear, four full blocks from the head's Z.
+cmd tp diver 1030.1 202 1029.5 -90 7
+bot look -90 7
+bot use-item main
+wait 0.6
+bot release-item
+await-cmd 10 following entity data: 2$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 10 following entity data: [1-9](?:\.\d+)?f$ && data get entity @e[tag=marked_worm,limit=1] Health
+cmd data merge entity @e[tag=marked_worm,limit=1] {NoAI:0b}
+await-cmd 15 following entity data: "alexscaves:gossamer_worm"$ && data get entity @e[tag=marked_worm,x=1032.5,y=203,z=1033.5,distance=2..12,limit=1] data.moddedmc.mob
+cmd data merge entity @e[tag=marked_worm,limit=1] {NoAI:1b,Pos:[1032.5d,203d,1033.5d],Motion:[0d,0d,0d]}
+cmd tp diver 1032.5 203 1031.7
+cmd item replace entity diver hotbar.0 with minecraft:water_bucket
+bot hotbar 0
+bot use-entity minecraft:cod 1032.5 203 1033.5 main
+await-cmd 10 following entity data: "alexscaves:gossamer_worm_bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=alexscaves:gossamer_worm]
+bot quit
+stop
+
+start
+botstart diver
+await 22 \[bot\] joined as diver
+bot physics manual
+await-cmd 10 following entity data: "alexscaves:gossamer_worm_bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+cmd fill 1030 207 1030 1034 207 1036 minecraft:stone
+cmd tp diver 1032.5 208 1030.5
+bot look 0 40
+bot use-item main
+await-cmd 10 following entity data: "minecraft:bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+await-cmd 10 following entity data: [1-9](?:\.\d+)?f$ && data get entity @e[type=alexscaves:gossamer_worm,limit=1] Health
+await-cmd 10 following entity data: .*Gossamer Tail Witness && data get entity @e[type=alexscaves:gossamer_worm,limit=1] CustomName
+await-cmd 10 following entity data: 1b$ && data get entity @e[type=alexscaves:gossamer_worm,limit=1] FromBucket
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gossamer_worm]
+reject-log (?i)panicked|failed to register
+bot quit
+stop

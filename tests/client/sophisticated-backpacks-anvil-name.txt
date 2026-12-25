@@ -13,7 +13,7 @@ cmd gamemode survival TestClient
 cmd experience set TestClient 5 levels
 cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:anvil_upgrade
-cmd item replace entity TestClient hotbar.2 with minecraft:stick
+cmd item replace entity TestClient hotbar.2 with minecraft:stick[minecraft:custom_data={CampToken:7,notes:{trail:"west"}}]
 client hotbar_select {"slot":0}
 client-step 10 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
@@ -33,11 +33,40 @@ tick 5
 client-step 10 slot_click {"slot":2,"button":0,"mode":"quick_move"}
 tick 10
 client-step 5 close_screen
-cmd data get entity TestClient Inventory
-expect Trail Marker
+cmd execute if data entity TestClient Inventory[{id:"minecraft:stick",count:1,components:{"minecraft:custom_name":"Trail Marker","minecraft:custom_data":{CampToken:7,notes:{trail:"west"}}}}]
+expect ^Test passed$
 cmd experience query TestClient levels
 expect TestClient has 4 experience levels
 client assert_no_render_errors
+# A material with ordinary custom data can pay one repair; the annotation
+# stays with the remaining material rather than being copied to the tool.
+cmd item replace entity TestClient hotbar.5 with minecraft:iron_pickaxe[minecraft:damage=1,minecraft:custom_name="Survey pick",minecraft:custom_data={CampPick:11}]
+cmd item replace entity TestClient hotbar.6 with minecraft:iron_ingot[minecraft:custom_name="Camp billet",minecraft:custom_data={CampIngot:19}] 2
+client hotbar_select {"slot":0}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":10,"button":0}
+client-step 12 slot_click {"slot":86,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":87,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"Survey pick"}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_pickaxe"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 12 slot_click {"slot":86,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/86/properties/name","equals":"Survey pick"}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":87,"button":0}
+client-step 10 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_name":"Survey pick","minecraft:custom_data":{CampPick:11}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data".CampIngot unless data entity TestClient Inventory[{Slot:5b,components:{"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_name":"Camp billet","minecraft:custom_data":{CampIngot:19}}}]
+expect ^Test passed$
+cmd experience query TestClient levels
+expect TestClient has 3 experience levels
 # A friend works through the backpack on a different player's back. Experience
 # and materials belong to the operator, not to the player wearing the two tools.
 bot join CampKeeper
@@ -73,8 +102,8 @@ client wait_position {"pos":[3.5,150,1.0],"tolerance":0.2}
 client wait_chunks
 cmd experience set TestClient 0 levels
 cmd experience set TestClient 0 points
-cmd item replace entity TestClient hotbar.4 with minecraft:feather[minecraft:lore=[{text:"Trail survey",color:"blue"}]]
-cmd item replace entity TestClient hotbar.7 with minecraft:feather[minecraft:custom_data={CampToken:8}]
+cmd item replace entity TestClient hotbar.4 with minecraft:feather[minecraft:lore=[{text:"Trail survey",color:"blue"}],minecraft:custom_data={CampToken:8,notes:{trail:"east"}}]
+cmd item replace entity TestClient hotbar.7 with sophisticatedbackpacks:filter_upgrade[minecraft:custom_name="Reserve filter"]
 cmd item replace entity TestClient hotbar.5 with minecraft:raw_gold
 cmd item replace entity TestClient hotbar.6 with minecraft:coal
 client hotbar_select {"slot":8}
@@ -93,11 +122,13 @@ client assert_result {"pointer":"/slots/8/item","equals":"minecraft:chest"}
 client-step 12 slot_click {"slot":88,"button":0}
 client-step 12 slot_click {"slot":0,"button":0}
 client wait_ticks {"ticks":8}
-client read_screen
-client assert_result {"pointer":"/cursor/item","equals":"minecraft:feather"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
 client-step 12 slot_click {"slot":88,"button":0}
-cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{CampToken:8}}}]
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/88/properties/name","equals":"Reserve filter"}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedbackpacks:filter_upgrade",count:1,components:{"minecraft:custom_name":"Reserve filter"}}]
 expect ^Test passed$
 client-step 12 slot_click {"slot":85,"button":0}
 client-step 12 slot_click {"slot":0,"button":0}
@@ -125,7 +156,7 @@ client wait_ticks {"ticks":8}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:feather"}
 client-step 10 slot_click {"slot":85,"button":0}
-cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:feather",count:1,components:{"minecraft:custom_name":"Camp Quill","minecraft:lore":[{text:"Trail survey",color:"blue"}]}}]
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:feather",count:1,components:{"minecraft:custom_name":"Camp Quill","minecraft:lore":[{text:"Trail survey",color:"blue"}],"minecraft:custom_data":{CampToken:8,notes:{trail:"east"}}}}]
 expect ^Test passed$
 cmd experience query TestClient levels
 expect TestClient has 4 experience levels

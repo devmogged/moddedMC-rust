@@ -1,0 +1,125 @@
+# A linked camp keeps its paid primary active while a visitor watches the secondary.
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 25 sophisticated_backpacks ready
+cmd difficulty easy
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+await-cmd 25 ^Test passed$ && execute if loaded 1024 101 1024
+cmd fill 1022 100 1022 1033 100 1030 minecraft:stone
+cmd fill 1022 101 1022 1033 106 1030 minecraft:air
+botstart observer
+await 25 joined as observer
+cmd gamemode survival observer
+cmd tp observer 1024.5 101 1026.5 180 25
+await 10 teleported to .*1024\.5
+cmd item replace entity observer hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity observer hotbar.1 with sophisticatedbackpacks:feeding_upgrade[minecraft:custom_data={CampUpgrade:861}]
+cmd item replace entity observer hotbar.2 with sophisticatedbackpacks:alchemy_upgrade[minecraft:custom_data={CampUpgrade:862}]
+cmd item replace entity observer hotbar.3 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+await 10 expect inventory ok menu 90
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+await-cmd 10 ^Test passed$ && execute unless data entity observer Inventory[{id:"sophisticatedbackpacks:feeding_upgrade"}]
+bot inventory-click 83 shift-left
+await-cmd 10 ^Test passed$ && execute unless data entity observer Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade"}]
+bot expect inventory-within 10 slot 21 minecraft:comparator 1
+await 10 expect inventory ok slot 21 comparator 1
+bot inventory-click 21 left
+wait 1
+bot inventory-click 84 left
+bot expect inventory-within 8 cursor minecraft:potion 1
+await 9 expect inventory ok cursor potion 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:potion 1
+await 9 expect inventory ok slot 0 potion 1
+bot expect inventory-within 8 cursor minecraft:potion 1
+await 9 expect inventory ok cursor potion 1
+bot inventory-click 84 left
+bot inventory-close
+await 10 did: inventory-close
+bot input sneak
+bot place 1024 100 1024 up
+bot input none
+await-cmd 14 ^Test passed$ && execute if block 1024 101 1024 sophisticatedbackpacks:netherite_backpack_block
+cmd item replace entity observer hotbar.5 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_name="Remote camp"]
+cmd item replace entity observer hotbar.6 with sophisticatedcore:ender_linker
+bot hotbar 6
+bot use 1024 101 1024 south
+await-cmd 12 ^Test passed$ && execute if data entity observer Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp observer 1030.5 101 1026.5 180 25
+await 10 teleported to .*1030\.5
+bot hotbar 5
+bot input sneak
+bot place 1030 100 1024 up
+bot input none
+await-cmd 12 ^Test passed$ && execute if block 1030 101 1024 sophisticatedbackpacks:netherite_backpack_block
+bot hotbar 6
+bot use 1030 101 1024 south
+await-cmd 12 ^Test passed$ && execute unless data entity observer Inventory[{id:"sophisticatedcore:ender_linker"}]
+botstart medic
+await 25 joined as medic
+cmd gamemode survival medic
+cmd tp medic 1031.5 101 1025.5 0 0
+await 10 teleported to .*1031\.5
+cmd effect give medic minecraft:hunger 60 255 true
+await-cmd 35 medic has the following entity data: 0$ && data get entity medic foodLevel
+cmd effect clear medic minecraft:hunger
+cmd damage medic 10 minecraft:generic
+await-cmd 12 ^Test passed$ && execute if data entity medic {Health:10f,foodLevel:0}
+botselect observer
+cmd item replace entity observer hotbar.2 with minecraft:suspicious_stew[minecraft:suspicious_stew_effects=[{id:"minecraft:night_vision",duration:1200}]]
+bot hotbar 8
+bot use 1030 101 1024 south
+bot expect inventory-within 10 menu 90
+await 10 expect inventory ok menu 90
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 0 minecraft:suspicious_stew 1
+await 10 expect inventory ok slot 0 suspicious_stew 1
+bot inventory-click 84 shift-left
+bot expect inventory-within 10 slot 1 minecraft:potion 1
+await 10 expect inventory ok slot 1 potion 1
+wait 6
+await-cmd 10 ^Test passed$ && execute if data entity medic {Health:10f,foodLevel:0} unless data entity medic active_effects[{id:"minecraft:night_vision"}]
+cmd tp medic 1025.5 101 1025.5 180 0
+await-cmd 18 ^Test passed$ && execute if data entity medic {Health:14f,foodLevel:6} if data entity medic active_effects[{id:"minecraft:night_vision"}]
+bot expect inventory-within 10 slot 0 minecraft:bowl 1
+await 10 expect inventory ok slot 0 bowl 1
+bot expect inventory-within 10 slot 1 minecraft:glass_bottle 1
+await 10 expect inventory ok slot 1 glass_bottle 1
+bot inventory-click 1 left
+bot expect inventory-within 8 cursor minecraft:glass_bottle 1
+await 9 expect inventory ok cursor glass_bottle 1
+bot inventory-click 84 left
+await-cmd 10 ^Test passed$ && execute if data entity observer Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:1}] unless data entity medic Inventory[{id:"minecraft:glass_bottle"}] unless data entity medic Inventory[{id:"minecraft:bowl"}]
+bot inventory-close
+bot quit
+botselect medic
+bot quit
+stop
+
+start
+await 25 sophisticated_backpacks ready
+botstart observer
+await 25 joined as observer
+cmd tp observer 1030.5 101 1026.5 180 25
+await 10 teleported to .*1030\.5
+bot hotbar 8
+bot use 1030 101 1024 south
+bot expect inventory-within 10 slot 0 minecraft:bowl 1
+await 10 expect inventory ok slot 0 bowl 1
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 10 expect inventory ok slot 1 air 0
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:bowl 1
+await 9 expect inventory ok cursor bowl 1
+bot inventory-click 83 left
+await-cmd 10 ^Test passed$ && execute if data entity observer Inventory[{Slot:2b,id:"minecraft:bowl",count:1}] if data entity observer Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:1}] unless data entity observer Inventory[{id:"minecraft:suspicious_stew"}] unless data entity observer Inventory[{id:"minecraft:potion"}]
+bot inventory-close
+bot quit
+stop

@@ -1,0 +1,40 @@
+# Alex's Caves 2.0.2. Seed 12345 finds an authored small ruin and its actual
+# empty altar. No placement command creates any tested terrain or altar.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 3504 2544 3551 2591
+await-cmd 40 ^Test passed$ && execute if loaded 3528 -22 2568 if biome 3528 -38 2568 alexscaves:abyssal_chasm
+await-cmd 12 ^Test passed$ && execute if block 3528 -38 2568 alexscaves:muck if block 3525 -37 2565 alexscaves:abyssmarine_pillar if block 3531 -42 2571 alexscaves:abyssmarine_bricks if block 3528 -22 2568 alexscaves:abyssal_altar[active=false,waterlogged=false] unless data block 3528 -22 2568 AbyssalOffering
+botstart diver
+await 25 \[bot\] joined as diver
+bot physics manual
+cmd gamemode survival diver
+cmd effect give diver minecraft:water_breathing 180 0 true
+cmd tp diver 3528.5 -22 2570.8 180 22
+await 15 \[bot\] teleported to .*3528\.5.*2570\.8
+cmd item replace entity diver hotbar.0 with alexscaves:pearl[minecraft:custom_data={RuinWitness:7}] 2
+bot hotbar 0
+bot use 3528 -22 2568 south main 0.5 0.8 1
+await-cmd 12 ^Test passed$ && execute if data block 3528 -22 2568 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{RuinWitness:7}}}} if data entity diver Inventory[{Slot:0b,id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{RuinWitness:7}}}]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+await-cmd 35 ^Test passed$ && execute if loaded 3528 -22 2568 if block 3528 -22 2568 alexscaves:abyssal_altar
+await-cmd 10 ^Test passed$ && execute if data block 3528 -22 2568 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{RuinWitness:7}}}}
+botstart diver
+await 25 \[bot\] joined as diver
+bot physics manual
+cmd effect give diver minecraft:water_breathing 180 0 true
+cmd tp diver 3528.5 -22 2570.8 180 22
+await 15 \[bot\] teleported to .*3528\.5.*2570\.8
+cmd item replace entity diver hotbar.1 with minecraft:stick[minecraft:custom_data={RuinWitness:8}] 2
+bot hotbar 1
+bot use 3528 -22 2568 south main 0.5 0.8 1
+await-cmd 12 ^Test passed$ && execute unless data block 3528 -22 2568 AbyssalOffering unless data block 3528 -22 2568 AbyssalPendingReturn if data entity diver Inventory[{Slot:0b,id:"alexscaves:pearl",count:2,components:{"minecraft:custom_data":{RuinWitness:7}}}] if data entity diver Inventory[{Slot:1b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{RuinWitness:8}}}]
+reject-log (?i)panicked|failed to register|failed to commit|\[bot\] error
+bot quit
+stop

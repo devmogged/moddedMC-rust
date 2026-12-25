@@ -13,31 +13,14 @@ from port_spawns import resource
 from port_tempt import INGREDIENT_TYPE, TAG, tag_fields
 
 STACK = "net/minecraft/world/item/ItemStack"
-KEY = "Lnet/minecraft/resources/ResourceKey;"
-LOCATION = "net/minecraft/resources/ResourceLocation"
 HELPER = "(Ljava/lang/String;)" + TAG
-PAIR = "(Ljava/lang/String;Ljava/lang/String;)"
 TEMPT = "net/minecraft/world/entity/ai/goal/TemptGoal"
 
 
 def namespace(body):
-    """Only the item registry. Block, biome and entity tags have the same erased type."""
-    if (len(body) not in (6, 8)
-            or body[0] not in {("GETSTATIC", "net/minecraft/core/registries/Registries", field, KEY)
-                              for field in ("ITEM", "f_256913_")}
-            or body[-2] not in {("INVOKESTATIC", TAG[1:-1], name, f"({KEY}L{LOCATION};){TAG}")
-                                for name in ("create", "m_203882_")}
-            or body[-1] != ("ARETURN",)):
-        return None
-    identifier = body[1:-2]
-    if identifier[:2] == [("NEW", LOCATION), ("DUP",)]:
-        if identifier[-1] != ("INVOKESPECIAL", LOCATION, "<init>", PAIR + "V"):
-            return None
-        identifier = identifier[2:]
-    elif identifier[-1] != ("INVOKESTATIC", LOCATION, "fromNamespaceAndPath", PAIR + f"L{LOCATION};"):
-        return None
-    if len(identifier) == 3 and identifier[0][0] == "STRING" and identifier[1] == ("ALOAD_0",):
-        return identifier[0][1]
+    """Diet declarations still admit only item tags, now through the shared exact reader."""
+    found = port_tempt.literal_tag_helper(body)
+    return found[1] if found is not None and found[0] == "item" else None
 
 
 def aliases(methods):

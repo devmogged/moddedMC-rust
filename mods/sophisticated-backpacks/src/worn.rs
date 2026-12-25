@@ -84,7 +84,16 @@ pub(super) struct Selected {
 pub(super) fn first(
     world: World<'_>,
     player: Entity<'_>,
+    at: impl FnMut(u32) -> Stack,
+) -> Option<Selected> {
+    find(world, player, at, |_| true)
+}
+
+pub(super) fn find(
+    world: World<'_>,
+    player: Entity<'_>,
     mut at: impl FnMut(u32) -> Stack,
+    mut eligible: impl FnMut(&Selected) -> bool,
 ) -> Option<Selected> {
     let worn = carried(world, player)
         .into_iter()
@@ -95,12 +104,13 @@ pub(super) fn first(
         .filter_map(|slot| Some((Location::Inventory(slot), at(slot)?)));
     worn.chain(inventory).find_map(|(location, raw)| {
         let (tier, identity) = carrier(&raw)?;
-        Some(Selected {
+        let selected = Selected {
             location,
             raw,
             tier,
             identity,
-        })
+        };
+        eligible(&selected).then_some(selected)
     })
 }
 

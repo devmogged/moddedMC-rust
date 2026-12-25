@@ -1,0 +1,50 @@
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 0 -8 24 8
+await-cmd 45 ^Test passed$ && execute if loaded 14 150 0 if loaded 8 150 0
+cmd fill 4 149 -5 21 149 5 minecraft:smooth_stone
+cmd fill 4 150 -5 21 156 5 minecraft:air
+cmd setblock 10 150 0 alexscaves:waste_drum
+await-cmd 6 ^Test passed$ && execute if block 10 150 0 alexscaves:waste_drum
+botstart witness
+await 25 \[bot\] joined as witness
+cmd gamemode spectator witness
+cmd tp witness 14.5 152 0.5
+await 16 \[bot\] teleported to .*14\.5.*152\.0.*0\.5
+cmd summon alexscaves:brainiac 14.5 150 0.5 {PersistenceRequired:1b,Tags:["barrel_owner"]}
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:brainiac,tag=barrel_owner]
+# Do not add an item entity, set saved flags, kill the actor or move the drum.
+await-cmd 22 ^Test passed$ && execute if entity @e[type=alexscaves:brainiac,tag=barrel_owner] if block 10 150 0 minecraft:air
+await-cmd 6 ^Test passed$ && execute positioned 10.5 150 0.5 unless entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"alexscaves:waste_drum"}}] if block 10 150 0 minecraft:air
+bot quit
+stop
+start
+await-cmd 35 ^Test passed$ && execute if loaded 10 150 0 if block 10 150 0 minecraft:air
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:brainiac,tag=barrel_owner]
+await-cmd 6 entity data: \[B; 1b\]$ && data get entity @e[tag=barrel_owner,limit=1] data."alexscaves:brainiac_barrel"
+cmd forceload add 24 -8 40 8
+await-cmd 25 ^Test passed$ && execute if loaded 35 150 0
+cmd fill 22 147 -5 31 154 5 minecraft:air
+cmd fill 32 149 -5 39 149 5 minecraft:smooth_stone
+cmd fill 32 150 -5 39 155 5 minecraft:air
+cmd data merge entity @e[type=alexscaves:brainiac,tag=barrel_owner,limit=1] {Health:12f}
+await-cmd 6 data: 12(?:\.0)?f$ && data get entity @e[tag=barrel_owner,limit=1] Health
+botstart witness
+await 25 \[bot\] joined as witness
+bot physics manual
+cmd gamemode survival witness
+cmd tp witness 37.5 150 0.5
+await 16 \[bot\] teleported to .*37\.5.*150\.0.*0\.5
+# The distant legitimate quarry keeps this outside the release throw range.
+# No new drum is present after the cold reopen; this drink proves the saved carry.
+await-cmd 40 ^Test passed$ && execute as @e[tag=barrel_owner,limit=1] if data entity @s active_effects[{id:"minecraft:strength"}] if data entity @s active_effects[{id:"minecraft:resistance"}]
+await-cmd 8 data: (?:2[2-9]|3[0-9]|40)(?:\.\d+)?f$ && data get entity @e[tag=barrel_owner,limit=1] Health
+await-cmd 8 ^Test passed\. Count: 1$ && execute if block 10 150 0 minecraft:air if entity @e[tag=barrel_owner]
+await-cmd 7 ^Test passed$ && execute as @e[tag=barrel_owner,limit=1] unless data entity @s data."alexscaves:brainiac_barrel"
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

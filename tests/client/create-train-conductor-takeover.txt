@@ -2,6 +2,7 @@
 seed 20261207
 area -15 145 -8 15 160 10
 gamerules deterministic
+properties save-player-data=true
 start
 cmd difficulty peaceful
 cmd time set noon
@@ -121,5 +122,41 @@ cmd station -6 151 1
 expect Docked Carriages=1 WheelPoints=2$
 cmd execute unless entity @e[type=minecraft:item,x=-5.5,y=152,z=1.5,distance=..5,nbt={Item:{id:"create:schedule"}}] run say no_loose_paid_itinerary
 expect no_loose_paid_itinerary$
+# The receipt in hand is not a driver's credential. At the terminal, take
+# the real cab with an empty hand and drive backwards onto the straight.
+client hotbar_select {"slot":1}
+client-step 12 wait_ticks {"ticks":7}
+client camera {"pos":[-5.5,151,2.5],"yaw":180,"pitch":0}
+client look_at {"pos":[-5.5,153.5,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say actual_manual_return_driver
+expect actual_manual_return_driver$
+client key_press {"mapping":"key.back","phase":"hold"}
+client-step 42 wait_ticks {"ticks":37}
+client key_press {"mapping":"key.back","phase":"release"}
+cmd execute if entity @a[name=TestClient,x=-2,y=150,z=-1,dx=7,dy=6,dz=3] run say physical_driven_return
+expect physical_driven_return$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 2
+cmd execute as TestClient on vehicle run tag @s add phantom_manual_cab
+cmd execute unless entity @e[tag=phantom_manual_cab] run say no_restored_driver
+expect no_restored_driver$
+cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["manual_coast_origin"]}
+tick 5
+cmd execute at @e[type=minecraft:marker,tag=manual_coast_origin,limit=1] positioned ~1.1 ~ ~ if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.32] run say coast_in_original_reverse_direction
+expect coast_in_original_reverse_direction$
+tick 50
+cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["manual_coast_stopped"]}
+tick 10
+cmd execute at @e[type=minecraft:marker,tag=manual_coast_stopped,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.01] run say brakes_finished_without_input
+expect brakes_finished_without_input$
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
 client assert_no_render_errors
 stop

@@ -1,0 +1,82 @@
+# The original 2.0.2 Drain moves a paid, trapped source to the lowest
+# available receiving cell after a one-second redstone-operated cycle.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty peaceful
+botstart mason
+await 25 \[bot\] joined as mason
+bot physics manual
+cmd gamemode survival mason
+cmd forceload add 1024 1024 1060 1039
+await-cmd 45 ^Test passed$ && execute if loaded 1030 105 1030
+cmd fill 1027 101 1027 1033 108 1033 minecraft:smooth_stone
+cmd fill 1030 103 1030 1030 108 1030 minecraft:air
+cmd setblock 1030 105 1030 alexscaves:drain
+cmd fill 1030 105 1031 1031 108 1032 minecraft:air
+cmd setblock 1030 106 1031 minecraft:smooth_stone
+cmd setblock 1030 104 1032 minecraft:air
+cmd setblock 1030 105 1031 minecraft:lever[face=floor,facing=north,powered=false]
+cmd tp mason 1030.5 107 1030.5 0 90
+await 10 \[bot\] teleported
+cmd item replace entity mason weapon.mainhand with minecraft:water_bucket
+await 10 Replaced a slot on mason
+bot look 0 90
+bot use-item main
+await-cmd 8 Found 1 matching item && clear mason minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1030 106 1030 minecraft:water[level=0] if block 1030 103 1030 minecraft:air
+wait 2
+await-cmd 8 ^Test passed$ && execute if block 1030 105 1030 alexscaves:drain[open=false] if block 1030 106 1030 minecraft:water[level=0] if block 1030 103 1030 minecraft:air
+cmd item replace entity mason weapon.mainhand with minecraft:air
+cmd tp mason 1030.5 104 1032.5 180 12
+await 10 \[bot\] teleported
+bot look 180 12
+bot use 1030 105 1031 up
+await-cmd 8 ^Test passed$ && execute if block 1030 105 1031 minecraft:lever[powered=true]
+await-cmd 8 ^Test passed$ && execute if block 1030 105 1030 alexscaves:drain[open=true]
+wait 2
+await-cmd 8 ^Test passed$ && execute if block 1030 106 1030 minecraft:air if block 1030 103 1030 minecraft:water[level=0] if block 1030 104 1030 minecraft:air
+bot look 180 12
+bot use 1030 105 1031 up
+await-cmd 8 ^Test passed$ && execute if block 1030 105 1030 alexscaves:drain[open=false] if block 1030 105 1031 minecraft:lever[powered=false]
+# A held signal cannot consume the inlet against a closed underside.
+cmd fill 1042 101 1027 1050 108 1033 minecraft:smooth_stone
+cmd fill 1045 103 1030 1047 103 1030 minecraft:air
+cmd fill 1045 106 1030 1047 106 1030 minecraft:air
+cmd setblock 1046 105 1030 alexscaves:drain
+cmd setblock 1046 106 1030 minecraft:water[level=0]
+cmd setblock 1045 106 1030 minecraft:kelp[age=0]
+cmd setblock 1047 106 1030 minecraft:oak_slab[type=bottom,waterlogged=true]
+cmd setblock 1046 106 1031 minecraft:oak_slab[type=bottom,waterlogged=false]
+cmd setblock 1047 105 1030 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 1046 105 1030 alexscaves:drain[open=true]
+wait 2
+await-cmd 8 ^Test passed$ && execute if block 1046 106 1030 minecraft:water[level=0] if block 1047 106 1030 minecraft:oak_slab[waterlogged=true] if block 1046 103 1030 minecraft:air
+
+# Re-arm after removing the solid obstruction. Wet slab survives; the tagged
+# plant is extracted and must go through ordinary native loot.
+cmd setblock 1047 105 1030 minecraft:smooth_stone
+await-cmd 8 ^Test passed$ && execute if block 1046 105 1030 alexscaves:drain[open=false]
+cmd setblock 1046 104 1030 minecraft:air
+cmd setblock 1047 105 1030 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 1046 106 1030 minecraft:air if block 1045 106 1030 minecraft:air if block 1047 106 1030 minecraft:oak_slab[type=bottom,waterlogged=false] if block 1046 106 1031 minecraft:oak_slab[type=bottom,waterlogged=false]
+await-cmd 8 ^Test passed$ && execute if block 1045 103 1030 minecraft:water[level=0] if block 1046 103 1030 minecraft:water[level=0] if block 1047 103 1030 minecraft:water[level=0]
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1045.5 106.5 1030.5 if entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"minecraft:kelp",count:1}}]
+cmd setblock 1047 105 1030 minecraft:smooth_stone
+# Native custom liquid uses the same drain and retained released block state.
+cmd fill 1052 101 1027 1060 108 1033 minecraft:smooth_stone
+cmd fill 1056 103 1030 1056 107 1030 minecraft:air
+cmd setblock 1056 105 1030 alexscaves:drain
+cmd setblock 1056 106 1030 alexscaves:purple_soda[level=0]
+cmd setblock 1057 105 1030 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 1056 105 1030 alexscaves:drain[open=true] if block 1056 106 1030 minecraft:air if block 1056 103 1030 alexscaves:purple_soda[level=0]
+cmd setblock 1057 105 1030 minecraft:smooth_stone
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024 1060 1039
+await-cmd 45 ^Test passed$ && execute if loaded 1030 105 1030
+await-cmd 8 ^Test passed$ && execute if block 1030 105 1030 alexscaves:drain[open=false] if block 1030 106 1030 minecraft:air if block 1030 103 1030 minecraft:water[level=0]
+await-cmd 8 ^Test passed$ && execute if block 1047 106 1030 minecraft:oak_slab[waterlogged=false] if block 1046 105 1030 alexscaves:drain[open=false] if block 1045 103 1030 minecraft:water[level=0] if block 1047 103 1030 minecraft:water[level=0]
+stop

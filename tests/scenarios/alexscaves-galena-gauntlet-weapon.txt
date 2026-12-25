@@ -1,0 +1,105 @@
+# A Galena Gauntlet transfers one actual marked opposite-hand weapon, attacks
+# through held input, and settles the same worn weapon once after release.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 35 ^Test passed$ && execute if loaded 1040 150 1040
+cmd fill 1031 149 1036 1055 149 1047 minecraft:smooth_stone
+cmd fill 1031 150 1036 1055 155 1047 minecraft:air
+cmd summon minecraft:cow 1045.5 150 1040.5 {PersistenceRequired:1b,NoAI:1b,Tags:["gauntlet_target"]}
+cmd attribute @e[tag=gauntlet_target,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=gauntlet_target,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=gauntlet_target,limit=1] {Health:80f}
+botstart magnet
+await 25 \[bot\] joined as magnet
+bot physics manual
+cmd gamemode survival magnet
+cmd tp magnet 1037.5 150 1040.5 -90 3
+await 10 \[bot\] teleported to .*1037\.5.*1040\.5
+cmd item replace entity magnet hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={GauntletWitness:79}]
+cmd item replace entity magnet weapon.offhand with minecraft:apple[minecraft:custom_data={NotMagnetic:63}]
+bot hotbar 0
+bot look -90 3
+bot use-item main
+wait 0.35
+bot release-item
+await-cmd 7 invalid-opposite-hand-refused$ && execute if entity @a[name=magnet,nbt={equipment:{offhand:{id:"minecraft:apple"}}}] unless data entity magnet Inventory[{Slot:0b,components:{"minecraft:damage":1}}] unless entity @e[type=alexscaves:magnetic_weapon] run say invalid-opposite-hand-refused
+cmd item replace entity magnet weapon.offhand with minecraft:iron_sword[minecraft:damage=2,minecraft:custom_data={MagneticWeaponWitness:467}]
+bot use-item main
+await-cmd 7 holds-one-real-opposite-hand-sword$ && execute if data entity magnet Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",components:{"minecraft:damage":1,"minecraft:custom_data":{GauntletWitness:79}}}] unless entity @a[name=magnet,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] if entity @e[type=alexscaves:magnetic_weapon] run say holds-one-real-opposite-hand-sword
+await-cmd 12 following entity data: 74f$ && data get entity @e[tag=gauntlet_target,limit=1] Health
+bot release-item
+await-cmd 12 returned-exact-worn-sword$ && execute if data entity magnet Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{MagneticWeaponWitness:467}}}] unless entity @e[type=alexscaves:magnetic_weapon] run say returned-exact-worn-sword
+await-cmd 5 following entity data: [3-9]$ && data get entity magnet Inventory[{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{MagneticWeaponWitness:467}}}].components."minecraft:damage"
+# Crystallization really switches to the larger released tag, not an
+# unconditional exception for a diamond sword.
+cmd item replace entity magnet weapon.offhand with minecraft:diamond_sword[minecraft:damage=2,minecraft:custom_data={CrystalWeapon:57}]
+bot look -90 -80
+wait 0.35
+bot use-item main
+wait 0.35
+bot release-item
+await-cmd 6 base-tag-rejects-diamond$ && execute if entity @a[name=magnet,nbt={equipment:{offhand:{id:"minecraft:diamond_sword"}}}] if data entity magnet Inventory[{Slot:0b,components:{"minecraft:damage":1}}] unless entity @e[type=alexscaves:magnetic_weapon] run say base-tag-rejects-diamond
+cmd item replace entity magnet hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={CrystalGlove:68},minecraft:enchantments={"alexscaves:crystallization":1}]
+bot use-item main
+await-cmd 6 crystal-tag-takes-diamond$ && execute if entity @e[type=alexscaves:magnetic_weapon] unless entity @a[name=magnet,nbt={equipment:{offhand:{id:"minecraft:diamond_sword"}}}] run say crystal-tag-takes-diamond
+bot release-item
+await-cmd 9 crystal-stack-returns-unworn$ && execute if data entity magnet Inventory[{id:"minecraft:diamond_sword",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{CrystalWeapon:57}}}] unless entity @e[type=alexscaves:magnetic_weapon] run say crystal-stack-returns-unworn
+# The opposite orientation moves the whole seven-unit ferromagnetic stack.
+# Freeze during a genuinely funded hold, restart, and credit the same owner
+# through the native durable actor boundary, even without a live use token.
+wait 0.35
+cmd item replace entity magnet hotbar.0 with alexscaves:scrap_metal[minecraft:custom_data={ColdMagneticStack:93}] 7
+cmd item replace entity magnet weapon.offhand with alexscaves:galena_gauntlet[minecraft:custom_data={OffhandGauntlet:24}]
+bot use-item off
+await-cmd 7 paid-opposite-orientation$ && execute unless data entity magnet Inventory[{id:"alexscaves:scrap_metal"}] if entity @a[name=magnet,nbt={equipment:{offhand:{id:"alexscaves:galena_gauntlet",components:{"minecraft:damage":1,"minecraft:custom_data":{OffhandGauntlet:24}}}}}] if entity @e[type=alexscaves:magnetic_weapon] run say paid-opposite-orientation
+cmd tick freeze
+bot quit
+stop
+start
+cmd tick unfreeze
+botstart magnet
+await 25 \[bot\] joined as magnet
+await-cmd 35 ^Test passed$ && execute if loaded 1037 150 1040
+await-cmd 14 cold-recovers-seven-once$ && execute if data entity magnet Inventory[{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{ColdMagneticStack:93}}}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal"}}] run say cold-recovers-seven-once
+cmd clear magnet alexscaves:scrap_metal 0
+await 5 Found 7 matching item
+# Field Extension II changes the actual acquisition range from 30 to 40.
+# The exact same marked sword cannot hit from beyond 30 in the ordinary
+# case or through the real occluding wall with the extended glove.
+cmd forceload add 1056 1024 1087 1055
+await-cmd 35 ^Test passed$ && execute if loaded 1074 150 1044
+cmd fill 1056 149 1037 1081 149 1047 minecraft:smooth_stone
+cmd fill 1056 150 1037 1081 155 1047 minecraft:air
+cmd summon minecraft:cow 1074.5 150 1044.5 {PersistenceRequired:1b,NoAI:1b,Tags:["field_target"]}
+cmd attribute @e[tag=field_target,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=field_target,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=field_target,limit=1] {Health:80f}
+cmd tp magnet 1037.5 150 1044.5 -90 1
+await 10 \[bot\] teleported to .*1037\.5.*1044\.5
+cmd item replace entity magnet hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={RangeBase:72}]
+cmd item replace entity magnet weapon.offhand with minecraft:iron_sword[minecraft:damage=2,minecraft:custom_data={FieldWitness:94}]
+bot look -90 1
+bot use-item main
+await-cmd 7 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:magnetic_weapon]
+wait 3
+await-cmd 7 beyond-thirty-cannot-be-targeted$ && execute if entity @e[tag=field_target,nbt={Health:80f}] run say beyond-thirty-cannot-be-targeted
+bot release-item
+await-cmd 12 first-range-control-returns$ && execute if data entity magnet Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{FieldWitness:94}}}] unless entity @e[type=alexscaves:magnetic_weapon] run say first-range-control-returns
+cmd clear magnet minecraft:iron_sword[minecraft:custom_data={FieldWitness:94}] 1
+cmd item replace entity magnet hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={RangeExtension:73},minecraft:enchantments={"alexscaves:field_extension":2}]
+cmd item replace entity magnet weapon.offhand with minecraft:iron_sword[minecraft:damage=2,minecraft:custom_data={FieldWitness:95}]
+cmd fill 1054 150 1042 1054 155 1046 minecraft:stone
+bot use-item main
+await-cmd 7 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:magnetic_weapon]
+wait 3
+await-cmd 7 wall-still-protects-beyond-thirty$ && execute if entity @e[tag=field_target,nbt={Health:80f}] if block 1054 151 1044 minecraft:stone run say wall-still-protects-beyond-thirty
+cmd fill 1054 150 1042 1054 155 1046 minecraft:air
+await-cmd 14 following entity data: 74f$ && data get entity @e[tag=field_target,limit=1] Health
+bot release-item
+await-cmd 12 extended-weapon-returns$ && execute if data entity magnet Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{FieldWitness:95}}}] unless entity @e[type=alexscaves:magnetic_weapon] run say extended-weapon-returns
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

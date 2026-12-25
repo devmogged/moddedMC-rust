@@ -1,0 +1,137 @@
+# Both paid Alchemy upgrades use the loaded nested cure tag rather than the player's currently active subset.
+seed 20261219
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/sophisticated-alchemy-cure-tags/data/camp/tags/mob_effect/base.json datapacks/camp-cures/data/camp/tags/mob_effect/base.json
+world-file ../fixtures/sophisticated-alchemy-cure-tags/data/camp/tags/mob_effect/cure.json datapacks/camp-cures/data/camp/tags/mob_effect/cure.json
+world-file ../fixtures/sophisticated-alchemy-cure-tags/data/camp/tags/mob_effect/empty.json datapacks/camp-cures/data/camp/tags/mob_effect/empty.json
+world-file ../fixtures/sophisticated-alchemy-cure-tags/pack.mcmeta datapacks/camp-cures/pack.mcmeta
+start
+# The first join must not know these tags; enabling the real pack afterwards tests play-phase delivery.
+cmd datapack disable "file/camp-cures"
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd datapack enable "file/camp-cures"
+tick 8
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:cure"}]}] 2
+cmd item replace entity TestClient hotbar.2 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"remove_effects",effects:"#camp:empty"}]}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_alchemy_upgrade"}]
+expect ^Test passed$
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client-step 16 slot_click {"slot":33,"button":0}
+# A real, known-empty holder set is visible as a bottle but cannot register a cure rule.
+client-step 16 slot_click {"slot":74,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client-step 16 slot_click {"slot":74,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"When a harmful effect is active"}
+client-step 16 slot_click {"slot":73,"button":0}
+client close_screen
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/64/count","equals":2}
+client-step 16 slot_click {"slot":64,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd effect give TestClient minecraft:weakness 120 0 true
+cmd effect give TestClient minecraft:poison 120 0 true
+tick 70
+cmd execute if data entity TestClient active_effects[{id:"minecraft:weakness"}] if data entity TestClient active_effects[{id:"minecraft:poison"}] if data block 0 149 0 Items[{id:"minecraft:honey_bottle",count:2}] unless data block 0 149 0 Items[{id:"minecraft:glass_bottle"}]
+expect ^Test passed$
+cmd effect give TestClient minecraft:slowness 120 0 true
+tick 80
+cmd execute if data entity TestClient active_effects[{id:"minecraft:weakness"}] unless data entity TestClient active_effects[{id:"minecraft:poison"}] unless data entity TestClient active_effects[{id:"minecraft:slowness"}] if data block 0 149 0 Items[{id:"minecraft:honey_bottle",count:1}] if data block 0 149 0 Items[{id:"minecraft:glass_bottle",count:1}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,149.5,0.02]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client-step 16 slot_click {"slot":39,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:blaze_powder"}
+client screenshot {"name":"alchemy-tagged-cure-rule"}
+client close_screen
+cmd effect give TestClient minecraft:slowness 120 0 true
+tick 80
+cmd execute if data entity TestClient active_effects[{id:"minecraft:weakness"}] unless data entity TestClient active_effects[{id:"minecraft:poison"}] unless data entity TestClient active_effects[{id:"minecraft:slowness"}] unless data block 0 149 0 Items[{id:"minecraft:honey_bottle"}] if data block 0 149 0 Items[{id:"minecraft:glass_bottle",count:2}]
+expect ^Test passed$
+# A second genuine install, this time inside the carried Backpack with a vanilla-qualified action. Match Every must not spend it on Poison alone.
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:alchemy_upgrade
+cmd item replace entity TestClient hotbar.2 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:0.25f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"minecraft:remove_effects",effects:"#camp:cure"}]}]
+client hotbar_select {"slot":0}
+client camera {"pos":[3.5,149,-2.5],"yaw":180,"pitch":-35}
+client-step 24 use {"ticks":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":20,"button":0}
+client-step 16 slot_click {"slot":83,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client-step 16 slot_click {"slot":83,"button":0}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client close_screen
+cmd effect give TestClient minecraft:poison 120 0 true
+tick 70
+cmd execute if data entity TestClient active_effects[{id:"minecraft:poison"}] if data entity TestClient active_effects[{id:"minecraft:weakness"}]
+expect ^Test passed$
+cmd effect give TestClient minecraft:slowness 120 0 true
+tick 80
+cmd execute if data entity TestClient active_effects[{id:"minecraft:weakness"}] unless data entity TestClient active_effects[{id:"minecraft:poison"}] unless data entity TestClient active_effects[{id:"minecraft:slowness"}]
+expect ^Test passed$
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"backpack-tagged-cure-paid"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

@@ -15,7 +15,6 @@ pub(crate) const ID: &str = "alexscaves:deep_one_mage";
 const CAST_TICK: u8 = 16;
 const CAST_LENGTH: u8 = 25;
 const SPIN_LENGTH: u8 = 70;
-const BUBBLED: &str = "alexscaves:bubbled";
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::Random)?;
@@ -48,11 +47,11 @@ pub(crate) fn tick_living(_world: World<'_>, mage: Entity<'_>) {
     ) else {
         return;
     };
-    let bubbled = effects.effect_instance(mage, BUBBLED).is_some();
+    let bubbled = effects.effect_instance(mage, crate::bubbled::ID).is_some();
     if wet && bubbled {
-        mage.remove_effect(BUBBLED);
+        mage.remove_effect(crate::bubbled::ID);
     } else if !wet && !bubbled {
-        mage.add_effect(BUBBLED, 200, 0, false, true);
+        mage.add_effect(crate::bubbled::ID, 200, 0, false, true);
     }
     mobs.set_no_gravity(mage, !wet);
 }

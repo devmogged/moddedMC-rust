@@ -4,3 +4,54 @@ pub(crate) const BASIC_ENERGISER_IMPACT: f32 = 4.0;
 pub(crate) const GENERATOR_COIL_IMPACT: f32 = 24.0;
 pub(crate) const REINFORCED_ENERGISER_IMPACT: f32 = 32.0;
 pub(crate) const STIRLING_ENGINE_CAPACITY: f32 = 32.0;
+
+pub(crate) fn impact(path: &str) -> f32 {
+    match path.strip_prefix("create_new_age:").unwrap_or(path) {
+        "advanced_energiser" => ADVANCED_ENERGISER_IMPACT,
+        "basic_energiser" => BASIC_ENERGISER_IMPACT,
+        "generator_coil" => GENERATOR_COIL_IMPACT,
+        "reinforced_energiser" => REINFORCED_ENERGISER_IMPACT,
+        _ => 0.0,
+    }
+}
+
+/// Released HORIZONTAL_FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const ADVANCED_ENERGISER_SHAFT: [(u8, u8); 6] =
+    [(1, 0), (1, 0), (2, 12), (2, 12), (0, 48), (0, 48)];
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const ADVANCED_MOTOR_SHAFT: [(u8, u8); 6] =
+    [(1, 1), (1, 2), (2, 4), (2, 8), (0, 16), (0, 32)];
+
+/// Released HORIZONTAL_FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const BASIC_ENERGISER_SHAFT: [(u8, u8); 6] =
+    [(1, 0), (1, 0), (2, 12), (2, 12), (0, 48), (0, 48)];
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const BASIC_MOTOR_SHAFT: [(u8, u8); 6] =
+    [(1, 1), (1, 2), (2, 4), (2, 8), (0, 16), (0, 32)];
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const CARBON_BRUSHES_SHAFT: [(u8, u8); 6] =
+    [(1, 3), (1, 3), (2, 12), (2, 12), (0, 48), (0, 48)];
+
+/// Released AXIS state -> (rotation axis, stationary shaft face bits).
+pub(crate) const GENERATOR_COIL_SHAFT: [(u8, u8); 3] = [(0, 48), (1, 3), (2, 12)];
+
+/// Released HORIZONTAL_FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const REINFORCED_ENERGISER_SHAFT: [(u8, u8); 6] =
+    [(1, 0), (1, 0), (2, 12), (2, 12), (0, 48), (0, 48)];
+
+/// Released FACING state -> (rotation axis, stationary shaft face bits).
+pub(crate) const REINFORCED_MOTOR_SHAFT: [(u8, u8); 6] =
+    [(1, 1), (1, 2), (2, 4), (2, 8), (0, 16), (0, 32)];
+
+/// Released AXIS state -> (rotation axis, stationary shaft face bits).
+pub(crate) const STIRLING_ENGINE_SHAFT: [(u8, u8); 3] = [(0, 48), (1, 3), (2, 12)];
+
+use moddedmc_api::services::create_kinetics::FacingPlacement;
+
+pub(crate) const ADVANCED_MOTOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;
+pub(crate) const BASIC_MOTOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;
+pub(crate) const CARBON_BRUSHES_PLACEMENT: FacingPlacement = FacingPlacement::Away;
+pub(crate) const REINFORCED_MOTOR_PLACEMENT: FacingPlacement = FacingPlacement::Toward;

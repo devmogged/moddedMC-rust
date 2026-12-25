@@ -9,10 +9,10 @@ use std::{
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Player, Pos,
-    content::{self, ContentEvent, World},
+    content::{self, ContentEvent, EntitySnapshot, World},
     entities::{self, Entity},
-    interaction,
-    player_transactions::SlotEdit,
+    interaction, multi_entity_cas,
+    player_transactions::{self, SlotEdit},
     stacks,
 };
 
@@ -49,6 +49,17 @@ static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> =
 static HAS_LOADED: AtomicBool = AtomicBool::new(false);
 static DEFAULTS: LazyLock<Compound> = LazyLock::new(Compound::new);
 static MENDING_CONFIG: OnceLock<MendingConfig> = OnceLock::new();
+
+// Older Hosts still run the ordinary Pump and its existing cell-based Mending.
+// The optional archive+points path is needed only for a linked Tank.
+fn linked_settlement() -> Option<player_transactions::ArchiveLevelTransfers> {
+    static API: OnceLock<Option<player_transactions::ArchiveLevelTransfers>> = OnceLock::new();
+    *API.get_or_init(|| player_transactions::require_archive_level_transfers().ok())
+}
+
+pub(crate) fn linked_available() -> bool {
+    linked_settlement().is_some()
+}
 
 #[derive(Clone, Copy)]
 struct MendingConfig {
@@ -130,16 +141,32 @@ fn pump_settings(data: &Compound) -> impl Iterator<Item = &Compound> {
 }
 
 pub(crate) fn changed(world: World<'_>, pos: Pos) {
-    let active = tanks::upgrade_view(world, pos).is_some_and(|(view, _, data)| {
-        view.position == pos && pump_settings(&data).next().is_some()
-    });
+    let active = active_data(world, pos).is_some_and(|data| pump_settings(&data).next().is_some());
+    update_active(world, pos, active);
+}
+
+fn active_data(world: World<'_>, pos: Pos) -> Option<Compound> {
+    if let Some((view, _, data)) = tanks::upgrade_view(world, pos) {
+        return (view.position == pos).then_some(data);
+    }
+    let (_, _, bank, data) = tanks::menu::linked_upgrades(world, pos)?;
+    (bank.is_primary() && linked_available()).then_some(data)
+}
+
+pub(crate) fn linked_changed(world: World<'_>, pos: Pos, data: Option<&Compound>) {
+    let active =
+        data.is_some_and(|owned| pump_settings(owned).next().is_some()) && linked_available();
+    update_active(world, pos, active);
+}
+
+fn update_active(world: World<'_>, pos: Pos, active: bool) {
     if let Ok(mut loaded) = LOADED.lock() {
-        let positions = loaded.entry(world.id()).or_default();
         if active {
-            positions.insert(pos);
+            loaded.entry(world.id()).or_default().insert(pos);
             HAS_LOADED.store(true, Ordering::Release);
-        } else {
-            positions.remove(&pos);
+        } else if let Some(positions) = loaded.get_mut(&world.id())
+            && positions.remove(&pos)
+        {
             HAS_LOADED.store(
                 loaded.values().any(|positions| !positions.is_empty()),
                 Ordering::Release,
@@ -186,10 +213,16 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     let players = entities.players(world);
     let mending_config = config();
     for pos in positions {
-        let Some((_, _, data)) = tanks::upgrade_view(world, pos) else {
+        let Some(data) = active_data(world, pos) else {
             continue;
         };
         for settings in pump_settings(&data).filter(|settings| enabled(settings)) {
+            let site = PumpSite {
+                world,
+                pos,
+                settings,
+                automatic: true,
+            };
             for &id in &players {
                 entities.with_entity(world, id, |entity| {
                     let Some(player) = entity.as_player() else {
@@ -211,18 +244,11 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
                             if points > target && matches!(direction, "input" | "keep")
                                 || points < target && matches!(direction, "output" | "keep")
                             {
-                                exchange(
-                                    world,
-                                    pos,
-                                    &player,
-                                    points,
-                                    target,
-                                    MAX_AUTOMATIC_TRANSFER,
-                                );
+                                exchange(site, entity, points, target, MAX_AUTOMATIC_TRANSFER);
                             }
                         }
                         if mending_config.allows(settings) {
-                            mend(world, pos, entity, mending_config.max_points);
+                            mend(site, entity, mending_config.max_points);
                         }
                     }
                 });
@@ -237,10 +263,140 @@ fn balance(player: &Player<'_>) -> Option<i32> {
         .balance(player)
 }
 
-fn exchange(world: World<'_>, pos: Pos, player: &Player<'_>, points: i32, target: i32, limit: u32) {
-    let Some((plan, moved)) = tanks::plan_pump(
-        world,
-        pos,
+#[derive(Clone, Copy)]
+struct PumpSite<'a> {
+    world: World<'a>,
+    pos: Pos,
+    settings: &'a Compound,
+    automatic: bool,
+}
+
+struct BankMove {
+    bank: crate::linked_storage::FluidView,
+    cell: EntitySnapshot,
+    after: Vec<u8>,
+}
+
+enum Charge {
+    Local(tanks::PumpMove),
+    Shared(Box<BankMove>),
+}
+
+impl PumpSite<'_> {
+    fn plan(
+        self,
+        actor: Entity<'_>,
+        request: u32,
+        insert: bool,
+        granularity: u32,
+    ) -> Option<(Charge, u32)> {
+        let cell = self.world.entity_snapshot(self.pos)?;
+        if !crate::linked_storage::is_fluid_endpoint(&cell.nbt) {
+            return tanks::plan_pump(self.world, self.pos, request, insert, granularity)
+                .map(|(plan, n)| (Charge::Local(plan), n));
+        }
+        if !linked_available()
+            || !actor.may_build()
+            || moddedmc_api::mobs::require().ok()?.game_mode(actor)? != 0
+            || (!self.automatic && !crate::within_storage_reach(&actor.as_player()?, self.pos))
+        {
+            return None;
+        }
+        let mut bank = crate::linked_storage::FluidView::load(self.world, self.pos, &cell.nbt)?;
+        if self.automatic && !bank.is_primary() {
+            return None;
+        }
+        let paid: Compound = fastnbt::from_bytes(bank.data()).ok()?;
+        if !pump_settings(&paid).any(|installed| installed == self.settings) {
+            return None;
+        }
+        let (next, n) = tanks::plan_bank_pump(bank.data(), request, insert, granularity)?;
+        let after = bank.stage(next)?;
+        Some((Charge::Shared(Box::new(BankMove { bank, cell, after })), n))
+    }
+}
+
+impl Charge {
+    fn points(self, site: PumpSite<'_>, actor: Entity<'_>, expected: i32, next: i32) -> Option<()> {
+        let world = site.world;
+        match self {
+            Self::Local(plan) => {
+                if interaction::require_player_experience_transaction()
+                    .ok()?
+                    .compare_with(&actor.as_player()?, expected, next - expected, || {
+                        plan.commit(world)
+                    })
+                {
+                    plan.refresh(world);
+                }
+            }
+            Self::Shared(plan) => {
+                let bank = plan.bank.edit(&plan.after);
+                let archive = player_transactions::ArchiveEdit {
+                    key: bank.key,
+                    expected: bank.expected,
+                    replacement: bank.replacement,
+                    slots: &[],
+                    selected: None,
+                    selected_after: None,
+                    cursor: None,
+                    item: None,
+                };
+                let shell = player_transactions::CellEdit {
+                    position: site.pos,
+                    state: plan.cell.state,
+                    incarnation: plan.cell.incarnation,
+                    expected: Some(&plan.cell.nbt),
+                    replacement_state: plan.cell.state,
+                    replacement: Some(&plan.cell.nbt),
+                };
+                if linked_settlement()?.compare_points(
+                    world,
+                    actor,
+                    archive,
+                    Some(shell),
+                    expected,
+                    next,
+                ) {
+                    plan.bank.refresh(world);
+                }
+            }
+        }
+        Some(())
+    }
+
+    fn mend(self, site: PumpSite<'_>, actor: Entity<'_>, slot: SlotEdit<'_>) -> Option<()> {
+        let world = site.world;
+        match self {
+            Self::Local(plan) => {
+                if plan.commit_with_slot(world, actor, slot) {
+                    plan.refresh(world);
+                }
+            }
+            Self::Shared(plan) => {
+                let shell = multi_entity_cas::Participant {
+                    position: site.pos,
+                    expected: &plan.cell,
+                    replacement: &plan.cell.nbt,
+                };
+                if multi_entity_cas::require_player().ok()?.compare_player(
+                    world,
+                    actor,
+                    &[slot],
+                    &[shell],
+                    Some(plan.bank.edit(&plan.after)),
+                ) {
+                    plan.bank.refresh(world);
+                }
+            }
+        }
+        Some(())
+    }
+}
+
+fn exchange(site: PumpSite<'_>, actor: Entity<'_>, points: i32, target: i32, limit: u32) {
+    let Some((plan, moved)) = site.plan(
+        actor,
         points
             .abs_diff(target)
             .saturating_mul(MB_PER_POINT)
@@ -250,16 +406,11 @@ fn exchange(world: World<'_>, pos: Pos, player: &Player<'_>, points: i32, target
     ) else {
         return;
     };
-    let Ok(transaction) = interaction::require_player_experience_transaction() else {
-        return;
-    };
     let delta = (moved / MB_PER_POINT) as i32 * if points > target { -1 } else { 1 };
-    if transaction.compare_with(player, points, delta, || plan.commit(world)) {
-        plan.refresh(world);
-    }
+    let _ = plan.points(site, actor, points, points.saturating_add(delta));
 }
 
-fn mend(world: World<'_>, pos: Pos, player: Entity<'_>, max_points: u32) -> Option<()> {
+fn mend(site: PumpSite<'_>, player: Entity<'_>, max_points: u32) -> Option<()> {
     let mending = stacks::require_mending().ok()?;
     let hand = player.player_selected_slot()?;
     let candidates: Vec<_> = (36..=40)
@@ -272,26 +423,18 @@ fn mend(world: World<'_>, pos: Pos, player: Entity<'_>, max_points: u32) -> Opti
         .collect();
     let index = player.world_random_int(candidates.len() as i32)? as usize;
     let (slot, original, damage) = candidates.get(index)?;
-    let (plan, moved) = tanks::plan_pump(
-        world,
-        pos,
-        damage * MB_PER_DURABILITY,
-        false,
-        MB_PER_DURABILITY,
-    )?;
+    let (plan, moved) = site.plan(player, damage * MB_PER_DURABILITY, false, MB_PER_DURABILITY)?;
     let (repaired, replacement) = mending.repair(original, (moved / MB_PER_DURABILITY) as i32)?;
-    if repaired * MB_PER_DURABILITY == moved
-        && plan.commit_with_slot(
-            world,
+    if repaired * MB_PER_DURABILITY == moved {
+        plan.mend(
+            site,
             player,
             SlotEdit {
                 slot: *slot,
                 expected: original,
                 replacement: &replacement,
             },
-        )
-    {
-        plan.refresh(world);
+        )?;
     }
     Some(())
 }
@@ -409,11 +552,11 @@ pub(crate) fn controls(settings: &Compound) -> impl Iterator<Item = (usize, &'st
 pub(crate) fn manual(
     world: World<'_>,
     pos: Pos,
-    player: &Player<'_>,
+    actor: Entity<'_>,
     settings: &Compound,
     slot: usize,
 ) -> Option<()> {
-    let points = balance(player)?;
+    let points = balance(&actor.as_player()?)?;
     let level = level_for_points(points);
     let target = match slot {
         STORE => level
@@ -426,7 +569,18 @@ pub(crate) fn manual(
     };
     let target = points_for_level(target);
     if matches!(slot, STORE | STORE_ALL) == (points > target) {
-        exchange(world, pos, player, points, target, u32::MAX);
+        exchange(
+            PumpSite {
+                world,
+                pos,
+                settings,
+                automatic: false,
+            },
+            actor,
+            points,
+            target,
+            u32::MAX,
+        );
     }
     Some(())
 }

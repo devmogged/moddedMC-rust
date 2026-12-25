@@ -26,6 +26,7 @@ pub(super) fn curve_placement(
     second: ConnectingFrom,
     gauge: Gauge,
     max_length: i32,
+    maximise: bool,
 ) -> Option<CurvePlacement> {
     let positions = [first.pos, second.pos];
     let vec = |[x, y, z]: [f64; 3]| Vec3 { x, y, z };
@@ -60,6 +61,11 @@ pub(super) fn curve_placement(
     let slope = normals[0] != normals[1];
     let equal = |a: f64, b: f64| (a - b).abs() < 1.0e-5;
     let centered = |difference: f64| {
+        // TrackPlacement.tryConnect leaves the clicked ends in place when the
+        // sprint key is held; the original sharpness/cost checks still apply.
+        if maximise {
+            return [0, 0];
+        }
         let n = difference as i32;
         [n / 2 + n % 2, n / 2]
     };
@@ -99,7 +105,9 @@ pub(super) fn curve_placement(
                 (t - s).max(0.0).round() as i32,
                 (s - t).max(0.0).round() as i32,
             ];
-            extents = extents.map(|extent| extent + (turn - 2.0) as i32);
+            if !maximise {
+                extents = extents.map(|extent| extent + (turn - 2.0) as i32);
+            }
         } else {
             // Collinear, level tracks and continuous ascending tracks use the straight path.
             if equal(ascent, 0.0)
@@ -141,6 +149,7 @@ pub(super) fn curve_placement(
         if extra < 0.0 {
             return None;
         }
+        let extra = if maximise { 0.0 } else { extra };
         extents = [
             (((t - s).max(0.0) / lengths[0]) as f32 + (extra / lengths[0]) as f32).floor() as i32,
             (((s - t).max(0.0) / lengths[1]) as f32 + (extra / lengths[1]) as f32).floor() as i32,

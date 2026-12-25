@@ -1,0 +1,71 @@
+# Paid Survival placement on temporary support, then one real shovel break.
+# The falling slab goes into contained Soda; the reaction consumes it, not a neighbor.
+seed 12345
+area 8 217 -6 31 239 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 0 -16 31 15
+cmd fill 8 219 -6 31 219 6 minecraft:bedrock
+cmd fill 8 220 -6 31 239 6 minecraft:air
+cmd fill 17 220 0 17 224 0 minecraft:bedrock
+cmd fill 19 220 0 19 224 0 minecraft:bedrock
+cmd fill 18 220 -1 18 224 -1 minecraft:bedrock
+cmd fill 18 220 1 18 224 1 minecraft:bedrock
+cmd fill 18 220 0 18 224 0 alexscaves:purple_soda
+cmd setblock 18 225 0 minecraft:dirt
+cmd fill 21 224 -2 25 224 2 minecraft:bedrock
+cmd setworldspawn 22 225 0
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 21.45 225 0.5 90 10
+client wait_position {"pos":[21.45,225,0.5],"tolerance":0.22}
+client wait_chunks
+cmd attribute TestClient minecraft:max_health base set 100
+cmd effect give TestClient minecraft:instant_health 1 6 true
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/frostmint_explosion=false}]
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient hotbar.0 with alexscaves:frostmint[minecraft:custom_data={PaidMintFall:8}] 2
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_shovel
+client hotbar_select {"slot":0}
+client look_at {"pos":[18.8,225.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[18,225,0]}
+client-step 6 use {"ticks":1}
+tick 5
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{PaidMintFall:8}}}] if block 18 226 0 alexscaves:frostmint[type=bottom]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client look_at {"pos":[18.99,225.48,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[18,225,0]}
+client-step 12 attack {"ticks":8}
+cmd execute if block 18 225 0 minecraft:air unless block 18 226 0 alexscaves:frostmint
+expect ^Test passed$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:damage"
+expect following entity data: 1$
+tick 35
+cmd execute if block 18 220 0 alexscaves:purple_soda if block 18 224 0 alexscaves:purple_soda if block 19 224 0 minecraft:bedrock unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:frostmint"}}]
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/frostmint_explosion=true,alexscaves:alexscaves/walk_on_rock_candy=false}]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient TicksFrozen
+expect following entity data: 1[0-9][0-9]$
+client assert_particle {"id":"minecraft:snowflake","since_tick":0}
+client assert_sound {"id":"minecraft:entity.generic.explode","since_tick":0}
+client screenshot {"name":"paid-frostmint-fall-soda"}
+# The original parent criterion must not award while crossing bedrock.
+# Walk into an actual candy strip after verifying the burst earned only its own criterion.
+cmd fill 23 224 0 27 224 0 alexscaves:rock_candy_yellow
+cmd tp TestClient 22.45 225 0.5 -90 0
+client wait_position {"pos":[22.45,225,0.5],"tolerance":0.22}
+client-step 20 move {"direction":"forward","ticks":13}
+tick 25
+cmd execute at TestClient if block ~ ~-1 ~ alexscaves:rock_candy_yellow
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,x=23,y=225,z=0,dx=4,dy=2,dz=0,advancements={alexscaves:alexscaves/walk_on_rock_candy=true}]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors
+stop

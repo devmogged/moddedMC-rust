@@ -6,8 +6,7 @@ use moddedmc_api::{
     content::{Content, World},
 };
 
-// The straight track model spans -13.95..29.95 along its long axis.
-const MODEL_LENGTH: f64 = 43.9 / 16.0;
+mod standard;
 
 pub(super) enum CurveDisplay {
     Block(i32),
@@ -44,6 +43,9 @@ pub(super) fn show(
             continue;
         };
         let segments = geometry.segment_count();
+        let partials = (material == runtime::BASE)
+            .then(|| partial_transforms(origin, curve))
+            .filter(|parts| parts.len() == 3 * segments);
         for i in (0..segments).step_by(2) {
             let (Some(a), Some(b)) = (
                 geometry.segment_t(i),
@@ -52,52 +54,55 @@ pub(super) fn show(
                 continue;
             };
             let (a, b) = (geometry.position(a), geometry.position(b));
-            let delta = b.minus(a);
-            let length = delta.dot(delta).sqrt();
-            if length < 1.0e-6 {
+            let Some(display) = chord_display(origin, a, b) else {
                 continue;
-            }
-            let forward = delta.scale(length.recip());
-            let yaw = forward.x.atan2(forward.z);
-            let pitch = -forward.y.asin();
-            let (sy, cy) = (yaw * 0.5).sin_cos();
-            let (sp, cp) = (pitch * 0.5).sin_cos();
-            let right = Vec3 {
-                x: yaw.cos(),
-                y: 0.0,
-                z: -yaw.sin(),
             };
-            let scale = length / MODEL_LENGTH;
-            let translation = a
-                .plus(b)
-                .scale(0.5)
-                .minus(origin)
-                .minus(right.scale(0.5))
-                .minus(forward.scale(scale * 0.5));
-            let display = BlockDisplay {
-                // All segments share the owning chunk and unload with the primary endpoint.
-                position: [origin.x, origin.y, origin.z],
-                translation: [
-                    translation.x as f32,
-                    translation.y as f32,
-                    translation.z as f32,
-                ],
-                rotation: [
-                    (cy * sp) as f32,
-                    (sy * cp) as f32,
-                    (-sy * sp) as f32,
-                    (cy * cp) as f32,
-                ],
-                scale: [1.0, 1.0, scale as f32],
-                transform_interpolation: 0,
-                position_interpolation: 0,
-                brightness: -1,
-            };
-            if let Some(id) = displays.spawn(world, track, &display) {
+            if let Some(parts) = &partials
+                && let Some(id) =
+                    standard::span(world, display, &parts[3 * i..3 * (i + 2).min(segments)])
+            {
+                ids.push(CurveDisplay::Item(id));
+            } else if let Some(id) = displays.spawn(world, track, &display) {
                 ids.push(CurveDisplay::Block(id));
             }
         }
     }
+}
+
+/// The native fallback uses the release's Z-oriented block. Its six rail faces
+/// run the length of one block (local Z=0..1). The 43.9 model-pixel dimension
+/// is the transverse sleeper width, not the forward length.
+fn chord_display(origin: Vec3, a: Vec3, b: Vec3) -> Option<BlockDisplay> {
+    let delta = b.minus(a);
+    let length = delta.dot(delta).sqrt();
+    if length < 1.0e-6 {
+        return None;
+    }
+    let forward = delta.scale(length.recip());
+    let yaw = forward.x.atan2(forward.z);
+    let (sy, cy) = (yaw * 0.5).sin_cos();
+    let (sp, cp) = (-forward.y.clamp(-1.0, 1.0).asin() * 0.5).sin_cos();
+    let right = Vec3 {
+        x: yaw.cos(),
+        y: 0.0,
+        z: -yaw.sin(),
+    };
+    let start = a.minus(origin).minus(right.scale(0.5));
+    Some(BlockDisplay {
+        // Anchor all spans in the owning endpoint's chunk, even on a grade.
+        position: [origin.x, origin.y, origin.z],
+        translation: [start.x as f32, start.y as f32, start.z as f32],
+        rotation: [
+            (cy * sp) as f32,
+            (sy * cp) as f32,
+            (-sy * sp) as f32,
+            (cy * cp) as f32,
+        ],
+        scale: [1.0, 1.0, length as f32],
+        transform_interpolation: 0,
+        position_interpolation: 0,
+        brightness: -1,
+    })
 }
 
 /// Create's BezierConnection.SegmentAngles: one tie and two individually oriented
@@ -297,5 +302,59 @@ pub(super) fn clear(world: World<'_>, ids: Vec<CurveDisplay>) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fallback_model_fills_the_curve_chord_up_and_around_a_bend() {
+        let origin = Vec3 {
+            x: 64.5,
+            y: 101.0,
+            z: 1.5,
+        };
+        let start = Vec3 {
+            x: 57.0,
+            y: 103.5,
+            z: -2.0,
+        };
+        for delta in [
+            Vec3 {
+                x: -0.87,
+                y: 0.38,
+                z: 0.23,
+            },
+            Vec3 {
+                x: 0.11,
+                y: -0.39,
+                z: -0.88,
+            },
+            Vec3 {
+                x: 0.72,
+                y: 0.0,
+                z: -0.64,
+            },
+        ] {
+            let end = start.plus(delta);
+            let display = chord_display(origin, start, end).unwrap();
+            let [x, y, z] = display.translation.map(f64::from);
+            let base = origin.plus(Vec3 { x, y, z });
+            for (model_z, expected) in [(0.0, start), (1.0, end)] {
+                let actual = base.plus(rotate(
+                    display.rotation.map(f64::from),
+                    Vec3 {
+                        x: 0.5,
+                        y: 0.0,
+                        z: f64::from(display.scale[2]) * model_z,
+                    },
+                ));
+                let error = actual.minus(expected);
+                assert!(error.dot(error) < 1.0e-11);
+            }
+        }
+        assert!(chord_display(origin, start, start).is_none());
     }
 }

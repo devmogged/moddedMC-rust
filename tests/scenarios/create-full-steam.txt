@@ -1,5 +1,6 @@
 # Full Steam needs 72 tanks, 180 mB/t of water and nine superheated burners.
 mods target/mods/create.mmc
+config-file ../fixtures/create-released-stress/steam-zero.toml create/server.toml
 start
 botstart tester
 await 12 \[bot\] joined as tester
@@ -65,6 +66,9 @@ await-cmd 6 Tank\(minecraft:water 16000/16000 mB\) && fluidpipe 1028 115 1028
 cmd kinetics 1024 111 1025 128
 cmd kinetics 1030 111 1029 128
 await-cmd 12 block data: 256(?:\.0)?f$ && data get block 1026 104 1026 Boiler.Supply
+# The thermal objective is complete; an explicitly zero engine capacity creates no usable RPM.
+await-cmd 12 block data: 1(?:\.0)?f$ && data get block 1023 106 1027 EnginePower
+await-cmd 12 ^create:powered_shaft.*Speed=0 Stress=0 Capacity=0$ && kinetics 1023 106 1027
 await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={create:steam_engine_maxed=true}]
 stop
 

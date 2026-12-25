@@ -212,7 +212,7 @@ pub const BLOCKS: &[Definition] = &[
         "minecraft:block/observer",
     ),
     Definition::new(
-        "refinedstorage:storage_monitor",
+        crate::release_machine_owners::STORAGE_MONITOR[0],
         "Storage Monitor",
         Role::StorageMonitor,
         "minecraft:block/observer",
@@ -256,6 +256,54 @@ pub const BLOCKS: &[Definition] = &[
 ];
 const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 
+pub(crate) fn oriented_grid(role: Role) -> bool {
+    matches!(role, Role::Grid | Role::CraftingGrid | Role::PatternGrid)
+}
+
+fn grid_direction(properties: &str) -> Option<&str> {
+    let (_, body) = properties.split_once('[')?;
+    let body = body.strip_suffix(']')?;
+    if let Some((_, d)) = body.rsplit_once(",direction=") {
+        return Some(d);
+    }
+    // Older saved six-face states have no vertical roll to recover.
+    match body.strip_prefix("facing=")? {
+        "up" => Some("up_north"),
+        "down" => Some("down_north"),
+        d @ ("north" | "east" | "south" | "west") => Some(d),
+        _ => None,
+    }
+}
+
+pub(crate) fn grid_display_state(
+    content: Content,
+    def: &Definition,
+    live: u32,
+    active: bool,
+    rotate: bool,
+) -> Option<u32> {
+    if !oriented_grid(def.role) {
+        return None;
+    }
+    let mapped = mapping(content, live)?;
+    if mapped.def.id != def.id {
+        return None;
+    }
+    if !rotate && mapped.canonical_grid && mapped.powered == active {
+        return Some(live);
+    }
+    let descriptor = content.describe_state(live)?;
+    let (id, _) = descriptor.split_once('[')?;
+    if id != def.id {
+        return None;
+    }
+    let mut dir = grid_direction(&descriptor)?;
+    if rotate {
+        dir = crate::release_placement::oriented_machine_next(dir)?;
+    }
+    content.state(&format!("{id}[active={active},direction={dir}]"))
+}
+
 /// Each state's properties, face and powered or active flag.
 fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
     if def.role == Role::Interface {
@@ -281,6 +329,31 @@ fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
             })
         })
         .collect();
+    if oriented_grid(def.role) {
+        for horizontal in ["north", "east", "south", "west"] {
+            for direction in [
+                horizontal.to_owned(),
+                format!("up_{horizontal}"),
+                format!("down_{horizontal}"),
+            ] {
+                let face = match direction.split('_').next() {
+                    Some("up") => 1,
+                    Some("down") => 0,
+                    Some("north") => 2,
+                    Some("south") => 3,
+                    Some("west") => 4,
+                    _ => 5,
+                };
+                for active in [false, true] {
+                    states.push((
+                        format!("active={active},direction={direction}"),
+                        face,
+                        active,
+                    ));
+                }
+            }
+        }
+    }
     // Keep the exact old property maps registered for existing saved chunks.
     // The released Transmitter is not directional; its live states use only
     // the status property. Legacy placements normalize on their first tick.
@@ -350,6 +423,14 @@ fn placed(ctx: Placement<'_>) -> Option<u32> {
     let Some((def, _)) = kind(runtime.content, ctx.state) else {
         return crate::release_catalog::placed(runtime.content, &ctx);
     };
+    if oriented_grid(def.role) {
+        let d = crate::release_placement::ORIENTED_MACHINE
+            .project(ctx.yaw, ctx.pitch)?
+            .oriented_name();
+        return runtime
+            .content
+            .state(&format!("{}[active=false,direction={d}]", def.id));
+    }
     if matches!(def.role, Role::AutocrafterManager | Role::Relay) {
         return crate::release_catalog::placed(runtime.content, &ctx);
     }
@@ -414,10 +495,17 @@ pub fn register(
             .iter()
             .zip(physical.iter())
             .map(|((properties, _, _), physical)| {
+                let pose = if oriented_grid(def.role) && !properties.starts_with("facing=") {
+                    Some(crate::release_models::pose(def.id, properties)?)
+                } else {
+                    None
+                };
                 Some(State {
                     properties,
                     physical,
-                    model: if def.role == Role::Interface && properties == "active=true" {
+                    model: if let Some((model, _, _)) = pose {
+                        model
+                    } else if def.role == Role::Interface && properties == "active=true" {
                         "refinedstorage:block/interface/active"
                     } else if matches!(def.role, Role::Controller | Role::NetworkTransmitter)
                         && !properties.starts_with("facing=")
@@ -428,9 +516,8 @@ pub fn register(
                         def.model
                     },
                     rotating_model: "",
-                    // Share one carrier per color across the device's logical facings.
-                    x: 0,
-                    y: 0,
+                    x: pose.map_or(0, |(_, x, _)| x),
+                    y: pose.map_or(0, |(_, _, y)| y),
                     orientation: [0.0, 0.0, 0.0, 1.0],
                     shape: &[],
                 })
@@ -494,6 +581,7 @@ struct Mapping {
     def: Definition,
     face: u8,
     powered: bool,
+    canonical_grid: bool,
 }
 static STATES: OnceLock<HashMap<u32, Mapping>> = OnceLock::new();
 
@@ -513,13 +601,31 @@ fn mapping(content: Content, state: u32) -> Option<&'static Mapping> {
                     .into_iter()
                     .filter_map(move |(properties, face, powered)| {
                         let state = content.state(&format!("{}[{properties}]", def.id))?;
-                        Some((state, Mapping { def, face, powered }))
+                        Some((
+                            state,
+                            Mapping {
+                                def,
+                                face,
+                                powered,
+                                canonical_grid: oriented_grid(def.role)
+                                    && properties.starts_with("active="),
+                            },
+                        ))
                     })
             })
-            .chain(
-                crate::release_catalog::network_states(content)
-                    .map(|(state, def, face, powered)| (state, Mapping { def, face, powered })),
-            )
+            .chain(crate::release_catalog::network_states(content).map(
+                |(state, def, face, powered)| {
+                    (
+                        state,
+                        Mapping {
+                            def,
+                            face,
+                            powered,
+                            canonical_grid: false,
+                        },
+                    )
+                },
+            ))
             .collect()
     });
     mappings.get(&state)
@@ -535,6 +641,16 @@ pub fn same_view_state(content: Content, before: u32, after: u32) -> bool {
     before == after
         || kind(content, before).zip(kind(content, after)).is_some_and(
             |((a, a_face), (b, b_face))| {
+                if a.id == b.id && oriented_grid(a.role) {
+                    return content
+                        .describe_state(before)
+                        .zip(content.describe_state(after))
+                        .is_some_and(|(left, right)| {
+                            grid_direction(&left)
+                                .zip(grid_direction(&right))
+                                .is_some_and(|(l, r)| l == r)
+                        });
+                }
                 a.id == b.id
                     && (matches!(
                         a.role,
@@ -557,4 +673,55 @@ pub fn node(content: Content, state: u32) -> Option<Node> {
         relay_open: false,
         channel: def.channel,
     })
+}
+
+#[cfg(test)]
+mod grid_rotation_tests {
+    use super::*;
+
+    #[test]
+    fn three_screen_families_keep_the_old_states_and_the_whole_released_roll_cycle() {
+        let mut ids = 0;
+        for def in definitions().filter(|def| oriented_grid(def.role)) {
+            ids += 1;
+            let states = variants(&def);
+            assert_eq!(states.len(), 6 + 12 * 2);
+            for face in FACING {
+                assert!(
+                    states
+                        .iter()
+                        .any(|(state, _, _)| state == &format!("facing={face}"))
+                );
+            }
+            let mut direction = "north";
+            let mut seen = std::collections::BTreeSet::new();
+            for _ in 0..12 {
+                assert!(seen.insert(direction), "short cycle for {}", def.id);
+                for active in [false, true] {
+                    let selector = format!("active={active},direction={direction}");
+                    assert!(
+                        states
+                            .iter()
+                            .any(|(key, _, lit)| key == &selector && *lit == active)
+                    );
+                    assert_eq!(
+                        grid_direction(&format!("{}[{selector}]", def.id)),
+                        Some(direction)
+                    );
+                    assert!(crate::release_models::pose(def.id, &selector).is_some());
+                }
+                direction = crate::release_placement::oriented_machine_next(direction).unwrap();
+            }
+            assert_eq!(direction, "north");
+        }
+        assert_eq!(ids, 3 * 16);
+        assert_eq!(
+            grid_direction("refinedstorage:grid[facing=up]"),
+            Some("up_north")
+        );
+        assert_eq!(
+            grid_direction("refinedstorage:grid[facing=west]"),
+            Some("west")
+        );
+    }
 }

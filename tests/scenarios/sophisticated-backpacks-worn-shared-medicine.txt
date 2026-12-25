@@ -1,0 +1,320 @@
+# Worn Inception and linked endpoints only spend the paid medicine, not the guest's sample.
+mods target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-backpacks-worn-medicine.json sophisticated-backpacks/alchemy.json
+start
+await 20 sophisticated_backpacks ready
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1026
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart wearer
+await 20 \[bot\] joined as wearer
+cmd gamemode survival wearer
+cmd tp wearer 1028.5 100 1026.5 0 0
+await 10 \[bot\] teleported to .*1028\.5.*1026\.5
+cmd item replace entity wearer hotbar.0 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity wearer hotbar.1 with sophisticatedbackpacks:inception_upgrade
+cmd item replace entity wearer hotbar.2 with sophisticatedbackpacks:copper_backpack
+cmd item replace entity wearer hotbar.3 with minecraft:diamond[minecraft:custom_data={WornNested:41}] 7
+cmd item replace entity wearer hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={WornNested:42}] 3
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 slot 84 minecraft:diamond 7
+await 10 expect inventory ok slot 84 diamond 7
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 10 expect inventory ok slot 0 paper 1
+wait 0.5
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 arrow 1
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+await 10 expect inventory ok slot 47 bundle 1
+bot inventory-click 83 shift-left
+bot inventory-click 85 shift-left
+bot expect inventory-within 10 slot 1 minecraft:gold_ingot 3
+await 10 expect inventory ok slot 1 gold_ingot 3
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 arrow 1
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 10 expect inventory ok slot 0 paper 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 47 minecraft:arrow 1
+await 10 expect inventory ok slot 47 arrow 1
+bot inventory-click 84 shift-left
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+await 10 expect inventory ok slot 0 diamond 7
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 1 minecraft:gold_ingot 3
+await 10 expect inventory ok slot 1 gold_ingot 3
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot inventory-click 36 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:iron_backpack 1
+await 10 expect inventory ok cursor sophisticatedbackpacks:iron_backpack 1
+bot inventory-click 6 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await-cmd 10 ^Test passed$ && execute if data entity wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack"}]
+botstart guest
+await 20 \[bot\] joined as guest
+cmd gamemode survival guest
+cmd tp guest 1028.5 100 1024.5 0 0
+await 10 \[bot\] teleported to .*1028\.5.*1024\.5
+wait 1.5
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+bot expect inventory-within 10 slot 1 minecraft:gold_ingot 3
+await 10 expect inventory ok slot 1 gold_ingot 3
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+await 10 expect inventory ok slot 47 bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+await 12 expect inventory ok slot 45 arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+await 12 expect inventory ok slot 0 diamond 7
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+bot inventory-click 49 left
+wait 0.75
+cmd item replace entity guest hotbar.1 with sophisticatedbackpacks:advanced_alchemy_upgrade[minecraft:custom_data={BranchMedicine:101}]
+bot expect inventory-within 10 slot 82 sophisticatedbackpacks:advanced_alchemy_upgrade 1
+await 12 expect inventory ok slot 82 .*advanced_alchemy_upgrade 1
+bot inventory-click 82 shift-left
+await-cmd 12 ^Test passed$ && execute unless data entity guest Inventory[{Slot:1b}]
+bot expect inventory-within 10 slot 20 minecraft:comparator 1
+await 12 expect inventory ok slot 20 comparator 1
+bot inventory-click 20 left
+bot expect inventory-within 10 slot 53 minecraft:arrow 1
+await 12 expect inventory ok slot 53 arrow 1
+bot inventory-click 53 left
+bot expect inventory-within 10 slot 52 minecraft:arrow 1
+await 12 expect inventory ok slot 52 arrow 1
+# Separate exact sample and paid healing item. The same child receives the
+# result; neither the wearer nor the helper is granted a second bottle.
+cmd item replace entity guest hotbar.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"},minecraft:custom_data={BranchDose:102}]
+cmd item replace entity guest hotbar.2 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"},minecraft:custom_data={BranchDose:102}]
+bot inventory-click 82 left
+bot expect inventory-within 10 cursor minecraft:potion 1
+await 12 expect inventory ok cursor potion 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:potion 1
+bot inventory-click 82 left
+bot inventory-click 18 left
+bot inventory-click 18 left
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 20 minecraft:comparator 1
+await 12 expect inventory ok slot 20 comparator 1
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+await 12 expect inventory ok slot 0 diamond 7
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 1 minecraft:potion 1
+await 12 expect inventory ok slot 1 potion 1
+cmd damage guest 10 minecraft:generic
+cmd damage wearer 6 minecraft:generic
+wait 4
+await-cmd 12 \bNESTED_MEDICINE_WAIT$ && execute if entity @a[name=wearer,nbt={Health:14.0f}] if entity @a[name=guest,nbt={Health:10.0f}] if data entity guest Inventory[{Slot:1b,id:"minecraft:potion",components:{"minecraft:custom_data":{BranchDose:102}}}] run say NESTED_MEDICINE_WAIT
+cmd damage wearer 2 minecraft:generic
+await-cmd 16 \bNESTED_MEDICINE_PAID$ && execute if entity @a[name=wearer,nbt={Health:16.0f}] if entity @a[name=guest,nbt={Health:10.0f}] if data entity guest Inventory[{Slot:1b,id:"minecraft:potion",components:{"minecraft:custom_data":{BranchDose:102}}}] run say NESTED_MEDICINE_PAID
+bot expect inventory-within 10 slot 1 minecraft:glass_bottle 1
+await 12 expect inventory ok slot 1 glass_bottle 1
+bot quit
+botselect wearer
+bot quit
+stop
+
+# Cold recovery still reaches the exact child, and retains the parent's cargo.
+start
+await 20 sophisticated_backpacks ready
+await-cmd 20 ^Test passed$ && execute if loaded 1028 100 1026
+botstart wearer
+await 20 \[bot\] joined as wearer
+botstart guest
+await 20 \[bot\] joined as guest
+cmd tp wearer 1028.5 100 1026.5 0 0
+cmd tp guest 1028.5 100 1024.5 0 0
+await 12 \[bot\] teleported to .*1024\.5
+bot hotbar 8
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+bot expect inventory-within 10 slot 1 minecraft:gold_ingot 3
+await 12 expect inventory ok slot 1 gold_ingot 3
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+await 12 expect inventory ok slot 45 arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+await 12 expect inventory ok slot 0 diamond 7
+bot expect inventory-within 10 slot 1 minecraft:glass_bottle 1
+await 12 expect inventory ok slot 1 glass_bottle 1
+bot inventory-click 1 shift-left
+await-cmd 12 ^Found 1 matching item && clear guest minecraft:glass_bottle 0
+bot inventory-close
+await 12 did: inventory-close
+botselect wearer
+bot inventory-click 6 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:iron_backpack 1
+await 12 expect inventory ok cursor .*iron_backpack 1
+bot inventory-click 36 left
+await-cmd 12 ^Test passed$ && execute if data entity wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack"}] unless data entity wearer Inventory[{Slot:102b}]
+cmd effect give wearer minecraft:instant_health 1 1 true
+
+# Use a fresh wearer for this group so the two physical link carriers cannot
+# inherit the inventory screen or selected hand from the Inception case.
+bot quit
+botstart keeper
+await 20 \[bot\] joined as keeper
+cmd gamemode survival keeper
+cmd tp keeper 1025.5 100 1028.5 180 30
+await 12 \[bot\] teleported to .*1025\.5.*1028\.5
+cmd item replace entity keeper hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity keeper hotbar.1 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity keeper hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_name="Medicine Linker"]
+cmd item replace entity keeper hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={LinkedMedicineReserve:106}]
+bot hotbar 0
+bot input sneak
+bot place 1025 99 1026 up
+await-cmd 12 ^Test passed$ && execute if block 1025 100 1026 sophisticatedbackpacks:netherite_backpack_block unless data entity keeper Inventory[{Slot:0b}]
+bot hotbar 1
+bot place 1026 99 1026 up
+await-cmd 12 ^Test passed$ && execute if block 1026 100 1026 sophisticatedbackpacks:netherite_backpack_block unless data entity keeper Inventory[{Slot:1b}]
+bot input none
+bot hotbar 2
+bot use 1025 100 1026 south
+await-cmd 12 \bMEDICINE_LINKER_PAID$ && execute if data entity keeper Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" run say MEDICINE_LINKER_PAID
+bot hotbar 8
+bot use 1025 100 1026 south
+bot expect inventory-within 10 slot 84 minecraft:gold_ingot 1
+await 12 expect inventory ok slot 84 gold_ingot 1
+bot inventory-click 0 swap-3
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 1
+await 12 expect inventory ok slot 0 gold_ingot 1
+bot inventory-close
+await 12 did: inventory-close
+wait 0.5
+bot hotbar 2
+bot use 1026 100 1026 south
+await-cmd 12 \bMEDICINE_LINKER_ENROLLED$ && execute unless data entity keeper Inventory[{id:"sophisticatedcore:ender_linker"}] run say MEDICINE_LINKER_ENROLLED
+bot hotbar 8
+bot use 1026 100 1026 south
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 1
+await 12 expect inventory ok slot 0 gold_ingot 1
+bot inventory-close
+await 12 did: inventory-close
+bot input sneak
+bot use 1026 100 1026 south
+await-cmd 12 \bMEDICINE_SECONDARY_PICKED$ && execute if block 1026 100 1026 minecraft:air if data entity keeper Inventory[{Slot:8b,id:"sophisticatedbackpacks:netherite_backpack"}] run say MEDICINE_SECONDARY_PICKED
+bot input none
+bot inventory-click 44 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:netherite_backpack 1
+await 12 expect inventory ok cursor .*netherite_backpack 1
+bot inventory-click 6 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bWEARS_LINKED_SECONDARY$ && execute if data entity keeper Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity keeper Inventory[{Slot:8b}] run say WEARS_LINKED_SECONDARY
+cmd tp keeper 1031.5 100 1026.5 0 0
+await 12 \[bot\] teleported to .*1031\.5.*1026\.5
+cmd tp guest 1031.5 100 1024.5 0 0
+await 12 \[bot\] teleported to .*1031\.5.*1024\.5
+botselect guest
+bot use-entity player 1031.5 100 1026.5 main 0 1.15 -0.22
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 12 expect inventory ok slot 49 smithing_table 1
+bot inventory-click 49 left
+wait 0.8
+cmd item replace entity guest hotbar.2 with sophisticatedbackpacks:advanced_alchemy_upgrade[minecraft:custom_data={BranchMedicine:104}]
+bot expect inventory-within 10 slot 83 sophisticatedbackpacks:advanced_alchemy_upgrade 1
+await 12 expect inventory ok slot 83 .*advanced_alchemy_upgrade 1
+bot inventory-click 83 shift-left
+await-cmd 12 ^Test passed$ && execute unless data entity guest Inventory[{Slot:2b}]
+bot expect inventory-within 10 slot 20 minecraft:comparator 1
+await 12 expect inventory ok slot 20 comparator 1
+bot inventory-click 20 left
+bot expect inventory-within 10 slot 53 minecraft:arrow 1
+await 12 expect inventory ok slot 53 arrow 1
+bot inventory-click 53 left
+bot expect inventory-within 10 slot 52 minecraft:arrow 1
+await 12 expect inventory ok slot 52 arrow 1
+# The same surviving sample configures the canonical linked medicine.
+bot inventory-click 82 left
+bot expect inventory-within 10 cursor minecraft:potion 1
+await 12 expect inventory ok cursor potion 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:potion 1
+bot inventory-click 82 left
+bot inventory-click 18 left
+bot inventory-click 18 left
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 20 minecraft:comparator 1
+await 12 expect inventory ok slot 20 comparator 1
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 12 expect inventory ok slot 49 smithing_table 1
+cmd item replace entity guest hotbar.2 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"},minecraft:custom_data={BranchDose:102}]
+bot expect inventory-within 10 slot 83 minecraft:potion 1
+await 12 expect inventory ok slot 83 potion 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 1 minecraft:potion 1
+await 12 expect inventory ok slot 1 potion 1
+cmd damage keeper 8 minecraft:generic
+wait 4
+await-cmd 12 \bWORN_SECONDARY_DOES_NOT_DRINK$ && execute if entity @a[name=keeper,nbt={Health:12.0f}] if entity @a[name=guest,nbt={Health:10.0f}] if data entity guest Inventory[{Slot:1b,id:"minecraft:potion",components:{"minecraft:custom_data":{BranchDose:102}}}] run say WORN_SECONDARY_DOES_NOT_DRINK
+bot expect inventory-within 10 slot 1 minecraft:potion 1
+await 12 expect inventory ok slot 1 potion 1
+bot inventory-close
+await 12 did: inventory-close
+cmd effect give keeper minecraft:instant_health 1 1 true
+
+botselect keeper
+cmd tp keeper 1025.5 100 1028.5 180 30
+await 12 \[bot\] teleported to .*1025\.5.*1028\.5
+bot hotbar 8
+bot input sneak
+bot use 1025 100 1026 south
+await-cmd 12 ^Test passed$ && execute if block 1025 100 1026 minecraft:air if data entity keeper Inventory[{Slot:8b,id:"sophisticatedbackpacks:netherite_backpack"}]
+bot input none
+bot inventory-click 6 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:netherite_backpack 1
+await 12 expect inventory ok cursor .*netherite_backpack 1
+bot inventory-click 43 left
+bot inventory-click 44 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:netherite_backpack 1
+await 12 expect inventory ok cursor .*netherite_backpack 1
+bot inventory-click 6 left
+await-cmd 12 ^Test passed$ && execute if data entity keeper Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}] if data entity keeper Inventory[{Slot:7b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity keeper Inventory[{Slot:8b}]
+cmd tp keeper 1031.5 100 1026.5 0 0
+await 12 \[bot\] teleported to .*1031\.5.*1026\.5
+cmd damage keeper 8 minecraft:generic
+await-cmd 16 \bWORN_PRIMARY_DRINKS$ && execute if entity @a[name=keeper,nbt={Health:16.0f}] if entity @a[name=guest,nbt={Health:10.0f}] run say WORN_PRIMARY_DRINKS
+bot quit
+botselect guest
+bot quit
+stop
+
+start
+await 20 sophisticated_backpacks ready
+botstart keeper
+await 20 \[bot\] joined as keeper
+botstart guest
+await 20 \[bot\] joined as guest
+cmd tp keeper 1031.5 100 1026.5 0 0
+cmd tp guest 1031.5 100 1024.5 0 0
+await 12 \[bot\] teleported to .*1024\.5
+bot hotbar 8
+bot use-entity player 1031.5 100 1026.5 main 0 1.15 -0.22
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 1
+await 12 expect inventory ok slot 0 gold_ingot 1
+bot expect inventory-within 10 slot 1 minecraft:glass_bottle 1
+await 12 expect inventory ok slot 1 glass_bottle 1
+bot inventory-click 1 shift-left
+await-cmd 12 ^Found 2 matching item && clear guest minecraft:glass_bottle 0
+await-cmd 12 \bWORN_NO_DUPLICATE_MEDICINE$ && execute if data entity guest Inventory[{Slot:1b,id:"minecraft:potion",components:{"minecraft:custom_data":{BranchDose:102}}}] unless data entity keeper Inventory[{id:"minecraft:glass_bottle"}] unless data entity guest Inventory[{id:"sophisticatedbackpacks:advanced_alchemy_upgrade"}] run say WORN_NO_DUPLICATE_MEDICINE
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+botselect keeper
+bot quit
+stop

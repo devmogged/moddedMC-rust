@@ -1,0 +1,217 @@
+# Stock inventory: bound ordinary Bags and paid linked Bags reuse their existing contents.
+properties save-player-data=true
+seed 841
+area -5 144 -5 6 158 6
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-compacting-shapes/compacting.json sophisticated-backpacks/compacting.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/pack.mcmeta datapacks/storage_shapes/pack.mcmeta
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/flint_horizontal.json datapacks/storage_shapes/data/storage_shapes/recipe/flint_horizontal.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/flint_vertical.json datapacks/storage_shapes/data/storage_shapes/recipe/flint_vertical.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/heart_reverse.json datapacks/storage_shapes/data/storage_shapes/recipe/heart_reverse.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/shell_reverse.json datapacks/storage_shapes/data/storage_shapes/recipe/shell_reverse.json
+start
+cmd datapack enable "file/storage_shapes" last
+expect Enabling data pack|already enabled
+cmd difficulty peaceful
+cmd fill -4 148 -4 4 148 4 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":0}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:backpack[minecraft:custom_name="Field journal"]
+cmd item replace entity TestClient hotbar.1 with minecraft:paper[minecraft:custom_name="Field pages",minecraft:custom_data={FieldPages:811}] 49
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client-step 12 slot_click {"slot":37,"button":0}
+client-step 16 slot_click {"slot":36,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with minecraft:paper[minecraft:custom_name="Field pages",minecraft:custom_data={FieldPages:811}] 18
+client-step 12 slot_click {"slot":36,"button":0}
+client-step 16 slot_click {"slot":37,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/37/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":36,"button":0}
+client close_screen
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Field pages"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client close_screen
+
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:copper_backpack[minecraft:custom_name="Home"]
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:backpack[minecraft:custom_name="Away"]
+cmd item replace entity TestClient hotbar.4 with sophisticatedcore:ender_linker
+cmd item replace entity TestClient hotbar.5 with minecraft:emerald[minecraft:custom_name="Deep reserve",minecraft:custom_data={RangerBank:821}] 9
+cmd item replace entity TestClient hotbar.6 with minecraft:gold_ingot[minecraft:custom_name="Travel reserve",minecraft:custom_data={RangerBank:822}] 6
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+client-step 12 slot_click {"slot":40,"button":0}
+client-step 16 slot_click {"slot":38,"button":1}
+client-step 12 slot_click {"slot":40,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client-step 12 slot_click {"slot":40,"button":0}
+client-step 16 slot_click {"slot":39,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+client-step 12 slot_click {"slot":41,"button":0}
+client-step 16 slot_click {"slot":39,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":39,"button":0}
+client-step 16 slot_click {"slot":42,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/42/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":39,"button":0}
+client close_screen
+client hotbar_select {"slot":2}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Deep reserve"}
+client assert_result {"pointer":"/slots/0/count","equals":9}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Travel reserve"}
+client assert_result {"pointer":"/slots/1/count","equals":6}
+client close_screen
+client disconnect
+
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":3}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Deep reserve"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Travel reserve"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{RangerBank:821}}}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:6,components:{"minecraft:custom_data":{RangerBank:822}}}]
+expect ^Test passed$
+client hotbar_select {"slot":2}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client close_screen
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Field pages"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+
+# Install a named basic upgrade in the opened physical Field journal.
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+cmd item replace entity TestClient inventory.26 with sophisticatedbackpacks:compacting_upgrade[minecraft:custom_name="Field press",minecraft:custom_data={RangerWrapper:841}]
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client-step 20 slot_click {"slot":80,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Field press"}
+client assert_result {"pointer":"/slots/80/count","equals":0}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client close_screen
+cmd item replace entity TestClient inventory.26 with sophisticatedbackpacks:advanced_compacting_upgrade[minecraft:custom_name="Home press",minecraft:custom_data={RangerWrapper:842}]
+client hotbar_select {"slot":2}
+client-step 24 use {"ticks":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client-step 20 slot_click {"slot":80,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Home press"}
+client assert_result {"pointer":"/slots/80/count","equals":0}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client close_screen
+
+# Normal inventory: the offer first rides the cursor, then the physical bag.
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+cmd item replace entity TestClient hotbar.7 with minecraft:flint 2
+client-step 16 slot_click {"slot":43,"button":0}
+client-step 20 slot_click {"slot":36,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd item replace entity TestClient hotbar.7 with minecraft:flint 3
+client-step 16 slot_click {"slot":36,"button":0}
+client-step 20 slot_click {"slot":43,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/43/count","equals":0}
+client-step 16 slot_click {"slot":36,"button":0}
+cmd item replace entity TestClient hotbar.7 with minecraft:copper_ingot 9
+client-step 16 slot_click {"slot":43,"button":0}
+client-step 20 slot_click {"slot":39,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd item replace entity TestClient hotbar.7 with minecraft:copper_ingot 10
+client-step 16 slot_click {"slot":39,"button":0}
+client-step 20 slot_click {"slot":43,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/43/count","equals":0}
+client-step 16 slot_click {"slot":39,"button":0}
+cmd item replace entity TestClient hotbar.7 with minecraft:copper_ingot[minecraft:custom_name="Not recipe stock",minecraft:custom_data={RangerSample:843}] 4
+client-step 16 slot_click {"slot":43,"button":0}
+client-step 20 slot_click {"slot":39,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:flint"}] unless data entity TestClient Inventory[{id:"minecraft:copper_ingot"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}]
+expect ^Test passed$
+client disconnect
+
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:nautilus_shell"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:flint"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client close_screen
+client hotbar_select {"slot":3}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:copper_block"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"Not recipe stock"}
+client assert_result {"pointer":"/slots/2/count","equals":4}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:nautilus_shell",count:2}] if data entity TestClient Inventory[{id:"minecraft:flint",count:1}] if data entity TestClient Inventory[{id:"minecraft:copper_block",count:2}] if data entity TestClient Inventory[{id:"minecraft:copper_ingot",count:1}] if data entity TestClient Inventory[{id:"minecraft:copper_ingot",count:4,components:{"minecraft:custom_data":{RangerSample:843}}}]
+expect ^Test passed$
+client hotbar_select {"slot":2}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

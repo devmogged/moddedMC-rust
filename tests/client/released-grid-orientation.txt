@@ -1,0 +1,177 @@
+# Released machine blockstate reader: actual Survival placements, paid Wrench rolls and locally installed release models.
+seed 12345
+area 4 148 1 11 155 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill 4 149 1 11 149 6 minecraft:stone
+cmd fill 4 150 1 11 154 6 minecraft:air
+cmd fill 6 151 3 6 151 4 stone
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[6.90,152,3.5],"yaw":-90,"pitch":80}
+cmd gamemode survival TestClient
+client wait_position {"pos":[6.90,152,3.5],"tolerance":0.15}
+cmd item replace entity TestClient hotbar.1 with minecraft:cobblestone
+tick 5
+client hotbar_select {"slot":1}
+client look_at {"pos":[7.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 minecraft:cobblestone unless data entity TestClient Inventory[{id:"minecraft:cobblestone"}]
+expect ^Test passed
+cmd setblock 7 150 3 air
+
+cmd item replace entity TestClient hotbar.0 with refinedstorage:red_grid
+tick 5
+client hotbar_select {"slot":0}
+client look_at {"pos":[7.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 refinedstorage:red_grid[active=false,direction=up_east] unless data entity TestClient Inventory[{id:"refinedstorage:red_grid"}]
+expect ^Test passed
+client assert_model {"pos":[7,150,3],"expected":"refinedstorage:block/grid/inactive","terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+cmd setblock 8 150 3 refinedstorage:red_creative_controller
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if block 7 150 3 refinedstorage:red_grid[active=true,direction=up_east]
+expect ^Test passed
+client assert_model {"pos":[7,150,3],"expected":"refinedstorage:block/grid/red","terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wrench
+tick 5
+client hotbar_select {"slot":1}
+client look_at {"pos":[7.5,150.97,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,3]}
+client screenshot {"name":"grid-red-east","hide_hud":true}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 refinedstorage:red_grid[active=true,direction=up_south] if data entity TestClient Inventory[{id:"refinedstorage:wrench"}]
+expect ^Test passed
+client look_at {"pos":[7.5,150.97,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 refinedstorage:red_grid[active=true,direction=up_west] if data entity TestClient Inventory[{id:"refinedstorage:wrench"}]
+expect ^Test passed
+client assert_model {"pos":[7,150,3],"expected":"refinedstorage:block/grid/red"}
+client screenshot {"name":"grid-red-west","hide_hud":true}
+cmd setblock 7 150 3 air
+cmd setblock 8 150 3 air
+cmd item replace entity TestClient hotbar.0 with refinedstorage:red_crafting_grid
+tick 5
+client hotbar_select {"slot":0}
+client look_at {"pos":[7.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 refinedstorage:red_crafting_grid[active=false,direction=up_east] unless data entity TestClient Inventory[{id:"refinedstorage:red_crafting_grid"}]
+expect ^Test passed
+client assert_model {"pos":[7,150,3],"expected":"refinedstorage:block/crafting_grid/inactive","terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+cmd setblock 8 150 3 refinedstorage:red_creative_controller
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if block 7 150 3 refinedstorage:red_crafting_grid[active=true,direction=up_east]
+expect ^Test passed
+client assert_model {"pos":[7,150,3],"expected":"refinedstorage:block/crafting_grid/red","terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wrench
+tick 5
+client hotbar_select {"slot":1}
+client look_at {"pos":[7.5,150.97,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 refinedstorage:red_crafting_grid[active=true,direction=up_south] if data entity TestClient Inventory[{id:"refinedstorage:wrench"}]
+expect ^Test passed
+client look_at {"pos":[7.5,150.97,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 refinedstorage:red_crafting_grid[active=true,direction=up_west] if data entity TestClient Inventory[{id:"refinedstorage:wrench"}]
+expect ^Test passed
+client assert_model {"pos":[7,150,3],"expected":"refinedstorage:block/crafting_grid/red"}
+client screenshot {"name":"crafting_grid-red-west","hide_hud":true}
+cmd setblock 7 150 3 air
+cmd setblock 8 150 3 air
+cmd item replace entity TestClient hotbar.0 with refinedstorage:red_pattern_grid
+tick 5
+client hotbar_select {"slot":0}
+client look_at {"pos":[7.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 refinedstorage:red_pattern_grid[active=false,direction=up_east] unless data entity TestClient Inventory[{id:"refinedstorage:red_pattern_grid"}]
+expect ^Test passed
+client assert_model {"pos":[7,150,3],"expected":"refinedstorage:block/pattern_grid/inactive","terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+cmd setblock 8 150 3 refinedstorage:red_creative_controller
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if block 7 150 3 refinedstorage:red_pattern_grid[active=true,direction=up_east]
+expect ^Test passed
+client assert_model {"pos":[7,150,3],"expected":"refinedstorage:block/pattern_grid/red","terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wrench
+tick 5
+client hotbar_select {"slot":1}
+client look_at {"pos":[7.5,150.97,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 refinedstorage:red_pattern_grid[active=true,direction=up_south] if data entity TestClient Inventory[{id:"refinedstorage:wrench"}]
+expect ^Test passed
+client look_at {"pos":[7.5,150.97,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 refinedstorage:red_pattern_grid[active=true,direction=up_west] if data entity TestClient Inventory[{id:"refinedstorage:wrench"}]
+expect ^Test passed
+client assert_model {"pos":[7,150,3],"expected":"refinedstorage:block/pattern_grid/red"}
+client screenshot {"name":"pattern_grid-red-west","hide_hud":true}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[6.90,152,3.5],"yaw":-90,"pitch":80}
+cmd execute if block 7 150 3 refinedstorage:red_pattern_grid[active=true,direction=up_west]
+expect ^Test passed
+client assert_model {"pos":[7,150,3],"expected":"refinedstorage:block/pattern_grid/red"}
+cmd setblock 7 150 3 air
+cmd setblock 8 150 3 air
+cmd item replace entity TestClient hotbar.0 with createaddition:electric_motor
+tick 5
+client hotbar_select {"slot":0}
+client look_at {"pos":[7.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 createaddition:electric_motor[facing=up] unless data entity TestClient Inventory[{id:"createaddition:electric_motor"}]
+expect ^Test passed
+client-step 8 wait_ticks {"ticks":8}
+client assert_block_part {"pos":[7,150,3],"expected":"createaddition:block/electric_motor/block","display":"createaddition:moddedmc/display/electric_motor/2/body","lighting":false}
+cmd setblock 7 150 3 air
+
+cmd item replace entity TestClient hotbar.0 with createaddition:alternator
+tick 5
+client hotbar_select {"slot":0}
+client look_at {"pos":[7.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 createaddition:alternator[facing=up] unless data entity TestClient Inventory[{id:"createaddition:alternator"}]
+expect ^Test passed
+client-step 8 wait_ticks {"ticks":8}
+client assert_block_part {"pos":[7,150,3],"expected":"createaddition:block/alternator/block","display":"createaddition:moddedmc/display/alternator/1/body","lighting":false}
+cmd setblock 7 150 3 air
+
+cmd item replace entity TestClient hotbar.0 with create_new_age:basic_motor
+tick 5
+client hotbar_select {"slot":0}
+client look_at {"pos":[7.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 150 3 create_new_age:basic_motor[facing=up] unless data entity TestClient Inventory[{id:"create_new_age:basic_motor"}]
+expect ^Test passed
+client-step 8 wait_ticks {"ticks":8}
+client assert_block_part {"pos":[7,150,3],"expected":"create_new_age:block/basic_motor/vertical","display":"create_new_age:moddedmc/display/basic_motor/4/body","lighting":false}
+cmd setblock 7 150 3 create_new_age:basic_motor[facing=west]
+client-step 8 wait_ticks {"ticks":8}
+client-step 8 wait_ticks {"ticks":8}
+client assert_block_part {"pos":[7,150,3],"expected":"create_new_age:block/basic_motor/horizontal","display":"create_new_age:moddedmc/display/basic_motor/2/body","lighting":false}
+client assert_no_render_errors
+client disconnect
+stop

@@ -16,7 +16,7 @@ use moddedmc_api::{
     services::create_kinetics::{self, Drive, Kinetics},
 };
 
-use crate::machines::{FACES, face_axis, look_face, preferred, relative};
+use crate::machines::{FACES, face_axis, incoming_shaft, look_face, relative};
 
 type Tag = HashMap<String, Value>;
 const IDS: [&str; 5] = [
@@ -56,9 +56,15 @@ impl Kind {
     }
     fn drive(self, speed: f32, stress: f32) -> Drive {
         let capacity = stress / speed;
+        use crate::release_stress as r;
+        let (axis, mask) = [
+            r::BASIC_MOTOR_SHAFT,
+            r::ADVANCED_MOTOR_SHAFT,
+            r::REINFORCED_MOTOR_SHAFT,
+        ][self.tier][usize::from(self.face)];
         Drive::generator(
-            face_axis(self.face),
-            1 << self.face,
+            axis,
+            mask,
             speed,
             if capacity.is_finite() {
                 capacity.abs()
@@ -133,8 +139,6 @@ pub fn register(
 ) -> Result<(), RegistrationError> {
     for (tier, name) in IDS.into_iter().enumerate() {
         let id = format!("create_new_age:{name}");
-        let horizontal = format!("create_new_age:block/{name}/horizontal");
-        let vertical = format!("create_new_age:block/{name}/vertical");
         let item_model = format!("create_new_age:item/{name}");
         let faces = [2, 3, 4, 5, 1, 0];
         let properties = faces.map(|f| format!("facing={}", FACES[usize::from(f)]));
@@ -143,12 +147,11 @@ pub fn register(
             .into_iter()
             .enumerate()
             .map(|(i, face)| {
-                let (x, y) =
-                    [(180, 0), (0, 0), (0, 0), (0, 180), (0, 270), (0, 90)][usize::from(face)];
-                State {
+                let (model, x, y) = crate::release_models::pose(&id, &properties[i])?;
+                Some(State {
                     properties: &properties[i],
                     physical: "minecraft:iron_block",
-                    model: if face < 2 { &vertical } else { &horizontal },
+                    model,
                     rotating_model: if tier < 3 {
                         "create:block/shaft_half"
                     } else {
@@ -158,9 +161,10 @@ pub fn register(
                     y,
                     orientation: shaft_orientation(face),
                     shape: &shapes[i],
-                }
+                })
             })
-            .collect();
+            .collect::<Option<_>>()
+            .ok_or(RegistrationError::InvalidDefinition)?;
         content.add_block(
             registry,
             &Block {
@@ -189,11 +193,16 @@ pub fn place(content: Content, context: Placement<'_>) -> Option<u32> {
     let mut kind = kind(content, context.state)?;
     let look = look_face(context.yaw, context.pitch);
     kind.face = if kind.motor() {
-        if context.sneak {
-            look
-        } else {
-            preferred(&context, *KINETICS.get()?).unwrap_or(look ^ 1)
-        }
+        use crate::release_stress as r;
+        let placement = [
+            r::BASIC_MOTOR_PLACEMENT,
+            r::ADVANCED_MOTOR_PLACEMENT,
+            r::REINFORCED_MOTOR_PLACEMENT,
+        ][kind.tier];
+        let kinetics = *KINETICS.get()?;
+        placement.facing(look, context.sneak, |face| {
+            incoming_shaft(&context, kinetics, face)
+        })
     } else if context.sneak {
         context.face ^ 1
     } else {

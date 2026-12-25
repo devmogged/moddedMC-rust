@@ -1,0 +1,102 @@
+# Stock Survival can pay to place the real Smasher, then complete and interrupt
+# the Magnetic Light boundary. The authentic dropped block appears at Quarry.
+seed 12345
+area 1026 147 1035 1053 161 1053
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing true
+cmd fill 1027 149 1036 1052 149 1053 minecraft:smooth_stone
+cmd fill 1027 150 1036 1052 159 1053 minecraft:air
+# Keep only deliberate mineable blocks in the shaft, down to minY + 1.
+cmd fill 1037 -63 1042 1043 148 1048 minecraft:air
+cmd fill 1037 149 1042 1043 149 1048 minecraft:bedrock
+cmd setblock 1040 150 1040 alexscaves:quarry[facing=north]
+cmd setblock 1038 150 1042 minecraft:crafting_table
+cmd setblock 1036 150 1041 alexscaves:magnetic_light[facing=up,waterlogged=false]
+cmd setblock 1044 150 1041 alexscaves:magnetic_light[facing=up,waterlogged=false]
+cmd setblock 1036 150 1049 alexscaves:magnetic_light[facing=up,waterlogged=false]
+cmd setblock 1041 151 1045 minecraft:oak_planks
+cmd setblock 1044 151 1045 minecraft:birch_planks
+cmd setblock 1042 151 1045 minecraft:bedrock
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1040.5,150,1042.5],"yaw":0,"pitch":45}
+client wait_chunks
+cmd tp TestClient 1040.5 150 1042.5 0 45
+client wait_position {"pos":[1040.5,150,1042.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+tick 3
+cmd item replace entity TestClient hotbar.0 with alexscaves:azure_neodymium_ingot 3
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_chain 3
+cmd item replace entity TestClient hotbar.2 with alexscaves:scarlet_neodymium_ingot 2
+cmd item replace entity TestClient hotbar.3 with alexscaves:heavyweight
+cmd item replace entity TestClient hotbar.4 with alexscaves:quarry
+client hotbar_select {"slot":5}
+client look_at {"pos":[1038.99,150.6,1042.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1038,150,1042]}
+client-step 6 use {"phase":"tap"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":5,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":39,"button":0}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":9,"button":1}
+client slot_click {"slot":40,"button":0}
+client slot_click {"slot":8,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":42,"button":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/quarry=true,alexscaves:alexscaves/finished_quarry=false}] if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:quarry_smasher",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:azure_neodymium_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:iron_chain"}] unless data entity TestClient Inventory[{id:"alexscaves:scarlet_neodymium_ingot"}] unless data entity TestClient Inventory[{id:"alexscaves:heavyweight"}]
+expect ^Test passed$
+client hotbar_select {"slot":5}
+client look_at {"pos":[1040.5,157,1042.6]}
+client-step 7 use {"phase":"tap"}
+cmd execute unless entity @e[type=alexscaves:quarry_smasher] if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:quarry_smasher",count:1}]
+expect ^Test passed$
+client look_at {"pos":[1040.5,149.99,1044.1]}
+client-step 7 use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:quarry_smasher] unless data entity TestClient Inventory[{id:"alexscaves:quarry_smasher"}]
+expect ^Test passed
+tick 100
+cmd execute if block 1041 151 1045 minecraft:oak_planks if entity @a[name=TestClient,advancements={alexscaves:alexscaves/finished_quarry=false}]
+expect ^Test passed\. Count: 1$
+cmd gamerule minecraft:mob_griefing false
+cmd setblock 1044 150 1049 alexscaves:magnetic_light[facing=up,waterlogged=false]
+tick 160
+cmd execute if block 1041 151 1045 minecraft:air if block 1044 151 1045 minecraft:birch_planks if block 1042 151 1045 minecraft:bedrock
+expect ^Test passed$
+cmd execute positioned 1040.5 151 1040.5 if entity @e[type=minecraft:item,distance=..2.5,nbt={Item:{id:"minecraft:oak_planks"}}]
+expect ^Test passed\. Count: 1$
+client assert_sound {"id":"alexscaves:boundroid_slam","since_tick":0}
+client assert_sound {"id":"alexscaves:quarry_crush","since_tick":0}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/finished_quarry=true}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 1040.5 151 1040.5 at @e[type=minecraft:item,distance=..2.5,nbt={Item:{id:"minecraft:oak_planks"}},limit=1] run tp TestClient ~ ~ ~
+tick 18
+cmd execute if data entity TestClient Inventory[{id:"minecraft:oak_planks",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}]
+expect ^Test passed$
+# The unmined outside block and protected bed cannot be mistaken for Quarry
+# output; a cold load keeps one real actor and its earned goal.
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if block 1040 150 1040 alexscaves:quarry[facing=north] if block 1041 151 1045 minecraft:air if entity @e[type=alexscaves:quarry_smasher] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/finished_quarry=true}]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors
+client disconnect
+stop

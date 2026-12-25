@@ -1,0 +1,82 @@
+# A paid ordinary Schematicannon block remains airborne, including across a cold restart.
+mods target/mods/create.mmc
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 18 \[bot\] joined as tester
+cmd forceload add 368 371 387 417
+await-cmd 20 ^Test passed$ && execute if loaded 368 99 371 if loaded 382 106 415
+cmd fill 368 99 371 382 99 416 minecraft:smooth_stone
+cmd fill 368 100 371 382 106 416 minecraft:air
+cmd setblock 371 100 376 minecraft:oak_planks
+cmd setblock 373 100 376 minecraft:polished_andesite
+cmd setblock 374 100 376 minecraft:oak_slab[type=double,waterlogged=false]
+cmd setblock 378 100 383 create:schematicannon
+cmd setblock 379 100 383 minecraft:barrel[facing=north,open=false]
+cmd item replace block 379 100 383 container.0 with minecraft:gunpowder[minecraft:custom_data={CannonFuel:11}]
+cmd item replace block 379 100 383 container.1 with minecraft:oak_planks[minecraft:custom_data={CannonMaterial:14}] 3
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schematic_and_quill
+cmd tp tester 371.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*371\.5.*373\.5
+bot use 371 100 376 north
+await 8 First position set\.
+cmd tp tester 374.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*374\.5.*373\.5
+bot use 374 100 376 north
+await 8 Second position set\.
+bot use 374 100 376 north
+await 8 Save and Upload Immediately
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+cmd tp tester 376.5 100 408.5 0 25
+await 8 \[bot\] teleported to .*376\.5.*408\.5
+bot look-at 376.5 99.99 411.5
+wait 0.3
+bot use 376 99 411 up
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[374,100,411]}}}}]
+cmd tp tester 378.5 100 380.5 0 20
+await 8 \[bot\] teleported to .*378\.5.*380\.5
+bot use 378 100 383 north
+await 8 Load Held Schematic
+bot click-label Load Held Schematic
+await 8 \[bot\] dialog button: Play ->
+await-cmd 8 ^378, 100, 383 has the following block data: "create:schematic"$ && execute unless data entity tester Inventory[{id:"create:schematic"}] run data get block 378 100 383 Schematicannon.Schematic.id
+cmd tick freeze
+await 8 The game is frozen
+bot click-label Play
+cmd tick step 9
+wait 0.7
+await-cmd 8 ^Test passed$ && execute if data block 379 100 383 Items[{Slot:1b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{CannonMaterial:14}}}] unless data block 379 100 383 Items[{Slot:0b}]
+await-cmd 8 ^Test passed$ && execute if block 374 100 411 minecraft:air
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:block_display,x=370,y=101,z=384,dx=12,dy=17,dz=16]
+# Pause admission, not flights that already paid. The marked plank still lands after restart.
+bot use 378 100 383 north
+await 8 dialog button: Pause
+bot click-label Pause
+await-cmd 8 ^378, 100, 383 has the following block data: 0b$ && data get block 378 100 383 Schematicannon.Running
+cmd save-all flush
+await 12 Saved the game
+bot quit
+stop
+start
+await-cmd 25 ^Test passed$ && execute if block 374 100 411 minecraft:oak_planks if block 376 100 411 minecraft:air if data block 379 100 383 Items[{Slot:1b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{CannonMaterial:14}}}]
+botstart tester
+await 18 joined as tester
+bot use 378 100 383 north
+await 8 dialog button: Play
+bot click-label Play
+# A real edit to the second paid destination while it is airborne must not lose the material.
+cmd tick freeze
+await 8 The game is frozen
+cmd item replace block 379 100 383 container.2 with minecraft:polished_andesite[minecraft:custom_data={AirborneControl:922}] 2
+cmd tick step 5
+wait 0.4
+await-cmd 8 ^Test passed$ && execute if block 376 100 411 minecraft:air if data block 379 100 383 Items[{Slot:2b,id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{AirborneControl:922}}}]
+cmd setblock 376 100 411 minecraft:gold_block
+cmd tick unfreeze
+await-cmd 16 ^Test passed$ && execute positioned 378 100 383 if block 376 100 411 minecraft:gold_block if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{AirborneControl:922}}}}] if data block 379 100 383 Items[{Slot:2b,id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{AirborneControl:922}}}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,31 @@
+# Actual Survival drop and recovery use Farmer's Delight's loaded Create Milling recipe.
+mods target/mods/create.mmc target/mods/farmersdelight.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2250.5 101 2240.5
+await-cmd 30 ^Test passed && execute if loaded 2240 99 2237 if loaded 2260 106 2250
+cmd fill 2240 99 2237 2260 99 2250 minecraft:stone
+cmd fill 2240 100 2237 2260 106 2250 minecraft:air
+cmd setblock 2247 101 2244 create:millstone
+cmd setblock 2247 100 2244 create:creative_motor[facing=up]
+await-cmd 15 Speed= && kinetics 2247 100 2244
+cmd kinetics 2247 100 2244 128
+cmd item replace entity tester weapon.mainhand with farmersdelight:rice_panicle[minecraft:custom_data={PaidMillGuide:4750}]
+await 10 Replaced a slot on tester
+cmd tp tester 2247.5 103 2244.5 0 90
+wait 0.3
+bot drop-item
+wait 0.4
+cmd tp tester 2247.5 100 2242.5
+await-cmd 18 GUIDE_REAL_MILL_PAID$ && execute unless data entity tester Inventory[{id:"farmersdelight:rice_panicle"}] if data block 2247 101 2244 OutputInventory.Items[{id:"farmersdelight:rice",count:1}] if data block 2247 101 2244 OutputInventory.Items[{id:"farmersdelight:straw",count:1}] run say GUIDE_REAL_MILL_PAID
+cmd save-all flush
+await 25 Saved the game
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2247.5 100 2242.5
+await-cmd 25 GUIDE_REAL_MILL_COLD$ && execute unless data entity tester Inventory[{id:"farmersdelight:rice_panicle"}] if data block 2247 101 2244 OutputInventory.Items[{id:"farmersdelight:rice",count:1}] if data block 2247 101 2244 OutputInventory.Items[{id:"farmersdelight:straw",count:1}] run say GUIDE_REAL_MILL_COLD
+stop

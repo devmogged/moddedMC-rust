@@ -93,7 +93,11 @@ final class NativeScreens {
         }
     }
 
-    record Message(int menu, long token, Layout layout, State state, String input, int limit) {}
+    record Message(int menu, long token, Layout layout, State state, String input, int limit, Integer live_confirm) {
+        Message(int menu, long token, Layout layout, State state, String input, int limit) {
+            this(menu, token, layout, state, input, limit, null);
+        }
+    }
 
     static Message decode(byte[] bytes) {
         if (bytes.length < 3 || bytes.length > MAX || bytes[0] != VERSION
@@ -121,6 +125,13 @@ final class NativeScreens {
             if (Companion.negotiated()) {
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 0})));
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 7})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 11})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 14})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 17})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 21})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 23})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 25})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 27})));
             }
         });
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> receive(context.client(), packet.bytes));
@@ -128,6 +139,65 @@ final class NativeScreens {
 
     private static void receive(Minecraft client, byte[] bytes) {
         if (!Companion.negotiated() || client.player == null) return;
+        if (bytes.length >= 2 && bytes[0] == VERSION && bytes[1] == 28) {
+            if (bytes.length > MAX) return;
+            try {
+                var open = GSON.fromJson(new String(bytes, 2, bytes.length - 2, StandardCharsets.UTF_8),
+                        ManagedSlotStyles.Open.class);
+                if (open != null && client.gui.screen() instanceof ManagedSlotStyles.View view
+                        && client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen
+                        && screen.getMenu() instanceof ChestMenu menu && menu == client.player.containerMenu
+                        && open.menu() == menu.containerId && open.valid(menu.getRowCount() * 9))
+                    view.moddedmc$attachSlotStyles(open);
+            } catch (RuntimeException invalid) {
+                // Never apply a partial style to a different menu.
+            }
+            return;
+        }
+        if (bytes.length >= 2 && bytes[0] == VERSION && bytes[1] == 26) {
+            if (bytes.length > MAX) return;
+            try {
+                var open = GSON.fromJson(new String(bytes, 2, bytes.length - 2, StandardCharsets.UTF_8),
+                        PhysicalInventorySearch.Open.class);
+                if (open != null && open.valid() && client.gui.screen() instanceof PhysicalInventorySearch.View view
+                        && client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen
+                        && screen.getMenu() == client.player.containerMenu && open.menu() == screen.getMenu().containerId)
+                    view.moddedmc$attachPhysicalSearch(open);
+            } catch (RuntimeException invalid) {
+                // Invalid opt-in data leaves the currently installed native screen alone.
+            }
+            return;
+        }
+        var nativeParent = DependencyTreeScreen.liveParent(client);
+        if (bytes.length >= 2 && bytes[0] == VERSION && bytes[1] == 24) {
+            if (nativeParent != null) DependencyTreeScreen.receive(client, nativeParent, bytes);
+            return;
+        }
+        if (bytes.length == 16 && bytes[0] == VERSION && bytes[1] == 22) {
+            var data = ByteBuffer.wrap(bytes);
+            if (nativeParent != null && nativeParent.getMenu().containerId == Byte.toUnsignedInt(bytes[2])) {
+                nativeParent.acknowledgeDraft(data.getLong(3), data.getInt(11), bytes[15] == 1);
+            }
+            return;
+        }
+        if (bytes.length == 35 && bytes[0] == VERSION && bytes[1] == 20) {
+            if (client.gui.screen() instanceof SearchScreen screen && screen.getMenu() == client.player.containerMenu
+                    && screen.getMenu().containerId == Byte.toUnsignedInt(bytes[2])) {
+                var data = ByteBuffer.wrap(bytes);
+                screen.enableResultPreview(data.getLong(3), data.getLong(11), data.getLong(19), data.getLong(27));
+            }
+            return;
+        }
+        if (bytes.length == 27 && bytes[0] == VERSION && (bytes[1] == 12 || bytes[1] == 15 || bytes[1] == 18)) {
+            if (client.gui.screen() instanceof SearchScreen screen && screen.getMenu() == client.player.containerMenu
+                    && screen.getMenu().containerId == Byte.toUnsignedInt(bytes[2])) {
+                var data = ByteBuffer.wrap(bytes);
+                if (bytes[1] == 12) screen.enableWheel(data.getLong(3), data.getLong(11), data.getLong(19));
+                else if (bytes[1] == 18) screen.enablePreview(data.getLong(3), data.getLong(11), data.getLong(19));
+                else screen.enableInsert(data.getLong(3), data.getLong(11), data.getLong(19));
+            }
+            return;
+        }
         if (bytes.length == 10 && bytes[0] == VERSION && bytes[1] == 10) {
             CatalogueScreen.restore(client, ByteBuffer.wrap(bytes).getLong(2));
             return;
@@ -159,8 +229,7 @@ final class NativeScreens {
             return;
         }
         if (message.layout == null) {
-            if (client.gui.screen() instanceof NativeInventoryScreen screen
-                    && screen.getMenu() == client.player.containerMenu) screen.update(message);
+            if (nativeParent != null) nativeParent.update(message);
             return;
         }
         if (client.gui.screen() instanceof ContainerScreen screen && screen.getMenu() == client.player.containerMenu
@@ -202,6 +271,14 @@ final class NativeScreens {
         connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
     }
 
+    static void modifiedInput(int opcode, long token, int sequence, int revision, int slot, int mode) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection == null || !Companion.negotiated()) return;
+        byte[] bytes = ByteBuffer.allocate(20).put((byte) VERSION).put((byte) opcode)
+                .putLong(token).putInt(sequence).putInt(revision).put((byte) slot).put((byte) mode).array();
+        connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
+    }
+
     static void cell(long token, int sequence, int index, int kind, int button) {
         var connection = Minecraft.getInstance().getConnection();
         if (connection == null || !Companion.negotiated()) return;
@@ -226,7 +303,7 @@ final class NativeScreens {
                 (buf, packet) -> buf.writeBytes(packet.bytes),
                 buf -> {
                     int limit = buf.readableBytes() >= 2 && buf.getByte(buf.readerIndex()) == VERSION
-                            && buf.getByte(buf.readerIndex() + 1) == 8 ? 512 * 1024 : MAX;
+                            && (buf.getByte(buf.readerIndex() + 1) == 8 || buf.getByte(buf.readerIndex() + 1) == 24) ? 512 * 1024 : MAX;
                     if (buf.readableBytes() > limit) {
                         buf.skipBytes(buf.readableBytes());
                         return new Packet(new byte[0]);

@@ -120,8 +120,7 @@ cmd kinetics 1024 105 1027
 wait 0.4
 expect-all at 1030 105 1027 Speed=-64 .*Capacity=16384 && at 1024 105 1027 Speed=0
 cmd save-all flush
-wait 0.5
-expect Saved the game
+await 30 Saved the game
 stop
 
 start

@@ -1,0 +1,237 @@
+# Survival starts a measured pattern, verifies no partial delivery across restart,
+# opens the machine barrel to see both paid inputs and supplies the expected real water.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 2 150 0 sophisticatedstorage:barrel
+cmd data merge block 2 150 0 {Items:[{Slot:0b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{ExternalPattern:71}}}]}
+# Only the first paid ingredient may enter. The later nugget refusal must leave the first in the pending job.
+cmd data merge block 2 150 0 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:stick",count:1}}}}}}]}
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock -1 150 1 refinedstorage:grid
+cmd setblock 0 150 -1 refinedstorage:1k_storage_block
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},amount:1L},{item:{id:"minecraft:iron_nugget",count:1},amount:2L}]}}
+cmd setblock -1 150 -1 refinedstorage:autocrafting_monitor
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ExternalPattern:71}}},{id:"minecraft:iron_nugget",count:2},{},{},{},{},{},{},{}],outputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+tick 30
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client camera {"pos":[-0.5,150,3.5],"yaw":180,"pitch":28}
+client look_at {"pos":[-0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,1]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: Craftable"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1000 mB"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client-step 5 close_screen
+tick 50
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:stick",components:{"minecraft:custom_data":{ExternalPattern:71}}}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:2L,item:{id:"minecraft:iron_nugget"}}] if data block 2 150 0 Items[{Slot:0b,count:2,components:{"minecraft:custom_data":{ExternalPattern:71}}}] unless data block 2 150 0 Items[{id:"minecraft:iron_nugget"}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 2 150 0 if data block 2 150 0 Items[{Slot:0b,count:2,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{amount:2L,item:{id:"minecraft:iron_nugget"}}] unless data block 2 150 0 Items[{id:"minecraft:iron_nugget"}]
+expect ^Test passed$
+cmd data remove block 2 150 0 UpgradeItems
+tick 60
+cmd execute if data block 2 150 0 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 2 150 0 Items[{id:"minecraft:iron_nugget",count:2}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{fluid:"minecraft:water"},amount:1000L}]
+expect ^Test passed$
+client camera {"pos":[2.5,150,3.5],"yaw":180,"pitch":28}
+client look_at {"pos":[2.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client screenshot {"name":"refined-both-paid-machine-inputs"}
+client-step 5 close_screen
+
+cmd setblock -1 150 3 minecraft:cauldron
+cmd setblock -1 150 2 refinedstorage:importer[facing=south]
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client camera {"pos":[-0.5,150,5.5],"yaw":180,"pitch":30}
+client wait_chunks
+client look_at {"pos":[-0.5,150.4,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,3]}
+client-step 15 use {"ticks":1}
+tick 80
+cmd execute if block -1 150 3 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data block 2 150 0 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{ExternalPattern:71}}}] if data block 2 150 0 Items[{id:"minecraft:iron_nugget",count:2}]
+expect ^Test passed$
+
+# Ordinary item-only order: the released sink transaction cannot simulate
+# both unlike inputs against one last empty registered slot and then pay
+# whichever happens to insert first. Keep the existing measured-fluid proof.
+cmd setblock 1 150 -1 refinedstorage:autocrafter[facing=north]
+cmd setblock 1 150 -2 sophisticatedstorage:barrel
+cmd data merge block 1 150 -2 {Items:[{Slot:0b,id:"minecraft:stone",count:64},{Slot:1b,id:"minecraft:stone",count:64},{Slot:2b,id:"minecraft:stone",count:64},{Slot:3b,id:"minecraft:stone",count:64},{Slot:4b,id:"minecraft:stone",count:64},{Slot:5b,id:"minecraft:stone",count:64},{Slot:6b,id:"minecraft:stone",count:64},{Slot:7b,id:"minecraft:stone",count:64},{Slot:8b,id:"minecraft:stone",count:64},{Slot:9b,id:"minecraft:stone",count:64},{Slot:10b,id:"minecraft:stone",count:64},{Slot:11b,id:"minecraft:stone",count:64},{Slot:12b,id:"minecraft:stone",count:64},{Slot:13b,id:"minecraft:stone",count:64},{Slot:14b,id:"minecraft:stone",count:64},{Slot:15b,id:"minecraft:stone",count:64},{Slot:16b,id:"minecraft:stone",count:64},{Slot:17b,id:"minecraft:stone",count:64},{Slot:18b,id:"minecraft:stone",count:64},{Slot:19b,id:"minecraft:stone",count:64},{Slot:20b,id:"minecraft:stone",count:64},{Slot:21b,id:"minecraft:stone",count:64},{Slot:22b,id:"minecraft:stone",count:64},{Slot:23b,id:"minecraft:stone",count:64},{Slot:24b,id:"minecraft:stone",count:64},{Slot:25b,id:"minecraft:stone",count:64}]}
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:212}}},amount:1L},{item:{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:213}}},amount:1L}]}}
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:212}}},{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:213}}},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:214}}},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+client camera {"pos":[3.5,150,-0.5],"yaw":90,"pitch":24}
+client wait_chunks
+client look_at {"pos":[1.99,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,-1]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1 150 -1 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client-step 10 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":52,"button":0,"mode":"pickup"}
+tick 10
+cmd execute if data block 1 150 -1 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1 150 -2 Items[{Slot:25b,id:"minecraft:stone",count:64}] unless data block 1 150 -2 Items[{Slot:26b}] run say RF_ITEM_BATCH_LOCK_SELECTED
+expect RF_ITEM_BATCH_LOCK_SELECTED$
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+tick 12
+tick 50
+cmd execute unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget"}}] if data block 1 150 -1 refinedstorage_autocrafting.tasks[0] run say RF_ITEM_BATCH_RESERVED
+expect RF_ITEM_BATCH_RESERVED$
+cmd data get block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal
+cmd data get block 1 150 -2 Items[{Slot:26b}]
+cmd data get block 0 150 -1 refinedstorage_storage_block.items
+cmd execute if data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{OrdinaryBatch:212}}}}] if data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{OrdinaryBatch:213}}}}] if data block 1 150 -1 refinedstorage_autocrafting{lm:3,locked:0b} unless data block 1 150 -2 Items[{Slot:26b}] unless data block 1 150 -2 Items[{id:"minecraft:amethyst_shard"}] unless data block 1 150 -2 Items[{id:"minecraft:gold_nugget"}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget"}}] run say RF_ITEM_BATCH_NO_PREFIX
+expect RF_ITEM_BATCH_NO_PREFIX$
+cmd execute if data block 1 150 -1 refinedstorage_autocrafting.tasks[{guardedItems:1b}] run say RF_ITEM_BATCH_PINNED
+expect RF_ITEM_BATCH_PINNED$
+client screenshot {"name":"guarded-item-batch-refused-no-prefix"}
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+tick 25
+cmd execute if loaded 1 150 -2 if data block 1 150 -1 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:amethyst_shard"}}] if data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:gold_nugget"}}] if data block 1 150 -1 refinedstorage_autocrafting{lm:3,locked:0b} unless data block 1 150 -2 Items[{Slot:26b}] run say RF_ITEM_BATCH_COLD_ESCROW
+expect RF_ITEM_BATCH_COLD_ESCROW$
+client camera {"pos":[-0.5,150,-3.5],"yaw":0,"pitch":20}
+client wait_chunks
+client look_at {"pos":[-0.5,150.5,-0.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,-1]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:barrier"}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client close_screen
+tick 12
+tick 50
+cmd execute unless data block 1 150 -1 refinedstorage_autocrafting.tasks[0] if data block 0 150 -1 refinedstorage_storage_block.items[{amount:1L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{OrdinaryBatch:212}}}}] if data block 0 150 -1 refinedstorage_storage_block.items[{amount:1L,item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{OrdinaryBatch:213}}}}] unless data block 1 150 -2 Items[{Slot:26b}] run say RF_ITEM_BATCH_CANCEL_REFUND
+expect RF_ITEM_BATCH_CANCEL_REFUND$
+client camera {"pos":[3.5,150,-0.5],"yaw":90,"pitch":24}
+client wait_chunks
+client look_at {"pos":[1.99,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,-1]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+tick 12
+tick 50
+cmd execute if data block 1 150 -1 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:amethyst_shard"}}] if data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:gold_nugget"}}] unless data block 1 150 -2 Items[{Slot:26b}] run say RF_ITEM_BATCH_REORDER_WAITING
+expect RF_ITEM_BATCH_REORDER_WAITING$
+client camera {"pos":[3.5,150,-1.5],"yaw":90,"pitch":24}
+client wait_chunks
+client look_at {"pos":[1.99,150.5,-1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,-2]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/25/count","equals":64}
+client-step 10 slot_click {"slot":25,"button":0,"mode":"quick_move"}
+client close_screen
+tick 12
+tick 70
+cmd execute if data block 1 150 -2 Items[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:212}}}] if data block 1 150 -2 Items[{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:213}}}] if data block 1 150 -1 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1 150 -1 refinedstorage_autocrafting.tasks[{guardedItems:1b}] unless data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1 150 -1 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{OrdinaryBatch:214}}}}] run say RF_ITEM_BATCH_BOTH_PAID
+expect RF_ITEM_BATCH_BOTH_PAID$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+tick 25
+cmd execute if loaded 1 150 -2 if data block 1 150 -2 Items[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:212}}}] if data block 1 150 -2 Items[{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{OrdinaryBatch:213}}}] if data block 1 150 -1 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1 150 -1 refinedstorage_autocrafting.tasks[{guardedItems:1b}] unless data block 1 150 -1 refinedstorage_autocrafting.tasks[0].internal[0] run say RF_ITEM_BATCH_COLD_PAID_LOCK
+expect RF_ITEM_BATCH_COLD_PAID_LOCK$
+client camera {"pos":[3.5,150,-1.5],"yaw":90,"pitch":24}
+client wait_chunks
+client look_at {"pos":[1.99,150.5,-1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,-2]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client screenshot {"name":"registered-machine-both-paid-cold"}
+client close_screen
+tick 12
+# Existing south-facing importer is the stock phase's paid output site.
+cmd setblock -1 150 3 minecraft:barrel
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald[minecraft:custom_data={OrdinaryBatch:214}]
+client hotbar_select {"slot":0}
+client camera {"pos":[-0.5,150,5.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[-0.5,150.5,3.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,3]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:emerald"}
+client-step 10 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+tick 12
+tick 80
+cmd execute unless data block -1 150 3 Items[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{OrdinaryBatch:214}}}] if data block 0 150 -1 refinedstorage_storage_block.items[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{OrdinaryBatch:214}}}}] unless data block 1 150 -1 refinedstorage_autocrafting.tasks[0] if data block 1 150 -1 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1 150 -2 Items[{id:"minecraft:amethyst_shard",count:1}] if data block 1 150 -2 Items[{id:"minecraft:gold_nugget",count:1}] run say RF_ITEM_BATCH_ROOT_RECEIPT
+expect RF_ITEM_BATCH_ROOT_RECEIPT$
+
+client assert_no_render_errors
+client disconnect
+stop
