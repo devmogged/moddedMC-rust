@@ -10,7 +10,7 @@ files. Verify both the archive and the ZIP downloaded from an isolated server:
 pwsh -File scripts/pack-mod.ps1 -Crate farmersdelight -OutDir cache/fd-pack
 python -B mods/farmersdelight/stage_release_assets.py --verify cache/fd-pack/farmersdelight.mmc
 # Replace the example with the exact ZIP delivered to the client:
-python -B mods/farmersdelight/stage_release_assets.py --verify cache/resource-pack-<hash>.zip
+python -B mods/farmersdelight/stage_release_assets.py --verify 'cache/resource-pack-<hash>.zip'
 ```
 
 Each check requires all sixteen model references and the exact pixel files. The
@@ -39,10 +39,11 @@ offline regressions.
 
 In 1.21.1-1.3.4 the rope post, rope gate, cutting board, organic compost and
 rice stalk each set hardness and blast resistance with one float. Check
-the packaged blocks against those factories using the same JAR as above,
+the packaged blocks against those factories using the exact Farmer's Delight 1.3.4 release JAR,
 a JDK 25+ and a directory with matching `pack-dev` and `moddedmc-bot` binaries:
 
 ```powershell
+$jar = 'cache/FarmersDelight-1.21.1-1.3.4.jar'
 python -B scripts/port_batch.py $jar --port-dir mods/farmersdelight `
   --verify-blocks cache/fd-pack --factory-strength --bin-dir engine/target/pack --port-number 28644 `
   --select farmersdelight:rope_fence --select farmersdelight:rope_fence_gate `

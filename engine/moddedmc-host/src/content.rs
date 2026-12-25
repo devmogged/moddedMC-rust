@@ -9584,6 +9584,8 @@ fn native_neighbor_shape(
     BlockStateId::from_runtime_id(unsafe { callback(&raw const query) })
 }
 
+mod farmland_path;
+
 struct DefaultBlockBehaviour;
 
 impl BlockBehaviour for DefaultBlockBehaviour {}
@@ -9773,7 +9775,7 @@ impl BlockBehaviour for Behaviour {
                 crate::content_trapdoors::is_pathfindable(state, computation)
             }
             Some(block) if block.slab.is_some() => SlabBlock.is_pathfindable(state, computation),
-            _ => DefaultBlockBehaviour.is_pathfindable(state, computation),
+            _ => farmland_path::fallback(state, computation),
         }
     }
 

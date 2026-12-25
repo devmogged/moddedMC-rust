@@ -1,4 +1,5 @@
 # A farmer discovers and plants Rich Soil Farmland as a native farm site.
+# Reproduce the paired fixture: -Seed 1797705751069271073
 # The same ordinary-farmland control independently establishes native work AI.
 mods target\mods\farmersdelight.mmc
 start
@@ -7,7 +8,7 @@ cmd gamerule minecraft:random_tick_speed 0
 cmd gamerule minecraft:mob_griefing true
 cmd time set 2000
 cmd forceload add 1024 1024 1055 1039
-await-cmd 20 Test passed && execute if loaded 1043 149 1027
+await-cmd 20 FD_BOTH_PLOTS_LOADED$ && execute if loaded 1026 149 1027 if loaded 1042 149 1027 run say FD_BOTH_PLOTS_LOADED
 cmd fill 1024 150 1024 1050 154 1031 minecraft:air
 cmd fill 1024 149 1024 1050 149 1031 minecraft:stone
 cmd fill 1024 150 1024 1028 152 1028 minecraft:glass hollow
@@ -16,26 +17,36 @@ cmd fill 1025 150 1025 1027 152 1027 minecraft:air
 cmd fill 1041 150 1025 1043 152 1027 minecraft:air
 cmd setblock 1025 150 1026 minecraft:composter
 cmd setblock 1041 150 1026 minecraft:composter
+# Roof both plots against jumping/trampling; water under each outer wall hydrates its plot.
+cmd fill 1025 152 1025 1027 152 1027 minecraft:glass
+cmd setblock 1028 148 1027 minecraft:stone
+cmd setblock 1028 149 1027 minecraft:water
+cmd fill 1041 152 1025 1043 152 1027 minecraft:glass
+cmd setblock 1044 148 1027 minecraft:stone
+cmd setblock 1044 149 1027 minecraft:water
 cmd setblock 1026 149 1027 minecraft:farmland[moisture=7]
 cmd setblock 1042 149 1027 farmersdelight:rich_soil_farmland[moisture=7]
-await-cmd 10 Test passed && execute if block 1042 149 1027 #neoforge:villager_farmlands
+await-cmd 10 FD_RICH_FARMLAND_TAG$ && execute if block 1042 149 1027 #neoforge:villager_farmlands run say FD_RICH_FARMLAND_TAG
+await-cmd 10 FD_FRESH_HYDRATED_PLOTS$ && execute if block 1026 150 1027 minecraft:air if block 1042 150 1027 minecraft:air if block 1026 149 1027 minecraft:farmland[moisture=7] if block 1042 149 1027 farmersdelight:rich_soil_farmland[moisture=7] run say FD_FRESH_HYDRATED_PLOTS
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode spectator tester
 cmd tp tester 1034.5 153 1026.5
 cmd summon minecraft:villager 1026.5 150 1026.5 {Tags:["fd_ordinary_farmer"],PersistenceRequired:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:32,Inventory:[{id:"minecraft:wheat_seeds",count:3}],Brain:{memories:{"minecraft:job_site":{value:{dimension:"minecraft:overworld",pos:[I;1025,150,1026]}}}}}
 cmd summon minecraft:villager 1042.5 150 1026.5 {Tags:["fd_rich_farmer"],PersistenceRequired:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:32,Inventory:[{id:"minecraft:wheat_seeds",count:3}],Brain:{memories:{"minecraft:job_site":{value:{dimension:"minecraft:overworld",pos:[I;1041,150,1026]}}}}}
-await-cmd 10 Test passed && execute if entity @e[type=minecraft:villager,tag=fd_ordinary_farmer] if entity @e[type=minecraft:villager,tag=fd_rich_farmer]
-await-cmd 80 Test passed && execute if block 1026 150 1027 minecraft:wheat[age=0]
-await-cmd 80 Test passed && execute if block 1042 150 1027 minecraft:wheat[age=0]
-await-cmd 10 Test passed && execute if block 1042 149 1027 farmersdelight:rich_soil_farmland[moisture=7]
-await-cmd 10 has the following entity data: 2$ && data get entity @e[tag=fd_ordinary_farmer,limit=1] Inventory[0].count
-await-cmd 10 has the following entity data: 2$ && data get entity @e[tag=fd_rich_farmer,limit=1] Inventory[0].count
+await-cmd 10 FD_BOTH_FARMERS_PRESENT$ && execute if entity @e[type=minecraft:villager,tag=fd_ordinary_farmer] if entity @e[type=minecraft:villager,tag=fd_rich_farmer] run say FD_BOTH_FARMERS_PRESENT
+await-cmd 80 FD_PLAIN_PLANTED$ && execute if block 1026 150 1027 minecraft:wheat[age=0] run say FD_PLAIN_PLANTED
+await-cmd 80 FD_RICH_PLANTED$ && execute if block 1042 150 1027 minecraft:wheat[age=0] run say FD_RICH_PLANTED
+await-cmd 10 FD_RICH_GROUND_INTACT$ && execute if block 1042 149 1027 farmersdelight:rich_soil_farmland[moisture=7] run say FD_RICH_GROUND_INTACT
+await-cmd 10 FD_PLAIN_PAID_ONE_SEED$ && execute if data entity @e[tag=fd_ordinary_farmer,limit=1] Inventory[{id:"minecraft:wheat_seeds",count:2}] run say FD_PLAIN_PAID_ONE_SEED
+await-cmd 10 FD_RICH_PAID_ONE_SEED$ && execute if data entity @e[tag=fd_rich_farmer,limit=1] Inventory[{id:"minecraft:wheat_seeds",count:2}] run say FD_RICH_PAID_ONE_SEED
 bot quit
 stop
 start
 cmd forceload add 1024 1024 1055 1039
-await-cmd 20 Test passed && execute if block 1026 150 1027 minecraft:wheat[age=0] if block 1042 150 1027 minecraft:wheat[age=0] if block 1042 149 1027 farmersdelight:rich_soil_farmland[moisture=7]
-await-cmd 20 has the following entity data: 2$ && data get entity @e[tag=fd_rich_farmer,limit=1] Inventory[0].count
+await-cmd 20 FD_PLAIN_SAVED_CROP$ && execute if block 1026 149 1027 minecraft:farmland[moisture=7] if block 1026 150 1027 minecraft:wheat[age=0] run say FD_PLAIN_SAVED_CROP
+await-cmd 20 FD_RICH_SAVED_CROP$ && execute if block 1042 149 1027 farmersdelight:rich_soil_farmland[moisture=7] if block 1042 150 1027 minecraft:wheat[age=0] run say FD_RICH_SAVED_CROP
+await-cmd 20 FD_PLAIN_SAVED_ONE_DEBIT$ && execute if data entity @e[tag=fd_ordinary_farmer,limit=1] Inventory[{id:"minecraft:wheat_seeds",count:2}] run say FD_PLAIN_SAVED_ONE_DEBIT
+await-cmd 20 FD_RICH_SAVED_ONE_DEBIT$ && execute if data entity @e[tag=fd_rich_farmer,limit=1] Inventory[{id:"minecraft:wheat_seeds",count:2}] run say FD_RICH_SAVED_ONE_DEBIT
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 stop
