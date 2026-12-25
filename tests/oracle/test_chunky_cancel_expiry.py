@@ -40,6 +40,24 @@ class CancelExpiry(unittest.TestCase):
                 lines[index] = replacement
                 audit(lines, SHA)
 
+    def test_requires_player_prompts(self):
+        for index in (3, 6):
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                lines = self.receipt()
+                lines[index] = PROMPT.removeprefix("[bot] chat: ")
+                audit(lines, SHA)
+
+    def test_requires_chunky_load_before_observations_in_each_boot(self):
+        for first, second in ((1, 2), (12, 13)):
+            with self.subTest(first=first), self.assertRaises(ValueError):
+                lines = self.receipt()
+                lines[first], lines[second] = lines[second], lines[first]
+                audit(lines, SHA)
+        lines = self.receipt()
+        lines[1] = "[bot] chat: " + LOAD
+        with self.assertRaises(ValueError):
+            audit(lines, SHA)
+
     def test_rejects_other_package_and_nonzero_exit(self):
         for index, replacement in ((11, BOOT.replace("A" * 64, "B" * 64)),
                                    (14, STOP.replace("=0", "=1"))):

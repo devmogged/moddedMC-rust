@@ -23,9 +23,10 @@ def audit(lines, digest):
             or len(stops) != 2 or any(lines[i] != STOP for i in stops)):
         raise ValueError("missing exact package or clean exit receipts")
     start, restart = [i for i, _ in packages]
-    for first, stop in zip((start, restart), stops, strict=True):
-        if sum("moddedmc: loaded port-chunky " in s for s in lines[first:stop]) != 1:
-            raise ValueError("expected exactly one Chunky load per boot")
+    loads = [i for i, s in enumerate(lines)
+             if "moddedmc: loaded port-chunky " in s and not s.startswith("[bot] chat:")]
+    if len(loads) != 2:
+        raise ValueError("expected exactly one Chunky load per boot")
 
     pauses = [(i, m.groups()) for i, s in enumerate(lines)
               if (m := re.fullmatch(PAUSE, s))]
@@ -40,8 +41,9 @@ def audit(lines, digest):
     empty = [i for i, s in enumerate(lines)
              if s == "[Chunky] No task is running for minecraft:overworld."]
     if (len(refused) != 3 or len(prompts) != 2 or len(cancelled) != 1 or len(empty) != 1
-            or not start < p1 < prompts[0] < refused[0] < p2 < prompts[1] < refused[1]
-            < cancelled[0] < refused[2] < stops[0] < restart < empty[0] < stops[1]
+            or not start < loads[0] < p1 < prompts[0] < refused[0] < p2 < prompts[1] < refused[1]
+            < cancelled[0] < refused[2] < stops[0] < restart < loads[1] < empty[0] < stops[1]
+            or not all(lines[i].startswith("[bot] chat: ") for i in prompts)
             or not lines[refused[0]].startswith("[bot] chat:")
             or lines[refused[1]] != REFUSED
             or not lines[refused[2]].startswith("[bot] chat:")):
