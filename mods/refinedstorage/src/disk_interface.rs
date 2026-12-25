@@ -573,9 +573,44 @@ fn classify_barrel_slots<'w>(
     })
 }
 
-/// Order a local item cartridge's digital banks and one native Barrel as
-/// normal root providers. Refusal is distinct from emptiness; only the
-/// existing exact pair journal can publish a transfer.
+/// An existing exact stock observation admits only a loaded, independent
+/// wooden Tank. A grouped shape, packed shell or linked archive must keep the
+/// old mixed route pending; do not infer a writable provider from a tank list.
+fn local_fluid_tank(api: Runtime, world: World<'_>, endpoint: Endpoint) -> bool {
+    use moddedmc_api::{fluid_world, services::item_fluid::Fluid};
+
+    let Some(saved) = world.entity_snapshot(endpoint.pos) else {
+        return false;
+    };
+    if !api.content.describe_state(saved.state).is_some_and(|name| {
+        name.split('[').next() == Some("sophisticatedstorage:tank") && !name.contains("form=")
+    }) {
+        return false;
+    }
+    let Ok(stock) = fluid_world::require_stock_view() else {
+        return false;
+    };
+    // StockView distinguishes a loaded empty bank from refusal even if this
+    // ordinary resource is absent. Only the provider's own read can admit it.
+    let water = Fluid {
+        id: "minecraft:water".into(),
+        components: Vec::new(),
+    };
+    matches!(
+        stock.read(
+            world,
+            world,
+            (endpoint.pos, endpoint.face, saved.state),
+            Some(&saved),
+            &water,
+        ),
+        fluid_world::KnownFluidStock::Loaded { bank, .. } if bank == endpoint.pos
+    )
+}
+
+/// Order a local cartridge's owned banks and one admitted physical provider.
+/// Refusal is distinct from emptiness; only the existing exact pair journal
+/// can publish a transfer. The mixed fluid scope is one independent Tank.
 fn classify_mixed<'w>(
     api: Runtime,
     world: World<'w>,
@@ -591,15 +626,30 @@ fn classify_mixed<'w>(
     let [(endpoint, _)] = external else {
         return Some(InputResult::Pending);
     };
-    if disk.tier.fluid() || !is_barrel(api, world, *endpoint) {
-        return Some(InputResult::Pending);
-    }
-    let slots = ExternalSlots::open_readonly(api, world, *endpoint)?;
+    let slots = if disk.tier.fluid() {
+        if !local_fluid_tank(api, world, *endpoint) {
+            return Some(InputResult::Pending);
+        }
+        None
+    } else {
+        if !is_barrel(api, world, *endpoint) {
+            return Some(InputResult::Pending);
+        }
+        Some(ExternalSlots::open_readonly(api, world, *endpoint)?)
+    };
     let mut blocked = false;
     for provider in transfer::providers(external, targets, !state.extract) {
         let result = match provider {
-            Provider::Physical(_, policy) => {
-                classify_barrel_slots(&slots, policy, stack, disk, state)?
+            Provider::Physical(endpoint, policy) => {
+                if let Some(slots) = &slots {
+                    classify_barrel_slots(slots, policy, stack, disk, state)?
+                } else if state.extract && !policy.can_extract {
+                    InputResult::Ready
+                } else if !state.extract && !policy.can_insert {
+                    InputResult::Blocked
+                } else {
+                    classify_external_fluid(world, stack, disk, state, endpoint, policy)?
+                }
             }
             Provider::Digital(target) => classify(
                 world,
@@ -741,7 +791,15 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
                         };
                         return planned.unwrap_or(InputResult::Pending);
                     }
-                    if !disk.tier.fluid() && net.bridges.is_empty() {
+                    let mixed_fluid = disk.tier.fluid()
+                        && state.policy.upgrades.is_empty()
+                        && net.drives.is_empty()
+                        && net.storage_blocks.len() == 1
+                        && targets.len() == 1
+                        && targets[0]
+                            .fluid_capacity(world)
+                            .is_some_and(|capacity| capacity > 0);
+                    if net.bridges.is_empty() && (!disk.tier.fluid() || mixed_fluid) {
                         return classify_mixed(api, world, stack, disk, state, &targets, &external)
                             .unwrap_or(InputResult::Pending);
                     }

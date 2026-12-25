@@ -1,0 +1,15 @@
+{
+  "namespace": "alexscaves",
+  "owner": "com/github/alexmodguy/alexscaves/server/misc/ACDamageTypes",
+  "bindings": {
+    "ACID": "ACID",
+    "DARK_ARROW": "DARK_ARROW",
+    "DESOLATE_DAGGER": "DESOLATE_DAGGER",
+    "FORSAKEN_SONIC_BOOM": "FORSAKEN_SONIC_BOOM",
+    "NUKE": "NUKE",
+    "RADIATION": "RADIATION",
+    "RAYGUN": "RAYGUN",
+    "SPIRIT_DINOSAUR": "SPIRIT_DINOSAUR",
+    "TREMORZILLA_BEAM": "TREMORZILLA_BEAM"
+  }
+}

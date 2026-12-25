@@ -4,6 +4,7 @@ use moddedmc_api::{
     interaction::BlockItemPlaced,
 };
 
+use crate::release_scalar_components::{FLAT_TOP, read_flat_top, write_flat_top};
 use crate::{
     API,
     blocks::{Family, Storage, storage},
@@ -15,7 +16,6 @@ pub(crate) const TYPES: &[&str] = &[
     "pale_oak", "spruce", "warped",
 ];
 const WOOD: &str = "sophisticatedstorage:wood";
-const FLAT_TOP: &str = "sophisticatedstorage:flat_top";
 pub(crate) const FLAT_RECIPE_PREFIX: &str = "sophisticatedstorage:flat_top_barrel_toggle/";
 const CUSTOM_DATA: &str = "minecraft:custom_data";
 const ITEM_MODEL: &str = "minecraft:item_model";
@@ -173,7 +173,7 @@ fn stored_wood(data: &Compound) -> Option<&str> {
 }
 
 fn is_flat(data: &Compound) -> bool {
-    data.get(FLAT_TOP) == Some(&Value::Byte(1))
+    read_flat_top(data) == Some(Some(true))
 }
 
 fn decorate_item(
@@ -188,7 +188,7 @@ fn decorate_item(
         data.insert(WOOD.into(), Value::String(wood.into()));
     }
     if flat {
-        data.insert(FLAT_TOP.into(), Value::Byte(1));
+        write_flat_top(data, true);
     } else {
         data.remove(FLAT_TOP);
     }
@@ -228,11 +228,7 @@ pub(crate) fn restore_washed_wood(item: &mut Compound, kind: Family) -> Option<(
         _ => return None,
     };
     let flat = if kind == Family::Barrel {
-        match data.get(FLAT_TOP) {
-            None | Some(Value::Byte(0)) => false,
-            Some(Value::Byte(1)) => true,
-            _ => return None,
-        }
+        read_flat_top(data)?.unwrap_or(false)
     } else {
         false
     };

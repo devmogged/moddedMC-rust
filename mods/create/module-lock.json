@@ -11,6 +11,13 @@
       },
       "sha256": "920b9d36b1e613897bff202f9ee263fb8ca5ae03f509a2d1a4c0749815520144"
     },
+    "damage_keys": {
+      "path": "src/release_damage_keys.rs",
+      "rules": {
+        "damage_keys-rules.json": "b95fff84bc2254932dbcdd94fa50cc08548d02edc3206fdf365434f61af5be02"
+      },
+      "sha256": "3b57b93f7c069eb75b0f372a1b6f4651e162d0b68312e832fcbc0a350050c23d"
+    },
     "drink_timing": {
       "path": "src/release_drink_timing.rs",
       "rules": {
@@ -116,6 +123,13 @@
         "persisted-rules.json": "9292656790cf8e82eabe5b443a38c6e96b028a6c9373f74e7080cb886e42f4a8"
       },
       "sha256": "cf99df552f067220711d13895e49d10521abaddf189f8bf1a2e92c38abdcccad"
+    },
+    "scalar_components": {
+      "path": "src/release_scalar_components.rs",
+      "rules": {
+        "scalar_components-rules.json": "31ed66c0ead37a4dcb1ca338e27fa0a5051236ab2e1bbd55a6d3f8d97d13cac0"
+      },
+      "sha256": "7d4592edb66731b6ab88f84917757feda80ee8a732193331b08bfd2fb3ba4676"
     },
     "settings": {
       "path": "src/release_settings.rs",
