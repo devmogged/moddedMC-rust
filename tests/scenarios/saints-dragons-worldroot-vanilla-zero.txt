@@ -71,7 +71,7 @@ await 10 Replaced a slot on tester
 await-cmd 10 Found 1 matching item && clear tester minecraft:iron_sword[minecraft:custom_data={sd_worldroot_probe:1b}] 0
 bot quit
 cmd datapack disable "file/worldroot-vanilla"
-await 15 Unloaded datapack 'worldroot-vanilla'
+await 15 ^Disabling data pack \[file/worldroot-vanilla\]$
 stop
 start
 botstart tester
