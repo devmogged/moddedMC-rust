@@ -185,6 +185,9 @@ pub struct ClientReport {
     pub steps: Vec<StepReport>,
     pub artifacts: Vec<PathBuf>,
     pub metrics: Metrics,
+    /// A warm JVM is a diagnostic, never an independent stock qualification.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diagnostic: Option<String>,
 }
 
 impl ClientReport {
@@ -198,6 +201,7 @@ impl ClientReport {
             steps: Vec::new(),
             artifacts: Vec::new(),
             metrics: Metrics::default(),
+            diagnostic: None,
         }
     }
 
@@ -210,6 +214,8 @@ impl ClientReport {
             .unwrap_or(Status::NotRun);
         self.status = if self.error.is_some() && status != Status::Fail {
             Status::Blocked
+        } else if self.diagnostic.is_some() && status == Status::Pass {
+            Status::ManualReview
         } else {
             status
         };
@@ -278,29 +284,112 @@ impl RunArtifacts {
         self.collect_client_from(&self.client_directory)
     }
 
-    /// Collect known client artifact paths from an explicit client directory
-    /// (used by warm-JVM `client-batch` runs where one client directory is
-    /// shared across consecutive scenarios).
     pub fn collect_client_from(&self, client_directory: &Path) -> Result<Vec<PathBuf>, String> {
+        self.collect_client_paths(
+            client_directory,
+            &[
+                "game/logs/latest.log",
+                "game/logs/debug.log",
+                "game/crash-reports",
+                "screenshots",
+            ],
+            Path::new("client"),
+        )
+    }
+
+    fn collect_client_paths(
+        &self,
+        client_directory: &Path,
+        paths: &[&str],
+        destination_root: &Path,
+    ) -> Result<Vec<PathBuf>, String> {
         let mut artifacts = Vec::new();
-        for relative in [
-            "game/logs/latest.log",
-            "game/logs/debug.log",
-            "game/crash-reports",
-            "screenshots",
-        ] {
+        for &relative in paths {
             if !plain_path(client_directory, Path::new(relative))
                 .map_err(|error| error.to_string())?
             {
                 continue;
             }
             let source = client_directory.join(relative);
-            let destination = self.directory.join("client").join(relative);
+            let destination = self.directory.join(destination_root).join(relative);
             copy_artifacts(&source, &destination, &self.directory, &mut artifacts)
                 .map_err(|error| format!("collecting {}: {error}", source.display()))?;
         }
         artifacts.sort();
         Ok(artifacts)
+    }
+
+    /// The screenshots are complete wire receipts from this case. Do not copy
+    /// a live JVM's cumulative logs into what looks like this case's evidence.
+    pub fn collect_warm_screenshots(
+        &self,
+        client_directory: &Path,
+    ) -> Result<Vec<PathBuf>, String> {
+        self.collect_client_paths(client_directory, &["screenshots"], Path::new("client"))
+    }
+
+    /// Collect cumulative diagnostics only once the shared JVM is stopped.
+    /// The separate prefix makes their session-wide scope explicit.
+    pub fn collect_warm_session(
+        &self,
+        client_directory: &Path,
+        launcher_log: &Path,
+    ) -> Result<Vec<PathBuf>, String> {
+        let mut artifacts = self.collect_client_paths(
+            client_directory,
+            &["game/logs/latest.log", "game/logs/debug.log", "game/crash-reports"],
+            Path::new("client/warm-session"),
+        )?;
+        let parent = launcher_log.parent().ok_or("invalid warm launcher log")?;
+        let name = launcher_log.file_name().ok_or("invalid warm launcher log")?;
+        if !plain_path(parent, Path::new(name)).map_err(|error| error.to_string())?
+            || !fs::symlink_metadata(launcher_log)
+                .map_err(|error| error.to_string())?
+                .is_file()
+        {
+            return Err("warm launcher log is missing or not a regular file".into());
+        }
+        copy_artifacts(
+            launcher_log,
+            &self.directory.join("client/warm-session/launcher.log"),
+            &self.directory,
+            &mut artifacts,
+        )
+        .map_err(|error| error.to_string())?;
+        artifacts.sort();
+        Ok(artifacts)
+    }
+
+    /// A new case must not collect screenshots from an earlier case.
+    /// A linked or otherwise unexpected path is a cleanup failure, not reuse.
+    pub fn clear_warm_screenshots(client_directory: &Path) -> Result<(), String> {
+        if !plain_path(client_directory, Path::new("")).map_err(|error| error.to_string())? {
+            return Err("warm client directory is missing or linked".into());
+        }
+        let path = client_directory.join("screenshots");
+        match fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.is_dir() && !is_link(&metadata) => {
+                fs::remove_dir_all(path).map_err(|error| error.to_string())
+            }
+            Ok(_) => Err("warm screenshots path is not a plain directory".into()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    /// This path belongs to a stopped, explicitly owned warm session, which
+    /// may have started in an earlier case's cache directory.
+    pub fn remove_warm_session(client_directory: &Path, launcher_log: &Path) -> Result<(), String> {
+        if client_directory.with_extension("warm-session-launcher.log").as_path() != launcher_log
+            || !plain_path(client_directory, Path::new("")).map_err(|error| error.to_string())?
+            || !fs::symlink_metadata(launcher_log)
+                .map_err(|error| error.to_string())?
+                .is_file()
+        {
+            return Err("warm client directory or launcher log is not the owned plain path".into());
+        }
+        fs::remove_dir_all(client_directory).map_err(|error| error.to_string())?;
+        fs::remove_file(launcher_log).map_err(|error| error.to_string())
     }
 
     /// Call only once the client is stopped and its evidence has been copied.
@@ -432,6 +521,103 @@ mod tests {
             let third = ClientSlot::acquire_in(dir.path(), 1, false);
             assert!(third.is_ok());
         }
+    }
+
+    #[test]
+    fn warm_diagnostic_never_finalizes_as_qualified_pass() -> Result<(), String> {
+        let mut report = ClientReport::new(PathBuf::from("case"), PathBuf::from("out"));
+        report.steps.push(StepReport {
+            line: 1,
+            step: "observable".into(),
+            status: Status::Pass,
+            detail: None,
+            elapsed_ms: 0,
+            result: None,
+            artifacts: Vec::new(),
+        });
+        report.finalize();
+        assert_eq!(report.status, Status::Pass);
+        let ordinary = serde_json::to_value(&report).map_err(|error| error.to_string())?;
+        assert!(ordinary.get("diagnostic").is_none());
+        report.diagnostic = Some("warm diagnostic".into());
+        report.finalize();
+        assert_eq!(report.status, Status::ManualReview);
+        assert_eq!(report.status.exit_code(), 2);
+        let warm = serde_json::to_value(&report).map_err(|error| error.to_string())?;
+        assert_eq!(warm["diagnostic"], "warm diagnostic");
+        report.error = Some("cleanup failed".into());
+        report.finalize();
+        assert_eq!(report.status, Status::Blocked);
+        report.steps[0].status = Status::Fail;
+        report.finalize();
+        assert_eq!(report.status, Status::Fail);
+        Ok(())
+    }
+
+    #[test]
+    fn warm_artifacts_are_case_screenshots_and_closed_session_logs() -> Result<(), String> {
+        let root = tempfile::tempdir().map_err(|error| error.to_string())?;
+        let active = root.path().join("owned-cache");
+        let launcher = active.with_extension("warm-session-launcher.log");
+        let directory = root.path().join("case");
+        fs::create_dir_all(active.join("screenshots")).map_err(|error| error.to_string())?;
+        fs::create_dir_all(active.join("game/logs")).map_err(|error| error.to_string())?;
+        fs::create_dir(&directory).map_err(|error| error.to_string())?;
+        fs::write(active.join("screenshots/one.png"), b"one")
+            .map_err(|error| error.to_string())?;
+        fs::write(active.join("game/logs/latest.log"), b"case1 plus case2")
+            .map_err(|error| error.to_string())?;
+        fs::write(&launcher, b"session").map_err(|error| error.to_string())?;
+        let artifacts = RunArtifacts {
+            directory,
+            client_directory: active.clone(),
+            scenario_root: root.path().to_path_buf(),
+        };
+        assert_eq!(
+            artifacts.collect_warm_screenshots(&active)?,
+            vec![PathBuf::from("client/screenshots/one.png")]
+        );
+        assert!(!artifacts.directory.join("client/game/logs/latest.log").exists());
+        assert!(!artifacts.directory.join("client/warm-session").exists());
+        RunArtifacts::clear_warm_screenshots(&active)?;
+        assert!(!active.join("screenshots").exists());
+        assert!(artifacts.collect_warm_screenshots(&active)?.is_empty());
+        assert!(active.join("game/logs/latest.log").is_file());
+        let session = artifacts.collect_warm_session(&active, &launcher)?;
+        assert_eq!(
+            session,
+            vec![
+                PathBuf::from("client/warm-session/game/logs/latest.log"),
+                PathBuf::from("client/warm-session/launcher.log"),
+            ]
+        );
+        assert_eq!(
+            fs::read(artifacts.directory.join("client/warm-session/game/logs/latest.log"))
+                .map_err(|error| error.to_string())?,
+            b"case1 plus case2"
+        );
+        RunArtifacts::remove_warm_session(&active, &launcher)?;
+        assert!(!active.exists());
+        assert!(!launcher.exists());
+        assert!(artifacts.directory.join("client/screenshots/one.png").is_file());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn warm_screenshot_cleanup_refuses_linked_ownership() -> Result<(), String> {
+        let root = tempfile::tempdir().map_err(|error| error.to_string())?;
+        let active = root.path().join("owned-cache");
+        let destination = root.path().join("other");
+        fs::create_dir(&active).map_err(|error| error.to_string())?;
+        fs::create_dir(&destination).map_err(|error| error.to_string())?;
+        fs::write(destination.join("keep.png"), b"untouched")
+            .map_err(|error| error.to_string())?;
+        std::os::unix::fs::symlink(&destination, active.join("screenshots"))
+            .map_err(|error| error.to_string())?;
+        assert!(RunArtifacts::clear_warm_screenshots(&active).is_err());
+        assert!(destination.join("keep.png").is_file());
+        Ok(())
     }
 
     #[test]

@@ -59,6 +59,7 @@ impl Client {
         options: &Options,
         artifacts: &RunArtifacts,
         scenario: &Scenario,
+        warm_diagnostic: bool,
     ) -> Result<Self, String> {
         // Three independently generated UUIDs provide more than 256 random bits.
         let token = format!(
@@ -92,8 +93,14 @@ impl Client {
         if let Some(dir) = &fixtures {
             command.arg("-ConfigFixtureDir").arg(dir.path());
         }
-        let mut launcher =
-            OwnedLauncher::spawn_client(command, &artifacts.directory.join("launcher.log"))?;
+        let launcher_log = if warm_diagnostic {
+            // A separate owned cache sibling cannot be pruned by another slot
+            // evaluating the same scenario while this JVM is still alive.
+            artifacts.client_directory.with_extension("warm-session-launcher.log")
+        } else {
+            artifacts.directory.join("launcher.log")
+        };
+        let mut launcher = OwnedLauncher::spawn_client(command, &launcher_log)?;
         let deadline = Instant::now() + options.startup_timeout;
         let ready = loop {
             if let Some(status) = launcher.exited()? {
@@ -179,20 +186,38 @@ struct Run<'a> {
     last: Option<Value>,
     connected: bool,
     live: Option<Instant>,
-    keep_client_alive: bool,
+    warm_diagnostic: bool,
+    // Failed startup or teardown can have dropped an owned process whose
+    // destructor cannot prove its exit. Do not launch a successor batch case.
+    // Ordinary single-client reports still use their existing result semantics.
+    owned_teardown_uncertain: bool,
+}
+
+fn warm_disconnect_confirmed(reply: &Reply) -> bool {
+    reply.status == "PASS"
+        && reply.error.is_none()
+        && reply.result.get("connected").and_then(Value::as_bool) == Some(false)
+        && reply.result.get("dimension") == Some(&Value::Null)
+        && reply.result.get("username").and_then(Value::as_str) == Some(USERNAME)
 }
 
 impl Run<'_> {
     fn stop_or_disconnect_client(&mut self, metrics: &mut Metrics) -> Result<(), String> {
-        if self.keep_client_alive {
-            if self.connected {
-                if let Some(client) = self.client.as_mut() {
-                    let _ = client.wire.request("disconnect", &json!({}), 15_000);
-                }
-                self.connected = false;
+        if self.warm_diagnostic {
+            // Always obtain the actual disconnected-state receipt, even when
+            // the scenario has already sent its own disconnect.
+            let client = self.client.as_mut().ok_or("warm client is not running")?;
+            let reply = client.wire.request("disconnect", &json!({}), 15_000)?;
+            if !warm_disconnect_confirmed(&reply) {
+                return Err("warm client did not confirm a disconnected state".into());
             }
+            self.connected = false;
         } else if let Some(mut client) = self.client.take() {
-            client.stop(metrics)?;
+            let result = client.stop(metrics);
+            if result.is_err() {
+                self.owned_teardown_uncertain = true;
+            }
+            result?;
             self.connected = false;
         }
         Ok(())
@@ -218,17 +243,19 @@ impl Run<'_> {
                 server.prepare(self.scenario)?;
                 self.server = Some(server);
                 if self.client.is_none() {
-                    self.client = Some(Client::start(self.options, self.artifacts, self.scenario)?);
+                    self.client = Some(Client::start(
+                        self.options,
+                        self.artifacts,
+                        self.scenario,
+                        self.warm_diagnostic,
+                    )?);
                 }
                 None
             }
             Action::Stop => {
                 self.stop_peers()?;
                 self.stop_or_disconnect_client(metrics)?;
-                if let Some(mut server) = self.server.take() {
-                    server.request_stop()?;
-                    server.finish_stop()?;
-                }
+                self.stop_owned_server()?;
                 None
             }
             Action::Restart => {
@@ -240,7 +267,11 @@ impl Run<'_> {
                 self.stop_peers()?;
                 let server = self.server.take().ok_or("server is not running")?;
                 self.restarts += 1;
-                self.server = Some(server.restart_client(&self.options.subject, self.restarts)?);
+                let restarted = server.restart_client(&self.options.subject, self.restarts);
+                if restarted.is_err() {
+                    self.owned_teardown_uncertain = true;
+                }
+                self.server = Some(restarted?);
                 self.elapsed = 0;
                 None
             }
@@ -329,8 +360,11 @@ impl Run<'_> {
         let log = format!("bot-{name}-{}", self.restarts);
         self.peer_logs
             .push(PathBuf::from(format!("server/{log}.log")));
-        let peer = Bot::join(&self.options.bot, server, name, false, &log)?;
-        self.peers.insert(key, peer);
+        let peer = Bot::join(&self.options.bot, server, name, false, &log);
+        if peer.is_err() {
+            self.owned_teardown_uncertain = true;
+        }
+        self.peers.insert(key, peer?);
         if self.live.is_none() {
             server.verify_clock(self.elapsed)?;
         }
@@ -352,10 +386,24 @@ impl Run<'_> {
         Ok(json!({"peer":name,"action":input}))
     }
 
+    fn stop_owned_server(&mut self) -> Result<(), String> {
+        let Some(mut server) = self.server.take() else {
+            return Ok(());
+        };
+        let result = server.request_stop().and_then(|()| server.finish_stop());
+        if result.is_err() {
+            self.owned_teardown_uncertain = true;
+        }
+        result
+    }
+
     fn stop_peers(&mut self) -> Result<(), String> {
         let mut result = Ok(());
         for (_, peer) in std::mem::take(&mut self.peers) {
             result = result.and(peer.stop());
+        }
+        if result.is_err() {
+            self.owned_teardown_uncertain = true;
         }
         result
     }
@@ -698,6 +746,16 @@ fn stage_client_fixtures(
 }
 
 pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
+    run_with_teardown(path, options, false).map(|(report, _)| report)
+}
+
+/// Standalone reports retain their existing semantics. A batch also needs
+/// the internal owned-lifecycle result to decide whether another case is safe.
+fn run_with_teardown(
+    path: &Path,
+    options: &Options,
+    fresh_batch: bool,
+) -> Result<(ClientReport, bool), String> {
     let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
     let mut scenario = scenario::parse_client(&source)?;
     resolve_fixtures(path, &mut scenario)?;
@@ -717,91 +775,287 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
         last: None,
         connected: false,
         live: None,
-        keep_client_alive: false,
+        warm_diagnostic: false,
+        owned_teardown_uncertain: false,
     };
     let skip = slot.is_err();
     if let Err(error) = &slot {
         report.error = Some(error.clone());
     }
     run_steps(&scenario, &source, &mut state, &mut report, skip);
-    finish_run(&artifacts, &mut state, &mut report, slot.is_ok())?;
-    Ok(report)
+    finish_run(&artifacts, &mut state, &mut report, slot.is_ok(), fresh_batch)?;
+    Ok((report, state.owned_teardown_uncertain))
 }
 
-/// Run multiple graphical client scenarios sequentially while reusing one warm
-/// Minecraft Fabric JVM across consecutive scenarios that have no custom client
-/// config fixtures. Eliminates repeated ~25-40s JVM cold boots across a batch.
-pub fn run_batch(paths: &[PathBuf], options: &Options) -> Result<Vec<ClientReport>, String> {
-    let slot = ClientSlot::acquire();
-    let mut reports = Vec::with_capacity(paths.len());
-    let mut shared: Option<(Client, PathBuf)> = None;
-    for (index, path) in paths.iter().enumerate() {
-        let is_last = index + 1 == paths.len();
-        let report = run_batch_item(
-            path,
-            index,
-            is_last,
-            options,
-            slot.as_ref().err(),
-            &mut shared,
-        )?;
-        reports.push(report);
-    }
-    if let Some((mut remaining_client, remaining_dir)) = shared.take() {
-        let mut scratch = Metrics::default();
-        let _ = remaining_client.stop(&mut scratch);
-        let _ = fs::remove_dir_all(&remaining_dir);
-    }
-    Ok(reports)
-}
-
-fn run_batch_item(
-    path: &Path,
-    index: usize,
-    is_last: bool,
+/// A normal batch is just the ordinary fresh qualification path for each case.
+/// The warm variant is explicitly diagnostic: disconnect does not reset all
+/// client observations or caches, so a clean diagnostic cannot qualify a row.
+pub fn run_batch(
+    paths: &[PathBuf],
     options: &Options,
-    slot_error: Option<&String>,
-    shared: &mut Option<(Client, PathBuf)>,
-) -> Result<ClientReport, String> {
-    let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    let mut scenario = scenario::parse_client(&source)?;
-    resolve_fixtures(path, &mut scenario)?;
-    let artifacts = RunArtifacts::new(path, &options.target, &options.cache)?;
-    let mut report = ClientReport::new(path.to_path_buf(), artifacts.directory.clone());
-
-    let reusable = scenario.client_fixtures.is_empty();
-    if !reusable && let Some((mut old_client, old_dir)) = shared.take() {
-        let mut scratch = Metrics::default();
-        let _ = old_client.stop(&mut scratch);
-        let _ = fs::remove_dir_all(&old_dir);
+    warm_diagnostic: bool,
+) -> Result<Vec<ClientReport>, String> {
+    let ports = batch_ports(options.port, paths.len())?;
+    if !warm_diagnostic {
+        let mut reports = Vec::with_capacity(paths.len());
+        for (path, port) in paths.iter().zip(ports) {
+            let (mut report, uncertain) =
+                run_with_teardown(path, &options_for_port(options, port), true)?;
+            require_fresh_batch_terminal(&mut report, uncertain)?;
+            reports.push(report);
+        }
+        return Ok(reports);
     }
-    let (initial_client, active_client_dir) = if reusable && let Some((c, dir)) = shared.take() {
-        (Some(c), dir)
-    } else {
-        (None, artifacts.client_directory.clone())
-    };
-    let offset_port = options
-        .port
-        .saturating_add((index as u16).saturating_mul(2));
-    let scenario_options = Options {
+    run_warm_batch(paths, ports, options)
+}
+
+const FRESH_ABORT: &str = "owned fresh-client lifecycle or teardown not verified: remaining batch aborted";
+
+fn mark_fresh_batch_abort(report: &mut ClientReport) -> bool {
+    if report
+        .error
+        .as_deref()
+        .is_some_and(|error| error.split("; ").any(|reason| reason == FRESH_ABORT))
+    {
+        return false;
+    }
+    warm_error(report, FRESH_ABORT.into());
+    true
+}
+
+fn require_fresh_batch_terminal(report: &mut ClientReport, uncertain: bool) -> Result<(), String> {
+    if uncertain {
+        // Normally marked before the first durable report. Keep a fail-closed
+        // fallback without duplicating the marker or rewriting that report.
+        if mark_fresh_batch_abort(report) {
+            report.finalize();
+            report.save()?;
+        }
+        return Err(format!(
+            "{FRESH_ABORT}; saved report: {}",
+            report.directory.join("report.json").display()
+        ));
+    }
+    Ok(())
+}
+
+fn batch_port(base: u16, index: usize) -> Result<u16, String> {
+    u16::try_from(index)
+        .ok()
+        .and_then(|offset| offset.checked_mul(2))
+        .and_then(|offset| base.checked_add(offset))
+        .filter(|port| (1024..=65534).contains(port))
+        .ok_or_else(|| "client-batch server/resource-pack port range overflows".into())
+}
+
+fn batch_ports(base: u16, count: usize) -> Result<Vec<u16>, String> {
+    let last = count.checked_sub(1).ok_or("missing client-batch scenario(s)")?;
+    // Validate the whole range before starting even the first case.
+    batch_port(base, last)?;
+    (0..count).map(|index| batch_port(base, index)).collect()
+}
+
+fn options_for_port(options: &Options, port: u16) -> Options {
+    Options {
         subject: options.subject.clone(),
         mods: options.mods.clone(),
         launcher: options.launcher.clone(),
         bot: options.bot.clone(),
         target: options.target.clone(),
         cache: options.cache.clone(),
-        port: if offset_port >= 65534 {
-            options.port
-        } else {
-            offset_port
-        },
+        port,
         startup_timeout: options.startup_timeout,
         uncapped: options.uncapped,
+    }
+}
+
+const WARM_DIAGNOSTIC: &str =
+    "Warm JVM diagnostic only; cumulative client history and caches are not fresh qualification.";
+
+fn warm_eligible(scenario: &Scenario) -> Result<(), String> {
+    if !scenario.client_fixtures.is_empty() || scenario.one_tunnel_pack {
+        return Err("warm diagnostic does not support client config or dead-HTTP fixtures".into());
+    }
+    let mut starts = 0;
+    let mut stops = 0;
+    let mut joins = 0;
+    let mut disconnects = 0;
+    for step in &scenario.steps {
+        match &step.action {
+            Action::Start => starts += 1,
+            Action::Stop => stops += 1,
+            Action::Restart => {
+                return Err("use fresh client-batch for scenarios with a server restart".into());
+            }
+            Action::Client(action) => {
+                match action.command.as_str() {
+                    "join" => joins += 1,
+                    "disconnect" => disconnects += 1,
+                    // Only known ordinary, session-local actions; exclude
+                    // persistent settings and positive history observations.
+                    "wait_resource_pack"
+                    | "wait_ticks"
+                    | "wait_position"
+                    | "look_at"
+                    | "camera"
+                    | "teleport"
+                    | "wait_chunks"
+                    | "move"
+                    | "jump"
+                    | "sneak"
+                    | "use"
+                    | "attack"
+                    | "hotbar_select"
+                    | "open_screen"
+                    | "close_screen"
+                    | "read_screen"
+                    | "screen_key"
+                    | "screen_click"
+                    | "screen_move"
+                    | "type_text"
+                    | "slot_click"
+                    | "slot_drag"
+                    | "scroll"
+                    | "screenshot"
+                    | "assert_result"
+                    | "assert_pick"
+                    | "entity_bounds"
+                    | "assert_model"
+                    | "assert_block_part"
+                    | "assert_item_context"
+                    | "assert_item_mesh"
+                    | "assert_item_tint"
+                    | "assert_block_tooltip"
+                    | "held_item_state"
+                    | "assert_renderer"
+                    | "frame_stats"
+                    | "jvm_stats"
+                    // A negative cumulative diagnostic may expose earlier
+                    // errors but is never interpreted as per-case proof.
+                    | "assert_no_render_errors" => {}
+                    "key_press"
+                        if matches!(
+                            action.args["mapping"].as_str(),
+                            Some("key.drop" | "key.swapOffhand")
+                        ) => {}
+                    _ => {
+                        return Err(format!(
+                            "warm diagnostic does not support client {}; use fresh client-batch",
+                            action.command
+                        ));
+                    }
+                }
+                if action
+                    .args
+                    .get("phase")
+                    .is_some_and(|phase| phase.as_str() != Some("tap"))
+                {
+                    return Err("warm diagnostic requires released client input taps".into());
+                }
+                if action.command == "wait_resource_pack"
+                    && action.args["fixture_dead_http_offer"].as_bool() == Some(true)
+                {
+                    return Err("warm diagnostic does not support a dead-HTTP pack receipt".into());
+                }
+            }
+            _ => {}
+        }
+    }
+    if starts != 1 || stops != 1 || joins != 1 || disconnects > 1 {
+        return Err("warm diagnostic requires one server boot and one client join".into());
+    }
+    Ok(())
+}
+
+struct WarmCase<'a> {
+    path: &'a Path,
+    source: String,
+    scenario: Scenario,
+    port: u16,
+}
+
+struct WarmSession {
+    client: Client,
+    directory: PathBuf,
+    launcher_log: PathBuf,
+}
+
+fn run_warm_batch(
+    paths: &[PathBuf],
+    ports: Vec<u16>,
+    options: &Options,
+) -> Result<Vec<ClientReport>, String> {
+    // Fail closed for an incompatible later case before opening any client.
+    let mut cases = Vec::with_capacity(paths.len());
+    for (path, port) in paths.iter().zip(ports) {
+        let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
+        let mut scenario = scenario::parse_client(&source)?;
+        warm_eligible(&scenario).map_err(|error| format!("{}: {error}", path.display()))?;
+        resolve_fixtures(path, &mut scenario)?;
+        cases.push(WarmCase {
+            path,
+            source,
+            scenario,
+            port,
+        });
+    }
+
+    let slot = ClientSlot::acquire();
+    let mut reports = Vec::with_capacity(cases.len());
+    let mut shared = None;
+    for (index, case) in cases.iter().enumerate() {
+        let keep_alive = index + 1 < cases.len();
+        match run_warm_item(case, options, keep_alive, slot.as_ref().err(), &mut shared) {
+            Ok(report) => reports.push(report),
+            Err(error) => {
+                // A later artifact/setup failure must not abandon an owned
+                // shared JVM. Keep its cache if we cannot publish diagnostics.
+                return match stop_shared_warm(&mut shared) {
+                    Ok(()) => Err(error),
+                    Err(cleanup) => Err(format!("{error}; warm shutdown: {cleanup}")),
+                };
+            }
+        }
+    }
+    if shared.is_some() {
+        stop_shared_warm(&mut shared)?;
+        return Err("unexpected remaining warm session after the batch".into());
+    }
+    Ok(reports)
+}
+
+fn stop_shared_warm(shared: &mut Option<WarmSession>) -> Result<(), String> {
+    if let Some(mut session) = shared.take() {
+        session.client.stop(&mut Metrics::default())?;
+        // This exceptional path has no closing report. Retain its cache and
+        // original launcher log for diagnosis rather than deleting evidence.
+    }
+    Ok(())
+}
+
+fn run_warm_item(
+    case: &WarmCase<'_>,
+    options: &Options,
+    keep_alive: bool,
+    slot_error: Option<&String>,
+    shared: &mut Option<WarmSession>,
+) -> Result<ClientReport, String> {
+    let artifacts = RunArtifacts::new(case.path, &options.target, &options.cache)?;
+    let mut report = ClientReport::new(case.path.to_path_buf(), artifacts.directory.clone());
+    report.diagnostic = Some(WARM_DIAGNOSTIC.into());
+    let (initial_client, active_client_dir, launcher_log) = if let Some(session) = shared.take() {
+        (Some(session.client), session.directory, session.launcher_log)
+    } else {
+        (
+            None,
+            artifacts.client_directory.clone(),
+            artifacts.client_directory.with_extension("warm-session-launcher.log"),
+        )
     };
-    let keep_alive = reusable && !is_last;
+    let scenario_options = options_for_port(options, case.port);
     let mut state = Run {
         options: &scenario_options,
-        scenario: &scenario,
+        scenario: &case.scenario,
         artifacts: &artifacts,
         server: None,
         client: initial_client,
@@ -812,69 +1066,232 @@ fn run_batch_item(
         last: None,
         connected: false,
         live: None,
-        keep_client_alive: keep_alive,
+        warm_diagnostic: true,
+        owned_teardown_uncertain: false,
     };
     if let Some(error) = slot_error {
         report.error = Some(error.clone());
     }
     run_steps(
-        &scenario,
-        &source,
+        &case.scenario,
+        &case.source,
         &mut state,
         &mut report,
         slot_error.is_some(),
     );
-    finish_batch_item(
+    finish_warm_item(
         &artifacts,
         &active_client_dir,
+        &launcher_log,
         &mut state,
         &mut report,
-        slot_error.is_none(),
         keep_alive,
         shared,
     )?;
     Ok(report)
 }
 
-fn finish_batch_item(
-    artifacts: &RunArtifacts,
-    active_client_dir: &Path,
-    state: &mut Run<'_>,
-    report: &mut ClientReport,
-    prune: bool,
-    keep_alive: bool,
-    shared: &mut Option<(Client, PathBuf)>,
-) -> Result<(), String> {
-    let can_keep = keep_alive
-        && report.error.is_none()
-        && !report
-            .steps
-            .iter()
-            .any(|s| matches!(s.status, Status::Fail | Status::Blocked))
-        && state
+fn warm_steps_clean(report: &ClientReport) -> bool {
+    report.error.is_none()
+        && !report.steps.is_empty()
+        && report.steps.iter().all(|step| step.status == Status::Pass)
+}
+
+fn warm_reusable(report: &ClientReport, keep_alive: bool, teardown_uncertain: bool) -> bool {
+    keep_alive && !teardown_uncertain && warm_steps_clean(report)
+}
+
+const fn warm_originals_ready(
+    report: &ClientReport,
+    screenshots_complete: bool,
+    teardown_uncertain: bool,
+) -> bool {
+    screenshots_complete && report.error.is_none() && !teardown_uncertain
+}
+
+const WARM_ABORT: &str = "owned warm lifecycle or teardown not verified; remaining cohort aborted";
+
+fn require_warm_terminal(report: &ClientReport, uncertain: bool) -> Result<(), String> {
+    if uncertain {
+        return Err(format!(
+            "{WARM_ABORT}; saved report: {}",
+            report.directory.join("report.json").display()
+        ));
+    }
+    Ok(())
+}
+
+fn warm_error(report: &mut ClientReport, error: String) {
+    if let Some(prior) = &mut report.error {
+        prior.push_str("; ");
+        prior.push_str(&error);
+    } else {
+        report.error = Some(error);
+    }
+}
+
+fn finish_warm_lifecycle(state: &mut Run<'_>, report: &mut ClientReport) {
+    // Complete cleanup before deciding whether the JVM is reusable.
+    // A successful terminal Stop already did this; these are failure paths.
+    if state.live.take().is_some()
+        && let Some(server) = state.server.as_mut()
+        && let Err(error) = server.require("tick freeze", "The game is frozen")
+    {
+        warm_error(report, error);
+    }
+    if let Err(error) = state.stop_peers() {
+        warm_error(report, error);
+    }
+    if let Err(error) = state.stop_owned_server() {
+        warm_error(report, error);
+    }
+
+    if warm_steps_clean(report) {
+        // Terminal Stop must have verified the real disconnected state.
+        if state.connected {
+            warm_error(report, "warm client remains connected".into());
+        }
+        if state.client.is_none() {
+            state.owned_teardown_uncertain = true;
+        }
+        let alive = state
             .client
             .as_mut()
-            .is_some_and(|c| c.launcher.exited().ok().flatten().is_none());
-    if can_keep {
-        if state.connected {
-            if let Some(client) = state.client.as_mut() {
-                let _ = client.wire.request("disconnect", &json!({}), 15_000);
+            .ok_or_else(|| "warm client is missing after Stop".to_owned())
+            .and_then(|client| match client.launcher.exited() {
+                Ok(None) => Ok(()),
+                Ok(Some(status)) => Err(format!("warm client exited before handoff: {status}")),
+                Err(error) => Err(format!("observing warm client: {error}")),
+            });
+        if let Err(error) = alive {
+            warm_error(report, error);
+        }
+    }
+}
+
+fn close_warm_client(
+    artifacts: &RunArtifacts,
+    active_client_dir: &Path,
+    launcher_log: &Path,
+    state: &mut Run<'_>,
+    report: &mut ClientReport,
+    screenshots_complete: bool,
+) -> bool {
+    let Some(mut client) = state.client.take() else {
+        return false;
+    };
+    match client.stop(&mut report.metrics) {
+        Ok(()) => match artifacts.collect_warm_session(active_client_dir, launcher_log) {
+            Ok(files) => {
+                report.artifacts.extend(files);
+                warm_originals_ready(report, screenshots_complete, state.owned_teardown_uncertain)
             }
-            state.connected = false;
+            Err(error) => {
+                warm_error(report, error);
+                false
+            }
+        },
+        Err(error) => {
+            state.owned_teardown_uncertain = true;
+            warm_error(report, error);
+            false
         }
-        if let Some(client) = state.client.take() {
-            *shared = Some((client, active_client_dir.to_path_buf()));
+    }
+}
+
+fn finish_warm_item(
+    artifacts: &RunArtifacts,
+    active_client_dir: &Path,
+    launcher_log: &Path,
+    state: &mut Run<'_>,
+    report: &mut ClientReport,
+    keep_alive: bool,
+    shared: &mut Option<WarmSession>,
+) -> Result<(), String> {
+    finish_warm_lifecycle(state, report);
+
+    let mut screenshots_complete = match artifacts.collect_warm_screenshots(active_client_dir) {
+        Ok(files) => {
+            report.artifacts = files;
+            true
         }
-        finish_run_with_client_dir(artifacts, active_client_dir, state, report, prune, false)?;
-        let shots = active_client_dir.join("screenshots");
-        if shots.is_dir() {
-            let _ = fs::remove_dir_all(&shots);
+        Err(error) => {
+            warm_error(report, error);
+            false
         }
-    } else {
-        finish_run_with_client_dir(artifacts, active_client_dir, state, report, prune, true)?;
-        if active_client_dir != artifacts.client_directory {
-            let _ = fs::remove_dir_all(active_client_dir);
+    };
+    for step in &mut report.steps {
+        if step.artifacts.iter().any(|path| !report.artifacts.contains(path)) {
+            screenshots_complete = false;
+            step.status = Status::Fail;
+            step.detail = Some("expected screenshot was not collected".into());
         }
+    }
+    let can_keep = warm_reusable(report, keep_alive, state.owned_teardown_uncertain);
+    let remove_session = !can_keep
+        && close_warm_client(
+            artifacts,
+            active_client_dir,
+            launcher_log,
+            state,
+            report,
+            screenshots_complete,
+        );
+    for path in std::iter::once(PathBuf::from("server/console.log"))
+        .chain(state.peer_logs.iter().cloned())
+    {
+        if artifacts.directory.join(&path).is_file() {
+            report.artifacts.push(path);
+        }
+    }
+    if state.owned_teardown_uncertain {
+        warm_error(report, WARM_ABORT.into());
+    }
+    report.finalize();
+    if let Err(error) = report.save() {
+        if let Some(mut client) = state.client.take()
+            && let Err(cleanup) = client.stop(&mut report.metrics)
+        {
+            return Err(format!("{error}; warm shutdown: {cleanup}"));
+        }
+        return Err(error);
+    }
+    // Do not clear even the copied screenshots until their case report is
+    // durable. A failed isolation cleanup closes the client, preserves its
+    // session evidence, and aborts instead of launching a successor.
+    if can_keep
+        && let Err(error) = RunArtifacts::clear_warm_screenshots(active_client_dir)
+    {
+        state.owned_teardown_uncertain = true;
+        warm_error(report, error);
+        close_warm_client(artifacts, active_client_dir, launcher_log, state, report, false);
+        warm_error(report, WARM_ABORT.into());
+        report.finalize();
+        report.save()?;
+    }
+    // The saved diagnostic and its copied files now survive cache cleanup.
+    // A failed cleanup updates the report and stops the cohort instead of
+    // silently launching a successor.
+    if remove_session
+        && let Err(error) = RunArtifacts::remove_warm_session(active_client_dir, launcher_log)
+    {
+        state.owned_teardown_uncertain = true;
+        warm_error(report, error);
+        warm_error(report, WARM_ABORT.into());
+        report.finalize();
+        report.save()?;
+    }
+    require_warm_terminal(report, state.owned_teardown_uncertain)?;
+    // Do not publish a reusable client until cleanup, screenshot isolation
+    // and report publication have all succeeded. Diagnostic cases are not
+    // pruned during the batch; the active launcher log lives in owned cache.
+    if can_keep {
+        let client = state.client.take().ok_or("warm handoff lost its client")?;
+        *shared = Some(WarmSession {
+            client,
+            directory: active_client_dir.to_path_buf(),
+            launcher_log: launcher_log.to_path_buf(),
+        });
     }
     Ok(())
 }
@@ -894,6 +1311,11 @@ fn run_steps(
             match state.step(&step.action, &mut report.metrics) {
                 Ok(result) => result,
                 Err(error) => {
+                    if matches!(step.action, Action::Start) {
+                        // Server or client startup can fail after spawning and
+                        // before transferring its handle into Run.
+                        state.owned_teardown_uncertain = true;
+                    }
                     let status = if matches!(step.action, Action::Start) {
                         Status::Blocked
                     } else {
@@ -941,6 +1363,7 @@ fn finish_run(
     state: &mut Run<'_>,
     report: &mut ClientReport,
     prune: bool,
+    fresh_batch: bool,
 ) -> Result<(), String> {
     finish_run_with_client_dir(
         artifacts,
@@ -949,7 +1372,12 @@ fn finish_run(
         report,
         prune,
         true,
+        fresh_batch,
     )
+}
+
+const fn preserve_fresh_batch_cache(fresh_batch: bool, teardown_uncertain: bool) -> bool {
+    fresh_batch && teardown_uncertain
 }
 
 fn finish_run_with_client_dir(
@@ -959,6 +1387,7 @@ fn finish_run_with_client_dir(
     report: &mut ClientReport,
     prune: bool,
     remove_client_dir: bool,
+    fresh_batch: bool,
 ) -> Result<(), String> {
     if state.live.take().is_some()
         && let Some(server) = state.server.as_mut()
@@ -973,6 +1402,7 @@ fn finish_run_with_client_dir(
         match client.stop(&mut report.metrics) {
             Ok(()) => true,
             Err(error) => {
+                state.owned_teardown_uncertain = true;
                 report.error = Some(error);
                 false
             }
@@ -980,9 +1410,7 @@ fn finish_run_with_client_dir(
     } else {
         true
     };
-    if let Some(mut server) = state.server.take()
-        && let Err(error) = server.request_stop().and_then(|()| server.finish_stop())
-    {
+    if let Err(error) = state.stop_owned_server() {
         report.error = Some(error);
     }
     match artifacts.collect_client_from(client_directory) {
@@ -990,6 +1418,7 @@ fn finish_run_with_client_dir(
             report.artifacts = files;
             if remove_client_dir
                 && client_stopped
+                && !preserve_fresh_batch_cache(fresh_batch, state.owned_teardown_uncertain)
                 && let Err(error) = artifacts.remove_client_directory()
             {
                 report.error = Some(error);
@@ -1016,10 +1445,152 @@ fn finish_run_with_client_dir(
             report.artifacts.push(path);
         }
     }
+    // Publish the batch abort marker and nonpass status even if a later
+    // report consumer or pruning operation cannot complete.
+    if fresh_batch && state.owned_teardown_uncertain {
+        mark_fresh_batch_abort(report);
+    }
     report.finalize();
     report.save()?;
     if prune {
         artifacts.prune()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod warm_batch_tests {
+    use super::*;
+
+    #[test]
+    fn fresh_batch_aborts_after_saving_uncertain_owned_teardown() -> Result<(), String> {
+        let directory = tempfile::tempdir().map_err(|error| error.to_string())?;
+        let mut report =
+            ClientReport::new(PathBuf::from("case"), directory.path().to_path_buf());
+        report.steps.push(StepReport {
+            line: 1,
+            step: "ordinary action".into(),
+            status: Status::Fail,
+            detail: None,
+            elapsed_ms: 0,
+            result: None,
+            artifacts: Vec::new(),
+        });
+        report.finalize();
+        assert_eq!(report.status, Status::Fail);
+        require_fresh_batch_terminal(&mut report, false)?;
+        report.steps[0].status = Status::Pass;
+        // The first publication is already nonpass, even if pruning fails
+        // before the fresh-batch continuation gate can be reached.
+        assert!(mark_fresh_batch_abort(&mut report));
+        report.finalize();
+        report.save()?;
+        let report_path = directory.path().join("report.json");
+        let first = fs::read(&report_path).map_err(|error| error.to_string())?;
+        let saved: Value = serde_json::from_slice(&first).map_err(|error| error.to_string())?;
+        assert_eq!(saved["status"], "BLOCKED");
+        assert_eq!(saved["error"], FRESH_ABORT);
+        assert!(saved.get("diagnostic").is_none());
+        assert!(!mark_fresh_batch_abort(&mut report));
+        assert!(require_fresh_batch_terminal(&mut report, true).is_err());
+        assert_eq!(
+            fs::read(report_path).map_err(|error| error.to_string())?,
+            first
+        );
+        assert!(preserve_fresh_batch_cache(true, true));
+        assert!(!preserve_fresh_batch_cache(true, false));
+        assert!(!preserve_fresh_batch_cache(false, true));
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_port_overflow_before_opening_any_case() -> Result<(), String> {
+        assert_eq!(batch_ports(25660, 3)?, vec![25660, 25662, 25664]);
+        assert_eq!(batch_ports(65532, 2)?, vec![65532, 65534]);
+        assert_eq!(batch_ports(65534, 1)?, vec![65534]);
+        assert!(batch_ports(65534, 2).is_err());
+        assert!(batch_ports(65533, 2).is_err());
+        assert!(batch_ports(25660, 0).is_err());
+        assert!(batch_ports(25660, usize::MAX).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn warm_mode_rejects_cold_and_history_dependent_cases() -> Result<(), String> {
+        let smoke = "area 0 0 0 1 1 1\nstart\nclient join\nclient assert_no_render_errors\nstop";
+        warm_eligible(&scenario::parse_client(smoke)?)?;
+        let cold = smoke.replace(
+            "client assert_no_render_errors",
+            "client disconnect\nrestart\nclient reconnect\nclient assert_no_render_errors",
+        );
+        assert!(warm_eligible(&scenario::parse_client(&cold)?).is_err());
+        let reconnect = smoke.replace(
+            "client assert_no_render_errors",
+            "client disconnect\nclient reconnect\nclient assert_no_render_errors",
+        );
+        assert!(warm_eligible(&scenario::parse_client(&reconnect)?).is_err());
+        let history = smoke.replace(
+            "client assert_no_render_errors",
+            "client assert_sound {\"id\":\"minecraft:entity.cow.ambient\",\"since_tick\":0}",
+        );
+        assert!(warm_eligible(&scenario::parse_client(&history)?).is_err());
+        let setting = smoke.replace(
+            "client assert_no_render_errors",
+            "client bind_key {\"mapping\":\"Charge\",\"key\":\"key.keyboard.g\"}\nclient assert_no_render_errors",
+        );
+        assert!(warm_eligible(&scenario::parse_client(&setting)?).is_err());
+        let fixture = smoke.replace("start", "client-config-file cfg.toml options.txt\nstart");
+        assert!(warm_eligible(&scenario::parse_client(&fixture)?).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn uncertain_owned_teardown_aborts_and_failed_evidence_retains_originals() {
+        let mut report = ClientReport::new(PathBuf::from("case"), PathBuf::from("out"));
+        report.steps.push(StepReport {
+            line: 1,
+            step: "recorded action".into(),
+            status: Status::Pass,
+            detail: None,
+            elapsed_ms: 0,
+            result: None,
+            artifacts: Vec::new(),
+        });
+        assert!(warm_reusable(&report, true, false));
+        assert!(!warm_reusable(&report, true, true));
+        assert!(warm_originals_ready(&report, true, false));
+        assert!(!warm_originals_ready(&report, false, false));
+        assert!(!warm_originals_ready(&report, true, true));
+        assert!(require_warm_terminal(&report, true).is_err());
+        // A product/action failure with verified owned cleanup cannot reuse
+        // the client, but can allow a later genuinely fresh diagnostic case.
+        report.steps[0].status = Status::Fail;
+        assert!(!warm_reusable(&report, true, false));
+        assert!(require_warm_terminal(&report, false).is_ok());
+        report.error = Some("artifact cleanup failed".into());
+        assert!(!warm_originals_ready(&report, true, false));
+    }
+
+    #[test]
+    fn warm_handoff_requires_exact_disconnected_receipt() {
+        let reply = |status: &str, result: Value| Reply {
+            id: "1".into(),
+            status: status.into(),
+            result,
+            error: None,
+        };
+        let disconnected = json!({"connected":false,"dimension":null,"username":USERNAME});
+        assert!(warm_disconnect_confirmed(&reply("PASS", disconnected.clone())));
+        assert!(!warm_disconnect_confirmed(&reply("FAIL", disconnected.clone())));
+        assert!(!warm_disconnect_confirmed(&reply(
+            "PASS", json!({"connected":true,"dimension":null,"username":USERNAME})
+        )));
+        assert!(!warm_disconnect_confirmed(&reply(
+            "PASS", json!({"connected":false,"username":USERNAME})
+        )));
+        assert!(!warm_disconnect_confirmed(&reply(
+            "PASS", json!({"connected":false,"dimension":null,"username":"Other"})
+        )));
+        assert!(!warm_disconnect_confirmed(&reply("PASS", json!({}))));
+    }
 }

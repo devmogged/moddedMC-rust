@@ -25,7 +25,7 @@ use serde::Serialize;
 use crate::{diff::Report, process::ServerProgram, runner::Options};
 
 const USAGE: &str = "moddedmc-harness run <scenario> | run-all <directory> | self-test \
---reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
+--reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness client-batch <scenario> [scenario ...] [client options] [--warm-diagnostic]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
 const WORLD_METRICS_USAGE: &str = "moddedmc-harness world-metrics <world-directory>";
 
 #[expect(clippy::print_stderr, reason = "CLI diagnostics")]
@@ -323,7 +323,7 @@ fn client_batch_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, S
             continue;
         }
         let value = match arg {
-            "--json" | "--uncapped" => "",
+            "--json" | "--uncapped" | "--warm-diagnostic" => "",
             "--subject"
             | "--subject-mods"
             | "--client-launcher"
@@ -344,7 +344,11 @@ fn client_batch_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, S
         return Err("missing client-batch scenario(s)".into());
     }
     let options = build_client_options(&flags)?;
-    let reports = client_runner::run_batch(&scenarios, &options)?;
+    let reports = client_runner::run_batch(
+        &scenarios,
+        &options,
+        flags.contains_key("--warm-diagnostic"),
+    )?;
     if flags.contains_key("--json") {
         println!(
             "{}",
@@ -360,6 +364,9 @@ fn client_batch_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, S
             );
             if let Some(error) = &report.error {
                 println!("  error: {error}");
+            }
+            if let Some(diagnostic) = &report.diagnostic {
+                println!("  diagnostic: {diagnostic}");
             }
         }
     }

@@ -159,14 +159,17 @@ def client_command(harness, scenario, server, bot, mods, port, trial):
             "--run-root", trial, "--json"]
 
 
-def client_batch_command(harness, scenarios, server, bot, mods, port, trial):
+def client_batch_command(harness, scenarios, server, bot, mods, port, trial, *, warm_diagnostic=False):
     if not scenarios:
         raise ValueError("client_batch_command requires at least one scenario")
-    if not 1 <= port <= 65535 - len(scenarios) * 2 + 1:
+    if not 1024 <= port <= 65535 - len(scenarios) * 2 + 1:
         raise ValueError("choose a client batch base port with disjoint server/resource-pack ports")
-    return [harness.resolve(strict=True), "client-batch", *scenarios, "--subject", server, "--subject-mods", mods,
-            "--bot", bot, "--client-launcher", port_trial.ROOT / "scripts/client.ps1", "--port", str(port),
-            "--run-root", trial, "--json"]
+    command = [harness.resolve(strict=True), "client-batch", *scenarios, "--subject", server, "--subject-mods", mods,
+               "--bot", bot, "--client-launcher", port_trial.ROOT / "scripts/client.ps1", "--port", str(port),
+               "--run-root", trial, "--json"]
+    if warm_diagnostic:
+        command.append("--warm-diagnostic")
+    return command
 
 
 def run_client(root, assets, harness, port):

@@ -202,7 +202,7 @@ def parse_args(argv):
     parser.add_argument("--release-art", action="store_true",
                         help="let --verify-client use local release JAR art instead of packaged assets alone")
     parser.add_argument("--warm-client", action="store_true",
-                        help="reuse a warm Minecraft client JVM across compatible --verify-client scenarios via client-batch")
+                        help="run nonqualifying warm Minecraft client diagnostics for compatible --verify-client scenarios")
     mode.add_argument("--verify-art", type=Path, metavar="MODS",
                       help="stage missing models on local package copies and check the served pack")
     parser.add_argument("--scenario", action="append", default=[],

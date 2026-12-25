@@ -14,7 +14,7 @@ import time
 import tomllib
 import zipfile
 from collections import Counter, defaultdict, deque
-from copy import copy
+from copy import copy, deepcopy
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -793,6 +793,20 @@ def preflight(entries, directory, rows):
         row.update(checked[key])
 
 
+def parallel_jobs(args, rows, *, stride, minimum_port):
+    jobs_raw = getattr(args, "jobs", None)
+    if jobs_raw is None:
+        jobs_raw = os.environ.get("MMC_PORT_JOBS", "").strip() or "1"
+    jobs = int(jobs_raw)
+    if jobs < 1:
+        raise ValueError("jobs must be positive")
+    workers = min(jobs, sum(row["status"] != "blocked" for row in rows))
+    if workers > 1 and (args.port_number < minimum_port
+                        or args.port_number + (workers - 1) * stride + 1 > 65535):
+        raise ValueError("port range exhausted for parallel --jobs")
+    return jobs
+
+
 def verify(entries, args):
     report = select(entries, args)
     retry_cases(report, getattr(args, "retry_from", None))
@@ -814,6 +828,7 @@ def verify(entries, args):
                 print(f"Asset mode: {report['asset_mode']}")
             print(f"{report['counts'].get('pending', 0)} available, {report['counts'].get('blocked', 0)} blocked")
         return int(any(row["status"] == "blocked" for row in report["cases"]))
+    jobs = parallel_jobs(args, report["cases"], stride=4, minimum_port=1)
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="actions-", dir=parent))
@@ -851,12 +866,6 @@ def verify(entries, args):
             print(f"{release['package']}: {len(untested)} {why}. First missing: {untested[0]}")
     pending = sum(not (action or {}).get("scenarios") for release in report["releases"]
                   for action in release.get("actions", {}).values())
-    jobs_raw = getattr(args, "jobs", None)
-    if jobs_raw is None:
-        jobs_raw = os.environ.get("MMC_PORT_JOBS", "").strip() or "1"
-    jobs = int(jobs_raw)
-    if jobs < 1:
-        raise ValueError("jobs must be positive")
     runnable = [row for row in report["cases"] if row["status"] != "blocked"]
     if jobs == 1 or len(runnable) <= 1:
         for row in report["cases"]:
@@ -866,8 +875,6 @@ def verify(entries, args):
             show_case(row)
     else:
         workers = min(jobs, len(runnable))
-        if args.port_number + (workers - 1) * 4 + 1 > 65535:
-            raise ValueError("port range exhausted for parallel --jobs")
         for row in report["cases"]:
             if row["status"] == "blocked":
                 show_case(row)
@@ -877,14 +884,18 @@ def verify(entries, args):
         io_lock = threading.Lock()
 
         def run_one(row):
+            # Only completed private case results may enter the shared report snapshot.
+            current = deepcopy(row)
             port = ports.get()
             try:
                 case_args = copy(args)
                 case_args.port_number = port
-                run(root, row, case_args, report)
+                run(root, current, case_args, report)
             finally:
                 ports.put(port)
             with io_lock:
+                row.clear()
+                row.update(current)
                 save()
                 show_case(row)
 

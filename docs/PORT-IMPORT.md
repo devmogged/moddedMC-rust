@@ -2964,10 +2964,10 @@ A selected property must receive the original look direction and inversion, dire
 
 ## Fast multi-worker inner loop (Linux / WSL)
 
-On multi-core Linux/WSL workers, use the native Python runners and parallel flags to speed up iterative builds and verification without changing test assertions or final release builds:
+On multi-core Linux/WSL workers, use measured independent jobs and exact pinned inputs without weakening qualification:
 
-- Set `MMC_PORT_CARGO_PROFILE=dev-pack` for fast incremental mod builds (`opt-level = 1`, `debug = false`, `codegen-units = 256`).
-- `port_trial` automatically dispatches `pack-mod.ps1` and `scenario.ps1` to `scripts/pack_mod.py` and `scripts/fast_scenario.py` (set `MMC_PORT_USE_PWSH=1` to opt out) and batches multi-crate workspace mod builds into a single parallel `cargo build`.
-- Run server scenarios directly with `python3 scripts/fast_scenario.py -j 4 <scenarios...>` and importer unit tests with `python3 scripts/run_port_tests.py -j 8`.
-- Pass `-j 4` / `--jobs 4` (or set `MMC_PORT_JOBS=4`) to `scripts/port_suite.py` and `scripts/port_batch.py --verify-actions` / `--verify-client` to execute disjoint-port workers in parallel.
-- For real-client runs on Linux, set `MMC_CLIENT_SLOTS=4` and `MMC_CLIENT_GRADLE_DAEMON=1`, and use `moddedmc-harness client-batch <s1> <s2> ...` to reuse one warm Minecraft 26.3 client JVM across compatible scenarios.
+- Use `MMC_PORT_CARGO_PROFILE=dev-pack` only for iteration; retain optimized `pack` for final qualification. The Python packer handles native-only packages; use the original asset/template path when required.
+- `port_trial` batches workspace Cargo builds, keeps shared build-and-pack ownership, and uses the Python scenario runner only for admitted semantics. Set `MMC_PORT_USE_PWSH=1` for the ordinary strict runner.
+- Run compatible scenarios with `fast_scenario.py` and independent importer modules with `run_port_tests.py -j N`; preserve exact no-skip gates and use ordinary scenarios for unsupported paid/cold controls.
+- Use measured `--jobs N` (or `MMC_PORT_JOBS` for port_batch) with disjoint port pairs, immutable inputs and one operator. Shared project sync and package publication remain isolated.
+- Linux `MMC_CLIENT_SLOTS` and `MMC_CLIENT_GRADLE_DAEMON=1` are opt-in. `client-batch` defaults to fresh clients. Explicit `--warm-client` / `--warm-diagnostic` runs are nonqualifying; use a fresh ordinary client for authoritative paid/cold evidence.

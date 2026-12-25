@@ -13,6 +13,7 @@ import tempfile
 import time
 import zipfile
 from collections import Counter
+from copy import deepcopy
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -186,11 +187,13 @@ def _uses_client_config(row):
 
 
 def run_batch(rows, root, server, bot, harness, env, port):
-    """Run compatible client scenarios in one warm JVM via moddedmc-harness client-batch."""
+    """Run explicitly requested warm diagnostics; never qualify a release with them."""
     paths = []
     batch_record = root / "reports" / f"batch-{port}.json"
     start = time.monotonic()
     try:
+        if not rows or len({bool(row["rigs"]) for row in rows}) != 1:
+            raise ValueError("warm client batch requires a nonempty, single-rig cohort")
         for row in rows:
             path = port_actions.TESTS / "client" / (row["scenario"] + ".txt")
             if port_server.digest(port_jar.safe_path(path)) != row["sha256"]:
@@ -200,31 +203,48 @@ def run_batch(rows, root, server, bot, harness, env, port):
             port_jar.safe_path(record.parent, directory=True).mkdir(parents=True, exist_ok=True)
             paths.append(path)
         batch_record.parent.mkdir(parents=True, exist_ok=True)
-        command = port_server.client_batch_command(harness, paths, server, bot, root / "mods", port, root / "runs")
+        command = port_server.client_batch_command(harness, paths, server, bot, root / "mods", port,
+                                                   root / "runs", warm_diagnostic=True)
         rigs_flag = "1" if rows[0]["rigs"] else "0"
         with batch_record.open("xb") as output, batch_record.with_suffix(".log").open("xb") as stderr:
             result = subprocess.run(command, env=dict(env, MODDEDMC_TESTKIT_RIGS=rigs_flag),
                                     cwd=port_trial.ROOT, stdout=output, stderr=stderr)
         reports = json.loads(batch_record.read_bytes())
-        if not isinstance(reports, list) or len(reports) != len(rows):
-            raise ValueError("invalid client-batch harness report count")
-        elapsed = round((time.monotonic() - start) / len(rows), 2)
-        for row, path, data in zip(rows, paths, reports):
+        if (not isinstance(reports, list) or len(reports) != len(rows)
+                or not all(isinstance(data, dict) for data in reports)):
+            raise ValueError("invalid client-batch harness report count or shape")
+        if any(not isinstance(data.get("diagnostic"), str) or not data["diagnostic"].strip() for data in reports):
+            raise ValueError("warm client batch report lacks an explicit diagnostic label")
+        codes = {"MANUAL_REVIEW": 2, "BLOCKED": 2, "NOT_RUN": 2, "FAIL": 1}
+        if any(not isinstance(data.get("status"), str) or data["status"] not in codes for data in reports):
+            raise ValueError("warm client batch returned an authoritative or invalid status")
+        if result.returncode != max(codes[data["status"]] for data in reports):
+            raise ValueError(f"client-batch exit {result.returncode} disagrees with individual reports")
+        for row, path, data in zip(rows, paths, reports, strict=True):
+            if (not isinstance(data.get("scenario"), str)
+                    or Path(data["scenario"]).resolve() != path.resolve()):
+                raise ValueError(f"{row['scenario']}: client-batch report identity changed")
             if port_server.digest(path) != row["sha256"]:
                 raise ValueError(f"{row['scenario']}: client fixture changed during run")
+        elapsed = round((time.monotonic() - start) / len(rows), 2)
+        for row, data in zip(rows, reports, strict=True):
             record = root / "reports" / (row["scenario"] + ".json")
-            record.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-            case_code = 0 if (result.returncode == 0 or data.get("status") == "PASS") else result.returncode
-            row.update(outcome(data, case_code))
-            row["seconds"] = elapsed
+            with record.open("x", encoding="utf-8") as output:
+                output.write(json.dumps(data, indent=2) + "\n")
+            receipt = outcome(data, codes[data["status"]])
+            if (data["status"] == "MANUAL_REVIEW" and not data.get("error")
+                    and all(step.get("status") in ("PASS", "MANUAL_REVIEW") for step in data["steps"])
+                    and any(step.get("status") == "PASS"
+                            and step["step"].startswith(("client ", "client-step "))
+                            for step in data["steps"])):
+                receipt.update(status="review", first=dict(step="warm client diagnostic",
+                               reason="Warm-session observations require fresh qualification."))
+            row.update(receipt, seconds=elapsed)
     except (OSError, ValueError, RuntimeError) as error:
         elapsed = round((time.monotonic() - start) / max(1, len(rows)), 2)
         for row in rows:
-            if row.get("status") == "pending":
-                row.update(status="failed",
-                           first=dict(step="client-batch harness",
-                                      reason=f"{error}. See {batch_record.with_suffix('.log')}"),
-                           seconds=elapsed)
+            row.update(status="failed", first=dict(step="client-batch harness",
+                       reason=f"{error}. See {batch_record.with_suffix('.log')}"), seconds=elapsed)
 
 
 def verify(entries, args):
@@ -243,6 +263,12 @@ def verify(entries, args):
                 print(row["scenario"], row.get("reason") or ", ".join(row["namespaces"]) or "explicit")
             print(f"{counts['pending']} available, {counts['blocked']} blocked with {', '.join(report['dependencies'])}")
         return int(bool(counts["blocked"]))
+    jobs = port_checks.parallel_jobs(args, report["cases"], stride=2, minimum_port=1024)
+    warm_client = bool(getattr(args, "warm_client", False) or os.environ.get("MMC_PORT_WARM_CLIENT", "").strip() == "1")
+    runnable = [row for row in report["cases"] if row["status"] != "blocked"]
+    if warm_client and len(runnable) > 1 and (args.port_number < 1024
+            or args.port_number + len(runnable) * 2 - 1 > 65535):
+        raise ValueError("port range exhausted for warm client batches")
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="client-", dir=parent))
@@ -282,14 +308,6 @@ def verify(entries, args):
     env = dict(os.environ, MODDEDMC_PACKAGED_ASSETS_ONLY="0" if assets else "1",
                MODDEDMC_ASSET_JARS=os.pathsep.join(assets), MMC_CLIENT_WAIT="block")
     save()
-    jobs_raw = getattr(args, "jobs", None)
-    if jobs_raw is None:
-        jobs_raw = os.environ.get("MMC_PORT_JOBS", "").strip() or "1"
-    jobs = int(jobs_raw)
-    if jobs < 1:
-        raise ValueError("jobs must be positive")
-    warm_client = bool(getattr(args, "warm_client", False) or os.environ.get("MMC_PORT_WARM_CLIENT", "").strip() == "1")
-    runnable = [row for row in report["cases"] if row["status"] != "blocked"]
     if warm_client and len(runnable) > 1:
         if not args.json:
             for row in report["cases"]:
@@ -329,11 +347,15 @@ def verify(entries, args):
 
         def exec_task(spec):
             kind, items, base_port = spec
+            current = deepcopy(items)
             if kind == "batch":
-                run_batch(items, root, server, bot, harness, env, base_port)
+                run_batch(current, root, server, bot, harness, env, base_port)
             else:
-                run(items[0], root, server, bot, harness, env, base_port)
+                run(current[0], root, server, bot, harness, env, base_port)
             with io_lock:
+                for item, result in zip(items, current, strict=True):
+                    item.clear()
+                    item.update(result)
                 save()
                 if not args.json:
                     for item in items:
@@ -355,8 +377,6 @@ def verify(entries, args):
                 port_checks.show_case(row)
     else:
         workers = min(jobs, len(runnable))
-        if args.port_number + (workers - 1) * 2 + 1 > 65535:
-            raise ValueError("port range exhausted for parallel --jobs")
         if not args.json:
             for row in report["cases"]:
                 if row["status"] == "blocked":
@@ -367,12 +387,16 @@ def verify(entries, args):
         io_lock = threading.Lock()
 
         def run_one(row):
+            # Publish only a complete private case, never an in-flight mutable row.
+            current = deepcopy(row)
             port = ports.get()
             try:
-                run(row, root, server, bot, harness, env, port)
+                run(current, root, server, bot, harness, env, port)
             finally:
                 ports.put(port)
             with io_lock:
+                row.clear()
+                row.update(current)
                 save()
                 if not args.json:
                     port_checks.show_case(row)
@@ -383,7 +407,10 @@ def verify(entries, args):
             or any(port_server.digest(Path(r["jar"])) != r["sha256"] for r in report["releases"])):
         report["reason"] = "client inputs changed during the batch"
     passed = all(r["status"] == "passed" for r in report["cases"]) and "reason" not in report
-    report["status"] = "client checks passed" if passed else "failed"
+    diagnostic_only = (any(r["status"] == "review" for r in report["cases"])
+                       and all(r["status"] in ("passed", "review") for r in report["cases"])
+                       and "reason" not in report)
+    report["status"] = "client checks passed" if passed else "client diagnostics only" if diagnostic_only else "failed"
     save()
     if args.json:
         print(json.dumps(report, sort_keys=True))
