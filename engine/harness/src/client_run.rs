@@ -275,6 +275,13 @@ impl RunArtifacts {
     /// Collect only known artifact paths after the owned client has exited.
     /// Missing files are normal on a launcher failure. Do not follow links.
     pub fn collect_client(&self) -> Result<Vec<PathBuf>, String> {
+        self.collect_client_from(&self.client_directory)
+    }
+
+    /// Collect known client artifact paths from an explicit client directory
+    /// (used by warm-JVM `client-batch` runs where one client directory is
+    /// shared across consecutive scenarios).
+    pub fn collect_client_from(&self, client_directory: &Path) -> Result<Vec<PathBuf>, String> {
         let mut artifacts = Vec::new();
         for relative in [
             "game/logs/latest.log",
@@ -282,12 +289,12 @@ impl RunArtifacts {
             "game/crash-reports",
             "screenshots",
         ] {
-            if !plain_path(&self.client_directory, Path::new(relative))
+            if !plain_path(client_directory, Path::new(relative))
                 .map_err(|error| error.to_string())?
             {
                 continue;
             }
-            let source = self.client_directory.join(relative);
+            let source = client_directory.join(relative);
             let destination = self.directory.join("client").join(relative);
             copy_artifacts(&source, &destination, &self.directory, &mut artifacts)
                 .map_err(|error| format!("collecting {}: {error}", source.display()))?;
