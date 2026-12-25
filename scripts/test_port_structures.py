@@ -94,7 +94,7 @@ def data():
                                                                 separation=8, salt=1),
                                                 structures=[dict(weight=1, structure="demo:town")]),
         "worldgen/structure/town.json": dict(type="minecraft:jigsaw", start_pool="demo:square",
-                                             biomes="#demo:temperate"),
+                                             step="surface_structures", size=1, biomes="#demo:temperate"),
         "tags/worldgen/biome/temperate.json": dict(values=["minecraft:plains"]),
         "worldgen/template_pool/square.json": pool("demo:square"),
         "worldgen/template_pool/inn.json": pool("demo:inn"),
@@ -419,7 +419,8 @@ class TestStructures(unittest.TestCase):
         plain = "demo/worldgen/structure_set/plain.json"
         base = rows["worldgen/structure/town.json"]
         rows["worldgen/structure/plain.json"] = dict(
-            type=base["type"], start_pool="demo:square", biomes=base["biomes"])
+            type=base["type"], start_pool="demo:square", biomes=base["biomes"],
+            step=base["step"], size=base["size"])
         rows["worldgen/structure_set/plain.json"] = dict(
             rows["worldgen/structure_set/town.json"],
             structures=[dict(structure="demo:plain", weight=1)])
@@ -1047,6 +1048,160 @@ class TestStructures(unittest.TestCase):
                 self.assertIn(message, row["review"][path])
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "invalid-scalar-processor.zip", release, report, files)
+
+    def test_raw_jigsaw_and_placement_metadata_keep_native_defaults_and_large_salt(self):
+        rows = data()
+        root = "demo/worldgen/structure_set/town.json"
+        structure_path = "demo/worldgen/structure/town.json"
+        rows["worldgen/structure/town.json"].update(
+            step="underground_structures", size=20, terrain_adaptation="beard_box",
+            start_jigsaw_name="demo:entrance", max_distance_from_center=dict(horizontal=128),
+            project_start_to_heightmap="WORLD_SURFACE_WG", liquid_settings="ignore_waterlogging",
+            start_height=dict(type="minecraft:uniform", min_inclusive=dict(absolute=60),
+                              max_inclusive=dict(absolute=60)),
+            dimension_padding=0, use_expansion_hack=False)
+        rows["worldgen/structure_set/town.json"]["placement"].update(
+            locate_offset=[-16, 0, 16], salt=(1 << 32) + 23, frequency=0.125,
+            frequency_reduction_method="legacy_type_3", spread_type="triangular", exclusion_zone=None)
+        release = self.jar("valid-placement-meta.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        output = self.root / "valid-placement-meta.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            for path in (root, structure_path):
+                self.assertEqual(archive.read("data/" + path),
+                                 json.dumps(rows[path.removeprefix("demo/")]).encode())
+
+        # Optional nulls and low-32-bit signed Java salt handling remain valid.
+        rows = data()
+        rows["worldgen/structure/town.json"].update(
+            size=0, terrain_adaptation=None, start_jigsaw_name=None,
+            max_distance_from_center=128, use_expansion_hack=None, dimension_padding=None,
+            height=dict(type="constant", value=dict(absolute=0)))
+        rows["worldgen/structure_set/town.json"]["placement"].update(
+            salt=-(1 << 32), frequency=None, frequency_reduction_method=None,
+            spread_type=None, exclusion_zone=None)
+        report, _ = structures.inspect(self.jar("wrapped-salt.jar", rows))
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+
+    def test_native_height_provider_shapes_and_optional_defaults(self):
+        for provider in (
+                -80, -(1 << 15), (1 << 15) - 1,
+                dict(above_bottom=0), dict(below_top=0), dict(relative_to_sea_level=1),
+                dict(type="minecraft:constant", value=dict(absolute=0)),
+                dict(type="minecraft:trapezoid", min_inclusive=dict(absolute=-64), max_inclusive=32),
+                dict(type="minecraft:trapezoid", min_inclusive=0, max_inclusive=32, plateau=2),
+                dict(type="minecraft:very_biased_to_bottom", min_inclusive=0, max_inclusive=32),
+                dict(type="very_biased_to_bottom", min_inclusive=dict(above_bottom=0),
+                     max_inclusive=dict(below_top=0), inner=2),
+                dict(type="minecraft:very_biased_to_bottom", min_inclusive=1, max_inclusive=2,
+                     inner=(1 << 31) - 1 - (1 << 18))):
+            with self.subTest(provider=provider):
+                rows = data()
+                rows["worldgen/structure/town.json"]["start_height"] = provider
+                release = self.jar("height-provider.jar", rows)
+                report, _ = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+
+        rows = data()
+        rows["worldgen/structure/town.json"].update(start_height=1, height=2)
+        release = self.jar("two-heights.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertIn("ambiguous structure start_height and height",
+                      row["review"]["demo/worldgen/structure/town.json"])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "two-heights.zip", release, report, files)
+
+    def test_raw_placement_metadata_requires_native_field_types_before_staging(self):
+        path = "demo/worldgen/structure_set/town.json"
+        invalid = [
+            ("type", "random_spread", "unsupported raw type"),
+            ("salt", None, "invalid raw structure placement salt"),
+            ("salt", True, "invalid raw structure placement salt"),
+            ("salt", 1 << 63, "invalid raw structure placement salt"),
+            ("salt", 1 << 31, "invalid raw structure placement salt"),
+            ("salt", -1, "invalid raw structure placement salt"),
+            ("locate_offset", None, "expected a list"),
+            ("locate_offset", [0, 0], "invalid structure locate_offset"),
+            ("locate_offset", [0, 17, 0], "invalid structure locate_offset"),
+            ("locate_offset", [False, 0, 0], "invalid structure locate_offset"),
+            ("frequency", 2, "invalid structure placement frequency"),
+            ("frequency", True, "invalid structure placement frequency"),
+            ("frequency", "0.5", "invalid structure placement frequency"),
+            ("frequency_reduction_method", "unknown", "unsupported structure frequency"),
+            ("spread_type", "unknown", "unsupported random-spread distribution"),
+            ("exclusion_zone", dict(other_set="demo:town"), "invalid structure exclusion radius"),
+            ("exclusion_zone", dict(other_set="demo:town", chunk_count=-1), "negative structure exclusion radius"),
+            ("exclusion_zone", dict(other_set="demo:town", chunk_count=1 << 31), "invalid structure exclusion radius"),
+        ]
+        for field, value, message in invalid:
+            with self.subTest(field=field, value=value):
+                rows = data()
+                placement = rows["worldgen/structure_set/town.json"]["placement"]
+                if field == "salt" and value is None:
+                    del placement[field]
+                else:
+                    placement[field] = value
+                release = self.jar("bad-placement-meta.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(message, row["review"][path])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "bad-placement-meta.zip", release, report, files)
+
+    def test_raw_jigsaw_requires_step_depth_and_literal_biome_holders(self):
+        path = "demo/worldgen/structure/town.json"
+        invalid = [
+            ("step", None, "structure generation step"),
+            ("step", "minecraft:surface_structures", "structure generation step"),
+            ("size", None, "Jigsaw depth"),
+            ("size", True, "Jigsaw depth"),
+            ("size", -1, "Jigsaw depth"),
+            ("size", 21, "Jigsaw depth"),
+            ("terrain_adaptation", "unknown", "structure terrain adaptation"),
+            ("start_height", True, "expected an object"),
+            ("start_height", dict(absolute=32768), "invalid native i16 vertical anchor"),
+            ("start_height", dict(absolute=1, above_bottom=2), "ambiguous or missing vertical anchor"),
+            ("start_height", dict(type="demo:custom"), "unsupported structure height provider"),
+            ("start_height", dict(type="minecraft:uniform", min_inclusive=1), "expected an object"),
+            ("start_height", dict(type="minecraft:trapezoid", min_inclusive=0, max_inclusive=32, plateau=-1),
+             "negative structure height plateau"),
+            ("start_height", dict(type="minecraft:very_biased_to_bottom", min_inclusive=1,
+                                  max_inclusive=32, inner=0), "unsupported structure height inner"),
+            ("start_height", dict(type="minecraft:very_biased_to_bottom", min_inclusive=1,
+                                  max_inclusive=32, inner=(1 << 31) - (1 << 18)),
+             "unsupported structure height inner"),
+            ("start_height", dict(type="minecraft:very_biased_to_bottom", min_inclusive=1,
+                                  max_inclusive=32, inner=1 << 31), "unsupported structure height inner"),
+            ("project_start_to_heightmap", "OCEAN_FLOOR_WG", "unsupported Jigsaw start projection"),
+            ("liquid_settings", "unknown", "unsupported Jigsaw liquid setting"),
+            ("start_jigsaw_name", True, "invalid structure reference"),
+            ("use_expansion_hack", 1, "invalid Jigsaw expansion flag"),
+            ("max_distance_from_center", 129, "horizontal Jigsaw range"),
+            ("max_distance_from_center", dict(vertical=16), "horizontal Jigsaw range"),
+            ("max_distance_from_center", dict(horizontal=32, vertical=1 << 31), "vertical Jigsaw range"),
+            ("dimension_padding", -1, "Jigsaw dimension padding"),
+            ("biomes", dict(id="#demo:temperate", required=False), "invalid structure biome holder"),
+        ]
+        for field, value, message in invalid:
+            with self.subTest(field=field, value=value):
+                rows = data()
+                structure = rows["worldgen/structure/town.json"]
+                if value is None:
+                    del structure[field]
+                else:
+                    structure[field] = value
+                release = self.jar("bad-jigsaw-meta.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(message, row["review"][path])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "bad-jigsaw-meta.zip", release, report, files)
 
     def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
         self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])

@@ -551,6 +551,123 @@ def pool_alias_contexts(structure):
     return tuple(sorted(resolved))
 
 
+def raw_placement_metadata(placement):
+    # Native salt deserialization deliberately matches Gson intValue:
+    # read an i64 and reinterpret the low 32 bits as a nonnegative i32.
+    # Do not truncate or rewrite the source bytes here.
+    salt = placement.get("salt")
+    if type(salt) is not int or not -(1 << 63) <= salt < (1 << 63) or salt & (1 << 31):
+        raise ValueError("invalid raw structure placement salt")
+    if "locate_offset" in placement:
+        offset = entries(placement["locate_offset"])
+        if len(offset) != 3 or any(type(value) is not int or not -16 <= value <= 16 for value in offset):
+            raise ValueError("invalid structure locate_offset")
+    method = placement.get("frequency_reduction_method")
+    if method is not None and method not in ("default", "legacy_type_1", "legacy_type_2", "legacy_type_3"):
+        raise ValueError("unsupported structure frequency reduction method")
+    frequency = placement.get("frequency")
+    if frequency is not None and (type(frequency) not in (int, float) or not 0 <= frequency <= 1):
+        raise ValueError("invalid structure placement frequency")
+    spread = placement.get("spread_type")
+    if spread is not None and spread not in ("linear", "triangular"):
+        raise ValueError("unsupported random-spread distribution")
+
+
+def raw_vertical_anchor(value):
+    if type(value) is int:
+        coordinate = value
+    else:
+        anchor = obj(value)
+        names = [name for name in ("absolute", "above_bottom", "below_top", "relative_to_sea_level")
+                 if name in anchor]
+        if len(names) != 1:
+            raise ValueError("ambiguous or missing vertical anchor")
+        coordinate = anchor[names[0]]
+    if type(coordinate) is not int or not -(1 << 15) <= coordinate < (1 << 15):
+        raise ValueError("invalid native i16 vertical anchor")
+
+
+def raw_height_provider(value):
+    if type(value) is int:
+        raw_vertical_anchor(value)
+        return
+    provider = obj(value)
+    kind = provider.get("type")
+    if kind is None:
+        raw_vertical_anchor(provider)
+        return
+    kind = key(kind)
+    if kind == "minecraft:constant":
+        raw_vertical_anchor(provider.get("value"))
+        return
+    if kind not in ("minecraft:uniform", "minecraft:trapezoid", "minecraft:very_biased_to_bottom"):
+        raise ValueError(f"unsupported structure height provider {kind}")
+    raw_vertical_anchor(provider.get("min_inclusive"))
+    raw_vertical_anchor(provider.get("max_inclusive"))
+    if kind == "minecraft:trapezoid":
+        if (plateau := provider.get("plateau")) is not None:
+            if native_i32(plateau, "structure height plateau") < 0:
+                raise ValueError("negative structure height plateau")
+    elif kind == "minecraft:very_biased_to_bottom":
+        if (inner := provider.get("inner")) is not None:
+            # Native stores a NonZero<u32>, casts it to i32 in the sampler,
+            # then computes max_y - min_y - inner + 1. Reserve enough
+            # signed range for any native i16 anchor / i8 min_y / u16 height
+            # combination. This is conservative input review, not a Java
+            # codec maximum or a dimension-specific placement assertion.
+            if type(inner) is not int or not 1 <= inner <= MAX_NATIVE_I32 - (1 << 18):
+                raise ValueError("review unsupported structure height inner")
+
+
+def raw_jigsaw_metadata(structure):
+    # The registry requires step; the generation entry point also requires
+    # size, and clamps out-of-range depth rather than honoring it.
+    steps = ("raw_generation", "lakes", "local_modifications", "underground_structures",
+             "surface_structures", "strongholds", "underground_ores", "underground_decoration",
+             "fluid_springs", "vegetal_decoration", "top_layer_modification")
+    if structure.get("step") not in steps:
+        raise ValueError("missing or unsupported structure generation step")
+    size = structure.get("size")
+    if type(size) is not int or not 0 <= size <= 20:
+        raise ValueError("missing or unsupported Jigsaw depth")
+    adaptation = structure.get("terrain_adaptation")
+    if adaptation is not None and adaptation not in ("none", "beard_thin", "beard_box", "bury", "encapsulate"):
+        raise ValueError("unsupported structure terrain adaptation")
+    start_height, height = structure.get("start_height"), structure.get("height")
+    if start_height is not None and height is not None:
+        raise ValueError("ambiguous structure start_height and height")
+    if (provider := start_height if start_height is not None else height) is not None:
+        raw_height_provider(provider)
+    # The native Jigsaw path currently uses only the presence of this
+    # field with its world-surface sampler, not a caller-selected heightmap.
+    if structure.get("project_start_to_heightmap") not in (None, "WORLD_SURFACE_WG"):
+        raise ValueError("review unsupported Jigsaw start projection")
+    if structure.get("liquid_settings") not in (None, "apply_waterlogging", "ignore_waterlogging"):
+        raise ValueError("unsupported Jigsaw liquid setting")
+    if (name := structure.get("start_jigsaw_name")) is not None:
+        key(name)
+    expansion = structure.get("use_expansion_hack")
+    if expansion is not None and type(expansion) is not bool:
+        raise ValueError("invalid Jigsaw expansion flag")
+    if (distance := structure.get("max_distance_from_center")) is not None:
+        if type(distance) is int:
+            horizontal = vertical = distance
+        else:
+            axes = obj(distance)
+            horizontal = axes.get("horizontal")
+            vertical = axes.get("vertical", 4064)  # native MaxDistanceJson Y_SIZE
+        # The engine refuses horizontal values >128. A vertical value
+        # outside its default dimension reach requires explicit review
+        # rather than certification of arbitrary coordinate arithmetic.
+        if type(horizontal) is not int or not 0 <= horizontal <= 128:
+            raise ValueError("unsupported horizontal Jigsaw range")
+        if type(vertical) is not int or not 0 <= vertical <= 4064:
+            raise ValueError("review vertical Jigsaw range outside safe admission")
+    if (padding := structure.get("dimension_padding")) is not None:
+        if type(padding) is not int or not 0 <= padding <= 4064:
+            raise ValueError("review Jigsaw dimension padding outside safe admission")
+
+
 def children(kind, value, *, known_optional, aliases=None):
     if kind == PROCESSOR:
         yield from processors(value)
@@ -566,8 +683,9 @@ def children(kind, value, *, known_optional, aliases=None):
         for name in weighted(value["structures"], "structure", maximum=MAX_SET_WEIGHT,
                              default=None, total_limit=MAX_SET_WEIGHT):
             yield STRUCTURE, name
-        if key(placement.get("type")) != "minecraft:random_spread":
-            raise ValueError("custom structure placement")
+        if placement.get("type") != "minecraft:random_spread":
+            raise ValueError("custom structure placement or unsupported raw type")
+        raw_placement_metadata(placement)
         # The native region calculation divides by spacing and passes
         # spacing - separation to a signed bounded RNG. Both JSON fields
         # must be i32 integers, with a positive divisor and a positive bound.
@@ -577,8 +695,11 @@ def children(kind, value, *, known_optional, aliases=None):
             raise ValueError("invalid random-spread spacing")
         if type(separation) is not int or not 0 <= separation < spacing:
             raise ValueError("invalid random-spread separation")
-        if "exclusion_zone" in placement:
-            other = obj(placement["exclusion_zone"]).get("other_set")
+        if (zone := placement.get("exclusion_zone")) is not None:
+            zone = obj(zone)
+            if native_i32(zone.get("chunk_count"), "structure exclusion radius") < 0:
+                raise ValueError("negative structure exclusion radius")
+            other = zone.get("other_set")
             # The runtime HolderSet accepts one ID or a list of literal IDs.
             # It does not resolve structure-set exclusion tags yet.
             for name in other if isinstance(other, list) else [other]:
@@ -589,6 +710,7 @@ def children(kind, value, *, known_optional, aliases=None):
         generator = key(value.get("type"))
         if generator != "minecraft:jigsaw":
             raise ValueError(f"custom structure {generator}")
+        raw_jigsaw_metadata(value)
         yield POOL, value.get("start_pool")
         if aliases is None:
             aliases = tuple(pair for context in pool_alias_contexts(value) for pair in context)
@@ -598,11 +720,14 @@ def children(kind, value, *, known_optional, aliases=None):
             yield POOL, target
         biomes = value.get("biomes")
         for biome in biomes if isinstance(biomes, list) else [biomes]:
-            name, _ = tag_member(biome)
-            if name.startswith("#"):
-                yield BIOME_TAG, name[1:]
+            # HolderSetJson only accepts literal strings. The optional-member
+            # object form belongs to tag definitions, not this holder set.
+            if not isinstance(biome, str):
+                raise ValueError("invalid structure biome holder")
+            if biome.startswith("#"):
+                yield BIOME_TAG, biome[1:]
             else:
-                yield BIOME, name
+                yield BIOME, biome
     elif kind == BIOME_TAG:
         for member in entries(value.get("values")):
             name, required = tag_member(member)
