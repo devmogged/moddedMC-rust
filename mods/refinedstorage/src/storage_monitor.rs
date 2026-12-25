@@ -158,7 +158,7 @@ impl Monitor {
     pub fn set_filter(&mut self, item: Option<&Stack>) -> bool {
         if let Some(resource) = item
             .filter(|_| self.fluid_edit)
-            .and_then(fluid_storage::from_bucket)
+            .and_then(fluid_storage::monitor_container_resource)
         {
             let changed = self.fluid.as_ref() != Some(&resource) || self.filter.is_some();
             self.filter = None;
@@ -293,7 +293,7 @@ pub fn insert_fluid(
     let config = load(ctx.world, ctx.position)?;
     let resource = config.fluid.as_ref()?;
     if !config.enabled(ctx.world, ctx.position)
-        || fluid_storage::from_bucket(item).as_ref() != Some(resource)
+        || fluid_storage::monitor_container_resource(item).as_ref() != Some(resource)
         || !security_manager::allowed(api, ctx.world, ctx.position, player, Permission::Insert)
     {
         return Some(false);
@@ -303,24 +303,23 @@ pub fn insert_fluid(
         let slot = player_storage::active_hand_slot(ctx)?;
         let net = graph(api, ctx.world, ctx.position).ok()?;
         let targets = fluid_storage::BucketTargets::network(api, ctx.world, &net, true)?;
-        Some(fluid_storage::deposit_bucket(
+        fluid_storage::deposit_monitor_container(
             api,
             ctx.world,
-            entity,
-            slot,
+            (entity, slot),
             item,
+            resource,
             &targets,
             player.name(),
-        ))
-    })()
-    .unwrap_or(false);
-    if moved {
+        )
+    })();
+    if let Some(amount) = moved {
         remember(ctx, player, item);
-        ctx.action_bar("Stored 1000 mB in fluid storage");
+        ctx.action_bar(&format!("Stored {amount} mB in fluid storage"));
     } else {
-        ctx.action_bar("Fluid storage cannot accept a whole bucket");
+        ctx.action_bar("Fluid storage cannot accept the full container amount");
     }
-    Some(moved)
+    Some(moved.is_some())
 }
 
 pub fn extract_fluid(
@@ -389,11 +388,10 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
     let key = track_key(ctx.world, ctx.position, player)?;
     let last = INSERTS.lock().ok()?.recent(&key, Instant::now())?;
     let config = load(ctx.world, ctx.position)?;
-    let fluid = config
-        .fluid
-        .as_ref()
-        .is_some_and(|resource| fluid_storage::from_bucket(&last).as_ref() == Some(resource));
-    if !fluid && !config.accepts(&last) {
+    let fluid = config.fluid.as_ref().filter(|resource| {
+        fluid_storage::monitor_container_resource(&last).as_ref() == Some(*resource)
+    });
+    if fluid.is_none() && !config.accepts(&last) {
         return None;
     }
     if !config.enabled(ctx.world, ctx.position)
@@ -404,7 +402,7 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
     let Ok(net) = graph(api, ctx.world, ctx.position) else {
         return Some(0);
     };
-    let targets = if fluid {
+    let targets = if fluid.is_some() {
         Some(fluid_storage::BucketTargets::network(
             api, ctx.world, &net, true,
         )?)
@@ -412,6 +410,7 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
         None
     };
     let mut moved = 0u32;
+    let mut fluid_amount = 0u64;
     for slot in 0..41 {
         let Some(item) = entity
             .player_inventory_stack(slot)
@@ -420,17 +419,18 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
         else {
             continue;
         };
-        if let Some(targets) = &targets {
-            if fluid_storage::deposit_bucket(
+        if let (Some(targets), Some(resource)) = (&targets, fluid) {
+            if let Some(amount) = fluid_storage::deposit_monitor_container(
                 api,
                 ctx.world,
-                entity,
-                slot,
+                (entity, slot),
                 &item,
+                resource,
                 targets,
                 player.name(),
             ) {
                 moved += 1;
+                fluid_amount += u64::from(amount);
             }
         } else if let Some(mut debit) =
             player_storage::HeldDebit::from_inventory_slot(entity, ctx.world, slot, &item)
@@ -439,11 +439,8 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
         }
     }
     if moved > 0 {
-        if fluid {
-            ctx.action_bar(&format!(
-                "Stored {} mB in fluid storage",
-                u64::from(moved) * fluid_storage::BUCKET
-            ));
+        if fluid.is_some() {
+            ctx.action_bar(&format!("Stored {fluid_amount} mB in fluid storage"));
         } else {
             ctx.action_bar(&format!("Inserted {moved} items"));
         }

@@ -589,15 +589,9 @@ pub(crate) fn stash_offer(
         }
         return Some(StashQuote::Admitted(rest));
     }
-    let (stored, remaining) = crate::voiding::offer(inventory, storage, item, limit)?;
+    let (_, remaining) = crate::voiding::offer_stash(world, inventory, storage, item, limit)?;
     if remaining == original {
         return Some(StashQuote::NoRoom);
-    }
-    if stored.is_some()
-        && let Some(world) = world
-    {
-        // This is an inventory gesture, not a direct deposit into a bag menu.
-        crate::compacting::on_insert(world, storage, inventory, item, false);
     }
     if remaining == 0 {
         Some(StashQuote::Admitted(Vec::new()))
