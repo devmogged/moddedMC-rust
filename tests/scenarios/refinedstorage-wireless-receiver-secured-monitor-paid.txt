@@ -1,0 +1,889 @@
+# Paid protected Receiver Wireless Autocrafting Monitor: genuine allowed owner/guest, remote fees, bounded same-view revoke, recognized unavailable route, exact task and cold recovery.
+# Same genuine old paid finite source, both original actor cards and protected Grid controls. No direct task, permission or bank NBT write beyond original finite fixture setup.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1034 1034
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1034 1034
+await-cmd 40 \bRF_SWM_ARENA$ && execute if loaded 1020 99 1020 if loaded 1034 99 1020 if loaded 1020 99 1034 if loaded 1034 99 1034 in minecraft:the_nether if loaded 1020 99 1020 if loaded 1034 99 1020 if loaded 1020 99 1034 if loaded 1034 99 1034 run say RF_SWM_ARENA
+cmd execute in minecraft:overworld run fill 1020 99 1020 1034 99 1034 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd execute in minecraft:overworld run fill 1020 100 1020 1034 105 1034 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1034 99 1034 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd execute in minecraft:the_nether run fill 1019 99 1019 1019 106 1035 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd execute in minecraft:the_nether run fill 1035 99 1019 1035 106 1035 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd execute in minecraft:the_nether run fill 1020 99 1019 1034 106 1019 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd execute in minecraft:the_nether run fill 1020 99 1035 1034 106 1035 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd execute in minecraft:the_nether run fill 1019 106 1019 1035 106 1035 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd execute in minecraft:the_nether run fill 1020 100 1020 1034 105 1034 minecraft:air
+await (Successfully filled|No blocks were filled)
+await-cmd 20 \bRF_SWM_NETHER_ENCLOSED_WARM$ && execute in minecraft:the_nether if block 1019 100 1023 minecraft:stone if block 1035 100 1023 minecraft:stone if block 1027 100 1019 minecraft:stone if block 1027 100 1035 minecraft:stone if block 1027 106 1023 minecraft:stone if block 1019 106 1019 minecraft:stone if block 1035 106 1035 minecraft:stone if block 1026 99 1023 minecraft:stone if block 1026 100 1023 minecraft:air if block 1026 101 1023 minecraft:air if block 1027 99 1023 minecraft:stone if block 1027 100 1023 minecraft:air if block 1027 101 1023 minecraft:air if block 1025 99 1022 minecraft:stone if block 1025 100 1022 minecraft:air if block 1025 101 1022 minecraft:air if block 1028 99 1023 minecraft:stone if block 1028 100 1023 minecraft:air if block 1028 101 1023 minecraft:air if block 1027 99 1022 minecraft:stone if block 1027 100 1022 minecraft:air if block 1027 101 1022 minecraft:air if block 1027 99 1024 minecraft:stone if block 1027 100 1024 minecraft:air if block 1027 101 1024 minecraft:air run say RF_SWM_NETHER_ENCLOSED_WARM
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run setblock 1024 100 1025 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}]}
+await-cmd 15 \bRF_SWM_TOPOLOGY$ && execute if block 1025 100 1025 refinedstorage:controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter in minecraft:the_nether if block 1025 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:grid[facing=north] run say RF_SWM_TOPOLOGY
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+await-cmd 20 \bRF_SWM_NETHER_SAFE_01_TESTER$ && execute in minecraft:the_nether if block 1026 99 1023 minecraft:stone if block 1026 100 1023 minecraft:air if block 1026 101 1023 minecraft:air run say RF_SWM_NETHER_SAFE_01_TESTER
+cmd execute in minecraft:the_nether run tp tester 1026.5 100 1023.5 0 25
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+cmd item replace entity tester hotbar.0 with refinedstorage:network_card[minecraft:custom_data={SecureMonitorLink:4900}] 1
+await 10 Replaced a slot on tester
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 15 \bRF_SWM_SELECT_37$ && execute if data entity tester {SelectedItemSlot:0} run say RF_SWM_SELECT_37
+bot use 1025 100 1025
+await-all 15 ^\[bot\] did: use 1025 100 1025$ && Network Card bound to 1025, 100, 1025
+await-cmd 15 \bRF_SWM_CARD_BOUND$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}] run say RF_SWM_CARD_BOUND
+cmd execute in minecraft:overworld run tp tester 1026.5 100 1023.5 0 25
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+bot use 1026 100 1025
+await-all 15 ^\[bot\] did: use 1026 100 1025$ && Network Card installed
+await-cmd 15 \bRF_SWM_CARD_PAID$ && execute if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} unless data entity tester Inventory[{Slot:0b}] run say RF_SWM_CARD_PAID
+cmd execute in minecraft:overworld run tp tester 1022.5 100 1025.5 270 25
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={SecureMonitorDiamond:4910}] 3
+await 10 Replaced a slot on tester
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 15 \bRF_SWM_SELECT_56$ && execute if data entity tester {SelectedItemSlot:0} run say RF_SWM_SELECT_56
+await-cmd 15 \bRF_SWM_DIAMOND_PHYSICAL$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] run say RF_SWM_DIAMOND_PHYSICAL
+bot use 1024 100 1025 west
+await 10 ^\[bot\] did: use 1024 100 1025 west$
+await-cmd 15 \bRF_SWM_DIAMOND_PAID$ && execute if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:3L}] unless data entity tester Inventory[{Slot:0b}] run say RF_SWM_DIAMOND_PAID
+cmd execute in minecraft:overworld run tp tester 1025.5 100 1023.5 0 25
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+cmd item replace entity tester hotbar.1 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":45L,SecureMonitorRemote:4901}] 1
+await 10 Replaced a slot on tester
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+await-cmd 15 \bRF_SWM_SELECT_68$ && execute if data entity tester {SelectedItemSlot:1} run say RF_SWM_SELECT_68
+bot use 1025 100 1025 north
+await-all 15 ^\[bot\] did: use 1025 100 1025 north$ && Wireless Grid bound to this Controller
+await-cmd 15 \bRF_SWM_TESTER_GRID_BOUND$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":45L,SecureMonitorRemote:4901}}}] if data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data" run say RF_SWM_TESTER_GRID_BOUND
+cmd item replace entity tester hotbar.2 with refinedstorage:wireless_autocrafting_monitor[minecraft:custom_data={"refinedstorage:energy":35L,SecureMonitorRemote:4902}] 1
+await 10 Replaced a slot on tester
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 15 \bRF_SWM_SELECT_77$ && execute if data entity tester {SelectedItemSlot:2} run say RF_SWM_SELECT_77
+bot use 1025 100 1025 north
+await-all 15 ^\[bot\] did: use 1025 100 1025 north$ && Wireless Autocrafting Monitor bound to this Controller
+await-cmd 15 \bRF_SWM_TESTER_MONITOR_BOUND$ && execute if data entity tester Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":35L,SecureMonitorRemote:4902}}}] if data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" run say RF_SWM_TESTER_MONITOR_BOUND
+await-cmd 20 \bRF_SWM_NETHER_SAFE_02_TESTER$ && execute in minecraft:the_nether if block 1027 99 1023 minecraft:stone if block 1027 100 1023 minecraft:air if block 1027 101 1023 minecraft:air run say RF_SWM_NETHER_SAFE_02_TESTER
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5 0 25
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 \bRF_SWM_SELECT_87$ && execute if data entity tester {SelectedItemSlot:8} run say RF_SWM_SELECT_87
+await-cmd 15 \bRF_SWM_WIRED_READY$ && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true] run say RF_SWM_WIRED_READY
+bot use 1027 100 1025 north
+await 10 ^\[bot\] did: use 1027 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 3$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+cmd execute in minecraft:the_nether run setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+await-cmd 15 \bRF_SWM_ORDINARY_LEAF$ && execute in minecraft:the_nether if block 1025 100 1025 refinedstorage:network_receiver if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1025 minecraft:air if block 1027 100 1025 minecraft:air run say RF_SWM_ORDINARY_LEAF
+botstart guest
+await 30 \[bot\] joined as guest
+botselect guest
+cmd gamemode survival guest
+cmd execute in minecraft:overworld run tp guest 1025.5 100 1023.5 0 25
+await-all 15 Teleported guest && \[bot\] teleported to
+wait 0.35
+cmd item replace entity guest hotbar.1 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":20L,SecureMonitorRemote:4903}] 1
+await 10 Replaced a slot on guest
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+await-cmd 15 \bRF_SWM_SELECT_112$ && execute if data entity guest {SelectedItemSlot:1} run say RF_SWM_SELECT_112
+bot use 1025 100 1025 north
+await-all 15 ^\[bot\] did: use 1025 100 1025 north$ && Wireless Grid bound to this Controller
+await-cmd 15 \bRF_SWM_GUEST_GRID_BOUND$ && execute if data entity guest Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,SecureMonitorRemote:4903}}}] if data entity guest Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data" run say RF_SWM_GUEST_GRID_BOUND
+cmd item replace entity guest hotbar.2 with refinedstorage:wireless_autocrafting_monitor[minecraft:custom_data={"refinedstorage:energy":25L,SecureMonitorRemote:4904}] 1
+await 10 Replaced a slot on guest
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 15 \bRF_SWM_SELECT_121$ && execute if data entity guest {SelectedItemSlot:2} run say RF_SWM_SELECT_121
+bot use 1025 100 1025 north
+await-all 15 ^\[bot\] did: use 1025 100 1025 north$ && Wireless Autocrafting Monitor bound to this Controller
+await-cmd 15 \bRF_SWM_GUEST_MONITOR_BOUND$ && execute if data entity guest Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":25L,SecureMonitorRemote:4904}}}] if data entity guest Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" run say RF_SWM_GUEST_MONITOR_BOUND
+await-cmd 20 \bRF_SWM_NETHER_SAFE_03_GUEST$ && execute in minecraft:the_nether if block 1027 99 1023 minecraft:stone if block 1027 100 1023 minecraft:air if block 1027 101 1023 minecraft:air run say RF_SWM_NETHER_SAFE_03_GUEST
+cmd execute in minecraft:the_nether run tp guest 1027.5 100 1023.5 0 25
+await-all 15 Teleported guest && \[bot\] teleported to
+wait 0.35
+botselect tester
+await-cmd 20 \bRF_SWM_NETHER_SAFE_04_TESTER$ && execute in minecraft:the_nether if block 1025 99 1022 minecraft:stone if block 1025 100 1022 minecraft:air if block 1025 101 1022 minecraft:air run say RF_SWM_NETHER_SAFE_04_TESTER
+cmd execute in minecraft:the_nether run tp tester 1025.5 100 1022.5 0 36
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+cmd item replace entity tester hotbar.0 with refinedstorage:security_manager[minecraft:custom_data={SecureMonitorManager:4908}] 1
+await 10 Replaced a slot on tester
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 15 \bRF_SWM_SELECT_137$ && execute if data entity tester {SelectedItemSlot:0} run say RF_SWM_SELECT_137
+await-cmd 15 \bRF_SWM_MANAGER_PHYSICAL$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_manager",count:1,components:{"minecraft:custom_data":{SecureMonitorManager:4908}}}] run say RF_SWM_MANAGER_PHYSICAL
+bot place 1025 99 1024 up
+await 10 ^\[bot\] did: place 1025 99 1024 up$
+await-cmd 15 \bRF_SWM_MANAGER_PAID$ && execute unless data entity tester Inventory[{Slot:0b}] in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner run say RF_SWM_MANAGER_PAID
+cmd item replace entity tester hotbar.0 with refinedstorage:security_card[minecraft:custom_data={SecureMonitorCard:4905}] 1
+await 10 Replaced a slot on tester
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 15 \bRF_SWM_SELECT_146$ && execute if data entity tester {SelectedItemSlot:0} run say RF_SWM_SELECT_146
+bot use-item main
+await 10 ^\[bot\] did: use-item main$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+await-cmd 15 \bRF_SWM_OWNER_CARD_BOUND$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester"}}}}] run say RF_SWM_OWNER_CARD_BOUND
+bot expect inventory-within 8 slot 2 minecraft:lime_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:lime_dye 1$
+bot expect inventory-within 8 slot 3 minecraft:lime_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:lime_dye 1$
+bot inventory-click 2 left
+await 10 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 8 slot 2 minecraft:red_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:red_dye 1$
+await-cmd 15 \bRF_SWM_CARD_4905_autocrafting_0_160$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{autocrafting:0b}}}}}] run say RF_SWM_CARD_4905_autocrafting_0_160
+bot inventory-click 2 left
+await 10 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 8 slot 2 minecraft:lime_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:lime_dye 1$
+await-cmd 15 \bRF_SWM_CARD_4905_autocrafting_1_165$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{autocrafting:1b}}}}}] run say RF_SWM_CARD_4905_autocrafting_1_165
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+bot expect inventory-within 8 slot 3 minecraft:red_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:red_dye 1$
+await-cmd 15 \bRF_SWM_CARD_4905_open_0_170$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:0b}}}}}] run say RF_SWM_CARD_4905_open_0_170
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+bot expect inventory-within 8 slot 3 minecraft:lime_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:lime_dye 1$
+await-cmd 15 \bRF_SWM_CARD_4905_open_1_175$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b}}}}}] run say RF_SWM_CARD_4905_open_1_175
+await-cmd 15 \bRF_SWM_OWNER_EXPLICIT_GRANT$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}] run say RF_SWM_OWNER_EXPLICIT_GRANT
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+bot use 1025 100 1024 north
+await-all 15 ^\[bot\] did: use 1025 100 1024 north$ && Security card installed
+await-cmd 15 \bRF_SWM_OWNER_CARD_PAID$ && execute unless data entity tester Inventory[{Slot:0b}] in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} run say RF_SWM_OWNER_CARD_PAID
+cmd item replace entity tester hotbar.0 with refinedstorage:security_card[minecraft:custom_data={SecureMonitorCard:4906}] 1
+await 10 Replaced a slot on tester
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 15 \bRF_SWM_SELECT_187$ && execute if data entity tester {SelectedItemSlot:0} run say RF_SWM_SELECT_187
+bot use-item main
+await 10 ^\[bot\] did: use-item main$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 18 minecraft:player_head 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 18 minecraft:player_head 1$
+bot expect inventory-within 8 slot 19 minecraft:lime_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 19 minecraft:lime_dye 1$
+bot inventory-click 18 left
+await 10 ^\[bot\] did: inventory-click 18 left$
+bot expect inventory-within 8 slot 18 minecraft:lime_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 18 minecraft:lime_dye 1$
+await-cmd 15 \bRF_SWM_GUEST_CARD_ACTOR$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest"}}}}] run say RF_SWM_GUEST_CARD_ACTOR
+bot inventory-click 2 left
+await 10 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 8 slot 2 minecraft:red_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:red_dye 1$
+await-cmd 15 \bRF_SWM_CARD_4906_autocrafting_0_205$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{autocrafting:0b}}}}}] run say RF_SWM_CARD_4906_autocrafting_0_205
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+bot expect inventory-within 8 slot 3 minecraft:red_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:red_dye 1$
+await-cmd 15 \bRF_SWM_CARD_4906_open_0_210$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b}}}}}] run say RF_SWM_CARD_4906_open_0_210
+await-cmd 15 \bRF_SWM_GUEST_EXPLICIT_DENY$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}] run say RF_SWM_GUEST_EXPLICIT_DENY
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 15 \bRF_SWM_SELECT_216$ && execute if data entity tester {SelectedItemSlot:0} run say RF_SWM_SELECT_216
+bot use 1025 100 1024 north
+await-all 15 ^\[bot\] did: use 1025 100 1024 north$ && Security card installed
+await-cmd 15 \bRF_SWM_GUEST_DENY_PAID$ && execute unless data entity tester Inventory[{Slot:0b}] in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_GUEST_DENY_PAID
+await-cmd 20 \bRF_SWM_NETHER_SAFE_05_TESTER$ && execute in minecraft:the_nether if block 1027 99 1023 minecraft:stone if block 1027 100 1023 minecraft:air if block 1027 101 1023 minecraft:air run say RF_SWM_NETHER_SAFE_05_TESTER
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5 0 25
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+await-cmd 15 \bRF_SWM_SELECT_226$ && execute if data entity tester {SelectedItemSlot:1} run say RF_SWM_SELECT_226
+bot use-item main
+await 10 ^\[bot\] did: use-item main$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 3$
+await-cmd 15 \bRF_SWM_SECURE_GRID_OWNER_OPEN$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":40L,SecureMonitorRemote:4901}}}] in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:3L}] run say RF_SWM_SECURE_GRID_OWNER_OPEN
+bot inventory-click 0 right
+await 10 ^\[bot\] did: inventory-click 0 right$
+bot expect inventory-within 8 cursor minecraft:diamond 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:diamond 1$
+bot inventory-click 84 left
+await 10 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 8 slot 84 minecraft:diamond 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 84 minecraft:diamond 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+await-cmd 15 \bRF_SWM_SECURE_GRID_OWNER_PAID$ && execute if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}}] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":35L,SecureMonitorRemote:4901}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:2L}] in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_SECURE_GRID_OWNER_PAID
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+botselect guest
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+await-cmd 15 \bRF_SWM_SELECT_250$ && execute if data entity guest {SelectedItemSlot:1} run say RF_SWM_SELECT_250
+bot use-item main
+await-all 15 ^\[bot\] did: use-item main$ && (No permission|not allowed|cannot access)
+await-cmd 15 \bRF_SWM_SECURE_GRID_GUEST_DENIED$ && execute if data entity guest Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,SecureMonitorRemote:4903}}}] unless data entity guest Inventory[{Slot:3b}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:2L}] in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_SECURE_GRID_GUEST_DENIED
+botselect tester
+await-cmd 20 \bRF_SWM_NETHER_SAFE_06_TESTER$ && execute in minecraft:the_nether if block 1025 99 1022 minecraft:stone if block 1025 100 1022 minecraft:air if block 1025 101 1022 minecraft:air run say RF_SWM_NETHER_SAFE_06_TESTER
+cmd execute in minecraft:the_nether run tp tester 1025.5 100 1022.5 0 36
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 \bRF_SWM_SELECT_261$ && execute if data entity tester {SelectedItemSlot:8} run say RF_SWM_SELECT_261
+bot use 1025 100 1024 north
+await 10 ^\[bot\] did: use 1025 100 1024 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 1 minecraft:paper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:paper 1$
+bot inventory-click 1 left
+await 10 ^\[bot\] did: inventory-click 1 left$
+await-cmd 15 \bRF_SWM_GRANT_CARD_RETURN$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906}}}] in minecraft:the_nether unless data block 1025 100 1024 refinedstorage_security_manager.cards."1" if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} run say RF_SWM_GRANT_CARD_RETURN
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 15 \bRF_SWM_SELECT_275$ && execute if data entity tester {SelectedItemSlot:0} run say RF_SWM_SELECT_275
+bot use-item main
+await 10 ^\[bot\] did: use-item main$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 2 minecraft:red_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:red_dye 1$
+bot expect inventory-within 8 slot 3 minecraft:red_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:red_dye 1$
+bot inventory-click 2 left
+await 10 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 8 slot 2 minecraft:lime_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:lime_dye 1$
+await-cmd 15 \bRF_SWM_CARD_4906_autocrafting_1_288$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{autocrafting:1b}}}}}] run say RF_SWM_CARD_4906_autocrafting_1_288
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+bot expect inventory-within 8 slot 3 minecraft:lime_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:lime_dye 1$
+await-cmd 15 \bRF_SWM_CARD_4906_open_1_293$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b}}}}}] run say RF_SWM_CARD_4906_open_1_293
+await-cmd 15 \bRF_SWM_GUEST_EXPLICIT_GRANT$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}] run say RF_SWM_GUEST_EXPLICIT_GRANT
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 15 \bRF_SWM_SELECT_299$ && execute if data entity tester {SelectedItemSlot:0} run say RF_SWM_SELECT_299
+bot use 1025 100 1024 north
+await-all 15 ^\[bot\] did: use 1025 100 1024 north$ && Security card installed
+await-cmd 15 \bRF_SWM_GUEST_GRANT_PAID$ && execute unless data entity tester Inventory[{Slot:0b}] in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_GUEST_GRANT_PAID
+botselect guest
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+await-cmd 15 \bRF_SWM_SELECT_307$ && execute if data entity guest {SelectedItemSlot:1} run say RF_SWM_SELECT_307
+bot use-item main
+await 10 ^\[bot\] did: use-item main$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:diamond 2
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 2$
+await-cmd 15 \bRF_SWM_SECURE_GRID_GUEST_OPEN$ && execute if data entity guest Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":15L,SecureMonitorRemote:4903}}}] in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:2L}] run say RF_SWM_SECURE_GRID_GUEST_OPEN
+bot inventory-click 0 right
+await 10 ^\[bot\] did: inventory-click 0 right$
+bot expect inventory-within 8 cursor minecraft:diamond 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:diamond 1$
+bot inventory-click 84 left
+await 10 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 8 slot 84 minecraft:diamond 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 84 minecraft:diamond 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+await-cmd 15 \bRF_SWM_SECURE_GRID_GUEST_PAID$ && execute if data entity guest Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}}] if data entity guest Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,SecureMonitorRemote:4903}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_SECURE_GRID_GUEST_PAID
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+# Secure Grid positive already real on exactly three source nodes. Now create and fund three actual pending tasks using the same approved owner card. The temporary local editor and antenna are not part of the final receiver route.
+botselect tester
+cmd execute in minecraft:overworld run tp tester 1022.5 100 1025.5 270 25
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone[minecraft:custom_data={SecureMonitorInput:4911}] 3
+await 10 Replaced a slot on tester
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 15 \bRF_SWM_SELECT_338$ && execute if data entity tester {SelectedItemSlot:0} run say RF_SWM_SELECT_338
+await-cmd 15 \bRF_SWM_COBBLE_PHYSICAL$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:cobblestone",count:3,components:{"minecraft:custom_data":{SecureMonitorInput:4911}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_COBBLE_PHYSICAL
+bot use 1024 100 1025 west
+await 10 ^\[bot\] did: use 1024 100 1025 west$
+await-cmd 15 \bRF_SWM_COBBLE_PAID$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:3L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_COBBLE_PAID
+cmd setblock 1025 100 1024 refinedstorage:pattern_grid
+cmd setblock 1025 101 1025 refinedstorage:autocrafter[facing=up]
+cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
+await-cmd 15 \bRF_SWM_SOURCE_TEMP_EDITOR$ && execute if block 1025 100 1024 refinedstorage:pattern_grid if block 1025 101 1025 refinedstorage:autocrafter[facing=up] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1025 102 1025 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:3L}] in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_SOURCE_TEMP_EDITOR
+cmd item replace entity tester hotbar.4 with minecraft:cobblestone[minecraft:custom_data={SecureMonitorInput:4911}] 1
+await 10 Replaced a slot on tester
+cmd item replace entity tester hotbar.5 with minecraft:stone[minecraft:custom_data={SecureMonitorSample:4913}] 1
+await 10 Replaced a slot on tester
+cmd execute in minecraft:overworld run tp tester 1025.5 100 1022.5 0 25
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 \bRF_SWM_SELECT_356$ && execute if data entity tester {SelectedItemSlot:8} run say RF_SWM_SELECT_356
+bot use 1025 100 1024 north
+await 10 ^\[bot\] did: use 1025 100 1024 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 48 minecraft:hopper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:hopper 1$
+bot inventory-click 48 left
+await 10 ^\[bot\] did: inventory-click 48 left$
+bot expect inventory-within 8 slot 48 minecraft:stonecutter 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:stonecutter 1$
+await-cmd 15 \bRF_SWM_PROCESSING_EDITOR$ && execute if data block 1025 100 1024 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b}} run say RF_SWM_PROCESSING_EDITOR
+bot expect inventory-within 8 slot 85 minecraft:cobblestone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 85 minecraft:cobblestone 1$
+bot inventory-click 85 left
+await 10 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 8 cursor minecraft:cobblestone 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:cobblestone 1$
+bot inventory-click 0 left
+await 10 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 8 slot 0 minecraft:cobblestone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:cobblestone 1$
+bot expect inventory-within 8 cursor minecraft:cobblestone 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:cobblestone 1$
+bot inventory-click 85 left
+await 10 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 8 slot 85 minecraft:cobblestone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 85 minecraft:cobblestone 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 86 minecraft:stone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 86 minecraft:stone 1$
+bot inventory-click 86 left
+await 10 ^\[bot\] did: inventory-click 86 left$
+bot expect inventory-within 8 cursor minecraft:stone 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:stone 1$
+bot inventory-click 9 left
+await 10 ^\[bot\] did: inventory-click 9 left$
+bot expect inventory-within 8 slot 9 minecraft:stone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 9 minecraft:stone 1$
+bot expect inventory-within 8 cursor minecraft:stone 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:stone 1$
+bot inventory-click 86 left
+await 10 ^\[bot\] did: inventory-click 86 left$
+bot expect inventory-within 8 slot 86 minecraft:stone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 86 minecraft:stone 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 15 \bRF_SWM_EDITOR_PAID_SAMPLES$ && execute if data block 1025 100 1024 {refinedstorage_processing_editor:{enabled:1b,inputs:[{id:"minecraft:cobblestone",count:1,components:{"minecraft:custom_data":{SecureMonitorInput:4911}}}],outputs:[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{SecureMonitorSample:4913}}}]}} if data entity tester Inventory[{Slot:4b,id:"minecraft:cobblestone",count:1,components:{"minecraft:custom_data":{SecureMonitorInput:4911}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{SecureMonitorSample:4913}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:3L}] run say RF_SWM_EDITOR_PAID_SAMPLES
+cmd item replace entity tester hotbar.6 with refinedstorage:pattern[minecraft:custom_data={SecureMonitorPattern:4907}] 1
+await 10 Replaced a slot on tester
+bot hotbar 6
+await 10 ^\[bot\] did: hotbar 6$
+await-cmd 15 \bRF_SWM_SELECT_411$ && execute if data entity tester {SelectedItemSlot:6} run say RF_SWM_SELECT_411
+bot use 1025 100 1024 north
+await-all 15 ^\[bot\] did: use 1025 100 1024 north$ && Refined Storage processing Pattern encoded
+await-cmd 15 \bRF_SWM_PATTERN_ENCODED$ && execute if data entity tester Inventory[{Slot:6b,id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}] if data entity tester Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" run say RF_SWM_PATTERN_ENCODED
+cmd execute in minecraft:overworld run tp tester 1026.5 100 1023.5 0 25
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+bot use 1025 101 1025 north
+await-all 15 ^\[bot\] did: use 1025 101 1025 north$ && Autocrafter Pattern installed
+await-cmd 15 \bRF_SWM_PATTERN_PAID$ && execute if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{Slot:6b}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:3L}] run say RF_SWM_PATTERN_PAID
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 \bRF_SWM_SELECT_425$ && execute if data entity tester {SelectedItemSlot:8} run say RF_SWM_SELECT_425
+bot use 1025 101 1025 north
+await 10 ^\[bot\] did: use 1025 101 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:stone 1$
+bot inventory-click 0 left
+await 10 ^\[bot\] did: inventory-click 0 left$
+await-cmd 20 \bRF_SWM_TASK_1_RESERVED$ && execute if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[1] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if block 1025 102 1025 minecraft:air in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_TASK_1_RESERVED
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+bot use 1025 101 1025 north
+await 10 ^\[bot\] did: use 1025 101 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:stone 1$
+bot inventory-click 0 left
+await 10 ^\[bot\] did: inventory-click 0 left$
+await-cmd 20 \bRF_SWM_TASK_2_RESERVED$ && execute if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[2] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if block 1025 102 1025 minecraft:air in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_TASK_2_RESERVED
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+bot use 1025 101 1025 north
+await 10 ^\[bot\] did: use 1025 101 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:stone 1$
+bot inventory-click 0 left
+await 10 ^\[bot\] did: inventory-click 0 left$
+await-cmd 20 \bRF_SWM_TASK_3_RESERVED$ && execute if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[2].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[3] unless data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if block 1025 102 1025 minecraft:air in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_TASK_3_RESERVED
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 15 \bRF_SWM_SELECT_467$ && execute if data entity tester {SelectedItemSlot:2} run say RF_SWM_SELECT_467
+bot use-item main
+await 10 ^\[bot\] did: use-item main$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:stone 1$
+bot expect inventory-within 8 slot 1 minecraft:stone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:stone 1$
+bot expect inventory-within 8 slot 2 minecraft:stone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:stone 1$
+bot expect inventory-within 8 slot 48 minecraft:barrier 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:barrier 1$
+await-cmd 15 \bRF_SWM_SOURCE_OWNER_MONITOR_OPEN$ && execute if data entity tester Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":30L,SecureMonitorRemote:4902}}}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[2].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[3] unless data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_SOURCE_OWNER_MONITOR_OPEN
+bot inventory-click 48 left
+await 10 ^\[bot\] did: inventory-click 48 left$
+await-cmd 25 \bRF_SWM_SOURCE_OWNER_CANCEL_PAID$ && execute if data entity tester Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":25L,SecureMonitorRemote:4902}}}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[2] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_SOURCE_OWNER_CANCEL_PAID
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+botselect guest
+cmd execute in minecraft:overworld run tp guest 1027.5 100 1023.5 0 25
+await-all 15 Teleported guest && \[bot\] teleported to
+wait 0.35
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 15 \bRF_SWM_SELECT_492$ && execute if data entity guest {SelectedItemSlot:2} run say RF_SWM_SELECT_492
+bot use-item main
+await 10 ^\[bot\] did: use-item main$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:stone 1$
+bot expect inventory-within 8 slot 1 minecraft:stone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:stone 1$
+bot expect inventory-within 8 slot 2 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:air 0$
+bot expect inventory-within 8 slot 48 minecraft:barrier 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:barrier 1$
+await-cmd 15 \bRF_SWM_SOURCE_GUEST_ALLOWED$ && execute if data entity guest Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,SecureMonitorRemote:4904}}}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[2] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_SOURCE_GUEST_ALLOWED
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+# Final receiver route: remove only temporary source editor/antenna; the real paid card, static local manager, one source bank and actual reserved Autocrafter remain.
+cmd setblock 1025 100 1024 minecraft:air
+cmd setblock 1025 100 1026 minecraft:air
+await-cmd 15 \bRF_SWM_FINAL_SOURCE_SHAPE$ && execute if block 1025 100 1024 minecraft:air if block 1025 100 1026 minecraft:air if block 1025 101 1025 refinedstorage:autocrafter[facing=up] if block 1025 100 1025 refinedstorage:controller if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[2] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_FINAL_SOURCE_SHAPE
+await-cmd 20 \bRF_SWM_NETHER_SAFE_07_GUEST$ && execute in minecraft:the_nether if block 1027 99 1023 minecraft:stone if block 1027 100 1023 minecraft:air if block 1027 101 1023 minecraft:air run say RF_SWM_NETHER_SAFE_07_GUEST
+cmd execute in minecraft:the_nether run tp guest 1027.5 100 1023.5 0 25
+await-all 15 Teleported guest && \[bot\] teleported to
+wait 0.35
+botselect tester
+await-cmd 20 \bRF_SWM_NETHER_SAFE_08_TESTER$ && execute in minecraft:the_nether if block 1027 99 1023 minecraft:stone if block 1027 100 1023 minecraft:air if block 1027 101 1023 minecraft:air run say RF_SWM_NETHER_SAFE_08_TESTER
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5 0 25
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 15 \bRF_SWM_SELECT_521$ && execute if data entity tester {SelectedItemSlot:2} run say RF_SWM_SELECT_521
+bot use-item main
+await 10 ^\[bot\] did: use-item main$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:stone 1$
+bot expect inventory-within 8 slot 1 minecraft:stone 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:stone 1$
+bot expect inventory-within 8 slot 48 minecraft:barrier 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:barrier 1$
+bot expect inventory-within 8 slot 50 minecraft:tnt 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 50 minecraft:tnt 1$
+await-cmd 15 \bRF_SWM_WARM_OWNER_ALLOWED_ACTIVE$ && execute if data entity tester Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,SecureMonitorRemote:4902}}}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[2] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_WARM_OWNER_ALLOWED_ACTIVE
+cmd data get block 1025 101 1025 refinedstorage_autocrafting.tasks[0].id
+await 10 following block data: [0-9]+L$
+cmd data get block 1025 101 1025 refinedstorage_autocrafting.tasks[1].id
+await 10 following block data: [0-9]+L$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+botselect guest
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 15 \bRF_SWM_SELECT_542$ && execute if data entity guest {SelectedItemSlot:2} run say RF_SWM_SELECT_542
+bot use-item main
+await 10 ^\[bot\] did: use-item main$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:stone 1$
+bot expect inventory-within 8 slot 1 minecraft:stone 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:stone 1$
+bot expect inventory-within 8 slot 48 minecraft:barrier 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:barrier 1$
+bot expect inventory-within 8 slot 50 minecraft:tnt 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 50 minecraft:tnt 1$
+await-cmd 15 \bRF_SWM_WARM_GUEST_ALLOWED_ACTIVE$ && execute if data entity guest Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":15L,SecureMonitorRemote:4904}}}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[2] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_WARM_GUEST_ALLOWED_ACTIVE
+bot inventory-click 48 left
+await 12 ^\[bot\] did: inventory-click 48 left$
+await-cmd 15 \bRF_SWM_WARM_GUEST_CANCEL_PAID$ && execute if data entity guest Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,SecureMonitorRemote:4904}}}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[1] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_WARM_GUEST_CANCEL_PAID
+cmd data get block 1025 101 1025 refinedstorage_autocrafting.tasks[0].id
+await 10 following block data: [0-9]+L$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot expect inventory-within 8 slot 1 minecraft:stone 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:stone 1$
+bot expect inventory-within 8 slot 50 minecraft:tnt 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 50 minecraft:tnt 1$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:stone 1$
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:air 0$
+bot expect inventory-within 8 slot 48 minecraft:barrier 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:barrier 1$
+bot expect inventory-within 8 slot 50 minecraft:tnt 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 50 minecraft:tnt 1$
+await-cmd 15 \bRF_SWM_GUEST_SAME_OPEN_REMAINING$ && execute if data entity guest Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,SecureMonitorRemote:4904}}}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[1] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:1b,autocrafting:1b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_GUEST_SAME_OPEN_REMAINING
+botselect tester
+await-cmd 20 \bRF_SWM_NETHER_SAFE_09_TESTER$ && execute in minecraft:the_nether if block 1025 99 1022 minecraft:stone if block 1025 100 1022 minecraft:air if block 1025 101 1022 minecraft:air run say RF_SWM_NETHER_SAFE_09_TESTER
+cmd execute in minecraft:the_nether run tp tester 1025.5 100 1022.5 0 36
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 15 \bRF_SWM_SELECT_566$ && execute if data entity tester {SelectedItemSlot:8} run say RF_SWM_SELECT_566
+bot use 1025 100 1024 north
+await 10 ^\[bot\] did: use 1025 100 1024 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 1 minecraft:paper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:paper 1$
+bot inventory-click 1 left
+await 10 ^\[bot\] did: inventory-click 1 left$
+await-cmd 15 \bRF_SWM_REVOKE_CARD_RETURN$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906}}}] in minecraft:the_nether unless data block 1025 100 1024 refinedstorage_security_manager.cards."1" if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} run say RF_SWM_REVOKE_CARD_RETURN
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 15 \bRF_SWM_SELECT_580$ && execute if data entity tester {SelectedItemSlot:0} run say RF_SWM_SELECT_580
+bot use-item main
+await 10 ^\[bot\] did: use-item main$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 2 minecraft:lime_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:lime_dye 1$
+bot expect inventory-within 8 slot 3 minecraft:lime_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:lime_dye 1$
+bot inventory-click 2 left
+await 10 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 8 slot 2 minecraft:red_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:red_dye 1$
+await-cmd 15 \bRF_SWM_CARD_4906_autocrafting_0_593$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{autocrafting:0b}}}}}] run say RF_SWM_CARD_4906_autocrafting_0_593
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+bot expect inventory-within 8 slot 3 minecraft:red_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:red_dye 1$
+await-cmd 15 \bRF_SWM_CARD_4906_open_0_598$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b}}}}}] run say RF_SWM_CARD_4906_open_0_598
+await-cmd 15 \bRF_SWM_GUEST_EXPLICIT_REVOKE$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}] run say RF_SWM_GUEST_EXPLICIT_REVOKE
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 15 \bRF_SWM_SELECT_604$ && execute if data entity tester {SelectedItemSlot:0} run say RF_SWM_SELECT_604
+bot use 1025 100 1024 north
+await-all 15 ^\[bot\] did: use 1025 100 1024 north$ && Security card installed
+await-cmd 15 \bRF_SWM_GUEST_REVOKE_PAID$ && execute unless data entity tester Inventory[{Slot:0b}] in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_GUEST_REVOKE_PAID
+botselect guest
+bot expect inventory-within 8 menu 90
+await 12 ^\[bot\] did: expect inventory-within 8 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:air 0$
+bot expect inventory-within 8 slot 9 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 9 minecraft:air 0$
+bot expect inventory-within 8 slot 48 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:air 0$
+bot expect inventory-within 8 slot 50 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 50 minecraft:air 0$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 2 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:air 0$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 4 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 4 minecraft:air 0$
+bot expect inventory-within 8 slot 5 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 5 minecraft:air 0$
+bot expect inventory-within 8 slot 6 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 6 minecraft:air 0$
+bot expect inventory-within 8 slot 7 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 7 minecraft:air 0$
+bot expect inventory-within 8 slot 8 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 8 minecraft:air 0$
+bot expect inventory-within 8 slot 10 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 10 minecraft:air 0$
+bot expect inventory-within 8 slot 11 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 11 minecraft:air 0$
+bot expect inventory-within 8 slot 12 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 12 minecraft:air 0$
+bot expect inventory-within 8 slot 13 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 13 minecraft:air 0$
+bot expect inventory-within 8 slot 14 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 14 minecraft:air 0$
+bot expect inventory-within 8 slot 15 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 15 minecraft:air 0$
+bot expect inventory-within 8 slot 16 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 16 minecraft:air 0$
+bot expect inventory-within 8 slot 17 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 17 minecraft:air 0$
+bot expect inventory-within 8 slot 18 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 18 minecraft:air 0$
+bot expect inventory-within 8 slot 19 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 19 minecraft:air 0$
+bot expect inventory-within 8 slot 20 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 20 minecraft:air 0$
+bot expect inventory-within 8 slot 21 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 21 minecraft:air 0$
+bot expect inventory-within 8 slot 22 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 22 minecraft:air 0$
+bot expect inventory-within 8 slot 23 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 23 minecraft:air 0$
+bot expect inventory-within 8 slot 24 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 24 minecraft:air 0$
+bot expect inventory-within 8 slot 25 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 25 minecraft:air 0$
+bot expect inventory-within 8 slot 26 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 26 minecraft:air 0$
+bot expect inventory-within 8 slot 27 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 27 minecraft:air 0$
+bot expect inventory-within 8 slot 28 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 28 minecraft:air 0$
+bot expect inventory-within 8 slot 29 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 29 minecraft:air 0$
+bot expect inventory-within 8 slot 30 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 30 minecraft:air 0$
+bot expect inventory-within 8 slot 31 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 31 minecraft:air 0$
+bot expect inventory-within 8 slot 32 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 32 minecraft:air 0$
+bot expect inventory-within 8 slot 33 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 33 minecraft:air 0$
+bot expect inventory-within 8 slot 34 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 34 minecraft:air 0$
+bot expect inventory-within 8 slot 35 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 35 minecraft:air 0$
+bot expect inventory-within 8 slot 36 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 36 minecraft:air 0$
+bot expect inventory-within 8 slot 37 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 37 minecraft:air 0$
+bot expect inventory-within 8 slot 38 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 38 minecraft:air 0$
+bot expect inventory-within 8 slot 39 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 39 minecraft:air 0$
+bot expect inventory-within 8 slot 40 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 40 minecraft:air 0$
+bot expect inventory-within 8 slot 41 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 41 minecraft:air 0$
+bot expect inventory-within 8 slot 42 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 42 minecraft:air 0$
+bot expect inventory-within 8 slot 43 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 43 minecraft:air 0$
+bot expect inventory-within 8 slot 44 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 44 minecraft:air 0$
+bot expect inventory-within 8 slot 45 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 45 minecraft:air 0$
+bot expect inventory-within 8 slot 46 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:air 0$
+bot expect inventory-within 8 slot 47 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 47 minecraft:air 0$
+bot expect inventory-within 8 slot 49 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:air 0$
+bot expect inventory-within 8 slot 51 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 51 minecraft:air 0$
+bot expect inventory-within 8 slot 52 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 52 minecraft:air 0$
+bot expect inventory-within 8 slot 53 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:air 0$
+await-cmd 15 \bRF_SWM_REVOKED_LIVE_VIEW_BLANK$ && execute if data entity tester Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,SecureMonitorRemote:4902}}}] if data entity guest Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,SecureMonitorRemote:4904}}}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[1] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_REVOKED_LIVE_VIEW_BLANK
+bot inventory-click 50 left
+await 12 ^\[bot\] did: inventory-click 50 left$
+wait 0.6
+await-cmd 15 \bRF_SWM_REVOKED_LIVE_CANCEL_UNPAID$ && execute if data entity tester Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,SecureMonitorRemote:4902}}}] if data entity guest Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,SecureMonitorRemote:4904}}}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[1] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_REVOKED_LIVE_CANCEL_UNPAID
+cmd data get block 1025 101 1025 refinedstorage_autocrafting.tasks[0].id
+await 10 following block data: [0-9]+L$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot expect inventory-within 8 slot 50 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 50 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+botselect tester
+await-cmd 20 \bRF_SWM_NETHER_SAFE_10_TESTER$ && execute in minecraft:the_nether if block 1027 99 1023 minecraft:stone if block 1027 100 1023 minecraft:air if block 1027 101 1023 minecraft:air run say RF_SWM_NETHER_SAFE_10_TESTER
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5 0 25
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+await-cmd 15 \bRF_SWM_SELECT_UNAVAILABLE_OWNER$ && execute if data entity tester {SelectedItemSlot:2} run say RF_SWM_SELECT_UNAVAILABLE_OWNER
+cmd setblock 1025 100 1024 refinedstorage:cable
+await-cmd 15 \bRF_SWM_RECOGNIZED_EXTRA_NODE$ && execute if block 1025 100 1024 refinedstorage:cable if block 1025 100 1025 refinedstorage:controller in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager run say RF_SWM_RECOGNIZED_EXTRA_NODE
+bot use-item main
+await-all 15 ^\[bot\] did: use-item main$ && (No permission|not allowed|cannot access)
+bot expect inventory-within 8 menu 46
+await 12 ^\[bot\] did: expect inventory-within 8 menu 46$
+await-cmd 15 \bRF_SWM_RECOGNIZED_UNAVAILABLE_NO_FEE$ && execute if data entity tester Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,SecureMonitorRemote:4902}}}] if data entity guest Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,SecureMonitorRemote:4904}}}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[1] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_RECOGNIZED_UNAVAILABLE_NO_FEE
+cmd setblock 1025 100 1024 minecraft:air
+await-cmd 15 \bRF_SWM_RECOGNIZED_ROUTE_RESTORED$ && execute if block 1025 100 1024 minecraft:air if block 1025 100 1026 minecraft:air if block 1025 101 1025 refinedstorage:autocrafter[facing=up] run say RF_SWM_RECOGNIZED_ROUTE_RESTORED
+await-cmd 15 \bRF_SWM_BEFORE_COLD_PAID$ && execute if data entity tester Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,SecureMonitorRemote:4902}}}] if data entity guest Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,SecureMonitorRemote:4904}}}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[1] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_BEFORE_COLD_PAID
+cmd data get block 1025 101 1025 refinedstorage_autocrafting.tasks[0].id
+await 10 following block data: [0-9]+L$
+botselect guest
+bot quit
+botselect tester
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1034 1034
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1034 1034
+await-cmd 40 \bRF_SWM_COLD_ARENA$ && execute if loaded 1020 99 1020 if loaded 1034 99 1020 if loaded 1020 99 1034 if loaded 1034 99 1034 in minecraft:the_nether if loaded 1020 99 1020 if loaded 1034 99 1020 if loaded 1020 99 1034 if loaded 1034 99 1034 run say RF_SWM_COLD_ARENA
+await-cmd 20 \bRF_SWM_NETHER_ENCLOSED_COLD$ && execute in minecraft:the_nether if block 1019 100 1023 minecraft:stone if block 1035 100 1023 minecraft:stone if block 1027 100 1019 minecraft:stone if block 1027 100 1035 minecraft:stone if block 1027 106 1023 minecraft:stone if block 1019 106 1019 minecraft:stone if block 1035 106 1035 minecraft:stone if block 1026 99 1023 minecraft:stone if block 1026 100 1023 minecraft:air if block 1026 101 1023 minecraft:air if block 1027 99 1023 minecraft:stone if block 1027 100 1023 minecraft:air if block 1027 101 1023 minecraft:air if block 1025 99 1022 minecraft:stone if block 1025 100 1022 minecraft:air if block 1025 101 1022 minecraft:air if block 1028 99 1023 minecraft:stone if block 1028 100 1023 minecraft:air if block 1028 101 1023 minecraft:air if block 1027 99 1022 minecraft:stone if block 1027 100 1022 minecraft:air if block 1027 101 1022 minecraft:air if block 1027 99 1024 minecraft:stone if block 1027 100 1024 minecraft:air if block 1027 101 1024 minecraft:air run say RF_SWM_NETHER_ENCLOSED_COLD
+cmd data merge block 1025 100 1025 {stored:90000L}
+botstart tester
+await 30 \[bot\] joined as tester
+botstart guest
+await 30 \[bot\] joined as guest
+botselect guest
+await-cmd 20 \bRF_SWM_NETHER_SAFE_11_GUEST$ && execute in minecraft:the_nether if block 1027 99 1023 minecraft:stone if block 1027 100 1023 minecraft:air if block 1027 101 1023 minecraft:air run say RF_SWM_NETHER_SAFE_11_GUEST
+cmd execute in minecraft:the_nether run tp guest 1027.5 100 1023.5 0 25
+await-all 15 Teleported guest && \[bot\] teleported to
+wait 0.35
+botselect tester
+await-cmd 20 \bRF_SWM_NETHER_SAFE_12_TESTER$ && execute in minecraft:the_nether if block 1027 99 1023 minecraft:stone if block 1027 100 1023 minecraft:air if block 1027 101 1023 minecraft:air run say RF_SWM_NETHER_SAFE_12_TESTER
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5 0 25
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+await-cmd 15 \bRF_SWM_COLD_PAID_PREIMAGE$ && execute if data entity tester Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,SecureMonitorRemote:4902}}}] if data entity guest Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,SecureMonitorRemote:4904}}}] if data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" if data entity guest Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[1] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_COLD_PAID_PREIMAGE
+cmd data get block 1025 101 1025 refinedstorage_autocrafting.tasks[0].id
+await 10 following block data: [0-9]+L$
+botselect guest
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 15 \bRF_SWM_SELECT_660$ && execute if data entity guest {SelectedItemSlot:2} run say RF_SWM_SELECT_660
+bot use-item main
+await-all 15 ^\[bot\] did: use-item main$ && (No permission|not allowed|cannot access)
+bot expect inventory-within 8 menu 46
+await 12 ^\[bot\] did: expect inventory-within 8 menu 46$
+await-cmd 15 \bRF_SWM_COLD_GUEST_DENIED_NO_FEE$ && execute if data entity guest Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,SecureMonitorRemote:4904}}}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[1] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_COLD_GUEST_DENIED_NO_FEE
+cmd data get block 1025 101 1025 refinedstorage_autocrafting.tasks[0].id
+await 10 following block data: [0-9]+L$
+botselect tester
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 15 \bRF_SWM_SELECT_639$ && execute if data entity tester {SelectedItemSlot:2} run say RF_SWM_SELECT_639
+bot use-item main
+await 10 ^\[bot\] did: use-item main$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:stone 1$
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:air 0$
+bot expect inventory-within 8 slot 48 minecraft:barrier 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:barrier 1$
+bot expect inventory-within 8 slot 50 minecraft:tnt 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 50 minecraft:tnt 1$
+await-cmd 15 \bRF_SWM_COLD_OWNER_ALLOWED_ACTIVE$ && execute if data entity tester Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":15L,SecureMonitorRemote:4902}}}] if data block 1025 101 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:1L}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[1] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_COLD_OWNER_ALLOWED_ACTIVE
+bot inventory-click 50 left
+await 12 ^\[bot\] did: inventory-click 50 left$
+await-cmd 15 \bRF_SWM_COLD_OWNER_CANCEL_ALL_PAID$ && execute if data entity tester Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,SecureMonitorRemote:4902}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:3L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_COLD_OWNER_CANCEL_ALL_PAID
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot expect inventory-within 8 slot 48 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:air 0$
+bot expect inventory-within 8 slot 50 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 50 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+# The original source-local policy still refuses guest; owner sees the now-empty genuine source after remote paid recovery.
+cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
+botselect guest
+cmd execute in minecraft:overworld run tp guest 1027.5 100 1023.5 0 25
+await-all 15 Teleported guest && \[bot\] teleported to
+wait 0.35
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 15 \bRF_SWM_SELECT_685$ && execute if data entity guest {SelectedItemSlot:2} run say RF_SWM_SELECT_685
+bot use-item main
+await-all 15 ^\[bot\] did: use-item main$ && (No permission|not allowed|cannot access)
+await-cmd 15 \bRF_SWM_COLD_SOURCE_GUEST_DENIED$ && execute if data entity guest Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,SecureMonitorRemote:4904}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:3L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_COLD_SOURCE_GUEST_DENIED
+botselect tester
+cmd execute in minecraft:overworld run tp tester 1027.5 100 1023.5 0 25
+await-all 15 Teleported tester && \[bot\] teleported to
+wait 0.35
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 15 \bRF_SWM_SELECT_696$ && execute if data entity tester {SelectedItemSlot:2} run say RF_SWM_SELECT_696
+bot use-item main
+await 10 ^\[bot\] did: use-item main$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot expect inventory-within 8 slot 48 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:air 0$
+bot expect inventory-within 8 slot 50 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 50 minecraft:air 0$
+await-cmd 15 \bRF_SWM_COLD_SOURCE_OWNER_EMPTY$ && execute if data entity tester Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":5L,SecureMonitorRemote:4902}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:3L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld run say RF_SWM_COLD_SOURCE_OWNER_EMPTY
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+wait 2
+await-cmd 15 \bRF_SWM_FINAL_CUSTODY$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":35L,SecureMonitorRemote:4901}}}] if data entity guest Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,SecureMonitorRemote:4903}}}] if data entity tester Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":5L,SecureMonitorRemote:4902}}}] if data entity guest Inventory[{Slot:2b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,SecureMonitorRemote:4904}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}}] if data entity guest Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:cobblestone",count:1,components:{"minecraft:custom_data":{SecureMonitorInput:4911}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{SecureMonitorSample:4913}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}},amount:3L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}},amount:1L}] if data block 1025 101 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{SecureMonitorPattern:4907}}}}] unless data block 1025 101 1025 refinedstorage_autocrafting.patterns[1] if data block 1026 100 1025 {refinedstorage_network_transmitter:{card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{SecureMonitorLink:4900,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}}} in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{SecureMonitorDecoy:4912}}}] in minecraft:overworld in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"0":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4905,"refinedstorage:security_card":{playerName:"tester",permissions:{open:1b,autocrafting:1b}}}}}}}} if data block 1025 100 1024 {refinedstorage_security_manager:{redstone:0b,cards:{"1":{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{SecureMonitorCard:4906,"refinedstorage:security_card":{playerName:"guest",permissions:{open:0b,autocrafting:0b}}}}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" in minecraft:overworld unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cobblestone",components:{"minecraft:custom_data":{SecureMonitorInput:4911}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{SecureMonitorDiamond:4910}}}}] run say RF_SWM_FINAL_CUSTODY
+bot quit
+botselect guest
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:|\[bot\] unknown step
