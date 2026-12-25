@@ -203,7 +203,11 @@ function Get-StagedModFiles {
 }
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 # A worktree's cache/ has no release jars, so point the host at the main checkout's (#59).
-$mainCache = Join-Path (Split-Path (git -C $root rev-parse --path-format=absolute --git-common-dir) -Parent) 'cache'
+$useScenarioCache = $startsEmpty -and -not $Benchmark -and -not $NoCache -and $env:MMC_SCENARIO_CACHE -ne 'off'
+$mainCache = $null
+if (-not $env:MODDEDMC_ASSET_JARS -or $useScenarioCache) {
+    $mainCache = Join-Path (Split-Path (git -C $root rev-parse --path-format=absolute --git-common-dir) -Parent) 'cache'
+}
 if (-not $env:MODDEDMC_ASSET_JARS) {
     $jars = @(Get-ChildItem $mainCache -Filter '*.jar' -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
     if ($jars) { $env:MODDEDMC_ASSET_JARS = $jars -join [IO.Path]::PathSeparator }
@@ -270,7 +274,7 @@ function Get-ScenarioKey {
 }
 $cacheFile = $null
 $packageHashes = [Collections.Generic.List[string]]::new()
-if ($startsEmpty -and -not $Benchmark -and -not $NoCache -and $env:MMC_SCENARIO_CACHE -ne 'off') {
+if ($useScenarioCache) {
     $cacheKey = Get-ScenarioKey
     $cacheFile = Join-Path $mainCache "scenario-results\$cacheKey.json"
     if (Test-Path -LiteralPath $cacheFile) {
