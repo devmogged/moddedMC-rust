@@ -28,6 +28,7 @@ const COMPACT_CHUNKS_V5: u32 = 0x0001_0000;
 const GAME_PACK_ASSETS: u32 = 0x0002_0000;
 pub const MACHINE_RECIPES: u32 = 0x0004_0000;
 pub const TYPED_MACHINE_RECIPES: u32 = 0x0008_0000;
+const GAME_PACK_ARCHIVE_SLICES: u32 = 0x0010_0000;
 const GAME_PACK_CHANNEL: &str = "moddedmc:game_pack";
 const LEGACY_PACK_FAILURE: &str = "Required resource pack could not be downloaded. Update the ModdedMC companion or ask the host for a reachable resource-pack URL.";
 
@@ -79,6 +80,20 @@ pub fn attach(server: &Server, has_mods: bool) {
 }
 
 fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
+    answer_with_pack(
+        hello,
+        catalog,
+        game_pack::available(),
+        game_pack::archive_bytes(),
+    )
+}
+
+fn answer_with_pack(
+    hello: &[u8],
+    catalog: Option<&Catalog>,
+    game_available: bool,
+    archive_bytes: Option<u32>,
+) -> Option<Vec<u8>> {
     let [v1, v2, a, b, c, d] = *hello else {
         return None;
     };
@@ -123,8 +138,11 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
         }
         if requested & ASSETS != 0 && catalog.manifest.is_some() {
             supported |= ASSETS;
-            if game_pack::available() {
+            if game_available {
                 supported |= requested & GAME_PACK_ASSETS;
+                if supported & GAME_PACK_ASSETS != 0 && archive_bytes.is_some() {
+                    supported |= requested & GAME_PACK_ARCHIVE_SLICES;
+                }
             }
         } else if requested & ZIP_ASSETS != 0 {
             supported |= ZIP_ASSETS;
@@ -147,6 +165,9 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
         {
             reply.extend_from_slice(&manifest);
             reply.extend_from_slice(&catalog.zip_sha1);
+            if supported & GAME_PACK_ARCHIVE_SLICES != 0 {
+                reply.extend_from_slice(&archive_bytes?.to_be_bytes());
+            }
         } else if supported & ZIP_ASSETS != 0 {
             reply.extend_from_slice(&catalog.zip_sha1);
         }
@@ -304,6 +325,44 @@ mod tests {
         assert_ne!(updated_flags & COMPACT_CHUNKS, 0);
         assert_ne!(updated_flags & STREAM_COMPRESSION, 0);
         assert_ne!(updated_flags & COMPACT_ENTITY_ANIMATION, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn optional_archive_slices_preserve_legacy_pack_offers() -> Result<(), &'static str> {
+        let catalog = Catalog {
+            manifest: Some([1u8; 32]),
+            zip_sha1: [2u8; 20],
+            zip_url: String::new(),
+            logical_block_models: false,
+        };
+        let old = ASSETS | super::GAME_PACK_ASSETS;
+        let new = old | super::GAME_PACK_ARCHIVE_SLICES;
+        let legacy = super::answer_with_pack(&hello(old), Some(&catalog), true, Some(20_688_184))
+            .ok_or("legacy pack offer rejected")?;
+        assert_eq!(legacy.len(), 58);
+        let upgraded = super::answer_with_pack(&hello(new), Some(&catalog), true, Some(20_688_184))
+            .ok_or("archive pack offer rejected")?;
+        assert_eq!(upgraded.len(), 62);
+        assert_eq!(&upgraded[58..], &20_688_184u32.to_be_bytes());
+        assert_eq!(&upgraded[6..58], &legacy[6..]);
+        assert_eq!(
+            super::answer_with_pack(&hello(new), Some(&catalog), true, None),
+            Some(legacy)
+        );
+        let http = super::answer_with_pack(&hello(new), Some(&catalog), false, Some(20_688_184))
+            .ok_or("HTTP pack offer rejected")?;
+        assert_eq!(http.len(), 58);
+        assert_eq!(&http[2..6], &ASSETS.to_be_bytes());
+        let no_game = super::answer_with_pack(
+            &hello(ASSETS | super::GAME_PACK_ARCHIVE_SLICES),
+            Some(&catalog),
+            true,
+            Some(20_688_184),
+        )
+        .ok_or("hashed HTTP pack offer rejected")?;
+        assert_eq!(no_game.len(), 58);
+        assert_eq!(&no_game[2..6], &ASSETS.to_be_bytes());
         Ok(())
     }
 
