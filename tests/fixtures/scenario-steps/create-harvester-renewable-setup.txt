@@ -1,0 +1,54 @@
+# Actual paid moving Harvester lanes; dry single-cell stems and vegetation, separate submerged source lane.
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2623.5 279 2617.5
+await 15 \[bot\] teleported to .*2623\.5.*2617\.5
+cmd forceload add 2613 2615 2630 2638
+await-cmd 45 HarvestNativeArenaReady$ && execute if loaded 2613 278 2615 if loaded 2613 278 2638 if loaded 2630 286 2615 if loaded 2630 286 2638 run say HarvestNativeArenaReady
+cmd fill 2613 278 2615 2630 278 2638 minecraft:smooth_stone
+cmd fill 2613 279 2615 2630 286 2638 minecraft:air
+cmd setblock 2620 280 2620 create:creative_motor[facing=up]
+await-cmd 12 Speed=16 && kinetics 2620 280 2620
+cmd kinetics 2620 280 2620 0
+await-cmd 12 Speed=0 && kinetics 2620 280 2620
+cmd setblock 2620 281 2620 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2615 281 2620 2619 281 2620 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2621 281 2620 minecraft:slime_block
+cmd setblock 2621 281 2621 minecraft:slime_block
+cmd setblock 2622 281 2621 create:mechanical_harvester[facing=east]
+cmd setblock 2621 281 2619 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 2621 281 2619 container.26 with minecraft:emerald[minecraft:custom_data={HarvestCarrier:2620}] 13
+cmd fill 2623 280 2620 2628 280 2623 minecraft:smooth_stone
+cmd fill 2623 280 2621 2624 280 2621 minecraft:sand
+cmd fill 2623 280 2622 2624 280 2622 minecraft:water[level=0]
+cmd setblock 2625 280 2621 minecraft:dirt
+cmd setblock 2626 280 2621 minecraft:crimson_nylium
+cmd setblock 2623 281 2621 minecraft:sugar_cane[age=15]
+cmd setblock 2624 281 2621 minecraft:sugar_cane[age=0]
+cmd setblock 2625 281 2621 minecraft:oak_sapling[stage=0]
+cmd setblock 2626 281 2621 minecraft:crimson_fungus
+cmd setblock 2620 280 2631 create:creative_motor[facing=up]
+await-cmd 12 Speed=16 && kinetics 2620 280 2631
+cmd kinetics 2620 280 2631 0
+await-cmd 12 Speed=0 && kinetics 2620 280 2631
+cmd setblock 2620 281 2631 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2615 281 2631 2619 281 2631 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2621 281 2631 minecraft:slime_block
+cmd setblock 2621 281 2632 minecraft:slime_block
+cmd setblock 2622 281 2632 create:mechanical_harvester[facing=east]
+cmd setblock 2621 281 2630 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 2621 281 2630 container.26 with minecraft:emerald[minecraft:custom_data={HarvestCarrier:2631}] 13
+cmd fill 2623 280 2631 2628 280 2634 minecraft:smooth_stone
+cmd fill 2623 280 2632 2628 280 2632 minecraft:sand
+cmd fill 2624 281 2632 2626 281 2632 minecraft:water[level=0]
+cmd setblock 2624 281 2632 minecraft:kelp[age=25]
+cmd setblock 2625 281 2632 minecraft:kelp[age=0]
+cmd setblock 2626 281 2632 minecraft:seagrass
+await-cmd 20 HarvestDrySourceReady$ && execute if block 2622 281 2621 create:mechanical_harvester[facing=east] if data block 2621 281 2619 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:2620}}}] if block 2623 281 2621 minecraft:sugar_cane[age=15] if block 2624 281 2621 minecraft:sugar_cane[age=0] if block 2625 281 2621 minecraft:oak_sapling[stage=0] if block 2626 281 2621 minecraft:crimson_fungus run say HarvestDrySourceReady
+await-cmd 20 HarvestWetSourceReady$ && execute if block 2622 281 2632 create:mechanical_harvester[facing=east] if data block 2621 281 2630 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:2631}}}] if block 2624 281 2632 minecraft:kelp[age=25] if block 2625 281 2632 minecraft:kelp[age=0] if block 2626 281 2632 minecraft:seagrass run say HarvestWetSourceReady
+cmd gamemode survival tester
+cmd kinetics 2620 280 2620 -128
+cmd kinetics 2620 280 2631 -128

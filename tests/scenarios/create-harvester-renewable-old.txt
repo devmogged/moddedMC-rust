@@ -1,0 +1,15 @@
+# Actual old mismatch: mature and immature cut stems both pay; missing vanilla vegetation.
+mods target/mods/create.mmc
+config-file ../fixtures/create-harvester-renewable/replant.toml create/server.toml
+start
+steps create-harvester-renewable-setup
+await-cmd 20 HarvestDryOldTerrain$ && execute if block 2627 281 2621 create:mechanical_harvester[facing=east] if data block 2626 281 2619 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:2620}}}] if block 2623 281 2621 minecraft:air if block 2624 281 2621 minecraft:air if block 2625 281 2621 minecraft:oak_sapling[stage=0] if block 2626 281 2621 minecraft:crimson_fungus run say HarvestDryOldTerrain
+await-cmd 20 HarvestDryOldStemCount$ && execute if data block 2626 281 2619 Items[{id:"minecraft:sugar_cane",count:2}] run say HarvestDryOldStemCount
+await-cmd 20 HarvestDryOldSapling$ && execute unless data block 2626 281 2619 Items[{id:"minecraft:oak_sapling"}] run say HarvestDryOldSapling
+await-cmd 20 HarvestDryOldFungus$ && execute unless data block 2626 281 2619 Items[{id:"minecraft:crimson_fungus"}] run say HarvestDryOldFungus
+await-cmd 20 HarvestWetOldTerrain$ && execute if block 2627 281 2632 create:mechanical_harvester[facing=east] if data block 2626 281 2630 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:2631}}}] if block 2624 281 2632 minecraft:water[level=0] if block 2625 281 2632 minecraft:water[level=0] if block 2626 281 2632 minecraft:seagrass run say HarvestWetOldTerrain
+await-cmd 20 HarvestWetOldStemCount$ && execute if data block 2626 281 2630 Items[{id:"minecraft:kelp",count:2}] run say HarvestWetOldStemCount
+await-cmd 20 HarvestWetOldNoSeagrassItem$ && execute unless data block 2626 281 2630 Items[{id:"minecraft:seagrass"}] run say HarvestWetOldNoSeagrassItem
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
