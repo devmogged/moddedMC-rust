@@ -466,7 +466,7 @@ fn vehicle_edit(
                         trial,
                     )
             }
-            NativeDelta::Replace(_) | NativeDelta::Batch(..) => false,
+            NativeDelta::Replace(_) | NativeDelta::Batch(..) | NativeDelta::RawWear => false,
         }
     {
         return None;
