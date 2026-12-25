@@ -578,7 +578,8 @@ fn applying_a_wireless_card_copies_mode_without_creating_unpaid_upgrades() {
 
     // Released cards written before mode was present decode to Ignore, not
     // the current target's mode and not an implicit paid upgrade.
-    let Value::Compound(saved_card) = card.config.get_mut("refinedstorage_wireless").unwrap() else {
+    let Value::Compound(saved_card) = card.config.get_mut("refinedstorage_wireless").unwrap()
+    else {
         panic!("missing wireless configuration");
     };
     assert!(saved_card.remove("redstone").is_some());
