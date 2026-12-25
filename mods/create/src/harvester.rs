@@ -318,7 +318,9 @@ fn harvest(world: World<'_>, pos: Pos, entry: &PaletteEntry) -> Option<Harvest> 
             && (is_growing_plant(name)
                 || vegetation
                 || tags.contains("block", "minecraft:flowers", name)))
-    .then_some(Harvest::Cut { reserve_seed: false })
+    .then_some(Harvest::Cut {
+        reserve_seed: false,
+    })
 }
 
 pub fn can_harvest(world: World<'_>, pos: Pos) -> bool {
