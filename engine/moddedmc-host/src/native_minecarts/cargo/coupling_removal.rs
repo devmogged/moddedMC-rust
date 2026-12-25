@@ -182,7 +182,7 @@ fn settle_exact(
         .collect::<Vec<_>>();
     let mut guards = Vec::with_capacity(neighbors.len());
     let mut positions = Vec::with_capacity(neighbors.len());
-    let mut mask = 0_u8;
+    let mut mask = 0u8;
     let from = actor.pos.load();
     for (index, neighbor) in &neighbors {
         let Some(peer) = neighbor.cast_any().downcast_ref::<AbstractMinecart>() else {
@@ -202,7 +202,7 @@ fn settle_exact(
         };
         guards.push(mutation);
         positions.push(position);
-        mask |= 1_u8 << *index;
+        mask |= 1u8 << *index;
     }
     // Keep unsupported relationships exactly as before; they receive no new
     // output. The actual native destruction remains admissible.
@@ -224,6 +224,7 @@ fn settle_exact(
         replacement,
     };
     commit_refunds(world, &server, positions, item, &archive)?;
+    drop(guards);
     Some(mask)
 }
 
