@@ -124,8 +124,10 @@ cmd clear TestClient minecraft:sugar_cane 0
 expect Found 1 matching item
 cmd execute if data block 11 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:11}}}] unless data block 11 151 10 Items[{id:"minecraft:sugar_cane"}] run say HarvestStockDryCollectedNoDuplicate
 expect HarvestStockDryCollectedNoDuplicate$
-client camera {"pos":[11.5,152,19.5],"yaw":0,"pitch":50}
-client look_at {"pos":[11.5,151.55,21.03]}
+cmd execute if block 14 149 21 minecraft:smooth_stone if block 14 150 21 minecraft:air if block 14 151 21 minecraft:air if block 13 150 21 minecraft:air if block 13 151 21 minecraft:air if block 12 151 21 minecraft:air if block 11 151 21 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 11 151 21 Items[{Slot:0b,id:"minecraft:kelp",count:1}] if data block 11 151 21 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{HarvestCarrier:22}}}] run say HarvestStockWetSidePhysicalReady
+expect HarvestStockWetSidePhysicalReady$
+client camera {"pos":[14.5,150,21.5],"yaw":90,"pitch":0}
+client look_at {"pos":[11.925,151.55,21.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[11,151,21]}
 client-step 8 use {"ticks":1}
 client read_screen
