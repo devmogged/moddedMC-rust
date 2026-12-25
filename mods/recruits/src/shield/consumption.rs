@@ -73,6 +73,36 @@ fn status_use(component: &Value) -> bool {
     })
 }
 
+/// The complete remainder is already reserved durably by `prepare_reserved_meal`.
+/// Only borrow the live hand when restart recovery also recognizes the resulting
+/// container. A different item or a count-changing template stays on the old path.
+fn recoverable_container(template: &Value) -> bool {
+    let Value::Compound(item) = template else {
+        return false;
+    };
+    matches!(item.get("id"), Some(Value::String(id)) if matches!(id.as_str(), "minecraft:bowl" | "minecraft:glass_bottle"))
+        && item
+            .keys()
+            .all(|key| matches!(key.as_str(), "id" | "count" | "components"))
+        && matches!(
+            item.get("count"),
+            None | Some(Value::Int(1)) | Some(Value::Byte(1))
+        )
+        && match item.get("components") {
+            None => true,
+            Some(Value::Compound(patch)) => patch.keys().all(|key| {
+                matches!(
+                    key.as_str(),
+                    "minecraft:custom_data"
+                        | "minecraft:custom_name"
+                        | "minecraft:item_name"
+                        | "minecraft:lore"
+                )
+            }),
+            _ => false,
+        }
+}
+
 fn native_meal_with(state: &Recruit, stack: &[u8], has_native_use: impl Fn() -> bool) -> bool {
     if state.equipment[1]
         .as_deref()
@@ -101,6 +131,9 @@ fn native_meal_with(state: &Recruit, stack: &[u8], has_native_use: impl Fn() -> 
                         // made edible by FOOD alone need not have a native use to finish.
                         "minecraft:food" => has_native_use(),
                         "minecraft:consumable" => status_use(value) && has_native_use(),
+                        "minecraft:use_remainder" => {
+                            recoverable_container(value) && has_native_use()
+                        }
                         // This is the vanilla recipe's effect payload, not an
                         // override of its use duration or single bowl remainder.
                         "minecraft:suspicious_stew_effects" => item == "minecraft:suspicious_stew",
@@ -266,6 +299,45 @@ mod tests {
             assert!(!status_use(&usage(duration, "eat", &["clear_all_effects"])));
         }
         assert!(!status_use(&usage(1.6, "block", &["clear_all_effects"])));
+    }
+
+    #[test]
+    fn only_a_single_recoverable_bowl_or_bottle_can_replace_the_use_remainder() {
+        let template = |id: &str, count: i32, component: &str| {
+            Value::Compound(HashMap::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(count)),
+                (
+                    "components".into(),
+                    Value::Compound(HashMap::from([(
+                        component.into(),
+                        Value::Compound(HashMap::new()),
+                    )])),
+                ),
+            ]))
+        };
+        for id in ["minecraft:bowl", "minecraft:glass_bottle"] {
+            assert!(recoverable_container(&template(
+                id,
+                1,
+                "minecraft:custom_data"
+            )));
+            assert!(!recoverable_container(&template(
+                id,
+                2,
+                "minecraft:custom_data"
+            )));
+            assert!(!recoverable_container(&template(
+                id,
+                1,
+                "minecraft:consumable"
+            )));
+        }
+        assert!(!recoverable_container(&template(
+            "minecraft:diamond",
+            1,
+            "minecraft:custom_data"
+        )));
     }
 
     #[test]

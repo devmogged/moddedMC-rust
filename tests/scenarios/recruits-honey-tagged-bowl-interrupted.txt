@@ -1,0 +1,26 @@
+# -Seed 1799152104185914547
+# Save while a real drink is in progress. A reboot must restore the shield, keep both
+# effects and return the paid-for marked bowl just once.
+mods target\mods\recruits.mmc
+start
+steps recruits-reserve-drink-setup
+cmd item replace entity alice hotbar.0 with minecraft:honey_bottle[minecraft:custom_data={honey:745},minecraft:use_remainder={id:"minecraft:bowl",components:{"minecraft:custom_data":{cup:745}}}] 2
+await-cmd 15 ^Test passed && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:honey_bottle",components:{"minecraft:use_remainder":{id:"minecraft:bowl",components:{"minecraft:custom_data":{cup:745}}}}}]}]
+steps recruits-reserve-drink-handoff
+# The reserve decision is durable while the real marked dose is still in the hand.
+# Do not finish the use, thaw or manually restore the shield before the save.
+await-cmd 10 ^Test passed && execute if entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:night_vision"},{id:"minecraft:poison"}]}]
+cmd save-all flush
+await 60 Saved the game
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop
+start
+steps recruits-reserve-tagged-bowl-recovery
+await-cmd 15 ^Test passed && execute if entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:night_vision"},{id:"minecraft:poison"}]}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{honey:745},"minecraft:use_remainder":{id:"minecraft:bowl",components:{"minecraft:custom_data":{cup:745}}}}}]}]
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honey_bottle"}}]
+await 10 ^Test passed$
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop
