@@ -56,6 +56,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::Data,
         EntitiesExtension::Movement,
         EntitiesExtension::DamageAccepted,
+        EntitiesExtension::DamageRejected,
     ] {
         entities::require()?.require_extension(extension)?;
     }
@@ -68,6 +69,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     }
     let ai = mob_ai::require()?;
     ai.require_extension(MobAiExtension::VanillaGoals)?;
+    ai.require_extension(MobAiExtension::DamageSource)?;
     ai.require_native_panic_state()?;
     mob_ai::require_timed_goals()?;
     mob_ai::require_stateful_goals()?;
@@ -128,9 +130,9 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         ID,
         crate::mob_catalog::interact,
     )?;
-    entities::require()
-        .map_err(unavailable)?
-        .on_damage_accepted(reg, ID, crate::mob_catalog::accepted_hurt)
+    let entities = entities::require().map_err(unavailable)?;
+    entities.on_damage_accepted(reg, ID, crate::mob_catalog::accepted_hurt)?;
+    entities.on_damage_rejected(reg, ID, rejected_lightning)
 }
 
 pub(crate) fn register_actor(
@@ -182,6 +184,27 @@ fn charged(mob: Entity<'_>) -> bool {
 
 pub(crate) fn accepted_lightning(mob: Entity<'_>, source: &str) {
     if source == "minecraft:lightning_bolt" && !charged(mob) {
+        mob.set_opaque_data(CHARGED, &[1]);
+    }
+}
+
+/// The released `thunderHit` charges even if inherited damage is rejected.
+/// Require a live direct `LightningBolt`, not just a damage-type key.
+fn rejected_lightning(world: World<'_>, mob: Entity<'_>, source: &str, _: f32) {
+    if source != "minecraft:lightning_bolt" || charged(mob) || mob.flags() & ENTITY_ALIVE == 0 {
+        return;
+    }
+    let (Ok(ai), Ok(entities)) = (mob_ai::require(), entities::require()) else {
+        return;
+    };
+    let Some((_, direct)) = ai.damage_source() else {
+        return;
+    };
+    if direct >= 0
+        && entities.with_entity(world, direct, |bolt| {
+            bolt.registry_id() == "minecraft:lightning_bolt" && bolt.flags() & ENTITY_ALIVE != 0
+        }) == Some(true)
+    {
         mob.set_opaque_data(CHARGED, &[1]);
     }
 }
