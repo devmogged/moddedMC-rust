@@ -200,7 +200,7 @@ def nested_loot(value):
             yield from nested_loot(child)
 
 
-def children(kind, value):
+def children(kind, value, *, known_optional):
     if kind == PROCESSOR:
         yield from processors(value)
         return
@@ -232,12 +232,11 @@ def children(kind, value):
     elif kind == BIOME_TAG:
         for member in entries(value.get("values")):
             name, required = tag_member(member)
-            if not required:
-                continue
-            if name.startswith("#"):
-                yield BIOME_TAG, name[1:]
-            else:
-                yield BIOME, name
+            child, name = (BIOME_TAG, name[1:]) if name.startswith("#") else (BIOME, name)
+            # "required: false" means absent may be ignored, not that a
+            # known existing biome or nested tag has no effect on placement.
+            if required or known_optional(child, name):
+                yield child, name
     elif kind in {BIOME, FEATURE}:
         raise ValueError(f"review {kind} definition")
     elif kind == POOL:
@@ -260,6 +259,17 @@ def inspect(release, *, port=None, patterns=(), package=None):
     local = local_data(port) if port else None
     data = local if port else release.data
     source = indexed(release)
+
+    def release_defines(path):
+        # Include malformed or conflicting archive members: a present, invalid
+        # override must not quietly fall through to an engine resource.
+        return ("data", path) in release.hashes
+
+    def known_optional(kind, name):
+        path = resource(kind, name)
+        return (path in data or release_defines(path)
+                or (path.startswith("minecraft/") and (VANILLA / path).is_file()))
+
     roots = sorted(p for p in data if p.split("/", 1)[1].startswith(SET + "/"))
     for pattern in patterns:
         if not any(fnmatch.fnmatchcase(root, pattern) for root in roots):
@@ -285,21 +295,22 @@ def inspect(release, *, port=None, patterns=(), package=None):
                             raise ValueError(value["review"][0])
                         digests[path] = release.hashes["other", source[path]]
                     else:
+                        if local is None and path in release.issues:
+                            raise ValueError(release.issues[path])
                         if path not in data:
                             raise ValueError("missing definition")
                         if local is not None:
                             raw = safe_path(local[path]).read_bytes()
                             value, digest = decode(raw, path)
                         else:
-                            if path in release.issues:
-                                raise ValueError(release.issues[path])
                             value, raw = release.data[path]
                             digest = release.hashes["data", path]
                         files[path] = raw
                         digests[path] = digest
-                    for child, name in children(kind, value):
+                    for child, name in children(kind, value, known_optional=known_optional):
                         target = resource(child, name)
-                        if target.startswith("minecraft/") and target not in data and target not in source:
+                        if (target.startswith("minecraft/") and target not in data
+                                and target not in source and not release_defines(target)):
                             if child in (POOL, PROCESSOR) and key(name) == "minecraft:empty":
                                 continue
                             if target not in builtins:
