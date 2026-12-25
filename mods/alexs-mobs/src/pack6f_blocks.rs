@@ -994,15 +994,29 @@ fn commit_capsid_conversion<T>(
 // addition crosses 1 and the twenty-first eligible tick tries the transfer.
 const CAPSID_LIFT_TICKS: u8 = 21;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UpperReceiver {
+    Capsid(u64),
+    Furnace,
+}
+
 #[derive(Default)]
 struct CapsidRise {
-    pair: Option<(u64, u64)>,
+    pair: Option<(u64, UpperReceiver)>,
     ticks: u8,
 }
 
 impl CapsidRise {
     fn attempt(&mut self, lower: u64, upper: u64) -> bool {
         if lower == 0 || upper == 0 {
+            *self = Self::default();
+            return false;
+        }
+        self.advance(lower, UpperReceiver::Capsid(upper))
+    }
+
+    fn advance(&mut self, lower: u64, upper: UpperReceiver) -> bool {
+        if lower == 0 {
             *self = Self::default();
             return false;
         }
@@ -1085,6 +1099,68 @@ fn tick_capsid_lift(
     );
 }
 
+/// A Capsid below a vanilla furnace deliberately queries its UP face, not
+/// the physically adjoining DOWN face. That single input slot can accept an
+/// entire marked offer in one existing journal decision, or nothing.
+fn tick_capsid_furnace(
+    world: World<'_>,
+    rise: &mut CapsidRise,
+    (pos, lower, source): (Pos, &EntitySnapshot, &Capsid),
+    (above, state): (Pos, u32),
+) {
+    const UP: u8 = 1;
+    // The physical receiver is re-read and compared at commit. A lit or
+    // rotated furnace still has an upper container throughout the rise.
+    if !rise.advance(lower.incarnation, UpperReceiver::Furnace) {
+        return;
+    }
+    let (Some(stack), Ok(containers), Ok(atomic)) = (
+        source
+            .stack
+            .as_ref()
+            .and_then(|n| fastnbt::to_bytes(n).ok()),
+        containers::require(),
+        containers::require_ticking_mixed_item_transfer(),
+    ) else {
+        return;
+    };
+    let Some(input) = containers.at(world, above, UP) else {
+        return;
+    };
+    if input.slots() != Some(1) {
+        return;
+    }
+    // A failed or partial offer never debits the Capsid, and a changed
+    // furnace preimage cannot be used to pay the source afterwards.
+    let expected = input.stack(0).unwrap_or_default();
+    if !input
+        .insert(0, &stack, true)
+        .is_some_and(|rest| rest.is_empty())
+    {
+        return;
+    }
+    let cleared = Capsid {
+        scare: source.scare,
+        ..Capsid::default()
+    };
+    let Some(debit) = cleared.replacement(lower) else {
+        return;
+    };
+    atomic.compare(
+        &input,
+        0,
+        state,
+        &expected,
+        &stack,
+        true,
+        &[Participant {
+            position: pos,
+            expected: lower,
+            replacement: &debit,
+        }],
+    );
+}
+
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Ok(c) = content::require() else { return };
     tick_beaks(world, events, c);
@@ -1139,7 +1215,6 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             tick_capsid_lift(world, rise, (pos, &snapshot, &data), (above, state[0]));
             continue;
         }
-        *rise = CapsidRise::default();
         let migrating = data.capsid_recipe.is_none();
         if migrating {
             let legacy = data.stack.as_ref().and_then(legacy_capsid_recipe);
@@ -1169,9 +1244,20 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                 if let Some(after) = data.replacement(&snapshot) {
                     world.compare_entity(pos, &snapshot, &after);
                 }
+            } else if c.describe_state(state[0]).is_some_and(|name| {
+                matches!(
+                    name.split('[').next(),
+                    Some("minecraft:furnace" | "minecraft:smoker" | "minecraft:blast_furnace")
+                )
+            }) {
+                tick_capsid_furnace(world, rise, (pos, &snapshot, &data), (above, state[0]));
+                continue;
             }
+            *rise = CapsidRise::default();
             continue;
         };
+        // Non-Capsid receivers cannot interrupt the source's active recipe.
+        *rise = CapsidRise::default();
         // The source converts only when transformTime exceeds its effective duration.
         if !data.ready(recipe.duration) {
             let play_scare = data.advance_transform(
@@ -1369,6 +1455,19 @@ mod capsid_conservation_tests {
             assert!(!rise.attempt(11, 22));
         }
         assert!(rise.attempt(11, 22));
+    }
+
+    #[test]
+    fn switching_between_a_managed_capsid_and_a_furnace_starts_a_new_rise() {
+        let mut rise = CapsidRise::default();
+        for _ in 0..CAPSID_LIFT_TICKS - 1 {
+            assert!(!rise.attempt(11, 22));
+        }
+        for _ in 0..CAPSID_LIFT_TICKS - 1 {
+            assert!(!rise.advance(11, UpperReceiver::Furnace));
+        }
+        assert!(rise.advance(11, UpperReceiver::Furnace));
+        assert!(!rise.attempt(11, 22));
     }
 
     #[test]
