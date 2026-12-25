@@ -63,6 +63,7 @@ mod mantis_shrimp;
 mod manual_bucket;
 mod mimic_octopus;
 mod mimicube;
+mod mob_type;
 mod moose;
 mod mud_ball;
 mod mudskipper;

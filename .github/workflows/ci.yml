@@ -189,7 +189,7 @@ jobs:
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
-      - name: Test Lobster ground movement on the exact draft host
+      - name: Test Alex fish movement and Hawk sting on the exact draft host
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 3778 && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 24
         shell: bash
@@ -218,8 +218,8 @@ jobs:
           bot="$PWD/engine/target/debug/moddedmc-bot"
           sha256sum "$host" "$bot" "$mods/alexs-mobs.mmc"
           port=30771
-          for case in cod pupfish restart bucket; do
-            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/alexs-mobs-lobster-ground-flop-$case.txt" -RunDir "run/ci-alex-lobster-$case" -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods"
+          for case in lobster-ground-flop-{cod,pupfish,restart,bucket} hawk-sting-{cod,lobster} sting-creature-type; do
+            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/alexs-mobs-$case.txt" -RunDir "run/ci-alex-$case" -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods"
             port=$((port + 2))
           done
       - name: Prune engine workspace crates before caching
