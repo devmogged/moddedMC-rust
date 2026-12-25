@@ -35,6 +35,18 @@ class ChorusSeam(unittest.TestCase):
         self.assertTrue(border.isdisjoint(self.south))
         self.assertFalse(seam.explain(self.flat, self.south, self.south)[-1])
 
+    def test_unmodeled_changes_report_their_chunk_without_claiming_parity(self):
+        data = dict(self.north)
+        for pos in [(1982, 76, -288), (1982, 77, -288), (1990, 78, -296)]:
+            data[pos] = (seam.PLANT, ())
+        with self.assertRaises(ValueError) as failure:
+            seam.explain(self.flat, data, self.south)
+        message = str(failure.exception)
+        self.assertIn("native north-first, Java south-first on 81 modeled positions only", message)
+        self.assertIn("3 additional chorus differences", message)
+        self.assertIn("first (1982, 76, -288)", message)
+        self.assertIn("counts by chunk: (123, -18): 2, (124, -19): 1", message)
+
     def test_connections_are_not_symmetrized_after_growth(self):
         for model in (self.north, self.south):
             self.assertEqual(dict(model[1984, 45, -289][1])["east"], "false")

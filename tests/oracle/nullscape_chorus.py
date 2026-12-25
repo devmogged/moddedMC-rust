@@ -250,8 +250,17 @@ def explain(heights, native, reference):
 
     orders = identify(native), identify(reference)
     delta = {p for p in native.keys() | reference.keys() if native.get(p) != reference.get(p)}
-    if delta - domain:
-        raise ValueError("inconclusive: other chorus differences outside the modeled positions")
+    outside = delta - domain
+    if outside:
+        # Keep an unexplained mismatch a hard failure. Do not attribute a whole
+        # neighboring chunk to the two trees just because their own sites match.
+        counts = Counter((x // 16, z // 16) for x, _, z in outside)
+        by_chunk = ", ".join(f"{chunk}: {count}" for chunk, count in sorted(counts.items()))
+        raise ValueError(
+            f"inconclusive: native {orders[0]}, Java {orders[1]} on {len(domain)} modeled "
+            f"positions only; {len(outside)} additional chorus differences outside the model "
+            f"(first {min(outside)}; counts by chunk: {by_chunk})"
+        )
     return trace, orders, len(domain), delta
 
 
