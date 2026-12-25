@@ -387,8 +387,8 @@ jobs:
     permissions:
       contents: read
     env:
-      PAIR_HEAD: '18d37a3b822dc52afde8275fc92bf8ce1083e0e9'
-      PAIR_TREE: 'c721eab79496228191b81220b51335078391a280'
+      PAIR_HEAD: '7fa67ea4cd5df383901abad6979634db6dfe22a5'
+      PAIR_TREE: '11da653848b0f472a08d59b5c13b3604d002e8b6'
       PAIR_ENGINE: '03474f731e47ffd03394dd2d32e2e52d7d2fa9c5'
       CARGO_INCREMENTAL: '0'
     steps:
