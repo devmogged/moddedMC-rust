@@ -1,9 +1,12 @@
 """Run trusted client fixtures in isolated worlds against one pinned selection of native packages."""
 
+import concurrent.futures
 import hashlib
 import json
 import os
+import queue
 import re
+import threading
 import subprocess
 import sys
 import tempfile
@@ -228,12 +231,46 @@ def verify(entries, args):
     env = dict(os.environ, MODDEDMC_PACKAGED_ASSETS_ONLY="0" if assets else "1",
                MODDEDMC_ASSET_JARS=os.pathsep.join(assets), MMC_CLIENT_WAIT="block")
     save()
-    for row in report["cases"]:
-        if row["status"] != "blocked":
-            run(row, root, server, bot, harness, env, args.port_number)
-            save()
+    jobs_raw = getattr(args, "jobs", None)
+    if jobs_raw is None:
+        jobs_raw = os.environ.get("MMC_PORT_JOBS", "").strip() or "1"
+    jobs = int(jobs_raw)
+    if jobs < 1:
+        raise ValueError("jobs must be positive")
+    runnable = [row for row in report["cases"] if row["status"] != "blocked"]
+    if jobs == 1 or len(runnable) <= 1:
+        for row in report["cases"]:
+            if row["status"] != "blocked":
+                run(row, root, server, bot, harness, env, args.port_number)
+                save()
+            if not args.json:
+                port_checks.show_case(row)
+    else:
+        workers = min(jobs, len(runnable))
+        if args.port_number + (workers - 1) * 2 + 1 > 65535:
+            raise ValueError("port range exhausted for parallel --jobs")
         if not args.json:
-            port_checks.show_case(row)
+            for row in report["cases"]:
+                if row["status"] == "blocked":
+                    port_checks.show_case(row)
+        ports = queue.Queue()
+        for slot in range(workers):
+            ports.put(args.port_number + slot * 2)
+        io_lock = threading.Lock()
+
+        def run_one(row):
+            port = ports.get()
+            try:
+                run(row, root, server, bot, harness, env, port)
+            finally:
+                ports.put(port)
+            with io_lock:
+                save()
+                if not args.json:
+                    port_checks.show_case(row)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            list(pool.map(run_one, runnable))
     if (any(port_server.digest(p) != report["inputs"][p.name] for p in files)
             or any(port_server.digest(Path(r["jar"])) != r["sha256"] for r in report["releases"])):
         report["reason"] = "client inputs changed during the batch"
