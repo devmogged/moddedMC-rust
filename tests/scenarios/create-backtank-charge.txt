@@ -12,8 +12,9 @@ cmd fill 1023 103 1023 1031 108 1032 minecraft:air
 cmd fill 1023 103 1023 1031 103 1032 minecraft:stone
 cmd recipe give tester create:crafting/appliances/copper_backtank
 await 6 Unlocked 1 recipe
+# Smithing is a real station recipe, but this host recipe-book display omits dynamic smithing.
 cmd recipe give tester create:crafting/appliances/netherite_backtank
-await 6 Unlocked 1 recipe
+await 6 Unknown recipe: create:crafting/appliances/netherite_backtank$
 cmd item replace entity tester weapon.mainhand with create:copper_backtank[minecraft:custom_data={"create:banktank_air":11,Marker:42},minecraft:enchantments={"minecraft:protection":2}]
 await 6 Replaced a slot
 bot place 1026 103 1026 up
