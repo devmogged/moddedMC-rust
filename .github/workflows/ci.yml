@@ -218,7 +218,20 @@ jobs:
           host="$PWD/engine/target/debug/pack-dev"
           bot="$PWD/engine/target/debug/moddedmc-bot"
           sha256sum "$host" "$bot" "$mods/host-player-use-cancel-fixture.mmc"
-          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/host-player-use-cancel.txt -RunDir run/ci-legendary-player-use -Port 30324 -Seed 42 -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods"
+          status=0
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/host-player-use-cancel.txt -RunDir run/ci-legendary-player-use -Port 30324 -Seed 42 -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods" || {
+            grep -E -i 'player use cancel probe|command.*unknown|unknown.*command|failed to register|panicked|Exception' run/ci-legendary-player-use/scenario.log | tail -30 || true
+            status=1
+          }
+          # A separate original-free public package: only the real Frostbitten Golem should turn on death.
+          moddir="$RUNNER_TEMP/legendary-stock-mods"
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate legendary-monsters -ManifestPath mods/legendary-monsters/Cargo.toml -OutDir "$moddir"
+          sha256sum "$moddir/legendary-monsters.mmc"
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/legendary-monsters-frostbitten-death-facing.txt -RunDir run/ci-legendary-death-facing -Port 30328 -Seed 12345 -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$moddir" || {
+            grep -E -i 'facing_sample|frost180|frost90|guardian180|Health|Rotation|Unknown|failed to register|panicked' run/ci-legendary-death-facing/scenario.log | tail -30 || true
+            status=1
+          }
+          exit "$status"
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
         working-directory: engine
