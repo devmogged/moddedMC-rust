@@ -1,0 +1,64 @@
+# Survival controls for the two physical templates used by the same logical pot.
+seed 4502
+area 0 147 0 15 155 12
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill 0 149 0 15 149 12 minecraft:stone
+cmd fill 0 150 0 15 154 12 minecraft:air
+cmd setblock 3 150 6 farmersdelight:cooking_pot[facing=north,support=none,waterlogged=false]
+cmd setblock 8 150 6 farmersdelight:cooking_pot[facing=east,support=none,waterlogged=true]
+client join
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[3.5,150,3.5],"yaw":0,"pitch":25}
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[3.5,150.45,6.35]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,150,6]}
+client-step 8 attack {"ticks":5}
+client-step 8 wait_ticks {"ticks":6}
+cmd execute if block 3 150 6 farmersdelight:cooking_pot unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed
+client assert_sound {"id":"minecraft:block.lantern.hit","since_tick":0}
+client-step 24 attack {"ticks":20}
+client-step 8 wait_ticks {"ticks":6}
+cmd execute if block 3 150 6 minecraft:air if block 8 150 6 farmersdelight:cooking_pot[waterlogged=true]
+expect ^Test passed
+client assert_sound {"id":"minecraft:block.lantern.break","since_tick":0}
+client camera {"pos":[3.5,150,6.5],"yaw":0,"pitch":0}
+client-step 35 wait_ticks {"ticks":30}
+cmd clear TestClient farmersdelight:cooking_pot 0
+expect ^Found 1 matching item
+cmd clear TestClient farmersdelight:cooking_pot
+# A non-reserved string still breaks instantly by hand.
+cmd setblock 13 150 6 minecraft:tripwire
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[13.5,150,3.5],"yaw":0,"pitch":25}
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[13.5,150.075,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[13,150,6]}
+client-step 4 attack {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if block 13 150 6 minecraft:air
+expect ^Test passed
+client camera {"pos":[8.5,150,3.5],"yaw":0,"pitch":25}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=11,minecraft:custom_data={PotTrial:4502}]
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[8.5,150.45,6.35]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,6]}
+client-step 10 attack {"ticks":5}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if block 8 150 6 minecraft:water[level=0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond_pickaxe",components:{"minecraft:damage":12,"minecraft:custom_data":{PotTrial:4502}}}]
+expect ^Test passed
+# Collect the second item without assuming which way the released water flowed.
+cmd tp @e[type=minecraft:item,nbt={Item:{id:"farmersdelight:cooking_pot"}}] TestClient
+client-step 35 wait_ticks {"ticks":30}
+cmd clear TestClient farmersdelight:cooking_pot 0
+expect ^Found 1 matching item
+cmd clear TestClient farmersdelight:cooking_pot
+client assert_no_render_errors
+stop

@@ -2666,6 +2666,7 @@ struct LocalAssets {
     fixed_tripwire_blocks: BTreeSet<String>,
     dual_tool_wood_blocks: BTreeSet<String>,
     dispenser_mining_blocks: BTreeSet<String>,
+    brewing_stand_mining_blocks: BTreeSet<String>,
 }
 
 type MultipartNativeValues = BTreeMap<String, BTreeSet<String>>;
@@ -2692,6 +2693,7 @@ struct Pack {
     fixed_tripwire_blocks: BTreeSet<String>,
     dual_tool_wood_blocks: BTreeSet<String>,
     dispenser_mining_blocks: BTreeSet<String>,
+    brewing_stand_mining_blocks: BTreeSet<String>,
     jars: HashMap<String, Option<AssetJar>>,
     jar_namespaces: JarNamespaces,
     missing: bool,
@@ -3065,6 +3067,17 @@ fn dispenser_mining_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool 
     let donor = Block::DISPENSER.default_state;
     entry.physical_state.to_block() == &Block::DISPENSER
         && entry.carrier.to_block() != &Block::DISPENSER
+        && entry.carrier.vanilla_view() != entry.carrier
+        && entry.state.hardness.to_bits() == donor.hardness.to_bits()
+        && entry.state.tool_required() == donor.tool_required()
+}
+
+/// Dry cauldron and wet slab collision templates do not describe mining.
+fn brewing_stand_mining_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool {
+    let template = entry.physical_state.to_block();
+    let donor = Block::BREWING_STAND.default_state;
+    (template == &Block::CAULDRON || template == &Block::STONE_SLAB)
+        && entry.carrier.to_block() == &Block::TRIPWIRE
         && entry.carrier.vanilla_view() != entry.carrier
         && entry.state.hardness.to_bits() == donor.hardness.to_bits()
         && entry.state.tool_required() == donor.tool_required()
@@ -4407,6 +4420,7 @@ impl Pack {
             fixed_tripwire_blocks,
             dual_tool_wood_blocks,
             dispenser_mining_blocks,
+            brewing_stand_mining_blocks,
         }) = serde_json::from_slice(&bytes)
         else {
             tracing::warn!("moddedmc: invalid local client assets {path}");
@@ -4416,6 +4430,7 @@ impl Pack {
         if !valid_declared_blocks(namespace, &fixed_tripwire_blocks)
             || !valid_declared_blocks(namespace, &dual_tool_wood_blocks)
             || !valid_declared_blocks(namespace, &dispenser_mining_blocks)
+            || !valid_declared_blocks(namespace, &brewing_stand_mining_blocks)
             || textures.len() > 2048
             || texture_aliases.len() > 256
             || legacy_signs.len() > 64
@@ -4457,6 +4472,8 @@ impl Pack {
             .extend(dual_tool_wood_blocks.into_iter().map(scoped));
         self.dispenser_mining_blocks
             .extend(dispenser_mining_blocks.into_iter().map(scoped));
+        self.brewing_stand_mining_blocks
+            .extend(brewing_stand_mining_blocks.into_iter().map(scoped));
         // Only derive keys for items this namespace actually registered. The
         // separate cap on arbitrary translation keys still applies above.
         if item_translations {
@@ -5750,6 +5767,8 @@ impl Pack {
         let dispenser_materials = registered_mining_material(&Block::DISPENSER);
         let mut wood_mining = BTreeMap::new();
         let mut dispenser_mining = BTreeMap::new();
+        let brewing_materials = registered_mining_material(&Block::BREWING_STAND);
+        let mut brewing_mining = BTreeMap::new();
         let mut hidden_carriers = BTreeMap::new();
         let mut fixed_tripwire_states = BTreeSet::new();
         let mut logical_shapes = Vec::new();
@@ -5767,6 +5786,8 @@ impl Pack {
                 && wood_materials.contains(&block.id.as_u16());
             let dispenser_material = self.dispenser_mining_blocks.contains(&assets.id)
                 && dispenser_materials.contains(&block.id.as_u16());
+            let brewing_material = self.brewing_stand_mining_blocks.contains(&assets.id)
+                && brewing_materials.contains(&block.id.as_u16());
             for (state, assets) in block.states.iter().zip(&assets.states) {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
@@ -5818,6 +5839,9 @@ impl Pack {
                     if dispenser_material && dispenser_mining_wire(&entry) {
                         dispenser_mining.insert(state.id.as_u32(), entry.carrier.as_u16());
                     }
+                    if brewing_material && brewing_stand_mining_wire(&entry) {
+                        brewing_mining.insert(state.id.as_u32(), entry.carrier.as_u16());
+                    }
                     logical_states.insert(
                         state.id.as_u32(),
                         [usize::from(entry.carrier.as_u16()), index],
@@ -5836,6 +5860,7 @@ impl Pack {
                     "chest_mining": chest_mining.logical_states,
                     "dual_tool_wood_mining": wood_mining,
                     "dispenser_mining": dispenser_mining,
+                    "brewing_stand_mining": brewing_mining,
                 }),
             )?;
         }
