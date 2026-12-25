@@ -836,6 +836,12 @@ fn automatic_single_output(
         blocks::storage(clicked.state).filter(|storage| storage.family != Family::Shulker)
     {
         let inventory = Inventory::read_storage(&clicked.nbt, storage)?;
+        // The initial ordinary placed Infinity route never exports a live
+        // partition as a portable handler. Normal drops recover its real
+        // finite seed(s) and the one physical wrapper, not virtual results.
+        if crate::infinity::has(inventory.entity_data()) {
+            return Some(None);
+        }
         if inventory.occupied().next().is_none()
             && !crate::stack_upgrades::has_installed(inventory.entity_data())
         {

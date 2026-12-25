@@ -119,7 +119,7 @@ class TestStructures(unittest.TestCase):
     def test_minecraft_update_and_shared_dependency_reassignment(self):
         rows = data()
         rows["worldgen/structure_set/second.json"] = dict(
-            rows["worldgen/structure_set/town.json"], structures=[dict(structure="demo:second")])
+            rows["worldgen/structure_set/town.json"], structures=[dict(structure="demo:second", weight=1)])
         rows["worldgen/structure/second.json"] = dict(rows["worldgen/structure/town.json"], biomes="minecraft:desert")
         desert = self.root / "minecraft/worldgen/biome/desert.json"
         desert.write_bytes(b"{}")
@@ -136,6 +136,184 @@ class TestStructures(unittest.TestCase):
             "minecraft/worldgen/biome/desert.json", "minecraft/worldgen/biome/plains.json"])
         self.assertEqual(town["changed"], [])
         self.assertEqual(town["engine_changed"], [])
+
+    def test_structure_exclusions_follow_literal_lists_and_keep_engine_leaves_hashed(self):
+        rows = data()
+        town = "demo/worldgen/structure_set/town.json"
+        root = rows["worldgen/structure_set/town.json"]
+        for name in ("other", "third"):
+            rows[f"worldgen/structure_set/{name}.json"] = dict(
+                root, placement=dict(root["placement"]))
+        root["placement"]["exclusion_zone"] = dict(
+            other_set=["demo:other", "demo:third", "minecraft:villages"], chunk_count=4)
+        engine = self.root / "minecraft/worldgen/structure_set/villages.json"
+        engine.parent.mkdir(parents=True)
+        engine.write_bytes(b"{}")
+        release = self.jar("excluded.jar", rows)
+        report, files = structures.inspect(release, patterns=(town,))
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        for name in ("other", "third"):
+            self.assertIn(f"demo/worldgen/structure_set/{name}.json", row["resources"])
+        self.assertIn("minecraft/worldgen/structure_set/villages.json", row["engine"])
+        self.assertIn("minecraft/worldgen/structure_set/villages.json", report["engine_resources"])
+        output = self.root / "excluded.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(json.loads(archive.read("data/" + town))["placement"]["exclusion_zone"],
+                             root["placement"]["exclusion_zone"])
+
+    def test_local_structure_exclusion_cycles_block_dependent_sets_and_staging(self):
+        rows = data()
+        town = "demo/worldgen/structure_set/town.json"
+        root = rows["worldgen/structure_set/town.json"]
+        for name in ("other", "upstream"):
+            rows[f"worldgen/structure_set/{name}.json"] = dict(
+                root, placement=dict(root["placement"]))
+        root["placement"]["exclusion_zone"] = dict(other_set=["demo:other"], chunk_count=4)
+        rows["worldgen/structure_set/other.json"]["placement"]["exclusion_zone"] = dict(
+            other_set="demo:town", chunk_count=4)
+        rows["worldgen/structure_set/upstream.json"]["placement"]["exclusion_zone"] = dict(
+            other_set="demo:town", chunk_count=4)
+        release = self.jar("cycle.jar", rows)
+        report, files = structures.inspect(release, patterns=("demo/worldgen/structure_set/upstream.json",))
+        row, = report["sets"]
+        self.assertEqual(set(row["review"]), {town, "demo/worldgen/structure_set/other.json",
+                                               "demo/worldgen/structure_set/upstream.json"})
+        self.assertTrue(all("cyclic local structure-set" in problem for problem in row["review"].values()))
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "blocked-cycle.zip", release, report, files)
+        self.assertEqual(structures.cyclic_exclusions({town: {town: structures.SET}}), {town})
+
+    def test_structure_exclusion_tags_remain_unresolved(self):
+        rows = data()
+        town = "demo/worldgen/structure_set/town.json"
+        rows["worldgen/structure_set/town.json"]["placement"]["exclusion_zone"] = dict(
+            other_set=["#demo:unknown"], chunk_count=4)
+        release = self.jar("tag-exclusion.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertIn("review structure-set exclusion tag", row["review"][town])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "blocked-tag.zip", release, report, files)
+
+    def test_structure_set_accepts_large_explicit_weights_at_rng_limit(self):
+        rows = data()
+        rows["worldgen/structure/second.json"] = dict(rows["worldgen/structure/town.json"])
+        entries = rows["worldgen/structure_set/town.json"]["structures"]
+        entries[0]["weight"] = 151
+        entries.append(dict(structure="demo:second", weight=structures.MAX_SET_WEIGHT - 151))
+        release = self.jar("wide-weights.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        self.assertIn("demo/worldgen/structure/second.json", row["resources"])
+        path = self.root / "wide-weights.zip"
+        structures.stage(path, release, report, files)
+        with zipfile.ZipFile(path) as archive:
+            staged = json.loads(archive.read("data/demo/worldgen/structure_set/town.json"))
+            self.assertEqual(staged["structures"], entries)
+
+        entries[1]["weight"] += 1
+        overflow = self.jar("overflow-weights.jar", rows)
+        blocked, files = structures.inspect(overflow)
+        row, = blocked["sets"]
+        self.assertIn("total weight", row["review"]["demo/worldgen/structure_set/town.json"])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "blocked-weights.zip", overflow, blocked, files)
+
+    def test_structure_set_requires_explicit_positive_integer_weight(self):
+        template = data()["worldgen/structure_set/town.json"]
+        invalid = [dict(structure="demo:town")]
+        invalid += [dict(structure="demo:town", weight=value)
+                    for value in (None, 0, -1, True, 1.5, "1", structures.MAX_SET_WEIGHT + 1)]
+        for entry in invalid:
+            with self.subTest(entry=entry), self.assertRaisesRegex(ValueError, "invalid weight"):
+                value = dict(template, structures=[entry])
+                list(structures.children(structures.SET, value, known_optional=lambda *_: False))
+
+    def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
+        self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])
+        self.assertEqual(list(structures.weighted([dict(element="x")], "element")), ["x"])
+        with self.assertRaisesRegex(ValueError, "invalid weight"):
+            list(structures.weighted([dict(element="x", weight=151)], "element"))
+
+    def test_optional_biome_members_trace_present_entries_and_ignore_absent_ones(self):
+        rows = data()
+        extra = "demo/tags/worldgen/biome/extra.json"
+        rows["tags/worldgen/biome/extra.json"] = dict(values=["minecraft:plains"])
+        rows["tags/worldgen/biome/temperate.json"]["values"] += [
+            dict(id="#demo:extra", required=False),
+            dict(id="minecraft:desert", required=False),
+            dict(id="minecraft:unknown", required=False),
+            dict(id="#demo:missing", required=False),
+            dict(id="demo:not_installed", required=False),
+        ]
+        desert = self.root / "minecraft/worldgen/biome/desert.json"
+        desert.write_bytes(b"{}")
+        release = self.jar("optional.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        self.assertIn(extra, row["resources"])
+        self.assertIn(extra, files)
+        self.assertEqual(row["engine"], ["minecraft/worldgen/biome/desert.json",
+                                         "minecraft/worldgen/biome/plains.json"])
+        self.assertFalse(any("missing" in path or "not_installed" in path for path in row["resources"]))
+        staged = self.root / "optional.zip"
+        structures.stage(staged, release, report, files)
+        with zipfile.ZipFile(staged) as archive:
+            self.assertIn("data/" + extra, archive.namelist())
+
+    def test_present_optional_custom_biome_and_malformed_tag_require_review(self):
+        rows = data()
+        rows["tags/worldgen/biome/temperate.json"]["values"] += [
+            dict(id="demo:custom", required=False),
+            dict(id="#demo:broken", required=False),
+        ]
+        rows["worldgen/biome/custom.json"] = {}
+        rows["tags/worldgen/biome/broken.json"] = b"{"
+        release = self.jar("optional-bad.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertIn("review worldgen/biome definition", row["review"]["demo/worldgen/biome/custom.json"])
+        self.assertIn("demo/tags/worldgen/biome/broken.json", row["review"])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "blocked-optional.zip", release, report, files)
+
+    def test_missing_port_override_does_not_select_builtin_in_its_place(self):
+        rows = data()
+        override = "minecraft/tags/worldgen/biome/extra.json"
+        rows["tags/worldgen/biome/temperate.json"]["values"].append(
+            dict(id="#minecraft:extra", required=False))
+        engine = self.root / override
+        engine.parent.mkdir(parents=True)
+        engine.write_bytes(b'{"values":[]}')
+        path = self.root / "optional-override.jar"
+        with zipfile.ZipFile(path, "w") as archive:
+            for member, value in rows.items():
+                archive.writestr("data/demo/" + member, value if isinstance(value, bytes) else json.dumps(value))
+            archive.writestr("data/" + override, '{"values":["minecraft:plains"]}')
+        release = Release(path, normalize=False)
+        port = self.root / "port"
+        for member, (_, raw) in release.data.items():
+            if member == override:
+                continue
+            dest = port / "resources/data" / member
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(raw)
+        report, _ = structures.inspect(release, port=port)
+        row, = report["sets"]
+        self.assertEqual(row["review"][override], "missing definition")
+        self.assertNotIn(override, row["engine"])
+        dest = port / "resources/data" / override
+        dest.parent.mkdir(parents=True)
+        dest.write_bytes(release.data[override][1])
+        repaired, _ = structures.inspect(release, port=port)
+        row, = repaired["sets"]
+        self.assertNotIn("review", row)
+        self.assertIn(override, row["resources"])
+        self.assertNotIn(override, row["engine"])
 
     def test_missing_invalid_or_conflicting_inputs_cannot_emit_an_archive(self):
         rows = data()

@@ -18,6 +18,9 @@ from port_jar import CONDITIONS, Release, canonical, decode, local_data, safe_pa
 
 MAX_TEMPLATE = 8 << 20  # pack-mod.ps1 and the host's per-resource limit
 MAX_BATCH = 32 << 20
+# Structure-set selection draws a signed i32 bound in the engine's weighted
+# order. Jigsaw pool elements have a separate narrower per-entry limit.
+MAX_SET_WEIGHT = (1 << 31) - 1
 VANILLA = ASSETS / "datapack/data"
 PROCESSORS = {"rule", "block_rot", "block_age", "block_ignore", "gravity", "protected_blocks", "blackstone_replace",
               "jigsaw_replacement", "lava_submerged_block", "capped", "nop"}
@@ -130,11 +133,16 @@ def obj(value):
     return value
 
 
-def weighted(rows, field):
+def weighted(rows, field, *, maximum=150, default=1, total_limit=None):
+    total = 0
     for row in entries(rows):
-        weight = obj(row).get("weight", 1)
-        if type(weight) is not int or not 1 <= weight <= 150:
+        weight = obj(row).get("weight", default)
+        if type(weight) is not int or not 1 <= weight <= maximum:
             raise ValueError("invalid weight")
+        if total_limit is not None:
+            total += weight
+            if total > total_limit:
+                raise ValueError("structure-set total weight exceeds signed 32-bit range")
         yield row.get(field)
 
 
@@ -200,7 +208,7 @@ def nested_loot(value):
             yield from nested_loot(child)
 
 
-def children(kind, value):
+def children(kind, value, *, known_optional):
     if kind == PROCESSOR:
         yield from processors(value)
         return
@@ -209,12 +217,22 @@ def children(kind, value):
         placement = obj(value.get("placement"))
         if not value.get("structures"):
             raise ValueError("empty structure set")
-        for name in weighted(value["structures"], "structure"):
+        # The runtime StructureSetStruct requires an explicit u32 weight.
+        # Its weighted order consumes a positive signed i32 aggregate, not
+        # the Jigsaw pool's 1..150 element range.
+        for name in weighted(value["structures"], "structure", maximum=MAX_SET_WEIGHT,
+                             default=None, total_limit=MAX_SET_WEIGHT):
             yield STRUCTURE, name
         if key(placement.get("type")) != "minecraft:random_spread":
             raise ValueError("custom structure placement")
         if "exclusion_zone" in placement:
-            yield SET, obj(placement["exclusion_zone"]).get("other_set")
+            other = obj(placement["exclusion_zone"]).get("other_set")
+            # The runtime HolderSet accepts one ID or a list of literal IDs.
+            # It does not resolve structure-set exclusion tags yet.
+            for name in other if isinstance(other, list) else [other]:
+                if isinstance(name, str) and name.startswith("#"):
+                    raise ValueError("review structure-set exclusion tag " + name)
+                yield SET, name
     elif kind == STRUCTURE:
         generator = key(value.get("type"))
         if generator != "minecraft:jigsaw":
@@ -232,12 +250,11 @@ def children(kind, value):
     elif kind == BIOME_TAG:
         for member in entries(value.get("values")):
             name, required = tag_member(member)
-            if not required:
-                continue
-            if name.startswith("#"):
-                yield BIOME_TAG, name[1:]
-            else:
-                yield BIOME, name
+            child, name = (BIOME_TAG, name[1:]) if name.startswith("#") else (BIOME, name)
+            # "required: false" means absent may be ignored, not that a
+            # known existing biome or nested tag has no effect on placement.
+            if required or known_optional(child, name):
+                yield child, name
     elif kind in {BIOME, FEATURE}:
         raise ValueError(f"review {kind} definition")
     elif kind == POOL:
@@ -255,11 +272,46 @@ def children(kind, value):
         yield from nested_loot(value)
 
 
+def cyclic_exclusions(edges):
+    """Find local sets whose exclusion dependencies cannot terminate.
+
+    Follow only local SET -> SET edges: Jigsaw pool/template cycles are valid,
+    and engine resources remain hashed leaves. Remove terminal nodes from this
+    dependency graph until only a cycle or a path to one remains.
+    """
+    sets = {path for path in edges if path.split("/", 1)[1].startswith(SET + "/")}
+    outgoing = {path: {child for child, kind in edges[path].items() if kind == SET and child in sets}
+                for path in sets}
+    parents = defaultdict(set)
+    for path, dependencies in outgoing.items():
+        for child in dependencies:
+            parents[child].add(path)
+    ready = [path for path, dependencies in outgoing.items() if not dependencies]
+    while ready:
+        resolved = ready.pop()
+        for parent in parents[resolved]:
+            outgoing[parent].remove(resolved)
+            if not outgoing[parent]:
+                ready.append(parent)
+    return {path for path, dependencies in outgoing.items() if dependencies}
+
+
 def inspect(release, *, port=None, patterns=(), package=None):
     """Bind the staged definitions (if supplied) to the exact upstream NBT bytes."""
     local = local_data(port) if port else None
     data = local if port else release.data
     source = indexed(release)
+
+    def release_defines(path):
+        # Include malformed or conflicting archive members: a present, invalid
+        # override must not quietly fall through to an engine resource.
+        return ("data", path) in release.hashes
+
+    def known_optional(kind, name):
+        path = resource(kind, name)
+        return (path in data or release_defines(path)
+                or (path.startswith("minecraft/") and (VANILLA / path).is_file()))
+
     roots = sorted(p for p in data if p.split("/", 1)[1].startswith(SET + "/"))
     for pattern in patterns:
         if not any(fnmatch.fnmatchcase(root, pattern) for root in roots):
@@ -285,21 +337,22 @@ def inspect(release, *, port=None, patterns=(), package=None):
                             raise ValueError(value["review"][0])
                         digests[path] = release.hashes["other", source[path]]
                     else:
+                        if local is None and path in release.issues:
+                            raise ValueError(release.issues[path])
                         if path not in data:
                             raise ValueError("missing definition")
                         if local is not None:
                             raw = safe_path(local[path]).read_bytes()
                             value, digest = decode(raw, path)
                         else:
-                            if path in release.issues:
-                                raise ValueError(release.issues[path])
                             value, raw = release.data[path]
                             digest = release.hashes["data", path]
                         files[path] = raw
                         digests[path] = digest
-                    for child, name in children(kind, value):
+                    for child, name in children(kind, value, known_optional=known_optional):
                         target = resource(child, name)
-                        if target.startswith("minecraft/") and target not in data and target not in source:
+                        if (target.startswith("minecraft/") and target not in data
+                                and target not in source and not release_defines(target)):
                             if child in (POOL, PROCESSOR) and key(name) == "minecraft:empty":
                                 continue
                             if target not in builtins:
@@ -321,6 +374,12 @@ def inspect(release, *, port=None, patterns=(), package=None):
                 issues[path] = "missing from package"
             elif package.hashes[kind, name] != digest or path in package.issues:
                 issues[path] = "package differs"
+
+    # The engine rejects recursive exclusion checks. Do not stage a locally
+    # cyclic structure-set closure merely because generic graph traversal can
+    # visit it without looping (pool/template cycles are intentionally legal).
+    for path in cyclic_exclusions(edges):
+        issues.setdefault(path, "cyclic local structure-set exclusion dependency")
 
     graph = []
     for root in roots:
