@@ -31,6 +31,14 @@ cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_sword[minecraft:custom_data={sd_worldroot_probe:1b}]
 await 10 Replaced a slot on tester
 await-cmd 10 No items were found && clear tester #saintsdragons:worldroot_tools 0
+# Re-equipping on this connection is explicit: an item existing in inventory is not proof it is held.
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+await-cmd 10 ^Test passed && execute if data entity tester {SelectedItemSlot:1}
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:worldroot_sword",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 8(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 steps saints-owned-worldroot-grounded-hit
 await-cmd 10 following entity data: 442(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
 cmd item replace entity tester hotbar.1 with saintsdragons:raevyx_scale
@@ -39,6 +47,8 @@ bot hotbar 1
 await 10 \[bot\] did: hotbar 1
 await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:1,Inventory:[{Slot:1b,id:"saintsdragons:raevyx_scale",count:1}]}]
 await-cmd 10 Found 1 matching item && clear tester #saintsdragons:worldroot_tools 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:1,Inventory:[{Slot:1b,id:"saintsdragons:raevyx_scale",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 1(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 steps saints-owned-worldroot-grounded-hit
 await-cmd 10 following entity data: 448(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
 cmd item replace entity tester hotbar.1 with minecraft:air
@@ -49,6 +59,8 @@ await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemS
 await-cmd 10 Found 1 matching item && clear tester #saintsdragons:worldroot_tools 0
 cmd effect give @e[tag=sd_wr_target,limit=1] minecraft:fire_resistance infinite 0 true
 await 10 Applied effect|Gave effect
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:1,Inventory:[{Slot:1b,id:"saintsdragons:dragonlord_sword",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 13(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 steps saints-owned-worldroot-grounded-hit
 # The named Ignivorus rule (13 x 2.5) wins; the generic tagged result would be 424 HP.
 await-cmd 10 following entity data: 417\.5f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
@@ -56,6 +68,8 @@ cmd item replace entity tester hotbar.1 with minecraft:air
 await 10 Replaced a slot on tester
 bot hotbar 0
 await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:worldroot_sword",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 8(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 bot quit
 cmd datapack disable "file/owned-omit"
 await 15 ^Disabling data pack \[file/owned-omit\]$
@@ -66,6 +80,14 @@ await 30 \[bot\] joined as tester
 bot physics on
 await-cmd 10 Found 1 matching item && clear tester saintsdragons:worldroot_sword[minecraft:custom_data={sd_worldroot_probe:1b}] 0
 await-cmd 10 Found 1 matching item && clear tester #saintsdragons:worldroot_tools 0
+# Re-equipping on this connection is explicit: an item existing in inventory is not proof it is held.
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+await-cmd 10 ^Test passed && execute if data entity tester {SelectedItemSlot:1}
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:worldroot_sword",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 8(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 steps saints-owned-worldroot-grounded-hit
 await-cmd 10 following entity data: 434(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
 cmd item replace entity tester hotbar.1 with saintsdragons:raevyx_scale
@@ -75,12 +97,16 @@ await 10 \[bot\] did: hotbar 1
 await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:1,Inventory:[{Slot:1b,id:"saintsdragons:raevyx_scale",count:1}]}]
 # The marked sword was already the only match before adding the scale; the count stays one.
 await-cmd 10 Found 1 matching item && clear tester #saintsdragons:worldroot_tools 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:1,Inventory:[{Slot:1b,id:"saintsdragons:raevyx_scale",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 1(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 steps saints-owned-worldroot-grounded-hit
 await-cmd 10 following entity data: 449(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
 cmd item replace entity tester hotbar.1 with minecraft:air
 await 10 Replaced a slot on tester
 bot hotbar 0
 await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:worldroot_sword",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 8(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 bot quit
 cmd datapack enable "file/owned-omit" last
 await 15 Loaded datapack 'owned-omit'
@@ -91,6 +117,14 @@ await 30 \[bot\] joined as tester
 bot physics on
 await-cmd 10 Found 1 matching item && clear tester saintsdragons:worldroot_sword[minecraft:custom_data={sd_worldroot_probe:1b}] 0
 await-cmd 10 No items were found && clear tester #saintsdragons:worldroot_tools 0
+# Re-equipping on this connection is explicit: an item existing in inventory is not proof it is held.
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+await-cmd 10 ^Test passed && execute if data entity tester {SelectedItemSlot:1}
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:worldroot_sword",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 8(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 steps saints-owned-worldroot-grounded-hit
 await-cmd 10 following entity data: 442(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
 bot quit
