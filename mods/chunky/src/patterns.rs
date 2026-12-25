@@ -23,7 +23,7 @@ impl Snapshot {
     }
 
     pub fn read(self, world: &str) -> io::Result<Vec<ChunkPos>> {
-        let positions = read_csv(File::open(self.path(world))?)?;
+        let positions = read_snapshot(File::open(self.path(world))?)?;
         if positions.len() as u64 != self.total || snapshot_id(&positions) != self.id {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -95,6 +95,29 @@ pub(super) fn valid_csv_name(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+// An operator-supplied CSV is intentionally lenient. A snapshot written by
+// this mod is not: otherwise an unreadable extra row or third column can be
+// silently dropped before the position count and fingerprint are checked.
+fn read_snapshot(file: impl io::Read) -> io::Result<Vec<ChunkPos>> {
+    BufReader::new(file)
+        .lines()
+        .enumerate()
+        .map(|(index, line)| {
+            let line = line?;
+            let invalid = || {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("invalid task snapshot row {}", index + 1),
+                )
+            };
+            let (x, z) = line.split_once(',').ok_or_else(invalid)?;
+            let x = x.parse::<i32>().map_err(|_| invalid())?;
+            let z = z.parse::<i32>().map_err(|_| invalid())?;
+            Ok(ChunkPos(x, z))
+        })
+        .collect()
 }
 
 fn read_csv(file: impl io::Read) -> io::Result<Vec<ChunkPos>> {
@@ -405,6 +428,25 @@ impl RegionCache {
 #[cfg(test)]
 mod status_tests {
     use super::*;
+
+    #[test]
+    fn saved_snapshot_rejects_rows_the_operator_csv_can_skip() {
+        assert_eq!(
+            read_snapshot(&b"-1,2\r\n3,-4\n"[..]).unwrap(),
+            [ChunkPos(-1, 2), ChunkPos(3, -4)]
+        );
+        assert!(read_snapshot(&b""[..]).unwrap().is_empty());
+        for tail in ["oops", "1,", "1,2,bad", "", "2147483648,2"] {
+            let snapshot = format!("-1,2\n{tail}\n");
+            let error = read_snapshot(snapshot.as_bytes()).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+            assert!(error.to_string().contains("row 2"));
+        }
+        assert_eq!(
+            read_csv(&b"-1,2\noops\n3,-4,extra\n"[..]).unwrap(),
+            [ChunkPos(-1, 2), ChunkPos(3, -4)]
+        );
+    }
 
     #[test]
     fn world_snapshot_requires_known_status_inside_selection() {
