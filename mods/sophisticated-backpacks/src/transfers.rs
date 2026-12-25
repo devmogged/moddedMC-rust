@@ -380,7 +380,8 @@ pub(super) fn processing_remainder(
     limit: u32,
     native: &impl filters::Native,
 ) -> Option<Bag> {
-    if amount(raw)? != 1 || !filters::processing_allowed(bag, through_inception, raw, true, native) {
+    if amount(raw)? != 1 || !filters::processing_allowed(bag, through_inception, raw, true, native)
+    {
         return None;
     }
     let mut trial = bag.clone();
