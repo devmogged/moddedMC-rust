@@ -26,6 +26,28 @@ final class PackFramesTest {
     }
 
     @Test
+    void archiveSliceRequestHasFixedIndexAndNormalFrames() throws IOException {
+        var request = PackFrames.request(9, "archive/" + SHA + "/15");
+        var wire = ByteBuffer.wrap(request.encode());
+        assertEquals(PackFrames.SLICE_REQUEST_BYTES, wire.remaining());
+        assertEquals(9, wire.getInt());
+        assertEquals(2, wire.get());
+        byte[] digest = new byte[32];
+        wire.get(digest);
+        assertEquals(SHA, java.util.HexFormat.of().formatHex(digest));
+        assertEquals(15, wire.getInt());
+        assertEquals(0, wire.remaining());
+        assertThrows(IOException.class, () -> PackFrames.request(9, "archive/" + SHA + "/16"));
+        assertThrows(IOException.class, () -> PackFrames.request(9, "archive/" + SHA + "/-1"));
+        assertThrows(IOException.class, () -> PackFrames.request(9, "archive/" + SHA + "/00"));
+        assertThrows(IOException.class, () -> PackFrames.request(9, "archive/" + SHA + "/0/extra"));
+        assertThrows(IOException.class, () -> new PackFrames.Assembly(request)
+                .append(frame(9, PackFrames.ARCHIVE_SLICE_BYTES + 1, 0, (byte) 1)));
+        assertArrayEquals(new byte[] {3, 4},
+                new PackFrames.Assembly(request).append(frame(9, 2, 0, (byte) 3, (byte) 4)));
+    }
+
+    @Test
     void inconsistentSequenceAndSizesFailClosed() throws IOException {
         var request = PackFrames.request(7, "manifest-" + SHA + ".json");
         assertThrows(IOException.class, () -> PackFrames.request(7, "other"));
