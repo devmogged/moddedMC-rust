@@ -30,6 +30,8 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 
+pub(crate) mod drop_output;
+
 const KEY: &str = "refinedstorage_constructor";
 const SCHEDULE: u64 = 1870;
 const DROP: u64 = 1871;
@@ -1214,16 +1216,18 @@ pub fn work(
     now: u64,
 ) {
     let unplanned_items = transfer::has_unplanned_external(world, net);
+    let quota = state.quota();
+    let mixed_drop = state.drop_items && drop_output::supported(net, (site, face), quota);
     if unplanned_items
         && state.fluid_filters.iter().all(Option::is_none)
-        && (state.drop_items || state.filters.iter().flatten().all(|item| item.id == ROCKET))
+        && ((state.drop_items && !mixed_drop)
+            || state.filters.iter().flatten().all(|item| item.id == ROCKET))
     {
         return;
     }
     let Some(destination @ (target, _)) = placement_target(world, site, face) else {
         return;
     };
-    let quota = state.quota();
     let drop_items = state.drop_items;
     let autocraft = state.upgrades.iter().any(|u| u.id == AUTOCRAFTING_UPGRADE);
     let seed = work_seed(site, now);
@@ -1231,6 +1235,9 @@ pub fn work(
     run_schedule(world, site, state, seed, |filter| {
         let result = match filter {
             Filter::Fluid(fluid) => place_fluid(api, world, net, destination, fluid),
+            Filter::Item(filter) if unplanned_items && mixed_drop => {
+                drop_output::dispense(api, world, net, (site, face), &mut motion, filter, quota)
+            }
             Filter::Item(filter) if unplanned_items && (drop_items || filter.id == ROCKET) => {
                 DropResult::Skipped
             }
