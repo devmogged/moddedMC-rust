@@ -1,4 +1,5 @@
 # -Seed 1799152104185914547
+# Changing only the honey's nutrition must not discard its unchanged native use.
 # A hired Survival guard must finish the actual honey-bottle use, selectively
 # cure Poison, keep Night Vision, and retain exactly one tagged dose and one bottle.
 mods target\mods\recruits.mmc
@@ -44,7 +45,7 @@ await 15 The game is frozen
 cmd effect give @e[tag=medic,limit=1] minecraft:poison 300 0 true
 cmd effect give @e[tag=medic,limit=1] minecraft:night_vision 300 0 true
 await-cmd 15 ^Test passed && execute if entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:poison"},{id:"minecraft:night_vision"}]}]
-cmd item replace entity alice hotbar.0 with minecraft:honey_bottle[minecraft:custom_data={honey:741}] 2
+cmd item replace entity alice hotbar.0 with minecraft:honey_bottle[minecraft:food={nutrition:7,saturation:1.5f},minecraft:custom_data={honey:742}] 2
 bot cmd recruits inventory @e[tag=medic,limit=1]
 bot expect inventory-within 10 slot 45 minecraft:honey_bottle 2
 await 15 \[bot\] did: expect inventory-within 10 slot 45 minecraft:honey_bottle 2
@@ -103,7 +104,7 @@ bot inventory-close
 await-cmd 15 Found 1 matching item && clear alice minecraft:honey_bottle 0
 await-cmd 15 Found 1 matching item && clear alice minecraft:glass_bottle 0
 await-cmd 15 ^Test passed && execute if entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:night_vision"}]}] unless entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:poison"}]}]
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{honey:741}}}]}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{honey:742},"minecraft:food":{nutrition:7,saturation:1.5f}}}]}]
 cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honey_bottle"}}]
 await 10 ^Test passed$
 reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error

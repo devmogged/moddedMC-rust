@@ -32,6 +32,13 @@ pub(super) fn using_offhand(mob: Entity<'_>) -> bool {
 /// Preserve the old reserve policy for special offhands and for food whose
 /// custom components override the native use or its planned remainder.
 pub(crate) fn native_meal(state: &Recruit, stack: &[u8]) -> bool {
+    native_meal_with(state, stack, || {
+        stacks::require()
+            .is_ok_and(|stacks| stacks.component(stack, "minecraft:consumable").is_some())
+    })
+}
+
+fn native_meal_with(state: &Recruit, stack: &[u8], has_native_use: impl Fn() -> bool) -> bool {
     if state.equipment[1]
         .as_deref()
         .is_some_and(|item| !is_shield(item))
@@ -53,6 +60,9 @@ pub(crate) fn native_meal(state: &Recruit, stack: &[u8]) -> bool {
                     | "minecraft:custom_name"
                     | "minecraft:item_name"
                     | "minecraft:lore" => true,
+                    // Nutrition changes neither the use action nor its remainder. An item
+                    // made edible by FOOD alone need not have a native use to finish.
+                    "minecraft:food" => has_native_use(),
                     // This is the vanilla recipe's effect payload, not an
                     // override of its use duration or single bowl remainder.
                     "minecraft:suspicious_stew_effects" => item == "minecraft:suspicious_stew",
@@ -134,6 +144,48 @@ pub(super) fn finish(mob: Entity<'_>, state: &Recruit, kind: Use) {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn changed_nutrition_requires_an_unmodified_native_use() {
+        let state = Recruit::new(model::Class::Shieldman, [0.; 3]);
+        let food = Value::Compound(HashMap::from([
+            ("nutrition".into(), Value::Int(7)),
+            ("saturation".into(), Value::Float(1.5)),
+        ]));
+        let make = |id: &str, other: Option<&str>| {
+            let mut patch = HashMap::from([("minecraft:food".to_owned(), food.clone())]);
+            if let Some(key) = other {
+                patch.insert(key.to_owned(), Value::Compound(HashMap::new()));
+            }
+            fastnbt::to_bytes(&HashMap::from([
+                ("id", Value::String(id.into())),
+                ("count", Value::Int(1)),
+                ("components", Value::Compound(patch)),
+            ]))
+            .unwrap()
+        };
+        assert!(native_meal_with(
+            &state,
+            &make("minecraft:honey_bottle", None),
+            || true
+        ));
+        assert!(!native_meal_with(
+            &state,
+            &make("minecraft:stick", None),
+            || false
+        ));
+        for key in [
+            "minecraft:consumable",
+            "!minecraft:consumable",
+            "minecraft:use_remainder",
+        ] {
+            assert!(!native_meal_with(
+                &state,
+                &make("minecraft:honey_bottle", Some(key)),
+                || true
+            ));
+        }
+    }
 
     #[test]
     fn only_stew_admits_its_native_effect_payload_without_overriding_use() {
