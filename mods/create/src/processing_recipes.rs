@@ -378,7 +378,10 @@ impl BasinInputs {
             return;
         };
         for item in group {
-            self.by_first_item.entry(item.clone()).or_default().push(rank);
+            self.by_first_item
+                .entry(item.clone())
+                .or_default()
+                .push(rank);
         }
     }
 }
@@ -553,11 +556,11 @@ impl BasinRecipe {
                 input.matches_stack(&stack.id, || fastnbt::to_bytes(&stack.nbt()).ok())
             })
         }) && self.fluids.iter().all(|ingredient| {
-                basin.consume_fluid(
-                    |fluid| ingredient.matches_kind(&fluid.id, fluid.components.as_ref()),
-                    ingredient.amount,
-                )
-            })
+            basin.consume_fluid(
+                |fluid| ingredient.matches_kind(&fluid.id, fluid.components.as_ref()),
+                ingredient.amount,
+            )
+        })
     }
 
     fn store_results(&self, basin: &mut Basin, items: &[Value]) -> bool {
@@ -870,7 +873,8 @@ impl RecipeBook {
             {
                 RecipeInput::plain(tag_api.values("block", tag).unwrap_or_default())
             } else {
-                let Some(input) = crate::release_machine_recipes::recipe_input(ingredient, tags) else {
+                let Some(input) = crate::release_machine_recipes::recipe_input(ingredient, tags)
+                else {
                     return;
                 };
                 input
