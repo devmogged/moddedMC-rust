@@ -19,6 +19,9 @@ from port_jar import CONDITIONS, Release, canonical, decode, local_data, safe_pa
 MAX_TEMPLATE = 8 << 20  # pack-mod.ps1 and the host's per-resource limit
 MAX_BATCH = 32 << 20
 MAX_ALIAS_CONTEXT_NODES = 65536  # bound only new context-dependent pool/template visits
+MAX_ALIAS_CONTEXTS = 1024
+MAX_ALIAS_EXPANSIONS = 65536
+MAX_ALIAS_DEPTH = 32
 MAX_NATIVE_I32 = (1 << 31) - 1
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
@@ -210,37 +213,131 @@ def nested_loot(value):
             yield from nested_loot(child)
 
 
-def direct_pool_aliases(structure):
-    """Resolve only the native direct alias form, with canonical names and finite chains."""
-    structure = obj(structure)
-    bindings = {}
-    for row in entries(structure.get("pool_aliases", [])):
+def alias_id(value):
+    try:
+        return key(value)
+    except ValueError as error:
+        raise ValueError(f"invalid pool alias ID: {error}") from error
+
+
+def spend_alias_work(budget, amount):
+    budget[0] -= amount
+    if budget[0] < 0:
+        raise ValueError("pool alias expansion exceeds work limit")
+
+
+def weighted_alias_choices(value, budget):
+    rows = entries(value)
+    if not rows:
+        raise ValueError("empty weighted pool alias choices")
+    spend_alias_work(budget, len(rows))
+    total = 0
+    for row in rows:
         row = obj(row)
-        if row.get("type") != "minecraft:direct":
-            raise ValueError("review dynamic pool alias binding")
+        if set(row) != {"data", "weight"}:
+            raise ValueError("invalid weighted pool alias choice")
+        weight = row["weight"]
+        if type(weight) is not int or not 1 <= weight <= MAX_NATIVE_I32:
+            raise ValueError("invalid weighted pool alias weight")
+        total += weight
+        if total > MAX_NATIVE_I32:
+            raise ValueError("weighted pool alias total exceeds signed 32-bit range")
+        yield row["data"]
+
+
+def alias_binding_choices(row, depth, budget):
+    if depth >= MAX_ALIAS_DEPTH:
+        raise ValueError("pool alias binding exceeds depth limit")
+    spend_alias_work(budget, 1)
+    row = obj(row)
+    kind = row.get("type")
+    if kind == "minecraft:direct":
         if set(row) != {"type", "alias", "target"}:
             raise ValueError("invalid direct pool alias binding")
-        try:
-            alias, target = key(row["alias"]), key(row["target"])
-        except ValueError as error:
-            raise ValueError(f"invalid direct pool alias ID: {error}") from error
-        if alias in bindings:
-            raise ValueError(f"duplicate direct pool alias {alias}")
-        bindings[alias] = target
-    # Compress resolved chains once, without recursively walking adversarial input.
+        return [{alias_id(row["alias"]): alias_id(row["target"])}]
+    if kind == "minecraft:random":
+        if set(row) != {"type", "alias", "targets"}:
+            raise ValueError("invalid random pool alias binding")
+        alias = alias_id(row["alias"])
+        targets = set()
+        for target in weighted_alias_choices(row["targets"], budget):
+            targets.add(alias_id(target))
+            if len(targets) > MAX_ALIAS_CONTEXTS:
+                raise ValueError("pool alias expansion exceeds context limit")
+        return [{alias: target} for target in sorted(targets)]
+    if kind == "minecraft:random_group":
+        if set(row) != {"type", "groups"}:
+            raise ValueError("invalid random-group pool alias binding")
+        options = {}
+        for group in weighted_alias_choices(row["groups"], budget):
+            for choice in expand_alias_bindings(group, depth + 1, budget):
+                options[tuple(sorted(choice.items()))] = choice
+                if len(options) > MAX_ALIAS_CONTEXTS:
+                    raise ValueError("pool alias expansion exceeds context limit")
+        return list(options.values())
+    raise ValueError("review unsupported pool alias binding")
+
+
+def expand_alias_bindings(bindings, depth, budget):
+    """Enumerate selected maps, keeping the bindings in each chosen group together."""
+    contexts = [{}]
+    for binding in entries(bindings):
+        options = alias_binding_choices(binding, depth, budget)
+        count = len(contexts) * len(options)
+        if count > MAX_ALIAS_CONTEXTS:
+            raise ValueError("pool alias expansion exceeds context limit")
+        spend_alias_work(budget, count)
+        if len(options) == 1:
+            # Direct bindings do not copy a growing map on every append.
+            additions = options[0]
+            spend_alias_work(budget, len(contexts) * len(additions))
+            for current in contexts:
+                duplicate = current.keys() & additions.keys()
+                if duplicate:
+                    raise ValueError(f"duplicate selected pool alias {min(duplicate)}")
+                current.update(additions)
+            continue
+        spend_alias_work(budget, len(options) * sum(map(len, contexts))
+                         + len(contexts) * sum(map(len, options)))
+        combined = {}
+        for current in contexts:
+            for additions in options:
+                duplicate = current.keys() & additions.keys()
+                if duplicate:
+                    raise ValueError(f"duplicate selected pool alias {min(duplicate)}")
+                result = current | additions
+                combined[tuple(sorted(result.items()))] = result
+        contexts = list(combined.values())
+    return contexts
+
+
+def terminal_aliases(bindings):
+    # Compress selected finite chains once, without recursive alias lookup.
     terminal = {}
     for alias in bindings:
         path, seen = [], set()
         current = alias
         while current in bindings and current not in terminal:
             if current in seen:
-                raise ValueError(f"cyclic direct pool alias {current}")
+                raise ValueError(f"cyclic selected pool alias {current}")
             seen.add(current)
             path.append(current)
             current = bindings[current]
         current = terminal.get(current, current)
         terminal.update((name, current) for name in path)
     return tuple(sorted(terminal.items()))
+
+
+def pool_alias_contexts(structure):
+    """All bounded possible native alias maps, not a sampled RNG choice."""
+    structure = obj(structure)
+    budget = [MAX_ALIAS_EXPANSIONS]
+    contexts = expand_alias_bindings(structure.get("pool_aliases", []), 0, budget)
+    resolved = set()
+    for bindings in contexts:
+        spend_alias_work(budget, len(bindings))
+        resolved.add(terminal_aliases(bindings))
+    return tuple(sorted(resolved))
 
 
 def children(kind, value, *, known_optional, aliases=None):
@@ -283,8 +380,8 @@ def children(kind, value, *, known_optional, aliases=None):
             raise ValueError(f"custom structure {generator}")
         yield POOL, value.get("start_pool")
         if aliases is None:
-            aliases = direct_pool_aliases(value)
-        # Include every declared terminal target, even if an opaque hashed
+            aliases = tuple(pair for context in pool_alias_contexts(value) for pair in context)
+        # Include every selected terminal target, even if an opaque hashed
         # engine pool contains a connector we cannot inspect here.
         for target in sorted({target for _, target in aliases}):
             yield POOL, target
@@ -369,7 +466,7 @@ def inspect(release, *, port=None, patterns=(), package=None):
     files, builtins, engine_edges = {}, {}, defaultdict(set)
     values = {}
     # Only pool and template traversal depends on the owning structure's
-    # direct alias map. Share raw parsing/hash receipts across all contexts.
+    # selected terminal alias map. Share raw parsing/hash receipts across all contexts.
     contexts, context_ids = [{}], {(): 0}
     contextual_nodes = 0
     pending = {(root, 0): SET for root in roots}
@@ -405,38 +502,38 @@ def inspect(release, *, port=None, patterns=(), package=None):
                         values[path] = value
                         files[path] = raw
                         digests[path] = digest
-                    aliases = None
-                    if kind == STRUCTURE:
-                        aliases = direct_pool_aliases(value)
-                        if aliases not in context_ids:
-                            context_ids[aliases] = len(contexts)
-                            contexts.append(dict(aliases))
-                        context_id = context_ids[aliases]
-                    for child, name in children(kind, value, known_optional=known_optional, aliases=aliases):
-                        if child == POOL and context_id:
-                            name = key(name)
-                            name = contexts[context_id].get(name, name)
-                        target = resource(child, name)
-                        if (target.startswith("minecraft/") and target not in data
-                                and target not in source and not release_defines(target)):
-                            if child in (POOL, PROCESSOR) and key(name) == "minecraft:empty":
+                    selections = pool_alias_contexts(value) if kind == STRUCTURE else (None,)
+                    for aliases in selections:
+                        if aliases is not None:
+                            if aliases not in context_ids:
+                                context_ids[aliases] = len(contexts)
+                                contexts.append(dict(aliases))
+                            context_id = context_ids[aliases]
+                        for child, name in children(kind, value, known_optional=known_optional, aliases=aliases):
+                            if child == POOL and context_id:
+                                name = key(name)
+                                name = contexts[context_id].get(name, name)
+                            target = resource(child, name)
+                            if (target.startswith("minecraft/") and target not in data
+                                    and target not in source and not release_defines(target)):
+                                if child in (POOL, PROCESSOR) and key(name) == "minecraft:empty":
+                                    continue
+                                if target not in builtins:
+                                    asset = VANILLA / target
+                                    if not asset.is_file():
+                                        raise ValueError(f"unavailable engine resource {target}")
+                                    builtins[target] = hashlib.sha256(asset.read_bytes()).hexdigest()
+                                engine_edges[node].add(target)
                                 continue
-                            if target not in builtins:
-                                asset = VANILLA / target
-                                if not asset.is_file():
-                                    raise ValueError(f"unavailable engine resource {target}")
-                                builtins[target] = hashlib.sha256(asset.read_bytes()).hexdigest()
-                            engine_edges[node].add(target)
-                            continue
-                        target_context = context_id if child in (POOL, TEMPLATE) else 0
-                        target_node = (target, target_context)
-                        if target_node not in edges and target_node not in batch and target_node not in pending:
-                            if target_context:
-                                if contextual_nodes >= MAX_ALIAS_CONTEXT_NODES:
-                                    raise ValueError("direct pool alias closure exceeds context limit")
-                                contextual_nodes += 1
-                            pending[target_node] = child
-                        edges[node][target_node] = child
+                            target_context = context_id if child in (POOL, TEMPLATE) else 0
+                            target_node = (target, target_context)
+                            if target_node not in edges and target_node not in batch and target_node not in pending:
+                                if target_context:
+                                    if contextual_nodes >= MAX_ALIAS_CONTEXT_NODES:
+                                        raise ValueError("pool alias closure exceeds context limit")
+                                    contextual_nodes += 1
+                                pending[target_node] = child
+                            edges[node][target_node] = child
                 except (ValueError, RecursionError) as error:
                     issues[node] = str(error)
     if package:
