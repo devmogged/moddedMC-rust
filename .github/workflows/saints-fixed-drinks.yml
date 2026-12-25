@@ -79,7 +79,7 @@ jobs:
           for name in fixed-drinks-lifecycle tideguard-offhand fixed-drinks-mining; do
             pwsh -NoProfile -File scripts/scenario.ps1 \
               -Scenario "tests/scenarios/saints-dragons-$name.txt" \
-              -RunDir "$RUNNER_TEMP/saints-$name" -Port 25751 \
+              -RunDir "run/saints-ci-$name" -Port 25751 \
               -RequiredMmcCount 1 -Fresh -FailFast -NoCache
             echo "Passed: $name" >> "$GITHUB_STEP_SUMMARY"
           done
