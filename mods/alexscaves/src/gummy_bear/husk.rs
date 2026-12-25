@@ -45,15 +45,17 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             check_can_navigate: false,
         },
     )?;
-    mob_ai::require_stateful_goals().map_err(missing)?.add::<Melee>(
-        registry,
-        &Goal {
-            kind: ID,
-            key: 0x5910_8a0d_eec3_a9fe,
-            priority: 2,
-            controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK,
-        },
-    )
+    mob_ai::require_stateful_goals()
+        .map_err(missing)?
+        .add::<Melee>(
+            registry,
+            &Goal {
+                kind: ID,
+                key: 0x5910_8a0d_eec3_a9fe,
+                priority: 2,
+                controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK,
+            },
+        )
 }
 
 #[derive(Clone, Copy)]
@@ -133,10 +135,15 @@ impl StatefulGoal for Melee {
             return;
         }
         self.last_tick = Some(now);
-        if self.animation.is_some_and(|animation| animation.frame(now).is_none()) {
+        if self
+            .animation
+            .is_some_and(|animation| animation.frame(now).is_none())
+        {
             self.animation = None;
         }
-        let Some(id) = prey(world, mob, ai) else { return };
+        let Some(id) = prey(world, mob, ai) else {
+            return;
+        };
         entities.with_entity(world, id, |target| {
             let (Some(view), Some(body), Some(eye)) =
                 (target.view(), target.body(), target.eye_height())
@@ -147,20 +154,33 @@ impl StatefulGoal for Melee {
             look[1] += eye;
             ai.look_at(mob, look);
             let width = own_body.max[0] - own_body.min[0] + body.max[0] - body.min[0] + 1.;
-            let distance_sq: f64 = own.position.into_iter().zip(view.position)
-                .map(|(a, b)| (a - b).powi(2)).sum();
+            let distance_sq: f64 = own
+                .position
+                .into_iter()
+                .zip(view.position)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum();
             let near = distance_sq < width * width;
             if near && ai.can_see(mob, target) {
                 if self.animation.is_none() {
-                    let Some(draw) = mob.combat_random_int(2) else { return };
+                    let Some(draw) = mob.combat_random_int(2) else {
+                        return;
+                    };
                     self.animation = Some(Animation {
-                        stroke: if draw == 0 { Stroke::Maul } else { Stroke::Swipe },
+                        stroke: if draw == 0 {
+                            Stroke::Maul
+                        } else {
+                            Stroke::Swipe
+                        },
                         started: now,
                     });
                 }
                 if self.animation.is_some_and(|animation| {
-                    animation.frame(now).is_some_and(|frame| animation.stroke.hits(frame))
-                }) && let Some(damage) = mob.attribute_value("minecraft:attack_damage") {
+                    animation
+                        .frame(now)
+                        .is_some_and(|frame| animation.stroke.hits(frame))
+                }) && let Some(damage) = mob.attribute_value("minecraft:attack_damage")
+                {
                     // Actual ordinary mob attack, never a fixed health edit or
                     // manufactured attacker. Native cooldown/mitigation wins.
                     ai.attack(world, mob, id, damage as f32);
@@ -179,10 +199,17 @@ mod tests {
 
     #[test]
     fn released_windows_are_two_adjacent_frames_without_restarting_the_clock() {
-        let frames = |stroke: Stroke| (0..FRAMES).filter(|frame| stroke.hits(*frame)).collect::<Vec<_>>();
+        let frames = |stroke: Stroke| {
+            (0..FRAMES)
+                .filter(|frame| stroke.hits(*frame))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(frames(Stroke::Maul), [6, 7, 18, 19]);
         assert_eq!(frames(Stroke::Swipe), [6, 7, 16, 17]);
-        let animation = Animation { stroke: Stroke::Maul, started: 100 };
+        let animation = Animation {
+            stroke: Stroke::Maul,
+            started: 100,
+        };
         assert_eq!(animation.frame(100), Some(0));
         assert_eq!(animation.frame(124), Some(24));
         assert_eq!(animation.frame(125), None);
