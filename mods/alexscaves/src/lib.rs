@@ -363,6 +363,9 @@ impl Mod for AlexsCaves {
         drowned_diving_gear::register(registry)?;
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
+        if let Ok(capture) = interaction::require_living_snapshot_capture() {
+            capture.register(registry, "alexscaves:holocoder", "BoundEntityUUID", "BoundEntityTag")?;
+        }
         remote_detonator::register(registry)?;
         bubbled::register(registry)?;
         sea_staff::register(registry)?;

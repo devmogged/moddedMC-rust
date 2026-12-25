@@ -2280,6 +2280,12 @@ fn dispatch_entity_use(
         .map(|(owner, callback)| (Some(owner), callback))
         .chain(
             (!before.is_empty())
+                .then(|| crate::content::living_snapshot_callback(before.item.id))
+                .flatten()
+                .map(|callback| (None, callback)),
+        )
+        .chain(
+            (!before.is_empty())
                 .then(|| item_callback(before.item.id))
                 .flatten()
                 .map(|callback| (None, callback)),

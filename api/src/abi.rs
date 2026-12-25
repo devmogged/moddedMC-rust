@@ -5169,6 +5169,22 @@ const _: () = {
     assert!(size_of::<NestedWearerObserversV1>() == 3 * word);
 };
 
+/// Opt in an owned item to capture the exact native record of an actual living click.
+pub const LIVING_SNAPSHOT_CAPTURE: &str = "moddedmc:living_snapshot_capture";
+
+#[repr(C)]
+pub struct LivingSnapshotCaptureV1 {
+    pub size: usize,
+    /// Register one owned singleton item and the two custom-data capture keys.
+    pub register: unsafe extern "C" fn(Reg, Str, Str, Str) -> i32,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(LivingSnapshotCaptureV1, register) == word);
+    assert!(size_of::<LivingSnapshotCaptureV1>() == 2 * word);
+};
+
 pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
 
 #[repr(C)]

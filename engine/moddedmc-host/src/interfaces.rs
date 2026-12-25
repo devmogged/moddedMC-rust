@@ -626,6 +626,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::NESTED_WEARER_OBSERVERS).cast()
         }
+        (abi::LIVING_SNAPSHOT_CAPTURE, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::content::LIVING_SNAPSHOT_CAPTURE).cast()
+        }
         (abi::GROUND_CONTAINER_INSERT, 1) => {
             ptr::from_ref(&crate::containers::GROUND_INSERT).cast()
         }

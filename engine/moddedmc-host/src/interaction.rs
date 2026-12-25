@@ -3249,6 +3249,43 @@ unsafe extern "C" fn fill_mob_container(
     unsafe { capture_in_hand(raw, stack, target, ctx, encode, true) }
 }
 
+/// The native registered item phase of an actual living-use packet.
+pub(crate) unsafe extern "C" fn capture_living_snapshot(
+    raw_world: abi::WorldRef,
+    raw_player: abi::EntityRef,
+    raw_stack: abi::StackRef,
+    raw_target: abi::EntityRef,
+    _context: *const abi::UseMob,
+) -> i32 {
+    // SAFETY: the actual synchronous use dispatcher lends these handles.
+    let (Some(world), Some(player), Some(target), Some(before)) = (unsafe {
+        (
+            crate::content::world(raw_world),
+            crate::content::entity(raw_player).and_then(EntityBase::get_player),
+            crate::content::entity(raw_target),
+            stack(raw_stack).map(|held| held.clone()),
+        )
+    }) else {
+        return abi::USE_FAIL;
+    };
+    let Some(fields) = crate::content::living_snapshot_fields(before.item.id) else {
+        return abi::USE_PASS;
+    };
+    if target.get_living_entity().is_none()
+        || target.get_entity().entity_type == &pumpkin_data::entity::EntityType::ARMOR_STAND
+    {
+        return abi::USE_PASS;
+    }
+    let Some(hand) = matching_entity_hand(player, world, raw_stack, target) else {
+        return abi::USE_FAIL;
+    };
+    if !crate::player_transactions::living_snapshot::bind(world, player, target, &before, hand, fields) {
+        return abi::USE_FAIL;
+    }
+    player.swing_hand(hand.hand, true);
+    abi::USE_SUCCESS
+}
+
 unsafe extern "C" fn capture_mob(
     raw: abi::EntityRef,
     stack: abi::StackRef,

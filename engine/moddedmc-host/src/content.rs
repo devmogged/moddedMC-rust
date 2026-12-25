@@ -2224,8 +2224,14 @@ pub struct ItemRegistration {
     item_tick: Option<(f64, abi::GroundItemTickFn)>,
     carried_item_tick: Option<abi::CarriedItemTickFn>,
     nested_wearer: NestedWearerHooks,
+    living_snapshot: Option<LivingSnapshotFields>,
     mining_overflow: Option<u8>,
     gauge: Option<content_pack::ItemGauge>,
+}
+
+pub(crate) struct LivingSnapshotFields {
+    pub uuid: String,
+    pub record: String,
 }
 
 struct ArrowRegistration {
@@ -2822,6 +2828,7 @@ struct Runtime {
     item_ticks: HashMap<u16, crate::stacks::ItemTick>,
     carried_item_ticks: HashMap<u16, abi::CarriedItemTickFn>,
     nested_wearers: HashMap<u16, NestedWearerHooks>,
+    living_snapshots: HashMap<u16, LivingSnapshotFields>,
     fluid_reactions: ResidentFluidReactions,
 }
 
@@ -5716,6 +5723,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         item_tick: None,
         carried_item_tick: None,
         nested_wearer: NestedWearerHooks::default(),
+        living_snapshot: None,
         mining_overflow: None,
         gauge: None,
     });
@@ -9492,6 +9500,14 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 .map(|(_, block)| (block.id.clone(), block.nested_wearer)),
         )
         .collect();
+    let living_snapshots: Vec<_> = items
+        .iter_mut()
+        .filter_map(|(_, item)| {
+            item.living_snapshot
+                .take()
+                .map(|fields| (item.id.clone(), fields))
+        })
+        .collect();
     let mining_overflow: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| {
@@ -9606,6 +9622,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         item_ticks: HashMap::new(),
         carried_item_ticks: HashMap::new(),
         nested_wearers: HashMap::new(),
+        living_snapshots: HashMap::new(),
         fluid_reactions: ResidentFluidReactions::default(),
     };
     let mut assets = Vec::with_capacity(blocks.len());
@@ -9708,6 +9725,11 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         let item = Item::from_registry_key(&key)
             .ok_or_else(|| io::Error::other("nested wearer item missing after registration"))?;
         runtime.nested_wearers.insert(item.id, hooks);
+    }
+    for (key, fields) in living_snapshots {
+        let item = Item::from_registry_key(&key)
+            .ok_or_else(|| io::Error::other("living snapshot item missing after registration"))?;
+        runtime.living_snapshots.insert(item.id, fields);
     }
     runtime.overlays = content_pack::configure(
         &config.networking.java.address,
@@ -15494,6 +15516,49 @@ pub unsafe extern "C" fn on_pre_use_living(reg: Reg, callback: abi::UseMobFn) ->
     }
     *slot = Some(callback);
     code::OK
+}
+
+pub static LIVING_SNAPSHOT_CAPTURE: abi::LivingSnapshotCaptureV1 = abi::LivingSnapshotCaptureV1 {
+    size: size_of::<abi::LivingSnapshotCaptureV1>(),
+    register: register_living_snapshot,
+};
+
+fn capture_field(name: &str) -> bool {
+    (1..=64).contains(&name.len())
+        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        && !name.eq_ignore_ascii_case("moddedmc")
+}
+
+unsafe extern "C" fn register_living_snapshot(reg: Reg, item: Str, uuid: Str, record: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registrar and strings are borrowed for this call.
+    let (staging, item, uuid, record) = unsafe {
+        (native::staging(reg), item.str(), uuid.str(), record.str())
+    };
+    if uuid == record || !capture_field(uuid) || !capture_field(record) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(item) = staging_item_mut(staging, item) else {
+        return code::INVALID_DEFINITION;
+    };
+    if item.living_snapshot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    item.living_snapshot = Some(LivingSnapshotFields {
+        uuid: uuid.into(),
+        record: record.into(),
+    });
+    code::OK
+}
+
+pub(crate) fn living_snapshot_fields(item: u16) -> Option<&'static LivingSnapshotFields> {
+    RUNTIME.get()?.living_snapshots.get(&item)
+}
+
+pub(crate) fn living_snapshot_callback(item: u16) -> Option<abi::UseMobFn> {
+    living_snapshot_fields(item).map(|_| crate::interaction::capture_living_snapshot as abi::UseMobFn)
 }
 
 pub fn use_living_callback(item: u16) -> Option<abi::UseMobFn> {

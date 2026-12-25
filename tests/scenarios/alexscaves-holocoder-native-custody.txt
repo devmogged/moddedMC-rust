@@ -1,0 +1,188 @@
+# Alex's Caves 2.0.2 Holocoder real returned-item custody.
+# Native capture is a read-only target observation and one paid actual item.
+# Nonzero main hand, offhand, Creative, real second player and full main overflow.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 40 holocust-real-arena-loaded$ && execute if loaded 1027 149 1028 if loaded 1045 156 1045 if loaded 1032 150 1032 if loaded 1040 150 1040 run say holocust-real-arena-loaded
+cmd fill 1027 149 1028 1045 149 1045 minecraft:stone
+cmd fill 1027 150 1028 1045 156 1045 minecraft:air
+cmd setblock 1031 150 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1031 150 1032 container.0 with minecraft:cow_spawn_egg[minecraft:custom_data={HoloCustEgg:850}]
+await-cmd 12 holocust-real-egg-before$ && execute if block 1032 149 1032 minecraft:stone if block 1031 150 1032 minecraft:dispenser[facing=east] if data block 1031 150 1032 Items[{Slot:0b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{HoloCustEgg:850}}}] run say holocust-real-egg-before
+cmd setblock 1031 151 1032 minecraft:redstone_block
+await-cmd 15 holocust-real-egg-paid$ && execute if entity @e[type=minecraft:cow,x=1032,y=150,z=1032,distance=..2,limit=1] unless data block 1031 150 1032 Items[{Slot:0b,id:"minecraft:cow_spawn_egg"}] run say holocust-real-egg-paid
+cmd tag @e[type=minecraft:cow,x=1032,y=150,z=1032,distance=..2,limit=1] add holocust_cow
+cmd setblock 1031 151 1032 minecraft:air
+cmd setblock 1031 150 1032 minecraft:air
+cmd data merge entity @e[tag=holocust_cow,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:10f,Age:0,Pos:[1032.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+await-cmd 10 holocust-real-live-cow$ && execute if entity @e[type=minecraft:cow,tag=holocust_cow,x=1032,y=150,z=1032,dx=1,dy=1,dz=1,nbt={Health:10f,NoAI:1b,Age:0},limit=1] run say holocust-real-live-cow
+botstart holokeeper
+await 25 \[bot\] joined as holokeeper
+bot physics manual
+cmd gamemode survival holokeeper
+cmd tp holokeeper 1032.5 150 1030.5 0 0
+await 12 \[bot\] teleported to .*1032\.5.*150\.0.*1030\.5
+bot-await 16 expect entity-within 12 minecraft:cow near 1032.5 150 1032.5 within 1 count 1
+# A selected nonzero main hand returns to the first genuinely empty main slot.
+cmd item replace entity holokeeper hotbar.5 with alexscaves:holocoder[minecraft:custom_data={HoloCust:851}]
+bot hotbar 5
+await-cmd 10 holocust-851-real-payer$ && execute if entity @a[name=holokeeper,gamemode=survival,x=1032,y=150,z=1030,dx=1,dy=1,dz=1] if data entity holokeeper {SelectedItemSlot:5} if data entity holokeeper Inventory[{Slot:5b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:851}}}] unless data entity holokeeper Inventory[{Slot:5b}].components."minecraft:custom_data".BoundEntityUUID unless data entity holokeeper Inventory[{Slot:0b}] if entity @e[type=minecraft:cow,tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-851-real-payer
+bot use-entity minecraft:cow 1032.5 150 1032.5 main
+await 8 \[bot\] did: use-entity minecraft:cow 1032\.5 150 1032\.5 main$
+await-cmd 10 holocust-851-real-return-slot$ && execute if data entity holokeeper Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:851,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity holokeeper Inventory[{Slot:0b}].components."minecraft:custom_data".BoundEntityUUID unless data entity holokeeper Inventory[{Slot:5b}] if entity @e[type=minecraft:cow,tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-851-real-return-slot
+await-cmd 8 Found 1 matching item\(s\) on player holokeeper$ && clear holokeeper alexscaves:holocoder 0
+# An offhand card must return through ordinary main inventory, not stay offhand.
+cmd item replace entity holokeeper weapon.offhand with alexscaves:holocoder[minecraft:custom_data={HoloCust:852}]
+await-cmd 10 holocust-852-real-payer$ && execute if entity @a[name=holokeeper,gamemode=survival,x=1032,y=150,z=1030,dx=1,dy=1,dz=1] if data entity holokeeper Inventory[{Slot:-106b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:852}}}] unless data entity holokeeper Inventory[{Slot:-106b}].components."minecraft:custom_data".BoundEntityUUID unless data entity holokeeper Inventory[{Slot:1b}] if entity @e[type=minecraft:cow,tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-852-real-payer
+bot use-entity minecraft:cow 1032.5 150 1032.5 off
+await 8 \[bot\] did: use-entity minecraft:cow 1032\.5 150 1032\.5 off$
+await-cmd 10 holocust-852-real-return-slot$ && execute if data entity holokeeper Inventory[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:852,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity holokeeper Inventory[{Slot:1b}].components."minecraft:custom_data".BoundEntityUUID unless data entity holokeeper Inventory[{Slot:-106b}] if entity @e[type=minecraft:cow,tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-852-real-return-slot
+await-cmd 8 Found 2 matching item\(s\) on player holokeeper$ && clear holokeeper alexscaves:holocoder 0
+# The actual release still shrinks one card in Creative before returning it.
+cmd gamemode creative holokeeper
+cmd item replace entity holokeeper hotbar.5 with alexscaves:holocoder[minecraft:custom_data={HoloCust:853}]
+bot hotbar 5
+await-cmd 10 holocust-853-real-payer$ && execute if entity @a[name=holokeeper,gamemode=creative,x=1032,y=150,z=1030,dx=1,dy=1,dz=1] if data entity holokeeper {SelectedItemSlot:5} if data entity holokeeper Inventory[{Slot:5b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:853}}}] unless data entity holokeeper Inventory[{Slot:5b}].components."minecraft:custom_data".BoundEntityUUID unless data entity holokeeper Inventory[{Slot:2b}] if entity @e[type=minecraft:cow,tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-853-real-payer
+bot use-entity minecraft:cow 1032.5 150 1032.5 main
+await 8 \[bot\] did: use-entity minecraft:cow 1032\.5 150 1032\.5 main$
+await-cmd 10 holocust-853-real-return-slot$ && execute if data entity holokeeper Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:853,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity holokeeper Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityUUID unless data entity holokeeper Inventory[{Slot:5b}] if entity @e[type=minecraft:cow,tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-853-real-return-slot
+await-cmd 8 Found 3 matching item\(s\) on player holokeeper$ && clear holokeeper alexscaves:holocoder 0
+cmd gamemode survival holokeeper
+# A real second player is a LivingEntity but must expose only UUID and id.
+# Their actual marked inventory must not enter the player's captured compound.
+botstart holovisitor
+await 25 \[bot\] joined as holovisitor
+bot physics manual
+cmd gamemode survival holovisitor
+cmd tp holovisitor 1040.5 150 1040.5 0 180
+await 12 \[bot\] teleported to .*1040\.5.*150\.0.*1040\.5
+cmd item replace entity holovisitor hotbar.0 with minecraft:diamond[minecraft:custom_data={HoloVisitorPrivate:854}]
+botselect holokeeper
+cmd tp holokeeper 1040.5 150 1038.5 0 0
+await 12 \[bot\] teleported to .*1040\.5.*150\.0.*1038\.5
+bot-await 16 expect entity-within 12 minecraft:player near 1040.5 150 1040.5 within 1 count 1
+cmd item replace entity holokeeper hotbar.5 with alexscaves:holocoder[minecraft:custom_data={HoloCust:854}]
+bot hotbar 5
+await-cmd 10 holocust-854-real-player-payer$ && execute if entity @a[name=holokeeper,gamemode=survival,x=1040,y=150,z=1038,dx=1,dy=1,dz=1] if entity @a[name=holovisitor,gamemode=survival,x=1040,y=150,z=1040,dx=1,dy=1,dz=1] if data entity holokeeper {SelectedItemSlot:5} if data entity holokeeper Inventory[{Slot:5b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:854}}}] unless data entity holokeeper Inventory[{Slot:3b}] if data entity holovisitor Inventory[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{HoloVisitorPrivate:854}}}] run say holocust-854-real-player-payer
+bot use-entity minecraft:player 1040.5 150 1040.5 main
+await 8 \[bot\] did: use-entity minecraft:player 1040\.5 150 1040\.5 main$
+await-cmd 10 holocust-854-real-player-return$ && execute if data entity holokeeper Inventory[{Slot:3b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:854,BoundEntityTag:{id:"minecraft:player"}}}}] if data entity holokeeper Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityUUID unless data entity holokeeper Inventory[{Slot:5b}] if data entity holovisitor Inventory[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{HoloVisitorPrivate:854}}}] run say holocust-854-real-player-return
+cmd data modify storage alexscaves:holocust_player_warm expected set value {id:"minecraft:player"}
+await 8 Modified storage alexscaves:holocust_player_warm$
+cmd data modify storage alexscaves:holocust_player_warm expected.UUID set from entity holovisitor UUID
+await 8 Modified storage alexscaves:holocust_player_warm$
+cmd data modify storage alexscaves:holocust_player_warm expected set from entity holokeeper Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityTag
+await 8 Nothing changed\. The specified properties already have these values$
+cmd data modify storage alexscaves:holocust_player_warm uuid set from entity holovisitor UUID
+await 8 Modified storage alexscaves:holocust_player_warm$
+cmd data modify storage alexscaves:holocust_player_warm uuid set from entity holokeeper Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityUUID
+await 8 Nothing changed\. The specified properties already have these values$
+await-cmd 8 Found 4 matching item\(s\) on player holokeeper$ && clear holokeeper alexscaves:holocoder 0
+# Keep all four actual bound cards, fill only genuinely remaining main slots.
+cmd tp holokeeper 1032.5 150 1030.5 0 0
+await 12 \[bot\] teleported to .*1032\.5.*150\.0.*1030\.5
+bot-await 16 expect entity-within 12 minecraft:cow near 1032.5 150 1032.5 within 1 count 1
+cmd item replace entity holokeeper hotbar.4 with minecraft:stone[minecraft:custom_data={HoloFill:4}]
+cmd item replace entity holokeeper hotbar.5 with minecraft:stone[minecraft:custom_data={HoloFill:5}]
+cmd item replace entity holokeeper hotbar.6 with minecraft:stone[minecraft:custom_data={HoloFill:6}]
+cmd item replace entity holokeeper hotbar.7 with minecraft:stone[minecraft:custom_data={HoloFill:7}]
+cmd item replace entity holokeeper hotbar.8 with minecraft:stone[minecraft:custom_data={HoloFill:8}]
+cmd item replace entity holokeeper inventory.0 with minecraft:stone[minecraft:custom_data={HoloFill:9}]
+cmd item replace entity holokeeper inventory.1 with minecraft:stone[minecraft:custom_data={HoloFill:10}]
+cmd item replace entity holokeeper inventory.2 with minecraft:stone[minecraft:custom_data={HoloFill:11}]
+cmd item replace entity holokeeper inventory.3 with minecraft:stone[minecraft:custom_data={HoloFill:12}]
+cmd item replace entity holokeeper inventory.4 with minecraft:stone[minecraft:custom_data={HoloFill:13}]
+cmd item replace entity holokeeper inventory.5 with minecraft:stone[minecraft:custom_data={HoloFill:14}]
+cmd item replace entity holokeeper inventory.6 with minecraft:stone[minecraft:custom_data={HoloFill:15}]
+cmd item replace entity holokeeper inventory.7 with minecraft:stone[minecraft:custom_data={HoloFill:16}]
+cmd item replace entity holokeeper inventory.8 with minecraft:stone[minecraft:custom_data={HoloFill:17}]
+cmd item replace entity holokeeper inventory.9 with minecraft:stone[minecraft:custom_data={HoloFill:18}]
+cmd item replace entity holokeeper inventory.10 with minecraft:stone[minecraft:custom_data={HoloFill:19}]
+cmd item replace entity holokeeper inventory.11 with minecraft:stone[minecraft:custom_data={HoloFill:20}]
+cmd item replace entity holokeeper inventory.12 with minecraft:stone[minecraft:custom_data={HoloFill:21}]
+cmd item replace entity holokeeper inventory.13 with minecraft:stone[minecraft:custom_data={HoloFill:22}]
+cmd item replace entity holokeeper inventory.14 with minecraft:stone[minecraft:custom_data={HoloFill:23}]
+cmd item replace entity holokeeper inventory.15 with minecraft:stone[minecraft:custom_data={HoloFill:24}]
+cmd item replace entity holokeeper inventory.16 with minecraft:stone[minecraft:custom_data={HoloFill:25}]
+cmd item replace entity holokeeper inventory.17 with minecraft:stone[minecraft:custom_data={HoloFill:26}]
+cmd item replace entity holokeeper inventory.18 with minecraft:stone[minecraft:custom_data={HoloFill:27}]
+cmd item replace entity holokeeper inventory.19 with minecraft:stone[minecraft:custom_data={HoloFill:28}]
+cmd item replace entity holokeeper inventory.20 with minecraft:stone[minecraft:custom_data={HoloFill:29}]
+cmd item replace entity holokeeper inventory.21 with minecraft:stone[minecraft:custom_data={HoloFill:30}]
+cmd item replace entity holokeeper inventory.22 with minecraft:stone[minecraft:custom_data={HoloFill:31}]
+cmd item replace entity holokeeper inventory.23 with minecraft:stone[minecraft:custom_data={HoloFill:32}]
+cmd item replace entity holokeeper inventory.24 with minecraft:stone[minecraft:custom_data={HoloFill:33}]
+cmd item replace entity holokeeper inventory.25 with minecraft:stone[minecraft:custom_data={HoloFill:34}]
+cmd item replace entity holokeeper inventory.26 with minecraft:stone[minecraft:custom_data={HoloFill:35}]
+await-cmd 8 Found 32 matching item\(s\) on player holokeeper$ && clear holokeeper minecraft:stone 0
+cmd item replace entity holokeeper weapon.offhand with alexscaves:holocoder[minecraft:custom_data={HoloCust:855}]
+bot hotbar 5
+await-cmd 10 holocust-855-real-full-payer$ && execute if entity @a[name=holokeeper,gamemode=survival,x=1032,y=150,z=1030,dx=1,dy=1,dz=1] if data entity holokeeper Inventory[{Slot:-106b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855}}}] if data entity holokeeper Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:851,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity holokeeper Inventory[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:852,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity holokeeper Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:853,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity holokeeper Inventory[{Slot:3b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:854,BoundEntityTag:{id:"minecraft:player"}}}}] if data entity holokeeper Inventory[{Slot:4b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{HoloFill:4}}}] run say holocust-855-real-full-payer
+bot use-entity minecraft:cow 1032.5 150 1032.5 off
+await 8 \[bot\] did: use-entity minecraft:cow 1032\.5 150 1032\.5 off$
+await-cmd 10 holocust-855-real-overflow$ && execute unless data entity holokeeper Inventory[{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCust:855}}}] unless data entity holokeeper Inventory[{Slot:-106b}] if entity @e[type=minecraft:item,x=1027,y=149,z=1028,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] if data entity @e[type=minecraft:item,x=1027,y=149,z=1028,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] Thrower if entity @e[tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-855-real-overflow
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1027,y=149,z=1028,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s}]
+cmd data modify storage alexscaves:holocust_drop_warm thrower set from entity holokeeper UUID
+await 8 Modified storage alexscaves:holocust_drop_warm$
+cmd data modify storage alexscaves:holocust_drop_warm thrower set from entity @e[type=minecraft:item,x=1027,y=149,z=1028,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] Thrower
+await 8 Nothing changed\. The specified properties already have these values$
+cmd data modify storage alexscaves:holocust_drop_warm subject set from entity @e[tag=holocust_cow,limit=1] UUID
+await 8 Modified storage alexscaves:holocust_drop_warm$
+cmd data modify storage alexscaves:holocust_drop_warm subject set from entity @e[type=minecraft:item,x=1027,y=149,z=1028,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] Item.components."minecraft:custom_data".BoundEntityUUID
+await 8 Nothing changed\. The specified properties already have these values$
+await-cmd 8 Found 4 matching item\(s\) on player holokeeper$ && clear holokeeper alexscaves:holocoder 0
+# Keep both real players away from the actual loose native card through cold.
+cmd tp holokeeper 1044.5 150 1044.5 0 0
+await 12 \[bot\] teleported to .*1044\.5.*150\.0.*1044\.5
+botselect holovisitor
+bot quit
+botselect holokeeper
+bot quit
+stop
+start
+cmd forceload add 1024 1024 1055 1055
+await-cmd 35 holocust-cold-real-cow-loaded$ && execute if loaded 1032 150 1032 if entity @e[type=minecraft:cow,tag=holocust_cow,nbt={Health:10f},limit=1] if entity @e[type=minecraft:item,x=1027,y=149,z=1028,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] run say holocust-cold-real-cow-loaded
+botstart holokeeper
+await 25 \[bot\] joined as holokeeper
+bot physics manual
+botstart holovisitor
+await 25 \[bot\] joined as holovisitor
+bot physics manual
+botselect holokeeper
+await-cmd 15 holocust-cold-four-cards-one-real-drop$ && execute if data entity holokeeper Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:851,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity holokeeper Inventory[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:852,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity holokeeper Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:853,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity holokeeper Inventory[{Slot:3b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:854,BoundEntityTag:{id:"minecraft:player"}}}}] unless data entity holokeeper Inventory[{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCust:855}}}] unless data entity holokeeper Inventory[{Slot:-106b}] if entity @e[type=minecraft:item,x=1027,y=149,z=1028,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] if data entity holovisitor Inventory[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{HoloVisitorPrivate:854}}}] run say holocust-cold-four-cards-one-real-drop
+await-cmd 8 Found 4 matching item\(s\) on player holokeeper$ && clear holokeeper alexscaves:holocoder 0
+await-cmd 8 Found 32 matching item\(s\) on player holokeeper$ && clear holokeeper minecraft:stone 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1027,y=149,z=1028,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s}]
+cmd data modify storage alexscaves:holocust_drop_cold thrower set from entity holokeeper UUID
+await 8 Modified storage alexscaves:holocust_drop_cold$
+cmd data modify storage alexscaves:holocust_drop_cold thrower set from entity @e[type=minecraft:item,x=1027,y=149,z=1028,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] Thrower
+await 8 Nothing changed\. The specified properties already have these values$
+cmd data modify storage alexscaves:holocust_drop_cold subject set from entity @e[tag=holocust_cow,limit=1] UUID
+await 8 Modified storage alexscaves:holocust_drop_cold$
+cmd data modify storage alexscaves:holocust_drop_cold subject set from entity @e[type=minecraft:item,x=1027,y=149,z=1028,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] Item.components."minecraft:custom_data".BoundEntityUUID
+await 8 Nothing changed\. The specified properties already have these values$
+cmd data modify storage alexscaves:holocust_player_cold expected set value {id:"minecraft:player"}
+await 8 Modified storage alexscaves:holocust_player_cold$
+cmd data modify storage alexscaves:holocust_player_cold expected.UUID set from entity holovisitor UUID
+await 8 Modified storage alexscaves:holocust_player_cold$
+cmd data modify storage alexscaves:holocust_player_cold expected set from entity holokeeper Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityTag
+await 8 Nothing changed\. The specified properties already have these values$
+# Free one real filler slot, then walk the exact saved loose-item receipt into
+# the actual player's inventory via ordinary native pickup.
+await-cmd 8 holocust-real-filler-before-pickup$ && execute if data entity holokeeper Inventory[{Slot:4b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{HoloFill:4}}}] if entity @e[type=minecraft:item,x=1027,y=149,z=1028,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] run say holocust-real-filler-before-pickup
+cmd item replace entity holokeeper hotbar.4 with minecraft:air
+cmd execute at @e[type=minecraft:item,x=1027,y=149,z=1028,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s},limit=1] run tp holokeeper ~ ~ ~
+await 12 \[bot\] teleported to
+await-cmd 15 holocust-real-one-pickup$ && execute if data entity holokeeper Inventory[{Slot:4b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}}] unless entity @e[type=minecraft:item,x=1027,y=149,z=1028,dx=18,dy=8,dz=17,nbt={Item:{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCust:855,BoundEntityTag:{id:"minecraft:cow"}}}},PickupDelay:0s}] if entity @e[tag=holocust_cow,nbt={Health:10f},limit=1] run say holocust-real-one-pickup
+await-cmd 8 Found 5 matching item\(s\) on player holokeeper$ && clear holokeeper alexscaves:holocoder 0
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+botselect holovisitor
+bot quit
+botselect holokeeper
+bot quit
+stop

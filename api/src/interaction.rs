@@ -1769,6 +1769,51 @@ impl MobContainers {
 }
 
 #[derive(Clone, Copy)]
+pub struct LivingSnapshotCapture(InterfacePrefix<abi::LivingSnapshotCaptureV1>);
+
+pub fn require_living_snapshot_capture() -> Result<LivingSnapshotCapture, InterfaceUnavailable> {
+    crate::content::require()?;
+    // SAFETY: the fixed v1 interface has a size word and one function.
+    unsafe {
+        InterfacePrefix::require(
+            abi::LIVING_SNAPSHOT_CAPTURE,
+            1,
+            size_of::<abi::LivingSnapshotCaptureV1>(),
+        )
+    }
+    .map(LivingSnapshotCapture)
+}
+
+impl LivingSnapshotCapture {
+    /// Opt one registered singleton item into a native living-click capture.
+    /// The host copies the actual complete native record without removing the
+    /// target, then journals one paid input and its same-item bound return.
+    /// Players supply only identity, and armor stands pass to ordinary use.
+    /// Unsupported, stale or oversized captures leave both participants intact.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        uuid_key: &str,
+        record_key: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::LivingSnapshotCaptureV1, register))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the table is size-checked and all strings and the registrar are live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register).read())(
+                reg.reg,
+                crate::s(item),
+                crate::s(uuid_key),
+                crate::s(record_key),
+            )
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct ArmorStandChestSwap(InterfacePrefix<abi::ArmorStandChestSwapV1>);
 
 pub fn require_armor_stand_chest_swap() -> Result<ArmorStandChestSwap, InterfaceUnavailable> {
