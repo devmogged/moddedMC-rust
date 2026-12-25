@@ -151,10 +151,10 @@ def weighted(rows, field, *, maximum=150, default=1, total_limit=None, total_lab
         yield row.get(field)
 
 
-def rule_probability(value):
+def rule_probability(value, label="rule"):
     # JSON booleans are not serde f32, and NaN fails the range comparison.
     if type(value) not in (int, float) or not 0 <= value <= 1:
-        raise ValueError("invalid rule probability")
+        raise ValueError(f"invalid {label} probability")
 
 
 def rule_state(value):
@@ -237,6 +237,112 @@ def processor_rule(value):
             raise ValueError(f"review block entity modifier {action}")
 
 
+def native_i32(value, label):
+    if type(value) is not int or not -MAX_NATIVE_I32 - 1 <= value <= MAX_NATIVE_I32:
+        raise ValueError(f"invalid {label}")
+    return value
+
+
+def provider_field(row, field, alias):
+    fields = [name for name in (field, alias) if name in row]
+    if len(fields) != 1:
+        raise ValueError(f"integer provider requires exactly one {field}/{alias}")
+    return row[fields[0]]
+
+
+def processor_int_provider(value, depth=0):
+    """Trace native IntProvider shapes and refuse unsafe signed draw bounds."""
+    if type(value) is int:
+        native_i32(value, "processor integer provider")
+        return
+    if depth >= 32:
+        raise ValueError("processor integer provider exceeds nesting limit")
+    provider = obj(value)
+    # Unlike the processor types, NormalIntProvider supports only namespaced names.
+    kind = provider.get("type")
+    if not isinstance(kind, str):
+        raise ValueError("invalid processor integer provider type")
+    if kind == "minecraft:constant":
+        native_i32(provider.get("value"), "processor integer constant")
+        return
+    if kind == "minecraft:weighted_list":
+        rows = entries(provider.get("distribution"))
+        if not rows:
+            raise ValueError("empty processor weighted distribution")
+        for child in weighted(rows, "data", maximum=MAX_NATIVE_I32, default=None,
+                              total_limit=MAX_NATIVE_I32, total_label="processor integer provider"):
+            processor_int_provider(child, depth + 1)
+        return
+    ranged = {"minecraft:uniform", "minecraft:biased_to_bottom", "minecraft:very_biased_to_bottom",
+              "minecraft:clamped", "minecraft:trapezoid", "minecraft:clamped_normal"}
+    if kind not in ranged:
+        raise ValueError(f"unsupported processor integer provider {kind}")
+    low, high = (
+        (provider_field(provider, "min_inclusive", "min"),
+         provider_field(provider, "max_inclusive", "max"))
+        if kind == "minecraft:trapezoid"
+        else (provider.get("min_inclusive"), provider.get("max_inclusive"))
+    )
+    low, high = native_i32(low, "processor provider minimum"), native_i32(high, "processor provider maximum")
+    if low > high:
+        raise ValueError("inverted processor provider range")
+    if kind in {"minecraft:uniform", "minecraft:biased_to_bottom", "minecraft:very_biased_to_bottom",
+                "minecraft:trapezoid"} and high - low + 1 > MAX_NATIVE_I32:
+        raise ValueError("processor provider inclusive draw exceeds signed 32-bit range")
+    if kind == "minecraft:very_biased_to_bottom":
+        # The current native sampler ignores the stored inner parameter
+        # and always uses the default number of nested draws.
+        if native_i32(provider.get("inner", 1), "processor provider inner") != 1:
+            raise ValueError("review unsupported processor provider inner")
+    elif kind == "minecraft:trapezoid":
+        plateau = native_i32(provider.get("plateau"), "processor provider plateau")
+        if plateau < 0 or (plateau == 0 and low == -MAX_NATIVE_I32 - 1):
+            raise ValueError("invalid processor provider plateau")
+    elif kind == "minecraft:clamped":
+        processor_int_provider(provider.get("source"), depth + 1)
+    elif kind == "minecraft:clamped_normal":
+        # Numeric parameters must be representable by native f32.
+        mean, deviation = provider.get("mean"), provider.get("deviation")
+        f32_max = 3.4028234663852886e38
+        if (type(mean) not in (int, float) or not -f32_max <= mean <= f32_max
+                or type(deviation) not in (int, float) or not 0 <= deviation <= f32_max):
+            raise ValueError("invalid clamped normal processor provider parameters")
+
+
+def processor_tag(value):
+    key(value.removeprefix("#") if isinstance(value, str) else value)
+
+
+def processor_scalar_fields(kind, processor):
+    if kind == "minecraft:block_rot":
+        rule_probability(processor.get("integrity"), "processor integrity")
+        blocks = processor.get("rottable_blocks")
+        if blocks is not None:
+            if isinstance(blocks, str):
+                processor_tag(blocks)
+            else:
+                for block in entries(blocks):
+                    key(block)
+    elif kind == "minecraft:block_age":
+        rule_probability(processor.get("mossiness"), "processor mossiness")
+    elif kind == "minecraft:block_ignore":
+        for state in entries(processor.get("blocks")):
+            rule_state(state)
+    elif kind == "minecraft:gravity":
+        heightmap = processor.get("heightmap", "WORLD_SURFACE_WG")
+        if heightmap not in ("WORLD_SURFACE_WG", "WORLD_SURFACE", "OCEAN_FLOOR_WG", "OCEAN_FLOOR",
+                             "MOTION_BLOCKING", "MOTION_BLOCKING_NO_LEAVES"):
+            # The native converter silently substitutes WORLD_SURFACE_WG.
+            raise ValueError("unsupported processor heightmap")
+        native_i32(processor.get("offset", 0), "processor gravity offset")
+    elif kind == "minecraft:protected_blocks":
+        processor_tag(processor.get("value"))
+    elif kind == "moddedmc:position_loot_seed":
+        key(processor.get("block"))
+    elif kind == "minecraft:capped":
+        processor_int_provider(provider_field(processor, "limit", "value"))
+
+
 def processors(value):
     # A named processor-list resource is a definition, not another reference.
     if isinstance(value, str):
@@ -247,15 +353,23 @@ def processors(value):
         while True:
             kind = key(obj(processor).get("processor_type"))
             if kind == "moddedmc:position_loot_seed":
+                processor_scalar_fields(kind, processor)
                 break
             if not kind.startswith("minecraft:") or kind[10:] not in PROCESSORS:
                 raise ValueError(f"custom processor {kind}")
+            processor_scalar_fields(kind, processor)
             if kind == "minecraft:rule":
                 for rule in entries(processor.get("rules")):
                     yield from processor_rule(rule)
             if kind != "minecraft:capped":
                 break
             processor = processor.get("delegate")
+            delegate_kind = key(obj(processor).get("processor_type"))
+            # The native flattened cap cursor cannot skip nested cap
+            # slots when an outer cap is exhausted. Gravity also executes
+            # only in the top-level template loop, not inside a cap.
+            if delegate_kind in ("minecraft:capped", "minecraft:gravity"):
+                raise ValueError(f"review unsupported capped delegate {delegate_kind}")
 
 
 def pool_processors(value):

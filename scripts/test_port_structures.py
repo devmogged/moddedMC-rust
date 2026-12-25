@@ -945,6 +945,109 @@ class TestStructures(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "invalid-rule.zip", release, report, files)
 
+    def test_raw_processor_scalar_fields_and_integer_providers_preserve_native_formats(self):
+        rows = data()
+        path = "demo/worldgen/processor_list/processors.json"
+        nop = dict(processor_type="minecraft:nop")
+        processors = [
+            dict(processor_type="minecraft:block_rot", integrity=0.5, rottable_blocks="#minecraft:logs"),
+            dict(processor_type="minecraft:block_rot", integrity=1, rottable_blocks=["stone", "minecraft:dirt"]),
+            dict(processor_type="minecraft:block_rot", integrity=1, rottable_blocks=None),
+            dict(processor_type="minecraft:block_age", mossiness=0),
+            dict(processor_type="minecraft:block_ignore", blocks=[
+                "minecraft:air", dict(Name="minecraft:oak_log", Properties=dict(axis="x"))]),
+            dict(processor_type="minecraft:gravity"),
+            dict(processor_type="minecraft:gravity", heightmap="OCEAN_FLOOR_WG", offset=-2),
+            dict(processor_type="minecraft:protected_blocks", value="#minecraft:logs"),
+            dict(processor_type="moddedmc:position_loot_seed", block="minecraft:chest"),
+            dict(processor_type="minecraft:capped", limit=0, delegate=nop),
+            dict(processor_type="minecraft:capped", limit=dict(type="minecraft:uniform",
+                 min_inclusive=1, max_inclusive=(1 << 31) - 1), delegate=nop),
+            dict(processor_type="minecraft:capped", limit=dict(type="minecraft:weighted_list", distribution=[
+                 dict(weight=(1 << 31) - 2, data=1), dict(weight=1, data=2)]), delegate=nop),
+            dict(processor_type="minecraft:capped", value=dict(type="minecraft:constant", value=2), delegate=nop),
+            dict(processor_type="minecraft:capped", limit=dict(type="minecraft:weighted_list", distribution=[
+                dict(weight=1, data=dict(type="minecraft:uniform", min_inclusive=1, max_inclusive=3)),
+                dict(weight=2, data=dict(type="minecraft:biased_to_bottom", min_inclusive=2, max_inclusive=6)),
+                dict(weight=3, data=dict(type="minecraft:very_biased_to_bottom", min_inclusive=2, max_inclusive=6)),
+                dict(weight=4, data=dict(type="minecraft:clamped", source=7, min_inclusive=1, max_inclusive=6)),
+                dict(weight=5, data=dict(type="minecraft:trapezoid", min=1, max=5, plateau=2)),
+                dict(weight=6, data=dict(type="minecraft:clamped_normal", mean=2.5, deviation=1.5,
+                                         min_inclusive=1, max_inclusive=7)),
+            ]), delegate=dict(processor_type="minecraft:block_age", mossiness=0.5)),
+        ]
+        rows["worldgen/processor_list/processors.json"] = dict(processors=processors)
+        release = self.jar("scalar-processors.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        output = self.root / "scalar-processors.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read("data/" + path),
+                             json.dumps(rows["worldgen/processor_list/processors.json"]).encode())
+
+    def test_invalid_raw_processor_scalar_fields_and_providers_require_review(self):
+        path = "demo/worldgen/processor_list/processors.json"
+        nop = dict(processor_type="minecraft:nop")
+        def capped(limit):
+            return dict(processor_type="minecraft:capped", limit=limit, delegate=nop)
+
+        invalid = [
+            (dict(processor_type="minecraft:block_rot"), "invalid processor integrity probability"),
+            (dict(processor_type="minecraft:block_rot", integrity=False), "invalid processor integrity probability"),
+            (dict(processor_type="minecraft:block_rot", integrity=1, rottable_blocks=[1]), "invalid structure reference"),
+            (dict(processor_type="minecraft:block_age", mossiness=1.01), "invalid processor mossiness probability"),
+            (dict(processor_type="minecraft:block_ignore", blocks=[dict(id="air", properties=1)]), "expected an object"),
+            (dict(processor_type="minecraft:gravity", heightmap="UNKNOWN"), "unsupported processor heightmap"),
+            (dict(processor_type="minecraft:gravity", offset=1 << 31), "invalid processor gravity offset"),
+            (dict(processor_type="minecraft:protected_blocks"), "invalid structure reference"),
+            (dict(processor_type="moddedmc:position_loot_seed"), "invalid structure reference"),
+            (dict(processor_type="minecraft:capped", delegate=nop), "exactly one limit/value"),
+            (dict(processor_type="minecraft:capped", limit=1, value=1, delegate=nop), "exactly one limit/value"),
+            (capped(1 << 31), "invalid processor integer provider"),
+            (capped(True), "expected an object"),
+            (capped(dict(type="constant", value=1)), "unsupported processor integer provider"),
+            (capped(dict(type="minecraft:constant", value=1.0)), "invalid processor integer constant"),
+            (capped(dict(type="minecraft:uniform", min_inclusive=8, max_inclusive=7)), "inverted processor provider range"),
+            (capped(dict(type="minecraft:uniform", min_inclusive=0, max_inclusive=(1 << 31) - 1)),
+             "inclusive draw exceeds signed 32-bit range"),
+            (capped(dict(type="minecraft:clamped", source=2, min_inclusive=5, max_inclusive=4)),
+             "inverted processor provider range"),
+            (capped(dict(type="minecraft:trapezoid", min=0, min_inclusive=0, max=7, plateau=1)),
+             "exactly one min_inclusive/min"),
+            (capped(dict(type="minecraft:trapezoid", min=-(1 << 31), max=-(1 << 31) + 1, plateau=0)),
+             "invalid processor provider plateau"),
+            (capped(dict(type="minecraft:very_biased_to_bottom", min_inclusive=0, max_inclusive=2, inner=True)),
+             "invalid processor provider inner"),
+            (capped(dict(type="minecraft:very_biased_to_bottom", min_inclusive=0, max_inclusive=2, inner=2)),
+             "unsupported processor provider inner"),
+            (capped(dict(type="minecraft:clamped_normal", mean=0, deviation=-1, min_inclusive=0, max_inclusive=3)),
+             "invalid clamped normal"),
+            (capped(dict(type="minecraft:weighted_list", distribution=[])), "empty processor weighted distribution"),
+            (capped(dict(type="minecraft:weighted_list", distribution=[dict(data=1, weight=-1)])), "invalid weight"),
+            (capped(dict(type="minecraft:weighted_list", distribution=[
+                dict(data=1, weight=(1 << 31) - 1), dict(data=2, weight=1)])), "total weight exceeds"),
+            (capped(dict(type="minecraft:clamped", min_inclusive=1, max_inclusive=2)), "expected an object"),
+            (dict(processor_type="minecraft:capped", limit=1,
+                  delegate=dict(processor_type="minecraft:capped", limit=2, delegate=nop)),
+             "unsupported capped delegate minecraft:capped"),
+            (dict(processor_type="minecraft:capped", limit=1,
+                  delegate=dict(processor_type="minecraft:gravity", offset=2)),
+             "unsupported capped delegate minecraft:gravity"),
+            (dict(processor_type="minecraft:capped", limit=1), "expected an object"),
+        ]
+        for processor, message in invalid:
+            with self.subTest(processor=processor):
+                rows = data()
+                rows["worldgen/processor_list/processors.json"] = dict(processors=[processor])
+                release = self.jar("invalid-scalar-processor.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(message, row["review"][path])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "invalid-scalar-processor.zip", release, report, files)
+
     def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
         self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])
         self.assertEqual(list(structures.weighted([dict(element="x")], "element")), ["x"])
