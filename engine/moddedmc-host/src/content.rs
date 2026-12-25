@@ -98,6 +98,8 @@ use crate::{
 };
 
 pub mod hopper_snapshots;
+#[cfg(test)]
+mod seeded_biome_tests;
 
 const MAX_STATES_PER_BLOCK: usize = 16_384;
 const FIXED_DISPLAY_CONTEXT: u8 = 8;
