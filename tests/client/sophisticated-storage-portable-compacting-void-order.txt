@@ -350,7 +350,8 @@ client look_at {"pos":[1034.5,100.5,1028.05]}
 client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
 client-step 24 use {"ticks":1}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/89/count","equals":17}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb_block"}
 client assert_result {"pointer":"/slots/0/count","equals":17}
