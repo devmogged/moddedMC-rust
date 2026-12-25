@@ -1,4 +1,4 @@
-name: Saints fixed-drink acceptance
+name: Saints drink and Worldroot acceptance
 
 # An opt-in check on this draft's own head. It cannot replace the normal
 # required PR checks on an up-to-date merge. Never publish a server or assets.
@@ -13,6 +13,13 @@ on:
       - engine/moddedmc-host/src/mobs.rs
       - tests/scenarios/saints-dragons-fixed-drinks-*.txt
       - tests/scenarios/saints-dragons-tideguard-offhand.txt
+      - tests/scenarios/saints-dragons-worldroot-*.txt
+      - tests/fixtures/saints-dragons-combat-config/**
+      - tests/fixtures/scenario-steps/saints-worldroot-grounded-sword-hit.txt
+      - mods/saints-dragons/src/worldroot.rs
+      - mods/saints-dragons/src/lib.rs
+      - api/src/vanilla_target_melee.rs
+      - engine/moddedmc-host/src/mobs/vanilla_target_melee.rs
   workflow_dispatch:
 
 permissions:
@@ -56,8 +63,11 @@ jobs:
             cargo-v1-perf-gate-pack-${{ runner.os }}-
       - name: Test and package the stock Saints mod
         run: |
+          cargo test --locked -p moddedmc-api --lib vanilla_target_melee::tests
           cargo test --locked -p saints-dragons --lib
-          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          for package in saints-dragons compasses counter; do
+            pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate "$package"
+          done
       - name: Prepare the verified Minecraft server data
         shell: bash
         run: |
@@ -74,15 +84,17 @@ jobs:
       - name: Build the matched host and bot
         working-directory: engine
         run: cargo build --locked --profile pack -p pack-dev -p moddedmc-bot
-      - name: Run three uncached scenarios in fresh worlds
+      - name: Run fresh drink and Worldroot scenarios without a result cache
         shell: bash
         run: |
           set -euo pipefail
-          sha256sum engine/target/pack/pack-dev engine/target/pack/moddedmc-bot target/mods/saints-dragons.mmc
-          for name in fixed-drinks-lifecycle tideguard-offhand fixed-drinks-mining; do
+          sha256sum engine/target/pack/pack-dev engine/target/pack/moddedmc-bot target/mods/{saints-dragons,counter,compasses}.mmc
+          for name in fixed-drinks-lifecycle tideguard-offhand fixed-drinks-mining worldroot-vanilla-double worldroot-vanilla-zero worldroot-no-subscriber worldroot-unrelated-item; do
+            count=1
+            if test "$name" = worldroot-unrelated-item; then count=2; fi
             pwsh -NoProfile -File scripts/scenario.ps1 \
               -Scenario "tests/scenarios/saints-dragons-$name.txt" \
               -RunDir "run/saints-ci-$name" -Port 25751 \
-              -RequiredMmcCount 1 -Fresh -FailFast -NoCache
+              -RequiredMmcCount "$count" -Fresh -FailFast -NoCache
             echo "Passed: $name" >> "$GITHUB_STEP_SUMMARY"
           done
