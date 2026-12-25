@@ -201,6 +201,8 @@ def parse_args(argv):
                       help="run isolated client checks, building workspace mods unless given a package directory")
     parser.add_argument("--release-art", action="store_true",
                         help="let --verify-client use local release JAR art instead of packaged assets alone")
+    parser.add_argument("--warm-client", action="store_true",
+                        help="reuse a warm Minecraft client JVM across compatible --verify-client scenarios via client-batch")
     mode.add_argument("--verify-art", type=Path, metavar="MODS",
                       help="stage missing models on local package copies and check the served pack")
     parser.add_argument("--scenario", action="append", default=[],
@@ -293,6 +295,8 @@ def parse_args(argv):
         parser.error("--verify-client requires --scenario")
     if args.release_art and not args.verify_client:
         parser.error("--release-art requires --verify-client")
+    if args.warm_client and not args.verify_client:
+        parser.error("--warm-client requires --verify-client")
     if automatic and args.scenario:
         parser.error("choose generated checks or explicit scenarios")
     if args.list_scenarios and not (args.scenario or args.pack_boot):

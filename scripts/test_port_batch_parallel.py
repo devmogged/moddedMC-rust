@@ -140,3 +140,72 @@ class ParallelVerifyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WarmClientBatchTests(unittest.TestCase):
+    def test_port_clients_warm_batch_groups_compatible_scenarios(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mods = root / "mods"
+            mods.mkdir()
+            server = root / "pack-dev"
+            bot = root / "moddedmc-bot"
+            harness = root / "moddedmc-harness"
+            client_script = root / "scripts/client.ps1"
+            client_script.parent.mkdir(parents=True)
+            for f in (server, bot, harness, client_script):
+                f.write_bytes(b"stub")
+
+            fake_report = {
+                "kind": "client",
+                "releases": [],
+                "dependencies": [],
+                "client": [],
+                "packaged_only": True,
+                "status": "listed",
+                "cases": [
+                    {"scenario": "c-a", "status": "pending", "rigs": False, "namespaces": [], "setup": {}},
+                    {"scenario": "c-b", "status": "pending", "rigs": False, "namespaces": [], "setup": {}},
+                    {"scenario": "c-cfg", "status": "pending", "rigs": False, "namespaces": [], "setup": {}},
+                    {"scenario": "c-rig", "status": "pending", "rigs": True, "namespaces": [], "setup": {}},
+                ],
+            }
+            batched = []
+            solos = []
+
+            def fake_run_batch(rows, run_root, srv, b, h, env, port):
+                batched.append(([r["scenario"] for r in rows], port))
+                for r in rows:
+                    r.update(status="passed", steps=1, total_steps=1, seconds=0.01)
+
+            def fake_run(row, run_root, srv, b, h, env, port):
+                solos.append((row["scenario"], port))
+                row.update(status="passed", steps=1, total_steps=1, seconds=0.01)
+
+            args = argparse.Namespace(
+                verify_client=mods,
+                list_scenarios=False,
+                release_art=False,
+                warm_client=True,
+                port_number=28100,
+                jobs=1,
+                json=True,
+                retry_from=None,
+            )
+
+            with (
+                mock.patch.object(port_clients, "select", return_value=fake_report),
+                mock.patch.object(port_clients, "preflight"),
+                mock.patch.object(port_clients.port_trial, "binaries", return_value=(server, bot)),
+                mock.patch.object(port_clients.port_trial, "ROOT", root),
+                mock.patch.object(port_clients.port_checks, "boot_dependencies", return_value=[]),
+                mock.patch.object(port_clients, "_uses_client_config", side_effect=lambda r: r["scenario"] == "c-cfg"),
+                mock.patch.object(port_clients, "run_batch", side_effect=fake_run_batch),
+                mock.patch.object(port_clients, "run", side_effect=fake_run),
+            ):
+                rc = port_clients.verify([], args)
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(batched, [(["c-a", "c-b"], 28100)])
+            self.assertEqual(solos, [("c-cfg", 28104), ("c-rig", 28106)])
+            self.assertEqual(fake_report["status"], "client checks passed")
