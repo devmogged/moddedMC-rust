@@ -364,6 +364,12 @@ def processors(value):
             if kind != "minecraft:capped":
                 break
             processor = processor.get("delegate")
+            delegate_kind = key(obj(processor).get("processor_type"))
+            # The native flattened cap cursor cannot skip nested cap
+            # slots when an outer cap is exhausted. Gravity also executes
+            # only in the top-level template loop, not inside a cap.
+            if delegate_kind in ("minecraft:capped", "minecraft:gravity"):
+                raise ValueError(f"review unsupported capped delegate {delegate_kind}")
 
 
 def pool_processors(value):

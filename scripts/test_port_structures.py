@@ -974,7 +974,7 @@ class TestStructures(unittest.TestCase):
                 dict(weight=5, data=dict(type="minecraft:trapezoid", min=1, max=5, plateau=2)),
                 dict(weight=6, data=dict(type="minecraft:clamped_normal", mean=2.5, deviation=1.5,
                                          min_inclusive=1, max_inclusive=7)),
-            ]), delegate=dict(processor_type="minecraft:capped", limit=2, delegate=nop)),
+            ]), delegate=dict(processor_type="minecraft:block_age", mossiness=0.5)),
         ]
         rows["worldgen/processor_list/processors.json"] = dict(processors=processors)
         release = self.jar("scalar-processors.jar", rows)
@@ -1029,6 +1029,12 @@ class TestStructures(unittest.TestCase):
             (capped(dict(type="minecraft:weighted_list", distribution=[
                 dict(data=1, weight=(1 << 31) - 1), dict(data=2, weight=1)])), "total weight exceeds"),
             (capped(dict(type="minecraft:clamped", min_inclusive=1, max_inclusive=2)), "expected an object"),
+            (dict(processor_type="minecraft:capped", limit=1,
+                  delegate=dict(processor_type="minecraft:capped", limit=2, delegate=nop)),
+             "unsupported capped delegate minecraft:capped"),
+            (dict(processor_type="minecraft:capped", limit=1,
+                  delegate=dict(processor_type="minecraft:gravity", offset=2)),
+             "unsupported capped delegate minecraft:gravity"),
             (dict(processor_type="minecraft:capped", limit=1), "expected an object"),
         ]
         for processor, message in invalid:
