@@ -1,0 +1,137 @@
+# Cold Survival kills, no seeded orb or XP and no simulation of the hit.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1039 1039
+botstart tester
+await 40 \[bot\] joined as tester
+bot physics manual
+cmd tp tester 1031.5 186 1029.5 0 0
+await 30 \[bot\] teleported to .*1031\.5.*1029\.5
+cmd gamemode survival tester
+await-cmd 30 ^Test passed && execute if loaded 1030 185 1030
+cmd fill 1025 185 1025 1038 185 1038 minecraft:stone
+cmd fill 1025 186 1025 1038 191 1038 minecraft:air
+cmd effect give tester minecraft:strength 200 100 true
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword
+bot hotbar 0
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+await-cmd 8 tester has 0 experience levels && experience query tester levels
+await-cmd 8 tester has 0 experience points && experience query tester points
+cmd tp tester 1031.5 186 1029.5 0 0
+cmd summon minecraft:drowned 1031.5 186 1031.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,IsBaby:0b,Health:1f,Tags:["XpVanilla"]}
+await-cmd 10 ^Test passed && execute if entity @e[tag=XpVanilla,type=minecraft:drowned,nbt={Health:1f}]
+cmd item replace entity @e[tag=XpVanilla,limit=1] armor.head with minecraft:air
+cmd item replace entity @e[tag=XpVanilla,limit=1] armor.chest with minecraft:air
+cmd item replace entity @e[tag=XpVanilla,limit=1] armor.legs with minecraft:air
+cmd item replace entity @e[tag=XpVanilla,limit=1] armor.feet with minecraft:air
+cmd item replace entity @e[tag=XpVanilla,limit=1] weapon.mainhand with minecraft:air
+cmd item replace entity @e[tag=XpVanilla,limit=1] weapon.offhand with minecraft:air
+wait 1.5
+bot attack minecraft:drowned 1031.5 186 1031.5
+await-cmd 12 ^Test passed && execute unless entity @e[tag=XpVanilla]
+cmd tp tester 1031.5 186 1031.5
+await-cmd 15 tester has 0 experience level && experience query tester levels
+await-cmd 15 tester has 5 experience point && experience query tester points
+await-cmd 12 ^Test passed && execute unless entity @e[type=minecraft:experience_orb,x=1031,y=186,z=1031,distance=..8]
+await-cmd 8 tester has 0 experience level && experience query tester levels
+await-cmd 8 tester has 5 experience point && experience query tester points
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd tp tester 1027.5 186 1029.5 0 0
+cmd summon alexsmobs:skelewag 1027.5 186 1031.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,IsBaby:0b,Health:1f,Tags:["XpBareFish"]}
+await-cmd 10 ^Test passed && execute if entity @e[tag=XpBareFish,type=alexsmobs:skelewag,nbt={Health:1f}]
+cmd execute as @e[tag=XpBareFish,limit=1] on passengers run tag @s add XpExtraRider
+cmd kill @e[tag=XpExtraRider]
+await-cmd 10 ^Test passed && execute unless entity @e[tag=XpExtraRider]
+cmd item replace entity @e[tag=XpBareFish,limit=1] armor.head with minecraft:air
+cmd item replace entity @e[tag=XpBareFish,limit=1] armor.chest with minecraft:air
+cmd item replace entity @e[tag=XpBareFish,limit=1] armor.legs with minecraft:air
+cmd item replace entity @e[tag=XpBareFish,limit=1] armor.feet with minecraft:air
+cmd item replace entity @e[tag=XpBareFish,limit=1] weapon.mainhand with minecraft:air
+cmd item replace entity @e[tag=XpBareFish,limit=1] weapon.offhand with minecraft:air
+wait 1.5
+bot attack minecraft:drowned 1027.5 186 1031.5
+await-cmd 12 ^Test passed && execute unless entity @e[tag=XpBareFish]
+cmd tp tester 1027.5 186 1031.5
+await-cmd 15 tester has 1 experience level && experience query tester levels
+await-cmd 15 tester has 3 experience point && experience query tester points
+await-cmd 12 ^Test passed && execute unless entity @e[type=minecraft:experience_orb,x=1027,y=186,z=1031,distance=..8]
+await-cmd 8 tester has 1 experience level && experience query tester levels
+await-cmd 8 tester has 3 experience point && experience query tester points
+
+# Guaranteed equipment drops do not add XP.
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd tp tester 1034.5 186 1029.5 0 0
+cmd summon alexsmobs:skelewag 1034.5 186 1031.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,IsBaby:0b,Health:1f,Tags:["XpGuaranteeFish"]}
+await-cmd 10 ^Test passed && execute if entity @e[tag=XpGuaranteeFish,type=alexsmobs:skelewag,nbt={Health:1f}]
+cmd execute as @e[tag=XpGuaranteeFish,limit=1] on passengers run tag @s add XpExtraRider
+cmd kill @e[tag=XpExtraRider]
+await-cmd 10 ^Test passed && execute unless entity @e[tag=XpExtraRider]
+cmd item replace entity @e[tag=XpGuaranteeFish,limit=1] armor.head with minecraft:air
+cmd item replace entity @e[tag=XpGuaranteeFish,limit=1] armor.chest with minecraft:air
+cmd item replace entity @e[tag=XpGuaranteeFish,limit=1] armor.legs with minecraft:air
+cmd item replace entity @e[tag=XpGuaranteeFish,limit=1] armor.feet with minecraft:air
+cmd item replace entity @e[tag=XpGuaranteeFish,limit=1] weapon.mainhand with minecraft:air
+cmd item replace entity @e[tag=XpGuaranteeFish,limit=1] weapon.offhand with minecraft:air
+cmd item replace entity @e[tag=XpGuaranteeFish,limit=1] weapon.offhand with minecraft:arrow
+cmd data merge entity @e[tag=XpGuaranteeFish,limit=1] {drop_chances:{offhand:2.0f}}
+await-cmd 8 has the following entity data: "minecraft:arrow"$ && data get entity @e[tag=XpGuaranteeFish,limit=1] equipment.offhand.id
+wait 1.5
+bot attack minecraft:drowned 1034.5 186 1031.5
+await-cmd 12 ^Test passed && execute unless entity @e[tag=XpGuaranteeFish]
+cmd tp tester 1034.5 186 1031.5
+await-cmd 15 tester has 1 experience level && experience query tester levels
+await-cmd 15 tester has 3 experience point && experience query tester points
+await-cmd 12 ^Test passed && execute unless entity @e[type=minecraft:experience_orb,x=1034,y=186,z=1031,distance=..8]
+await-cmd 8 tester has 1 experience level && experience query tester levels
+await-cmd 8 tester has 3 experience point && experience query tester points
+
+# One eligible slot adds one to three points; the guaranteed slot adds no bonus.
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd tp tester 1037.5 186 1029.5 0 0
+cmd summon alexsmobs:skelewag 1037.5 186 1031.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,IsBaby:0b,Health:1f,Tags:["XpBonusFish"]}
+await-cmd 10 ^Test passed && execute if entity @e[tag=XpBonusFish,type=alexsmobs:skelewag,nbt={Health:1f}]
+cmd execute as @e[tag=XpBonusFish,limit=1] on passengers run tag @s add XpExtraRider
+cmd kill @e[tag=XpExtraRider]
+await-cmd 10 ^Test passed && execute unless entity @e[tag=XpExtraRider]
+cmd item replace entity @e[tag=XpBonusFish,limit=1] armor.head with minecraft:air
+cmd item replace entity @e[tag=XpBonusFish,limit=1] armor.chest with minecraft:air
+cmd item replace entity @e[tag=XpBonusFish,limit=1] armor.legs with minecraft:air
+cmd item replace entity @e[tag=XpBonusFish,limit=1] armor.feet with minecraft:air
+cmd item replace entity @e[tag=XpBonusFish,limit=1] weapon.mainhand with minecraft:air
+cmd item replace entity @e[tag=XpBonusFish,limit=1] weapon.offhand with minecraft:air
+cmd item replace entity @e[tag=XpBonusFish,limit=1] weapon.offhand with minecraft:arrow
+cmd data merge entity @e[tag=XpBonusFish,limit=1] {drop_chances:{offhand:2.0f}}
+await-cmd 8 has the following entity data: "minecraft:arrow"$ && data get entity @e[tag=XpBonusFish,limit=1] equipment.offhand.id
+cmd item replace entity @e[tag=XpBonusFish,limit=1] weapon.mainhand with minecraft:stick
+cmd data merge entity @e[tag=XpBonusFish,limit=1] {drop_chances:{offhand:2.0f,mainhand:0.5f}}
+await-cmd 8 has the following entity data: "minecraft:stick"$ && data get entity @e[tag=XpBonusFish,limit=1] equipment.mainhand.id
+wait 1.5
+bot attack minecraft:drowned 1037.5 186 1031.5
+await-cmd 12 ^Test passed && execute unless entity @e[tag=XpBonusFish]
+cmd tp tester 1037.5 186 1031.5
+await-cmd 15 tester has 1 experience level && experience query tester levels
+await-cmd 15 tester has [4-6] experience point && experience query tester points
+await-cmd 12 ^Test passed && execute unless entity @e[type=minecraft:experience_orb,x=1037,y=186,z=1031,distance=..8]
+await-cmd 8 tester has 1 experience level && experience query tester levels
+await-cmd 8 tester has [4-6] experience point && experience query tester points
+# A fall with no recent player damage must not issue kill XP.
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd summon alexsmobs:skelewag 1026.5 186 1034.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,Health:1f,Tags:["XpUncredited"]}
+await-cmd 8 ^Test passed && execute if entity @e[tag=XpUncredited,type=alexsmobs:skelewag,nbt={Health:1f}]
+cmd damage @e[tag=XpUncredited,limit=1] 20 minecraft:fall
+await-cmd 12 ^Test passed && execute unless entity @e[tag=XpUncredited]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:experience_orb,x=1026,y=186,z=1034,distance=..7]
+await-cmd 8 tester has 0 experience levels && experience query tester levels
+await-cmd 8 tester has 0 experience points && experience query tester points
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

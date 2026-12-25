@@ -1,0 +1,35 @@
+# Compare the Skelewag's separate sunlight policy to the real unarmored carrier.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd weather clear 100000
+cmd time set noon
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed && execute if loaded 1030 245 1030
+cmd fill 1024 244 1024 1038 244 1038 minecraft:stone
+cmd fill 1030 248 1032 1036 248 1038 minecraft:stone
+cmd summon minecraft:drowned 1027.5 245 1027.5 {Tags:["SunVanilla"],CustomName:"CarrierSun",NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+cmd summon alexsmobs:skelewag 1031.5 245 1027.5 {Tags:["SunFish"],CustomName:"SkelewagSun",NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+cmd summon alexsmobs:skelewag 1033.5 245 1035.5 {Tags:["ShadeFish"],CustomName:"SkelewagShade",NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+cmd item replace entity @e[tag=SunVanilla,limit=1] armor.head with minecraft:air
+cmd item replace entity @e[tag=SunFish,limit=1] armor.head with minecraft:air
+cmd item replace entity @e[tag=ShadeFish,limit=1] armor.head with minecraft:air
+await-cmd 25 CarrierSun has the following entity data: [1-9][0-9]*s$ && data get entity @e[tag=SunVanilla,limit=1] Fire
+await-cmd 10 SkelewagShade has the following entity data: (0|-[0-9]+)s$ && data get entity @e[tag=ShadeFish,limit=1] Fire
+await-cmd 15 CarrierSun has the following entity data: (1[0-9]|[1-9])(\.0)?f$ && data get entity @e[tag=SunVanilla,limit=1] Health
+await-cmd 8 SkelewagSun has the following entity data: (0|-[0-9]+)s$ && data get entity @e[tag=SunFish,limit=1] Fire
+await-cmd 8 SkelewagSun has the following entity data: 20(\.0)?f$ && data get entity @e[tag=SunFish,limit=1] Health
+stop
+start
+await-cmd 25 ^Test passed && execute if loaded 1030 245 1030
+await-cmd 10 SkelewagSun has the following entity data: (0|-[0-9]+)s$ && data get entity @e[tag=SunFish,limit=1] Fire
+await-cmd 8 SkelewagSun has the following entity data: 20(\.0)?f$ && data get entity @e[tag=SunFish,limit=1] Health
+cmd execute at @e[tag=SunFish,limit=1] run setblock ~ ~-1 ~ minecraft:netherrack
+cmd execute at @e[tag=SunFish,limit=1] run setblock ~ ~ ~ minecraft:fire
+await-cmd 12 SkelewagSun has the following entity data: [1-9][0-9]*s$ && data get entity @e[tag=SunFish,limit=1] Fire
+await-cmd 12 SkelewagSun has the following entity data: (1[0-9]|[1-9])(\.0)?f$ && data get entity @e[tag=SunFish,limit=1] Health
+await-cmd 8 SkelewagShade has the following entity data: 20(\.0)?f$ && data get entity @e[tag=ShadeFish,limit=1] Health
+reject-log (?i)panicked|trapped|failed to register
+stop
