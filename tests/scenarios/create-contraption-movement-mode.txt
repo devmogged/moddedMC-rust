@@ -64,8 +64,6 @@ cmd kinetics 389 106 356 128
 await-cmd 14 native_returned_bearing_retained$ && execute if data block 374 101 356 {ScrollValue:1,Bearing:{Running:1b}} if block 374 102 356 minecraft:air if block 375 102 356 minecraft:air if block 374 102 355 minecraft:air if entity @e[type=minecraft:block_display,x=374.5,y=102.5,z=356.5,distance=..0.15] run say native_returned_bearing_retained
 await-cmd 14 native_returned_piston_retained$ && execute if data block 383 101 356 {ScrollValue:1,Piston:{Waiting:1b,Offset:3f}} if block 383 101 356 create:sticky_mechanical_piston[facing=east,state=moving] if block 384 102 356 minecraft:air if block 387 102 356 minecraft:air if entity @e[type=minecraft:block_display,x=383.5,y=101.5,z=356.5,distance=..0.15] run say native_returned_piston_retained
 await-cmd 14 native_returned_pulley_retained$ && execute if data block 390 106 356 {ScrollValue:1,Pulley:{Running:1b,Waiting:1b}} if block 391 102 356 minecraft:air if block 391 99 356 minecraft:air if block 391 98 356 minecraft:obsidian if entity @e[type=minecraft:block_display,x=390.5,y=106.5,z=356.5,distance=..0.15] run say native_returned_pulley_retained
-cmd save-all flush
-await 12 Saved the game
 bot quit
 stop
 start
@@ -118,8 +116,6 @@ await-cmd 14 native_never_piston_retained$ && execute if data block 383 101 356 
 await-cmd 14 native_never_pulley_retained$ && execute if data block 390 106 356 {ScrollValue:2,Pulley:{Running:1b,Waiting:1b}} if block 391 102 356 minecraft:air if block 391 99 356 minecraft:air if block 391 98 356 minecraft:obsidian if entity @e[type=minecraft:block_display,x=390.5,y=106.5,z=356.5,distance=..0.15] run say native_never_pulley_retained
 cmd kinetics 383 100 356 0
 cmd kinetics 389 106 356 0
-cmd save-all flush
-await 12 Saved the game
 bot quit
 stop
 start
@@ -136,8 +132,6 @@ cmd setblock 383 101 356 minecraft:air destroy
 await-cmd 14 native_actual_anchor_piston_removed_once$ && execute if block 383 101 356 minecraft:air if block 387 102 356 minecraft:cobblestone if block 384 102 356 minecraft:air run say native_actual_anchor_piston_removed_once
 cmd setblock 390 106 356 minecraft:air destroy
 await-cmd 14 native_actual_anchor_pulley_removed_once$ && execute if block 390 106 356 minecraft:air if block 391 99 356 minecraft:cobblestone if block 391 102 356 minecraft:air if block 391 98 356 minecraft:obsidian run say native_actual_anchor_pulley_removed_once
-cmd save-all flush
-await 12 Saved the game
 bot quit
 stop
 start
