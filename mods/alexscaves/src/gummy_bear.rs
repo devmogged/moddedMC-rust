@@ -20,6 +20,8 @@ use moddedmc_api::{
     stacks::{self, PotionEffect, StacksExtension},
 };
 
+mod husk;
+
 pub(crate) const ID: &str = "alexscaves:gummy_bear";
 const PAIRED: &str = "minecraft:potion_contents";
 const PREFIX: u8 = 1;
@@ -117,7 +119,8 @@ fn jellybean(potion: &str) -> Option<Vec<u8>> {
     .ok()
 }
 
-pub(crate) fn require(_: Content) -> Result<(), InterfaceUnavailable> {
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    husk::require(content)?;
     interaction::require()?.require_extension(InteractionExtension::MobUse)?;
     interaction::require_mob_hand_transaction()?.require_entity_edits()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
@@ -164,7 +167,8 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             priority: 4,
             controls: goal_control::MOVE | goal_control::LOOK | goal_control::JUMP,
         },
-    )
+    )?;
+    husk::register(registry)
 }
 
 pub(crate) fn feed(ctx: &UseMob<'_>) -> UseResult {

@@ -1,0 +1,139 @@
+# Actual stock 26.3 ordinary Gummy Bear paid prey and real tracked damage, cold custody.
+# Exact release 2.0.2 ordinary Husk target; no color, fish, retaliation, breeding or art parity.
+seed 12345
+area 1024 148 1024 1055 161 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1055 1055
+tick 45
+cmd execute if loaded 1026 149 1026 if loaded 1053 149 1026 if loaded 1026 160 1047 if loaded 1053 160 1047 if loaded 1032 150 1032 if loaded 1046 150 1040
+expect Test passed(?:\. Count: 1)?$
+cmd fill 1026 149 1026 1053 149 1047 minecraft:smooth_stone
+cmd fill 1026 150 1026 1053 160 1047 minecraft:air
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 150 1035.25 180 30
+client wait_position {"pos":[1032.5,150,1035.25],"tolerance":0.2}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 5
+client wait_position {"pos":[1032.5,150,1035.25],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={HuntEgg:701}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{HuntEgg:701}}}] run say real-gummy-egg-payer
+expect real-gummy-egg-payer$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=alexscaves:gummy_bear,x=1032,y=150,z=1032,distance=..2,limit=1] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear"}] run say real-gummy-egg-paid
+expect real-gummy-egg-paid$
+cmd tag @e[type=alexscaves:gummy_bear,limit=1] add paid_gummy_hunter
+cmd gamemode spectator TestClient
+cmd data merge entity @e[tag=paid_gummy_hunter,limit=1] {NoAI:1b,PersistenceRequired:1b,Pos:[1032.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+# Ordinary Husk class, not one of the logical Husk carriers: real direct 4-point damage.
+cmd summon minecraft:husk 1039.5 150 1032.5 {UUID:[I;0,0,0,48061],Tags:["gummy_husk_control"],NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+cmd attribute @e[tag=gummy_husk_control,limit=1] minecraft:max_health base set 200
+cmd attribute @e[tag=gummy_husk_control,limit=1] minecraft:armor base set 0
+cmd attribute @e[tag=gummy_husk_control,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=gummy_husk_control,limit=1] {Health:200f}
+# Retained actual old paid Gummy had Health35/max36, not an eligible full-health control. Verify the actual released registered base and heal only this same genuinely paid actor for the controlled before-state.
+cmd attribute @e[tag=paid_gummy_hunter,limit=1] minecraft:max_health base get
+expect 36(?:\.0+)?$
+cmd data merge entity @e[tag=paid_gummy_hunter,limit=1] {Health:36f}
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:200f},limit=1] if entity @e[tag=paid_gummy_hunter,nbt={Health:36f},limit=1] run say husk-exact-health-before
+expect husk-exact-health-before$
+# The closer logical Gingerbread Man uses a real Husk carrier, not the original Husk class.
+cmd summon alexscaves:gingerbread_man 1032.5 150 1036.5 {UUID:[I;0,0,0,48062],Tags:["gummy_logical_husk_control"],NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+cmd attribute @e[tag=gummy_logical_husk_control,limit=1] minecraft:max_health base set 100
+cmd attribute @e[tag=gummy_logical_husk_control,limit=1] minecraft:armor base set 0
+cmd attribute @e[tag=gummy_logical_husk_control,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=gummy_logical_husk_control,limit=1] {Health:100f}
+cmd execute if entity @e[type=minecraft:husk,tag=gummy_logical_husk_control,nbt={Health:100f,data:{moddedmc:{mob:"alexscaves:gingerbread_man"}}},limit=1] unless data entity @e[tag=gummy_logical_husk_control,limit=1] last_hurt_by_mob run say actual-logical-husk-control-before
+expect actual-logical-husk-control-before$
+cmd execute positioned 1032.5 150 1032.5 if entity @e[tag=paid_gummy_hunter,distance=..0.05,limit=1] if entity @e[tag=gummy_husk_control,x=1039,y=150,z=1032,dx=1,dy=1,dz=1,limit=1] run say real-husk-pursuit-centre-before
+expect real-husk-pursuit-centre-before$
+client wait_ticks {"ticks":4}
+client entity_bounds {"entity":{"pos":[1032,150,1032],"type":"minecraft:polar_bear"},"expected":{"logical_type":"alexscaves:gummy_bear","carrier_type":"minecraft:polar_bear"},"ranges":{"health":[36,36]}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-00000000bbbd","expected":{"carrier_type":"minecraft:husk"},"ranges":{"health":[200,200]}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-00000000bbbe","expected":{"logical_type":"alexscaves:gingerbread_man","carrier_type":"minecraft:husk"},"ranges":{"health":[100,100]}}
+cmd data merge entity @e[tag=paid_gummy_hunter,limit=1] {NoAI:0b}
+tick 240
+cmd data get entity @e[tag=gummy_husk_control,limit=1] Health
+expect following entity data: (?:120|124|128|132|136|140|144|148|152|156|160|164|168|172|176|180|184|188|192|196)(?:\.0)?f$
+cmd execute as @e[tag=gummy_husk_control,limit=1] on attacker if entity @s[type=alexscaves:gummy_bear,tag=paid_gummy_hunter] run say actual-gummy-native-husk-attacker
+expect actual-gummy-native-husk-attacker$
+cmd execute positioned 1032.5 150 1032.5 unless entity @e[tag=paid_gummy_hunter,distance=..2,limit=1] if entity @e[type=alexscaves:gummy_bear,tag=paid_gummy_hunter,x=1035,y=149,z=1030,dx=8,dy=2,dz=5,limit=1] run say actual-gummy-husk-pursuit
+expect actual-gummy-husk-pursuit$
+cmd execute if entity @e[type=minecraft:husk,tag=gummy_logical_husk_control,nbt={Health:100f,data:{moddedmc:{mob:"alexscaves:gingerbread_man"}}},limit=1] unless data entity @e[tag=gummy_logical_husk_control,limit=1] last_hurt_by_mob run say actual-logical-husk-untouched
+expect actual-logical-husk-untouched$
+# Preserve actual pre-cold prey health without fake score storage. A real saved
+# entity tag records only the exact actually observed four-damage afterimage.
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:120f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_120
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:124f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_124
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:128f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_128
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:132f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_132
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:136f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_136
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:140f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_140
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:144f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_144
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:148f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_148
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:152f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_152
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:156f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_156
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:160f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_160
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:164f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_164
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:168f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_168
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:172f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_172
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:176f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_176
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:180f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_180
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:184f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_184
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:188f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_188
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:192f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_192
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:196f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_husk_health_196
+cmd data merge entity @e[tag=paid_gummy_hunter,limit=1] {NoAI:1b}
+client wait_ticks {"ticks":4}
+client entity_bounds {"entity":"00000000-0000-0000-0000-00000000bbbd","expected":{"carrier_type":"minecraft:husk"},"ranges":{"health":[120,196]}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-00000000bbbe","expected":{"logical_type":"alexscaves:gingerbread_man","carrier_type":"minecraft:husk"},"ranges":{"health":[100,100]}}
+client look_at {"pos":[1039.5,151,1032.5]}
+client screenshot {"name":"paid-gummy-husk-hunt"}
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=paid_gummy_hunter,nbt={Health:36f},limit=1] if entity @e[type=minecraft:husk,tag=gummy_husk_control,limit=1] if entity @e[type=minecraft:husk,tag=gummy_logical_husk_control,nbt={Health:100f,data:{moddedmc:{mob:"alexscaves:gingerbread_man"}}},limit=1] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] unless entity @e[type=minecraft:item,x=1026,y=149,z=1026,dx=27,dy=11,dz=21,nbt={Item:{id:"alexscaves:spawn_egg_gummy_bear"}}] run say gummy-cold-paid-actors
+expect gummy-cold-paid-actors$
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_120,nbt={Health:120f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_124,nbt={Health:124f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_128,nbt={Health:128f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_132,nbt={Health:132f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_136,nbt={Health:136f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_140,nbt={Health:140f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_144,nbt={Health:144f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_148,nbt={Health:148f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_152,nbt={Health:152f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_156,nbt={Health:156f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_160,nbt={Health:160f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_164,nbt={Health:164f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_168,nbt={Health:168f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_172,nbt={Health:172f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_176,nbt={Health:176f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_180,nbt={Health:180f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_184,nbt={Health:184f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_188,nbt={Health:188f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_192,nbt={Health:192f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_husk_health_196,nbt={Health:196f},limit=1] run tag @e[tag=gummy_husk_control,limit=1] add gummy_cold_exact
+cmd execute if entity @e[tag=gummy_husk_control,tag=gummy_cold_exact,limit=1] run say gummy-cold-same-paid-husk-health
+expect gummy-cold-same-paid-husk-health$
+cmd data get entity @e[tag=gummy_husk_control,limit=1] Health
+expect following entity data: (?:120|124|128|132|136|140|144|148|152|156|160|164|168|172|176|180|184|188|192|196)(?:\.0)?f$
+client entity_bounds {"entity":"00000000-0000-0000-0000-00000000bbbd","expected":{"carrier_type":"minecraft:husk"},"ranges":{"health":[120,196]}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-00000000bbbe","expected":{"logical_type":"alexscaves:gingerbread_man","carrier_type":"minecraft:husk"},"ranges":{"health":[100,100]}}
+client assert_no_render_errors
+client disconnect
+stop
