@@ -387,9 +387,9 @@ jobs:
     permissions:
       contents: read
     env:
-      PAIR_HEAD: '7ea70116f4c00012424f754067d1935b2b55a454'
-      PAIR_TREE: '0cae36965380ce7bbc0737cf6b4bebe088871e13'
-      PAIR_ENGINE: '3709780af257e47b29663ac19158e317cbeab64c'
+      PAIR_HEAD: '7a3a1875256aafb81ad4123b8e2a1df4501c8869'
+      PAIR_TREE: '1222193e1d893c1b80f232b1640580d4aff96938'
+      PAIR_ENGINE: 'c0cbb36b5694d83415d9e894aa3d7fc220c3dda6'
       CARGO_INCREMENTAL: '0'
     steps:
       - name: Read only the immutable acceptance subject
