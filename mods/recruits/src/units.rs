@@ -451,7 +451,13 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         ));
     }
     if requested == "rest" && updated != 0 {
-        command.reply("Injured or low-morale recruits can approach a bed now. The server only permits sleep at night.");
+        if crate::noble::ORDERED_REST.get().is_some() {
+            command.reply(
+                "Injured or low-morale recruits can rest in a free bed, even during the day.",
+            );
+        } else {
+            command.reply("Injured or low-morale recruits can approach a bed now. The server only permits sleep at night.");
+        }
     }
     if queued != 0 {
         command.reply(&format!("Queued for {queued} additional group members"));

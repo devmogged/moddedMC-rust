@@ -1,0 +1,96 @@
+# -Seed 1799152104185914547
+# Owner-approved real daytime sleep: the same uninjured guard refuses a free real bed
+# at noon and after restart takes it only after genuine damage.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1025 101 1028 recruits:recruit_block
+await 20 Changed the block
+cmd setblock 1033 101 1026 minecraft:blue_bed[facing=east,part=foot]
+cmd setblock 1034 101 1026 minecraft:blue_bed[facing=east,part=head]
+await-cmd 20 ^Test passed$ && execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=false]
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @a[name=alice,distance=..0.5]
+cmd summon minecraft:villager 1026.5 101 1026.5 {NoAI:1b,Age:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot use 1025 101 1028
+await 25 Recruited a recruits:recruit for 4 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add tired_guard
+await 15 Added tag 'tired_guard'
+bot cmd recruits group blue assign
+await 15 Order assign: updated 1/1
+cmd tp alice 1021.5 101 1020.5
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival bob
+cmd tp bob 1034.5 101 1021.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1034.5 101 1021.5 if entity @a[name=bob,distance=..1]
+botselect bob
+bot cmd recruits rest
+await 15 Order rest: updated 0/0
+bot quit
+botselect alice
+bot cmd recruits group red rest
+await 15 Order rest: updated 0/0
+bot cmd recruits group blue rest
+await 15 Order rest: updated 1/1
+cmd tick sprint 80t
+await 15 The game is sprinting
+await-cmd 60 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+cmd execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=false] if block 1033 101 1026 minecraft:blue_bed[part=foot,occupied=false]
+await 10 ^Test passed$
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1036 1036
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd time set noon
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=tired_guard]
+bot cmd recruits group blue status
+await 15 Your 1 loaded recruits
+# No second rest order: the pre-restart request should take effect after injury.
+await-cmd 60 ^Test passed$ && execute if loaded 1034 101 1026 if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=false]
+cmd damage @e[tag=tired_guard,limit=1] 8 minecraft:generic
+await 15 Applied 8 damage
+await-cmd 50 ^Test passed && execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=true] if block 1033 101 1026 minecraft:blue_bed[part=foot,occupied=true] if entity @e[tag=tired_guard,x=1034,y=101,z=1026,distance=..2]
+cmd tp alice 1536.5 160 1536.5
+await-cmd 25 ^Test passed && execute if entity @a[name=alice,x=1536.5,y=160,z=1536.5,distance=..1]
+cmd forceload remove 1020 1020 1036 1036
+await-cmd 90 ^Test passed && execute unless loaded 1034 101 1026 unless loaded 1033 101 1026
+cmd tick freeze
+await 10 The game is frozen
+cmd forceload add 1020 1020 1036 1036
+await-cmd 60 ^Test passed && execute if loaded 1034 101 1026 if loaded 1033 101 1026
+await-cmd 20 ^Test passed && execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=false] if block 1033 101 1026 minecraft:blue_bed[part=foot,occupied=false]
+cmd tp alice 1021.5 101 1020.5
+cmd tick unfreeze
+bot cmd recruits group blue rest
+await 15 Order rest: updated 1/1
+await-cmd 50 ^Test passed && execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=true] if block 1033 101 1026 minecraft:blue_bed[part=foot,occupied=true] if entity @e[tag=tired_guard,x=1034,y=101,z=1026,distance=..2]
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+stop

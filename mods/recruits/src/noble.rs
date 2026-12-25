@@ -564,6 +564,30 @@ fn can_rest(state: &Recruit, night: bool, injured: impl FnOnce() -> bool) -> boo
         && (state.morale_value() < 45.0 || injured())
 }
 
+pub(crate) static ORDERED_REST: OnceLock<moddedmc_api::mob_ai::OrderedBedRest> = OnceLock::new();
+
+fn ordered_rest_eligible(state: &Recruit, targeted: bool, injured: bool) -> bool {
+    state.class != Class::Noble
+        && state.owner.is_some()
+        && state.rest_requested
+        && state.army_leader.is_none()
+        && !targeted
+        && can_rest(state, false, || injured)
+}
+
+pub(crate) fn permit_ordered_rest(world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(state), Some(ai), Some(mobs)) = (units::read_state(mob), MOB_AI.get(), MOBS.get())
+    else {
+        return false;
+    };
+    world.day_time().is_some_and(|time| !time.fixed_time)
+        && ordered_rest_eligible(
+            &state,
+            ai.target(mob).is_some(),
+            mobs.health(mob).is_some_and(|(hp, max)| hp < max),
+        )
+}
+
 fn finish_request(mob: Entity<'_>, state: &Recruit) {
     if state.rest_requested {
         let mut next = state.clone();
@@ -620,9 +644,12 @@ pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
                     RestProgress::Approaching(bed) => Some(*bed),
                     RestProgress::Sleeping(_) => None,
                 });
-            // Host BedSleep currently refuses daylight, while RestGoal
-            // can start then. Keep the approach without faking occupancy,
-            // healing, or reserving the bed against another sleeper. #205
+            // Prefer the owner's explicit policy, including at night. If it is
+            // unavailable, old hosts retain their ordinary nighttime rest.
+            let start_bed = |bed: Pos| {
+                (state.rest_requested && ORDERED_REST.get().is_some_and(|api| api.start(mob, bed)))
+                    || mobs.start_bed_sleep(mob, bed)
+            };
             let waiting_for_night = |bed: Pos| {
                 state.rest_requested
                     && ai::distance_squared(here, bed.center()) < 4.0
@@ -633,7 +660,7 @@ pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
             if let Some(bed) = previous
                 && free_bed(world, bed)
             {
-                if mobs.start_bed_sleep(mob, bed) {
+                if start_bed(bed) {
                     clear_bed(id);
                     restock_after_sleep(world, mob, state.clone());
                     return false;
@@ -667,7 +694,7 @@ pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
                 if !free_bed(world, bed) {
                     continue;
                 }
-                if mobs.start_bed_sleep(mob, bed) {
+                if start_bed(bed) {
                     restock_after_sleep(world, mob, state.clone());
                     return false;
                 }
@@ -1046,6 +1073,44 @@ pub(crate) fn interact(
 #[cfg(test)]
 mod rest_tests {
     use super::*;
+
+    #[test]
+    fn ordered_rest_checks_the_actual_owner_order_target_need_and_role() {
+        let mut state = Recruit::new(Class::Recruit, [0.; 3]);
+        state.rest_requested = true;
+        assert!(!ordered_rest_eligible(&state, false, true));
+        state.owner = Some([1; 16]);
+        assert!(ordered_rest_eligible(&state, false, true));
+        assert!(!ordered_rest_eligible(&state, true, true));
+        state.morale = 45;
+        assert!(!ordered_rest_eligible(&state, false, false));
+        state.adjust_morale(-1);
+        assert!(ordered_rest_eligible(&state, false, false));
+        state.order = Order::Hold;
+        assert!(!ordered_rest_eligible(&state, false, true));
+        state.order = Order::Wander;
+        state.move_target = Some([3; 3]);
+        assert!(!ordered_rest_eligible(&state, false, true));
+        state.move_target = None;
+        state.army_leader = Some(([4; 16], 2));
+        assert!(!ordered_rest_eligible(&state, false, true));
+        state.army_leader = None;
+        state.mission = Some(crate::special::Mission::Scout { seconds: 4 });
+        assert!(!ordered_rest_eligible(&state, false, true));
+        state.mission = None;
+        state.rest_requested = false;
+        assert!(!ordered_rest_eligible(&state, false, true));
+        state.rest_requested = true;
+        assert!(!state.transfer([2; 16], [3; 16]));
+        assert!(ordered_rest_eligible(&state, false, true));
+        assert!(state.transfer([1; 16], [3; 16]));
+        assert!(!ordered_rest_eligible(&state, false, true));
+        assert!(!state.rest_requested);
+        state.rest_requested = true;
+        state.order = Order::Wander;
+        state.class = Class::Noble;
+        assert!(!ordered_rest_eligible(&state, false, true));
+    }
 
     #[test]
     fn sleep_requires_a_need_and_free_orders_except_for_nobles() {
