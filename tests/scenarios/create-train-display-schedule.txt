@@ -41,8 +41,10 @@ await-cmd 20 ^Test passed$ && execute if loaded 2440 100 2449
 await-cmd 15 Track Station targets 2439 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
 await-cmd 8 Train display: .*"predictions":\[\],"present":\{"id":[1-9][0-9]*,"name":"Unnamed Train","waiting_status":null\} && traindisplay 2440 100 2450
 # The server can finish an offline trip before the bot receives the destination chunk.
-bot expect entity-within 15 minecraft:block_display near 2440.5 101.5 2449.5 within 0.05 count 2
-await 18 ^\[bot\] expect entity ok minecraft:block_display near 2440.5 101.5 2449.5
+bot expect entity-within 15 minecraft:block_display near 2440.5 101.5 2449.5 within 0.05 count 4
+await 18 ^\[bot\] expect entity ok minecraft:block_display near 2440\.5 101\.5 2449\.5 within 0\.05 count 4 \(4 visible\)$
+bot expect entity-within 8 minecraft:block_display near 2440.5 101.5 2449.5 within 0.05 state minecraft:oak_planks count 1
+await 10 ^\[bot\] expect entity ok minecraft:block_display near 2440\.5 101\.5 2449\.5 within 0\.05 state minecraft:oak_planks count 1 \(1 visible\)$
 bot expect riding none
 await 5 ^\[bot\] expect riding ok none
 cmd tp tester 2440.5 101 2451.5 180 35
