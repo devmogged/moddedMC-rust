@@ -7,13 +7,17 @@ botstart tester
 await 12 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd tp tester 1026.5 104 1030.5 180 0
-await-cmd 20 ^Test passed && execute if loaded 1026 103 1026
+await-cmd 40 \bCREATE_BACKTANK_CHARGE_ARENA_LOADED$ && execute if loaded 1023 103 1023 if loaded 1031 103 1023 if loaded 1023 103 1032 if loaded 1031 103 1032 run say CREATE_BACKTANK_CHARGE_ARENA_LOADED
 cmd fill 1023 103 1023 1031 108 1032 minecraft:air
+await 20 ^(?:Successfully filled [0-9]+ block\(s\)|No blocks were filled)$
 cmd fill 1023 103 1023 1031 103 1032 minecraft:stone
+await 20 ^Successfully filled 90 block\(s\)$
+await-cmd 20 \bCREATE_BACKTANK_CHARGE_REAL_SUPPORT_READY$ && execute if block 1026 103 1026 minecraft:stone if block 1026 104 1026 minecraft:air if block 1026 105 1026 minecraft:air if block 1026 103 1030 minecraft:stone if block 1026 104 1030 minecraft:air if block 1026 105 1030 minecraft:air run say CREATE_BACKTANK_CHARGE_REAL_SUPPORT_READY
 cmd recipe give tester create:crafting/appliances/copper_backtank
 await 6 Unlocked 1 recipe
+# Smithing is a real station recipe, but this host recipe-book display omits dynamic smithing.
 cmd recipe give tester create:crafting/appliances/netherite_backtank
-await 6 Unlocked 1 recipe
+await 6 Unknown recipe: create:crafting/appliances/netherite_backtank$
 cmd item replace entity tester weapon.mainhand with create:copper_backtank[minecraft:custom_data={"create:banktank_air":11,Marker:42},minecraft:enchantments={"minecraft:protection":2}]
 await 6 Replaced a slot
 bot place 1026 103 1026 up

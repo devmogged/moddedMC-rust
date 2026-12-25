@@ -12,12 +12,14 @@ cmd forceload add 4096 4096 4143 4127
 cmd fill 4096 166 4096 4142 189 4115 minecraft:deepslate hollow
 cmd fill 4100 167 4103 4108 174 4111 minecraft:stone
 cmd fill 4133 167 4105 4137 179 4109 minecraft:stone
-# Keep the real client on the shelf after horizontal knockback: there is
-# still no walkable path to the boss and no wall between eye rays after open.
+# Keep the real client on the shelf after horizontal knockback. The two-block
+# high player corridor keeps the 3.5-block-tall Forsaken off the broad shelf.
+# Its western opening leaves the eye ray from the distant boss unobstructed.
 cmd fill 4129 179 4097 4141 179 4114 minecraft:stone
 cmd fill 4141 180 4097 4141 183 4114 minecraft:stone
 cmd fill 4129 180 4097 4140 183 4097 minecraft:stone
 cmd fill 4129 180 4114 4140 183 4114 minecraft:stone
+cmd fill 4129 182 4097 4141 189 4114 minecraft:stone
 cmd fill 4117 167 4105 4117 185 4109 minecraft:stone
 cmd execute if loaded 4120 185 4107 if block 4117 180 4107 minecraft:stone
 expect ^Test passed$
@@ -44,9 +46,13 @@ expect ^Test passed\. Count: 1$
 cmd data get entity TestClient Health
 expect data: 100(?:\.0)?f$
 client screenshot {"name":"forsaken-wall-control"}
+cmd execute at @e[tag=sonic_forsaken,limit=1] if entity @a[name=TestClient,gamemode=survival,distance=20.01..64]
+expect ^Test passed\. Count: 1$
 cmd fill 4117 167 4105 4117 185 4109 minecraft:air
 tick 520
 cmd execute if entity @a[name=TestClient,gamemode=survival,x=4129,y=180,z=4098,dx=11,dy=3,dz=15]
+expect ^Test passed\. Count: 1$
+cmd execute at @e[tag=sonic_forsaken,limit=1] if entity @a[name=TestClient,gamemode=survival,distance=20.01..64]
 expect ^Test passed\. Count: 1$
 client assert_sound {"id":"alexscaves:forsaken_screech","since_tick":0}
 client screenshot {"name":"forsaken-screech-survival"}

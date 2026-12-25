@@ -10,6 +10,7 @@ use moddedmc_api::{
 };
 
 const ACID: &str = "alexscaves:acid";
+const ACID_DAMAGE: &str = crate::release_damage_keys::ACID;
 const SODA: &str = "alexscaves:purple_soda";
 const HAZMAT: [&str; 4] = [
     "alexscaves:hazmat_mask",
@@ -336,7 +337,7 @@ fn acid_contact(world: World<'_>, pos: Pos, entity: Entity<'_>) {
         } else {
             0.0
         };
-        if entity.hurt(ACID, acid_damage(scale, extra, protected))
+        if entity.hurt(ACID_DAMAGE, acid_damage(scale, extra, protected))
             && let (Ok(effects), Some(view)) = (effects::require(), entity.view())
         {
             effects.play_sound(

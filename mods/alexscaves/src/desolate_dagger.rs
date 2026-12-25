@@ -15,6 +15,7 @@ use moddedmc_api::{
 };
 
 pub(crate) const ID: &str = "alexscaves:desolate_dagger";
+const DAMAGE: &str = crate::release_damage_keys::DESOLATE_DAGGER;
 const SUMMON: &str = "alexscaves:desolate_dagger_summon";
 const IMPACT: &str = "alexscaves:desolate_dagger_hit";
 const IMPENDING: &str = "alexscaves:impending_stab";
@@ -207,7 +208,7 @@ fn tick(event: &Event<'_>, stab: &mut Stab) -> bool {
             // The released item's call copies attacker position, not ownership.
             // Its saved PlayerId normally stays unset; attribute to the apparition
             // rather than awarding a manufactured second player attack.
-            if mobs.hurt_from(victim, actor, actor, ID, stab.damage) == Some(true) {
+            if mobs.hurt_from(victim, actor, actor, DAMAGE, stab.damage) == Some(true) {
                 sound(world, at, IMPACT);
             }
             false

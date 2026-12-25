@@ -1,0 +1,16 @@
+{
+  "namespace": "sophisticatedbackpacks",
+  "archive": {
+    "file": "sophisticatedbackpacks-26.3-3.26.24.2271.jar",
+    "sha256": "4ac26e6665c102ed36bbf7812ed7d9bf1bc11087920038817af68d2f3ffe3d2b"
+  },
+  "bindings": {
+    "sleeping_bag_color": {
+      "owner": "net/p3pp3rf1y/sophisticatedbackpacks/init/ModDataComponents",
+      "field": "SLEEPING_BAG_COLOR",
+      "registry": "DATA_COMPONENT_TYPES",
+      "kind": "int",
+      "dialect": "deferred_supplier"
+    }
+  }
+}

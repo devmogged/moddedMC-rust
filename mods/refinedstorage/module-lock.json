@@ -72,6 +72,13 @@
         "persisted-rules.json": "bb4e536ec23cb171f9295114dc5947f4c2d8c9ec7bc1eb9015c08ded65b1c122"
       },
       "sha256": "3c900549b5c5778fa824a36159602918a62afb13c3af4e03483ebcf873505da6"
+    },
+    "scalar_components": {
+      "path": "src/release_scalar_components.rs",
+      "rules": {
+        "scalar_components-rules.json": "c0ecfdac8a3816d2b648be9e3b4b27a7a543aa6a64784688548cbcbcdd2d5840"
+      },
+      "sha256": "3e733e97610c8d04006a28f707de6d9b281c15ed0bda2b908ca335091c5c1cf3"
     }
   },
   "package": "refinedstorage",

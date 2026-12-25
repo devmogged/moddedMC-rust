@@ -1,0 +1,235 @@
+# Create 6.0.10: stock Survival pays for three physical carts and two couplings,
+# destroys the real middle cart once, then checks both exact midpoint refunds,
+# a genuine cold survivor rejoin, one new Wrench refund and final cold custody.
+seed 20261210
+area -8 149 -6 22 158 8
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd execute if loaded -8 150 -6 if loaded 22 150 -6 if loaded -8 150 8 if loaded 22 150 8 run say CouplingStockArenaLoaded
+expect CouplingStockArenaLoaded$
+cmd fill -8 151 -6 22 158 8 minecraft:air
+cmd fill -8 150 -6 22 150 8 minecraft:smooth_stone
+cmd fill -5 151 1 20 151 1 minecraft:rail[shape=east_west]
+tick 8
+client join
+client wait_resource_pack
+client wait_chunks
+# Each physical cart has its own legal single-item funding slot.
+cmd item replace entity TestClient hotbar.0 with minecraft:minecart
+cmd item replace entity TestClient hotbar.3 with minecraft:minecart
+cmd item replace entity TestClient hotbar.4 with minecraft:minecart
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:minecart",count:1}]} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:minecart",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:minecart",count:1}] run say CouplingStockCartPayerSelected
+expect CouplingStockCartPayerSelected$
+client camera {"pos":[0.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 8 use {"ticks":1}
+cmd tag @e[type=minecraft:minecart,x=0.5,y=151.0625,z=1.5,distance=..0.4,limit=1] add coupling_stock_left
+cmd execute if entity @e[type=minecraft:minecart,tag=coupling_stock_left,x=0.5,y=151.0625,z=1.5,distance=..0.4] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:minecart",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:minecart",count:1}] run say CouplingStockPhysicalCart1Paid
+expect CouplingStockPhysicalCart1Paid$
+cmd clear TestClient minecraft:minecart 0
+expect Found 2 matching item
+client hotbar_select {"slot":3}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3,Inventory:[{Slot:3b,id:"minecraft:minecart",count:1}]} run say CouplingStockCartMiddlePayerSelected
+expect CouplingStockCartMiddlePayerSelected$
+client camera {"pos":[4.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[4.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,1]}
+client-step 8 use {"ticks":1}
+cmd tag @e[type=minecraft:minecart,x=4.5,y=151.0625,z=1.5,distance=..0.4,limit=1] add coupling_stock_middle
+cmd execute if entity @e[type=minecraft:minecart,tag=coupling_stock_middle,x=4.5,y=151.0625,z=1.5,distance=..0.4] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:minecart",count:1}] run say CouplingStockPhysicalCart2Paid
+expect CouplingStockPhysicalCart2Paid$
+cmd clear TestClient minecraft:minecart 0
+expect Found 1 matching item
+client hotbar_select {"slot":4}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:4,Inventory:[{Slot:4b,id:"minecraft:minecart",count:1}]} run say CouplingStockCartRightPayerSelected
+expect CouplingStockCartRightPayerSelected$
+client camera {"pos":[8.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[8.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,151,1]}
+client-step 8 use {"ticks":1}
+cmd tag @e[type=minecraft:minecart,x=8.5,y=151.0625,z=1.5,distance=..0.4,limit=1] add coupling_stock_right
+cmd execute if entity @e[type=minecraft:minecart,tag=coupling_stock_right,x=8.5,y=151.0625,z=1.5,distance=..0.4] unless data entity TestClient Inventory[{id:"minecraft:minecart"}] run say CouplingStockPhysicalCart3Paid
+expect CouplingStockPhysicalCart3Paid$
+cmd clear TestClient minecraft:minecart 0
+expect No items were found
+cmd execute if block 0 150 1 minecraft:smooth_stone if block 4 150 1 minecraft:smooth_stone if block 8 150 1 minecraft:smooth_stone if block 0 151 1 minecraft:rail[shape=east_west] if block 4 151 1 minecraft:rail[shape=east_west] if block 8 151 1 minecraft:rail[shape=east_west] if entity @e[type=minecraft:minecart,tag=coupling_stock_left,x=0.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_middle,x=4.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_right,x=8.5,y=151.0625,z=1.5,distance=..0.4] unless entity @e[type=minecraft:item,x=4.5,y=151,z=1.5,distance=..10,nbt={Item:{id:"create:minecart_coupling"}}] run say CouplingStockPhysicalReady
+expect CouplingStockPhysicalReady$
+cmd execute if entity @e[type=minecraft:minecart,x=4.5,y=151,z=1.5,distance=..10]
+expect ^Test passed\. Count: 3$
+cmd item replace entity TestClient hotbar.0 with create:minecart_coupling[minecraft:custom_data={CouplingStockPayer:71}] 3
+cmd item replace entity TestClient hotbar.1 with minecraft:netherite_sword[minecraft:custom_data={CouplingStockBreakTool:72}]
+cmd item replace entity TestClient hotbar.2 with create:wrench[minecraft:custom_data={CouplingStockRecoveryTool:73}]
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:minecart_coupling",count:3,components:{"minecraft:custom_data":{CouplingStockPayer:71}}}]} run say CouplingStockPayerSelected
+expect CouplingStockPayerSelected$
+client camera {"pos":[0.5,151,-0.8],"yaw":0,"pitch":28}
+client entity_bounds {"entity":{"pos":[0,151,1],"type":"minecraft:minecart"},"expected":{"pickable":true},"ranges":{"position_x":[0.1,0.9],"position_z":[1.1,1.9]}}
+client look_at {"pos":[0.5,151.36,1.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1,4]}}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:3,components:{"minecraft:custom_data":{CouplingStockPayer:71}}}] run say CouplingStockFirstSelectionUnspent
+expect CouplingStockFirstSelectionUnspent$
+client camera {"pos":[4.5,151,-0.8],"yaw":0,"pitch":28}
+client entity_bounds {"entity":{"pos":[4,151,1],"type":"minecraft:minecart"},"expected":{"pickable":true},"ranges":{"position_x":[4.1,4.9],"position_z":[1.1,1.9]}}
+client look_at {"pos":[4.5,151.36,1.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1,4]}}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:2,components:{"minecraft:custom_data":{CouplingStockPayer:71}}}] run say CouplingStockFirstLinkPaid
+expect CouplingStockFirstLinkPaid$
+client camera {"pos":[4.5,151,-0.8],"yaw":0,"pitch":28}
+client entity_bounds {"entity":{"pos":[4,151,1],"type":"minecraft:minecart"},"expected":{"pickable":true},"ranges":{"position_x":[4.1,4.9],"position_z":[1.1,1.9]}}
+client look_at {"pos":[4.5,151.36,1.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1,4]}}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:2,components:{"minecraft:custom_data":{CouplingStockPayer:71}}}] run say CouplingStockSecondSelectionUnspent
+expect CouplingStockSecondSelectionUnspent$
+client camera {"pos":[8.5,151,-0.8],"yaw":0,"pitch":28}
+client entity_bounds {"entity":{"pos":[8,151,1],"type":"minecraft:minecart"},"expected":{"pickable":true},"ranges":{"position_x":[8.1,8.9],"position_z":[1.1,1.9]}}
+client look_at {"pos":[8.5,151.36,1.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1,4]}}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingStockPayer:71}}}] if entity @e[type=minecraft:minecart,tag=coupling_stock_left,x=0.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_middle,x=4.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_right,x=8.5,y=151.0625,z=1.5,distance=..0.4] unless entity @e[type=minecraft:item,x=4.5,y=151,z=1.5,distance=..10,nbt={Item:{id:"create:minecart_coupling"}}] run say CouplingStockBothLinksPaid
+expect CouplingStockBothLinksPaid$
+cmd clear TestClient create:minecart_coupling 0
+expect Found 1 matching item
+# Restore the same real player and physically placed carts before one actual attack.
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[4.5,151,-0.8],"yaw":0,"pitch":28}
+cmd execute if loaded -8 150 -6 if loaded 22 150 -6 if loaded -8 150 8 if loaded 22 150 8 if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingStockPayer:71}}}] if entity @e[type=minecraft:minecart,tag=coupling_stock_left,x=0.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_middle,x=4.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_right,x=8.5,y=151.0625,z=1.5,distance=..0.4] unless entity @e[type=minecraft:item,x=4.5,y=151,z=1.5,distance=..10,nbt={Item:{id:"create:minecart_coupling"}}] run say CouplingStockColdPaidReady
+expect CouplingStockColdPaidReady$
+client hotbar_select {"slot":1}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:1,Inventory:[{Slot:1b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:custom_data":{CouplingStockBreakTool:72}}}]} run say CouplingStockSwordSelected
+expect CouplingStockSwordSelected$
+tick 22
+client camera {"pos":[4.5,151,-0.8],"yaw":0,"pitch":28}
+client entity_bounds {"entity":{"pos":[4,151,1],"type":"minecraft:minecart"},"expected":{"pickable":true},"ranges":{"position_x":[4.1,4.9],"position_z":[1.1,1.9]}}
+client look_at {"pos":[4.5,151.36,1.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1,4]}}
+cmd execute if data entity TestClient {SelectedItemSlot:1,Inventory:[{Slot:1b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:custom_data":{CouplingStockBreakTool:72}}}]} if entity @e[type=minecraft:minecart,tag=coupling_stock_left,x=0.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_middle,x=4.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_right,x=8.5,y=151.0625,z=1.5,distance=..0.4] if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingStockPayer:71}}}] unless entity @e[type=minecraft:item,x=4.5,y=151,z=1.5,distance=..10,nbt={Item:{id:"create:minecart_coupling"}}] run say CouplingStockMiddleTargetReady
+expect CouplingStockMiddleTargetReady$
+# The client sends one ordinary real attack, with only one server tick allowed.
+# The next client-only wait flushes the real input without advancing item physics.
+client-step 1 attack {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if entity @e[type=minecraft:minecart,tag=coupling_stock_left,x=0.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_right,x=8.5,y=151.0625,z=1.5,distance=..0.4] unless entity @e[type=minecraft:minecart,tag=coupling_stock_middle] if entity @e[type=minecraft:item,x=4.5,y=151,z=1.5,distance=..1.2,nbt={Item:{id:"minecraft:minecart",count:1}}] if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingStockPayer:71}}}] run say CouplingStockMiddleDestroyed
+expect CouplingStockMiddleDestroyed$
+cmd execute if entity @e[type=minecraft:minecart,tag=coupling_stock_left,x=0.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_right,x=8.5,y=151.0625,z=1.5,distance=..0.4] unless entity @e[type=minecraft:minecart,tag=coupling_stock_middle] if entity @e[type=minecraft:item,x=2.5,y=151.0625,z=1.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] if entity @e[type=minecraft:item,x=6.5,y=151.0625,z=1.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingStockPayer:71}}}] run say CouplingStockBothMidpointRefunds
+expect CouplingStockBothMidpointRefunds$
+cmd execute if entity @e[type=minecraft:item,x=4.5,y=151,z=1.5,distance=..10,nbt={Item:{id:"create:minecart_coupling"}}]
+expect ^Test passed\. Count: 2$
+cmd clear TestClient create:minecart_coupling 0
+expect Found 1 matching item
+# No free game ticks are needed for the cold read of the original two ground actors.
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,151,-0.8],"yaw":0,"pitch":28}
+cmd execute if loaded -8 150 -6 if loaded 22 150 -6 if loaded -8 150 8 if loaded 22 150 8 if entity @e[type=minecraft:minecart,tag=coupling_stock_left,x=0.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_right,x=8.5,y=151.0625,z=1.5,distance=..0.4] unless entity @e[type=minecraft:minecart,tag=coupling_stock_middle] if entity @e[type=minecraft:item,x=2.5,y=151.0625,z=1.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] if entity @e[type=minecraft:item,x=6.5,y=151.0625,z=1.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingStockPayer:71}}}] run say CouplingStockColdBothMidpointRefunds
+expect CouplingStockColdBothMidpointRefunds$
+cmd execute if entity @e[type=minecraft:item,x=4.5,y=151,z=1.5,distance=..10,nbt={Item:{id:"create:minecart_coupling"}}]
+expect ^Test passed\. Count: 2$
+cmd clear TestClient create:minecart_coupling 0
+expect Found 1 matching item
+# Use the original marked spare on the surviving endpoints, with a one-tick packet window.
+# Native ground pickups are delayed for ten game ticks; total post-break ticks stay below that.
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingStockPayer:71}}}]} run say CouplingStockColdPayerSelected
+expect CouplingStockColdPayerSelected$
+client camera {"pos":[0.5,151,-0.8],"yaw":0,"pitch":28}
+client entity_bounds {"entity":{"pos":[0,151,1],"type":"minecraft:minecart"},"expected":{"pickable":true},"ranges":{"position_x":[0.1,0.9],"position_z":[1.1,1.9]}}
+client look_at {"pos":[0.5,151.36,1.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1,4]}}
+client-step 1 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingStockPayer:71}}}] if entity @e[type=minecraft:minecart,tag=coupling_stock_left,x=0.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_right,x=8.5,y=151.0625,z=1.5,distance=..0.4] unless entity @e[type=minecraft:minecart,tag=coupling_stock_middle] run say CouplingStockRelinkFirstUnspent
+expect CouplingStockRelinkFirstUnspent$
+client camera {"pos":[8.5,151,-0.8],"yaw":0,"pitch":28}
+client entity_bounds {"entity":{"pos":[8,151,1],"type":"minecraft:minecart"},"expected":{"pickable":true},"ranges":{"position_x":[8.1,8.9],"position_z":[1.1,1.9]}}
+client look_at {"pos":[8.5,151.36,1.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1,4]}}
+client-step 1 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute unless data entity TestClient Inventory[{id:"create:minecart_coupling"}] if entity @e[type=minecraft:minecart,tag=coupling_stock_left,x=0.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_right,x=8.5,y=151.0625,z=1.5,distance=..0.4] unless entity @e[type=minecraft:minecart,tag=coupling_stock_middle] run say CouplingStockSurvivorsRelinkedPaid
+expect CouplingStockSurvivorsRelinkedPaid$
+cmd clear TestClient create:minecart_coupling 0
+expect No items were found
+cmd execute if entity @e[type=minecraft:item,x=4.5,y=151,z=1.5,distance=..10,nbt={Item:{id:"create:minecart_coupling"}}]
+expect ^Test passed\. Count: 2$
+client hotbar_select {"slot":2}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:2,Inventory:[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{CouplingStockRecoveryTool:73}}}]} run say CouplingStockWrenchSelected
+expect CouplingStockWrenchSelected$
+client camera {"pos":[8.5,151,-0.8],"yaw":0,"pitch":28}
+client entity_bounds {"entity":{"pos":[8,151,1],"type":"minecraft:minecart"},"expected":{"pickable":true},"ranges":{"position_x":[8.1,8.9],"position_z":[1.1,1.9]}}
+client look_at {"pos":[8.5,151.36,1.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1,4]}}
+client-step 1 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{id:"create:minecart_coupling",count:1}] unless data entity TestClient Inventory[{id:"create:minecart_coupling",components:{"minecraft:custom_data":{CouplingStockPayer:71}}}] if entity @e[type=minecraft:minecart,tag=coupling_stock_left,x=0.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_right,x=8.5,y=151.0625,z=1.5,distance=..0.4] unless entity @e[type=minecraft:minecart,tag=coupling_stock_middle] if entity @e[type=minecraft:item,x=2.5,y=151.0625,z=1.5,distance=..1.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] if entity @e[type=minecraft:item,x=6.5,y=151.0625,z=1.5,distance=..1.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] run say CouplingStockOnlyNewLinkRefunded
+expect CouplingStockOnlyNewLinkRefunded$
+cmd clear TestClient create:minecart_coupling 0
+expect Found 1 matching item
+cmd execute if entity @e[type=minecraft:item,x=4.5,y=151,z=1.5,distance=..10,nbt={Item:{id:"create:minecart_coupling"}}]
+expect ^Test passed\. Count: 2$
+client camera {"pos":[0.5,151,-0.8],"yaw":0,"pitch":28}
+client entity_bounds {"entity":{"pos":[0,151,1],"type":"minecraft:minecart"},"expected":{"pickable":true},"ranges":{"position_x":[0.1,0.9],"position_z":[1.1,1.9]}}
+client look_at {"pos":[0.5,151.36,1.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1,4]}}
+client-step 1 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd clear TestClient create:minecart_coupling 0
+expect Found 1 matching item
+cmd execute if entity @e[type=minecraft:item,x=4.5,y=151,z=1.5,distance=..10,nbt={Item:{id:"create:minecart_coupling"}}]
+expect ^Test passed\. Count: 2$
+# A third normal cold boot: both refunds still exist, spare was spent once, only one new return.
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,151,-0.8],"yaw":0,"pitch":28}
+cmd execute if loaded -8 150 -6 if loaded 22 150 -6 if loaded -8 150 8 if loaded 22 150 8 if entity @e[type=minecraft:minecart,tag=coupling_stock_left,x=0.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_right,x=8.5,y=151.0625,z=1.5,distance=..0.4] unless entity @e[type=minecraft:minecart,tag=coupling_stock_middle] if entity @e[type=minecraft:item,x=2.5,y=151.0625,z=1.5,distance=..1.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] if entity @e[type=minecraft:item,x=6.5,y=151.0625,z=1.5,distance=..1.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] if data entity TestClient Inventory[{id:"create:minecart_coupling",count:1}] unless data entity TestClient Inventory[{id:"create:minecart_coupling",components:{"minecraft:custom_data":{CouplingStockPayer:71}}}] run say CouplingStockFinalColdCustody
+expect CouplingStockFinalColdCustody$
+cmd clear TestClient create:minecart_coupling 0
+expect Found 1 matching item
+cmd execute if entity @e[type=minecraft:item,x=4.5,y=151,z=1.5,distance=..10,nbt={Item:{id:"create:minecart_coupling"}}]
+expect ^Test passed\. Count: 2$
+client hotbar_select {"slot":2}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:2,Inventory:[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{CouplingStockRecoveryTool:73}}}]} run say CouplingStockColdWrenchSelected
+expect CouplingStockColdWrenchSelected$
+client camera {"pos":[0.5,151,-0.8],"yaw":0,"pitch":28}
+client entity_bounds {"entity":{"pos":[0,151,1],"type":"minecraft:minecart"},"expected":{"pickable":true},"ranges":{"position_x":[0.1,0.9],"position_z":[1.1,1.9]}}
+client look_at {"pos":[0.5,151.36,1.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1,4]}}
+client-step 1 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd clear TestClient create:minecart_coupling 0
+expect Found 1 matching item
+cmd execute if entity @e[type=minecraft:item,x=4.5,y=151,z=1.5,distance=..10,nbt={Item:{id:"create:minecart_coupling"}}]
+expect ^Test passed\. Count: 2$
+cmd execute if data entity TestClient Inventory[{id:"create:minecart_coupling",count:1}] unless data entity TestClient Inventory[{id:"create:minecart_coupling",components:{"minecraft:custom_data":{CouplingStockPayer:71}}}] if entity @e[type=minecraft:minecart,tag=coupling_stock_left,x=0.5,y=151.0625,z=1.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_stock_right,x=8.5,y=151.0625,z=1.5,distance=..0.4] unless entity @e[type=minecraft:minecart,tag=coupling_stock_middle] if entity @e[type=minecraft:item,x=2.5,y=151.0625,z=1.5,distance=..1.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] if entity @e[type=minecraft:item,x=6.5,y=151.0625,z=1.5,distance=..1.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] run say CouplingStockFinalNoDuplicate
+expect CouplingStockFinalNoDuplicate$
+cmd execute if entity @e[type=minecraft:minecart,x=4.5,y=151,z=1.5,distance=..10]
+expect ^Test passed\. Count: 2$
+client assert_no_render_errors
+stop
