@@ -1,0 +1,39 @@
+# A real vanilla villager, never hired or assigned Recruits ownership, keeps ordinary bed behavior.
+# Place the bed normally so its two blocks and home POI are registered.
+mods target\mods\recruits.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+botstart observer
+await 30 \[bot\] joined as observer
+bot physics manual
+cmd gamemode survival observer
+cmd tp observer 5.5 151 5.5 180 0
+await 20 \[bot\] teleported to .*5\.5.*151\.0.*5\.5
+await-cmd 30 Test passed && execute if loaded 5 150 5
+cmd fill 0 150 0 11 150 11 minecraft:stone
+cmd fill 0 151 0 11 154 11 minecraft:air
+cmd fill 1 151 1 8 153 1 minecraft:glass
+cmd fill 1 151 9 8 153 9 minecraft:glass
+cmd fill 1 151 2 1 153 8 minecraft:glass
+cmd fill 8 151 2 8 153 8 minecraft:glass
+cmd item replace entity observer hotbar.0 with minecraft:red_bed
+await-cmd 10 Found 1 matching item && clear observer minecraft:red_bed 0
+bot expect inventory-within 10 slot 36 minecraft:red_bed 1
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:red_bed 1
+bot place 5 150 4 up
+await-cmd 10 Test passed && execute if block 5 151 3 minecraft:red_bed[part=head,occupied=false] if block 5 151 4 minecraft:red_bed[part=foot,occupied=false]
+cmd summon minecraft:villager 5.5 151 6.5 {Tags:["ordinary"],PersistenceRequired:1b}
+await-cmd 45 Test passed && execute if entity @e[type=minecraft:villager,tag=ordinary,nbt={Brain:{memories:{"minecraft:home":{}}}}] unless entity @e[tag=ordinary,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+cmd tick sprint 100t
+await 30 commands\.tick\.sprint\.report
+await-cmd 10 Test passed && execute if block 5 151 3 minecraft:red_bed[occupied=false] if block 5 151 4 minecraft:red_bed[occupied=false]
+cmd time set midnight
+await-cmd 45 Test passed && execute if block 5 151 3 minecraft:red_bed[occupied=true] if block 5 151 4 minecraft:red_bed[occupied=true] positioned 5.5 151 3.5 if entity @e[type=minecraft:villager,tag=ordinary,distance=..1.5]
+cmd time set noon
+await-cmd 45 Test passed && execute if block 5 151 3 minecraft:red_bed[occupied=false] if block 5 151 4 minecraft:red_bed[occupied=false] if entity @e[type=minecraft:villager,tag=ordinary]
+bot quit
+reject-log (?i)panicked|trapped|duplicate.*uuid|\[bot\] error
+stop

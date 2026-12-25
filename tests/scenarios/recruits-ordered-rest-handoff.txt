@@ -76,6 +76,9 @@ await 15 Your 1 loaded recruits
 await-cmd 60 ^Test passed$ && execute if loaded 1034 101 1026 if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=false]
 cmd damage @e[tag=tired_guard,limit=1] 8 minecraft:generic
 await 15 Applied 8 damage
+# Distinguish pathfinding, head acquisition, and synchronization of the other half.
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1034.5 101 1026.5 if entity @e[tag=tired_guard,distance=..2]
+await-cmd 30 ^Test passed$ && execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=true]
 await-cmd 50 ^Test passed && execute if block 1034 101 1026 minecraft:blue_bed[part=head,occupied=true] if block 1033 101 1026 minecraft:blue_bed[part=foot,occupied=true] if entity @e[tag=tired_guard,x=1034,y=101,z=1026,distance=..2]
 botstart bob
 await 30 \[bot\] joined as bob

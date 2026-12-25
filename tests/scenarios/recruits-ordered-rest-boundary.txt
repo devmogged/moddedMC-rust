@@ -5,7 +5,7 @@ mods target\mods\recruits.mmc
 start
 expect moddedmc: loaded recruits
 cmd forceload add 1020 1020 1043 1036
-await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1043 101 1020 if loaded 1043 101 1036 if loaded 1040 101 1026
 cmd difficulty peaceful
 cmd gamerule minecraft:advance_time false
 cmd time set noon
@@ -14,9 +14,24 @@ cmd fill 1020 101 1020 1043 108 1036 minecraft:air
 cmd fill 1020 100 1020 1043 100 1036 minecraft:stone
 cmd setblock 1025 101 1028 recruits:recruit_block
 await 20 Changed the block
-cmd setblock 1039 101 1026 minecraft:blue_bed[facing=east,part=foot]
-cmd setblock 1040 101 1026 minecraft:blue_bed[facing=east,part=head]
-await-cmd 20 ^Test passed$ && execute if block 1040 101 1026 minecraft:blue_bed[part=head,occupied=false]
+await-cmd 20 ^Test passed$ && execute if loaded 1039 101 1026 if loaded 1040 101 1026 if block 1039 100 1026 minecraft:stone if block 1040 100 1026 minecraft:stone
+# Place a real bed from a Survival client so both halves have native block entities.
+botstart builder
+await 30 \[bot\] joined as builder
+bot physics manual
+cmd gamemode survival builder
+cmd tp builder 1038.5 101 1026.5 -90 0
+await 20 \[bot\] teleported to .*1038\.5.*101\.0.*1026\.5
+cmd item replace entity builder hotbar.0 with minecraft:blue_bed
+bot expect inventory-within 15 slot 36 minecraft:blue_bed 1
+await 20 \[bot\] did: expect inventory-within 15 slot 36 minecraft:blue_bed 1
+bot place 1039 100 1026 up
+await-cmd 20 ^Test passed$ && execute if block 1040 101 1026 minecraft:blue_bed[part=head,occupied=false] if block 1039 101 1026 minecraft:blue_bed[part=foot,occupied=false]
+cmd data get block 1039 101 1026 id
+await 10 minecraft:bed
+cmd data get block 1040 101 1026 id
+await 10 minecraft:bed
+bot quit
 botstart alice
 await 30 \[bot\] joined as alice
 bot physics manual
