@@ -147,7 +147,32 @@ client assert_result {"pointer":"/message","equals":"Waypoints do not support wa
 client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Train Schedule"}
-client-step 8 screen_click {"label":"Travel to Station"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client-step 8 screen_key {"key":"enter"}
 tick 6
 client read_action_bar
 client assert_result {"pointer":"/message","equals":"Use the schedule on a station to add a destination"}
