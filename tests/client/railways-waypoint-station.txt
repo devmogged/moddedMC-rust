@@ -1,0 +1,264 @@
+# Railways primary 1.7.4: a paid waypoint passes without slowing and the next genuine route survives cold.
+seed 20261210
+area -43 150 -6 19 159 8
+gamerules deterministic
+properties save-player-data=true
+start
+bot join Builder
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd tp Builder -12.5 152 2.5
+bot Builder await-teleport
+cmd forceload add -43 -6 19 8
+tick 30
+cmd execute if loaded -43 150 -6 if loaded -43 150 8 if loaded -32 150 -6 if loaded -32 150 8 if loaded -16 150 -6 if loaded -16 150 8 if loaded 0 150 -6 if loaded 0 150 8 if loaded 19 150 -6 if loaded 19 150 8 run say motion_terrain_loaded
+expect motion_terrain_loaded$
+cmd fill -43 151 -6 19 159 8 minecraft:air
+cmd fill -43 150 -6 19 150 8 minecraft:smooth_stone
+cmd fill -41 151 1 16 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+cmd railway 6 151 1
+expect Create railway: Graphs=1
+live 120000
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:track_station 3
+client hotbar_select {"slot":0}
+client-step 18 wait_ticks {"ticks":12}
+client camera {"pos":[-35.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-36.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-37,151,1]}
+client-step 8 use {"ticks":1}
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:track_station"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client look_at {"pos":[-35.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-36,150,2]}
+client-step 8 use {"ticks":1}
+tick 4
+cmd station -36 151 2
+expect Track Station targets -37 151 1 Connected
+client camera {"pos":[11.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[9.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,151,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[11.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,150,2]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[-11.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-12.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-13,151,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[-11.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-12,150,2]}
+client-step 8 use {"ticks":1}
+cmd station -12 151 2
+expect Track Station targets -13 151 1 Connected
+cmd clear TestClient create:track_station 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[11.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[11.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+cmd station 11 151 2
+expect Track Station targets 9 151 1 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client camera {"pos":[11.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[10.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block 10 152 1 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 10 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client-step 10 wait_ticks {"ticks":6}
+client camera {"pos":[10.5,151,3.5],"yaw":180,"pitch":10}
+client look_at {"pos":[10.5,152.5,1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,152,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[10.5,153.5,1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,153,1]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=10.5,y=152,z=1.5,distance=..0.25]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[11.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[11.5,151.5,2.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 11 151 2
+expect Docked Carriages=1 WheelPoints=2$
+cmd item replace entity TestClient hotbar.0 with create:schedule
+client camera {"pos":[-11.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-11.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client camera {"pos":[-11.5,151,4.5],"yaw":0,"pitch":-35}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client type_text {"text":"1"}
+client screen_key {"key":"enter"}
+tick 6
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Waypoint saved"}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client type_text {"text":"1: delay 1min"}
+client screen_key {"key":"enter"}
+tick 6
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Waypoints do not support wait conditions"}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client-step 8 screen_key {"key":"enter"}
+tick 6
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Use the schedule on a station to add a destination"}
+client camera {"pos":[-35.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-35.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client camera {"pos":[-35.5,151,4.5],"yaw":0,"pitch":-35}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"enter"}
+tick 6
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Schedule will run once"}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"enter"}
+tick 6
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Schedule condition saved"}
+client camera {"pos":[11.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[11.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
+tick 2
+cmd station 11 151 2
+expect Waiting for redstone$
+cmd setblock 11 151 3 minecraft:redstone_block
+# The actual waypoint at -12 is passed, not a 100-tick station stop.
+tick 90
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},x=-32,y=146,z=-1,dx=18,dy=15,dz=5] run say WaypointStockActuallyPassed
+expect WaypointStockActuallyPassed$
+cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["java_waypoint_warm"]}
+cmd execute if entity @e[type=minecraft:marker,tag=java_waypoint_warm]
+expect ^Test passed\. Count: 1$
+tick 5
+cmd execute at @e[type=minecraft:marker,tag=java_waypoint_warm,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=1.5..4,sort=nearest,limit=1] positioned ~-2.5 ~ ~ if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..1.1] run say WaypointStockWarmRolling
+expect WaypointStockWarmRolling$
+client camera {"pos":[-18.5,151,5.5],"yaw":180,"pitch":15}
+client screenshot {"name":"waypoint-paid-rolling"}
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+tick 2
+cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["java_waypoint_cold"]}
+cmd execute if entity @e[type=minecraft:marker,tag=java_waypoint_cold]
+expect ^Test passed\. Count: 1$
+tick 5
+cmd execute at @e[type=minecraft:marker,tag=java_waypoint_cold,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=1.2..4,sort=nearest,limit=1] positioned ~-2.3 ~ ~ if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..1.1] run say WaypointStockColdRolling
+expect WaypointStockColdRolling$
+tick 320
+cmd station -36 151 2
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+client camera {"pos":[-35.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-35.5,151.5,2.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+client camera {"pos":[-35.5,151,4.5],"yaw":0,"pitch":-35}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client close_screen
+client assert_no_render_errors
+stop

@@ -922,6 +922,9 @@ fn compile_template(
     let mut next = next.ok_or("The train has no route to that station")?;
     next.set_cycle_choice(world, content, train, settings.cycle_choice)
         .ok_or("There is no route from the last destination back to the first")?;
+    if !super::schedule_instructions::Instruction::available(&settings.instructions) {
+        return Err("Invalid or unavailable schedule instruction");
+    }
     next.instructions = settings.instructions;
     if let Some(condition) = settings.condition {
         if !condition.valid() {
