@@ -118,8 +118,6 @@ unsafe extern "C" fn cancel_matching_player_use(
     }) {
         return false;
     }
-    // Do not invoke the finish/consume callback, charge a use, or hold the use mutex on clear.
-    living.clear_active_hand();
     if cooldown_ticks > 0 {
         let group = held
             .get_use_cooldown()
@@ -127,6 +125,8 @@ unsafe extern "C" fn cancel_matching_player_use(
             .unwrap_or_else(|| held.item.registry_key.to_string());
         player.set_item_cooldown(&group, i32::from(cooldown_ticks));
     }
+    // Do not invoke the finish/consume callback, charge a use, or hold the use mutex on clear.
+    living.clear_active_hand();
     true
 }
 
@@ -135,9 +135,10 @@ mod player_use_cancel_tests {
     use super::*;
 
     #[test]
-    fn requires_the_complete_expected_held_and_active_stack() {
+    fn requires_the_complete_expected_held_and_active_stack() -> Result<(), &'static str> {
         let apple = ItemStack::new(2, &Item::APPLE);
-        let expected = Nbt::from(apple.to_nbt().expect("nonempty")).write_canonical();
+        let expected =
+            Nbt::from(apple.to_nbt().ok_or("nonempty apple must have NBT")?).write_canonical();
         assert!(matching_active_stack(&apple, Some(&apple), &expected));
         assert!(!matching_active_stack(&apple, None, &expected));
         assert!(!matching_active_stack(
@@ -155,6 +156,7 @@ mod player_use_cancel_tests {
             Some(&apple),
             b"stale or altered snapshot"
         ));
+        Ok(())
     }
 }
 
