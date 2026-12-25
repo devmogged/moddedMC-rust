@@ -121,13 +121,13 @@ impl HandPlan {
             self.after[slot] = resized(&item, info.count + amount)?;
             remaining -= amount;
         }
-        for slot in 0..MAIN_SLOTS {
+        for slot in self.after.iter_mut().take(MAIN_SLOTS) {
             if remaining == 0 {
                 break;
             }
-            if self.after[slot].is_empty() {
+            if slot.is_empty() {
                 let amount = remaining.min(source.max_count);
-                self.after[slot] = resized(&stack.item, amount)?;
+                *slot = resized(&stack.item, amount)?;
                 remaining -= amount;
             }
         }
