@@ -1215,6 +1215,15 @@ impl Context {
     fn owns_change(self, inventory: u64, player_uuid: [u8; 16]) -> bool {
         self.menu == inventory && self.owner.uuid == player_uuid
     }
+    const fn can_defer_upgrade_redraw(self) -> bool {
+        self.page == UPGRADES
+            && self.placed.is_none()
+            && self.parent.is_none()
+            && self.link.is_none()
+            && self.guest_holder.is_none()
+            && self.infinity == 0
+            && !self.admin
+    }
     fn root(self) -> (u64, u8) {
         // A linked child resolves its own bank, but the one physical lease
         // remains the ordinary parent worn or carried by the consenting player.
@@ -1285,6 +1294,7 @@ static LINKED_PROCESSING: Mutex<(u64, std::collections::BTreeSet<u64>)> =
 static NEXT_MENU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 struct ActiveView {
     context: Context,
+    pending_upgrade_redraw: bool,
     screen: Option<moddedmc_api::native_screen::View>,
     selector: Option<Vec<Stack>>,
     bag: Option<Bag>,
@@ -2000,6 +2010,12 @@ fn refresh_capability_views(world: World<'_>, host: &Host, now: u64) {
     };
     let Some(&kind) = KIND.get() else { return };
     for context in contexts {
+        // A deferred upgrade rebuild is serviced once by the ordinary queue.
+        // A capability refresh must not retry it again in this same tick.
+        if pending_upgrade_redraw(context).is_some() {
+            queue_upgrade_redraw(world, context);
+            continue;
+        }
         // Never reopen a closed or replaced menu. Run outside STORE_LOCK and
         // after explicit navigation requests to preserve the native lock order.
         host.entities
@@ -2575,6 +2591,32 @@ fn active(context: Context) -> bool {
         })
 }
 
+// The old inventory slots remain usable while their actual paid cursor is
+// occupied, but none of the old dynamic control actions remain authoritative.
+fn controls_active(context: Context) -> bool {
+    ACTIVE.has_entries()
+        && ACTIVE.lock().is_ok_and(|active| {
+            active
+                .get(&context.root().0)
+                .is_some_and(|view| view.context == context && !view.pending_upgrade_redraw)
+        })
+}
+
+// Capture the actual visible upgrade image so a further archive change
+// between observing the native cursor and acquiring STORE_LOCK cannot be
+// mistaken for the already observed redraw.
+fn pending_upgrade_redraw(context: Context) -> Option<Vec<Stack>> {
+    if !context.can_defer_upgrade_redraw() {
+        return None;
+    }
+    let views = ACTIVE.lock().ok()?;
+    let view = views.get(&context.root().0)?;
+    if view.context != context || !view.pending_upgrade_redraw {
+        return None;
+    }
+    Some(view.bag.as_ref()?.upgrades.clone())
+}
+
 fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> bool {
     if let Some(holder) = ctx.guest_holder {
         let cargo = ctx.page < UPGRADES;
@@ -2871,6 +2913,23 @@ fn displayed_cooking_wrapper(ctx: Context, index: usize, stack: &Stack) -> bool 
             .and_then(|v| v.bag.as_ref()?.upgrades.get(index))
             .is_some_and(|raw| same_stack(raw, stack))
     })
+}
+
+// Only a successful finite singleton removal may first defer the ordinary
+// upgrade-page rebuild. Real inserts, swaps of wrappers and other views retain
+// their existing admission and immediate redraw behavior.
+fn single_upgrade_removed(before: &[Stack], after: &[Stack]) -> bool {
+    if before.len() != after.len() {
+        return false;
+    }
+    let mut changes = before
+        .iter()
+        .zip(after)
+        .filter(|(old, new)| !same_stack(old, new));
+    let Some((Some(raw), None)) = changes.next() else {
+        return false;
+    };
+    single_item_id(raw).is_some_and(|id| upgrade(&id)) && changes.next().is_none()
 }
 
 fn changed(mut event: ManagedChange<'_>) {
@@ -3264,27 +3323,40 @@ fn changed(mut event: ManagedChange<'_>) {
             .iter()
             .zip(&slots)
             .any(|(old, new)| !same_stack(old, new));
+    let defer_redraw = ctx.can_defer_upgrade_redraw() && snapshot.infinity() == 0;
+    let removed_upgrade = defer_redraw && single_upgrade_removed(&before, &slots);
     if let Some(bytes) = store.encode()
         && event.change.commit(key, &bytes)
     {
-        if auto || upgrades_changed {
-            queue(
-                world,
-                ctx.owner,
-                OpenRequest::From {
-                    context: ctx,
-                    destination: Destination::Page(ctx.page),
-                },
-            );
-        }
+        let mut pending_redraw = false;
         if let Ok(mut views) = ACTIVE.lock()
             && let Some(view) = views.get_mut(&ctx.root().0)
             && view.context == ctx
         {
+            // The existing paid transaction already removed the real upgrade.
+            // Keep the old controls inert until the player empties the cursor;
+            // no player edit or returned-stack synthesis is performed here.
+            view.pending_upgrade_redraw =
+                defer_redraw && (view.pending_upgrade_redraw || removed_upgrade);
+            pending_redraw = view.pending_upgrade_redraw;
             view.bag = Some(snapshot);
             view.projection[..ctx.slots].clone_from_slice(&slots);
             if ctx.page == processing::PAGE {
                 view.processing_slots = Some(slots);
+            }
+        }
+        if auto || upgrades_changed {
+            if pending_redraw {
+                queue_upgrade_redraw(world, ctx);
+            } else {
+                queue(
+                    world,
+                    ctx.owner,
+                    OpenRequest::From {
+                        context: ctx,
+                        destination: Destination::Page(ctx.page),
+                    },
+                );
             }
         }
     }
@@ -3374,6 +3446,23 @@ fn open(
     {
         return false;
     }
+    let redraw = if let OpenRequest::From { context, destination } = request {
+        let image = pending_upgrade_redraw(context);
+        if image.is_some() {
+            // Read the actual same native menu's cursor before STORE_LOCK.
+            // A retired screen must never be reopened by an old request.
+            let Some(cursor) = host.cursor.get(&player, kind, context.menu) else {
+                return false;
+            };
+            if !cursor.is_empty() || !matches!(destination, Destination::Page(UPGRADES)) {
+                queue_upgrade_redraw(world, context);
+                return false;
+            }
+        }
+        image
+    } else {
+        None
+    };
     let placed = match request {
         OpenRequest::Placed { cell, .. } => Some(cell),
         OpenRequest::From { context, .. } => context.placed,
@@ -3417,6 +3506,15 @@ fn open(
         .is_some_and(|cell| !placed_transfer::live_session(world, &store, root_id, root_tier, cell))
     {
         return false;
+    }
+    if let OpenRequest::From { context, .. } = request {
+        let live_redraw = pending_upgrade_redraw(context);
+        if live_redraw != redraw {
+            if live_redraw.is_some() {
+                queue_upgrade_redraw(world, context);
+            }
+            return false;
+        }
     }
     // A nested view occupies the physical parent's menu and may also
     // occupy a different linked bank. A competing viewer cannot replace
@@ -5412,6 +5510,7 @@ fn open(
     }
     let mut next = ActiveView {
         context: ctx,
+        pending_upgrade_redraw: false,
         screen: None,
         processing_slots: (page == processing::PAGE || choice_page).then(|| contents.to_vec()),
         choices: choices
@@ -5795,6 +5894,7 @@ fn action(event: Action<'_>) {
         active
             .values()
             .find(|view| view.context.menu == event.inventory)
+            .filter(|view| !view.pending_upgrade_redraw)
             .map(|view| view.context)
     });
     let Some(ctx) = ctx else {
@@ -6934,6 +7034,23 @@ fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
         pending.insert((world.id(), owner.entity), (owner, request));
     }
 }
+
+fn queue_upgrade_redraw(world: World<'_>, context: Context) {
+    if let Ok(mut pending) = PENDING.lock() {
+        // An explicit newer physical open or action must win. The ordinary
+        // job drain consumes each key once; holding the cursor requeues only
+        // this same exact context for a later tick.
+        pending
+            .entry((world.id(), context.owner.entity))
+            .or_insert((
+                context.owner,
+                OpenRequest::From {
+                    context,
+                    destination: Destination::Page(UPGRADES),
+                },
+            ));
+    }
+}
 /// Passive work is driven by the carrier, not by the player looking at the
 /// menu. An admitted guest receives updates for the actual worn cooking screen.
 fn cooking_view_of(ctx: Context, carrier: Owner) -> bool {
@@ -7154,6 +7271,23 @@ fn tick_cooking(
     else {
         return 0;
     };
+    // An ordinary placed child's installed cooker changes its private timers
+    // even when idle. Keep this exact upgrades view, its controls and cursor
+    // instead of replacing the whole window after every such tick.
+    let fixed_cooking_upgrades = context.page == UPGRADES
+        && context.placed.is_some()
+        && context.parent.is_some()
+        && context.guest_holder.is_none()
+        && context.link.is_none()
+        && linked.is_none()
+        && context.infinity == 0
+        && before_view.upgrades.len() == context.slots
+        && snapshot.upgrades.len() == context.slots
+        && before_view
+            .upgrades
+            .iter()
+            .zip(&snapshot.upgrades)
+            .all(|(before, after)| processing::same_cooking_upgrade_projection(before, after));
     drop(lock);
     // The native managed view lock precedes STORE_LOCK, as it does for click
     // transactions. Compare the exact backing preimage again inside the callback.
@@ -7201,7 +7335,9 @@ fn tick_cooking(
     };
     let storage_page = context.page < UPGRADES || context.page == processing::PAGE;
     let wide_projection = storage_page && (linked.is_some() || !native_view);
-    let native_projection = storage_page || processing::cooking_page_kind(context.page).is_some();
+    let native_projection = storage_page
+        || processing::cooking_page_kind(context.page).is_some()
+        || fixed_cooking_upgrades;
     let committed = if native_projection && let Some(projection) = &projection {
         let Some(&kind) = KIND.get() else { return 0 };
         let ctx = context;
@@ -7219,7 +7355,39 @@ fn tick_cooking(
         if processing::cooking_page_kind(ctx.page).is_some() {
             access[2].insert = false;
         }
-        if wide_projection {
+        if fixed_cooking_upgrades {
+            // Do not apply a live replacement to a retired owner view. The
+            // store lock is already released, before querying the native menu.
+            if !host
+                .entities
+                .with_entity_uuid(world, ctx.owner.uuid, |actual, entity| {
+                    actual.id() == world.id()
+                        && ctx.owner.matches(entity)
+                        && entity.as_player().is_some_and(|viewer| {
+                            host.cursor.get(&viewer, kind, ctx.menu).is_some()
+                        })
+                })
+                .unwrap_or(false)
+            {
+                return 0;
+            }
+            // Match the original conversion page's singleton upgrade limits
+            // and non-admin exclusion; the existing controls stay in place.
+            let mut limits = [0; SLOTS];
+            limits[..ctx.slots].fill(1);
+            if !ctx.admin {
+                for (slot, raw) in before_view.upgrades.iter().enumerate() {
+                    if raw.as_deref().is_some_and(admin_infinity) {
+                        access[slot] = Access {
+                            take: false,
+                            insert: false,
+                        };
+                    }
+                }
+            }
+            host.menus
+                .mutate_wide(world, kind, ctx.menu, &access, projection, &limits, persist)
+        } else if wide_projection {
             host.menus.mutate_wide(
                 world,
                 kind,
@@ -7735,6 +7903,10 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                         return xp::exchange(world, e, context, slot, tag);
                     }
                     OpenRequest::ToggleBed { context } => {
+                        if pending_upgrade_redraw(context).is_some() {
+                            queue_upgrade_redraw(world, context);
+                            return false;
+                        }
                         return sleeping::toggle(world, e, context) == Some(true);
                     }
                     OpenRequest::ReleaseMob { context, uuid } => {
@@ -8732,3 +8904,53 @@ impl Mod for Backpacks {
     }
 }
 moddedmc_api::export_mod!(Backpacks);
+
+#[cfg(test)]
+mod upgrade_redraw_tests {
+    use super::*;
+
+    fn sample(id: &str, count: i32, mark: i32) -> Vec<u8> {
+        fastnbt::to_bytes(&HashMap::from([
+            ("id".to_owned(), Value::String(id.to_owned())),
+            ("count".to_owned(), Value::Int(count)),
+            (
+                "components".to_owned(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".to_owned(),
+                    Value::Compound(HashMap::from([("Mark".to_owned(), Value::Int(mark))])),
+                )])),
+            ),
+        ]))
+        .unwrap()
+    }
+
+    #[test]
+    fn only_one_registered_singleton_removal_defers() {
+        let inception = Some(sample(INCEPTION, 1, 1113));
+        let feeding = Some(sample("sophisticatedbackpacks:feeding_upgrade", 1, 1114));
+        let both = [inception.clone(), feeding.clone()];
+        assert!(single_upgrade_removed(&both, &[None, feeding.clone()]));
+        assert!(single_upgrade_removed(&both, &[inception.clone(), None]));
+        assert!(!single_upgrade_removed(&both, &both));
+        assert!(!single_upgrade_removed(&both, &[None, None]));
+        assert!(!single_upgrade_removed(&[None, feeding.clone()], &both));
+        assert!(!single_upgrade_removed(&both, &[feeding.clone(), None]));
+        assert!(!single_upgrade_removed(
+            &both,
+            &[
+                None,
+                Some(sample("sophisticatedbackpacks:feeding_upgrade", 1, 1115)),
+            ],
+        ));
+        assert!(!single_upgrade_removed(
+            &[Some(sample(INCEPTION, 2, 1113))],
+            &[None],
+        ));
+        assert!(!single_upgrade_removed(
+            &[Some(sample("minecraft:diamond", 1, 1113))],
+            &[None],
+        ));
+        assert!(!single_upgrade_removed(&[Some(vec![0])], &[None]));
+        assert!(!single_upgrade_removed(&both, &[None]));
+    }
+}

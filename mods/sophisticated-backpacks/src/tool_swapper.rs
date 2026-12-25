@@ -96,7 +96,7 @@ pub(super) fn toggle_from_menu(event: &Action<'_>, ctx: Context, index: usize) {
     let Ok(_lock) = STORE_LOCK.lock() else { return };
     let Some(expected) = ACTIVE.lock().ok().and_then(|views| {
         let view = views.get(&ctx.root().0)?;
-        if view.context != ctx {
+        if view.context != ctx || view.pending_upgrade_redraw {
             return None;
         }
         Some(view.bag.as_ref()?.upgrades.get(index)?.clone())
