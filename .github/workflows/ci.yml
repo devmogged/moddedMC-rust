@@ -201,7 +201,15 @@ jobs:
           set -euo pipefail
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags --depth=1 origin "$PR_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'FETCH_HEAD^{tree}')"
+          merged_checkout=$(git rev-parse HEAD)
+          # The normal job above tests GitHub's synthetic merge. This scoped acceptance
+          # builds the exact PR tree even when unrelated commits have landed on main.
+          git diff --quiet --ignore-submodules=all
+          test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
+          trap 'git checkout --quiet --detach "$merged_checkout"' EXIT
+          git checkout --quiet --detach "$PR_HEAD"
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
           echo "Recruits head=$PR_HEAD tree=$(git rev-parse 'HEAD^{tree}') engine=$(git -C engine/pumpkin rev-parse HEAD)"
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export CARGO_TARGET_DIR="$RUNNER_TEMP/recruits-candidate-target"

@@ -12088,8 +12088,10 @@ pub const MOB_AI: &str = "moddedmc:mob_ai";
 /// Read-only live state of a native chest-capable equine. Independent of the mob AI table.
 pub const PACK_ANIMAL: &str = "moddedmc:pack_animal";
 
+/// Optional read-only access to the chest state of a live llama, donkey, or mule.
 #[repr(C)]
 pub struct PackAnimalV1 {
+    /// Byte size of this interface table, including its leading size field.
     pub size: usize,
     /// 1 = chest fitted, 0 = not fitted, -1 = not a chest-capable equine.
     pub chest_state: unsafe extern "C" fn(EntityRef) -> i32,
