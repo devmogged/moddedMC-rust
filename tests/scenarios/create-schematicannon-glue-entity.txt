@@ -99,11 +99,17 @@ cmd setblock 374 98 411 create:creative_motor[facing=up]
 cmd kinetics 374 98 411 0
 cmd setblock 374 99 411 create:mechanical_bearing[facing=up]
 wait 0.4
-cmd kinetics 374 98 411 15
-wait 0.95
+cmd tick freeze
+await 8 The game is frozen
+cmd kinetics 374 98 411 5
+cmd tick step 50
+await-cmd 12 has the following block data: 1b$ && data get block 374 99 411 Bearing.Running
+await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 374 99 411 Bearing.Angle
 cmd kinetics 374 98 411 0
-wait 0.6
-await-cmd 12 CreateGlueClippedBearingAndFuel$ && execute if block 374 100 410 minecraft:cobblestone if block 375 100 411 minecraft:air if block 373 100 411 minecraft:emerald_block if block 376 100 411 minecraft:andesite if block 377 100 411 minecraft:oak_planks if block 371 100 376 minecraft:stone if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{GlueFuel:23}}}] run say CreateGlueClippedBearingAndFuel
+cmd tick step 8
+await-cmd 12 CreateGlueClippedBearingAndFuel$ && execute if block 374 100 410 minecraft:cobblestone if block 375 100 411 minecraft:air if block 373 100 411 minecraft:emerald_block if block 376 100 411 minecraft:andesite if block 377 100 411 minecraft:oak_planks if block 371 100 376 minecraft:stone if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{GlueFuel:23}}}] if block 374 100 411 minecraft:stone unless entity @e[type=minecraft:marker,x=375,y=100,z=411.5,distance=..0.2] if entity @e[type=minecraft:marker,x=374.5,y=100,z=411,distance=..0.2] if entity @e[type=minecraft:marker,x=377,y=100,z=411.5,distance=..0.2] run say CreateGlueClippedBearingAndFuel
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:marker,x=376,y=100,z=411.5,distance=..3]
+cmd tick unfreeze
 cmd tp tester 378.5 100 380.5 0 20
 await 8 \[bot\] teleported to .*378\.5.*380\.5
 bot use 378 100 383 north
@@ -115,6 +121,7 @@ stop
 start
 cmd forceload add 368 371 387 417
 await-cmd 30 CreateGlueCold2ArenaReady$ && execute if loaded 368 100 371 if loaded 368 100 384 if loaded 368 100 400 if loaded 368 100 416 if loaded 387 100 371 if loaded 387 100 384 if loaded 387 100 400 if loaded 387 100 416 run say CreateGlueCold2ArenaReady
-await-cmd 35 CreateGlueFinalColdCustody$ && execute if block 374 100 410 minecraft:cobblestone if block 376 100 411 minecraft:andesite if block 377 100 411 minecraft:oak_planks if data block 378 100 383 Schematicannon{EmptySchematics:0} unless data block 379 100 383 Items[{Slot:5b}] run say CreateGlueFinalColdCustody
+await-cmd 35 CreateGlueFinalColdCustody$ && execute if block 374 100 410 minecraft:cobblestone if block 376 100 411 minecraft:andesite if block 377 100 411 minecraft:oak_planks if data block 378 100 383 Schematicannon{EmptySchematics:0} unless data block 379 100 383 Items[{Slot:5b}] if block 374 100 411 minecraft:stone unless entity @e[type=minecraft:marker,x=375,y=100,z=411.5,distance=..0.2] if entity @e[type=minecraft:marker,x=374.5,y=100,z=411,distance=..0.2] if entity @e[type=minecraft:marker,x=377,y=100,z=411.5,distance=..0.2] if block 375 100 411 minecraft:air if block 373 100 411 minecraft:emerald_block if block 371 100 376 minecraft:stone if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{GlueFuel:23}}}] run say CreateGlueFinalColdCustody
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:marker,x=376,y=100,z=411.5,distance=..3]
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 stop
