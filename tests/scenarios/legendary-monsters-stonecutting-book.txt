@@ -1,0 +1,54 @@
+# #4781: the same registered cut must be usable by recipe commands and the workstation.
+# No supplied art or unmodified graphical client is required for this server/game-protocol check.
+mods target/mods/legendary-monsters.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 40 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 25 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 30 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd setblock 4 152 3 minecraft:stonecutter
+cmd gamemode survival crafter
+cmd recipe give crafter legendary_monsters:stonecutter_enderstone_enderstone_brick_pillar
+await 8 Unlocked 1 recipe
+cmd recipe take crafter legendary_monsters:stonecutter_enderstone_enderstone_brick_pillar
+await 8 Took 1 recipe
+cmd recipe give crafter legendary_monsters:stonecutter_enderstone_enderstone_brick_pillar
+await 8 Unlocked 1 recipe
+cmd recipe give crafter legendary_monsters:missing_stonecutter_control
+await 8 Unknown recipe: legendary_monsters:missing_stonecutter_control
+cmd item replace entity crafter hotbar.0 with legendary_monsters:enderstone 2
+bot hotbar 8
+bot use 4 152 3 north
+bot expect inventory-within 8 slot 29 legendary_monsters:enderstone 2
+bot inventory-click 29 shift-left
+bot expect inventory-within 6 slot 0 legendary_monsters:enderstone 2
+bot stonecut legendary_monsters:enderstone_pillar 1
+bot expect inventory-within 6 slot 1 legendary_monsters:enderstone_pillar 1
+bot inventory-click 1 left
+bot inventory-click 2 left
+bot expect inventory-within 6 slot 0 legendary_monsters:enderstone 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 8 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{id:"legendary_monsters:enderstone_pillar",count:1},{id:"legendary_monsters:enderstone",count:1}]}]
+await-cmd 8 Found 1 matching item && clear crafter legendary_monsters:enderstone 0
+await-cmd 8 Found 1 matching item && clear crafter legendary_monsters:enderstone_pillar 0
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart crafter
+await 40 \[bot\] joined as crafter
+await-cmd 12 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{id:"legendary_monsters:enderstone_pillar",count:1},{id:"legendary_monsters:enderstone",count:1}]}]
+await-cmd 8 Found 1 matching item && clear crafter legendary_monsters:enderstone 0
+await-cmd 8 Found 1 matching item && clear crafter legendary_monsters:enderstone_pillar 0
+cmd recipe give crafter legendary_monsters:stonecutter_enderstone_enderstone_brick_pillar
+await 8 Unlocked 1 recipe
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
