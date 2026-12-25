@@ -36,10 +36,16 @@ await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if data entity keeper Inv
 bot dig start 9 150 6 south
 await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 9 150 6 minecraft:air
 await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{ClubMiningProof:20490}}}]
+# The instantaneous torch break has completed, but the real Bot still
+# retains its previous dig handle. End that exact handle before the next dig.
+bot dig abort
+await 8 \[bot\] did: dig abort$
 # Real rejected ordinary attempt against unbreakable Bedrock.
 bot dig start 10 150 6 south
+await 8 \[bot\] did: dig start 10 150 6 south$
 wait 1
 bot dig abort
+await 8 \[bot\] did: dig abort$
 await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if block 10 150 6 minecraft:bedrock
 await-cmd 8 Test passed(?:\. Count: 1)?\.?$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{ClubMiningProof:20490}}}]
 cmd setblock 10 150 6 minecraft:dirt
