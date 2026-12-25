@@ -67,6 +67,16 @@ def direct_alias(alias, target):
     return dict(type="minecraft:direct", alias=alias, target=target)
 
 
+def random_alias(alias, *targets):
+    return dict(type="minecraft:random", alias=alias,
+                targets=[dict(data=target, weight=weight) for target, weight in targets])
+
+
+def random_group_alias(*groups):
+    return dict(type="minecraft:random_group",
+                groups=[dict(data=bindings, weight=weight) for bindings, weight in groups])
+
+
 def direct_alias_data():
     rows = data()
     town = rows["worldgen/structure/town.json"]
@@ -379,18 +389,18 @@ class TestStructures(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unresolved"):
             structures.stage(self.root / "blocked-alias.zip", release, report, files)
 
-    def test_direct_alias_refuses_cycles_duplicate_spellings_and_dynamic_bindings(self):
+    def test_pool_alias_refuses_cycles_duplicate_spellings_and_invalid_bindings(self):
         root = "demo/worldgen/structure/town.json"
         cases = [
-            ([direct_alias("demo:a", "demo:a")], "cyclic direct pool alias"),
+            ([direct_alias("demo:a", "demo:a")], "cyclic selected pool alias"),
             ([direct_alias("demo:a", "demo:b"), direct_alias("demo:b", "demo:a")],
-             "cyclic direct pool alias"),
+             "cyclic selected pool alias"),
             ([direct_alias("alias", "demo:a"), direct_alias("minecraft:alias", "demo:b")],
-             "duplicate direct pool alias"),
-            ([dict(type="minecraft:random", alias="demo:a", targets=[])], "review dynamic pool alias"),
-            ([dict(type="minecraft:random_group", groups=[])], "review dynamic pool alias"),
+             "duplicate selected pool alias"),
+            ([dict(type="minecraft:random", alias="demo:a", targets=[])], "empty weighted pool alias choices"),
+            ([dict(type="minecraft:random_group", groups=[])], "empty weighted pool alias choices"),
             ([dict(type="minecraft:direct", alias="demo:a")], "invalid direct pool alias binding"),
-            ([direct_alias("demo:a", "bad id")], "invalid direct pool alias ID"),
+            ([direct_alias("demo:a", "bad id")], "invalid pool alias ID"),
             (None, "expected a list"),
         ]
         for aliases, message in cases:
@@ -418,10 +428,138 @@ class TestStructures(unittest.TestCase):
         release = self.jar("context-budget.jar", direct_alias_data())
         with patch.object(structures, "MAX_ALIAS_CONTEXT_NODES", 1):
             report, files = structures.inspect(release)
-        self.assertTrue(any("direct pool alias closure exceeds context limit" in message
+        self.assertTrue(any("pool alias closure exceeds context limit" in message
                             for row in report["sets"] for message in row["review"].values()))
         with self.assertRaisesRegex(ValueError, "unresolved"):
             structures.stage(self.root / "context-limit.zip", release, report, files)
+
+    def test_weighted_alias_contexts_keep_group_choices_correlated_and_stage_union(self):
+        rows = direct_alias_data()
+        root = "demo/worldgen/structure_set/town.json"
+        structure = rows["worldgen/structure/town.json"]
+        structure["pool_aliases"] = [
+            direct_alias("demo:start_alias", "demo:square"),
+            random_group_alias(
+                ([direct_alias("demo:connector", "demo:target_a"),
+                  direct_alias("demo:side", "demo:side_a")], 1),
+                ([direct_alias("demo:connector", "demo:target_b"),
+                  direct_alias("demo:side", "demo:side_b")], 2)),
+            random_alias("demo:bonus", ("demo:bonus_a", 1), ("demo:bonus_b", 3)),
+        ]
+        contexts = [dict(mapping) for mapping in structures.pool_alias_contexts(structure)]
+        actual = {(mapping["demo:connector"], mapping["demo:side"], mapping["demo:bonus"])
+                  for mapping in contexts}
+        expected = {(f"demo:target_{group}", f"demo:side_{group}", f"demo:bonus_{choice}")
+                    for group in ("a", "b") for choice in ("a", "b")}
+        self.assertEqual(actual, expected)
+        self.assertEqual(len(contexts), 4)
+
+        for kind in ("side", "bonus"):
+            for suffix in ("a", "b"):
+                pool_name = f"{kind}_{suffix}"
+                rows[f"worldgen/template_pool/{pool_name}.json"] = pool(f"demo:{pool_name}_leaf")
+                rows[f"structure/{pool_name}_leaf.nbt"] = template("minecraft:empty")
+        release = self.jar("weighted-alias.jar", rows)
+        report, files = structures.inspect(release, patterns=(root,))
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        expected_templates = {"demo/structure/square.nbt", "demo/structure/leaf_a.nbt",
+                              "demo/structure/leaf_b.nbt",
+                              *(f"demo/structure/{kind}_{suffix}_leaf.nbt"
+                                for kind in ("side", "bonus") for suffix in ("a", "b"))}
+        self.assertEqual(set(row["templates"]), expected_templates)
+        output = self.root / "weighted-alias.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertTrue({"data/" + name for name in expected_templates} <= set(archive.namelist()))
+            self.assertEqual(json.loads(archive.read("data/demo/worldgen/structure/town.json")),
+                             structure)
+
+        # Same choice arities as the generated vanilla Trial Chambers binding
+        # shape: one correlated three-way group, then independent 3- and 4-way
+        # selections. No assertion about actual vanilla terrain or RNG order.
+        shape = {"pool_aliases": [
+            random_group_alias(*[([direct_alias("demo:ranged", f"demo:ranged_{i}"),
+                                   direct_alias("demo:slow", f"demo:slow_{i}")], 1)
+                                 for i in range(3)]),
+            random_alias("demo:melee", *((f"demo:melee_{i}", 1) for i in range(3))),
+            random_alias("demo:small", *((f"demo:small_{i}", 1) for i in range(4))),
+        ]}
+        contexts = [dict(mapping) for mapping in structures.pool_alias_contexts(shape)]
+        self.assertEqual(len(contexts), 36)
+        self.assertTrue(all(mapping["demo:ranged"][-1:] == mapping["demo:slow"][-1:]
+                            for mapping in contexts))
+
+    def test_weighted_alias_omitted_branch_and_selected_cycle_fail_closed(self):
+        root = "demo/worldgen/structure_set/town.json"
+        rows = direct_alias_data()
+        structure = rows["worldgen/structure/town.json"]
+        structure["pool_aliases"] = [
+            direct_alias("demo:start_alias", "demo:square"),
+            random_group_alias(([direct_alias("demo:connector", "demo:target_a")], 1), ([], 1)),
+        ]
+        release = self.jar("omitted-alias.jar", rows)
+        report, files = structures.inspect(release, patterns=(root,))
+        row, = report["sets"]
+        self.assertEqual(row["review"]["demo/worldgen/template_pool/connector.json"],
+                         "missing definition")
+        self.assertIn("demo/structure/leaf_a.nbt", row["templates"])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "omitted-alias.zip", release, report, files)
+
+        structure["pool_aliases"][-1] = random_group_alias(
+            ([direct_alias("demo:connector", "demo:target_a")], 1),
+            ([direct_alias("demo:connector", "demo:connector")], 1))
+        release = self.jar("possible-cycle.jar", rows)
+        report, files = structures.inspect(release, patterns=(root,))
+        row, = report["sets"]
+        self.assertIn("cyclic selected pool alias", row["review"]["demo/worldgen/structure/town.json"])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "possible-cycle.zip", release, report, files)
+
+    def test_weighted_alias_requires_positive_signed_choices_and_bounded_expansion(self):
+        maximum = structures.MAX_NATIVE_I32
+        valid = {"pool_aliases": [random_alias("demo:a", ("demo:x", maximum))]}
+        self.assertEqual(structures.pool_alias_contexts(valid), ((("demo:a", "demo:x"),),))
+        for weight in (0, -1, True, 1.5, "1", maximum + 1):
+            with self.subTest(weight=weight), self.assertRaisesRegex(ValueError, "invalid weighted pool alias weight"):
+                structures.pool_alias_contexts(
+                    {"pool_aliases": [random_alias("demo:a", ("demo:x", weight))]})
+        invalid = [
+            (random_alias("demo:a", ("demo:x", maximum), ("demo:y", 1)), "total exceeds"),
+            (random_group_alias(([], maximum), ([], 1)), "total exceeds"),
+            (dict(type="minecraft:random", alias="demo:a", targets=[dict(data="demo:x")]),
+             "invalid weighted pool alias choice"),
+            (dict(type="minecraft:random_group", groups=[dict(data="not a list", weight=1)]),
+             "expected a list"),
+        ]
+        for binding, message in invalid:
+            with self.subTest(binding=binding), self.assertRaisesRegex(ValueError, message):
+                structures.pool_alias_contexts({"pool_aliases": [binding]})
+        with self.assertRaisesRegex(ValueError, "duplicate selected pool alias"):
+            structures.pool_alias_contexts({"pool_aliases": [
+                direct_alias("demo:a", "demo:x"),
+                random_group_alias(([direct_alias("demo:a", "demo:y")], 1), ([], 1)),
+            ]})
+
+        rows = data()
+        rows["worldgen/structure/town.json"]["pool_aliases"] = [
+            random_alias("demo:a", ("demo:x", 1), ("demo:y", 1)),
+            random_alias("demo:b", ("demo:x", 1), ("demo:y", 1)),
+        ]
+        release = self.jar("weighted-context-limit.jar", rows)
+        with patch.object(structures, "MAX_ALIAS_CONTEXTS", 2):
+            report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertIn("pool alias expansion exceeds context limit",
+                      row["review"]["demo/worldgen/structure/town.json"])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "weighted-context-limit.zip", release, report, files)
+        with patch.object(structures, "MAX_ALIAS_EXPANSIONS", 1), self.assertRaisesRegex(ValueError, "work limit"):
+            structures.pool_alias_contexts(valid)
+        nested = {"pool_aliases": [random_group_alias(([direct_alias("demo:a", "demo:x")], 1))]}
+        with patch.object(structures, "MAX_ALIAS_DEPTH", 1), self.assertRaisesRegex(ValueError, "depth limit"):
+            structures.pool_alias_contexts(nested)
 
     def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
         self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])
