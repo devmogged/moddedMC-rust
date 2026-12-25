@@ -471,6 +471,20 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             else {
                 return;
             };
+            if crate::infinity::is_view(current_id) {
+                if entity.flags() & ENTITY_ALIVE != 0 {
+                    let _ = crate::infinity::action(
+                        world,
+                        &player,
+                        entity,
+                        current_id,
+                        tag,
+                        quick,
+                        hotbar.as_ref().map(|(slot, stack, _)| (*slot, stack.as_slice())),
+                    );
+                }
+                return;
+            }
             if let Some((slot, stack, ticket)) = hotbar {
                 if entity.flags() & ENTITY_ALIVE != 0 {
                     apply_compression_action(

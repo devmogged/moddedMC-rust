@@ -29,7 +29,7 @@ mod queue;
 use crate::{
     API, View,
     blocks::{HORIZONTAL, horizontal_facing},
-    controller, filter_menu, filters,
+    controller, filters,
     inventory::{Compound, decode_stack},
     magnets, packing, release_settings as defaults, stack_upgrades, storage_io, voiding,
 };
@@ -1433,12 +1433,9 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     if !event.with_item {
         let entity = event.player?;
         let player = entity.as_player()?;
-        let held = entity
-            .player_selected_slot()
-            .and_then(|slot| entity.player_inventory_stack(slot));
-        if held.is_some() || !filter_menu::open_from_tank(event.world, &player, event.position) {
-            let _ = menu::open(event.world, &player, event.position);
-        }
+        // The released Tank always opens its primary gauge and container lanes.
+        // Installed upgrade settings are available from that menu's control.
+        let _ = menu::open(event.world, &player, event.position);
         return Some(BlockUseResult::Consume);
     }
     let Some(before) = event.stack.read() else {

@@ -11,14 +11,40 @@ cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
 cmd fill 1020 100 1020 1031 104 1031 minecraft:air
 cmd setblock 1025 100 1025 sophisticatedstorage:tank[facing=north]
 cmd setblock 1025 101 1025 sophisticatedstorage:tank[facing=north]
-cmd data merge block 1025 100 1025 {tankJoints:2b,tankFluid:{id:"minecraft:water",amount:3000}}
-cmd data merge block 1025 101 1025 {tankJoints:1b,tankFluid:{id:"minecraft:water",amount:2000}}
+cmd data merge block 1025 100 1025 {tankJoints:2b}
+cmd data merge block 1025 101 1025 {tankJoints:1b}
 botstart tester
 await 20 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 1025.5 100 1023.5
 await Teleported tester
-cmd item replace entity tester hotbar.0 with sophisticatedstorage:magnet_upgrade 2
+# Fund the real shared column before installing the marked wrapper.
+cmd item replace entity tester hotbar.3 with minecraft:water_bucket
+bot hotbar 3
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:3}
+bot use 1025 101 1025 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}}
+cmd item replace entity tester hotbar.4 with minecraft:water_bucket
+bot hotbar 4
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:4}
+bot use 1025 101 1025 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:2000}}
+cmd item replace entity tester hotbar.5 with minecraft:water_bucket
+bot hotbar 5
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:5}
+bot use 1025 101 1025 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:3000}}
+cmd item replace entity tester hotbar.6 with minecraft:water_bucket
+bot hotbar 6
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:6}
+bot use 1025 101 1025 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:1000}}
+cmd item replace entity tester hotbar.7 with minecraft:water_bucket
+bot hotbar 7
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:7}
+bot use 1025 101 1025 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:2000}}
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:magnet_upgrade[minecraft:custom_data={TankMenuPaid:641}] 2
 cmd item replace entity tester hotbar.1 with sophisticatedstorage:pickup_upgrade
 cmd item replace entity tester hotbar.2 with sophisticatedstorage:void_upgrade
 bot hotbar 8
@@ -31,10 +57,10 @@ bot inventory-click 16 left
 bot inventory-click 46 shift-left
 bot inventory-click 47 shift-left
 bot inventory-click 45 shift-left
-await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1}] unless data block 1025 101 1025 UpgradeItems[0]
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1,components:{"minecraft:custom_data":{TankMenuPaid:641}}}] unless data block 1025 101 1025 UpgradeItems[0]
 bot inventory-click 45 shift-left
 wait 1
-await-cmd 5 ^Test passed$ && execute unless data block 1025 100 1025 UpgradeItems[1] if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1}] if data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:pickup_upgrade",count:1}] if data entity tester Inventory[{Slot:2b,id:"sophisticatedstorage:void_upgrade",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}]
+await-cmd 5 ^Test passed$ && execute unless data block 1025 100 1025 UpgradeItems[1] if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1,components:{"minecraft:custom_data":{TankMenuPaid:641}}}] if data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:pickup_upgrade",count:1}] if data entity tester Inventory[{Slot:2b,id:"sophisticatedstorage:void_upgrade",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}]
 bot expect slot 17 minecraft:comparator 1
 await 5 expect inventory ok slot 17 comparator 1
 bot inventory-close
@@ -48,16 +74,24 @@ cmd tp tester 1025.5 100 1023.5
 await Teleported tester
 bot hotbar 8
 bot use 1025 100 1025 north
-wait 1
-bot expect slot 36 minecraft:barrel 1
+bot expect inventory-within 10 menu 54
+await 12 expect inventory ok menu 54
+bot expect inventory-within 10 slot 16 minecraft:water_bucket 1
+await 12 expect inventory ok slot 16 water_bucket 1
+bot expect inventory-within 10 slot 17 minecraft:comparator 1
+await 12 expect inventory ok slot 17 comparator 1
+bot inventory-click 17 left
+bot expect inventory-within 10 slot 36 minecraft:barrel 1
 await 5 expect inventory ok slot 36 barrel 1
 bot inventory-click 36 left
 wait 1
 bot expect slot 0 minecraft:paper 1
 await 5 expect inventory ok slot 0 paper 1
 bot inventory-click 0 shift-left
-await-cmd 10 ^Test passed$ && execute unless data block 1025 100 1025 UpgradeItems[0] if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:2}] if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:2000}}
+await-cmd 10 ^Test passed$ && execute unless data block 1025 100 1025 UpgradeItems[0] if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:2,components:{"minecraft:custom_data":{TankMenuPaid:641}}}] if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:2000}}
 bot inventory-close
+await-cmd 10 ^Found 5 matching item && clear tester minecraft:bucket 0
+await-cmd 10 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:water_bucket"}]
 bot quit
 stop
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error

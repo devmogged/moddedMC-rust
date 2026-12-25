@@ -1,0 +1,263 @@
+# A two-segment Tank pays five actual water containers and one marked upgrade, then opens its main gauge before settings after cold.
+properties save-player-data=true
+seed 2091
+area 1024 95 1024 1039 108 1039
+properties gamemode=survival
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+config-file ../fixtures/sophisticated-storage-upgrade-limits/upgrade-limits.json sophisticated-storage/upgrade-limits.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+tick 5
+tick 4
+cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 run say TANK_VIEW_ARENA_LOADED
+expect \bTANK_VIEW_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+tick 5
+cmd fill 1024 100 1024 1039 105 1039 minecraft:air
+tick 5
+cmd setblock 1028 100 1028 sophisticatedstorage:tank[facing=north]
+cmd setblock 1028 101 1028 sophisticatedstorage:tank[facing=north]
+cmd data merge block 1028 100 1028 {tankJoints:2b}
+cmd data merge block 1028 101 1028 {tankJoints:1b}
+tick 5
+tick 4
+cmd execute if block 1028 100 1028 sophisticatedstorage:tank[facing=north] if block 1028 101 1028 sophisticatedstorage:tank[facing=north] if block 1028 99 1028 minecraft:smooth_stone if data block 1028 100 1028 {tankJoints:2b} if data block 1028 101 1028 {tankJoints:1b} run say TANK_VIEW_ARENA_READY
+expect \bTANK_VIEW_ARENA_READY$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[1028.5,100,1025.5],"yaw":0,"pitch":25}
+client wait_chunks
+
+# Each physical bucket is paid into the same column through the upper segment.
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket
+tick 3
+client hotbar_select {"slot":3}
+tick 4
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] run say TANK_VIEW_BUCKET_3_PAYER
+expect \bTANK_VIEW_BUCKET_3_PAYER$
+client look_at {"pos":[1028.5,101.5,1028.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,101,1028]}
+client-step 24 use {"ticks":1}
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:1000}} run say TANK_VIEW_BUCKET_3_PAID
+expect \bTANK_VIEW_BUCKET_3_PAID$
+cmd item replace entity TestClient hotbar.4 with minecraft:water_bucket
+tick 3
+client hotbar_select {"slot":4}
+tick 4
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] run say TANK_VIEW_BUCKET_4_PAYER
+expect \bTANK_VIEW_BUCKET_4_PAYER$
+client look_at {"pos":[1028.5,101.5,1028.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,101,1028]}
+client-step 24 use {"ticks":1}
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:2000}} run say TANK_VIEW_BUCKET_4_PAID
+expect \bTANK_VIEW_BUCKET_4_PAID$
+cmd item replace entity TestClient hotbar.5 with minecraft:water_bucket
+tick 3
+client hotbar_select {"slot":5}
+tick 4
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] run say TANK_VIEW_BUCKET_5_PAYER
+expect \bTANK_VIEW_BUCKET_5_PAYER$
+client look_at {"pos":[1028.5,101.5,1028.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,101,1028]}
+client-step 24 use {"ticks":1}
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:3000}} run say TANK_VIEW_BUCKET_5_PAID
+expect \bTANK_VIEW_BUCKET_5_PAID$
+cmd item replace entity TestClient hotbar.6 with minecraft:water_bucket
+tick 3
+client hotbar_select {"slot":6}
+tick 4
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1}] run say TANK_VIEW_BUCKET_6_PAYER
+expect \bTANK_VIEW_BUCKET_6_PAYER$
+client look_at {"pos":[1028.5,101.5,1028.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,101,1028]}
+client-step 24 use {"ticks":1}
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1028 101 1028 {tankFluid:{id:"minecraft:water",amount:1000}} run say TANK_VIEW_BUCKET_6_PAID
+expect \bTANK_VIEW_BUCKET_6_PAID$
+cmd item replace entity TestClient hotbar.7 with minecraft:water_bucket
+tick 3
+client hotbar_select {"slot":7}
+tick 4
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:7} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:water_bucket",count:1}] run say TANK_VIEW_BUCKET_7_PAYER
+expect \bTANK_VIEW_BUCKET_7_PAYER$
+client look_at {"pos":[1028.5,101.5,1028.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,101,1028]}
+client-step 24 use {"ticks":1}
+tick 4
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1028 101 1028 {tankFluid:{id:"minecraft:water",amount:2000}} run say TANK_VIEW_BUCKET_7_PAID
+expect \bTANK_VIEW_BUCKET_7_PAID$
+
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:magnet_upgrade[minecraft:custom_data={TankMenuPaid:641}] 2
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:pickup_upgrade
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:void_upgrade
+tick 3
+client hotbar_select {"slot":8}
+tick 4
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:2,components:{"minecraft:custom_data":{TankMenuPaid:641}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:pickup_upgrade",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:void_upgrade",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1028 101 1028 {tankFluid:{id:"minecraft:water",amount:2000}} run say TANK_VIEW_WRAPPERS_FUNDED
+expect \bTANK_VIEW_WRAPPERS_FUNDED$
+client look_at {"pos":[1028.5,101.5,1028.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,101,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"5000 / 6000 mB minecraft:water"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client screenshot {"name":"tank-view-warm-gauge"}
+# The empty-cursor gauge gesture must not spend any container or change the column.
+client-step 18 slot_click {"slot":16,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"5000 / 6000 mB minecraft:water"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1028 101 1028 {tankFluid:{id:"minecraft:water",amount:2000}} run say TANK_VIEW_GAUGE_UNPAID
+expect \bTANK_VIEW_GAUGE_UNPAID$
+# The Pickup and Void offers must remain physical; one Magnet is paid into the root.
+client-step 18 slot_click {"slot":46,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"5000 / 6000 mB minecraft:water"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":47,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"5000 / 6000 mB minecraft:water"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":45,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"5000 / 6000 mB minecraft:water"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedstorage:magnet_upgrade"}
+cmd execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1,components:{"minecraft:custom_data":{TankMenuPaid:641}}}] unless data block 1028 101 1028 UpgradeItems[0] unless data block 1028 100 1028 UpgradeItems[1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1,components:{"minecraft:custom_data":{TankMenuPaid:641}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:pickup_upgrade",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:void_upgrade",count:1}] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1028 101 1028 {tankFluid:{id:"minecraft:water",amount:2000}} run say TANK_VIEW_ROOT_WRAPPER_PAID
+expect \bTANK_VIEW_ROOT_WRAPPER_PAID$
+client-step 18 slot_click {"slot":45,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"5000 / 6000 mB minecraft:water"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedstorage:magnet_upgrade"}
+cmd execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1,components:{"minecraft:custom_data":{TankMenuPaid:641}}}] unless data block 1028 101 1028 UpgradeItems[0] unless data block 1028 100 1028 UpgradeItems[1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1,components:{"minecraft:custom_data":{TankMenuPaid:641}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:pickup_upgrade",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:void_upgrade",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1028 101 1028 {tankFluid:{id:"minecraft:water",amount:2000}} run say TANK_VIEW_SECOND_WRAPPER_REFUSED
+expect \bTANK_VIEW_SECOND_WRAPPER_REFUSED$
+client close_screen
+tick 4
+client disconnect
+restart
+cmd forceload add 1024 1024 1039 1039
+tick 5
+tick 4
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[1028.5,100,1025.5],"yaw":0,"pitch":25}
+client wait_chunks
+cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 if block 1028 100 1028 sophisticatedstorage:tank[facing=north] if block 1028 101 1028 sophisticatedstorage:tank[facing=north] if block 1028 99 1028 minecraft:smooth_stone run say TANK_VIEW_COLD_ARENA
+expect \bTANK_VIEW_COLD_ARENA$
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1,components:{"minecraft:custom_data":{TankMenuPaid:641}}}] unless data block 1028 101 1028 UpgradeItems[0] unless data block 1028 100 1028 UpgradeItems[1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1,components:{"minecraft:custom_data":{TankMenuPaid:641}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:pickup_upgrade",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:void_upgrade",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1028 101 1028 {tankFluid:{id:"minecraft:water",amount:2000}} run say TANK_VIEW_COLD_OWNER
+expect \bTANK_VIEW_COLD_OWNER$
+
+# Cold empty hand opens the primary 54-slot Tank rather than auto-opening Magnet settings.
+client hotbar_select {"slot":8}
+tick 4
+tick 4
+client look_at {"pos":[1028.5,100.5,1028.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"5000 / 6000 mB minecraft:water"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedstorage:magnet_upgrade"}
+client screenshot {"name":"tank-view-cold-gauge"}
+client-step 18 slot_click {"slot":17,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Magnet Upgrade"}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client screenshot {"name":"tank-view-cold-settings"}
+client-step 18 slot_click {"slot":36,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"5000 / 6000 mB minecraft:water"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedstorage:magnet_upgrade"}
+client screenshot {"name":"tank-view-cold-return"}
+client-step 18 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"5000 / 6000 mB minecraft:water"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute unless data block 1028 100 1028 UpgradeItems[0] unless data block 1028 101 1028 UpgradeItems[0] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:2,components:{"minecraft:custom_data":{TankMenuPaid:641}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:pickup_upgrade",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:void_upgrade",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1028 101 1028 {tankFluid:{id:"minecraft:water",amount:2000}} unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:magnet_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:pickup_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:void_upgrade"}}] run say TANK_VIEW_FINAL_CUSTODY
+expect \bTANK_VIEW_FINAL_CUSTODY$
+client close_screen
+tick 4
+cmd clear TestClient minecraft:bucket 0
+expect ^Found 5 matching item
+cmd clear TestClient sophisticatedstorage:magnet_upgrade 0
+expect ^Found 2 matching item
+cmd clear TestClient sophisticatedstorage:pickup_upgrade 0
+expect ^Found 1 matching item
+cmd clear TestClient sophisticatedstorage:void_upgrade 0
+expect ^Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop
