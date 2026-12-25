@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.entity.state.WolfRenderState;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Map;
@@ -87,6 +88,12 @@ public final class EntityPresentationProbe {
                 result.addProperty("tamable_sitting", wolf.isSitting);
             else if (living instanceof FelineRenderState cat)
                 result.addProperty("tamable_sitting", cat.isSitting);
+            // Read the same tracked client entity whose normal render submitted this frame.
+            // A server /data observation cannot tell us what the renderer actually knew.
+            if (target instanceof LivingEntity tracked) {
+                result.addProperty("client_health", tracked.getHealth());
+                result.addProperty("client_max_health", tracked.getMaxHealth());
+            }
             recordLivingRotation(result, living.bodyRot, living.yRot, living.xRot);
             try {
                 Class<?> holder = Class.forName("dev.moddedmc.companion.MobModels$Holder");

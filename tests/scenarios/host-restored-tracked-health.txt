@@ -43,4 +43,23 @@ cmd data remove entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] Hea
 await-cmd 8 following entity data: 190(?:[.]0)?f$ && data get entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] Health
 bot expect entity-within 12 minecraft:iron_golem near 1025.5 105 1025.5 within 2 tracked-health 190 count 1
 await 15 \[bot\] expect entity ok .*tracked-health 190 count 1 \(1 visible\)
+# Save a non-default value. A fresh process and new client must receive the initial
+# health metadata, not reuse an observation from the previous TCP connection.
+cmd data merge entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] {Health:137f}
+await-cmd 8 following entity data: 137(?:[.]0)?f$ && data get entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] Health
+bot expect entity-within 12 minecraft:iron_golem near 1025.5 105 1025.5 within 2 tracked-health 137 count 1
+await 15 \[bot\] expect entity ok .*tracked-health 137 count 1 \(1 visible\)
+cmd save-all flush
+await 60 Saved the game
+bot quit
 stop
+start
+botstart healthwatch
+await 20 \[bot\] joined as healthwatch
+cmd tp healthwatch 1025.5 105 1023.5
+await-cmd 20 following entity data: 137(?:[.]0)?f$ && data get entity @e[type=minecraft:iron_golem,tag=health_gate,limit=1] Health
+bot expect entity-within 12 minecraft:iron_golem near 1025.5 105 1025.5 within 2 tracked-health 137 count 1
+await 15 \[bot\] expect entity ok .*tracked-health 137 count 1 \(1 visible\)
+bot quit
+stop
+reject-log (?i)panicked|\[bot\] error:
