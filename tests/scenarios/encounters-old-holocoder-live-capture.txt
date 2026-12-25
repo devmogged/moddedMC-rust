@@ -1,0 +1,125 @@
+# Alex's Caves 2.0.2 Holocoder: genuine held capture and cold identity.
+# Two separate marked real dispenser eggs, one actual ordinary milk payment,
+# an excluded physical no-arms Armor Stand, two separately marked Holocoders.
+# No captured identity is supplied by commands; tests only inspect real stacks.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 40 holo-real-arena-loaded$ && execute if loaded 1027 149 1028 if loaded 1045 156 1045 if loaded 1032 150 1032 if loaded 1040 150 1032 if loaded 1032 150 1040 run say holo-real-arena-loaded
+cmd fill 1027 149 1028 1045 149 1045 minecraft:stone
+cmd fill 1027 150 1028 1045 156 1045 minecraft:air
+cmd setblock 1031 150 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1031 150 1032 container.0 with minecraft:cow_spawn_egg[minecraft:custom_data={HoloEgg:837}]
+await-cmd 12 holo_cow-real-egg-before$ && execute if block 1032 149 1032 minecraft:stone if block 1031 150 1032 minecraft:dispenser[facing=east] if data block 1031 150 1032 Items[{Slot:0b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{HoloEgg:837}}}] run say holo_cow-real-egg-before
+cmd setblock 1031 151 1032 minecraft:redstone_block
+await-cmd 15 holo_cow-real-egg-paid$ && execute if entity @e[type=minecraft:cow,x=1032,y=150,z=1032,distance=..2,limit=1] unless data block 1031 150 1032 Items[{Slot:0b,id:"minecraft:cow_spawn_egg"}] run say holo_cow-real-egg-paid
+cmd tag @e[type=minecraft:cow,x=1032,y=150,z=1032,distance=..2,limit=1] add holo_cow
+cmd setblock 1031 151 1032 minecraft:air
+cmd setblock 1031 150 1032 minecraft:air
+cmd data merge entity @e[type=minecraft:cow,tag=holo_cow,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:10f,Pos:[1032.5d,150d,1032.5d],Motion:[0d,0d,0d],Age:0}
+await-cmd 10 holo_cow-real-live-body$ && execute if entity @e[type=minecraft:cow,tag=holo_cow,x=1032,y=150,z=1032,dx=1,dy=1,dz=1,nbt={Health:10f,NoAI:1b},limit=1] run say holo_cow-real-live-body
+cmd setblock 1039 150 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1039 150 1032 container.0 with alexscaves:spawn_egg_gammaroach[minecraft:custom_data={HoloEgg:838}]
+await-cmd 12 holo_roach-real-egg-before$ && execute if block 1040 149 1032 minecraft:stone if block 1039 150 1032 minecraft:dispenser[facing=east] if data block 1039 150 1032 Items[{Slot:0b,id:"alexscaves:spawn_egg_gammaroach",count:1,components:{"minecraft:custom_data":{HoloEgg:838}}}] run say holo_roach-real-egg-before
+cmd setblock 1039 151 1032 minecraft:redstone_block
+await-cmd 15 holo_roach-real-egg-paid$ && execute if entity @e[type=alexscaves:gammaroach,x=1040,y=150,z=1032,distance=..2,limit=1] unless data block 1039 150 1032 Items[{Slot:0b,id:"alexscaves:spawn_egg_gammaroach"}] run say holo_roach-real-egg-paid
+cmd tag @e[type=alexscaves:gammaroach,x=1040,y=150,z=1032,distance=..2,limit=1] add holo_roach
+cmd setblock 1039 151 1032 minecraft:air
+cmd setblock 1039 150 1032 minecraft:air
+cmd data merge entity @e[type=alexscaves:gammaroach,tag=holo_roach,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:14f,Pos:[1040.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+await-cmd 10 holo_roach-real-live-body$ && execute if entity @e[type=alexscaves:gammaroach,tag=holo_roach,x=1040,y=150,z=1032,dx=1,dy=1,dz=1,nbt={Health:14f,NoAI:1b},limit=1] run say holo_roach-real-live-body
+cmd summon minecraft:armor_stand 1032.5 150 1040.5 {ShowArms:0b,NoGravity:1b,Tags:["holo_stand"]}
+await-cmd 10 holo-real-stand-ready$ && execute if entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1032,y=150,z=1040,dx=1,dy=1,dz=1,nbt={ShowArms:0b},limit=1] run say holo-real-stand-ready
+botstart holokeeper
+await 25 \[bot\] joined as holokeeper
+bot physics manual
+cmd gamemode survival holokeeper
+cmd tp holokeeper 1032.5 150 1030.5 0 0
+await 12 \[bot\] teleported to .*1032\.5.*150\.0.*1030\.5
+bot-await 16 expect entity-within 12 minecraft:cow near 1032.5 150 1032.5 within 1 count 1
+cmd item replace entity holokeeper hotbar.3 with minecraft:bucket[minecraft:custom_data={HoloMilk:840}]
+bot hotbar 3
+await-cmd 10 holo-real-milk-payer$ && execute if entity @a[name=holokeeper,gamemode=survival,x=1032,y=150,z=1030,dx=1,dy=1,dz=1] if data entity holokeeper {SelectedItemSlot:3} if data entity holokeeper Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{HoloMilk:840}}}] if entity @e[type=minecraft:cow,tag=holo_cow,nbt={Age:0,Health:10f},limit=1] run say holo-real-milk-payer
+bot use-entity minecraft:cow 1032.5 150 1032.5 main
+await 8 \[bot\] did: use-entity minecraft:cow 1032\.5 150 1032\.5 main$
+await-cmd 10 holo-real-milk-paid$ && execute if data entity holokeeper Inventory[{Slot:3b,id:"minecraft:milk_bucket",count:1}] unless data entity holokeeper Inventory[{id:"minecraft:bucket",components:{"minecraft:custom_data":{HoloMilk:840}}}] if entity @e[type=minecraft:cow,tag=holo_cow,nbt={Health:10f},limit=1] run say holo-real-milk-paid
+# The same actual native non-attack interaction is now exercised with a
+# marked one-count Holocoder. Ordinary no-arms Armor Stand is excluded.
+cmd item replace entity holokeeper hotbar.2 with alexscaves:holocoder[minecraft:custom_data={HoloCard:841}]
+cmd item replace entity holokeeper hotbar.0 with alexscaves:holocoder[minecraft:custom_data={HoloCard:842}]
+cmd item replace entity holokeeper hotbar.1 with alexscaves:holocoder[minecraft:custom_data={HoloCard:843}]
+cmd tp holokeeper 1032.5 150 1038.5 0 0
+await 12 \[bot\] teleported to .*1032\.5.*150\.0.*1038\.5
+bot-await 16 expect entity-within 12 minecraft:armor_stand near 1032.5 150 1040.5 within 1 count 1
+bot hotbar 2
+await-cmd 10 holo-real-excluded-payer$ && execute if entity @a[name=holokeeper,gamemode=survival,x=1032,y=150,z=1038,dx=1,dy=1,dz=1] if data entity holokeeper {SelectedItemSlot:2} if data entity holokeeper Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:841}}}] unless data entity holokeeper Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityUUID unless data entity holokeeper Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityTag if entity @e[type=minecraft:armor_stand,tag=holo_stand,nbt={ShowArms:0b},limit=1] run say holo-real-excluded-payer
+bot use-entity minecraft:armor_stand 1032.5 150 1040.5 main
+await 8 \[bot\] did: use-entity minecraft:armor_stand 1032\.5 150 1040\.5 main$
+await-cmd 10 holo-real-excluded-kept-unbound$ && execute if data entity holokeeper Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:841}}}] unless data entity holokeeper Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityUUID unless data entity holokeeper Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityTag if entity @e[type=minecraft:armor_stand,tag=holo_stand,nbt={ShowArms:0b},limit=1] unless data entity @e[tag=holo_stand,limit=1] equipment.mainhand run say holo-real-excluded-kept-unbound
+cmd tp holokeeper 1032.5 150 1030.5 0 0
+await 12 \[bot\] teleported to .*1032\.5.*150\.0.*1030\.5
+bot-await 16 expect entity-within 12 minecraft:cow near 1032.5 150 1032.5 within 1 count 1
+bot hotbar 0
+await-cmd 10 holo_cow-real-capture-payer$ && execute if entity @a[name=holokeeper,gamemode=survival,x=1032,y=150,z=1030,dx=1,dy=1,dz=1] if data entity holokeeper {SelectedItemSlot:0} if data entity holokeeper Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}] unless data entity holokeeper Inventory[{Slot:0b}].components."minecraft:custom_data".BoundEntityUUID unless data entity holokeeper Inventory[{Slot:0b}].components."minecraft:custom_data".BoundEntityTag if entity @e[type=minecraft:cow,tag=holo_cow,x=1032,y=150,z=1032,dx=1,dy=1,dz=1,nbt={Health:10f},limit=1] run say holo_cow-real-capture-payer
+bot use-entity minecraft:cow 1032.5 150 1032.5 main
+await 8 \[bot\] did: use-entity minecraft:cow 1032\.5 150 1032\.5 main$
+wait 0.75
+await-cmd 10 holo_cow-actual-card-returned-or-retained$ && execute if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}] if entity @e[type=minecraft:cow,tag=holo_cow,nbt={Health:10f},limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCard:842}}}},x=1027,y=149,z=1028,dx=18,dy=8,dz=17] run say holo_cow-actual-card-returned-or-retained
+# An observation tag records only a genuine bound physical item before stop.
+# On old, the missing binding does not abort before independent cold readback.
+cmd execute if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}].components."minecraft:custom_data".BoundEntityUUID run tag @e[tag=holo_cow,limit=1] add holo_cow_bound_warm
+await-cmd 8 holo_cow-read-live-uuid$ && execute if entity @e[type=minecraft:cow,tag=holo_cow,limit=1] run say holo_cow-read-live-uuid
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity @e[tag=holo_cow,limit=1] UUID
+await-cmd 8 holo_cow-read-live-card$ && execute if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}] run say holo_cow-read-live-card
+await-cmd 8 following entity data: .*HoloCard.*842.*$ && data get entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}]
+cmd tp holokeeper 1040.5 150 1030.5 0 0
+await 12 \[bot\] teleported to .*1040\.5.*150\.0.*1030\.5
+bot-await 16 expect entity-within 12 minecraft:silverfish near 1040.5 150 1032.5 within 1 count 1
+bot hotbar 1
+await-cmd 10 holo_roach-real-capture-payer$ && execute if entity @a[name=holokeeper,gamemode=survival,x=1040,y=150,z=1030,dx=1,dy=1,dz=1] if data entity holokeeper {SelectedItemSlot:1} if data entity holokeeper Inventory[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}] unless data entity holokeeper Inventory[{Slot:1b}].components."minecraft:custom_data".BoundEntityUUID unless data entity holokeeper Inventory[{Slot:1b}].components."minecraft:custom_data".BoundEntityTag if entity @e[type=alexscaves:gammaroach,tag=holo_roach,x=1040,y=150,z=1032,dx=1,dy=1,dz=1,nbt={Health:14f},limit=1] run say holo_roach-real-capture-payer
+bot use-entity minecraft:silverfish 1040.5 150 1032.5 main
+await 8 \[bot\] did: use-entity minecraft:silverfish 1040\.5 150 1032\.5 main$
+wait 0.75
+await-cmd 10 holo_roach-actual-card-returned-or-retained$ && execute if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}] if entity @e[type=alexscaves:gammaroach,tag=holo_roach,nbt={Health:14f},limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCard:843}}}},x=1027,y=149,z=1028,dx=18,dy=8,dz=17] run say holo_roach-actual-card-returned-or-retained
+# An observation tag records only a genuine bound physical item before stop.
+# On old, the missing binding does not abort before independent cold readback.
+cmd execute if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843,BoundEntityTag:{id:"alexscaves:gammaroach"}}}}] if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}].components."minecraft:custom_data".BoundEntityUUID run tag @e[tag=holo_roach,limit=1] add holo_roach_bound_warm
+await-cmd 8 holo_roach-read-live-uuid$ && execute if entity @e[type=alexscaves:gammaroach,tag=holo_roach,limit=1] run say holo_roach-read-live-uuid
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity @e[tag=holo_roach,limit=1] UUID
+await-cmd 8 holo_roach-read-live-card$ && execute if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}] run say holo_roach-read-live-card
+await-cmd 8 following entity data: .*HoloCard.*843.*$ && data get entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}]
+# Three physical one-count cards, including the Armor Stand negative,
+# must return through an ordinary cold save. No test changes any capture data.
+await-cmd 10 holo-all-three-physical-before-cold$ && execute if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:841}}}] if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}] if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}] if data entity holokeeper Inventory[{id:"minecraft:milk_bucket",count:1}] run say holo-all-three-physical-before-cold
+await-cmd 8 Found 3 matching item\(s\) on player holokeeper$ && clear holokeeper alexscaves:holocoder 0
+bot quit
+stop
+start
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 holo-cold-real-targets-loaded$ && execute if loaded 1032 150 1032 if loaded 1040 150 1032 if entity @e[type=minecraft:cow,tag=holo_cow,nbt={Health:10f},limit=1] if entity @e[type=alexscaves:gammaroach,tag=holo_roach,nbt={Health:14f},limit=1] if entity @e[type=minecraft:armor_stand,tag=holo_stand,nbt={ShowArms:0b},limit=1] run say holo-cold-real-targets-loaded
+botstart holokeeper
+await 25 \[bot\] joined as holokeeper
+bot physics manual
+await-cmd 16 holo-cold-all-three-physical-cards$ && execute if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:841}}}] if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}] if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}] if data entity holokeeper Inventory[{id:"minecraft:milk_bucket",count:1}] run say holo-cold-all-three-physical-cards
+await-cmd 8 Found 3 matching item\(s\) on player holokeeper$ && clear holokeeper alexscaves:holocoder 0
+await-cmd 8 holo_cow-read-cold-uuid$ && execute if entity @e[type=minecraft:cow,tag=holo_cow,limit=1] run say holo_cow-read-cold-uuid
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity @e[tag=holo_cow,limit=1] UUID
+await-cmd 8 holo_cow-read-cold-card$ && execute if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}] run say holo_cow-read-cold-card
+await-cmd 8 following entity data: .*HoloCard.*842.*$ && data get entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842}}}]
+await-cmd 8 holo_roach-read-cold-uuid$ && execute if entity @e[type=alexscaves:gammaroach,tag=holo_roach,limit=1] run say holo_roach-read-cold-uuid
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity @e[tag=holo_roach,limit=1] UUID
+await-cmd 8 holo_roach-read-cold-card$ && execute if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}] run say holo_roach-read-cold-card
+await-cmd 8 following entity data: .*HoloCard.*843.*$ && data get entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843}}}]
+await-cmd 10 holo-cold-excluded-still-unbound$ && execute if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:841}}}] unless data entity holokeeper Inventory[{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCard:841}}}].components."minecraft:custom_data".BoundEntityUUID unless data entity holokeeper Inventory[{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCard:841}}}].components."minecraft:custom_data".BoundEntityTag if entity @e[type=minecraft:armor_stand,tag=holo_stand,limit=1] run say holo-cold-excluded-still-unbound
+# Genuine release discriminator: both actual returned marked cards bound
+# before cold and contain actual type and UUID after cold. Raw live/cold
+# source UUID and complete physical card images above are retained for exact
+# UUID comparison (no fabricated capture fields in the fixture).
+await-cmd 10 holo-cold-both-actual-release-captures$ && execute if entity @e[type=minecraft:cow,tag=holo_cow,tag=holo_cow_bound_warm,limit=1] if entity @e[type=alexscaves:gammaroach,tag=holo_roach,tag=holo_roach_bound_warm,limit=1] if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:842,BoundEntityTag:{id:"minecraft:cow"}}}}] if data entity holokeeper Inventory[{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCard:842}}}].components."minecraft:custom_data".BoundEntityUUID if data entity holokeeper Inventory[{id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloCard:843,BoundEntityTag:{id:"alexscaves:gammaroach"}}}}] if data entity holokeeper Inventory[{id:"alexscaves:holocoder",components:{"minecraft:custom_data":{HoloCard:843}}}].components."minecraft:custom_data".BoundEntityUUID run say holo-cold-both-actual-release-captures
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop
