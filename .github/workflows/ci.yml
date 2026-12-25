@@ -387,9 +387,9 @@ jobs:
     permissions:
       contents: read
     env:
-      PAIR_HEAD: '7a3a1875256aafb81ad4123b8e2a1df4501c8869'
-      PAIR_TREE: '1222193e1d893c1b80f232b1640580d4aff96938'
-      PAIR_ENGINE: 'c0cbb36b5694d83415d9e894aa3d7fc220c3dda6'
+      PAIR_HEAD: '2688fa0ecf81aa94ecea432dfd99406b695a164f'
+      PAIR_TREE: '2af333bc0eed9f64a2e821483ef1926e797397ea'
+      PAIR_ENGINE: '03474f731e47ffd03394dd2d32e2e52d7d2fa9c5'
       CARGO_INCREMENTAL: '0'
     steps:
       - name: Read only the immutable acceptance subject
@@ -443,7 +443,7 @@ jobs:
           set -euo pipefail
           status=0
           port=30420
-          for scenario in ordered-rest-night ordered-rest-day ordered-rest-handoff ordered-rest-replacement ordered-rest-unload ordered-rest-boundary; do
+          for scenario in bed-neighbor-witness vanilla-rest-control ordered-rest-night ordered-rest-day ordered-rest-handoff ordered-rest-replacement ordered-rest-unload ordered-rest-boundary; do
             root="run/paired-recruits-$scenario"
             if pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/recruits-$scenario.txt" -RunDir "$root" -Port "$port" -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$PWD/engine/target/debug/pack-dev" -BotExe "$PWD/engine/target/debug/moddedmc-bot" -ModsDirectory "$RUNNER_TEMP/recruits-ordered-bed-mods"; then
               printf '%s: passed\n' "$scenario" >> "$GITHUB_STEP_SUMMARY"

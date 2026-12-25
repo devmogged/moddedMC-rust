@@ -58,13 +58,16 @@ await 10 The game is frozen
 cmd setblock 1038 221 1027 minecraft:iron_door[facing=east,half=lower,hinge=left,open=false,powered=false]
 cmd setblock 1038 222 1027 minecraft:iron_door[facing=east,half=upper,hinge=left,open=false,powered=false]
 await-cmd 15 ^Test passed && execute if block 1038 221 1027 minecraft:iron_door[open=false] if block 1038 222 1027 minecraft:iron_door[open=false]
-cmd summon minecraft:item 1030.5 221.1 1023.5 {Tags:["door_clock"],Age:0s,PickupDelay:32767s,Item:{id:"minecraft:stick",count:1}}
-await-cmd 15 ^Test passed && execute if entity @e[tag=door_clock]
+# Establish a fixed world clock while frozen; it is independent of a new item first ticking.
+cmd gamerule minecraft:advance_time true
+cmd time set 1000
+await-cmd 15 ^(?:Timeline minecraft:day is at 1000 tick\(s\))$ && time query daytime
 bot cmd recruits follow
 await 20 Order follow: updated 1/1
-# A just-spawned item may begin ticking one tick after the step begins.
+# Only inspect the iron-door refusal once the full 120 world ticks have advanced.
 cmd tick step 120
-await-cmd 25 has the following entity data: (119|120)s$ && data get entity @e[tag=door_clock,limit=1] Age
+await 15 ^Stepping 120 tick\(s\)$
+await-cmd 30 ^(?:Timeline minecraft:day is at 1120 tick\(s\))$ && time query daytime
 await-cmd 10 ^Test passed && execute if block 1038 221 1027 minecraft:iron_door[open=false] if entity @e[tag=door_guard,x=1039,y=220,z=1021,dx=16,dy=4,dz=13]
 cmd setblock 1038 221 1027 minecraft:oak_door[facing=east,half=lower,hinge=left,open=false,powered=false]
 cmd setblock 1038 222 1027 minecraft:oak_door[facing=east,half=upper,hinge=left,open=false,powered=false]
