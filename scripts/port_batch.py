@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rank shared work, test generated ports and refresh explicitly reviewed modules."""
+"""Rank shared work, test generated ports and refresh reviewed modules. See --run-cohort --help for dispatch."""
 
 import argparse
 import json
@@ -360,6 +360,10 @@ def parse_args(argv):
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["--run-cohort"]:
+        from importer_cohort import main as cohort
+        return cohort(argv[1:])
     parser, args, verifying = parse_args(argv)
     try:
         if args.results:

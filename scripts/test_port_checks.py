@@ -19,6 +19,135 @@ import port_checks
 import port_motion_checks
 
 
+def load_tests(loader, tests, pattern):
+    # Standard Scripts CI selects test_port_*.py; include the real runner's profile integration there.
+    from test_native_batch import NativeBatchTest
+    tests.addTest(NativeBatchTest("test_real_runner_one_failure_is_not_a_green_batch"))
+    return tests
+
+
+class CohortChecks(unittest.TestCase):
+    def setUp(self):
+        self.repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.rev = "a" * 40
+
+    def test_cohort_work_conservation_and_failure_isolation(self):
+        import threading
+        import importer_cohort as q
+        barrier = threading.Barrier(2)
+        seen, updates = [], {}
+        tasks = {name: dict(id=name, kind=kind, jobs=jobs, after=after) for name, kind, jobs, after in
+                 [("a", "native", 2, []), ("b", "native", 1, []), ("child", "stock", 0, ["a"]),
+                  ("other", "stock", 0, ["b"]), ("later", "stock", 0, ["other"])]}
+        def work(row):
+            if row["id"] in ("a", "b"):
+                barrier.wait(timeout=5)
+            seen.append(row["id"])
+            return {"ok": row["id"] != "a"}
+        self.assertFalse(q.drain(tasks, 3, work, lambda n, event: updates.setdefault(n, []).append(event)))
+        self.assertNotIn("child", seen)
+        self.assertLess(seen.index("other"), seen.index("later"))
+        self.assertEqual(updates["child"][-1]["status"], "blocked")
+        self.assertEqual([e["status"] for e in updates["other"]], ["eligible", "running", "passed"])
+
+    def test_verify_tracked_bytes_with_real_git(self):
+        import subprocess
+        import importer_cohort as q
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(self.repo), *args]).decode().strip()
+        git("init", "-q")
+        data = self.repo / "check.txt"
+        data.write_bytes(b"fixture\n")
+        scene = self.repo / "tests" / "client" / "demo.txt"
+        scene.parent.mkdir(parents=True)
+        scene.write_text("config-file ../owned.toml demo.toml\n", encoding="utf-8")
+        dep = self.repo / "tests" / "owned.toml"
+        dep.write_bytes(b"owner\n")
+        git("add", "check.txt", "tests")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "tracked")
+        oid = git("rev-parse", "HEAD")
+        self.assertEqual(q.tracked(self.repo, oid, "check.txt"), data)
+        q.stock_fixture_inputs(self.repo, oid, scene)
+        dep.write_text("changed\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            q.stock_fixture_inputs(self.repo, oid, scene)
+        data.write_bytes(b"new bytes\n")
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            q.tracked(self.repo, oid, "check.txt")
+
+    def test_cohort_no_shell_cyclic_plan_or_unapproved_revision(self):
+        import copy
+        import importer_cohort as q
+        plan = dict(version=1, revision=self.rev, tasks=[dict(id="a", kind="check", package="counter", after=[])])
+        q.precheck(plan, 1)
+        bad = copy.deepcopy(plan)
+        bad["tasks"][0]["after"] = ["a"]
+        with self.assertRaises(ValueError):
+            q.precheck(bad, 1)
+        for change in [dict(command="date"), dict(kind="shell"), dict(after=["missing"])]:
+            bad = copy.deepcopy(plan)
+            bad["tasks"][0].update(change)
+            with self.assertRaises(ValueError):
+                q.precheck(bad, 1)
+        path = self.repo / "plan.json"
+        path.write_text(json.dumps(plan), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "changed plan"):
+            q.read_json(path, "0" * 64)
+        with self.assertRaises(ValueError):
+            q.reserve({30001}, 30000)
+
+    def test_cohort_duplicate_cannot_relaunch_after_unknown_result(self):
+        import importer_cohort as q
+        plan = dict(version=1, revision=self.rev, tasks=[dict(id="one", kind="check", package="absent", after=[])])
+        self.assertEqual(q.dispatch(plan, 1, self.repo, False), 1)
+        root = self.repo / "run/importer-cohorts" / q.digest_obj(plan)
+        self.assertEqual(json.loads((root / "one/state.json").read_bytes())["status"], "blocked")
+        (root / "result.json").unlink()  # Simulate loss of terminal receipt, not permission to replay.
+        with self.assertRaises(FileExistsError):
+            q.dispatch(plan, 1, self.repo, False)
+
+    def test_stock_requires_actual_package_set_on_every_boot(self):
+        import hashlib
+        import importer_cohort as q
+        run = self.repo / "trial" / "case"
+        server = run / "server"
+        mods = server / "mods"
+        mods.mkdir(parents=True)
+        (mods / "sample.mmc").write_bytes(b"demo")
+        expected = {"mods_directory": str(mods), "packages": {"sample.mmc": hashlib.sha256(b"demo").hexdigest()}}
+        scene = self.repo / "scene.txt"
+        scene.write_text("start\n", encoding="utf-8")
+        report = dict(directory=str(run), scenario=str(scene), artifacts=["launcher.log", "server/console-1.log", "server/console.log"])
+        (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
+        (run / "launcher.log").write_text("stock launcher\n", encoding="utf-8")
+        raw = ("INFO moddedmc: loaded sample 1.0 from mods/sample.mmc\n"
+               "INFO moddedmc: loaded 1 mods in 1ms\nStarted server; took 0s\n")
+        for name in ("console-1.log", "console.log"):
+            (server / name).write_text(raw, encoding="utf-8")
+        self.assertEqual(q.stock_boots(report, run.parent, expected, scene), 2)
+        (server / "console-1.log").write_text(raw + "moddedmc: sample: registration failed\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "registration failure"):
+            q.stock_boots(report, run.parent, expected, scene)
+        (server / "console-1.log").write_text("Started server; took 0s\n" + raw, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "boot kit"):
+            q.stock_boots(report, run.parent, expected, scene)
+
+    def test_actual_importer_entrypoint_and_privacy_guard(self):
+        import importer_cohort as q
+        import subprocess
+        import sys
+        plan = self.repo / "plan.json"
+        plan.write_bytes(b"{}")
+        cli = Path(port_batch.__file__).resolve()
+        proc = subprocess.run([sys.executable, "-B", str(cli), "--run-cohort", str(plan),
+                              "--sha256", "0" * 64], capture_output=True, cwd=self.repo)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn(b"changed plan", proc.stderr)
+        with self.assertRaisesRegex(ValueError, "Drive"):
+            q.check_mountinfo("30 25 0:9 / /content/drive rw - fuse.drive DriveFS ro\n")
+        q.check_mountinfo("20 5 0:1 / /content rw - ext4 tmp rw\n")
+
+
 class GameplayChecks(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
