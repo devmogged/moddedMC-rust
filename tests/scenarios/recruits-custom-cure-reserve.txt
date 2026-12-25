@@ -1,0 +1,27 @@
+# This custom honey uses its own consume-effect list instead of the standard Poison cure.
+# Both verified prior effects must clear after real use; the original shield and both slot outputs survive restart.
+mods target\mods\recruits.mmc
+start
+steps recruits-reserve-drink-setup
+cmd item replace entity alice hotbar.0 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:1.6f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"clear_all_effects"}]},minecraft:custom_data={honey:743}] 2
+await-cmd 15 ^Test passed && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:honey_bottle",components:{"minecraft:consumable":{on_consume_effects:[{type:"clear_all_effects"}]}}}]}]
+steps recruits-reserve-drink-handoff
+cmd tick step 40
+await-cmd 15 has the following entity data: 60s$ && data get entity @e[tag=clock,limit=1] Age
+await-cmd 15 ^Test passed && execute if entity @e[tag=medic,limit=1] unless entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:night_vision"}]}] unless entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:poison"}]}]
+await-cmd 12 has the following entity data: 17$ && data get entity @e[tag=medic,limit=1] equipment.offhand.components."minecraft:damage"
+cmd tick unfreeze
+cmd save-all flush
+await 60 Saved the game
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop
+start
+steps recruits-reserve-drink-recovery
+await-cmd 15 ^Test passed && execute if entity @e[tag=medic,limit=1] unless entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:night_vision"}]}] unless entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:poison"}]}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{honey:743},"minecraft:consumable":{on_consume_effects:[{type:"clear_all_effects"}]}}}]}]
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honey_bottle"}}]
+await 10 ^Test passed$
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,41 @@
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1035 1035
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1035 if loaded 1035 101 1020 if loaded 1035 101 1035
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1035 108 1035 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1020 100 1020 1035 100 1035 minecraft:stone
+await-cmd 45 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_shield_block
+await 20 Changed the block
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 5 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 101 1024.5
+await-cmd 30 ^Test passed && execute if entity @a[name=alice,x=1025.5,y=101,z=1024.5,distance=..1]
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:armorer",level:1}}
+wait 1
+cmd item replace entity alice hotbar.0 with minecraft:emerald 10
+wait 1
+bot hotbar 0
+bot use 1027 101 1025
+await 20 Recruited a recruits:recruit_shieldman for 10 (minecraft:emerald|emeralds)
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+await-cmd 20 ^Test passed && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] add medic
+cmd tp @e[tag=medic,limit=1] 1025.5 101 1025.5
+cmd item replace entity alice hotbar.0 with minecraft:shield[minecraft:damage=17]
+wait 1
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Equipped minecraft:shield
+bot cmd recruits shields-down
+await 15 Updated 1|updated 1/1
+cmd tick freeze
+await 15 The game is frozen
+cmd effect give @e[tag=medic,limit=1] minecraft:poison 300 0 true
+cmd effect give @e[tag=medic,limit=1] minecraft:night_vision 300 0 true
+await-cmd 15 ^Test passed && execute if entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:poison"},{id:"minecraft:night_vision"}]}]

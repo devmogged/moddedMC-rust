@@ -30,11 +30,46 @@ pub(super) fn using_offhand(mob: Entity<'_>) -> bool {
 }
 
 /// Preserve the old reserve policy for special offhands and for food whose
-/// custom components override the native use or its planned remainder.
+/// components change its planned remainder or request an unsupported use.
 pub(crate) fn native_meal(state: &Recruit, stack: &[u8]) -> bool {
     native_meal_with(state, stack, || {
         stacks::require()
             .is_ok_and(|stacks| stacks.component(stack, "minecraft:consumable").is_some())
+    })
+}
+
+/// The host has already decoded the stack. Only borrow the hand for a normal eat/drink
+/// whose listed consequences are native status changes, never movement or an unknown action.
+fn status_use(component: &Value) -> bool {
+    let Value::Compound(use_data) = component else {
+        return false;
+    };
+    let (Some(Value::Float(seconds)), Some(Value::String(animation)), Some(Value::List(effects))) = (
+        use_data.get("consume_seconds"),
+        use_data.get("animation"),
+        use_data.get("on_consume_effects"),
+    ) else {
+        return false;
+    };
+    // A native use must produce at least one whole tick of signed duration.
+    let ticks = f64::from(*seconds) * 20.0;
+    if !(1.0..=f64::from(i32::MAX)).contains(&ticks)
+        || !matches!(animation.as_str(), "eat" | "drink")
+        || effects.is_empty()
+    {
+        return false;
+    }
+    effects.iter().all(|effect| {
+        let Value::Compound(fields) = effect else {
+            return false;
+        };
+        let Some(Value::String(kind)) = fields.get("type") else {
+            return false;
+        };
+        matches!(
+            kind.strip_prefix("minecraft:").unwrap_or(kind),
+            "apply_effects" | "remove_effects" | "clear_all_effects"
+        )
     })
 }
 
@@ -55,19 +90,22 @@ fn native_meal_with(state: &Recruit, stack: &[u8], has_native_use: impl Fn() -> 
         && match data.get("components") {
             None => true,
             Some(Value::Compound(patch)) => {
-                patch.keys().all(|component| match component.as_str() {
-                    "minecraft:custom_data"
-                    | "minecraft:custom_name"
-                    | "minecraft:item_name"
-                    | "minecraft:lore" => true,
-                    // Nutrition changes neither the use action nor its remainder. An item
-                    // made edible by FOOD alone need not have a native use to finish.
-                    "minecraft:food" => has_native_use(),
-                    // This is the vanilla recipe's effect payload, not an
-                    // override of its use duration or single bowl remainder.
-                    "minecraft:suspicious_stew_effects" => item == "minecraft:suspicious_stew",
-                    _ => false,
-                })
+                patch
+                    .iter()
+                    .all(|(component, value)| match component.as_str() {
+                        "minecraft:custom_data"
+                        | "minecraft:custom_name"
+                        | "minecraft:item_name"
+                        | "minecraft:lore" => true,
+                        // Nutrition changes neither the use action nor its remainder. An item
+                        // made edible by FOOD alone need not have a native use to finish.
+                        "minecraft:food" => has_native_use(),
+                        "minecraft:consumable" => status_use(value) && has_native_use(),
+                        // This is the vanilla recipe's effect payload, not an
+                        // override of its use duration or single bowl remainder.
+                        "minecraft:suspicious_stew_effects" => item == "minecraft:suspicious_stew",
+                        _ => false,
+                    })
             }
             _ => false,
         }
@@ -185,6 +223,49 @@ mod tests {
                 || true
             ));
         }
+    }
+
+    #[test]
+    fn accepts_native_status_actions_but_not_compound_movement_or_invalid_durations() {
+        let usage = |seconds: f32, animation: &str, kinds: &[&str]| {
+            Value::Compound(HashMap::from([
+                ("consume_seconds".into(), Value::Float(seconds)),
+                ("animation".into(), Value::String(animation.into())),
+                (
+                    "on_consume_effects".into(),
+                    Value::List(
+                        kinds
+                            .iter()
+                            .map(|kind| {
+                                Value::Compound(HashMap::from([(
+                                    "type".into(),
+                                    Value::String((*kind).into()),
+                                )]))
+                            })
+                            .collect(),
+                    ),
+                ),
+            ]))
+        };
+        for kind in [
+            "apply_effects",
+            "minecraft:remove_effects",
+            "clear_all_effects",
+        ] {
+            assert!(status_use(&usage(1.6, "drink", &[kind])));
+        }
+        for kinds in [
+            &[][..],
+            &["play_sound"][..],
+            &["clear_all_effects", "teleport_randomly"][..],
+            &["another:apply_effects"][..],
+        ] {
+            assert!(!status_use(&usage(1.6, "eat", kinds)));
+        }
+        for duration in [0.0, 0.01, f32::NAN, f32::INFINITY] {
+            assert!(!status_use(&usage(duration, "eat", &["clear_all_effects"])));
+        }
+        assert!(!status_use(&usage(1.6, "block", &["clear_all_effects"])));
     }
 
     #[test]
