@@ -35,6 +35,8 @@ import port_tags
 import port_trial
 
 ERRORS = (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile)
+# A saved project workspace and its sources are shared, unlike generated trial directories.
+_PROJECT_LOCK = threading.Lock()
 ACCEPT = {"recipes": {"matched", "stonecutter output", "smithing output"},
           "tags": port_tags.ACCEPT, "filters": {"enabled", "disabled"}, "materials": {"matches"}}
 PROBES = {"recipes": port_recipe_probe, "tags": port_tags, "filters": port_filter_probe,
@@ -372,17 +374,18 @@ def attempt(root, row, pair, args, *, native_pins=None):
             return
         stage = directory
         if args.projects:
-            row["project"] = port_sync.sync(args.projects, directory, report, args.write)
-            project = row["project"]
-            print(f"{project['directory']}  {len(project['changes'])} file changes, "
-                  f"preserved {len(project['preserved'])} custom entry points", flush=True)
-            if args.trust_projects and (args.write or not project["changes"]):
-                errors = verify(directory, report, trial, args, Path(project["directory"]))
-                save(directory / "project-evidence.json", dict(report, discrepancies=errors))
-                if errors:
-                    raise ValueError(f"saved project differs on {len(errors)} resources, see project-evidence.json")
-                stage = directory / (directory.name + "-project")
-                project["tested"] = True
+            with _PROJECT_LOCK:
+                row["project"] = port_sync.sync(args.projects, directory, report, args.write)
+                project = row["project"]
+                print(f"{project['directory']}  {len(project['changes'])} file changes, "
+                      f"preserved {len(project['preserved'])} custom entry points", flush=True)
+                if args.trust_projects and (args.write or not project["changes"]):
+                    errors = verify(directory, report, trial, args, Path(project["directory"]))
+                    save(directory / "project-evidence.json", dict(report, discrepancies=errors))
+                    if errors:
+                        raise ValueError(f"saved project differs on {len(errors)} resources, see project-evidence.json")
+                    stage = directory / (directory.name + "-project")
+                    project["tested"] = True
         source = stage / "mods" / (report["package"] + ".mmc")
         result = directory / "verified" / source.name
         result.parent.mkdir()
@@ -424,6 +427,12 @@ def follow_up(root, results):
 
 def run(args):
     entries = inputs(args.sources)
+    jobs = max(1, int(getattr(args, "jobs", 1) or 1))
+    if jobs > 1 and len(entries) > 1:
+        base_port = int(getattr(args, "port_number", 25565))
+        last_port = base_port + (min(len(entries), port_native.MAX_BATCH) - 1) * 4
+        if not 1 <= base_port or last_port + 1 > 65535:
+            raise ValueError("port range exhausted for parallel --jobs")
     providers = dependency_effects(args)
     creatures = port_creatures.bind(entries, args.creatures)
     parent = port_trial.ROOT / "cache/port-trials"
@@ -434,7 +443,6 @@ def run(args):
     print(f"Output {root}", flush=True)
     fields = ("items", "foods", "blocks", "crops", "mobs", "recipes", "guarded", "inactive", "player_recipes", "unlocks", "tag_members",
               "java_files", "review")
-    jobs = max(1, int(getattr(args, "jobs", 1) or 1))
     summary_lock = threading.Lock()
     totals = Counter()
 
@@ -444,7 +452,7 @@ def run(args):
         if port_offset:
             worker_args = copy.copy(args)
             base_port = int(getattr(args, "port_number", 25565))
-            worker_args.port_number = base_port + port_offset if base_port + port_offset < 65534 else base_port
+            worker_args.port_number = base_port + port_offset
         try:
             if not isinstance(pair, Exception):
                 port_creatures.attach(pair, creatures)

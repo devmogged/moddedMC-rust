@@ -13,6 +13,7 @@ import tempfile
 import time
 import zipfile
 from collections import Counter
+from copy import deepcopy
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -192,6 +193,7 @@ def verify(entries, args):
                 print(row["scenario"], row.get("reason") or ", ".join(row["namespaces"]) or "explicit")
             print(f"{counts['pending']} available, {counts['blocked']} blocked with {', '.join(report['dependencies'])}")
         return int(bool(counts["blocked"]))
+    jobs = port_checks.parallel_jobs(args, report["cases"], stride=2, minimum_port=1024)
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="client-", dir=parent))
@@ -231,12 +233,6 @@ def verify(entries, args):
     env = dict(os.environ, MODDEDMC_PACKAGED_ASSETS_ONLY="0" if assets else "1",
                MODDEDMC_ASSET_JARS=os.pathsep.join(assets), MMC_CLIENT_WAIT="block")
     save()
-    jobs_raw = getattr(args, "jobs", None)
-    if jobs_raw is None:
-        jobs_raw = os.environ.get("MMC_PORT_JOBS", "").strip() or "1"
-    jobs = int(jobs_raw)
-    if jobs < 1:
-        raise ValueError("jobs must be positive")
     runnable = [row for row in report["cases"] if row["status"] != "blocked"]
     if jobs == 1 or len(runnable) <= 1:
         for row in report["cases"]:
@@ -247,8 +243,6 @@ def verify(entries, args):
                 port_checks.show_case(row)
     else:
         workers = min(jobs, len(runnable))
-        if args.port_number + (workers - 1) * 2 + 1 > 65535:
-            raise ValueError("port range exhausted for parallel --jobs")
         if not args.json:
             for row in report["cases"]:
                 if row["status"] == "blocked":
@@ -259,12 +253,16 @@ def verify(entries, args):
         io_lock = threading.Lock()
 
         def run_one(row):
+            # Publish only a complete private case, never an in-flight mutable row.
+            current = deepcopy(row)
             port = ports.get()
             try:
-                run(row, root, server, bot, harness, env, port)
+                run(current, root, server, bot, harness, env, port)
             finally:
                 ports.put(port)
             with io_lock:
+                row.clear()
+                row.update(current)
                 save()
                 if not args.json:
                     port_checks.show_case(row)

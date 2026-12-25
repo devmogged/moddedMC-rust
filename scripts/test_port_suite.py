@@ -1,8 +1,12 @@
 """Exercise the batch workflow using small archives without launching a Minecraft server."""
 
+import argparse
 import json
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -34,6 +38,73 @@ class SuiteTest(unittest.TestCase):
         entries = port_suite.inputs([source])
         (_, pair), = port_suite.analyze(entries)
         return port_project.generate(self.directory, pair, [], excluded)
+
+    def test_parallel_port_range_refuses_overflow_before_attempts(self):
+        args = argparse.Namespace(sources=[self.root / "one.jar", self.root / "two.jar"],
+                                  jobs=2, port_number=65531)
+        with mock.patch.object(port_suite, "dependency_effects",
+                               side_effect=RuntimeError("safe range reached")) as dependency:
+            with self.assertRaisesRegex(ValueError, "port range exhausted"):
+                port_suite.run(args)
+            dependency.assert_not_called()
+            args.port_number = 65530  # second server 65534, resource pack 65535
+            with self.assertRaisesRegex(RuntimeError, "safe range reached"):
+                port_suite.run(args)
+            dependency.assert_called_once_with(args)
+
+    def test_parallel_projects_serialize_sync_through_trusted_verification(self):
+        args = argparse.Namespace(dependency=[], verify_installed=None, all_stations=False,
+                                  catalog=False, verify=True, projects=self.root / "projects",
+                                  write=True, trust_projects=True)
+        arrived = threading.Barrier(2, timeout=5)
+        first_sync = threading.Event()
+        second_sync = threading.Event()
+        release_first = threading.Event()
+        state_lock = threading.Lock()
+        synced = []
+
+        def checked(*_):
+            arrived.wait()
+            return {}
+
+        def sync(_root, directory, _report, _write):
+            with state_lock:
+                synced.append(directory)
+                (first_sync if len(synced) == 1 else second_sync).set()
+            return dict(directory=str(args.projects / "generated-demo"), changes=[], preserved=[])
+
+        def verify(directory, *_):
+            if directory == synced[0]:
+                if not release_first.wait(5):
+                    raise RuntimeError("verification release timed out")
+            mods = directory / (directory.name + "-project") / "mods"
+            mods.mkdir(parents=True)
+            (mods / "generated-demo.mmc").write_bytes(b"fixture")
+            return {}
+
+        def generate(*_, **_kw):
+            return dict(package="generated-demo", recipes=[], tags=[]), object()
+
+        rows = [dict(jar=f"case-{i}", attempts=[]) for i in range(2)]
+        with (mock.patch.object(port_suite.port_trial, "workspace"),
+              mock.patch.object(port_suite.port_project, "generate", side_effect=generate),
+              mock.patch.object(port_suite.port_tags, "show_preflight"),
+              mock.patch.object(port_suite, "summarize"),
+              mock.patch.object(port_suite, "checked_issues", side_effect=checked),
+              mock.patch.object(port_suite.port_sync, "sync", side_effect=sync),
+              mock.patch.object(port_suite, "verify", side_effect=verify),
+              ThreadPoolExecutor(max_workers=2) as pool):
+            futures = [pool.submit(port_suite.attempt, self.root, row, object(), args) for row in rows]
+            try:
+                self.assertTrue(first_sync.wait(5))
+                self.assertFalse(second_sync.wait(0.1))
+            finally:
+                release_first.set()
+            for future in futures:
+                future.result(timeout=5)
+        self.assertTrue(second_sync.is_set())
+        self.assertEqual([row["status"] for row in rows], ["verified subset"] * 2)
+        self.assertTrue(all(row["project"]["tested"] for row in rows))
 
     def test_bad_archives_cannot_hide_other_projects(self):
         good = self.archive("one.zip", {"data/sample/recipe/paper.json": CRAFT})
