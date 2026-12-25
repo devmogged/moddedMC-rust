@@ -6486,6 +6486,7 @@ pub struct LinkedManagedSlotEditV2Request {
     pub remote: *const ContentEntityEdit,
 }
 
+/// Optional V2 linked managed-slot settlement table; V1 remains unchanged.
 #[repr(C)]
 pub struct LinkedManagedSlotEditV2 {
     pub size: usize,
