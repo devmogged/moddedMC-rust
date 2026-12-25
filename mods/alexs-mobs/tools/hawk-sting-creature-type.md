@@ -9,3 +9,9 @@ A separate short-duration test gave the actual effect to equal-health subjects. 
 ### Check a second release without guessing its carrier
 
 Run `python3 scripts/port_creature_type.py path/to/mod.jar` on a release you already have. A record means its registered factory and exact class bytes lead to a public instance getter that directly returns a known `MobType` field. It does not generate a native tag or change gameplay. Missing results mean the reader could not prove the type, not that the mob is nonarthropod. Indirect or obfuscated getters and substituted class definitions deliberately stay unclassified.
+
+### A different mod's recruit is not an Alex’s Mobs arthropod
+
+A real Tarantula Hawk retaliated against a native Recruits recruit on the stock Linux host. It applied its normal nonarthropod sting (597 ticks remaining); an independent, untouched recruit had no effect. Both exact recruit UUIDs and the Hawk survived a save and restart; the first recruit still had 597 ticks on the frozen reboot, and the other remained unaffected. No target or effect was set to produce the attack. [Two-mod fixture](../../../tests/scenarios/alexs-mobs-hawk-sting-recruit.txt).
+
+All 18 checks passed with the public-source-only Hawk package `5ef4910d` and Recruits `c7d7a06c` (frozen Recruits build from `a7661d1b`) on the stock host pinned to `e6802932`. The draft's paired CI also builds both packages from its own tree to test this case. This is one actual foreign species with its ordinary carrier, not a general cross-mod taxonomy guarantee.
