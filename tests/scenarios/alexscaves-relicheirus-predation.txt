@@ -1,0 +1,52 @@
+# Relicheirus chooses real Trilocaris over its nearer stock carrier, then retaliates against Survival.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1031 104 1032 if loaded 1047 104 1032
+cmd fill 1025 100 1027 1051 100 1037 minecraft:stone
+cmd fill 1025 101 1027 1051 112 1037 minecraft:air
+cmd fill 1025 101 1027 1025 108 1037 minecraft:stone
+cmd fill 1051 101 1027 1051 108 1037 minecraft:stone
+cmd fill 1025 101 1027 1051 108 1027 minecraft:stone
+cmd fill 1025 101 1037 1051 108 1037 minecraft:stone
+cmd fill 1039 101 1027 1039 108 1037 minecraft:stone
+# Put the real observer in simulation range before hatching the wild actors.
+botstart witness
+await 30 \[bot\] joined as witness
+bot physics manual
+cmd gamemode survival witness
+cmd setblock 1036 105 1035 minecraft:stone
+cmd tp witness 1036.5 106 1035.5
+await 15 \[bot\] teleported to .*1036\.5.*1035\.5
+cmd setblock 1028 101 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1028 101 1032 container.0 with alexscaves:spawn_egg_relicheirus
+cmd setblock 1028 102 1032 minecraft:redstone_block
+cmd setblock 1043 101 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1043 101 1032 container.0 with alexscaves:spawn_egg_relicheirus
+cmd setblock 1043 102 1032 minecraft:redstone_block
+cmd setblock 1035 101 1032 minecraft:dispenser[facing=west]
+cmd item replace block 1035 101 1032 container.0 with alexscaves:spawn_egg_trilocaris
+cmd setblock 1035 102 1032 minecraft:redstone_block
+await-cmd 15 relicheirus-actors-ready$ && execute positioned 1029.5 101 1032.5 if entity @e[type=alexscaves:relicheirus,distance=..5] positioned 1044.5 101 1032.5 if entity @e[type=alexscaves:relicheirus,distance=..5] positioned 1034.5 101 1032.5 if entity @e[type=alexscaves:trilocaris,distance=..3] run say relicheirus-actors-ready
+cmd execute positioned 1029.5 101 1032.5 run tag @e[type=alexscaves:relicheirus,distance=..5,limit=1,sort=nearest] add relic_hunt
+cmd execute positioned 1044.5 101 1032.5 run tag @e[type=alexscaves:relicheirus,distance=..5,limit=1,sort=nearest] add relic_revenge
+cmd execute positioned 1034.5 101 1032.5 run data merge entity @e[type=alexscaves:trilocaris,distance=..3,limit=1,sort=nearest] {NoAI:1b,Air:2000s,PersistenceRequired:1b,Tags:["relic_prey"]}
+cmd tp @e[tag=relic_hunt,limit=1] 1030.5 101 1031.5
+cmd tp @e[tag=relic_prey,limit=1] 1033.7 101 1031.5
+cmd summon minecraft:tropical_fish 1032.5 101 1031.5 {NoAI:1b,Air:2000s,PersistenceRequired:1b,Tags:["relic_carrier_control"]}
+await-cmd 5 relicheirus-actors-still-present$ && execute if entity @e[tag=relic_hunt] if entity @e[tag=relic_revenge] if entity @e[tag=relic_prey] run say relicheirus-actors-still-present
+await-cmd 60 following entity data: 10[3-9]\.[0-9]+d$ && data get entity @e[tag=relic_prey,limit=1] Pos[1]
+await-cmd 14 relicheirus-chose-logical-prey$ && execute if entity @e[tag=relic_hunt] unless entity @e[tag=relic_prey] if entity @e[tag=relic_carrier_control,nbt={Health:3f}] run say relicheirus-chose-logical-prey
+cmd data merge entity @e[tag=relic_revenge,limit=1] {Health:116.0f}
+await-cmd 14 relicheirus-idle-regeneration$ && execute if entity @e[tag=relic_revenge,nbt={Health:120.0f}] run say relicheirus-idle-regeneration
+cmd tp @e[tag=relic_revenge,limit=1] 1045.0 101 1032.5
+cmd tp witness 1047.75 101 1032.5
+await 15 \[bot\] teleported to .*1047\.75.*1032\.5
+cmd gamemode survival witness
+cmd damage @e[tag=relic_revenge,limit=1] 1 minecraft:player_attack by witness
+await-cmd 10 following entity data: 8(?:\.0+)?f$ && data get entity witness Health
+bot quit
+stop

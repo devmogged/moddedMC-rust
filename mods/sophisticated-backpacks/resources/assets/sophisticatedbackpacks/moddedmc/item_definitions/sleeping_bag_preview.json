@@ -1,0 +1,13 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "sophisticatedbackpacks:item/sleeping_bag_stock_preview",
+    "tints": [
+      {
+        "type": "minecraft:custom_model_data",
+        "index": 0,
+        "default": -9468520
+      }
+    ]
+  }
+}

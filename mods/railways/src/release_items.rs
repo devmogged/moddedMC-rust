@@ -8,12 +8,13 @@ use moddedmc_api::{
 };
 use serde::Deserialize;
 
+use crate::release_drink_timing::PAINT_PITCHER;
+
 #[path = "release_item_definitions.rs"]
 mod definitions;
 
 const EMPTY_PITCHER: &str = "railways:empty_paint_pitcher";
 const SANDY_PITCHER: &str = "railways:sandy_paint_pitcher";
-const DRINK_TICKS: u16 = 42;
 pub(super) const MAX_LEVELS: i32 = 32;
 
 #[derive(Deserialize)]
@@ -44,8 +45,8 @@ pub(super) fn register(
     let filled_pitcher = encode(fastnbt::nbt!({
         "minecraft:max_stack_size": 1i32,
         "minecraft:consumable": {
-            "consume_seconds": f32::from(DRINK_TICKS) / 20.0,
-            "animation": "drink",
+            "consume_seconds": f32::from(PAINT_PITCHER.0) / 20.0,
+            "animation": PAINT_PITCHER.1,
             "sound": "minecraft:entity.generic.drink",
             "has_consume_particles": 0i8,
         },
@@ -104,7 +105,7 @@ fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
             if blocked {
                 ItemUseResult::Handled
             } else {
-                ItemUseResult::Start(DRINK_TICKS)
+                ItemUseResult::Start(PAINT_PITCHER.0)
             }
         }
         ItemUsePhase::Finish => {

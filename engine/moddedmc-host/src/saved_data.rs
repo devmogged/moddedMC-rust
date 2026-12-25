@@ -73,6 +73,15 @@ pub static MENU_EXPERIENCE: abi::InventoryMenuExperienceV1 = abi::InventoryMenuE
     commit: Transaction::commit_experience,
 };
 
+pub static MENU_CONTENT_EXPERIENCE: abi::InventoryMenuExperienceV2 =
+    abi::InventoryMenuExperienceV2 {
+        base: abi::InventoryMenuExperienceV1 {
+            size: size_of::<abi::InventoryMenuExperienceV2>(),
+            commit: Transaction::commit_experience,
+        },
+        commit_content: Transaction::commit_content_experience,
+    };
+
 pub static CHECKED_SAVED_DATA: abi::CheckedSavedDataV1Flush = abi::CheckedSavedDataV1Flush {
     base: abi::CheckedSavedDataV1 {
         size: size_of::<abi::CheckedSavedDataV1Flush>(),
@@ -120,6 +129,7 @@ pub struct Transaction {
     pub committed: bool,
     return_slot: Option<usize>,
     before_slots: Option<Vec<Option<bytes::Bytes>>>,
+    cooking_award: Option<crate::inventory_menu::cooking_awards::Award>,
     checkpoint: Option<Pending>,
     checkpoint_required: bool,
     pub checkpoint_committed: bool,
@@ -250,6 +260,7 @@ impl Transaction {
             committed: false,
             return_slot: None,
             before_slots: None,
+            cooking_award: None,
             checkpoint: None,
             checkpoint_required: false,
             checkpoint_committed: false,
@@ -272,6 +283,21 @@ impl Transaction {
     pub fn with_before_slots(mut self, before_slots: Vec<Option<bytes::Bytes>>) -> Self {
         self.before_slots = Some(before_slots);
         self
+    }
+
+    pub fn cooking_before(&self) -> Option<&[Option<bytes::Bytes>]> {
+        if !self.committed || self.return_slot.is_some() || self.cooking_award.is_some() {
+            return None;
+        }
+        self.before_slots.as_deref()
+    }
+
+    pub fn record_cooking(&mut self, award: crate::inventory_menu::cooking_awards::Award) {
+        self.cooking_award = Some(award);
+    }
+
+    pub const fn take_cooking(&mut self) -> Option<crate::inventory_menu::cooking_awards::Award> {
+        self.cooking_award.take()
     }
 
     pub fn with_checkpoint(mut self, checkpoint: Option<Pending>, required: bool) -> Self {
@@ -350,6 +376,99 @@ impl Transaction {
             pending.drops.truncate(before);
         }
         committed
+    }
+
+    unsafe extern "C" fn commit_content_experience(
+        raw: *mut c_void,
+        edit: *const abi::ManagedContentExperience,
+    ) -> bool {
+        use crate::menu_checkpoint::transfer::block;
+        // SAFETY: the active managed callback lends its transaction and descriptor.
+        let (Some(transaction), Some(edit)) =
+            (unsafe { (raw.cast::<Self>().as_mut(), edit.as_ref()) })
+        else {
+            return false;
+        };
+        if transaction.committed
+            || transaction.has_world_drops()
+            || edit.cells.is_null()
+            || !(1..=2).contains(&edit.cell_count)
+            || !(1..=65_535).contains(&edit.amount)
+        {
+            return false;
+        }
+        // SAFETY: the bounded participant slice and optional archive are borrowed for this call.
+        let (cells, archive) = unsafe {
+            (
+                std::slice::from_raw_parts(edit.cells, edit.cell_count),
+                edit.archive.as_ref(),
+            )
+        };
+        let Some(cells) = cells
+            .iter()
+            .map(block::decode_participant)
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        // SAFETY: the transaction owns this world handle until the callback returns.
+        let Some(world) = (unsafe { content::world(transaction.world) }) else {
+            return false;
+        };
+        let Some(pending) = transaction.checkpoint.as_ref() else {
+            return false;
+        };
+        let Some(player) = world.get_player_by_uuid(pending.player) else {
+            return false;
+        };
+        let at = player.living_entity.entity.pos.load();
+        if !player.living_entity.is_alive()
+            || !cells.iter().all(|cell| {
+                let pos = cell.position.0;
+                let dx = at.x - f64::from(pos.x) - 0.5;
+                let dy = at.y - f64::from(pos.y) - 0.5;
+                let dz = at.z - f64::from(pos.z) - 0.5;
+                content::block_owner(cell.expected.state.to_block()) == Some(transaction.owner)
+                    && dx.mul_add(dx, dy.mul_add(dy, dz * dz)) <= 81.0
+            })
+        {
+            return false;
+        }
+        let Some(plans) = pending.plan_result_experience(world, edit.amount) else {
+            return false;
+        };
+        let Some(mut outputs) = plans
+            .iter()
+            .map(crate::player_transactions::publication)
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        if let Some(archive) = archive {
+            let Some(key) = transfer_key_name(archive.key) else {
+                return false;
+            };
+            if !archive.expected_present
+                || archive.expected.len == 0
+                || key
+                    .split_once(':')
+                    .is_none_or(|(owner, _)| owner != transaction.owner)
+            {
+                return false;
+            }
+            let Some(edit) = crate::block_output::archive_edit(archive) else {
+                return false;
+            };
+            outputs.push(edit);
+        } else if cells
+            .iter()
+            .all(|cell| cell.expected.entity.as_ref() == Some(&cell.replacement))
+        {
+            return false;
+        }
+        transaction.persist_journaled_external(|_, _, _| {
+            block::settle_managed_menu_experience(world, &cells, outputs)
+        })
     }
 
     pub unsafe extern "C" fn commit(transaction: *mut c_void, key: u64, value: Str) -> bool {
@@ -1019,6 +1138,7 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
         Target::Block { .. }
         | Target::Cell { .. }
         | Target::FluidCell { .. }
+        | Target::MountedCell { .. }
         | Target::BucketCell { .. } => transfer_available(values, target),
     }
 }
@@ -1066,6 +1186,10 @@ impl<S: Storage> Storage for TransferStorage<'_, S> {
             return Err(ReplayError::Stale);
         }
         self.external.apply(edit)
+    }
+
+    fn finish(&mut self) -> Result<(), ReplayError> {
+        self.external.finish()
     }
 }
 
@@ -1243,7 +1367,7 @@ pub fn commit_transfer(
     transfer: &Transfer,
     external: &mut impl Storage,
 ) -> TransferOutcome {
-    commit_transfer_inner(path, transfer, external, false)
+    commit_transfer_inner(path, transfer, external, false, None)
 }
 
 /// A caller-owned stack must already have a durable archive preimage before
@@ -1253,7 +1377,22 @@ pub fn commit_persisted_archive_transfer(
     transfer: &Transfer,
     external: &mut impl Storage,
 ) -> TransferOutcome {
-    commit_transfer_inner(path, transfer, external, true)
+    commit_transfer_inner(path, transfer, external, true, None)
+}
+
+pub struct ArchiveWitness<'a> {
+    pub key: String,
+    pub expected: &'a [u8],
+}
+
+/// Compare an unchanged owned archive within the native debit's existing save fence.
+pub fn commit_archive_witness_transfer(
+    path: &Path,
+    transfer: &Transfer,
+    external: &mut impl Storage,
+    witness: &ArchiveWitness<'_>,
+) -> TransferOutcome {
+    commit_transfer_inner(path, transfer, external, false, Some(witness))
 }
 
 fn commit_transfer_inner(
@@ -1261,22 +1400,37 @@ fn commit_transfer_inner(
     transfer: &Transfer,
     external: &mut impl Storage,
     require_persisted_archive: bool,
+    witness: Option<&ArchiveWitness<'_>>,
 ) -> TransferOutcome {
     let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);
     let mut all = saves();
     let Loaded::Ready(save) = get_or_load(&mut all, path) else {
         return TransferOutcome::Rejected(ReplayError::Unavailable);
     };
-    if require_persisted_archive && save.dirty {
+    if let Some(witness) = witness {
+        let target = Target::Archive(witness.key.clone());
+        if save.values.get(&witness.key).map(Vec::as_slice) != Some(witness.expected)
+            || !target_available(&save.values, &target)
+            || transfer
+                .edits
+                .iter()
+                .any(|edit| edit.target.overlaps(&target))
+        {
+            return TransferOutcome::Rejected(ReplayError::Stale);
+        }
+    }
+    if (require_persisted_archive || witness.is_some()) && save.dirty {
         let Some(durable) = read_bounded(path)
             .ok()
             .and_then(|bytes| decode(&bytes).ok())
         else {
             return TransferOutcome::Rejected(ReplayError::Unavailable);
         };
-        if transfer.edits.iter().any(|edit| {
-            matches!(&edit.target, Target::Archive(key) if durable.get(key) != edit.before.as_ref())
-        }) {
+        if witness.is_some_and(|witness| durable.get(&witness.key).map(Vec::as_slice) != Some(witness.expected))
+            || (require_persisted_archive && transfer.edits.iter().any(|edit| {
+                matches!(&edit.target, Target::Archive(key) if durable.get(key) != edit.before.as_ref())
+            }))
+        {
             return TransferOutcome::Rejected(ReplayError::Stale);
         }
     }

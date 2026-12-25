@@ -43,7 +43,8 @@ abstract class MountedInputMixin {
     @Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
     private void moddedmc$use(CallbackInfo ci) {
         Minecraft client = (Minecraft) (Object) this;
-        if (PlayerActions.suppressUse(client) || MusketPresentation.scoped(client.player)) {
+        if (PlayerActions.suppressUse(client) || MusketPresentation.scoped(client.player)
+                || PlayerActions.controlUseHeldItem(client)) {
             ci.cancel();
         } else {
             PlayerActions.preUseGesture(client, true);

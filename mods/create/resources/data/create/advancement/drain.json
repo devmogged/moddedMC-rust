@@ -9,14 +9,16 @@
     "announce_to_chat": false,
     "description": {
       "color": "#DBA213",
-      "translate": "advancement.create.drain.desc"
+      "translate": "advancement.create.drain.desc",
+      "fallback": "Watch a fluid-containing item be emptied by an Item Drain"
     },
     "icon": {
       "count": 1,
       "id": "create:item_drain"
     },
     "title": {
-      "translate": "advancement.create.drain"
+      "translate": "advancement.create.drain",
+      "fallback": "Tumble Draining"
     }
   },
   "requirements": [

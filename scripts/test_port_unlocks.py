@@ -68,6 +68,30 @@ class UnlockTest(unittest.TestCase):
             {"items": "#sample:parts"}, {"items": ["sample:a", "sample:b"], "count": {"min": 8, "max": 64}}])
         self.assertEqual(landed["display"]["icon"], {"id": "sample:a"})
 
+    def test_scalar_inventory_count_is_exact_and_never_coerced(self):
+        path = "sample/advancement/exact_stack.json"
+        display = {"title": "Exact stack", "description": "Fixture", "icon": {"id": "minecraft:stick"}}
+        def node(count):
+            return {"display": display, "criteria": {"picked": {"trigger": "minecraft:inventory_changed",
+                    "conditions": {"items": [{"items": "minecraft:stick", "count": count}]}}}}
+        self.archive({path: node(8)})
+        dest = self.port / "resources/data" / path
+        args = [str(self.jar), "--port", str(self.port), "--select", path, "--write"]
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(port_jar.main(args), 1)
+            self.assertFalse(dest.exists())
+            self.assertEqual(port_jar.main([*args, "--inventory-progression"]), 0)
+        self.assertEqual(json.loads(dest.read_bytes()),
+                         node({"min": 8, "max": 8}))
+        self.assertEqual(port_unlocks.progress_data(path, node({"min": 8})), node({"min": 8}))
+        for boundary in (0, 2**31 - 1):
+            with self.subTest(boundary=boundary):
+                self.assertEqual(port_unlocks.progress_data(path, node(boundary)),
+                                 node({"min": boundary, "max": boundary}))
+        for invalid in (True, False, -1, 2**31, 8.0, "8", None, {}, {"min":8, "max":7}):
+            with self.subTest(value=invalid), self.assertRaisesRegex(ValueError, "invalid inventory stack count"):
+                port_unlocks.progress_data(path, node(invalid))
+
     def test_progression_rejects_noninventory_conditions_and_broken_parents(self):
         p = "sample/advancement/child.json"
         icon = {"title": "A", "description": "B", "icon": {"id": "minecraft:stick"}}

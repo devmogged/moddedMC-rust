@@ -19,8 +19,7 @@ use super::{
     runtime::is_tank,
     tank::{MAX_WIDTH, TankInventory},
     tank_runtime::{
-        CAPACITY_PER_BLOCK, MAX_HEIGHT, controller, controller_from_tag, from_tag, load,
-        new_family, parts, read_tag, update_groups,
+        controller, controller_from_tag, from_tag, load, new_family, parts, read_tag, update_groups,
     },
 };
 use crate::{FACES, offset};
@@ -203,7 +202,7 @@ pub(super) fn singles(
             tank.set_window(source.window());
             if source.is_creative() {
                 tank.set_contained_fluid(source.fluid().cloned());
-            } else if let Some(fluid) = source.drain_any(CAPACITY_PER_BLOCK, false) {
+            } else if let Some(fluid) = source.drain_any(tank.capacity_per_block(), false) {
                 tank.fill_stored(&fluid, false);
             }
             Some((pos, tank))
@@ -279,7 +278,7 @@ impl<'a> Search<'a> {
             .as_ref()
     }
 
-    fn shape(&mut self, origin: Pos, width: u8, family: &str) -> Shape {
+    fn shape(&mut self, origin: Pos, width: u8, max_height: u16, family: &str) -> Shape {
         let size = i32::from(width);
         let mut shape = Shape {
             width,
@@ -288,7 +287,7 @@ impl<'a> Search<'a> {
         };
         let mut seen = HashSet::new();
         let mut fluid: Option<FluidStack> = None;
-        for y in 0..MAX_HEIGHT {
+        for y in 0..max_height {
             let mut layer = Vec::new();
             for pos in parts(offset(origin, [0, i32::from(y), 0]), width, 1) {
                 let Some(owner) = self.owner(pos) else {
@@ -303,7 +302,7 @@ impl<'a> Search<'a> {
                     || owner.z < origin.z
                     || owner.x + other_width > origin.x + size
                     || owner.z + other_width > origin.z + size
-                    || (owner != origin && tank.width() == width && tank.height() == MAX_HEIGHT)
+                    || (owner != origin && tank.width() == width && tank.height() >= max_height)
                 {
                     return shape;
                 }
@@ -334,8 +333,9 @@ impl<'a> Search<'a> {
         let width = tank.width();
         let current = usize::from(width).pow(2) * usize::from(tank.height());
         let family = tank.family();
+        let max_height = tank.max_height();
         (1..=MAX_WIDTH)
-            .map(|width| self.shape(origin, width, family))
+            .map(|width| self.shape(origin, width, max_height, family))
             .max_by_key(Shape::volume)
             .filter(|shape| {
                 shape.volume() > current || (shape.volume() == current && shape.width > width)
@@ -401,8 +401,9 @@ fn merge_groups(world: World<'_>, origin: Pos, shape: &Shape) -> Option<Vec<(Pos
             .into_iter()
             .filter(|pos| !selected.contains(pos))
             .collect();
-        let capacity_left = remaining.len() as u32 * CAPACITY_PER_BLOCK;
-        absorbed += (tank.capacity() - capacity_left) / CAPACITY_PER_BLOCK;
+        let per_block = tank.capacity_per_block();
+        let capacity_left = remaining.len() as u32 * per_block;
+        absorbed += (tank.capacity() - capacity_left) / per_block;
         let transfer = if selected.contains(&owner) {
             tank.capacity() - capacity_left
         } else {

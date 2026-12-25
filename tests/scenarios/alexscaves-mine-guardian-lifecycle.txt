@@ -60,7 +60,8 @@ await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:gua
 cmd effect give observer minecraft:resistance 120 3 true
 await-cmd 10 data: 20(?:\.0)?f$ && data get entity observer Health
 cmd gamemode survival observer
-await-cmd 40 Test passed && execute unless entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
+await 40 \[bot\] sound: alexscaves:mine_guardian_explode
+await-cmd 12 Test passed && execute unless entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
 await-cmd 10 data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity observer Health
 await-cmd 10 Test passed && execute unless entity @e[type=alexscaves:mine_guardian_anchor]
 await-cmd 10 Test passed && execute if block 3528 90 3532 minecraft:stone
@@ -87,17 +88,42 @@ cmd setblock 3527 105 3530 minecraft:water[level=0]
 cmd setblock 3527 104 3530 minecraft:water[level=0]
 await-cmd 22 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:mine_guardian_anchor,x=3528,y=91,z=3530,dx=2,dy=1,dz=2]
 await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},x=3527,y=95,z=3529,dx=4,dy=8,dz=4]
-# Wait for the new tethered mob to begin a real scan before aiming at its
-# current height, rather than the higher spot where its egg just spawned.
-await 25 \[bot\] entity sound: alexscaves:mine_guardian_scan
-cmd execute as @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] at @s run tp observer ~ ~ ~3.5
-cmd execute as @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] at @s run tp @s ~ ~ ~ 0 0
+# The first case exercised a normal scan. For the separate destructive
+# policy, a real Survival melee hit acquires retaliation without depending
+# on where its next randomized scan happens to look.
+cmd execute at @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] run tp observer ~ ~ ~1.2 180 0
+await 15 \[bot\] teleported to
 cmd gamemode survival observer
-await-cmd 40 Test passed && execute unless entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
+bot attack minecraft:guardian 3528.5 104 3530.5
+await 25 \[bot\] sound: alexscaves:mine_guardian_explode
+await-cmd 12 Test passed && execute unless entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
 await-cmd 12 Test passed && execute unless blocks 3531 95 3530 3531 103 3530 3547 95 3530 all
 await-cmd 10 Test passed && execute if block 3526 99 3530 minecraft:bedrock
 await-cmd 10 Test passed && execute if block 3530 98 3529 minecraft:oak_fence[waterlogged=true]
 await-cmd 10 Test passed && execute if block 3530 99 3529 minecraft:water[level=0]
-reject-log (?i)panicked|failed to register|runtime error
+# Dry detonation uses the land cue at the same fuse exit, not at egg spawn.
+cmd gamemode creative observer
+cmd gamerule minecraft:mob_griefing false
+cmd fill 3527 112 3528 3535 112 3533 minecraft:stone
+cmd fill 3527 113 3528 3535 117 3533 minecraft:air
+cmd tp observer 3534.5 113 3530.5
+await 15 \[bot\] teleported to .*3534\.5.*3530\.5
+cmd effect give observer minecraft:instant_health 1 5 true
+cmd effect give observer minecraft:resistance 120 3 true
+cmd setblock 3530 113 3530 minecraft:dispenser[facing=east]
+cmd item replace block 3530 113 3530 container.0 with alexscaves:spawn_egg_mine_guardian
+cmd setblock 3530 114 3530 minecraft:redstone_block
+await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
+cmd setblock 3530 114 3530 minecraft:air
+cmd setblock 3530 113 3530 minecraft:air
+wait 1.25
+cmd execute at @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] run tp observer ~1.15 ~ ~ 90 0
+await 15 \[bot\] teleported to
+cmd gamemode survival observer
+bot attack minecraft:guardian 3531.5 113 3530.5
+await 18 \[bot\] sound: alexscaves:mine_guardian_land_explode
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}] unless entity @e[type=alexscaves:mine_guardian_anchor] if block 3532 112 3530 minecraft:stone
+await-cmd 10 data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity observer Health
+reject-log (?i)panicked|failed to register|runtime error|\[bot\] error
 bot quit
 stop

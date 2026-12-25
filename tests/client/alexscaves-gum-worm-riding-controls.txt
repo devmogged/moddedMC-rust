@@ -1,0 +1,95 @@
+# Actual stock Java dual hook, mounted attack, charged jump and shift release.
+seed 12345
+area 88 154 82 116 162 200
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 80 80 127 207
+tick 32
+cmd fill 88 155 82 116 155 118 minecraft:stone
+cmd fill 88 156 82 116 162 118 minecraft:air
+cmd fill 88 154 117 116 156 200 minecraft:stone
+cmd setworldspawn 100 156 95
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client teleport {"pos":[100.5,156,95.5]}
+client wait_position {"pos":[100.5,156,95.5],"tolerance":0.25}
+cmd summon alexscaves:gum_worm 100.5 156 111.5 {NoAI:1b,PersistenceRequired:1b,Rotation:[0f,0f],Tags:["controlled"]}
+tick 15
+cmd execute if entity @e[type=alexscaves:gum_worm_segment,x=88,y=151,z=82,dx=28,dy=15,dz=36] run say real-worm-body-ready
+expect real-worm-body-ready$
+# Face the live head from the side. The clear first few metres avoid giving
+# a client-side entity interaction the cast that belongs to the actual item.
+cmd execute at @e[tag=controlled,limit=1] run tp TestClient ~-8 ~ ~ -90 0
+tick 5
+cmd item replace entity TestClient hotbar.0 with alexscaves:candy_cane_hook[minecraft:custom_data={RideTool:1}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":4}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"alexscaves:candy_cane_hook_launch","since_tick":0}
+tick 34
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:gum_worm_segment] run say genuine-worm-rider
+expect genuine-worm-rider$
+cmd item replace entity TestClient weapon.offhand with alexscaves:candy_cane_hook[minecraft:custom_data={RideTool:2}]
+# Cast down onto the neighboring tail link, then observe both heads
+# following the mounted socket rather than counting an unanchored flight.
+client-step 12 wait_ticks {"ticks":11}
+client look_at {"yaw":180,"pitch":60}
+client-step 5 wait_ticks {"ticks":4}
+client-step 8 use {"ticks":1}
+tick 14
+cmd execute as TestClient on vehicle at @s positioned ~ ~2.25 ~ if entity @e[type=alexscaves:candy_cane_hook,distance=..0.9]
+expect ^Test passed\. Count: 2$
+# AI was paused only while staging the aim. All driving is now live.
+cmd data merge entity @e[tag=controlled,limit=1] {NoAI:0b}
+cmd execute if entity @e[tag=controlled] unless entity @e[tag=controlled,nbt={NoAI:1b}] run say worm-ai-restored
+expect worm-ai-restored$
+cmd execute at @e[tag=controlled,limit=1] run summon minecraft:cow ~0.25 ~0.2 ~0.1 {NoAI:1b,Tags:["bite_target"]}
+cmd execute if entity @e[tag=bite_target,nbt={Health:10f}]
+expect ^Test passed\. Count: 1$
+client-step 7 key_press {"mapping":"key.attack","phase":"tap","ticks":1}
+tick 6
+cmd execute if entity @e[tag=bite_target] if entity @e[tag=bite_target,nbt={Health:1f}] if data entity TestClient {Health:20f} run say genuine-worm-attack
+expect genuine-worm-attack$
+cmd data get entity @e[tag=bite_target,limit=1] Health
+expect following entity data: 1f$
+cmd data get entity @e[tag=controlled,limit=1] Pos
+cmd data get entity TestClient Pos
+client-step 12 key_press {"mapping":"key.jump","phase":"hold","ticks":10}
+client-step 2 key_press {"mapping":"key.jump","phase":"release"}
+tick 6
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:gum_worm_segment] if entity @e[tag=controlled,x=80,y=159,z=117,dx=45,dy=45,dz=90] run say genuine-worm-leap
+expect genuine-worm-leap$
+tick 26
+client-step 5 key_press {"mapping":"key.sneak","phase":"tap","ticks":1}
+tick 18
+cmd execute unless entity @e[type=alexscaves:candy_cane_hook] unless data entity TestClient Inventory[{id:"alexscaves:candy_cane_hook",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+# This typed actor binding must not consume Attack on unrelated vanilla mounts.
+cmd summon minecraft:oak_boat 108.5 156 94.5 {Tags:["ordinary_ride"]}
+cmd summon minecraft:cow 108.5 156 97.0 {NoAI:1b,Tags:["ordinary_target"]}
+client teleport {"pos":[108.5,156,94.5]}
+cmd ride TestClient mount @e[tag=ordinary_ride,limit=1]
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_sword
+client hotbar_select {"slot":1}
+tick 5
+client look_at {"pos":[108.5,156.9,97]}
+client-step 8 key_press {"mapping":"key.attack","phase":"tap","ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:oak_boat] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_sword",components:{"minecraft:damage":1}}] unless entity @e[tag=ordinary_target,nbt={Health:20f}] run say ordinary-mount-attack
+expect ordinary-mount-attack$
+cmd ride TestClient dismount
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity TestClient Inventory[{id:"alexscaves:candy_cane_hook",components:{"minecraft:custom_data":{RideTool:1}}}] if data entity TestClient Inventory[{id:"alexscaves:candy_cane_hook",components:{"minecraft:custom_data":{RideTool:2}}}]
+expect ^Test passed$
+client assert_no_render_errors
+# Keep the audible cue as its own final assertion, after checking cold custody.
+client assert_sound {"id":"alexscaves:gum_worm_attack","since_tick":0}
+stop

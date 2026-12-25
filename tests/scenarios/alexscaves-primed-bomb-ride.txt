@@ -1,0 +1,96 @@
+# Start with a paid fuse, claim the moving player's seat by a real Survival
+# interaction, refuse a second rider, then let that player recover the physical bomb.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1030 150 1030
+cmd fill 1024 149 1024 1055 149 1039 minecraft:bedrock
+cmd fill 1024 150 1024 1055 166 1039 minecraft:air
+botstart pilot
+await 22 \[bot\] joined as pilot
+bot physics manual
+cmd gamemode survival pilot
+cmd tp pilot 1030.5 156 1032.9 180 10
+await 8 \[bot\] teleported to .*1030\.5.*156\.0.*1032\.9
+botstart responder
+await 22 \[bot\] joined as responder
+bot physics manual
+cmd gamemode survival responder
+cmd tp responder 1030.5 156 1028.1 0 10
+await 8 \[bot\] teleported to .*1030\.5.*156\.0.*1028\.1
+cmd setblock 1030 156 1030 alexscaves:nuclear_bomb
+cmd tick freeze
+botselect pilot
+cmd item replace entity pilot hotbar.0 with minecraft:flint_and_steel
+bot use 1030 156 1030 south main 0.5 0.6 1
+await-cmd 7 ^Test passed\. Count: 1$ && execute if block 1030 156 1030 minecraft:air if data entity pilot Inventory[{Slot:0b,id:"minecraft:flint_and_steel",components:{"minecraft:damage":1}}] if entity @e[type=alexscaves:nuclear_bomb,distance=..3,x=1030,y=156,z=1030]
+cmd tag @e[type=alexscaves:nuclear_bomb,limit=1] add ride_bomb
+# A hand-lit release actor uses the generic, stationary factory.
+await-cmd 4 entity data: 0(?:\.0+)?d$ && data get entity @e[tag=ride_bomb,limit=1] Motion[1]
+cmd item replace entity pilot hotbar.0 with minecraft:air
+bot expect entity-within 8 interaction near 1030.5 156 1030.5 within 5 count 1
+await 10 \[bot\] did: expect entity-within 8 interaction
+bot input sneak
+wait 0.25
+bot use-entity interaction 1030.5 156 1030.5 main
+await-cmd 6 ^Test passed$ && execute unless data entity @e[tag=ride_bomb,limit=1] Passengers
+bot input none
+wait 0.25
+bot use-entity interaction 1030.5 156 1030.5 main
+await-cmd 8 ^Test passed\. Count: 1$ && execute as pilot on vehicle if entity @s[tag=ride_bomb]
+botselect responder
+bot use-entity interaction 1030.5 156 1030.5 main
+await-cmd 5 ^Test passed\. Count: 1$ && execute as pilot on vehicle if entity @s[tag=ride_bomb]
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+cmd tick unfreeze
+await-cmd 9 ^Test passed\. Count: 1$ && execute as pilot on vehicle if entity @s[tag=ride_bomb,x=1030.5,y=150,z=1030.5,distance=..1.5]
+# The physical fall carries the player. At rest the rider occupies the
+# released vertical seat, not the fuse's starting elevation.
+await-cmd 9 ^Test passed\. Count: 1$ && execute at @e[tag=ride_bomb,limit=1] positioned ~ ~0.9 ~ if entity @a[name=pilot,distance=..0.5]
+# Prevent an immediate native pickup by the seated player while checking the one drop.
+cmd give pilot minecraft:cobblestone 2304
+cmd execute at @e[tag=ride_bomb,limit=1] run tp responder ~ ~ ~-2.3
+cmd item replace entity responder weapon.offhand with minecraft:shears
+bot use-entity interaction 1030.5 150 1030.5 off
+await 8 \[bot\] sound: alexscaves:nuclear_bomb_defuse
+await-cmd 9 ^Test passed$ && execute unless entity @e[tag=ride_bomb] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:nuclear_bomb",count:1}}] if data entity responder Inventory[{Slot:-106b,id:"minecraft:shears",components:{"minecraft:damage":1}}]
+botselect pilot
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @a[name=pilot,nbt={Health:20.0f}]
+# Clear the drop area before stopping, so the one real recovered item is
+# still on the ground rather than immediately being picked up by either bot.
+cmd tp pilot 1035.5 150 1034.5
+cmd tp responder 1035.5 150 1036.5
+cmd save-all flush
+await 15 Saved the game
+botselect pilot
+bot quit
+botselect responder
+bot quit
+stop
+start
+await-cmd 25 ^Test passed$ && execute if loaded 1030 150 1030
+await-cmd 8 ^Test passed\. Count: 1$ && execute unless entity @e[tag=ride_bomb] positioned 1030.5 150 1030.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"alexscaves:nuclear_bomb",count:1}}]
+# A normally summoned prime has no constructor kick, but its saved velocity
+# still collides with a real stone wall. Collided X does not keep driving.
+cmd fill 1046 150 1029 1046 154 1031 minecraft:stone
+cmd summon alexscaves:nuclear_bomb 1045.2 152 1030.5 {Motion:[0.4d,0.0d,0.0d],Tags:["wall_prime"]}
+await-cmd 8 entity data: 0(?:\.0+)?d$ && data get entity @e[tag=wall_prime,limit=1] Motion[0]
+cmd kill @e[tag=wall_prime]
+# One real dispenser item creates the only constructor-launch branch instead
+# of dropping a loose item. Its front cell, upward movement and paid count
+# are observed directly, separately from the stationary hand-lit actor.
+cmd setblock 1043 154 1030 minecraft:dispenser[facing=east]
+cmd item replace block 1043 154 1030 container.0 with alexscaves:nuclear_bomb 2
+cmd tick freeze
+cmd setblock 1043 154 1031 minecraft:redstone_block
+cmd tick step 4
+await-cmd 8 ^Test passed$ && execute if entity @e[type=alexscaves:nuclear_bomb,x=1044.5,y=154,z=1030.5,distance=..1] if data block 1043 154 1030 Items[{Slot:0b,id:"alexscaves:nuclear_bomb",count:1}] unless entity @e[type=minecraft:item,x=1044.5,y=154,z=1030.5,distance=..1]
+await-cmd 5 entity data: 0\.[12][0-9]*d$ && data get entity @e[type=alexscaves:nuclear_bomb,x=1044.5,y=154,z=1030.5,distance=..1,limit=1] Motion[1]
+reject-log (?i)panicked|\[bot\] error
+stop

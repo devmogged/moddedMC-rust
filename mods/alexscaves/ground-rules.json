@@ -1,0 +1,17 @@
+{
+  "namespace": "alexscaves",
+  "groups": {
+    "biome_treat_drop": {
+      "source": "com/github/alexmodguy/alexscaves/server/block/blockentity/ConversionCrucibleBlockEntity",
+      "method": "tick",
+      "registry": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "field": "BIOME_TREAT"
+    },
+    "ominous_catalyst_drop": {
+      "source": "com/github/alexmodguy/alexscaves/server/block/blockentity/VolcanicCoreBlockEntity",
+      "method": "lambda$new$0",
+      "registry": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "field": "OMINOUS_CATALYST"
+    }
+  }
+}

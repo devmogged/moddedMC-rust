@@ -1,0 +1,2 @@
+await-cmd 25 Tank\(minecraft:water 3000/8000 mB\) && fluidpipe 1024 104 1034
+await-cmd 10 ^Test passed$ && execute unless block 1027 100 1034 minecraft:water[level=0] unless block 1028 100 1034 minecraft:water[level=0] unless block 1027 100 1035 minecraft:water[level=0]

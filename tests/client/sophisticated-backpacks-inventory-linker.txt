@@ -1,0 +1,195 @@
+# Cursor-first released Linker enrollment, ordinary Backpack-first stash, and paid ownership after restart.
+seed 2091
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 8
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,8.5],"tolerance":0.1}
+cmd gamemode survival TestClient
+# Make a new group entirely on the player inventory. The original Linker is funded
+# in place; an ordinary secondary click on another bag then pays that same Linker.
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_name="Home bag",minecraft:custom_data={Home:841}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:iron_backpack[minecraft:custom_name="Away bag",minecraft:custom_data={Away:842}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_name="Camp key",minecraft:custom_data={Trip:843}]
+cmd item replace entity TestClient hotbar.3 with minecraft:emerald[minecraft:custom_name="Trip fund",minecraft:custom_data={Fund:844}] 2
+client-step 12 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client-step 12 slot_click {"slot":38,"button":0}
+client-step 15 slot_click {"slot":36,"button":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/36/properties/name","equals":"Home bag"}
+client-step 12 slot_click {"slot":38,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:custom_name":"Home bag","minecraft:custom_data":{Home:841}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,count:1,components:{"minecraft:custom_name":"Camp key","minecraft:custom_data":{Trip:843}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client-step 12 slot_click {"slot":38,"button":0}
+client-step 16 slot_click {"slot":37,"button":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/37/properties/name","equals":"Away bag"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:1b,components:{"minecraft:custom_name":"Away bag","minecraft:custom_data":{Away:842}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+client camera {"pos":[5.5,150,8.5],"yaw":0,"pitch":-82}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 16 slot_click {"slot":84,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Trip fund"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client close_screen
+# Keep both marked physical bags in two ordinary slots while using a second, placed group.
+client-step 10 key_press {"mapping":"key.inventory","ticks":1}
+client-step 12 slot_click {"slot":36,"button":0}
+client-step 12 slot_click {"slot":9,"button":0}
+client-step 12 slot_click {"slot":37,"button":0}
+client-step 12 slot_click {"slot":10,"button":0}
+client close_screen
+bot join Builder
+cmd tp Builder 6.5 150 8.5 180 30
+bot Builder await-teleport
+cmd gamemode survival Builder
+cmd item replace entity Builder hotbar.0 with sophisticatedbackpacks:netherite_backpack
+bot Builder hotbar 0
+bot Builder input sneak
+bot Builder place 5 149 6 up
+tick 10
+cmd execute if block 5 150 6 sophisticatedbackpacks:netherite_backpack_block unless data entity Builder Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+expect ^Test passed$
+bot Builder input none
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:copper_backpack[minecraft:custom_name="Field satchel"]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:backpack[minecraft:custom_name="Route bag"]
+cmd item replace entity TestClient hotbar.4 with sophisticatedcore:ender_linker[minecraft:custom_name="Trail linker"]
+cmd item replace entity TestClient hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_name="Trail linker"]
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_name="Camp reserve",minecraft:custom_data={Journey:840}] 3
+cmd item replace entity TestClient hotbar.6 with sophisticatedcore:ender_linker[minecraft:custom_name="Unused spare"] 2
+cmd item replace entity TestClient hotbar.7 with sophisticatedbackpacks:gold_backpack[minecraft:custom_name="Spare carrier"]
+client look_at {"pos":[5.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+client hotbar_select {"slot":4}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client hotbar_select {"slot":5}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 16 slot_click {"slot":84,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Camp reserve"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+client-step 10 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+# One distinct paid blank was bound at the block for each endpoint; combine them normally.
+client-step 12 slot_click {"slot":40,"button":0}
+client-step 12 slot_click {"slot":41,"button":0}
+client-step 12 slot_click {"slot":41,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":36,"button":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/36/properties/name","equals":"Field satchel"}
+# Selecting the same already-bound endpoint refuses without a second debit.
+client-step 20 slot_click {"slot":36,"button":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":37,"button":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/37/properties/name","equals":"Route bag"}
+# In the opposite orientation, an ordinary fresh cursor Backpack's own stash is first.
+client-step 12 slot_click {"slot":43,"button":0}
+client-step 16 slot_click {"slot":42,"button":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/42/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 12 slot_click {"slot":43,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack"}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[5.5,150,8.5],"yaw":0,"pitch":-85}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Camp reserve"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client screenshot {"name":"inventory-linked-expedition-backpack"}
+client close_screen
+client hotbar_select {"slot":1}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Camp reserve"}
+client-step 18 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_name":"Camp reserve","minecraft:custom_data":{Journey:840}}}]
+expect ^Test passed$
+client hotbar_select {"slot":7}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Unused spare"}
+client-step 18 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_name":"Unused spare"}}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+# After cold restart take the original two marked emeralds through the entirely hand-linked
+# group's secondary. Check that its physical primary is now empty.
+client close_screen
+client-step 12 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/9/properties/name","equals":"Home bag"}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Away bag"}
+client-step 12 slot_click {"slot":9,"button":0}
+client-step 12 slot_click {"slot":38,"button":0}
+client-step 12 slot_click {"slot":9,"button":0}
+client-step 12 slot_click {"slot":10,"button":0}
+client-step 12 slot_click {"slot":39,"button":0}
+client-step 12 slot_click {"slot":10,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/38/properties/name","equals":"Home bag"}
+client assert_result {"pointer":"/slots/39/properties/name","equals":"Away bag"}
+client close_screen
+client camera {"pos":[5.5,150,8.5],"yaw":0,"pitch":-82}
+client hotbar_select {"slot":3}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Trip fund"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client screenshot {"name":"inventory-created-shared-camp-fund"}
+client-step 15 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_name":"Trip fund","minecraft:custom_data":{Fund:844}}}]
+expect ^Test passed$
+client hotbar_select {"slot":2}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_no_render_errors
+client disconnect
+stop

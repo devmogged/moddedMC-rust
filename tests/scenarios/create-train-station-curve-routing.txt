@@ -1,0 +1,102 @@
+# Bind a paid Track Station to a real curve rather than its endpoint. -Seed 20261210
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2444.5 101 2438.5 90 35
+await-cmd 20 ^Test passed$ && execute if loaded 2432 99 2434 if loaded 2460 100 2453
+cmd fill 2432 100 2434 2460 107 2453 minecraft:air
+cmd fill 2432 99 2434 2460 99 2453 minecraft:stone
+cmd fill 2444 100 2440 2457 100 2440 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill 2436 100 2448 2436 100 2453 create:track[shape=zo,turn=false,waterlogged=false]
+await-cmd 10 Create railway: Graphs=2 && railway 2444 100 2440
+cmd item replace entity tester weapon.mainhand with create:track 32
+await 6 Replaced a slot on tester with .*Train Track
+bot use 2444 100 2440 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 101 2446.5 0 35
+await 8 \[bot\] teleported to .*2436\.5.*2446\.5
+bot use 2436 100 2448 up
+await-cmd 10 Create railway: Graphs=1 .* Curves=1$ && railway 2444 100 2440
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:track_station 2
+await 8 Replaced a slot on tester with .*Train Station
+cmd tp tester 2438.8 101 2442.8 0 90
+await 8 \[bot\] teleported to .*2438\.8.*2442\.8
+wait 0.5
+bot use-item main
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2441.5 101 2443.5 0 35
+await 8 \[bot\] teleported to .*2441\.5.*2443\.5
+bot use 2441 99 2445 up
+await-cmd 8 following block data: [0-9]+$ && data get block 2441 100 2445 Bezier.Segment
+await-cmd 8 ^Track Station targets 2444 100 2440 Connected at .* && station 2441 100 2445
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:1}]
+cmd data get block 2441 100 2445 Bezier.Key
+await 5 following block data: \[I; -5, 0, 3\]
+cmd tp tester 2438.8 101 2442.8 0 90
+await 8 \[bot\] teleported to .*2438\.8.*2442\.8
+wait 0.5
+bot use-item main
+wait 0.5
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:1}]
+cmd tp tester 2442.5 101 2443.5 0 35
+await 8 \[bot\] teleported to .*2442\.5.*2443\.5
+bot use 2442 99 2445 up
+await-cmd 8 ^Test passed$ && execute if block 2442 100 2445 minecraft:air if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:1}]
+# Assemble a physical departure train on the same graph, author one paid
+# Survival itinerary by clicking the curved station, and ride its stored stop.
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2454.5 101 2438.5 90 35
+await 8 \[bot\] teleported to .*2454\.5.*2438\.5
+wait 0.5
+bot use 2453 100 2440 up
+wait 0.4
+bot use 2454 99 2441 up
+await-cmd 8 ^Track Station targets 2453 100 2440 Connected at .* && station 2454 100 2441
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.4
+bot use 2454 100 2441
+await-cmd 8 Assembling$ && station 2454 100 2441
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.4
+bot use 2454 100 2440 up
+await-cmd 8 ^Test passed$ && execute if block 2454 101 2440 create:small_bogey[axis=x]
+cmd setblock 2454 102 2440 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.4
+bot use 2454 101 2440 south
+wait 0.4
+bot use 2454 102 2440 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2454.5,y=101,z=2440.5,distance=..0.25]
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.4
+bot use 2454 100 2441
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2454 100 2441
+bot input none
+cmd item replace entity tester weapon.mainhand with create:schedule[minecraft:custom_data={CurvedTicket:52}]
+cmd tp tester 2441.5 101 2447.5 180 30
+await 8 \[bot\] teleported to .*2441\.5.*2447\.5
+wait 0.4
+bot use 2441 100 2445 south
+await 8 Destination selected
+cmd tp tester 2454.5 101 2442.5 180 35
+await 8 \[bot\] teleported to .*2454\.5.*2442\.5
+wait 0.4
+bot use 2454 100 2441 south
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 35 Connected at .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2441 100 2445
+cmd save-all flush
+await 15 Saved the game
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 20 following block data: \[I; -5, 0, 3\] && data get block 2441 100 2445 Bezier.Key
+await-cmd 8 ^Track Station targets 2444 100 2440 Connected at .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2441 100 2445
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop

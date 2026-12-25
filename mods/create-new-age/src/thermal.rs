@@ -1,6 +1,6 @@
 //! Default-rate heat transport and thermal machines from the published 1.2.0 release.
 use crate::machines::{FACES, face_axis, look_face, orientation, preferred, relative};
-use crate::release_layouts::{FUEL_ITEM_TAG, FUEL_OUTPUT, FUEL_SLOTS};
+use crate::release_layouts::{FUEL_ITEM_TAG, FUEL_OUTPUT, FUEL_SAVED_CONTENTS, FUEL_SLOTS};
 use crate::release_models::Blaze;
 use crate::stirling_visual::Flywheel;
 use crate::thermal_model::{self, PumpState};
@@ -44,11 +44,11 @@ static WRENCH: OnceLock<Wrench> = OnceLock::new();
 static LIGHT: OnceLock<BlockLight> = OnceLock::new();
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
-const PIPE: &str = "create_new_age:heat_pipe";
+const PIPE: &str = crate::release_machine_owners::HEAT_PIPE[0];
 const HEATER: &str = "create_new_age:heater";
 const STIRLING: &str = "create_new_age:stirling_engine";
 const PUMP: &str = "create_new_age:heat_pump";
-const BASIC_SOLAR: &str = "create_new_age:basic_solar_heating_plate";
+const BASIC_SOLAR: &str = crate::release_machine_owners::BASIC_SOLAR_HEATING_PLATE[0];
 const ADVANCED_SOLAR: &str = "create_new_age:advanced_solar_heating_plate";
 const AXES: [&str; 3] = ["x", "y", "z"];
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
@@ -802,25 +802,9 @@ fn rollback(content: Content, world: World<'_>, peers: &[&Saved], expected: f32)
 type FuelSlots = [Option<Tag>; FUEL_SLOTS];
 
 fn fuel_slots(tag: &Tag) -> Option<FuelSlots> {
-    let mut slots = FuelSlots::default();
-    match tag.get("contents") {
-        None => Some(slots),
-        Some(Value::List(stacks)) if stacks.len() <= slots.len() => {
-            for (slot, entry) in slots.iter_mut().zip(stacks) {
-                let Value::Compound(stack) = entry else {
-                    return None;
-                };
-                if !stack.is_empty() {
-                    if count(stack) <= 0 || item_id(stack).is_none() {
-                        return None;
-                    }
-                    *slot = Some(stack.clone());
-                }
-            }
-            Some(slots)
-        }
-        _ => None,
-    }
+    FUEL_SAVED_CONTENTS.read(tag, |fields| {
+        (count(&fields) > 0 && item_id(&fields).is_some()).then_some(fields)
+    })
 }
 fn count(stack: &Tag) -> i32 {
     match stack.get("count") {
@@ -839,17 +823,7 @@ fn item_id(stack: &Tag) -> Option<&str> {
     }
 }
 fn put_fuel_slots(tag: &mut Tag, slots: FuelSlots) {
-    let end = slots.iter().rposition(Option::is_some).map_or(0, |i| i + 1);
-    tag.insert(
-        "contents".into(),
-        Value::List(
-            slots
-                .into_iter()
-                .take(end)
-                .map(|slot| Value::Compound(slot.unwrap_or_default()))
-                .collect(),
-        ),
-    );
+    let _ = FUEL_SAVED_CONTENTS.store(tag, &slots);
 }
 
 fn fuel_insert_slot(slots: &FuelSlots, one: &Tag, max: i32) -> Option<usize> {
@@ -913,15 +887,12 @@ fn take_fuel(take: Take<'_>) -> Option<Vec<u8>> {
         .filter(|s| matches!(s.kind, Kind::Fuel(_)) && s.snapshot.state == take.state)?;
     let mut slots = fuel_slots(&me.tag)?;
     let proposal = FUEL_OUTPUT.quote(take.slot, &slots, take.expected)?;
-    if let Some((index, rest)) = proposal.debit {
+    proposal.finish(|index, rest| {
         let mut tag = me.tag.clone();
         slots[index] = rest;
         put_fuel_slots(&mut tag, slots);
-        if !me.save(take.world, &tag) {
-            return None;
-        }
-    }
-    Some(proposal.item)
+        me.save(take.world, &tag).then_some(())
+    })
 }
 fn fuel_ticks(tag: &Tag) -> i32 {
     match tag.get("fuel") {

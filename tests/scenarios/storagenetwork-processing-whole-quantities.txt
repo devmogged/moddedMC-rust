@@ -1,0 +1,81 @@
+# SSN 1.13.2 does not take the first item for a two-item Processing Cable
+# sample. Likewise, a real furnace keeps its first ingot until both exist.
+mods target/mods/storagenetwork.mmc target/mods/sophisticated-storage.mmc
+start
+cmd difficulty peaceful
+cmd forceload add -7 -7 7 7
+await-cmd 30 ^Test passed$ && execute if loaded -3 150 0 if loaded -1 150 -2
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setblock -1 150 0 storagenetwork:master
+cmd setblock -2 150 0 storagenetwork:storage_kabel[west=inventory,east=cable]
+cmd setblock -3 150 0 sophisticatedstorage:barrel
+cmd data merge block -3 150 0 {Items:[{Slot:4b,id:"minecraft:iron_ore",count:1}]}
+cmd setblock -1 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable]
+cmd setblock -1 150 -2 minecraft:barrel
+cmd setblock 0 150 0 storagenetwork:process_kabel[west=cable,south=inventory]
+cmd setblock 0 150 1 minecraft:furnace[facing=east]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 -2.5 0 24
+await 8 Teleported tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ore
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot
+bot hotbar 8
+bot use 0 150 0 north
+bot expect inventory-within 8 slot 81 minecraft:iron_ore 1
+await 10 expect inventory ok slot 81 iron_ore 1
+bot inventory-click 81 left
+bot expect inventory-within 8 cursor minecraft:iron_ore 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:iron_ore 1
+await 10 expect inventory ok slot 0 iron_ore 1
+bot inventory-click 81 left
+bot expect inventory-within 8 cursor minecraft:air 0
+bot inventory-click 0 right
+bot expect inventory-within 8 slot 0 minecraft:iron_ore 2
+await 10 expect inventory ok slot 0 iron_ore 2
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor minecraft:iron_ingot 1
+bot inventory-click 39 left
+bot expect inventory-within 8 slot 39 minecraft:iron_ingot 1
+await 10 expect inventory ok slot 39 iron_ingot 1
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor minecraft:air 0
+bot inventory-click 39 right
+bot expect inventory-within 8 slot 39 minecraft:iron_ingot 2
+await 10 expect inventory ok slot 39 iron_ingot 2
+bot inventory-click 41 left
+bot inventory-close
+wait 5
+await-cmd 8 ^Test passed$ && execute if data block -3 150 0 Items[{id:"minecraft:iron_ore",count:1}] unless data block 0 150 1 Items[{Slot:0b}] if data block 0 150 0 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:1} unless data block 0 150 0 storagenetwork_filter.process.escrow
+# Pay the missing physical ingredient through the other Link.
+cmd item replace block 0 150 1 container.0 with minecraft:cobblestone
+cmd item replace block -1 150 -2 container.0 with minecraft:iron_ore
+wait 4
+await-cmd 8 ^Test passed$ && execute if data block -3 150 0 Items[{id:"minecraft:iron_ore",count:1}] if data block -1 150 -2 Items[{id:"minecraft:iron_ore",count:1}] if data block 0 150 1 Items[{Slot:0b,id:"minecraft:cobblestone"}] unless data block 0 150 0 storagenetwork_filter.process.escrow
+cmd item replace block 0 150 1 container.0 with minecraft:air
+await-cmd 15 ^Test passed$ && execute unless data block -3 150 0 Items[0] unless data block -1 150 -2 Items[0] if data block 0 150 1 Items[{Slot:0b,id:"minecraft:iron_ore",count:2}] if data block 0 150 0 storagenetwork_filter.process{phase:"importing",index:0,progress:0,pending:1}
+cmd item replace block 0 150 1 container.1 with minecraft:coal
+await-cmd 18 ^Test passed$ && execute if data block 0 150 1 Items[{Slot:2b,id:"minecraft:iron_ingot",count:1}] if data block 0 150 1 Items[{Slot:0b,id:"minecraft:iron_ore",count:1}]
+wait 4
+await-cmd 8 ^Test passed$ && execute if data block 0 150 1 Items[{Slot:2b,id:"minecraft:iron_ingot",count:1}] unless data block -3 150 0 Items[0] unless data block -1 150 -2 Items[0] if data block 0 150 0 storagenetwork_filter.process{phase:"importing",index:0,progress:0,pending:1} unless data block 0 150 0 storagenetwork_filter.process.escrow
+cmd data merge block -2 150 0 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ore",count:1}]}}
+cmd data merge block -1 150 -1 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ore",count:1}]}}
+bot quit
+stop
+
+start
+cmd forceload add -7 -7 7 7
+await-cmd 22 ^Test passed$ && execute if data block 0 150 1 Items[{Slot:2b,id:"minecraft:iron_ingot",count:2}] unless data block -3 150 0 Items[0] unless data block -1 150 -2 Items[0]
+wait 4
+await-cmd 8 ^Test passed$ && execute if data block 0 150 1 Items[{Slot:2b,id:"minecraft:iron_ingot",count:2}] if data block 0 150 0 storagenetwork_filter.process{phase:"importing",index:0,progress:0,pending:1} unless data block 0 150 0 storagenetwork_filter.process.escrow
+cmd data merge block -2 150 0 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ingot",count:1}]}}
+await-cmd 26 ^Test passed$ && execute if data block -3 150 0 Items[{id:"minecraft:iron_ingot",count:2}] unless data block 0 150 1 Items[{Slot:0b}] unless data block 0 150 1 Items[{Slot:2b}] unless data block -1 150 -2 Items[0] if data block 0 150 0 storagenetwork_filter.process{pending:0}
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if data block -3 150 0 Items[{id:"minecraft:iron_ingot",count:2}] unless data block 0 150 1 Items[{Slot:2b}] if data block 0 150 0 storagenetwork_filter.process{pending:0}
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

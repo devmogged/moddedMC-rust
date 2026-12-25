@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:white_dye",
+    "#moddedmc:only_white_dye",
+    "#moddedmc:only_white_dye",
+    "minecraft:white_dye"
+  ],
+  "result": {
+    "id": "minecraft:calcite"
+  }
+}

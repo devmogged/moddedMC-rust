@@ -1,0 +1,59 @@
+# Released Watcher can seize a real same-world Survival view and loses it
+# after native movement-key resistance. A panic sound alone isn't the stock camera proof.
+mods target/mods/alexscaves.mmc
+config-file ../fixtures/alexscaves-watcher/enabled.toml alexscaves-general.toml
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 40 ^Test passed$ && execute if loaded 1032 150 1032
+cmd fill 1026 149 1026 1044 149 1044 minecraft:smooth_stone
+cmd fill 1026 150 1026 1044 156 1044 minecraft:air
+cmd summon alexscaves:watcher 1037.5 150 1033.5 {NoAI:1b,PersistenceRequired:1b,Tags:["possessing_watcher"],UUID:[I;0,0,0,820]}
+botstart quarry
+await 25 \[bot\] joined as quarry
+bot physics manual
+cmd attribute quarry minecraft:max_health base set 100
+cmd attribute quarry minecraft:knockback_resistance base set 1
+cmd effect give quarry minecraft:instant_health 1 6 true
+cmd tp quarry 1033.5 150 1033.5 90 0
+await 12 \[bot\] teleported to .*1033\.5.*1033\.5
+cmd gamemode survival quarry
+wait 7
+cmd data merge entity @e[tag=possessing_watcher,limit=1] {NoAI:0b}
+await-cmd 9 ^Test passed\. Count: 1$ && execute positioned 1033.5 150 1033.5 if entity @e[tag=possessing_watcher,distance=..4.5]
+wait 1
+bot input forward
+await 12 \[bot\] (?:entity )?sound: alexscaves:watcher_scare
+bot input none
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1033.5 150 1033.5 if entity @a[name=quarry,gamemode=survival,distance=..0.25]
+# Reboot with the actual release toggle disabled and a fresh player without a cooldown.
+cmd kill @e[tag=possessing_watcher]
+config-update ../fixtures/alexscaves-watcher/disabled.toml alexscaves-general.toml
+bot quit
+stop
+start
+cmd forceload add 1024 1024 1055 1055
+await-cmd 40 ^Test passed$ && execute if loaded 1032 150 1032
+botstart ordinary
+await 25 \[bot\] joined as ordinary
+bot physics manual
+cmd tp ordinary 1033.5 150 1033.5 90 0
+await 12 \[bot\] teleported to .*1033\.5.*1033\.5
+cmd gamemode survival ordinary
+cmd attribute ordinary minecraft:max_health base set 100
+cmd attribute ordinary minecraft:knockback_resistance base set 1
+cmd effect give ordinary minecraft:instant_health 1 6 true
+cmd summon alexscaves:watcher 1037.5 150 1033.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ordinary_hunt"]}
+wait 7
+cmd data merge entity @e[tag=ordinary_hunt,limit=1] {NoAI:0b}
+await 9 \[bot\] entity sound: alexscaves:watcher_attack
+bot input forward
+wait 10
+bot input none
+reject \[bot\] (?:entity )?sound: alexscaves:watcher_scare
+await-cmd 8 following entity data: (?:[1-9][0-9])f$ && data get entity ordinary Health
+bot quit
+stop

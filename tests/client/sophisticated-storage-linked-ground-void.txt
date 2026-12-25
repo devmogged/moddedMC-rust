@@ -1,0 +1,92 @@
+# Stock Survival sees fully voided ground offers disappear at the linked
+# primary, while the exact differently marked cargo arrives on the remote.
+seed 7194
+area -5 145 -5 20 156 7
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -4 148 -5 19 148 6 minecraft:smooth_stone
+cmd fill -4 149 -5 19 154 6 minecraft:air
+cmd setblock 0 149 0 sophisticatedstorage:diamond_barrel[facing=north]
+cmd setblock 13 149 0 sophisticatedstorage:diamond_barrel[facing=north]
+cmd data merge block 0 149 0 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.02]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={GroundVoid:71}]
+client-step 24 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{GroundVoid:71}}}] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_magnet_upgrade[minecraft:custom_data={GroundVoid:72,"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+client-step 24 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_magnet_upgrade",components:{"minecraft:custom_data":{GroundVoid:72}}}] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_pickup_upgrade[minecraft:custom_data={GroundVoid:73,"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+client-step 24 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_pickup_upgrade",components:{"minecraft:custom_data":{GroundVoid:73}}}] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={GroundVoid:74,"sophisticatedstorage:filter_settings":{void_type:"always",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+client-step 24 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",components:{"minecraft:custom_data":{GroundVoid:74}}}] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker
+client-step 24 use {"ticks":1}
+cmd execute if data block 0 149 0 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 0 149 0 UpgradeItems[0]
+expect ^Test passed$
+client camera {"pos":[13.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[13.5,149.5,0.02]}
+client-step 24 use {"ticks":1}
+cmd execute if data block 13 149 0 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+
+# Actual world items differ in source geometry, movement protection and components.
+cmd summon minecraft:item 2.5 149.5 0.5 {NoGravity:1b,PickupDelay:2000s,Tags:["stock_marked_ground"],Item:{id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{GroundVoid:75}}}}
+tick 80
+cmd execute unless entity @e[type=minecraft:item,tag=stock_marked_ground] unless data block 0 149 0 Items[0]
+expect ^Test passed$
+cmd summon minecraft:item 2.5 149.65 0.5 {NoGravity:1b,PickupDelay:2000s,Tags:["stock_void_magnet"],Item:{id:"minecraft:honeycomb",count:6}}
+cmd summon minecraft:item 0.5 150.2 0.5 {PickupDelay:32767s,Tags:["stock_void_contact","PreventRemoteMovement"],Item:{id:"minecraft:honeycomb",count:8}}
+cmd summon minecraft:item 1.5 149.5 0.5 {NoGravity:1b,PickupDelay:2000s,Tags:["stock_void_protected","PreventRemoteMovement"],Item:{id:"minecraft:honeycomb",count:5}}
+cmd summon minecraft:item 13.5 150.2 0.5 {PickupDelay:32767s,Tags:["stock_void_secondary","PreventRemoteMovement"],Item:{id:"minecraft:honeycomb",count:4}}
+tick 100
+cmd execute unless entity @e[type=minecraft:item,tag=stock_void_magnet] unless entity @e[type=minecraft:item,tag=stock_void_contact] if entity @e[type=minecraft:item,tag=stock_void_protected,nbt={Item:{count:5}}] if entity @e[type=minecraft:item,tag=stock_void_secondary,nbt={Item:{count:4}}] unless data block 0 149 0 Items[0] unless data block 13 149 0 Items[0]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[13.5,149.5,0.02]}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":7}
+client close_screen
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[13.5,149,-2.5],"yaw":0,"pitch":30}
+client hotbar_select {"slot":8}
+client look_at {"pos":[13.5,149.5,0.02]}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":7}
+client-step 24 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{GroundVoid:75}}}] unless entity @e[type=minecraft:item,tag=stock_void_magnet] unless entity @e[type=minecraft:item,tag=stock_void_contact] if entity @e[type=minecraft:item,tag=stock_void_secondary,nbt={Item:{count:4}}] unless data block 0 149 0 Items[0] unless data block 13 149 0 Items[0]
+expect ^Test passed$
+cmd clear TestClient minecraft:honeycomb 0
+expect ^Found 7 matching item
+client assert_no_render_errors
+client close_screen
+client disconnect
+stop

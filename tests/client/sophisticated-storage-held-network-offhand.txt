@@ -1,0 +1,155 @@
+# A marked offhand Tank uses real Survival directional port clicks. An inert main-hand stack stays put; an empty main hand also allows a cold transfer.
+seed 2091
+area 1023 95 1018 1033 108 1032
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd setworldspawn 1029 100 1022
+cmd forceload add 1024 1024 1031 1031
+cmd fill 1024 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1024 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:controller[opaque=true]
+cmd setblock 1025 100 1024 sophisticatedstorage:storage_input[opaque=true]
+cmd setblock 1026 100 1025 sophisticatedstorage:cherry_storage_connector[opaque=true]
+cmd setblock 1027 100 1025 sophisticatedstorage:tank[facing=north]
+cmd setblock 1028 100 1025 sophisticatedstorage:tank[facing=north]
+cmd setblock 1029 100 1025 sophisticatedstorage:tank[facing=north]
+cmd setblock 1029 100 1024 sophisticatedstorage:storage_output[opaque=true]
+cmd data merge block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:2600},TankMark:41}
+cmd data merge block 1028 100 1025 {tankFluid:{id:"minecraft:water",amount:2400},TankMark:42}
+cmd data merge block 1029 100 1025 {TankMark:43}
+tick 10
+client join
+client wait_resource_pack
+cmd item replace entity TestClient hotbar.0 with minecraft:stick[minecraft:custom_data={OtherHand:44}] 2
+cmd item replace entity TestClient weapon.offhand with sophisticatedstorage:tank[minecraft:max_stack_size=1,minecraft:custom_data={Carrier:45,"sophisticatedstorage:tank_item_mode":"dispense_fluid","pumpkin:portable_block_entity":{id:"sophisticatedstorage:tank",tankFluid:{id:"minecraft:water",amount:1250}}}] 1
+client hotbar_select {"slot":0}
+cmd tp TestClient 1029.5 100 1022.5 0 0
+client wait_position {"pos":[1029.5,100,1022.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if block 1029 100 1024 sophisticatedstorage:storage_output[opaque=true] if block 1025 100 1024 sophisticatedstorage:storage_input[opaque=true] if block 1029 100 1023 minecraft:air
+expect ^Test passed$
+cmd execute if data block 1027 100 1025 {TankMark:41,tankFluid:{id:"minecraft:water",amount:2600}}
+expect ^Test passed$
+cmd execute if data block 1028 100 1025 {TankMark:42,tankFluid:{id:"minecraft:water",amount:2400}}
+expect ^Test passed$
+cmd execute if data block 1029 100 1025 {TankMark:43} unless data block 1029 100 1025 tankFluid
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Carrier:45,"sophisticatedstorage:tank_item_mode":"dispense_fluid","pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1250}}}}}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{OtherHand:44}}}]
+expect ^Test passed$
+client look_at {"pos":[1029.5,100.5,1024.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[1029,100,1024]}
+client-step 16 use {"ticks":1}
+cmd execute if block 1029 100 1024 sophisticatedstorage:storage_output[opaque=true] if block 1025 100 1024 sophisticatedstorage:storage_input[opaque=true] if block 1029 100 1023 minecraft:air
+expect ^Test passed$
+cmd execute if data block 1027 100 1025 {TankMark:41,tankFluid:{id:"minecraft:water",amount:2600}}
+expect ^Test passed$
+cmd execute if data block 1028 100 1025 {TankMark:42,tankFluid:{id:"minecraft:water",amount:2400}}
+expect ^Test passed$
+cmd execute if data block 1029 100 1025 {TankMark:43} unless data block 1029 100 1025 tankFluid
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Carrier:45,"sophisticatedstorage:tank_item_mode":"dispense_fluid","pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1250}}}}}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{OtherHand:44}}}]
+expect ^Test passed$
+cmd tp TestClient 1025.5 100 1022.5 0 0
+client wait_position {"pos":[1025.5,100,1022.5],"tolerance":0.2}
+client wait_chunks
+client look_at {"pos":[1025.5,100.5,1024.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+# A real main-hand block placement wins. Carrier prediction must not promote offhand use over it.
+cmd item replace entity TestClient hotbar.2 with minecraft:cobblestone 2
+client hotbar_select {"slot":2}
+client-step 16 use {"ticks":1}
+cmd execute if block 1025 100 1023 minecraft:cobblestone if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:1}] if data entity TestClient Inventory[{Slot:-106b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1250}}}}}] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:2600}} if data block 1028 100 1025 {tankFluid:{id:"minecraft:water",amount:2400}}
+expect ^Test passed$
+cmd setblock 1025 100 1023 minecraft:air
+client hotbar_select {"slot":0}
+client look_at {"pos":[1025.5,100.5,1024.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 1027 100 1025 {TankMark:41,tankFluid:{id:"minecraft:water",amount:3000}}
+expect ^Test passed$
+cmd execute if data block 1028 100 1025 {TankMark:42,tankFluid:{id:"minecraft:water",amount:3000}}
+expect ^Test passed$
+cmd execute if data block 1029 100 1025 {TankMark:43} unless data block 1029 100 1025 tankFluid
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Carrier:45,"sophisticatedstorage:tank_item_mode":"dispense_fluid","pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:250}}}}}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{OtherHand:44}}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+cmd tp TestClient 1025.5 100 1022.5 0 0
+client wait_position {"pos":[1025.5,100,1022.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data block 1027 100 1025 {TankMark:41,tankFluid:{id:"minecraft:water",amount:3000}}
+expect ^Test passed$
+cmd execute if data block 1028 100 1025 {TankMark:42,tankFluid:{id:"minecraft:water",amount:3000}}
+expect ^Test passed$
+cmd execute if data block 1029 100 1025 {TankMark:43} unless data block 1029 100 1025 tankFluid
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Carrier:45,"sophisticatedstorage:tank_item_mode":"dispense_fluid","pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:250}}}}}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{OtherHand:44}}}]
+expect ^Test passed$
+client look_at {"pos":[1025.5,100.5,1024.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 1027 100 1025 {TankMark:41,tankFluid:{id:"minecraft:water",amount:3000}}
+expect ^Test passed$
+cmd execute if data block 1028 100 1025 {TankMark:42,tankFluid:{id:"minecraft:water",amount:3000}}
+expect ^Test passed$
+cmd execute if data block 1029 100 1025 {TankMark:43,tankFluid:{id:"minecraft:water",amount:250}}
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Carrier:45,"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{OtherHand:44}}}]
+expect ^Test passed$
+# Check empty main hand independently. Move the same paid tank through the main-hand
+# slot to change its released mode, then return it to offhand before the measured use.
+client hotbar_select {"slot":1}
+client-step 12 key_press {"mapping":"key.swapOffhand","ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1}] unless data entity TestClient Inventory[{Slot:-106b}]
+expect ^Test passed$
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":-1}
+client-step 8 sneak {"phase":"release","ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Carrier:45,"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}]
+expect ^Test passed$
+client-step 12 key_press {"mapping":"key.swapOffhand","ticks":1}
+cmd data merge block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:400}}
+cmd data merge block 1028 100 1025 {tankFluid:{id:"minecraft:water",amount:350}}
+client look_at {"pos":[1025.5,100.5,1024.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:400}} if data block 1028 100 1025 {tankFluid:{id:"minecraft:water",amount:350}} if data block 1029 100 1025 {tankFluid:{id:"minecraft:water",amount:250}}
+expect ^Test passed$
+cmd tp TestClient 1029.5 100 1022.5 0 0
+client wait_position {"pos":[1029.5,100,1022.5],"tolerance":0.2}
+client look_at {"pos":[1029.5,100.5,1024.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[1029,100,1024]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 1027 100 1025 {TankMark:41} if data block 1028 100 1025 {TankMark:42} if data block 1029 100 1025 {TankMark:43} unless data block 1027 100 1025 tankFluid unless data block 1028 100 1025 tankFluid unless data block 1029 100 1025 tankFluid
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{Carrier:45,"sophisticatedstorage:tank_item_mode":"collect_fluid","pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1000}}}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{OtherHand:44}}}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+# A genuine vanilla Note Block still handles ordinary vanilla tuning.
+cmd setblock 1030 100 1024 minecraft:note_block[instrument=basedrum,note=0,powered=false]
+client look_at {"pos":[1030.5,100.5,1024.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,100,1024]}
+client-step 16 use {"ticks":1}
+cmd execute if block 1030 100 1024 minecraft:note_block[note=1,powered=false] if data entity TestClient Inventory[{Slot:-106b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1000}}}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

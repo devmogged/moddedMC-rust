@@ -169,6 +169,7 @@
     "quark.jei.hint.ancient_tome",
     "quark.misc.ancient_tome_tooltip",
     "quark.misc.ancient_tome_tooltip_any",
+    "quark.subtitles.parrot_egg",
     "advancements.quark.throw_parrot_egg.title",
     "advancements.quark.throw_parrot_egg.description",
     "advancements.quark.overlevel_enchant.title",
@@ -256,6 +257,7 @@
     "quark.subtitles.shiba_hurt"
   ],
   "legacy_signs": ["ancient", "azalea", "blossom"],
+  "equipment_overlays": true,
   "texture_aliases": {
     "textures/entity/toretoise/base.png": "textures/model/entity/toretoise/base.png",
     "textures/entity/toretoise/ore1.png": "textures/model/entity/toretoise/ore1.png",

@@ -62,6 +62,17 @@ unsafe extern "C" fn started() {
 }
 
 impl Lifecycle {
+    /// Require the optional server-started registration before installing a callback.
+    pub fn require_started(self) -> Result<Self, InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::LifecycleV1, on_started))
+            .ok_or(InterfaceUnavailable {
+                name: abi::LIFECYCLE,
+                version: 1,
+            })?;
+        Ok(self)
+    }
+
     pub fn on_started(
         self,
         registry: &mut Registry<'_>,

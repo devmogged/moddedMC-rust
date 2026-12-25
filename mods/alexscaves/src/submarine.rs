@@ -1,22 +1,25 @@
 //! Driver, hull and controls for the Alex's Caves 2.0.2 Submarine.
 
+mod hull;
+
 use std::{
     collections::BTreeMap,
     sync::{Mutex, OnceLock},
 };
 
+use hull::Hull;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{
-        EntityChange, PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD, PLAYER_INPUT_LEFT,
-        PLAYER_INPUT_RIGHT, SET_YAW, SOUND_NEUTRAL, SeatPolicy, seat_rider,
+        CollisionBox, EntityChange, PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD, PLAYER_INPUT_LEFT,
+        PLAYER_INPUT_RIGHT, RotatedBox, SET_YAW, SOUND_NEUTRAL, SeatPolicy, seat_rider,
     },
     content::World,
     effects::{self, Effects},
-    entities::{self, Entities, EntitiesExtension, Entity},
+    entities::{self, ENTITY_SNEAKING, Entities, EntitiesExtension, Entity},
     fluid_world::{self, FluidContact, FluidGeometry},
     interaction::{self, InteractionExtension, UseItem, UseMob, UseResult},
-    loaded_volume::{self, LoadedVolume},
+    loaded_volume::{self, Contacts, LoadedVolume},
     mobs::{self, Mobs},
     native_entity::{
         self, Actor, ActorKind, ActorPlayerTransaction, Actors, Controls, Event, PayloadEdit,
@@ -28,7 +31,6 @@ use moddedmc_api::{
     stacks::{self, ItemStacks},
     tags::{self, Tags},
 };
-use serde::{Deserialize, Serialize};
 
 pub(crate) const ID: &str = "alexscaves:submarine";
 const SURFACE: &str = "alexscaves:submarine_surface";
@@ -62,6 +64,7 @@ struct Api {
     fluid: FluidContact,
     geometry: FluidGeometry,
     volume: LoadedVolume,
+    contacts: Contacts,
 }
 
 static API: OnceLock<Api> = OnceLock::new();
@@ -74,9 +77,43 @@ struct Maintenance {
     slot: u32,
     expected_stack: Vec<u8>,
     next_stack: Vec<u8>,
-    expected_hull: Vec<u8>,
-    next_hull: Vec<u8>,
-    sound: &'static str,
+    care: Care,
+}
+
+#[derive(Clone, Copy)]
+enum Care {
+    Wax,
+    StripWax,
+    Scrape,
+    Repair,
+}
+
+impl Care {
+    fn apply(self, hull: &mut Hull, actor: Entity<'_>) -> Option<&'static str> {
+        let cue = match self {
+            Self::StripWax if hull.waxed => {
+                hull.oxidize_time = Some(hull::oxidation_interval(actor)?);
+                hull.waxed = false;
+                "minecraft:item.axe.wax_off"
+            }
+            Self::Scrape if !hull.waxed && hull.oxidation > 0 => {
+                hull.oxidize_time = Some(hull::oxidation_interval(actor)?);
+                hull.oxidation -= 1;
+                "minecraft:item.axe.scrape"
+            }
+            Self::Wax if !hull.waxed => {
+                hull.waxed = true;
+                "minecraft:item.honeycomb.wax_on"
+            }
+            Self::Repair if hull.damage > 0 => {
+                hull.damage -= 1;
+                hull.damage_sustained = 0.;
+                "alexscaves:submarine_repair"
+            }
+            _ => return None,
+        };
+        Some(cue)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -85,44 +122,9 @@ struct Drive {
     up: u8,
     down: u8,
     floodlight_cooldown: u8,
+    floodlight_input: Option<i32>,
+    ink_blackout: bool,
     motion: [f64; 3],
-}
-
-/// Deliberately separate stable data from input leases and per-tick velocity.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Hull {
-    kind: String,
-    version: u8,
-    lights: bool,
-    damage: u8,
-    oxidation: u8,
-    waxed: bool,
-    initial_yaw: Option<f32>,
-}
-
-impl Hull {
-    fn new(yaw: Option<f32>) -> Self {
-        Self {
-            kind: ID.into(),
-            version: 1,
-            lights: false,
-            damage: 0,
-            oxidation: 0,
-            waxed: false,
-            initial_yaw: yaw,
-        }
-    }
-
-    fn read(bytes: &[u8]) -> Option<Self> {
-        let hull: Self = serde_json::from_slice(bytes).ok()?;
-        (hull.kind == ID
-            && hull.version == 1
-            && hull.damage <= 4
-            && hull.oxidation <= 3
-            && hull.initial_yaw.is_none_or(f32::is_finite))
-        .then_some(hull)
-    }
 }
 
 struct HullFactory;
@@ -143,6 +145,18 @@ impl ProjectileFactory for HullFactory {
         hull.damage = bounded_release_field(summon, "DamageLevel", 4)?;
         hull.lights = bounded_release_field(summon, "LightsOn", 1)? != 0;
         hull.waxed = bounded_release_field(summon, "Waxed", 1)? != 0;
+        if let Some(ticks) = summon.number("OxidizeTime") {
+            if !ticks.is_finite() || ticks.fract() != 0. || !(0. ..=72_000.).contains(&ticks) {
+                return None;
+            }
+            hull.oxidize_time = Some(ticks as u32);
+        }
+        if let Some(debt) = summon.number("DamageSustained") {
+            if !debt.is_finite() || !(-1. ..10.).contains(&debt) {
+                return None;
+            }
+            hull.damage_sustained = debt.trunc();
+        }
         serde_json::to_vec(&hull).ok()
     }
 }
@@ -156,8 +170,12 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let actors = native_entity::require()?;
     actors.require_seats()?;
     actors.require_seat_policies()?;
+    actors.require_damage_details()?;
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::GlobalLookup)?;
+    entities.require_extension(EntitiesExtension::CombatRandom)?;
+    entities.require_extension(EntitiesExtension::Carriers)?;
     let interact = interaction::require()?;
     interact.require_extension(InteractionExtension::ImmediateItemUse)?;
     interact.require_extension(InteractionExtension::ActorUse)?;
@@ -179,6 +197,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
         fluid: fluid_world::require_contact()?,
         geometry: fluid_world::require_geometry()?,
         volume: loaded_volume::require()?,
+        contacts: loaded_volume::require_contacts()?,
     });
     Ok(())
 }
@@ -191,8 +210,18 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
     api.named
         .register_physical::<HullFactory>(registry, ID, WIDTH, HEIGHT)?;
+    api.actors.on_damage(registry, |event| {
+        crate::quarry::hurt(&event)
+            .or_else(|| crate::gum_worm::hurt(&event))
+            .unwrap_or_else(|| hull::hurt(event))
+    })?;
     let interact = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    interact.on_use_actor(registry, maintain)?;
+    interact.on_use_actor(registry, |use_actor| {
+        match crate::nuclear_bomb::defuse(use_actor) {
+            UseResult::Pass => maintain(use_actor),
+            handled => handled,
+        }
+    })?;
     crate::submarine_visual::register(registry)?;
     for (id, label, key, phases) in [
         (
@@ -235,7 +264,7 @@ pub(crate) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     let (Some(api), Some(kind), Some(player)) = (API.get(), KIND.get(), ctx.player) else {
         return UseResult::Fail;
     };
-    let Some((position, yaw)) = placement_hit(api, ctx.world, player) else {
+    let Some((position, yaw)) = deployment_hit(ctx.world, player) else {
         return UseResult::Pass;
     };
     let (min, max) = hull_box(position);
@@ -307,6 +336,76 @@ pub(crate) fn from_assembly(world: World<'_>, position: [f64; 3], yaw: f32) -> b
     )
 }
 
+pub(crate) fn from_ruin(world: World<'_>, marker: Pos, damaged: bool) -> bool {
+    let (Some(api), Some(kind)) = (API.get(), KIND.get()) else {
+        return false;
+    };
+    let [x0, x1, x2, x3] = marker.x.to_be_bytes();
+    let [y0, y1, y2, y3] = marker.y.to_be_bytes();
+    let [z0, z1, z2, z3] = marker.z.to_be_bytes();
+    // A marker is in the original Overworld ruin. Its assigned UUID lets the
+    // next tick retire a marker if its live hull has already been published.
+    let uuid = [
+        0xa1, 0xc5, x0, x1, x2, x3, 0x80, y0, 0x80, y1, y2, y3, z0, z1, z2, z3,
+    ];
+    if api.entities.with_entity_uuid(world, uuid, |_, actor| {
+        api.actors
+            .data(actor)
+            .is_some_and(|data| Hull::read(&data).is_some())
+    }) == Some(true)
+    {
+        return true;
+    }
+    let Some(position) = ruin_position(api, world, marker) else {
+        return false;
+    };
+    let Some(roll) = world.random_int(1 << 24) else {
+        return false;
+    };
+    let mut hull = Hull::new(Some((roll as f32) * (360.0 / (1 << 24) as f32)));
+    hull.damage = if damaged { 4 } else { 0 };
+    hull.oxidation = if damaged { 3 } else { 2 };
+    let Ok(data) = serde_json::to_vec(&hull) else {
+        return false;
+    };
+    api.actors.spawn(
+        &world,
+        *kind,
+        &Spawn {
+            uuid,
+            position,
+            width: WIDTH,
+            height: HEIGHT,
+            physics: true,
+            data: &data,
+        },
+    )
+}
+
+fn ruin_position(api: &Api, world: World<'_>, marker: Pos) -> Option<[f64; 3]> {
+    let mut p = [
+        f64::from(marker.x) + 0.5,
+        f64::from(marker.y) + 0.5,
+        f64::from(marker.z) + 0.5,
+    ];
+    loop {
+        let (min, max) = hull_box(p);
+        // The authored marker is cave air. Move upward one exact cell at a
+        // time if the native hull's body can't occupy that height. Unloaded
+        // chunks are not empty space, and the active marker retries later.
+        if !api.volume.inspect(world, min, max, &[])?.blocked {
+            let shape = RotatedBox {
+                bounds: CollisionBox { min, max },
+                yaw_degrees: 0.0,
+            };
+            if api.contacts.entities(world, shape, -1)?.is_empty() {
+                return Some(p);
+            }
+        }
+        p[1] += 1.0;
+    }
+}
+
 fn sound(api: &Api, world: World<'_>, at: [f64; 3], id: &str) {
     let _ = api
         .effects
@@ -326,13 +425,13 @@ fn debit_one(bytes: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn maintain(ctx: &mut UseMob<'_>) -> UseResult {
+    if ctx.sneaking {
+        return UseResult::Pass;
+    }
     let (Some(api), Some(player), Some(actor)) = (API.get(), ctx.player, ctx.mob) else {
         return UseResult::Pass;
     };
-    let Some(expected_hull) = api.actors.data(actor) else {
-        return UseResult::Pass;
-    };
-    let Some(mut hull) = Hull::read(&expected_hull) else {
+    let Some(hull) = api.actors.data(actor).as_deref().and_then(Hull::read) else {
         return UseResult::Pass;
     };
     let slot = if ctx.main_hand {
@@ -347,26 +446,21 @@ fn maintain(ctx: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     };
     let scraping = api.tags.contains("item", "minecraft:axes", &item);
-    let sound = if scraping && hull.waxed {
-        hull.waxed = false;
-        "minecraft:item.axe.wax_off"
+    let care = if scraping && hull.waxed {
+        Care::StripWax
     } else if scraping && hull.oxidation > 0 {
-        hull.oxidation -= 1;
-        "minecraft:item.axe.scrape"
+        Care::Scrape
     } else if item == "minecraft:honeycomb" && !hull.waxed {
-        hull.waxed = true;
-        "minecraft:item.honeycomb.wax_on"
+        Care::Wax
     } else if item == "minecraft:copper_ingot" && hull.damage > 0 {
-        hull.damage -= 1;
-        "alexscaves:submarine_repair"
+        Care::Repair
     } else {
         return UseResult::Pass;
     };
-    let (Some(player), Some(actor), Some(expected_stack), Ok(next_hull)) = (
+    let (Some(player), Some(actor), Some(expected_stack)) = (
         api.mobs.uuid(player),
         api.mobs.uuid(actor),
         ctx.stack.read(),
-        serde_json::to_vec(&hull),
     ) else {
         return UseResult::Fail;
     };
@@ -392,9 +486,7 @@ fn maintain(ctx: &mut UseMob<'_>) -> UseResult {
             slot,
             expected_stack,
             next_stack,
-            expected_hull,
-            next_hull,
-            sound,
+            care,
         },
     );
     UseResult::Consume
@@ -408,6 +500,21 @@ fn settle_maintenance(api: &Api, world: World<'_>, actor: Actor<'_>) {
         return;
     };
     let Some(view) = actor.entity.view() else {
+        return;
+    };
+    // A native actor tick may age the hull after the packet staged its hand.
+    // Apply the admitted operation to the current actor image in the serialized
+    // Tick callback, then compare those exact bytes together with the paid slot.
+    let Some(expected_hull) = actor.data() else {
+        return;
+    };
+    let Some(mut hull) = Hull::read(&expected_hull) else {
+        return;
+    };
+    let (Some(cue), Ok(next_hull)) = (
+        edit.care.apply(&mut hull, actor.entity),
+        serde_json::to_vec(&hull),
+    ) else {
         return;
     };
     let _ = api.entities.with_entity(world, id, |player| {
@@ -429,17 +536,19 @@ fn settle_maintenance(api: &Api, world: World<'_>, actor: Actor<'_>) {
                     replacement: &edit.next_stack,
                 }],
                 PayloadEdit {
-                    expected: &edit.expected_hull,
-                    replacement: &edit.next_hull,
+                    expected: &expected_hull,
+                    replacement: &next_hull,
                 },
             )
         {
-            sound(api, world, view.position, edit.sound);
+            sound(api, world, view.position, cue);
         }
     });
 }
 
-fn placement_hit(api: &Api, world: World<'_>, player: Entity<'_>) -> Option<([f64; 3], f32)> {
+/// The shared released five-block deployment outline, including any fluid.
+pub(crate) fn deployment_hit(world: World<'_>, player: Entity<'_>) -> Option<([f64; 3], f32)> {
+    let api = API.get()?;
     let view = player.view()?;
     let mut eye = view.position;
     eye[1] += player.eye_height()?;
@@ -497,6 +606,11 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
         let _ = MAINTENANCE.lock().unwrap().remove(&actor.uuid);
         return DRIVING.lock().unwrap().remove(&actor.uuid).is_some();
     }
+    // Settle first, then load one current image. Reusing the state that
+    // preceded the paid hand operation could overwrite its wax/repair.
+    if event.phase == Phase::Tick {
+        settle_maintenance(api, event.world, actor);
+    }
     let Some(mut hull) = actor.data().as_deref().and_then(Hull::read) else {
         return false;
     };
@@ -511,18 +625,17 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
                     yaw,
                     ..Default::default()
                 });
-                if let Ok(data) = serde_json::to_vec(&hull) {
-                    let _ = actor.set_data(&data);
-                }
             }
-            true
+            hull.on_load(actor.entity);
+            serde_json::to_vec(&hull).is_ok_and(|data| actor.set_data(&data))
         }
         Phase::Used if hull.damage < 4 => event
             .player
             .as_ref()
             .and_then(|player| {
                 player.with_entity_context(|_, rider| {
-                    rider.vehicle().is_none()
+                    rider.flags() & ENTITY_SNEAKING == 0
+                        && rider.vehicle().is_none()
                         && actor.entity.seat_occupant(HELM).is_none()
                         && actor.mount_seat(rider, HELM, false)
                 })
@@ -530,7 +643,37 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
             .unwrap_or(false),
         Phase::Used => true,
         Phase::Tick => {
-            settle_maintenance(api, event.world, actor);
+            let (light, blocked_by_ink) =
+                DRIVING
+                    .lock()
+                    .unwrap()
+                    .get_mut(&actor.uuid)
+                    .map_or((false, false), |drive| {
+                        let light = drive
+                            .floodlight_input
+                            .take()
+                            .is_some_and(|rider| actor.entity.seat_occupant(HELM) == Some(rider));
+                        (light, std::mem::take(&mut drive.ink_blackout))
+                    });
+            if light {
+                hull.lights = !hull.lights;
+            }
+            if blocked_by_ink {
+                hull.lights = false;
+            }
+            if (hull.age(actor.entity) || light || blocked_by_ink)
+                && !serde_json::to_vec(&hull).is_ok_and(|data| actor.set_data(&data))
+            {
+                return false;
+            }
+            if light && let Some(view) = actor.entity.view() {
+                let cue = if hull.lights {
+                    "alexscaves:submarine_light_on"
+                } else {
+                    "alexscaves:submarine_light_off"
+                };
+                sound(api, event.world, view.position, cue);
+            }
             tick(api, event.world, actor, &hull);
             if let Some(view) = actor.entity.view() {
                 crate::submarine_visual::draw(
@@ -566,9 +709,6 @@ fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
         if api.actors.passenger_seat(actor, player.id()) != Some(HELM) {
             return;
         }
-        let Some(mut hull) = api.actors.data(actor).as_deref().and_then(Hull::read) else {
-            return;
-        };
         let Some(uuid) = api.mobs.uuid(actor) else {
             return;
         };
@@ -579,23 +719,7 @@ fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
             (DIVE, ACTION_PRESSED | ACTION_HELD) => drive.down = VERTICAL_INPUT_TICKS,
             (LIGHTS, ACTION_PRESSED) if drive.floodlight_cooldown == 0 => {
                 drive.floodlight_cooldown = LIGHT_TOGGLE_TICKS;
-                drop(driving);
-                hull.lights = !hull.lights;
-                if let Ok(data) = serde_json::to_vec(&hull)
-                    && api.actors.set_data(actor, &data)
-                    && let Some(view) = actor.view()
-                {
-                    sound(
-                        api,
-                        world,
-                        view.position,
-                        if hull.lights {
-                            "alexscaves:submarine_light_on"
-                        } else {
-                            "alexscaves:submarine_light_off"
-                        },
-                    );
-                }
+                drive.floodlight_input = Some(player.id());
             }
             _ => {}
         }
@@ -702,6 +826,23 @@ pub(crate) fn is_helm_rider(world: World<'_>, rider: Entity<'_>) -> bool {
 
 pub(crate) fn rider_lights(world: World<'_>, rider: Entity<'_>) -> bool {
     ridden_hull(world, rider).is_some_and(|hull| hull.lights)
+}
+
+/// A real projectile hit belongs to this hull. Its tick settles the
+/// blackout against the current payload, so it cannot replace a paid repair.
+pub(crate) fn ink_blackout(hull: Entity<'_>) -> Option<i32> {
+    let api = API.get()?;
+    // Native named actors still use the Interaction carrier's registry ID.
+    // Read the same exact type/version-checked hull payload as its own helm.
+    Hull::read(&api.actors.data(hull)?)?;
+    let uuid = api.mobs.uuid(hull)?;
+    DRIVING
+        .lock()
+        .unwrap()
+        .entry(uuid)
+        .or_default()
+        .ink_blackout = true;
+    hull.seat_occupant(HELM)
 }
 
 fn ridden_hull(world: World<'_>, rider: Entity<'_>) -> Option<Hull> {

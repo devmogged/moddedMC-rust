@@ -1,13 +1,13 @@
 //! Six-facing portable interface. Create owns the moving energy stores.
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    content::{self, Block, Content, Placement, ShapeBox, State, World},
+    content::{self, Block, Content, ContentEvent, Placement, ShapeBox, State, World},
     services::create_mounted_energy::{self, MountedEnergy},
     services::stationary_energy::settlement,
 };
 use std::{collections::HashMap, sync::OnceLock};
 
-const ID: &str = "createaddition:portable_energy_interface";
+const ID: &str = crate::release_machine_owners::PORTABLE_ENERGY_INTERFACE[0];
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static MOUNTED: OnceLock<MountedEnergy> = OnceLock::new();
@@ -26,6 +26,17 @@ fn states() -> &'static HashMap<u32, u8> {
 pub(crate) fn handles(state: u32) -> bool {
     states().contains_key(&state)
 }
+pub(crate) fn visual_events(world: World<'_>, events: &[ContentEvent]) {
+    if let Some(owner) = MOUNTED.get() {
+        let docks: Vec<_> = events
+            .iter()
+            .copied()
+            .filter(|event| handles(event.state) || handles(event.previous))
+            .collect();
+        owner.visual_events(world, &docks);
+    }
+}
+
 pub(crate) fn is_interface(world: World<'_>, pos: Pos) -> bool {
     let mut state = [content::UNLOADED_STATE];
     world.read(&[pos], &mut state) && handles(state[0])
@@ -133,6 +144,10 @@ pub(crate) fn register(
     reg: &mut Registry<'_>,
     place: content::Place,
 ) -> Result<(), RegistrationError> {
+    // The exact machine owner and independently generated display binding must agree.
+    if ID != crate::release_display_parts::portable_energy_interface::BLOCK {
+        return Err(RegistrationError::InvalidDefinition);
+    }
     let api = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
     let faces = [2u8, 0, 1, 3, 4, 5];
     let props: Vec<_> = faces
@@ -176,10 +191,12 @@ pub(crate) fn register(
             map_color: None,
         },
     )?;
-    if !MOUNTED
-        .get()
-        .ok_or(RegistrationError::InvalidDefinition)?
-        .declare_interface(ID)
+    let mounted = MOUNTED.get().ok_or(RegistrationError::InvalidDefinition)?;
+    if !mounted.declare_interface(ID)
+        || !mounted.declare_collar_profile(
+            ID,
+            crate::release_display_parts::portable_energy_interface::MOTION,
+        )
     {
         return Err(RegistrationError::InvalidDefinition);
     }

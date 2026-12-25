@@ -2,6 +2,7 @@ package dev.moddedmc.companion.mixin;
 
 import com.mojang.serialization.MapCodec;
 import dev.moddedmc.companion.MusketModelProperty;
+import dev.moddedmc.companion.WornCargoModelProperty;
 import net.minecraft.client.renderer.item.properties.conditional.ConditionalItemModelProperties;
 import net.minecraft.client.renderer.item.properties.conditional.ConditionalItemModelProperty;
 import net.minecraft.resources.Identifier;
@@ -23,5 +24,6 @@ abstract class MusketModelPropertiesMixin {
         ID_MAPPER.put(Identifier.fromNamespaceAndPath("musketmod", "loaded"), MusketModelProperty.LOADED.type());
         ID_MAPPER.put(Identifier.fromNamespaceAndPath("musketmod", "loading"), MusketModelProperty.LOADING.type());
         ID_MAPPER.put(Identifier.fromNamespaceAndPath("musketmod", "aiming"), MusketModelProperty.AIMING.type());
+        ID_MAPPER.put(Identifier.fromNamespaceAndPath("quark", "has_items"), WornCargoModelProperty.HAS_ITEMS.type());
     }
 }

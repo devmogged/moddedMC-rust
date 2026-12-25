@@ -1,0 +1,55 @@
+# Opposite-order alternatives give the Mixer, not the Press, the completed ordinary craft.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+datapack tests/fixtures/create-basin-ordered-tags ordered-crafts
+start
+cmd difficulty peaceful
+cmd datapack enable "file/ordered-crafts" last
+await 15 Loaded datapack 'ordered-crafts'
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 8.5 149 -1.5
+await-cmd 30 ^Test passed$ && execute if loaded -1 148 -2 if loaded 18 152 3
+cmd fill -1 148 -2 18 148 3 minecraft:stone
+cmd fill -1 149 -2 18 152 3 minecraft:air
+cmd setblock 1 149 2 create:basin
+cmd setblock 1 151 2 create:mechanical_press[facing=east]
+cmd setblock 0 151 2 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 0 151 2 Speed=128(?:\.0)? Stress= && kinetics 0 151 2 128
+cmd setblock 6 149 2 create:basin
+cmd setblock 6 151 2 create:mechanical_press[facing=east]
+cmd setblock 5 151 2 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 5 151 2 Speed=128(?:\.0)? Stress= && kinetics 5 151 2 128
+cmd setblock 11 149 2 create:basin
+cmd setblock 11 151 2 create:mechanical_press[facing=east]
+cmd setblock 10 151 2 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 10 151 2 Speed=128(?:\.0)? Stress= && kinetics 10 151 2 128
+cmd setblock 16 149 2 create:basin
+cmd setblock 16 151 2 create:mechanical_mixer
+cmd setblock 15 150 2 create:creative_motor[facing=up]
+cmd setblock 15 151 2 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 15 150 2 Speed=128(?:\.0)? Stress= && kinetics 15 150 2 128
+cmd data merge block 1 149 2 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:white_dye",count:2},{Slot:1,id:"minecraft:light_gray_dye",count:2}]}}
+cmd data merge block 6 149 2 {InputItems:{Size:9,Items:[{Slot:0,id:"createaddition:electrum_ingot",count:5},{Slot:1,id:"create_new_age:overcharged_iron",count:4}]}}
+cmd data merge block 11 149 2 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:orange_dye",count:2},{Slot:1,id:"minecraft:yellow_dye",count:2}]}}
+cmd data merge block 16 149 2 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:orange_dye",count:2},{Slot:1,id:"minecraft:yellow_dye",count:2}]}}
+cmd tick sprint 240t
+await 12 \[bot\].*commands.tick.sprint.report
+await-cmd 12 ^Test passed$ && execute if data block 1 149 2 OutputItems.Items[{id:"minecraft:calcite",count:1}] unless data block 1 149 2 OutputItems.Items[1] unless data block 1 149 2 InputItems.Items[0]
+await-cmd 12 ^Test passed$ && execute if data block 6 149 2 OutputItems.Items[{id:"createaddition:electrum_block",count:1}] unless data block 6 149 2 OutputItems.Items[1] unless data block 6 149 2 InputItems.Items[0]
+await-cmd 12 ^Test passed$ && execute if data block 11 149 2 InputItems.Items[{id:"minecraft:orange_dye",count:2}] if data block 11 149 2 InputItems.Items[{id:"minecraft:yellow_dye",count:2}] unless data block 11 149 2 OutputItems.Items[0]
+await-cmd 12 ^Test passed$ && execute if data block 16 149 2 OutputItems.Items[{id:"minecraft:ochre_froglight",count:1}] unless data block 16 149 2 OutputItems.Items[1] unless data block 16 149 2 InputItems.Items[0]
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 8.5 149 -1.5
+await-cmd 12 ^Test passed$ && execute if data block 1 149 2 OutputItems.Items[{id:"minecraft:calcite",count:1}] unless data block 1 149 2 OutputItems.Items[1] unless data block 1 149 2 InputItems.Items[0]
+await-cmd 12 ^Test passed$ && execute if data block 6 149 2 OutputItems.Items[{id:"createaddition:electrum_block",count:1}] unless data block 6 149 2 OutputItems.Items[1] unless data block 6 149 2 InputItems.Items[0]
+await-cmd 12 ^Test passed$ && execute if data block 11 149 2 InputItems.Items[{id:"minecraft:orange_dye",count:2}] if data block 11 149 2 InputItems.Items[{id:"minecraft:yellow_dye",count:2}] unless data block 11 149 2 OutputItems.Items[0]
+await-cmd 12 ^Test passed$ && execute if data block 16 149 2 OutputItems.Items[{id:"minecraft:ochre_froglight",count:1}] unless data block 16 149 2 OutputItems.Items[1] unless data block 16 149 2 InputItems.Items[0]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

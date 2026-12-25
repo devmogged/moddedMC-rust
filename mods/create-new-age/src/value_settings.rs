@@ -1,5 +1,5 @@
 //! Released New Age scroll behaviours through Create's shared value service.
-use crate::release_layouts::MOTOR_SCROLL;
+use crate::release_layouts::{EXTENSION_TARGET, MOTOR_SCROLL, MOTOR_TARGET};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -70,24 +70,22 @@ fn hit(tier: usize, facing: usize, face: usize, point: [f32; 3]) -> bool {
     if face >= 6 || facing >= 6 {
         return false;
     }
-    let center: [f32; 3] = if tier == 5 {
-        if face < 2 {
-            return false;
-        }
-        [
-            0.5 + NORMALS[face][0] * 4.5 / 16.,
-            9. / 16.,
-            0.5 + NORMALS[face][2] * 4.5 / 16.,
-        ]
-    } else {
-        if face / 2 == facing / 2 || (face == 0 && facing >= 2) {
-            return false;
-        }
-        let (distance, offset) = if tier < 3 { (4.5, -1.) } else { (5.5, 1.) };
-        std::array::from_fn(|axis| {
-            0.5 + (NORMALS[face][axis] * distance + NORMALS[facing][axis] * offset) / 16.
-        })
-    };
+    if tier < 5 {
+        let target = if tier < 3 {
+            MOTOR_TARGET
+        } else {
+            EXTENSION_TARGET
+        };
+        return target.matches(facing as u8, face as u8, point);
+    }
+    if face < 2 {
+        return false;
+    }
+    let center = [
+        0.5 + NORMALS[face][0] * 4.5 / 16.,
+        9. / 16.,
+        0.5 + NORMALS[face][2] * 4.5 / 16.,
+    ];
     point
         .into_iter()
         .zip(center)

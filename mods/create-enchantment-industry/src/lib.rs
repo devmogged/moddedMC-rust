@@ -33,6 +33,7 @@ mod processing_config;
 mod processing_rules;
 mod recipe_data;
 mod release_conditions;
+mod release_machine_recipes;
 mod release_triggers;
 
 moddedmc_api::export_mod!(content::EnchantmentIndustry);

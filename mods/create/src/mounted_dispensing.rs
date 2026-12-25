@@ -29,14 +29,32 @@ pub(crate) fn is_dispensing_storage(id: &str) -> bool {
     matches!(id, "minecraft:dispenser" | "minecraft:dropper")
 }
 
-/// The nine private slots are not part of GetAllItems. Refuse a still-powered
-/// native block rather than transferring a pending stationary dispenser tick.
+/// The nine private slots are not part of GetAllItems. The scheduled native
+/// pulse belongs to the old world cell; the carried machine only responds to
+/// its movement visits, even if the last stationary blockstate was triggered.
 pub(crate) fn capture(world: World<'_>, pos: Pos, entry: &PaletteEntry) -> Option<Tag> {
-    if entry.properties.get("triggered").map(String::as_str) != Some("false") {
+    if !matches!(
+        entry.properties.get("triggered").map(String::as_str),
+        Some("false" | "true")
+    ) {
         return None;
     }
     let mut tag: Tag = fastnbt::from_bytes(&world.block_entity(pos)?).ok()?;
-    if !matches!(tag.get("id"), Some(Value::String(id)) if id == &entry.name)
+    valid_private_inventory(&entry.name, &tag)?;
+    for key in ["x", "y", "z"] {
+        tag.remove(key);
+    }
+    Some(tag)
+}
+
+pub(crate) fn native_cart_inventory(id: &str, tag: &Tag) -> bool {
+    is_dispensing_storage(id)
+        && !tag.contains_key("lock")
+        && valid_private_inventory(id, tag).is_some()
+}
+
+fn valid_private_inventory(id: &str, tag: &Tag) -> Option<()> {
+    if !matches!(tag.get("id"), Some(Value::String(actual)) if actual == id)
         || [
             "LootTable",
             "LootTableSeed",
@@ -60,10 +78,7 @@ pub(crate) fn capture(world: World<'_>, pos: Pos, entry: &PaletteEntry) -> Optio
             }
         }
     }
-    for key in ["x", "y", "z"] {
-        tag.remove(key);
-    }
-    Some(tag)
+    Some(())
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -79,6 +94,10 @@ impl Actor {
             index,
             first_movement: true,
         }
+    }
+
+    pub(crate) fn block_index(&self) -> usize {
+        self.index as usize
     }
 
     pub(crate) fn tick(
@@ -187,6 +206,9 @@ fn closest_face(normal: [f64; 3]) -> usize {
 
 enum Action {
     Ordinary,
+    Firework,
+    NativeDispense,
+    SpawnEgg,
     EmptyBucket,
     Bottle,
     FilledBucket(String),
@@ -196,11 +218,21 @@ impl Action {
     fn dispenser(item: &Value) -> Option<Self> {
         let id = item_id(item)?;
         Some(match id {
+            "minecraft:firework_rocket" => Self::Firework,
+            "minecraft:splash_potion"
+            | "minecraft:lingering_potion"
+            | "minecraft:fire_charge"
+            | "minecraft:tnt" => Self::NativeDispense,
             "minecraft:bucket" => Self::EmptyBucket,
             "minecraft:glass_bottle" => Self::Bottle,
             "minecraft:water_bucket" => Self::FilledBucket("minecraft:water".into()),
             "minecraft:lava_bucket" => Self::FilledBucket("minecraft:lava".into()),
             _ => {
+                if moddedmc_api::projectile_world::require_mounted_spawn_eggs()
+                    .is_ok_and(|eggs| eggs.recognizes(id))
+                {
+                    return Some(Self::SpawnEgg);
+                }
                 if let Some(identity) = fluid_world::require_registration()
                     .ok()
                     .and_then(|api| api.by_bucket(id))
@@ -211,13 +243,14 @@ impl Action {
                 {
                     return Some(Self::FilledBucket(identity.source));
                 }
-                // A registered vanilla-special item must not silently eject
-                // through the ordinary path merely because it is unsupported.
-                if !id.strip_prefix("minecraft:").is_some_and(|path| {
-                    ["_hoe", "_pickaxe", "_axe", "_shovel"]
-                        .iter()
-                        .any(|suffix| path.ends_with(suffix))
-                }) {
+                // DispenserMovementBehaviour uses the same default as a
+                // mounted Dropper for vanilla items without a registered mounted
+                // action. Keep the remaining typed families out of loose output;
+                // an external mod may also contribute its own mounted behavior.
+                if !id
+                    .strip_prefix("minecraft:")
+                    .is_some_and(|path| !path.ends_with("_spawn_egg") && !path.ends_with("_bucket"))
+                {
                     return None;
                 }
                 Self::Ordinary
@@ -364,6 +397,48 @@ fn bottle_water(world: World<'_>, body: &mut Blocks, index: usize, outlet: Outle
     return_container(world, body, index, outlet, water_potion(world, outlet)?)
 }
 
+fn full_hive(world: World<'_>, outlet: Outlet) -> Option<(Pos, u32)> {
+    let target = outlet.target();
+    let expected = world.block_state(target)?;
+    let state = PaletteEntry::parse(&CONTENT.get()?.describe_state(expected)?);
+    (matches!(
+        state.name.as_str(),
+        "minecraft:beehive" | "minecraft:bee_nest"
+    ) && state
+        .properties
+        .get("honey_level")
+        .is_some_and(|level| level == "5"))
+    .then_some((target, expected))
+}
+
+fn bottle_hive(
+    world: World<'_>,
+    body: &mut Blocks,
+    index: usize,
+    outlet: Outlet,
+    selection: (usize, &Value),
+    target: (Pos, u32),
+) -> bool {
+    let (position, expected) = target;
+    let (slot, raw) = selection;
+    // Work on a staged cargo image. An unavailable outlet, return or stale hive
+    // must leave the paid bottle in the live contraption and its occupants untouched.
+    world.bottle_full_beehive(position, expected, || {
+        let mut staged = body.clone();
+        let result = plain_stack("minecraft:honey_bottle");
+        let Some(retained) = keep_container(&mut staged, index, &result) else {
+            return false;
+        };
+        if debit(&mut staged, index, slot, raw).is_none()
+            || (!retained && outlet.eject(world, &result).is_none())
+        {
+            return false;
+        }
+        *body = staged;
+        true
+    })
+}
+
 fn water_potion(world: World<'_>, outlet: Outlet) -> Option<Value> {
     let cell = fluid_world::require()
         .ok()?
@@ -480,12 +555,16 @@ fn visit(
         normal,
         motion,
     } = outlet;
-    let Some((slot_id, raw, action)) = select_stack(world, body, index, dropper, changed) else {
+    let Some((slot_id, raw, action)) = select_stack(world, body, index, dropper, false, changed)
+    else {
         sound(world, origin, "minecraft:block.dispenser.fail");
         return Some(());
     };
     let paid = stack_without_slot(&raw, 1);
     match action {
+        // Non-rail actors do not yet have native projectile settlement. They
+        // must not turn fireworks into loose items or debit an unpaid slot.
+        Action::Firework | Action::NativeDispense | Action::SpawnEgg => return Some(()),
         Action::Ordinary => {
             let item = fastnbt::to_bytes(&paid).ok()?;
             if !deliver(world, origin, normal, motion, &item) {
@@ -496,6 +575,15 @@ fn visit(
             pickup_bucket(world, body, index, outlet, &paid)?;
         }
         Action::Bottle => {
+            if let Some(target) = full_hive(world, outlet) {
+                if bottle_hive(world, body, index, outlet, (slot_id, &raw), target) {
+                    *changed = true;
+                    dispense_cue(world, origin, normal);
+                } else {
+                    sound(world, origin, "minecraft:block.dispenser.fail");
+                }
+                return Some(());
+            }
             if bottle_water(world, body, index, outlet).is_none() {
                 sound(world, origin, "minecraft:block.dispenser.fail");
                 return Some(());
@@ -546,6 +634,7 @@ fn select_stack(
     body: &mut Blocks,
     index: usize,
     dropper: bool,
+    archive_outputs: bool,
     changed: &mut bool,
 ) -> Option<(usize, Value, Action)> {
     let stacks = STACKS.get()?;
@@ -566,7 +655,14 @@ fn select_stack(
         }) else {
             continue;
         };
-        if amount <= 0 || (matches!(action, Action::FilledBucket(_)) && amount != 1) {
+        if amount <= 0
+            || (!archive_outputs
+                && matches!(
+                    action,
+                    Action::Firework | Action::NativeDispense | Action::SpawnEgg
+                ))
+            || (matches!(action, Action::FilledBucket(_)) && amount != 1)
+        {
             continue;
         }
         let info = stacks.info(&fastnbt::to_bytes(&sample).ok()?)?;
@@ -649,6 +745,10 @@ fn ejection(
 
 fn dispense_cue(world: World<'_>, pos: Pos, normal: [f64; 3]) {
     sound(world, pos, "minecraft:block.dispenser.dispense");
+    dispense_particles(world, pos, normal);
+}
+
+fn dispense_particles(world: World<'_>, pos: Pos, normal: [f64; 3]) {
     if let Some(effects) = EFFECTS.get() {
         let center = [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5);
         let mouth = std::array::from_fn(|i| center[i] + normal[i]);

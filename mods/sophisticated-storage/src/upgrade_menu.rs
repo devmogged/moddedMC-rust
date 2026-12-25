@@ -123,6 +123,7 @@ struct Session {
     editor: Editor,
     bank: Option<u64>,
     world: usize,
+    dimension: String,
     owner: String,
 }
 
@@ -171,11 +172,16 @@ fn panel(world: World<'_>, editor: Editor, upgrades: &[Option<Compound>]) -> Opt
         Kind::Jukebox(tier) => editor.anchor(tier).panel(world, upgrade)?,
         Kind::Cooking(kind) => {
             let automatic = cooking::automatic(upgrade);
+            let xp_button = manual_experience(upgrade).is_none();
             Panel {
                 title: cooking::title(kind, automatic),
-                slots: render(&State::read(upgrade)?, automatic)?,
+                slots: render(&State::read(upgrade)?, automatic, xp_button)?,
                 access: access().to_vec(),
-                buttons: &[ENABLED, XP, INPUT_FILTER, FUEL_FILTER],
+                buttons: if xp_button {
+                    &[ENABLED, XP, INPUT_FILTER, FUEL_FILTER]
+                } else {
+                    &[ENABLED]
+                },
             }
         }
     };
@@ -193,7 +199,14 @@ fn panel(world: World<'_>, editor: Editor, upgrades: &[Option<Compound>]) -> Opt
     Some(panel)
 }
 
-fn render(state: &State, automatic: bool) -> Option<Vec<Option<Vec<u8>>>> {
+fn manual_experience(upgrade: &Compound) -> Option<inventory_menu::ManagedContentExperience> {
+    if cooking::automatic(upgrade) {
+        return None;
+    }
+    inventory_menu::require_managed_content_experience().ok()
+}
+
+fn render(state: &State, automatic: bool, xp_button: bool) -> Option<Vec<Option<Vec<u8>>>> {
     let mut slots = vec![None; SLOTS];
     for (index, stack) in REAL.into_iter().zip(&state.slots) {
         if let Some(stack) = stack {
@@ -227,10 +240,12 @@ fn render(state: &State, automatic: bool) -> Option<Vec<Option<Vec<u8>>>> {
             "Enabled"
         },
     )?);
-    slots[XP] = Some(control_stack(
-        "minecraft:experience_bottle",
-        &format!("Collect Stored XP ({:.2})", state.xp),
-    )?);
+    if xp_button {
+        slots[XP] = Some(control_stack(
+            "minecraft:experience_bottle",
+            &format!("Collect Stored XP ({:.2})", state.xp),
+        )?);
+    }
     if automatic {
         slots[INPUT_FILTER] = Some(control_stack("minecraft:hopper", "Ingredient Filter")?);
         slots[FUEL_FILTER] = Some(control_stack("minecraft:coal", "Fuel Filter")?);
@@ -273,6 +288,7 @@ pub(crate) fn open(
                 editor,
                 bank: container.shared_bank_id(),
                 world: world.id(),
+                dimension: world.dimension_id()?.to_owned(),
                 owner: player.name().to_owned(),
             },
         );
@@ -364,15 +380,42 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
     let Some(upgrade) = upgrades[usize::from(editor.index)].as_mut() else {
         return;
     };
-    let applied = match editor.kind {
-        Kind::Cooking(kind) => replace_cooking(world, kind, upgrade, &inventory, &before, &after),
-        Kind::Jukebox(tier) => editor.anchor(tier).replace(upgrade, &before, &after),
+    let xp_on_take = matches!(editor.kind, Kind::Cooking(_))
+        .then(|| manual_experience(upgrade))
+        .flatten();
+    let points = match editor.kind {
+        Kind::Cooking(kind) => replace_cooking(
+            world,
+            kind,
+            upgrade,
+            &inventory,
+            &before,
+            &after,
+            xp_on_take.is_some(),
+        ),
+        Kind::Jukebox(tier) => editor
+            .anchor(tier)
+            .replace(upgrade, &before, &after)
+            .map(|()| 0),
     };
-    if applied.is_none() {
+    let Some(points) = points else {
         return;
-    }
+    };
     stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
-    if event.commit_external(|| container.commit(world, inventory)) {
+    let committed = if let Some(capability) = xp_on_take.filter(|_| points != 0) {
+        if let Some(bank) = container.shared_bank() {
+            bank.commit_workshop_experience(
+                world, &container, inventory, capability, &mut event, points,
+            )
+        } else {
+            container.commit_with(inventory, |cells| {
+                capability.commit(&mut event, cells, None, points)
+            })
+        }
+    } else {
+        event.commit_external(|| container.commit(world, inventory))
+    };
+    if committed {
         if matches!(editor.kind, Kind::Cooking(_)) {
             cooking::changed(world, container.position);
         }
@@ -390,7 +433,8 @@ fn replace_cooking(
     inventory: &Inventory,
     before: &[Option<&[u8]>],
     after: &[Option<&[u8]>],
-) -> Option<()> {
+    xp_on_take: bool,
+) -> Option<u32> {
     if before.len() != SLOTS || after.len() != SLOTS {
         return None;
     }
@@ -399,6 +443,7 @@ fn replace_cooking(
         Some(raw) => decode_stack(raw).map(Some),
         None => Some(None),
     };
+    let mut points = 0;
     for (index, slot) in REAL.into_iter().enumerate() {
         let (Some(old), Some(next)) = (decode(before[slot]), decode(after[slot])) else {
             return None;
@@ -420,9 +465,16 @@ fn replace_cooking(
         if index == 0 && cooking::different_input(&old, &next) {
             state.reset_input();
         }
+        if index == 2
+            && xp_on_take
+            && old.as_ref().and_then(cooking::count) > next.as_ref().and_then(cooking::count)
+        {
+            points = crafting::take_cooking_experience(&mut state.xp);
+        }
         state.slots[index] = next;
     }
-    state.write(upgrade)
+    state.write(upgrade)?;
+    Some(points)
 }
 
 pub(crate) fn action(world: World<'_>, player: &Player<'_>, tag: u64, id: u64) -> Option<()> {
@@ -485,7 +537,7 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, tag: u64, id: u64) -
             .then_some(());
         }
         ENABLED => state.disabled = !state.disabled,
-        XP => {
+        XP if manual_experience(upgrade).is_none() => {
             let points = state.xp.floor().min(i32::MAX as f32) as i32;
             if points == 0 {
                 return None;
@@ -581,6 +633,19 @@ pub(crate) fn refresh(world: World<'_>, pos: Pos) {
 
 /// Refresh already-open record panels on peer endpoints without scanning chunks.
 pub(crate) fn refresh_transport(world: World<'_>, pos: Pos, bank: Option<u64>) {
+    refresh_matching(world, pos, bank, |kind| matches!(kind, Kind::Jukebox(_)));
+}
+
+pub(crate) fn refresh_cooking(world: World<'_>, pos: Pos, bank: Option<u64>) {
+    refresh_matching(world, pos, bank, |kind| matches!(kind, Kind::Cooking(_)));
+}
+
+fn refresh_matching(
+    world: World<'_>,
+    pos: Pos,
+    bank: Option<u64>,
+    peer_panel: impl Fn(Kind) -> bool,
+) {
     let (Some(api), Some(&menu)) = (API.get(), MENU.get()) else {
         return;
     };
@@ -590,35 +655,39 @@ pub(crate) fn refresh_transport(world: World<'_>, pos: Pos, bank: Option<u64>) {
             sessions
                 .values()
                 .filter(|s| {
-                    s.world == world.id()
-                        && (s.editor.view.position == pos
-                            || bank.is_some()
-                                && s.bank == bank
-                                && matches!(s.editor.kind, Kind::Jukebox(_)))
+                    (s.world == world.id() && s.editor.view.position == pos)
+                        || (bank.is_some() && s.bank == bank && peer_panel(s.editor.kind))
                 })
                 .cloned()
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
     for s in sessions {
-        if !api.menus.is_open(world, menu, s.editor.id) {
-            continue;
-        }
-        let Some((container, _, upgrades)) = load(world, s.editor) else {
-            continue;
+        let refresh = |view_world: World<'_>| {
+            if view_world.id() != s.world || !api.menus.is_open(view_world, menu, s.editor.id) {
+                return;
+            }
+            let Some((container, _, upgrades)) = load(view_world, s.editor) else {
+                return;
+            };
+            let Some(panel) = panel(view_world, s.editor, &upgrades) else {
+                return;
+            };
+            if !api.menus.mutate(
+                view_world,
+                menu,
+                s.editor.id,
+                &panel.access,
+                &panel.slots,
+                || container.unchanged(view_world),
+            ) {
+                schedule_refresh(view_world, s.editor.view.position);
+            }
         };
-        let Some(panel) = panel(world, s.editor, &upgrades) else {
-            continue;
-        };
-        if !api.menus.mutate(
-            world,
-            menu,
-            s.editor.id,
-            &panel.access,
-            &panel.slots,
-            || container.unchanged(world),
-        ) {
-            schedule_refresh(world, s.editor.view.position);
+        if s.world == world.id() {
+            refresh(world);
+        } else if let Ok(worlds) = moddedmc_api::content::loaded_worlds::require() {
+            worlds.with_world(&s.dimension, refresh);
         }
     }
 }

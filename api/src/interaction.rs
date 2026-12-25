@@ -222,6 +222,57 @@ pub struct PlacedConsumable(&'static abi::PlacedConsumableV1);
 #[derive(Clone, Copy)]
 pub struct PlacedConsumableCells(&'static abi::PlacedConsumableV2);
 
+#[derive(Clone, Copy)]
+pub struct PlacedConsumableArchiveCells(&'static abi::PlacedConsumableV3);
+
+pub fn require_placed_consumable_archive_cells()
+-> Result<PlacedConsumableArchiveCells, InterfaceUnavailable> {
+    // SAFETY: this is the complete v3 table.
+    unsafe { crate::require_interface(abi::PLACED_CONSUMABLE, 3) }.map(PlacedConsumableArchiveCells)
+}
+
+impl PlacedConsumableArchiveCells {
+    /// In the owning mod's world tick, consume a single detached item from an
+    /// existing owned archive. Supply all loaded source cells with their full
+    /// native preimages; the replacements must match those preimages exactly.
+    /// The archive accounts for the debit and any native remainder, except
+    /// when the food fallback returns a remainder to a real player.
+    pub fn finish(
+        self,
+        world: World<'_>,
+        target: Entity<'_>,
+        stack: &[u8],
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        archive: crate::block_output::ArchiveEdit<'_>,
+        return_food_container: bool,
+    ) -> bool {
+        let Some(cells) = crate::multi_entity_cas::encode_participants(cells) else {
+            return false;
+        };
+        let Some(expected) = archive.expected else {
+            return false;
+        };
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: true,
+            expected: abi::Str::new(expected),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: all handles, descriptors and their buffers are borrowed through return.
+        unsafe {
+            (self.0.finish_archive_cells)(
+                world.raw(),
+                target.raw(),
+                abi::Str::new(stack),
+                cells.as_ptr(),
+                cells.len(),
+                &raw const archive,
+                return_food_container,
+            )
+        }
+    }
+}
+
 pub fn require_placed_consumable_cells() -> Result<PlacedConsumableCells, InterfaceUnavailable> {
     // SAFETY: this is the complete v2 table.
     unsafe { crate::require_interface(abi::PLACED_CONSUMABLE, 2) }.map(PlacedConsumableCells)
@@ -690,6 +741,8 @@ pub enum InteractionExtension {
     CaptureTargetMob,
     RestoreHeldMob,
     BlockUseAllowed,
+    /// `Interaction::on_player_melee_action`.
+    PlayerMeleeAdmission,
 }
 
 pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
@@ -995,7 +1048,54 @@ impl SecondaryBlockUse {
     }
 }
 
+/// Require authenticated growth and positioned drops before adopting this callback.
+pub fn require_use_ray_growth() -> Result<(), InterfaceUnavailable> {
+    if require()?
+        .0
+        .upto(std::mem::offset_of!(
+            abi::InteractionV1,
+            settle_growth_at_use_ray
+        ))
+        .is_none()
+    {
+        return Err(InterfaceUnavailable {
+            name: abi::INTERACTION,
+            version: 1,
+        });
+    }
+    Ok(())
+}
+
 impl PreUseRay<'_> {
+    /// Grow or duplicate the outline's exact cell. Survival pays one physical
+    /// item, Creative retains it, and an optional output lands at the native
+    /// contact point. The growth cue follows only a successful settlement.
+    pub fn settle_growth(&self, state: u32, replacement_state: u32, output: Option<&[u8]>) -> bool {
+        let Ok(interaction) = require() else {
+            return false;
+        };
+        let Some(api) = interaction.0.upto(std::mem::offset_of!(
+            abi::InteractionV1,
+            settle_growth_at_use_ray
+        )) else {
+            return false;
+        };
+        let edit = abi::UseRayGrowth {
+            state,
+            replacement_state,
+            expected_hand: abi::Str::new(self.stack_nbt),
+            output: abi::Str::new(output.unwrap_or_default()),
+        };
+        // SAFETY: the native use callback lends both handles and exact expected bytes.
+        unsafe {
+            ((&raw const (*api).settle_growth_at_use_ray).read())(
+                self.world.raw(),
+                self.player.raw(),
+                &raw const edit,
+            )
+        }
+    }
+
     /// Exchange a single noncreative item for the result. Creative keeps the
     /// input. The target's state and access are checked before inventory edits.
     /// Overflow from a survival exchange is journaled with the hand debit.
@@ -1201,6 +1301,63 @@ static PLAYER_BLOCK_PERMISSION: OnceLock<PlayerBlockPermissionCallback> = OnceLo
 pub type PreMine = fn(World<'_>, Entity<'_>, Pos, u32);
 /// Called before the server evaluates the player's attack weapon.
 pub type PreAttack = fn(World<'_>, Entity<'_>, Entity<'_>);
+
+#[derive(Clone, Copy)]
+pub enum PlayerMeleeKind<'a> {
+    Attack { target: Entity<'a> },
+    Swing { main_hand: bool },
+}
+
+/// Borrowed, read-only state just before a player's native attack or swing.
+pub struct PlayerMeleeAction<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub kind: PlayerMeleeKind<'a>,
+    pub attack_strength: f64,
+    pub swing_progress: f32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum PlayerMeleeDecision {
+    Vanilla = abi::player_melee_action::VANILLA,
+    Suppress = abi::player_melee_action::SUPPRESS,
+    RestartSwing = abi::player_melee_action::RESTART,
+}
+
+pub type PlayerMeleeCallback = fn(PlayerMeleeAction<'_>) -> PlayerMeleeDecision;
+static PLAYER_MELEE: OnceLock<PlayerMeleeCallback> = OnceLock::new();
+
+unsafe extern "C" fn player_melee_action(raw: *const abi::PlayerMeleeAction) -> u8 {
+    let vanilla = PlayerMeleeDecision::Vanilla as u8;
+    guard("player melee admission", vanilla, || {
+        // SAFETY: the host lends this context for the synchronous callback.
+        let Some(raw) = (unsafe { raw.as_ref() }) else {
+            return vanilla;
+        };
+        let (Some(callback), Some(world), Some(player)) = (
+            PLAYER_MELEE.get(),
+            World::borrowed(raw.world),
+            Entity::borrowed(raw.player),
+        ) else {
+            return vanilla;
+        };
+        let kind = if let Some(target) = Entity::borrowed(raw.target) {
+            PlayerMeleeKind::Attack { target }
+        } else {
+            PlayerMeleeKind::Swing {
+                main_hand: raw.main_hand,
+            }
+        };
+        callback(PlayerMeleeAction {
+            world,
+            player,
+            kind,
+            attack_strength: raw.attack_strength,
+            swing_progress: raw.swing_progress,
+        }) as u8
+    })
+}
 static PRE_MINE: OnceLock<PreMine> = OnceLock::new();
 static PRE_ATTACK: OnceLock<PreAttack> = OnceLock::new();
 
@@ -1404,7 +1561,7 @@ pub struct UseMob<'a> {
 }
 
 impl UseMob<'_> {
-    /// The exact entity-relative hit and native target facing for this click.
+    /// The exact entity-relative hit and native torso yaw (where available) for this click.
     pub fn hit(&self) -> Option<abi::EntityUseHit> {
         let api = self
             .api
@@ -1608,6 +1765,47 @@ impl MobContainers {
         matches!(hand, 0 | 1).then_some(MobRelease {
             main_hand: hand == 1,
         })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct ArmorStandChestSwap(InterfacePrefix<abi::ArmorStandChestSwapV1>);
+
+pub fn require_armor_stand_chest_swap() -> Result<ArmorStandChestSwap, InterfaceUnavailable> {
+    // SAFETY: the fixed v1 interface has a size word and one function.
+    unsafe {
+        InterfacePrefix::require(
+            abi::ARMOR_STAND_CHEST_SWAP,
+            1,
+            size_of::<abi::ArmorStandChestSwapV1>(),
+        )
+    }
+    .map(ArmorStandChestSwap)
+}
+
+impl ArmorStandChestSwap {
+    /// Exchange the exact physical chest stacks without reconstructing either.
+    /// Empty bytes mean the empty slot. The actual clicked native stand, both
+    /// empty live hands, non-crouching player, owner scope and durable record
+    /// must still match. This released opt-in interaction does not remove
+    /// enchantments or use ordinary Binding removal rules.
+    pub fn swap(self, ctx: &UseMob<'_>, expected_player: &[u8], expected_stand: &[u8]) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ArmorStandChestSwapV1, swap))
+        else {
+            return false;
+        };
+        // SAFETY: these handles and exact borrowed NBT images belong to this callback.
+        unsafe {
+            ((&raw const (*api).swap).read())(
+                ctx.raw_player,
+                ctx.stack.raw,
+                ctx.raw_mob,
+                abi::Str::new(expected_player),
+                abi::Str::new(expected_stand),
+            )
+        }
     }
 }
 
@@ -1912,6 +2110,100 @@ impl HeldFacePattern {
 }
 
 #[derive(Clone, Copy)]
+pub struct HeldMapWaypoint(&'static abi::HeldMapWaypointV1);
+
+pub fn require_held_map_waypoint() -> Result<HeldMapWaypoint, InterfaceUnavailable> {
+    // SAFETY: v1 publishes the complete typed waypoint table.
+    unsafe { crate::require_interface(abi::HELD_MAP_WAYPOINT, 1) }.map(HeldMapWaypoint)
+}
+
+impl HeldMapWaypoint {
+    /// Toggle the native map's shared marker keyed by the actual hit block.
+    /// Draw on the map at an independent anchor, with the mod's own sprite.
+    /// Never changes or consumes the map stack.
+    pub fn toggle(self, event: &UseBlock<'_>, anchor: Pos, sprite: &str, caption: &str) -> bool {
+        if !event.with_item || event.player.is_none() || event.sneaking {
+            return false;
+        }
+        // SAFETY: the UseBlock callback owns the borrowed hand and both text views remain valid.
+        unsafe {
+            (self.0.toggle)(
+                event.raw_player,
+                event.stack.raw,
+                anchor,
+                abi::Str::new(sprite.as_bytes()),
+                abi::Str::new(caption.as_bytes()),
+            )
+        }
+    }
+}
+
+/// Current state of an existing marker's source when its target is sampled.
+pub enum MapWaypointSourceView {
+    Unavailable,
+    Missing,
+    Present { anchor: Pos, caption: String },
+}
+
+/// A read-only lookup of a mod's own loaded block used by a real map repaint.
+pub trait MapWaypointSource {
+    fn resolve(world: World<'_>, source: Pos) -> MapWaypointSourceView;
+}
+
+/// Opt the owner-local sprite into native source refresh. Older hosts can
+/// still toggle markers; they leave existing captions and anchors untouched.
+pub fn register_map_waypoint_source<S: MapWaypointSource>(
+    registry: &mut crate::Registry<'_>,
+    sprite: &str,
+) -> Result<bool, crate::RegistrationError> {
+    unsafe extern "C" fn dispatch<S: MapWaypointSource>(
+        raw: abi::WorldRef,
+        source: Pos,
+        anchor_out: *mut Pos,
+        caption_out: abi::Sink,
+    ) -> u8 {
+        use abi::map_waypoint_source::{MISSING, PRESENT, UNAVAILABLE};
+
+        let Some(world) = World::borrowed(raw) else {
+            return UNAVAILABLE;
+        };
+        let Ok(view) =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| S::resolve(world, source)))
+        else {
+            return UNAVAILABLE;
+        };
+        match view {
+            MapWaypointSourceView::Unavailable => UNAVAILABLE,
+            MapWaypointSourceView::Missing => MISSING,
+            MapWaypointSourceView::Present { anchor, caption } => {
+                if caption.len() > 256 || anchor_out.is_null() {
+                    return UNAVAILABLE;
+                }
+                // SAFETY: the host lends one output position and copies the caption now.
+                unsafe {
+                    *anchor_out = anchor;
+                    (caption_out.put)(caption_out.ctx, 0, abi::Str::from(caption.as_str()));
+                }
+                PRESENT
+            }
+        }
+    }
+
+    // SAFETY: require_interface checks this complete optional suffix size.
+    let Ok(table) = (unsafe {
+        crate::require_interface::<abi::HeldMapWaypointV1SourceRefresh>(abi::HELD_MAP_WAYPOINT, 1)
+    }) else {
+        return Ok(false);
+    };
+
+    // SAFETY: the registry stages this callback for the owner of this module.
+    crate::RegistrationError::from_code(unsafe {
+        (table.register_source)(registry.reg, abi::Str::from(sprite), dispatch::<S>)
+    })
+    .map(|()| true)
+}
+
+#[derive(Clone, Copy)]
 pub struct BlockReplacementSelection(&'static abi::BlockReplacementSelectionV1);
 
 pub struct SelectedBlockReplacement {
@@ -1961,6 +2253,57 @@ impl BlockReplacementSelection {
         Some(SelectedBlockReplacement {
             state,
             entity: (!entity.is_empty()).then_some(entity),
+            place_sound: String::from_utf8(sound).ok()?,
+        })
+    }
+}
+
+/// State selection at a loaded explicit destination of a paid block use.
+#[derive(Clone, Copy)]
+pub struct BlockReplacementDestination(&'static abi::BlockReplacementSelectionV1Destination);
+
+pub fn require_block_replacement_destination()
+-> Result<BlockReplacementDestination, InterfaceUnavailable> {
+    // SAFETY: lookup checks the complete append-only destination table.
+    unsafe { crate::require_interface(abi::BLOCK_REPLACEMENT_SELECTION, 1) }
+        .map(BlockReplacementDestination)
+}
+
+impl BlockReplacementDestination {
+    /// Select a plain block for the exact use hand, clicked face, and
+    /// destination preimage. Unlike the legacy selector, both placement
+    /// selection and survival run at the destination. The caller still must
+    /// compare the destination/inventory together through a native transaction.
+    pub fn select_plain_at(
+        self,
+        ray: &PreUseRay<'_>,
+        clicked_state: u32,
+        destination: Pos,
+        expected: u32,
+        absolute_hit: [f64; 3],
+    ) -> Option<SelectedBlockReplacement> {
+        let mut state = 0;
+        let mut sound = Vec::new();
+        let selector = abi::PlainBlockReplacement {
+            position: destination,
+            clicked_state,
+            expected,
+            absolute_hit: abi::Vec3(absolute_hit),
+            held_stack: abi::Str::new(ray.stack_nbt),
+        };
+        // SAFETY: the active ray lends both handles, the exact hand bytes, and outputs.
+        let ok = unsafe {
+            (self.0.select_plain_at)(
+                ray.world.raw(),
+                ray.player.raw(),
+                &raw const selector,
+                &raw mut state,
+                crate::content::sink(&mut sound),
+            )
+        };
+        ok.then_some(SelectedBlockReplacement {
+            state,
+            entity: None,
             place_sound: String::from_utf8(sound).ok()?,
         })
     }
@@ -2779,6 +3122,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, block_use_allowed),
                 "moddedmc:interaction.block_use_allowed",
             ),
+            InteractionExtension::PlayerMeleeAdmission => (
+                std::mem::offset_of!(abi::InteractionV1, on_player_melee_action),
+                "moddedmc:interaction.player_melee_admission",
+            ),
             InteractionExtension::ExplosionBlocks => (
                 std::mem::offset_of!(abi::InteractionV1, on_explosion_blocks),
                 "moddedmc:interaction.explosion_blocks",
@@ -3201,6 +3548,24 @@ impl Interaction {
                 reg.reg,
                 global_block_permission,
             )
+        })
+    }
+
+    /// Register a read-only controller of direct attacks or native swings. Suppression precedes
+    /// native hit effects and cooldown resets. Restart is meaningful only for a swing.
+    pub fn on_player_melee_action(
+        self,
+        reg: &mut Registry<'_>,
+        callback: PlayerMeleeCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::PlayerMeleeAdmission)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        PLAYER_MELEE
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the extension is present and the registration is borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_player_melee_action).read())(reg.reg, player_melee_action)
         })
     }
 

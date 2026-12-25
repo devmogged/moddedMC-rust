@@ -1,0 +1,107 @@
+# Create 6.0.10: only a successful station disassembly returns the paid itinerary.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+cmd gamemode survival tester
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd item replace entity tester hotbar.0 with create:schedule[minecraft:custom_data={PaidDisassembly:1b}]
+bot use-item main
+await 8 Destination name -> create:mail_schedule/[0-9]+/station_filter$
+bot click create:mail_schedule/1/station_filter/No Departure Bay
+await 8 Destination name saved
+bot use 2451 100 2450 south
+await 8 Named destination schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 8 Docked Carriages=1 WheelPoints=2 && station 2451 100 2450
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone[minecraft:custom_data={HeldDuringDisassembly:1b}] 3
+# A blocked attempt cannot release the paid ticket or move the station/carriage.
+cmd setblock 2450 101 2449 minecraft:obsidian
+bot use 2451 100 2450 south
+await 8 dialog button: Disassemble train -> create:train_name/[0-9]+/enter_assembly
+bot click-label Disassemble train
+await-cmd 8 ^Test passed && execute if block 2450 101 2449 minecraft:obsidian if block 2451 100 2450 create:track_station[assembling=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}]
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 8 Docked Carriages=1 WheelPoints=2 && station 2451 100 2450
+bot quit
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd setblock 2450 101 2449 minecraft:air
+# Released empty main hand takes the inventory return, not the Depot route.
+bot use 2451 100 2450 south
+await 8 dialog button: Disassemble train -> create:train_name/[0-9]+/enter_assembly
+cmd item replace entity tester hotbar.0 with minecraft:air
+await 8 Replaced a slot on tester with \[Air\]
+bot click-label Disassemble train
+await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 create:small_bogey if block 2450 102 2449 create:controls if block 2451 100 2450 create:track_station[assembling=true] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}]
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+bot quit
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 create:small_bogey if block 2450 102 2449 create:controls if block 2451 100 2450 create:track_station[assembling=true] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}]
+# Reuse the same physical train with a second paid destination. Fill the bag
+# before clicking Disassemble, so this cannot pass by crediting inventory.
+cmd clear tester create:schedule 1
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone[minecraft:custom_data={HeldDuringDisassembly:1b}] 3
+bot use 2451 100 2450 south
+await 8 dialog button: Assemble train -> create:train_name/[0-9]+/assemble_train
+bot click-label Assemble train
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+cmd item replace entity tester hotbar.0 with create:schedule
+bot use-item main
+await 8 Destination name -> create:mail_schedule/1/station_filter$
+bot click create:mail_schedule/1/station_filter/Far North Bay
+await 8 Destination name saved
+bot use 2451 100 2450 south
+await 8 Named destination schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone[minecraft:custom_data={HeldDuringDisassembly:1b}] 3
+cmd give tester minecraft:stone 2240
+await-cmd 8 Found 2240 matching item && clear tester minecraft:stone 0
+cmd tp tester 2451.5 101 2452.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 100 2450 south
+await 8 dialog button: Disassemble train -> create:train_name/[0-9]+/enter_assembly
+cmd tick freeze
+await 8 The game is frozen
+bot click-label Disassemble train
+await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 create:small_bogey if block 2450 102 2449 create:controls if block 2451 100 2450 create:track_station[assembling=true]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2451.5,y=100.5,z=2450.5,distance=..0.1,nbt={Item:{id:"create:schedule",count:1}}]
+await-cmd 8 ^Test passed$ && execute if data entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}},limit=1] Item.components."minecraft:custom_data"."moddedmc:data"
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 8 Found 3 matching item && clear tester minecraft:cobblestone[minecraft:custom_data={HeldDuringDisassembly:1b}] 0
+# Block-collision physics pushes the center drop onto the Station, where
+# its existing Depot catches the one physical item.
+cmd tick step 40
+await-cmd 10 Assembling Auto Schedule ready$ && station 2451 100 2450
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}]
+await-cmd 8 No items were found && clear tester create:schedule 0
+cmd tick unfreeze
+bot quit
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 Assembling Auto Schedule ready$ && station 2451 100 2450
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}]
+cmd clear tester minecraft:stone
+bot use 2451 100 2450 south
+await 8 Train Station schedule template returned
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}]
+await-cmd 8 Assembling$ && station 2451 100 2450
+bot hotbar 1
+bot use-item main
+await 8 Destination: Far North Bay
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|could not deliver|\[bot\] error:

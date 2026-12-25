@@ -1,16 +1,3 @@
 {
-  "values": [
-    "alexscaves:multiple_mint",
-    "alexscaves:peppermint_punting",
-    "alexscaves:seekcandy",
-    "alexscaves:humungous_hex",
-    "alexscaves:spell_lasting",
-    "alexscaves:bouncing_bolt",
-    "alexscaves:soak_seeking",
-    "alexscaves:triple_splash",
-    "alexscaves:seapairing",
-    "alexscaves:charting_call",
-    "alexscaves:lasting_morale",
-    "alexscaves:taxing_bellow"
-  ]
+  "values": ["#alexscaves:weapon_enchantments"]
 }

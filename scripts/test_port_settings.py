@@ -16,6 +16,7 @@ public class ModConfigSpec {
     public static class ConfigValue<T> {}
     public static class DoubleValue extends ConfigValue<Double> {}
     public static class Builder {
+        public <T> ConfigValue<T> define(String key, T value) { throw new AssertionError(); }
         public Builder comment(String s) { return this; }
         public Builder comment(String... s) { return this; }
         public Builder translation(String s) { return this; }
@@ -205,7 +206,148 @@ class StressRegistrationsTest(unittest.TestCase):
         self.assertIsNone(apply([("I2D",)]))
 
 
+class StartupBindingTest(unittest.TestCase):
+    def test_native_fields_prove_scalar_sources_order_and_safe_conversion(self):
+        def option(kind, default, bounds):
+            return dict(group=None, types=[kind], defaults=[default], bounds=bounds,
+                        keys=["capacity"], startup=True, startup_reader="toml", config_path=["fluids", "capacity"])
+        chosen = {"firstTier": option("i32", 1, [1, 2147483647]),
+                  "secondTier": option("i32", 2, [1, 2147483647]),
+                  "signed": option("i32", 0, [-1, 2147483647]),
+                  "double": option("f64", 1.5, [0., 1.7976931348623157e308])}
+        policies = {
+            "tier_capacity": {"type": "i64", "source": ["firstTier", "secondTier"]},
+            "scale": {"type": "f32", "source": "double"},
+        }
+        rust = port_settings.module(chosen, startup_bindings=policies)
+        self.assertIn(b"tier_capacity: [i64; 2]", rust)
+        self.assertLess(rust.index(b"FIRST_TIER.or_default"), rust.index(b"SECOND_TIER.or_default"))
+        self.assertIn(b"DOUBLE.or_default(root).min(f64::from(f32::MAX)) as f32", rust)
+        for bad in (
+            {"type": "usize", "source": "signed"},
+            {"type": "i32", "source": "typo"},
+            {"type": "u16", "source": "firstTier"},
+            {"type": "i64", "source": ["firstTier", "double"]},
+            {"type": "i32", "source": ["firstTier", "firstTier"]},
+        ):
+            with self.assertRaises(ValueError):
+                port_settings.module(chosen, startup_bindings={"field": bad})
+
+
+class StartupPathsTest(unittest.TestCase):
+    def test_catnip_groups_preserve_order_and_reject_unbound_transitions(self):
+        p = port_settings
+        owner, root = "test/Options", "kinetics"
+        group = p.CATNIP + "$ConfigGroup"
+        declaration = f"(I{p.STRING}[{p.STRING})L{group};"
+        def add(depth, name, field):
+            return [("LOAD", "0"), ("LOAD", "0"), ("INT", str(depth)), ("STRING", name),
+                    ("INT", "0"), ("ARRAY", "java/lang/String"),
+                    ("INVOKEVIRTUAL", owner, "group", declaration),
+                    ("PUTFIELD", owner, field, f"L{group};")]
+
+        plain = ("PUTFIELD", owner, "flat", p.CATNIP_INT)
+        child = ("PUTFIELD", owner, "max", p.CATNIP_INT)
+        deep = ("PUTFIELD", owner, "routed", p.CATNIP_BOOL)
+        sibling = ("PUTFIELD", owner, "move", p.CATNIP_BOOL)
+        code = [("INSTANCE",), plain, *add(1, "first", "first"),
+                child, *add(2, "nested", "inner"), deep,
+                *add(1, "last", "last"), sibling, ("RETURN",)]
+        fields = {op[2]: op[3] for op in code if op[0] == "PUTFIELD"}
+        self.assertEqual(p.catnip_paths(code, owner, root, fields), {
+            "flat": ["kinetics"], "max": ["kinetics", "first"],
+            "routed": ["kinetics", "first", "nested"], "move": ["kinetics", "last"],
+        })
+        for broken in (
+            [("INSTANCE",), *add(2, "jump", "jump"), child],
+            [("INSTANCE",), *add(0, "escape", "escape"), child],
+            [("INSTANCE",), *add(1, "first", "first")[:-1], child],
+            [("INSTANCE",), *add(1, "first", "first"), *add(1, "first", "last"), sibling],
+        ):
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                p.catnip_paths(broken, owner, root, fields | {op[2]: op[3] for op in broken if op[0] == "PUTFIELD"})
+
+    def test_reviewed_paths_generate_the_same_bounded_values_in_the_first_boot_template(self):
+        import tomllib
+        def setting(path, default, *, template_only=False):
+            return dict(group=None, keys=path[-1:], types=["bool" if type(default) is bool else "f64"],
+                        defaults=[default], config_path=path, startup=True, startup_reader="toml",
+                        template_only=template_only)
+        chosen = {
+            "geiger": setting(["Reactor", "geigerCounterSounds"], True),
+            "extra": setting(["Motor Extensions", "advanced"], 1.25),
+            "legacy": setting(["releasedUnconsumed"], 1.0, template_only=True),
+        }
+        generated = port_settings.startup_toml(chosen)
+        self.assertEqual(tomllib.loads(generated), {"Reactor": {"geigerCounterSounds": True},
+                         "Motor Extensions": {"advanced": 1.25}, "releasedUnconsumed": 1.0})
+        with self.assertRaises(ValueError):
+            port_settings.startup_toml(chosen | {"duplicate": chosen["geiger"]})
+        with self.assertRaises(ValueError):
+            port_settings.startup_toml(chosen | {"parent": setting(["Reactor"], False)})
+        rust = port_settings.module(chosen, startup_template=True)
+        self.assertIn(b'const STARTUP_DEFAULTS_TOML: &str', rust)
+        self.assertIn(b'releasedUnconsumed', rust)
+        self.assertNotIn(b'const LEGACY:', rust)
+
+
 class SettingsTest(JavaFixture):
+    def test_static_builder_helpers_keep_server_and_client_sinks_separate(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    static final ModConfigSpec SERVER, CLIENT;
+    static {
+        Builder srv = new Builder();
+        Builder cli = new Builder();
+        setup(srv);
+        visuals(cli);
+        SERVER = srv.build();
+        CLIENT = cli.build();
+    }
+    private static void setup(Builder b) {
+        b.push("Worker");
+        Presets.interval = b.defineInRange("commandDelay", 30, 0, 1000);
+        Presets.scale = b.define("scale", Double.valueOf(1.25));
+        b.pop();
+    }
+    private static void visuals(Builder b) {
+        Visuals.enabled = b.define("commandDelay", false);
+    }
+    static class Presets { static IntValue interval; static ConfigValue<Double> scale; }
+    static class Visuals { static BooleanValue enabled; }
+}
+"""
+        owner = "demo/Server$Presets"
+        report = port_settings.scan(self.jar("static_builder_helpers", source))
+        self.assertIn(owner, report["owners"])
+        policy = {"owner": owner, "startup_scalars": {"interval": {
+            "path": ["Worker", "commandDelay"], "rule": ["u16", 0, 1000]}}}
+        chosen = port_settings.select(report, policy)["interval"]
+        self.assertEqual(chosen["defaults"], [30])
+        self.assertEqual(chosen["config_path"], ["Worker", "commandDelay"])
+        self.assertEqual(chosen["spec"], "SERVER")
+
+        scale = {"owner": owner, "startup_scalars": {"scale": {
+            "path": ["Worker", "scale"], "rule": ["f64"]}}}
+        chosen = port_settings.select(report, scale)["scale"]
+        self.assertEqual(chosen["defaults"], [1.25])
+        self.assertNotIn("bounds", chosen)
+        scale["startup_scalars"]["scale"]["rule"] = ["f64", 0.0, 2.0]
+        with self.assertRaises(ValueError):
+            port_settings.select(report, scale)
+
+        for name, changed in (
+            ("two_owners_one_builder", source.replace("setup(srv);", "setup(cli);")),
+            ("unbuilt_builder", source.replace("SERVER = srv.build();", "SERVER = null;")),
+            ("shadowed_section", source.replace("b.pop();",
+                'b.pop(); Presets.shadow = b.define("Worker", true);').replace(
+                "static IntValue interval;", "static IntValue interval; static BooleanValue shadow;")),
+        ):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                port_settings.select(port_settings.scan(self.jar(name, changed)), policy)
+
     def test_catnip_bool_requires_literal_key_direct_receiver_and_single_write(self):
         base = """
 public class ConfigBase {
@@ -228,13 +370,21 @@ import net.createmod.catnip.config.ConfigBase;
 class Network extends ConfigBase {
     final ConfigBool stopNetworks = b(false, "disableStress", "comment");
 }"""
-        self.compile_fixture({port_settings.CATNIP: base, owner: source, other_owner: network})
+        override = """
+import net.createmod.catnip.config.ConfigBase;
+class Redirected extends ConfigBase {
+    final ConfigBool option = b(false, "option");
+    public ConfigBool b(boolean enabled, String key, String... notes) { return super.b(!enabled, key, notes); }
+}"""
+        self.compile_fixture({port_settings.CATNIP: base, owner: source, other_owner: network,
+                              "demo/Redirected": override})
         archive = self.root / "recipe.jar"
         with zipfile.ZipFile(archive, "w") as jar:
             jar.writestr("fabric.mod.json", '{"id":"demo"}')
-            for compiled in (owner, other_owner):
+            for compiled in (owner, other_owner, "demo/Redirected"):
                 jar.write(self.root / (compiled + ".class"), compiled + ".class")
         report = port_settings.scan(archive)
+        self.assertNotIn("demo/Redirected", report["owners"])
         recipe = {"owner": owner, "catnip_bools": {"fieldAlias": "gameVisibleKey"}}
         network = {"owner": other_owner, "catnip_bools": {"stopNetworks": "disableStress"}}
         self.assertEqual(set(port_settings.select(report, {"sections": [recipe, network]})),

@@ -83,6 +83,11 @@ pub(super) struct Carriage {
     belt_motion: [f32; 2],
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     seats: Vec<TrainSeat>,
+    // Write the released directional flags, not an entity id or a lease.
+    #[serde(rename = "FrontConductor", default)]
+    front_conductor: bool,
+    #[serde(rename = "BackConductor", default)]
+    back_conductor: bool,
     #[serde(skip)]
     previous_dock_frame: Option<crate::collider::Frame>,
     #[serde(skip)]
@@ -195,7 +200,7 @@ impl TrainSeat {
         };
         crate::ENTITIES.get().is_some_and(|entities| {
             entities.with_entity(world, id, |entity| {
-                crate::seat::mark_train_carrier(entity, active)
+                crate::seat::mark_train_carrier(world, entity, active)
             }) == Some(true)
         })
     }
@@ -409,6 +414,8 @@ impl Train {
                 previous_dock_frame: None,
                 previous_actor_frame: None,
                 mounted_world_actors: None,
+                front_conductor: false,
+                back_conductor: false,
                 conductor_sites: Default::default(),
             });
             index = next;
@@ -465,35 +472,37 @@ impl Train {
     /// Original conductor seats are directional, as are nonempty Blaze
     /// Burners next to controls. A nearby mob or a bare second cab is not
     /// authority to drive an itinerary backwards.
-    pub(super) fn staffed_cabs(&self, world: World<'_>) -> CabCrew {
+    pub(super) fn staffed_cabs(&self) -> CabCrew {
         let mut crew = CabCrew::default();
         for carriage in &self.carriages {
             let sites = carriage
                 .conductor_sites
                 .get_or_init(|| ConductorSites::collect(carriage));
             crew.has_station |= sites.burners != [false; 2] || !sites.seats.is_empty();
-            for (side, present) in crew.occupied.iter_mut().zip(sites.burners) {
-                *side |= present;
-            }
+            crew.occupied[0] |= sites.burners[0] || carriage.front_conductor;
+            crew.occupied[1] |= sites.burners[1] || carriage.back_conductor;
             if crew.occupied == [true; 2] {
                 break;
             }
-            for seat in &carriage.seats {
-                let Some(cabs) = sites.seats.get(&seat.local) else {
-                    continue;
-                };
-                if (0..2).any(|i| cabs[i] && !crew.occupied[i])
-                    && seat
-                        .carrier_id(world)
-                        .is_some_and(|id| crate::seat::has_train_conductor(world, id))
-                {
-                    for (side, &present) in crew.occupied.iter_mut().zip(cabs) {
-                        *side |= present;
-                    }
-                }
-            }
         }
         crew
+    }
+
+    /// Train.doubleEnded is set by actual backward-facing controls in the assembled body.
+    pub(super) fn rear_controls(&self) -> bool {
+        self.carriages.iter().any(|carriage| {
+            carriage.assembly_direction.is_some_and(|direction| {
+                carriage.blocks.block_list.iter().any(|block| {
+                    carriage
+                        .blocks
+                        .palette
+                        .get(block.palette_index())
+                        .is_some_and(|entry| {
+                            entry.name == controls::ID && entry.facing() == Some(direction ^ 1)
+                        })
+                })
+            })
+        })
     }
 
     pub(super) fn cab(&self) -> Option<usize> {
@@ -552,6 +561,8 @@ impl Train {
                 previous_dock_frame: None,
                 previous_actor_frame: None,
                 mounted_world_actors: None,
+                front_conductor: false,
+                back_conductor: false,
                 conductor_sites: Default::default(),
             }],
             wheel_gaps: vec![spacing],
@@ -652,6 +663,8 @@ impl Train {
         self.wheel_gaps.clone_from(&source.wheel_gaps);
         for (carriage, moved) in self.carriages.iter_mut().zip(&source.carriages) {
             carriage.seats.clone_from(&moved.seats);
+            carriage.front_conductor = moved.front_conductor;
+            carriage.back_conductor = moved.back_conductor;
             carriage.wheels.clone_from(&moved.wheels);
             carriage.frame = moved.frame;
             carriage.flywheel_angle = moved.flywheel_angle;
@@ -1134,6 +1147,35 @@ fn wheel_pair(
 }
 
 impl Carriage {
+    /// Recheck only when the carriage is present. As in the released
+    /// `updateConductors`, a partially restored ride keeps the whole last
+    /// observation; a fully published empty carrier clears that seat.
+    pub(super) fn refresh_conductors(&mut self, world: World<'_>) -> bool {
+        let sites = self
+            .conductor_sites
+            .get_or_init(|| ConductorSites::collect(self));
+        let mut observed = sites.burners;
+        for seat in &self.seats {
+            let Some(sides) = sites.seats.get(&seat.local) else {
+                continue;
+            };
+            let Some(staffed) = seat
+                .carrier_id(world)
+                .and_then(|carrier| crate::seat::observe_train_conductor(world, carrier))
+            else {
+                return false;
+            };
+            if staffed {
+                for (has_crew, &sits_here) in observed.iter_mut().zip(sides) {
+                    *has_crew |= sits_here;
+                }
+            }
+        }
+        let changed = [self.front_conductor, self.back_conductor] != observed;
+        [self.front_conductor, self.back_conductor] = observed;
+        changed
+    }
+
     fn seat_position(&self, local: [i32; 3]) -> [f64; 3] {
         let (transform, translation) = self.transform();
         transform
@@ -1476,6 +1518,20 @@ impl Carriage {
         transform.physical_frame(translation)
     }
 
+    /// Minecraft yaw for the control block's forward side, using its live carriage pose.
+    pub(super) fn cab_heading(&self, cab: Option<MountedCab>) -> f32 {
+        let direction = self.assembly_direction.unwrap_or(5);
+        let face = direction ^ u8::from(cab.is_some_and(|cab| cab.reversed));
+        let Some(&[x, _, z]) = FACES.get(usize::from(face)) else {
+            return 0.0;
+        };
+        let (transform, shift) = self.transform();
+        let frame = transform.physical_frame(shift);
+        let start = frame.to_world([0.0; 3]);
+        let end = frame.to_world([f64::from(x), 0.0, f64::from(z)]);
+        (-(end[0] - start[0]).atan2(end[2] - start[2]).to_degrees()) as f32
+    }
+
     pub(super) fn driver_position(&self) -> [f64; 3] {
         self.driver_position_for(None)
     }
@@ -1556,6 +1612,18 @@ pub(super) struct CarriageDisplays {
 }
 
 impl CarriageDisplays {
+    pub(super) fn event_source(&self) -> Option<i32> {
+        self.blocks
+            .event_source()
+            .or_else(|| self.portable.event_source())
+            .or_else(|| {
+                self.bogeys
+                    .as_ref()?
+                    .iter()
+                    .find_map(BogeyDisplay::event_source)
+            })
+    }
+
     pub(super) fn apply_clicks(
         &mut self,
         world: World<'_>,

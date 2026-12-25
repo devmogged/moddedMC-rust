@@ -8,10 +8,7 @@ use crate::static_materials::register_item;
 struct Set {
     asset: &'static str,
     pieces: [Option<(&'static str, &'static str)>; 4],
-    durability: i32,
-    defense: [f64; 4],
-    enchantability: i32,
-    toughness: f64,
+    profile: items::ArmorDefaults,
     sound: &'static str,
     repair: Option<&'static str>,
 }
@@ -25,10 +22,7 @@ const SETS: [Set; 6] = [
             Some(("primordial_tunic", "Primordial Tunic")),
             Some(("primordial_helmet", "Primordial Helmet")),
         ],
-        durability: 20,
-        defense: [3.0, 4.0, 3.0, 2.0],
-        enchantability: 25,
-        toughness: 0.0,
+        profile: crate::release_tool_properties::PRIMORDIAL_PROFILE,
         sound: "minecraft:item.armor.equip_leather",
         repair: Some("#alexscaves:repair_primordial"),
     },
@@ -40,10 +34,7 @@ const SETS: [Set; 6] = [
             Some(("hazmat_chestplate", "Hazmat Chestplate")),
             Some(("hazmat_mask", "Hazmat Mask")),
         ],
-        durability: 20,
-        defense: [2.0, 4.0, 5.0, 2.0],
-        enchantability: 25,
-        toughness: 0.5,
+        profile: crate::release_tool_properties::HAZMAT_SUIT_PROFILE,
         sound: "minecraft:item.armor.equip_iron",
         repair: Some("#alexscaves:repair_hazmat"),
     },
@@ -55,10 +46,7 @@ const SETS: [Set; 6] = [
             Some(("diving_chestplate", "Diving Chestplate")),
             Some(("diving_helmet", "Diving Helmet")),
         ],
-        durability: 20,
-        defense: [2.0, 6.0, 5.0, 2.0],
-        enchantability: 25,
-        toughness: 0.0,
+        profile: crate::release_tool_properties::DIVING_SUIT_PROFILE,
         sound: "minecraft:item.armor.equip_iron",
         repair: Some("minecraft:copper_ingot"),
     },
@@ -70,10 +58,7 @@ const SETS: [Set; 6] = [
             Some(("cloak_of_darkness", "Cloak of Darkness")),
             Some(("hood_of_darkness", "Hood of Darkness")),
         ],
-        durability: 15,
-        defense: [4.0, 5.0, 1.0, 1.0],
-        enchantability: 40,
-        toughness: 0.5,
+        profile: crate::release_tool_properties::DARKNESS_PROFILE,
         sound: "minecraft:item.armor.equip_leather",
         repair: Some("#alexscaves:repair_darkness"),
     },
@@ -85,10 +70,7 @@ const SETS: [Set; 6] = [
             Some(("gingerbread_chestplate", "Gingerbread Chestplate")),
             Some(("gingerbread_helmet", "Gingerbread Helmet")),
         ],
-        durability: 10,
-        defense: [2.0, 4.0, 5.0, 2.0],
-        enchantability: 25,
-        toughness: 0.0,
+        profile: crate::release_tool_properties::GINGERBREAD_PROFILE,
         sound: "minecraft:item.armor.equip_leather",
         repair: Some("#alexscaves:repair_gingerbread"),
     },
@@ -100,10 +82,7 @@ const SETS: [Set; 6] = [
             None,
             None,
         ],
-        durability: 6,
-        defense: [2.0, 2.0, 1.0, 2.0],
-        enchantability: 40,
-        toughness: 0.0,
+        profile: crate::release_tool_properties::RAINBOUNCE_PROFILE,
         sound: "minecraft:item.armor.equip_generic",
         repair: None,
     },
@@ -117,8 +96,13 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             let Some((path, name)) = piece else {
                 continue;
             };
-            let slot = ["feet", "legs", "chest", "head"][index];
-            let durability = [13, 15, 16, 11][index] * set.durability;
+            let profile = set.profile.at(items::ArmorSlot::ALL[index]);
+            let slot = profile.slot.name();
+            let durability = i32::from(
+                profile
+                    .durability
+                    .ok_or(RegistrationError::InvalidDefinition)?,
+            );
             let modifier = |attribute: &str, amount: f64, operation: &str| {
                 nbt!({
                     "id": format!("alexscaves:{path}/{attribute}"),
@@ -128,9 +112,14 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                     "slot": slot,
                 })
             };
-            let mut attributes = vec![modifier("armor", set.defense[index], "add_value")];
-            if set.toughness != 0.0 {
-                attributes.push(modifier("armor_toughness", set.toughness, "add_value"));
+            let mut attributes = vec![modifier("armor", f64::from(profile.defense), "add_value")];
+            for (name, value) in [
+                ("armor_toughness", profile.toughness),
+                ("knockback_resistance", profile.knockback),
+            ] {
+                if value != 0.0 {
+                    attributes.push(modifier(name, f64::from(value), "add_value"));
+                }
             }
             if set.asset == "gingerbread" {
                 attributes.push(modifier("movement_speed", 0.1, "add_multiplied_base"));
@@ -141,7 +130,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 ("minecraft:damage".to_owned(), Value::Int(0)),
                 (
                     "minecraft:enchantable".to_owned(),
-                    nbt!({"value": set.enchantability}),
+                    nbt!({"value": profile.enchantability}),
                 ),
                 (
                     "minecraft:attribute_modifiers".to_owned(),

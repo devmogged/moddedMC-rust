@@ -1,0 +1,77 @@
+# Stock Survival pays one bucket to each genuinely powered pump.
+seed 12345
+area -5 98 -4 9 112 9
+properties gamemode=survival
+gamerules deterministic
+config-file ../fixtures/create-hydraulics-config/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 100 -4 9 112 9 minecraft:air
+cmd fill -5 99 -4 9 99 9 minecraft:smooth_stone
+cmd fill -2 104 -4 2 104 -2 minecraft:smooth_stone
+cmd fill -2 104 2 2 104 3 minecraft:smooth_stone
+cmd setblock -1 102 -1 create:creative_motor[facing=east]
+cmd setblock 0 102 -1 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1 102 -1 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 103 0 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 104 0 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 1 104 5 createaddition:electric_pump[facing=east,powered=false,waterlogged=false]
+cmd setblock 0 104 0 create:item_drain
+cmd fill 2 104 0 5 104 0 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock 6 104 0 create:fluid_tank
+cmd setblock 0 104 5 create:item_drain
+cmd fill 2 104 5 5 104 5 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock 6 104 5 create:fluid_tank
+cmd kinetics -1 102 -1 0
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 105 -1.5
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+tick 10
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,104.8,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,104,0]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 5 use
+tick 10
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd tp TestClient 0.5 105 3.5
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+tick 10
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,104.8,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,104,5]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 5 use
+tick 10
+cmd clear TestClient minecraft:bucket 0
+expect Found 2 matching item
+cmd kinetics -1 102 -1 64
+cmd createaddition_energy 1 104 5 128
+cmd setblock 1 104 6 createaddition:creative_energy
+tick 155
+cmd execute if data block 0 104 0 Tanks[0].TankContent.Fluid{amount:1000} if data block 0 104 5 Tanks[0].TankContent.Fluid{amount:1000} unless data block 6 104 0 TankContent.Fluid unless data block 6 104 5 TankContent.Fluid
+expect ^Test passed$
+cmd setblock 3 104 0 create:fluid_tank
+cmd setblock 3 104 5 create:fluid_tank
+tick 120
+cmd execute if data block 3 104 0 TankContent.Fluid{amount:1000} if data block 3 104 5 TankContent.Fluid{amount:1000} unless data block 0 104 0 Tanks[0].TankContent.Fluid unless data block 0 104 5 Tanks[0].TankContent.Fluid unless data block 6 104 0 TankContent.Fluid unless data block 6 104 5 TankContent.Fluid
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 20
+cmd execute if data block 3 104 0 TankContent.Fluid{amount:1000} if data block 3 104 5 TankContent.Fluid{amount:1000} unless data block 0 104 0 Tanks[0].TankContent.Fluid unless data block 0 104 5 Tanks[0].TankContent.Fluid unless data block 6 104 0 TankContent.Fluid unless data block 6 104 5 TankContent.Fluid
+expect ^Test passed$
+client assert_no_render_errors
+stop

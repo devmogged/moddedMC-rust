@@ -1,0 +1,108 @@
+# One setting from Core governs both mods without erasing paid ingredients.
+properties save-player-data=true
+seed 621
+area -6 145 -6 6 157 6
+gamerules deterministic
+config-file ../fixtures/sophisticated-core-recipe-conditions/core-common.toml sophisticatedcore-local.toml
+start
+cmd difficulty peaceful
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd setblock 0 149 0 minecraft:crafting_table
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd recipe give TestClient sophisticatedstorage:storage_filter_upgrade_from_backpack_filter_upgrade
+expect Unknown recipe
+cmd recipe give TestClient sophisticatedstorage:backpack_pickup_upgrade_from_storage_pickup_upgrade
+expect Unknown recipe
+cmd recipe give TestClient sophisticatedbackpacks:pickup_upgrade
+expect Unknown recipe
+cmd recipe give TestClient sophisticatedstorage:filter_upgrade
+expect Unknown recipe
+cmd recipe give TestClient sophisticatedstorage:storage_link_from_controller
+expect Unlocked 1 recipe
+# An enabled-by-default recipe pays three real Storage Links.
+cmd item replace entity TestClient inventory.3 with sophisticatedstorage:controller[minecraft:custom_data={PaidCoreQuery:925}]
+cmd item replace entity TestClient inventory.4 with minecraft:ender_pearl[minecraft:custom_data={PaidCoreQuery:926}]
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":22}
+client look_at {"pos":[0.5,149.5,0.01]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.CraftingScreen"}
+client-step 10 slot_click {"slot":13,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":14,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedstorage:storage_link",count:3}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{PaidCoreQuery:925}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{PaidCoreQuery:926}}}]
+expect ^Test passed$
+# Fill the released disabled conversion shape with a real marked Backpacks upgrade.
+cmd item replace entity TestClient inventory.0 with minecraft:oak_planks 5
+cmd item replace entity TestClient inventory.1 with sophisticatedbackpacks:filter_upgrade[minecraft:custom_data={ExistingUpgrade:861}]
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":22}
+client look_at {"pos":[0.5,149.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.CraftingScreen"}
+client-step 8 slot_click {"slot":10,"button":0}
+client-step 8 slot_click {"slot":1,"button":1}
+client-step 8 slot_click {"slot":3,"button":1}
+client-step 8 slot_click {"slot":5,"button":1}
+client-step 8 slot_click {"slot":7,"button":1}
+client-step 8 slot_click {"slot":9,"button":1}
+client-step 8 slot_click {"slot":11,"button":0}
+client-step 8 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client close_screen
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:filter_upgrade",count:1,components:{"minecraft:custom_data":{ExistingUpgrade:861}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:filter_upgrade"}]
+expect ^Test passed$
+# An already-owned, recipe-disabled Storage upgrade is still a valid input to a
+# different enabled recipe. The tool must not remove inputs, tags, or saved stacks.
+cmd item replace entity TestClient inventory.6 with minecraft:string 4
+cmd item replace entity TestClient inventory.7 with sophisticatedstorage:filter_upgrade[minecraft:custom_data={PaidLegacy:862}]
+cmd item replace entity TestClient inventory.8 with minecraft:leather
+client-step 16 use {"ticks":1}
+client-step 8 slot_click {"slot":16,"button":0}
+client-step 8 slot_click {"slot":1,"button":1}
+client-step 8 slot_click {"slot":3,"button":1}
+client-step 8 slot_click {"slot":7,"button":1}
+client-step 8 slot_click {"slot":9,"button":1}
+client-step 8 slot_click {"slot":17,"button":0}
+client-step 8 slot_click {"slot":2,"button":0}
+client-step 8 slot_click {"slot":18,"button":0}
+client-step 8 slot_click {"slot":5,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:filter_upgrade",count:1,components:{"minecraft:custom_data":{ExistingUpgrade:861}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:filter_upgrade",count:1}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:filter_upgrade",components:{"minecraft:custom_data":{PaidLegacy:862}}}]
+expect ^Test passed$
+cmd clear TestClient sophisticatedbackpacks:filter_upgrade 0
+expect Found 2 matching item
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedstorage:storage_link",count:3}]
+expect ^Test passed$
+cmd clear TestClient sophisticatedbackpacks:filter_upgrade 0
+expect Found 2 matching item
+cmd recipe give TestClient sophisticatedstorage:storage_filter_upgrade_from_backpack_filter_upgrade
+expect Unknown recipe
+client assert_no_render_errors
+client disconnect
+stop

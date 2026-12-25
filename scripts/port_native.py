@@ -15,12 +15,15 @@ from pathlib import Path
 import port_blocks
 import port_crops
 import port_effects
+import port_items
+import port_registrate
 import port_spawns
-from port_items import MAX_REGISTRATION_BYTES, Registrations, analyze, item_label, method_groups
-from port_jar import MAX_ENTRIES, Release, changed_files, identifier, local_data, scaffold, write_files
+from port_items import ITEM, MAX_REGISTRATION_BYTES, PROPS, Registrations, analyze, item_label, method_groups
+from port_jar import MAX_ENTRIES, Release, changed_files, decode, identifier, local_data, safe_path, scaffold, write_files
 
 MAX_BATCH = 32
 ITEM_CATALOG = "src/release_item_catalog.rs"
+CRAFT_MATERIALS = "src/release_crafting_materials.rs"
 
 
 def number(value):
@@ -120,6 +123,183 @@ pub fn register''' + suffix + '''(registry: &mut Registry<'_>) -> Result<(), Reg
 }
 ''').encode()
 
+
+def recipe_materials(recipe):
+    """Direct inputs used by the released shaped or shapeless matrix, never its result."""
+    if not isinstance(recipe, dict):
+        raise ValueError("expected an ordinary crafting matrix")
+    if recipe.get("type") == "minecraft:crafting_shaped":
+        shape, keys = recipe.get("pattern"), recipe.get("key")
+        if (not isinstance(shape, list) or not 1 <= len(shape) <= 3
+                or not all(isinstance(row, str) and 1 <= len(row) <= 3 for row in shape)
+                or not isinstance(keys, dict)):
+            raise ValueError("invalid shaped matrix")
+        symbols = set("".join(shape)) - {" "}
+        if not symbols or symbols - keys.keys():
+            raise ValueError("unbound shaped ingredient")
+        slots = [keys[symbol] for symbol in sorted(symbols)]
+    elif recipe.get("type") == "minecraft:crafting_shapeless":
+        slots = recipe.get("ingredients")
+        if not isinstance(slots, list) or not 1 <= len(slots) <= 9:
+            raise ValueError("invalid shapeless matrix")
+    else:
+        raise ValueError("not an ordinary crafting matrix")
+    inputs = set()
+    for slot in slots:
+        if isinstance(slot, dict) and set(slot) == {"item"}:
+            slot = slot["item"]
+        if isinstance(slot, str):
+            namespace, colon, path = slot.partition(":")
+            if colon and identifier(namespace) and all(map(identifier, path.split("/"))):
+                inputs.add(slot)
+    return inputs
+
+
+def plain_item_factory(row, methods):
+    if not row or row.get("components") or row.get("crafting_remainder"):
+        return False
+    factory = tuple(row.get("factory") or [])
+    init = (ITEM, "<init>", f"(L{PROPS};)V")
+    if factory == init:
+        return True
+    code = methods.get(factory, [])
+    return (code[:2] == [("NEW", ITEM), ("DUP",)]
+            and code[-2:] == [("INVOKESPECIAL", *init), ("ARETURN",)])
+
+
+def crafting_material_module(root, path):
+    policy = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(policy, dict) or not 1 <= len(policy) <= MAX_BATCH:
+        raise ValueError("expected namespace-keyed crafting material release selections")
+    selected = set()
+    for ns, row in sorted(policy.items()):
+        if (not identifier(ns) or ns == "minecraft" or not isinstance(row, dict)
+                or set(row) != {"source_jar", "source_sha256", "recipes"}):
+            raise ValueError("invalid crafting material release policy")
+        source, digest, recipes = row["source_jar"], row["source_sha256"], row["recipes"]
+        if (not isinstance(source, str) or Path(source).name != source
+                or not source.endswith(".jar") or not isinstance(digest, str)
+                or not re.fullmatch("[0-9a-f]{64}", digest) or not isinstance(recipes, list)
+                or not 1 <= len(recipes) <= 128):
+            raise ValueError("crafting materials require a pinned release and reviewed recipe paths")
+        visitor = Registrations()
+        release = Release(root / source, visitor, normalize=False)
+        if release.sha256 != digest:
+            raise ValueError(f"{ns}: crafting material release does not match its pin")
+        methods = visitor.methods()
+        resolved, _ = analyze(visitor, methods)
+        for recipe in recipes:
+            if not isinstance(recipe, str) or not all(map(identifier, recipe.split("/"))):
+                raise ValueError("invalid recipe path")
+            member = f"{ns}/recipe/{recipe}.json"
+            value = release.data.get(member, (None, b""))[0]
+            if not value or member in release.issues:
+                raise ValueError(f"{member}: released recipe is absent or ambiguous")
+            plain = {item for item in recipe_materials(value) if item.startswith(ns + ":")
+                     and plain_item_factory(resolved.get(item), methods)}
+            if not plain:
+                raise ValueError(f"{member}: no proven base Item ingredient")
+            selected.update(plain)
+    items = "\n".join(f"    {json.dumps(item)}," for item in sorted(selected))
+    return ("""// Generated by port_native.py --crafting-materials from exact released Item factories.
+// Items here have default base Item properties and occur in a real ordinary recipe.
+const ITEMS: &[&str] = &[
+""" + items + """
+];
+
+pub(crate) fn contains(id: &str) -> bool {
+    ITEMS.binary_search(&id).is_ok()
+}
+""").encode()
+
+
+
+NESTING_TAG = "resources/data/moddedmc/tags/item/non_nestable_container_items.json"
+
+
+def nesting_tag(jar, path):
+    """Generate game-facing admission from exact constructor and boolean override sources."""
+    policy = json.loads(path.read_text(encoding="utf-8"))
+    keys = {"namespace", "source_sha256", "classes", "owner", "config", "family"}
+    if not isinstance(policy, dict) or set(policy) - keys or keys - policy.keys() - {"config", "family"}:
+        raise ValueError("invalid container admission policy")
+    ns, digest, classes, owner = (policy[k] for k in ("namespace", "source_sha256", "classes", "owner"))
+    class_name = r"[a-zA-Z0-9_$]+(?:/[a-zA-Z0-9_$]+)+"
+    if (not isinstance(ns, str) or not identifier(ns) or ns == "minecraft"
+            or not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)
+            or not isinstance(classes, list) or not 1 <= len(classes) <= 16
+            or not all(isinstance(c, str) and re.fullmatch(class_name, c) for c in classes)
+            or len(set(classes)) != len(classes) or owner not in classes):
+        raise ValueError("container admission requires pinned namespace and exact Java source classes")
+    visitor = Registrations()
+    selected = {name + ".class" for name in classes}
+    def visit(kind, name, raw):
+        if kind == "class" and name in selected:
+            if len(visitor.classes) + 4 + len(raw) > MAX_REGISTRATION_BYTES:
+                raise ValueError("oversized container admission classes")
+            visitor.classes.extend(struct.pack(">I", len(raw)))
+            visitor.classes.extend(raw)
+            selected.remove(name)
+    release = Release(jar, visit, normalize=False)
+    if release.sha256 != digest or selected:
+        raise ValueError("container admission release pin or class selection changed")
+    methods = next(method_groups([visitor], "--tables"))
+    contract = port_items.nesting_contract(methods, owner)
+    config = policy.get("config")
+    if config is not None and (not isinstance(config, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", config)):
+        raise ValueError("expected the exact server boolean option name")
+    if contract != ((config, False) if config else False):
+        raise ValueError("container admission override changed or is not an exact supported contract")
+    if "family" in policy:
+        families = policy["family"]
+        if isinstance(families, dict):
+            families = [families]
+        if not isinstance(families, list) or not 1 <= len(families) <= 8 or config is not None:
+            raise ValueError("expected unconditional released builder families")
+        values = []
+        for family in families:
+            values.extend(nesting_family(release, methods, classes, ns, owner, family))
+    else:
+        values = [f"{mod}:{item}" for mod, item, factory, _ in
+                  port_items.declarations(port_items.compact_registrations(methods))
+                  if mod == ns and port_items.direct_factory_type(methods, factory) == owner]
+    if (not isinstance(values, list) or not 1 <= len(values) <= 512
+            or not all(isinstance(value, str) and value.startswith(ns + ":")
+                       and all(map(identifier, value[len(ns) + 1:].split("/"))) for value in values)
+            or len(set(values)) != len(values)):
+        raise ValueError("expected unique exact registered item IDs owned by the port")
+    return (json.dumps({"values": sorted(values)}, indent=2) + "\n").encode()
+
+
+def nesting_family(release, methods, classes, ns, owner, family):
+    required = {"method", "tag_enum", "tag"}
+    if (not isinstance(family, dict) or required - family.keys() or family.keys() - required - {"owner", "kind"}
+            or not isinstance(family["method"], list) or len(family["method"]) != 3
+            or not all(isinstance(part, str) for part in family["method"])
+            or family["method"][0] not in classes or family["tag_enum"] not in classes
+            or not isinstance(family["tag"], str) or not re.fullmatch(r"[a-z][a-z0-9_]*", family["tag"])):
+        raise ValueError("expected a reviewed builder and exact emitted item family tag")
+    native_owner = family.get("owner", owner)
+    if (not isinstance(native_owner, str) or native_owner not in classes
+            or port_items.nesting_contract(methods, native_owner) is not False):
+        raise ValueError("a tagged family must have its own proven literal refusal")
+    kind = family.get("kind", "item")
+    if kind == "item":
+        factory = port_registrate.tagged_item_factory
+    elif kind == "block_item":
+        factory = port_registrate.tagged_block_item_factory
+    else:
+        raise ValueError("unknown tagged item builder")
+    tag = family["tag"]
+    if not factory(methods, tuple(family["method"]), family["tag_enum"], tag.upper(),
+                   native_owner, port_items.direct_factory_type):
+        raise ValueError("cannot prove released class, builder tag and registration belong to the same factory")
+    member = f"{ns}/tags/item/{tag}.json"
+    data, _ = release.data.get(member, (None, None))
+    if (member in release.issues or not isinstance(data, dict) or data.keys() != {"values"}
+            or not isinstance(data["values"], list)):
+        raise ValueError("expected the simple tag emitted by the released item builder")
+    return data["values"]
 
 def reviewed_item_catalog(jar, policy, *, expected):
     """Migrate explicit native registrations; resource names alone do not admit new items."""
@@ -697,6 +877,18 @@ def main(argv=None):
                     help="survey or generate native mob registrations from entity factories (JDK 25+)")
     ai.add_argument("--eggs", type=Path, nargs="?", const=True, metavar="POLICY",
                     help="extract egg colors and optionally generate eggs for existing native mobs (JDK 25+)")
+    ai.add_argument("--crafting-materials", type=Path, metavar="POLICY",
+                    help="generate plain inputs of reviewed ordinary recipes; jar points to the pinned releases directory")
+    ai.add_argument("--nesting-policy", type=Path, metavar="POLICY",
+                    help="generate a native non-nestable item tag from exact released declarations")
+    ai.add_argument("--effect-applications", type=Path, metavar="POLICY",
+                    help="generate actual literal LivingEntity effect application bindings (JDK 25+)")
+    ai.add_argument("--effect-definitions", type=Path, metavar="POLICY",
+                    help="generate registered MobEffect constructor and static modifier bindings (JDK 25+)")
+    ai.add_argument("--tag-bindings", type=Path, metavar="POLICY",
+                    help="generate runtime registry-qualified released tag identities (JDK 25+)")
+    ai.add_argument("--world-tick-gates", type=Path, metavar="POLICY",
+                    help="generate exact periodic game-clock gates from released methods (JDK 25+)")
     parser.add_argument("--against-spawns", type=Path, metavar="OLD_POLICY",
                         help="previous spawn selection when changing the policy")
     parser.add_argument("--against-motion", type=Path, metavar="OLD_POLICY",
@@ -760,6 +952,84 @@ def main(argv=None):
     if args.against_spawns and not (args.against and args.spawns and args.spawns is not True):
         parser.error("--against-spawns requires --spawns POLICY, --against and --write")
     try:
+        if effect_rules := args.effect_applications or args.effect_definitions:
+            if (not args.port or not (args.write or args.check) or args.init or args.against
+                    or args.scenario or args.client_scenario or args.blocks or args.select or args.partial):
+                parser.error("effect bindings need --port and --write or --check")
+            import port_modules
+            if not (lock := port_modules.read_lock(args.port)):
+                raise ValueError("effect bindings require an existing reviewed module lock")
+            policy = decode(safe_path(effect_rules).read_bytes(), effect_rules)[0]
+            if args.effect_applications:
+                selected = port_effects.released_effect_applications(args.jar, policy, expected=lock["sha256"])
+                output = args.port / port_effects.EFFECT_APPLICATIONS
+                generated = port_effects.effect_applications_module(selected)
+            else:
+                selected = port_effects.released_effect_definitions(args.jar, policy, expected=lock["sha256"])
+                output = args.port / port_effects.EFFECT_DEFINITIONS
+                generated = port_effects.effect_definitions_module(selected)
+            changed = changed_files({output: generated}, {}, False)
+            if args.check and changed:
+                raise ValueError(f"effect bindings require regeneration: {output}")
+            if args.write:
+                write_files(changed)
+            return 0
+        if args.tag_bindings:
+            if (not args.port or not (args.write or args.check) or args.init or args.against
+                    or args.scenario or args.client_scenario or args.blocks or args.select or args.partial):
+                parser.error("tag bindings need --port and --write or --check")
+            import port_modules
+            import port_tags
+            if not (lock := port_modules.read_lock(args.port)):
+                raise ValueError("tag bindings require an existing reviewed module lock")
+            policy = decode(safe_path(args.tag_bindings).read_bytes(), args.tag_bindings)[0]
+            selected = port_tags.released_tag_bindings(args.jar, policy, expected=lock["sha256"])
+            output = args.port / port_tags.BINDINGS_MODULE
+            changed = changed_files({output: port_tags.tag_bindings_module(selected)}, {}, False)
+            if args.check and changed:
+                raise ValueError(f"tag bindings require regeneration: {output}")
+            if args.write:
+                write_files(changed)
+            return 0
+        if args.world_tick_gates:
+            if (not args.port or not (args.write or args.check) or args.init or args.against
+                    or args.scenario or args.client_scenario or args.blocks or args.select or args.partial):
+                parser.error("world tick gates need --port and --write or --check")
+            import port_hooks
+            import port_modules
+            if not (lock := port_modules.read_lock(args.port)):
+                raise ValueError("world tick gates require an existing reviewed module lock")
+            policy = decode(safe_path(args.world_tick_gates).read_bytes(), args.world_tick_gates)[0]
+            selected = port_hooks.released_world_tick_gates(args.jar, policy, expected=lock["sha256"])
+            output = args.port / port_hooks.WORLD_TICK_GATES
+            changed = changed_files({output: port_hooks.world_tick_gates_module(selected)}, {}, False)
+            if args.check and changed:
+                raise ValueError(f"world tick gates require regeneration: {output}")
+            if args.write:
+                write_files(changed)
+            return 0
+        if args.nesting_policy:
+            if (not args.port or not (args.write or args.check) or args.init or args.against
+                    or args.scenario or args.client_scenario or args.blocks or args.select or args.partial):
+                parser.error("--nesting-policy needs --port and --write or --check")
+            output = args.port / NESTING_TAG
+            changed = changed_files({output: nesting_tag(args.jar, args.nesting_policy)}, {}, False)
+            if args.check and changed:
+                raise ValueError(f"native containment tag requires regeneration: {output}")
+            if args.write:
+                write_files(changed)
+            return 0
+        if args.crafting_materials:
+            if (not args.port or not (args.write or args.check) or args.init or args.against
+                    or args.scenario or args.client_scenario or args.blocks or args.select or args.partial):
+                parser.error("--crafting-materials needs --port and --write or --check without item or mob modes")
+            files = {args.port / CRAFT_MATERIALS: crafting_material_module(args.jar, args.crafting_materials)}
+            changed = changed_files(files, {}, False)
+            if args.check and changed:
+                raise ValueError(f"crafting material module needs regeneration: {', '.join(map(str, changed))}")
+            if args.write:
+                write_files(changed)
+            return 0
         if args.motion:
             import port_motion
             return port_motion.run(args)

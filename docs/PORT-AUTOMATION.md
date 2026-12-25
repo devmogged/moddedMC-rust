@@ -35,6 +35,25 @@ A checked-in rule chooses what the generator owns. Generated modules are replace
 
 The existing `--modules` lock can own a generated `src/release_item_catalog.rs`. Its ordered `catalog-rules.json` keeps reviewed native IDs, compatible vanilla carriers, typed components and module gates. The pinned release supplies labels and models. Quark, Alex's Caves and Create Crafts & Additions use this path for existing registrations; a label or model does not admit a new item. Named dynamic profiles still belong to the native consumer.
 
+For container admission, `port_native.py RELEASE.jar --nesting-policy POLICY --port MOD --check`
+regenerates the game-facing `moddedmc:non_nestable_container_items` tag with `--write`.
+It derives each literal Shulker entry from the allocated class and matches Create package
+variants through the tagged, registered factory and its released tag. It can also prove
+a direct server Boolean with a false default; that fragment is conditional and its
+native provider **must** disable only its own contribution when the setting is true.
+Backpacks retains its existing setting for that purpose. An absent override, unresolved
+factory or arbitrary dynamic predicate does not establish that an item can be nested.
+
+For an ordinary recipe consumer that needs to admit annotated materials, use
+`port_native.py <release-jar-directory> --crafting-materials <policy> --port <crate> --check`
+(or `--write` to regenerate). The policy pins each release and selects actual
+shaped or shapeless recipes. The emitted Rust lists their direct ingredients
+only when the original factory proves a base `Item` with default properties;
+it does not infer purity from a resource name, model or recipe output. The
+consumer still checks its own stack admission. The Backpack grid uses it for
+Caves Pewen Sap, Farmer's Delight Straw and Create Andesite Alloy without
+making containers, private annotations or other unsupported components eligible.
+
 For Create processing, Crafts & Additions charging, and New Age energising, `machine-rules.json` binds an existing recipe family to its native book. The emitted loader shares stable datapack-generation checks and, for the item machines, memoized tag resolution and native stack validation. It never publishes a book read across a reload. Recipes remain live datapack inputs: the native parser, input selection, energy debit and output settlement keep their own rules.
 
 The reviewed loader policy may also generate item ingredient dispatch. Charging and energising
@@ -85,6 +104,39 @@ item is not an instance of a paid live-stack predicate.
 Adopting a named profile requires the target crate to depend on the two small shared
 processing crates and to pass the live item to its recipe book. Regeneration owns the
 bindings and lock entries; it does not edit a handwritten machine's payment logic.
+
+A port can generate multiple independent machine books in one module with `profiles`. The release
+verifies each exact recipe family separately. Charging and Rolling Mill share the same generated
+generation and tag-resolution machinery without sharing recipe matching or settlement. The
+`legacy_json` loader keeps singular-over-plural recipe precedence and deterministic recipe ID
+order for the Enchantment Industry printer and grindstone; both use the same generated reader.
+
+A release need not ship a sample recipe to declare its family. A reviewed registration binds a
+literal resource ID to its exact serializer allocation and constructor callback. The importer
+follows the Forge registrar or Fabric recipe-info wrapper without running the Java mod. It stops
+when the name, factory, registry or constructor argument cannot be traced. For the Nuclear
+Furnace it emits the SimpleCooking serializer's default duration (100 ticks before the furnace's
+speed multiplier), not extra recipes. Caves and Enchantment Industry continue to read actual
+datapack values at runtime. A single generation is published only when the complete load is
+stable; individual parser refusal, output bounds and payment remain native port logic.
+
+For moving model parts, `parts-rules.json` selects reviewed static Flywheel fields and the states
+that use them. The importer follows the literal ResourceLocation factory and accepts only a
+model JSON present in the pinned JAR. It emits native model identities and maps the chosen
+display aliases, preserving unrelated or custom entries in the installed manifest. The module
+lock covers just the selected aliases, so unrelated authored parts can change independently. The Create
+Fluid and Storage ports and the Crafts & Additions Energy provider use it for the three
+shifting parts. Central Kitchen also binds both chef-hat sizes to the existing Burner Hat
+service. Pose, connection, simulation and payment stay native.
+Regeneration does not copy release models or textures into the repository.
+
+The machine layout pass also follows a released Forge WorldlyContainer's guarded core facing,
+ordered literal slot arrays and stock insert/extract overrides. For Alex's Caves it generates the
+furnace's bottom output/waste order and side-specific recipe, rod and barrel routes. Unknown
+branches and out-of-bank indices are refused. Recipe matching and the physical payment still
+belong to each port. Across Create Millstone, Crafts & Additions Rolling Mill and New Age fuel
+acceptors, a shared output proposal now returns a unit only after the native owner accepts
+the exact debit; probing never runs the owner's commit.
 
 The same command owns `src/release_saved_fields.rs` through an explicit `persisted-rules.json`.
 The pinned block-entity class must load and write each selected primitive through a literal NBT key

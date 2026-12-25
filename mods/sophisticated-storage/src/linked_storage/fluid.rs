@@ -4,6 +4,8 @@ use super::*;
 use crate::tanks;
 use moddedmc_api::block_output::{self, BreakDecision, PlayerBreak};
 
+pub(super) mod crafting;
+
 fn held_member(hand: &Compound) -> Option<(Mark, u8)> {
     if count(hand)? != 1 || !filters::item_id(hand).is_some_and(tanks::is_id) {
         return None;
@@ -59,13 +61,14 @@ impl BankProfile for &'static str {
     }
 }
 
-pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+pub(super) fn register(registry: &mut Registry<'_>) -> Result<Key, RegistrationError> {
     let key = SAVED
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
         .register(registry, "linked_tank_banks")?;
     let _ = FLUID_KEY.set(key);
-    Ok(())
+    crafting::register_inventory(registry, key)?;
+    Ok(key)
 }
 
 pub(super) fn mark(data: &Compound) -> Option<Mark> {
@@ -104,7 +107,7 @@ pub(crate) fn queue_carried_provider(
             expected,
             Gesture::CarriedProvider(face),
             ctx.stack_nbt.to_owned(),
-            Vec::new(),
+            (Vec::new(), Vec::new()),
         );
     }
     true
@@ -196,8 +199,13 @@ pub(crate) fn tier_tank(
     let mut view = FluidView::load(event.world, pos, &cell.nbt)?;
     // A hit anywhere on the primary column buys the entire member. A remote
     // endpoint of the same bank never buys a cheaper local tier.
+    let target_state = tanks::upgraded_tank_state(kit, cell.state)?;
     if view.marker.group != view.marker.member {
-        return Some(tiers::Attempt::NotApplied);
+        return Some(if event.position == pos {
+            tiers::Attempt::Refused(tiers::LINKED_PRIMARY_ONLY.into())
+        } else {
+            tiers::Attempt::NotApplied
+        });
     }
     let bank = view.archive.banks.get_mut(&view.marker.group)?;
     let ep = bank.endpoints.get(&view.marker.member)?;
@@ -206,7 +214,6 @@ pub(crate) fn tier_tank(
     } else {
         placed_column_cells(event.world, pos, cell, view.marker, bank.profile, ep)?
     };
-    let target_state = tanks::upgraded_tank_state(kit, cell.state)?;
     let cost = i32::from(ep.height);
     let offered = match held.get("count") {
         None => 1,
@@ -222,7 +229,10 @@ pub(crate) fn tier_tank(
         40
     };
     let next_hand = tiers::paid_hand(raw, held.clone(), cost, event.creative)?;
-    let upgraded = tanks::linked_tier(&cells, bank.profile, &bank.data, target_state, kit)?;
+    let Some(upgraded) = tanks::linked_tier(&cells, bank.profile, &bank.data, target_state, kit)
+    else {
+        return Some(tiers::Attempt::Refused(tiers::DOES_NOT_FIT.into()));
+    };
     let edits = cells
         .iter()
         .zip(&upgraded.cells)
@@ -1129,6 +1139,52 @@ impl FluidView {
             replacement: after,
         }
     }
+    /// Guard every cell belonging to this physical member. The fluid is saved
+    /// in the bank, never edited on a member shell.
+    pub(crate) fn provider_guards(
+        &self,
+        world: World<'_>,
+        position: Pos,
+        expected: &EntitySnapshot,
+    ) -> Option<Vec<(Pos, EntitySnapshot)>> {
+        let member = self
+            .archive
+            .banks
+            .get(&self.marker.group)?
+            .endpoints
+            .get(&self.marker.member)?;
+        let mut guards = Vec::with_capacity(usize::from(member.height));
+        let mut shells = Vec::with_capacity(usize::from(member.height));
+        for site in member.positions() {
+            let live = world.entity_snapshot(site)?;
+            if !tanks::is_state(live.state)
+                || (site == position
+                    && (live.state != expected.state
+                        || live.incarnation != expected.incarnation
+                        || live.nbt != expected.nbt))
+            {
+                return None;
+            }
+            let shell: Compound = fastnbt::from_bytes(&live.nbt).ok()?;
+            if mark(&shell) != Some(self.marker)
+                || filters::compound(&shell, FLUID)?.len() != 2
+                || !filters::item_id(&shell).is_some_and(tanks::is_id)
+            {
+                return None;
+            }
+            shells.push(shell);
+            guards.push((site, live));
+        }
+        if !guards.iter().any(|(site, _)| *site == position)
+            || guards.len() != usize::from(member.height)
+            || (guards.len() > 1
+                && !valid_column_shells(filters::item_id(shells.first()?)?, &shells))
+        {
+            return None;
+        }
+        Some(guards)
+    }
+
     pub(crate) fn compare_shell(
         &self,
         world: World<'_>,

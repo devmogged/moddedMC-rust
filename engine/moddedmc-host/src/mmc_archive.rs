@@ -31,6 +31,8 @@ pub struct MmcArchive {
     pub key: String,
     /// On-disk path to the `.mmc` archive.
     pub path: PathBuf,
+    /// Archive-root notice written by pack-mod.ps1. Never indexed as gameplay data.
+    pub(crate) root_notice: Option<(usize, u64)>,
     /// Sorted list of all `data/...` and `pack.mcmeta` paths.
     data_paths: Box<[Box<str>]>,
     /// Parallel `(zip_entry_index, uncompressed_size)` for `data_paths`.
@@ -67,6 +69,7 @@ impl MmcArchive {
     ) -> Result<Arc<Self>, String> {
         let mut data_entries: Vec<(Box<str>, u32, u64)> = Vec::new();
         let mut asset_entries: Vec<(Box<str>, u32, u64)> = Vec::new();
+        let mut root_notice = None;
         for index in 0..zip.len() {
             let entry = zip.by_index_raw(index).map_err(|error| error.to_string())?;
             let Some(relative) = entry.enclosed_name() else {
@@ -80,6 +83,9 @@ impl MmcArchive {
             let is_data = rel.starts_with("data/") || rel == "pack.mcmeta";
             let is_asset = rel.starts_with("assets/");
             if !is_data && !is_asset {
+                if entry.name_raw() == b"LICENSE.md" {
+                    root_notice.get_or_insert((index, entry.size()));
+                }
                 continue;
             }
             let Ok(index_u32) = u32::try_from(index) else {
@@ -108,6 +114,7 @@ impl MmcArchive {
         Ok(Arc::new(Self {
             key,
             path,
+            root_notice,
             data_paths: data_paths.into_boxed_slice(),
             data_meta: data_meta.into_boxed_slice(),
             asset_paths: asset_paths.into_boxed_slice(),

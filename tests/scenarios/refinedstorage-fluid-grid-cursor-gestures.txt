@@ -1,0 +1,88 @@
+# Fabric's compatible cursor wins even on Shift extraction. If the chosen
+# resource cannot fill the actual container, ordinary right-click may drain it.
+mods target/mods/create.mmc target/mods/railways.mmc target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add -6 -6 6 6
+await-cmd 25 ^Test passed$ && execute if loaded 0 150 0
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 1 refinedstorage:grid
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:61000L}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5 180 25
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with railways:red_paint_pitcher[minecraft:max_stack_size=16,minecraft:custom_data={FillLevel:4,Gesture:96}] 2
+cmd item replace entity tester hotbar.1 with railways:empty_paint_pitcher[minecraft:custom_data={Gesture:97}]
+cmd item replace entity tester hotbar.6 with minecraft:bucket 2
+bot hotbar 8
+bot use 0 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 10 expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:lava_bucket 1
+await 10 expect inventory ok slot 0 lava_bucket 1
+bot inventory-click 81 left
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 2
+await 10 expect inventory ok cursor (?:railways:)?red_paint_pitcher 2
+bot inventory-click 0 right
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 10 expect inventory ok cursor (?:railways:)?red_paint_pitcher 1
+bot inventory-click 84 left
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,Gesture:96}}}] if data entity tester Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Gesture:96}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:500L}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:61000L}]
+bot expect inventory-within 8 slot 1 minecraft:lava_bucket 1
+await 10 expect inventory ok slot 1 lava_bucket 1
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 10 expect inventory ok cursor (?:railways:)?empty_paint_pitcher 1
+bot inventory-click 0 shift-right
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 10 expect inventory ok cursor (?:railways:)?red_paint_pitcher 1
+bot inventory-click 82 left
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,Gesture:97}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:2}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:250L}]
+cmd item replace entity tester hotbar.2 with railways:empty_paint_pitcher[minecraft:max_stack_size=16,minecraft:custom_data={Gesture:98}] 2
+bot inventory-click 83 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 2
+await 10 expect inventory ok cursor (?:railways:)?empty_paint_pitcher 2
+bot inventory-click 0 left
+wait 0.5
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 2
+await 10 expect inventory ok cursor (?:railways:)?empty_paint_pitcher 2
+bot inventory-click 83 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:2,components:{"minecraft:custom_data":{Gesture:98}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:250L}]
+# Held Portable uses the same selection and the exact running battery, not the
+# placed network. The same Shift-right chooses its actual carried cursor.
+cmd item replace entity tester hotbar.7 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:94},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:10L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:94,refinedstorage_disk:{tier:"64b",fluids:[{id:"railways:paint",components:{Color:"blue"},amount:500L}]}}}}}]
+cmd item replace entity tester hotbar.4 with railways:empty_paint_pitcher[minecraft:custom_data={Gesture:94}]
+bot hotbar 7
+bot use-item main
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:7b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:5L}}}]
+bot expect inventory-within 8 slot 0 minecraft:bucket 1
+await 10 expect inventory ok slot 0 bucket 1
+bot inventory-click 85 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 10 expect inventory ok cursor (?:railways:)?empty_paint_pitcher 1
+bot inventory-click 0 shift-right
+bot expect inventory-within 8 cursor railways:blue_paint_pitcher 1
+await 10 expect inventory ok cursor (?:railways:)?blue_paint_pitcher 1
+bot inventory-click 85 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:4b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,Gesture:94}}}] if data entity tester Inventory[{Slot:7b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:94},"minecraft:block_entity_data":{stored:0L}}}] if data entity tester Inventory[{Slot:7b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}]
+bot quit
+stop
+start
+cmd forceload add -6 -6 6 6
+await-cmd 25 ^Test passed$ && execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:250L}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:61000L}]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,Gesture:97}}}] if data entity tester Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,Gesture:96}}}] if data entity tester Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Gesture:96}}}]
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:4b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,Gesture:94}}}] if data entity tester Inventory[{Slot:7b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}]
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

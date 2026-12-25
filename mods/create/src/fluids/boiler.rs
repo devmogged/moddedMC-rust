@@ -323,7 +323,7 @@ impl Boilers {
         let owner = tank_runtime::controller(world, pos)?;
         let tank = tank_runtime::load(world, owner)?;
         let boiler = self.loaded.get(&owner)?;
-        let volume = tank.capacity() / tank_runtime::CAPACITY_PER_BLOCK;
+        let volume = tank.block_count();
         let (size, water) = boiler.limits(volume);
         let heat = if boiler.passive_heat {
             1
@@ -347,7 +347,7 @@ impl Boilers {
         let tank = tank_runtime::load(world, owner)?;
         let default = Boiler::default();
         let boiler = self.loaded.get(&owner).unwrap_or(&default);
-        let (size, water) = boiler.limits(tank.capacity() / tank_runtime::CAPACITY_PER_BLOCK);
+        let (size, water) = boiler.limits(tank.block_count());
         let heat = if boiler.passive_heat {
             1
         } else {
@@ -479,7 +479,7 @@ impl Boilers {
             if (before.0, before.1) != (boiler.engines, boiler.whistles) {
                 boiler.check_pipe_organ(world, states);
             }
-            let volume = tank.capacity() / tank_runtime::CAPACITY_PER_BLOCK;
+            let volume = tank.block_count();
             let (size, water) = boiler.limits(volume);
             if boiler.until_sample == SAMPLE_RATE
                 && !boiler.awarded_max_level

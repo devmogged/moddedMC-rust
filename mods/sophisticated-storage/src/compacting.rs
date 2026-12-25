@@ -211,10 +211,10 @@ pub(crate) fn label(id: &str) -> Option<&'static str> {
     }
 }
 
-fn upgrades(inventory: &Inventory, gui: bool) -> Vec<(bool, usize, &Compound)> {
+fn upgrades(inventory: &Inventory, gui: bool) -> impl Iterator<Item = (bool, usize, &Compound)> {
     stack_upgrades::installed(inventory.entity_data())
         .iter()
-        .filter_map(|upgrade| {
+        .filter_map(move |upgrade| {
             let Value::Compound(stack) = upgrade else {
                 return None;
             };
@@ -232,7 +232,10 @@ fn upgrades(inventory: &Inventory, gui: bool) -> Vec<(bool, usize, &Compound)> {
                 settings,
             ))
         })
-        .collect()
+}
+
+pub(crate) fn active(inventory: &Inventory) -> bool {
+    upgrades(inventory, false).next().is_some()
 }
 
 pub(crate) fn on_insert(
@@ -243,7 +246,6 @@ pub(crate) fn on_insert(
     gui: bool,
 ) -> bool {
     let upgrades: Vec<_> = upgrades(inventory, gui)
-        .into_iter()
         .map(|(advanced, slots, settings)| (advanced, slots, settings.clone()))
         .collect();
     if upgrades.is_empty() {
@@ -292,7 +294,7 @@ pub(crate) fn retries(
     inventory: &Inventory,
     removed: impl IntoIterator<Item = String>,
 ) -> Vec<Retry> {
-    let upgrades = upgrades(inventory, false);
+    let upgrades: Vec<_> = upgrades(inventory, false).collect();
     if upgrades.is_empty() {
         return Vec::new();
     }
@@ -425,6 +427,19 @@ struct Definition {
     count: u32,
     product: Vec<u8>,
     remaining: Vec<Vec<u8>>,
+}
+
+/// The ghost slot accepts only items the current compactor can actually process.
+pub(crate) fn sample_has_recipe(
+    world: World<'_>,
+    sample: &Compound,
+    advanced: bool,
+    settings: &Compound,
+) -> bool {
+    crafting::require()
+        .ok()
+        .and_then(|crafting| definition(crafting, world, sample, advanced, settings))
+        .is_some()
 }
 
 fn definition(

@@ -1,0 +1,25 @@
+{
+  "description": {
+    "translate": "enchantment.alexscaves.dark_nock",
+    "fallback": "Dark Nock"
+  },
+  "supported_items": "alexscaves:dreadbow",
+  "weight": 2,
+  "max_level": 3,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 41,
+    "per_level_above_first": 10
+  },
+  "anvil_cost": 4,
+  "slots": [
+    "mainhand",
+    "offhand"
+  ],
+  "exclusive_set": [
+    "alexscaves:relentless_darkness"
+  ]
+}

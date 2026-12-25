@@ -1,0 +1,80 @@
+# Remotely ignite exactly the released tagged position from a paid Survival tool.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1025 1025 1079 1040
+await-cmd 35 ^Test passed$ && execute if loaded 1030 150 1030 if loaded 1070 150 1030
+cmd fill 1026 149 1026 1077 149 1040 minecraft:bedrock
+cmd fill 1026 150 1026 1077 156 1040 minecraft:air
+cmd setblock 1030 150 1030 alexscaves:nuclear_bomb
+cmd setblock 1034 150 1030 minecraft:diamond_block
+botstart redbutton
+await 24 \[bot\] joined as redbutton
+bot physics manual
+cmd gamemode survival redbutton
+cmd item replace entity redbutton weapon.mainhand with alexscaves:remote_detonator[minecraft:custom_data={marker:712}]
+cmd tp redbutton 1030.5 150 1033.5
+await 12 \[bot\] teleported to .*1030\.5.*150\.0.*1033\.5
+bot use 1030 150 1030 south main 0.5 0.50 1
+await-cmd 8 ^Test passed$ && execute if block 1030 150 1030 alexscaves:nuclear_bomb if data entity redbutton Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{marker:712,BombDimension:"minecraft:overworld",BombPos:{X:1030,Y:150,Z:1030},BombTracked:1b}}}]
+# An unrelated click does not rebind a legitimate marked tool.
+bot use 1034 150 1030 south main 0.5 0.50 1
+await-cmd 8 ^Test passed$ && execute if block 1034 150 1030 minecraft:diamond_block if data entity redbutton Inventory[{Slot:0b,id:"alexscaves:remote_detonator",components:{"minecraft:custom_data":{BombPos:{X:1030,Y:150,Z:1030}}}}]
+# Retain the binding cold; move far enough that the original chunk is no longer
+# loaded. The same actual item-use packet must request a local chunk lease.
+cmd forceload remove all
+cmd forceload add 1440 1024 1455 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1443 150 1033
+cmd fill 1440 149 1026 1449 149 1038 minecraft:bedrock
+cmd fill 1440 150 1026 1449 156 1038 minecraft:air
+cmd tp redbutton 1443.5 150 1033.5
+await 12 \[bot\] teleported to .*1443\.5.*150\.0.*1033\.5
+stop
+start
+cmd difficulty normal
+cmd gamerule minecraft:mob_griefing false
+botstart redbutton
+await 25 \[bot\] joined as redbutton
+bot physics manual
+await-cmd 30 ^Test passed$ && execute unless loaded 1030 150 1030 if data entity redbutton Inventory[{Slot:0b,id:"alexscaves:remote_detonator",components:{"minecraft:custom_data":{marker:712,BombPos:{X:1030,Y:150,Z:1030}}}}]
+bot use-item main
+await-cmd 20 ^Test passed. Count: 1$ && execute if block 1030 150 1030 minecraft:air if block 1034 150 1030 minecraft:diamond_block if entity @e[type=alexscaves:nuclear_bomb,x=1030,y=150,z=1030,distance=..4]
+await-cmd 10 ^Test passed. Count: 1$ && execute if data entity redbutton Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{marker:712}}}] unless data entity redbutton Inventory[{Slot:0b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] if entity @a[name=redbutton,advancements={alexscaves:alexscaves/remote_detonation=true}]
+# Nearby tagged vanilla TNT uses its native real actor without long-distance
+# credit; a stone replacement makes another bound location expire innocuously.
+cmd advancement revoke redbutton only alexscaves:alexscaves/remote_detonation
+cmd setblock 1443 150 1030 minecraft:tnt
+cmd setblock 1447 150 1030 minecraft:diamond_block
+bot use 1443 150 1030 south main 0.5 0.5 1
+await-cmd 7 ^Test passed$ && execute if data entity redbutton Inventory[{Slot:0b,components:{"minecraft:custom_data":{BombPos:{X:1443,Y:150,Z:1030}}}}]
+cmd tp redbutton 1443.5 150 1038.5
+await 12 \[bot\] teleported to .*1443\.5.*150\.0.*1038\.5
+bot use-item main
+await-cmd 3 ^Test passed. Count: 1$ && execute if block 1443 150 1030 minecraft:air if block 1447 150 1030 minecraft:diamond_block if entity @e[type=minecraft:tnt,x=1443,y=150,z=1030,distance=..3]
+await-cmd 4 ^Test passed. Count: 1$ && execute if entity @a[name=redbutton,advancements={alexscaves:alexscaves/remote_detonation=false}]
+cmd tp redbutton 1448.5 150 1038.5
+await 12 \[bot\] teleported to .*1448\.5.*150\.0.*1038\.5
+cmd setblock 1448 150 1035 minecraft:tnt
+bot use 1448 150 1035 south main 0.5 0.5 1
+await-cmd 7 ^Test passed$ && execute if data entity redbutton Inventory[{Slot:0b,components:{"minecraft:custom_data":{BombPos:{X:1448,Y:150,Z:1035}}}}]
+cmd setblock 1448 150 1035 minecraft:diamond_block
+await-cmd 8 ^Test passed$ && execute unless data entity redbutton Inventory[{Slot:0b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] if block 1448 150 1035 minecraft:diamond_block
+# A bound Nether cell, not the same XYZ in the firing player's world, activates.
+cmd execute in minecraft:the_nether run forceload add 1440 1024 1455 1039
+await-cmd 45 ^Test passed$ && execute in minecraft:the_nether if loaded 1443 150 1033
+cmd execute in minecraft:the_nether run fill 1440 149 1026 1449 149 1038 minecraft:bedrock
+cmd execute in minecraft:the_nether run fill 1440 150 1026 1449 156 1038 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1445 150 1031 minecraft:tnt
+cmd setblock 1445 150 1031 minecraft:emerald_block
+cmd execute in minecraft:the_nether run tp redbutton 1445.5 150 1034.5
+await 12 \[bot\] teleported to .*1445\.5.*150\.0.*1034\.5
+bot use 1445 150 1031 south main 0.5 0.5 1
+await-cmd 8 ^Test passed$ && execute if data entity redbutton Inventory[{Slot:0b,components:{"minecraft:custom_data":{BombDimension:"minecraft:the_nether",BombPos:{X:1445,Y:150,Z:1031}}}}]
+cmd execute in minecraft:overworld run tp redbutton 1445.5 150 1038.5
+await 12 \[bot\] teleported to .*1445\.5.*150\.0.*1038\.5
+bot use-item main
+await-cmd 4 ^Test passed. Count: 1$ && execute if block 1445 150 1031 minecraft:emerald_block in minecraft:the_nether if block 1445 150 1031 minecraft:air if entity @e[type=minecraft:tnt,x=1445,y=150,z=1031,distance=..3]
+reject (?i)panicked
+stop

@@ -1,0 +1,110 @@
+# Vanilla menus must respect the same three released item families; regular Chests still accept them.
+mods target/mods/create.mmc target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 20 moddedmc: loaded create
+cmd forceload add 1024 1024 1038 1038
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+cmd difficulty peaceful
+cmd fill 1024 99 1024 1038 99 1038 minecraft:stone
+cmd fill 1024 100 1024 1038 104 1038 minecraft:air
+cmd setblock 1028 100 1028 minecraft:shulker_box[facing=up]
+cmd setblock 1031 100 1028 minecraft:chest[facing=north,type=single,waterlogged=false]
+botstart bob
+await 25 joined as bob
+cmd gamemode survival bob
+cmd tp bob 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028\.5.*1025\.5
+cmd item replace entity bob hotbar.1 with create:cardboard_package_12x12[minecraft:custom_data={NestingCargo:938}]
+cmd item replace entity bob hotbar.2 with create:red_toolbox[minecraft:custom_data={NestingCargo:939}]
+cmd item replace entity bob hotbar.3 with sophisticatedbackpacks:backpack[minecraft:custom_data={NestingCargo:940}]
+cmd item replace entity bob hotbar.4 with sophisticatedstorage:iron_shulker_box[minecraft:custom_data={NestingCargo:941}]
+cmd item replace entity bob hotbar.5 with minecraft:diamond[minecraft:custom_data={OrdinaryCargo:942}] 3
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 55 create:cardboard_package_12x12 1
+await 12 expect inventory ok slot 55 .*cardboard_package_12x12 1
+bot inventory-click 55 left
+bot expect inventory-within 10 cursor create:cardboard_package_12x12 1
+await 12 expect inventory ok cursor .*cardboard_package_12x12 1
+bot inventory-click 0 right
+bot expect inventory-within 10 cursor create:cardboard_package_12x12 1
+await 12 expect inventory ok cursor .*cardboard_package_12x12 1
+bot inventory-click 55 left
+bot expect inventory-within 10 slot 56 create:red_toolbox 1
+await 12 expect inventory ok slot 56 .*red_toolbox 1
+bot inventory-click 56 left
+bot expect inventory-within 10 cursor create:red_toolbox 1
+await 12 expect inventory ok cursor .*red_toolbox 1
+bot inventory-click 0 right
+bot expect inventory-within 10 cursor create:red_toolbox 1
+await 12 expect inventory ok cursor .*red_toolbox 1
+bot inventory-click 56 left
+bot expect inventory-within 10 slot 57 sophisticatedbackpacks:backpack 1
+await 12 expect inventory ok slot 57 .*backpack 1
+bot inventory-click 57 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:backpack 1
+await 12 expect inventory ok cursor .*backpack 1
+bot inventory-click 0 right
+bot expect inventory-within 10 cursor sophisticatedbackpacks:backpack 1
+await 12 expect inventory ok cursor .*backpack 1
+bot inventory-click 57 left
+bot expect inventory-within 10 slot 58 sophisticatedstorage:iron_shulker_box 1
+await 12 expect inventory ok slot 58 .*iron_shulker_box 1
+bot inventory-click 58 left
+bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
+await 12 expect inventory ok cursor .*iron_shulker_box 1
+bot inventory-click 0 right
+bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
+await 12 expect inventory ok cursor .*iron_shulker_box 1
+bot inventory-click 58 left
+bot inventory-click 59 shift-left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 expect inventory ok slot 0 .*diamond 3
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 12 ^Test passed$ && execute if data entity bob Inventory[{Slot:1b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{NestingCargo:938}}}] if data entity bob Inventory[{Slot:2b,id:"create:red_toolbox",count:1,components:{"minecraft:custom_data":{NestingCargo:939}}}] if data entity bob Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{NestingCargo:940}}}] if data entity bob Inventory[{Slot:4b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{NestingCargo:941}}}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{OrdinaryCargo:942}}}] unless data block 1028 100 1028 Items[{Slot:1b}]
+
+# The existing Bundle hand gesture cannot put the owning Toolbox inside its item image.
+cmd item replace entity bob hotbar.6 with minecraft:bundle
+bot inventory-click 38 left
+bot expect inventory-within 10 cursor create:red_toolbox 1
+await 12 expect inventory ok cursor .*red_toolbox 1
+bot inventory-click 42 left
+bot expect inventory-within 10 cursor create:red_toolbox 1
+await 12 expect inventory ok cursor .*red_toolbox 1
+bot inventory-click 38 left
+await-cmd 12 ^Test passed$ && execute if data entity bob Inventory[{Slot:2b,id:"create:red_toolbox",count:1,components:{"minecraft:custom_data":{NestingCargo:939}}}] unless data entity bob Inventory[{Slot:6b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[0]
+
+# The normal Chest receives the same annotated Create parcel, then pays it after cold.
+cmd tp bob 1031.5 100 1025.5 0 25
+await 10 teleported to .*1031\.5.*1025\.5
+bot use 1031 100 1028 north
+bot expect inventory-within 10 slot 55 create:cardboard_package_12x12 1
+await 12 expect inventory ok slot 55 .*cardboard_package_12x12 1
+bot inventory-click 55 left
+bot expect inventory-within 10 cursor create:cardboard_package_12x12 1
+await 12 expect inventory ok cursor .*cardboard_package_12x12 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor .*air 0
+await-cmd 12 ^Test passed$ && execute if data block 1031 100 1028 Items[{Slot:0b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{NestingCargo:938}}}] unless data entity bob Inventory[{Slot:1b}]
+bot inventory-close
+bot quit
+stop
+
+start
+await 20 moddedmc: loaded create
+botstart bob
+await 25 joined as bob
+cmd tp bob 1031.5 100 1025.5 0 25
+await 10 teleported to .*1031\.5.*1025\.5
+bot hotbar 8
+bot use 1031 100 1028 north
+bot expect inventory-within 10 slot 0 create:cardboard_package_12x12 1
+await 12 expect inventory ok slot 0 .*cardboard_package_12x12 1
+bot inventory-click 0 swap-1
+await-cmd 12 ^Test passed$ && execute if data entity bob Inventory[{Slot:1b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{NestingCargo:938}}}] unless data block 1031 100 1028 Items[0] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{OrdinaryCargo:942}}}]
+bot inventory-close
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

@@ -35,7 +35,7 @@ def normalize_assembly(value, bucket, conditions):
             or type(fields.get("loops", 1)) is not int or fields.get("loops", 1) <= 0
             or not isinstance(fields["sequence"], list) or not 1 <= len(fields["sequence"]) <= 256
             or len(fields["sequence"]) * fields.get("loops", 1) > 2**31 - 1
-            or not isinstance(fields["results"], list) or not 1 <= len(fields["results"]) <= 256):
+            or not isinstance(fields["results"], list) or len(fields["results"]) > 256):
         raise ValueError("review sequenced assembly fields, steps or loops")
     fields["transitional_item"] = item_stack(fields["transitional_item"])
     fields["results"] = [item_stack(raw, final=True) for raw in fields["results"]]

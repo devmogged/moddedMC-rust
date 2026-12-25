@@ -1,0 +1,119 @@
+# A graphical visitor keeps the actual camp open while a separate player is fed and healed.
+seed 2093
+area 1 148 0 13 156 14
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty easy
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 1 149 0 13 149 14 minecraft:smooth_stone
+cmd fill 1 150 0 13 156 14 minecraft:air
+cmd setworldspawn 5 150 8
+bot join CampMedic
+cmd tp CampMedic 6.5 150 8.5 180 30
+bot CampMedic await-teleport
+cmd gamemode survival CampMedic
+cmd item replace entity CampMedic hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity CampMedic hotbar.1 with sophisticatedbackpacks:feeding_upgrade[minecraft:custom_data={CampUpgrade:861}]
+cmd item replace entity CampMedic hotbar.2 with sophisticatedbackpacks:alchemy_upgrade[minecraft:custom_data={CampUpgrade:862}]
+cmd item replace entity CampMedic hotbar.3 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"}]
+bot CampMedic hotbar 0
+bot CampMedic use-item main
+tick 20
+bot CampMedic inventory-click 49 left
+tick 14
+bot CampMedic inventory-click 82 shift-left
+tick 14
+bot CampMedic inventory-click 83 shift-left
+tick 14
+bot CampMedic expect slot 21 minecraft:comparator 1
+bot CampMedic inventory-click 21 left
+tick 15
+bot CampMedic inventory-click 84 left
+tick 12
+bot CampMedic inventory-click 0 left
+tick 14
+bot CampMedic expect slot 0 minecraft:potion 1
+bot CampMedic expect cursor minecraft:potion 1
+bot CampMedic inventory-click 84 left
+tick 10
+bot CampMedic inventory-close
+tick 12
+bot CampMedic input sneak
+bot CampMedic place 5 149 6 up
+tick 16
+bot CampMedic input none
+cmd execute if block 5 150 6 sophisticatedbackpacks:netherite_backpack_block unless data entity CampMedic Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity CampMedic Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade"}] unless data entity CampMedic Inventory[{id:"sophisticatedbackpacks:feeding_upgrade"}]
+expect ^Test passed$
+cmd tp CampMedic 11.5 150 8.5 180 30
+bot CampMedic await-teleport
+cmd effect give CampMedic minecraft:hunger 60 255 true
+tick 120
+cmd effect clear CampMedic minecraft:hunger
+cmd damage CampMedic 10 minecraft:generic
+cmd execute if data entity CampMedic {Health:10f,foodLevel:0}
+expect ^Test passed$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 150 8.5 180 25
+client wait_position {"pos":[5.5,150,8.5],"tolerance":0.15}
+cmd item replace entity TestClient hotbar.2 with minecraft:suspicious_stew[minecraft:suspicious_stew_effects=[{id:"minecraft:night_vision",duration:1200}]]
+cmd item replace entity TestClient hotbar.3 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"}]
+cmd item replace entity TestClient hotbar.4 with minecraft:stick[minecraft:custom_name="Visitor's sample",minecraft:custom_data={CampViewer:863}]
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/container_id","equals":1}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:suspicious_stew"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:potion"}
+tick 120
+cmd execute if data entity CampMedic {Health:10f,foodLevel:0} unless data entity CampMedic active_effects[{id:"minecraft:night_vision"}]
+expect ^Test passed$
+client-step 12 slot_click {"slot":85,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+cmd tp CampMedic 6.5 150 7.5 180 20
+bot CampMedic await-teleport
+tick 180
+cmd execute if data entity CampMedic {Health:14f,foodLevel:6} if data entity CampMedic active_effects[{id:"minecraft:night_vision"}] unless data entity CampMedic Inventory[{id:"minecraft:bowl"}] unless data entity CampMedic Inventory[{id:"minecraft:glass_bottle"}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:glass_bottle"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":85,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":84,"button":0}
+client close_screen
+client disconnect
+
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":25}
+client look_at {"pos":[5.5,150.23,6.97]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":83,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bowl",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:1}] unless data entity TestClient Inventory[{id:"minecraft:suspicious_stew"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CampViewer:863},"minecraft:custom_name":"Visitor's sample"}}] unless data entity TestClient Inventory[{id:"minecraft:potion"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

@@ -1,0 +1,46 @@
+# Real Survival gestures on a Drawer whose only bank is a Sophisticated Barrel.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 -3
+cmd setblock 0 150 1 storagenetwork:master
+cmd setblock 0 150 0 storagenetwork:drawer[facing=north]
+cmd setblock 1 150 1 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 2 150 1 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 0 150 0 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DrawerMark:60}}}]}}
+cmd data merge block 2 150 1 {Items:[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{DrawerMark:61}}},{Slot:1b,id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{DrawerMark:61}}},{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DrawerMark:62}}}]}
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":26}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client hotbar_select {"slot":0}
+client-step 12 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DrawerMark:61}}}] if data block 2 150 1 Items[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{DrawerMark:61}}}]
+expect ^Test passed$
+client-step 12 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:emerald"}] if data block 2 150 1 Items[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{DrawerMark:61}}}] if data block 0 150 0 storagenetwork_filter.patterns[{components:{"minecraft:custom_data":{DrawerMark:60}}}]
+expect ^Test passed$
+client key_press {"mapping":"key.sneak","phase":"hold","ticks":1}
+client-step 12 attack {"ticks":1}
+client key_press {"mapping":"key.sneak","phase":"release","ticks":1}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{DrawerMark:61}}}] unless data block 2 150 1 Items[{Slot:0b}] if data block 2 150 1 Items[{Slot:1b,count:6,components:{"minecraft:custom_data":{DrawerMark:61}}}] if data block 2 150 1 Items[{Slot:2b,count:4,components:{"minecraft:custom_data":{DrawerMark:62}}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{DrawerMark:61}}}] unless data block 2 150 1 Items[{Slot:0b}] if data block 2 150 1 Items[{Slot:1b,count:6}] if data block 2 150 1 Items[{Slot:2b,count:4,components:{"minecraft:custom_data":{DrawerMark:62}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

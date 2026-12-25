@@ -20,7 +20,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
 
 /// Retain native LivingEntity travel and collisions. The Ravager's default
 /// controller does not treat a player as its controlling passenger.
-pub(super) fn travel(world: World<'_>, tremorzilla: Entity<'_>, _: [f64; 3]) -> Option<[f64; 3]> {
+pub(crate) fn travel(world: World<'_>, tremorzilla: Entity<'_>, _: [f64; 3]) -> Option<[f64; 3]> {
     if tremorzilla.flags() & ENTITY_ALIVE == 0 {
         return None;
     }

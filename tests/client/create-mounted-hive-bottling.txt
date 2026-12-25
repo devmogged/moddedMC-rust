@@ -1,0 +1,67 @@
+# A Survival player loads the actual mounted Dispenser and retrieves the honey
+# bottle after a cold boot. Its young nectar-loaded bee is released without a raider.
+seed 4051
+area 0 148 5 15 157 17
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 0 149 5 15 149 17 minecraft:stone
+cmd fill 0 150 5 15 158 17 minecraft:air
+cmd setblock 5 150 10 create:creative_motor[facing=up]
+tick 8
+cmd kinetics 5 150 10 0
+cmd setblock 5 151 10 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2 151 10 4 151 10 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 10 minecraft:slime_block
+cmd setblock 6 152 10 minecraft:dispenser[facing=south,triggered=false]
+cmd setblock 6 152 11 minecraft:beehive[facing=south,honey_level=5]
+cmd data merge block 6 152 11 {bees:[{entity_data:{id:"minecraft:bee",Tags:["stock_hive_veteran"],HasNectar:1b,NoAI:1b},ticks_in_hive:0,min_ticks_in_hive:2400}]}
+cmd setblock 7 152 11 minecraft:bee_nest[facing=south,honey_level=4]
+tick 8
+client join
+client wait_resource_pack {"required":true}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:glass_bottle 2
+client camera {"pos":[6.5,150,7.4],"yaw":0,"pitch":-22}
+client look_at {"pos":[6.5,152.5,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,152,10]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dispenser"}
+client-step 4 slot_click {"slot":36,"button":0}
+client-step 4 slot_click {"slot":4,"button":0}
+client close_screen
+cmd execute if data block 6 152 10 Items[{Slot:4b,id:"minecraft:glass_bottle",count:2}]
+expect ^Test passed$
+cmd kinetics 5 150 10 -128
+client-step 30 assert_sound {"id":"minecraft:block.dispenser.dispense","since_tick":0}
+tick 40
+cmd execute if block 6 152 11 minecraft:beehive[honey_level=0] if block 7 152 11 minecraft:bee_nest[honey_level=4] if data block 9 152 10 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1}] if data block 9 152 10 Items[{Slot:4b,id:"minecraft:glass_bottle",count:1}] unless data entity @e[type=minecraft:bee,tag=stock_hive_veteran,limit=1] angry_at if entity @e[type=minecraft:bee,tag=stock_hive_veteran,nbt={HasNectar:1b},limit=1]
+expect ^Test passed\. Count: 1$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 9.5 150 7.4
+client wait_chunks
+client look_at {"pos":[9.5,152.5,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,152,10]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dispenser"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client-step 4 slot_click {"slot":0,"button":0}
+client-step 4 slot_click {"slot":36,"button":0}
+client close_screen
+cmd clear TestClient minecraft:honey_bottle 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop

@@ -218,3 +218,187 @@ pub(crate) const SU_TO_ENERGY: StartupScalar<f64> = StartupScalar {
     default: 0.029296875,
     bounds: Some((0.0, 1.7976931348623157e+308)),
 };
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct StartupSettings {
+    pub(crate) su_to_energy: f64,
+    pub(crate) max_coils: usize,
+    pub(crate) conductivity: f64,
+    pub(crate) depth: u32,
+    pub(crate) energiser_speed: f64,
+    pub(crate) overheating: f64,
+    pub(crate) pipe_loss: f64,
+    pub(crate) heater_heat: f64,
+    pub(crate) solar_heat: f64,
+    pub(crate) wire_length: i32,
+    pub(crate) light_capacity: i64,
+    pub(crate) light_extraction: i64,
+    pub(crate) motor_su: f64,
+    pub(crate) motor_capacity: [i64; 3],
+    pub(crate) motor_speed: [i32; 3],
+    pub(crate) motor_stress: [f32; 3],
+    pub(crate) extension_multiplier: [f32; 2],
+    pub(crate) extension_capacity: [i64; 2],
+    pub(crate) extension_step: [i32; 2],
+    pub(crate) max_rods: usize,
+    pub(crate) rod_heat: f64,
+    pub(crate) rod_loss: f64,
+    pub(crate) explosion_scale: f64,
+    pub(crate) explosion_fire: bool,
+    pub(crate) overheat_explosion: f64,
+    pub(crate) geiger: bool,
+    pub(crate) nausea: bool,
+}
+
+#[rustfmt::skip]
+impl StartupSettings {
+    pub(crate) const DEFAULT: Self = Self {
+        su_to_energy: SU_TO_ENERGY.default,
+        max_coils: MAX_COILS.default as usize,
+        conductivity: CONDUCTIVITY_MULTIPLIER.default,
+        depth: MAX_PATHFINDING_DEPTH.default as u32,
+        energiser_speed: ENERGISER_SPEED_MULTIPLIER.default,
+        overheating: OVERHEATING_MULTIPLIER.default,
+        pipe_loss: PASSIVE_PIPE_HEAT_LOSS.default,
+        heater_heat: HEATER_REQUIRED_HEAT_MULTIPLIER.default,
+        solar_heat: SOLAR_PANEL_HEAT_MULTIPLIER.default,
+        wire_length: MAX_WIRE_LENGTH.default,
+        light_capacity: STREET_LIGHT_CAPACITY.default as i64,
+        light_extraction: STREET_LIGHT_LEVEL_EXTRACTION.default as i64,
+        motor_su: MOTOR_SUMULTIPLIER.default,
+        motor_capacity: [
+            BASIC_MOTOR_CAPACITY.default as i64,
+            ADVANCED_MOTOR_CAPACITY.default as i64,
+            REINFORCED_MOTOR_CAPACITY.default as i64,
+        ],
+        motor_speed: [
+            BASIC_MOTOR_SPEED.default as i32,
+            ADVANCED_MOTOR_SPEED.default as i32,
+            REINFORCED_MOTOR_SPEED.default as i32,
+        ],
+        motor_stress: [
+            BASIC_MOTOR_STRESS.default as f32,
+            ADVANCED_MOTOR_STRESS.default as f32,
+            REINFORCED_MOTOR_STRESS.default as f32,
+        ],
+        extension_multiplier: [
+            BASIC_MOTOR_EXTENSION_MULTIPLIER.default as f32,
+            ADVANCED_MOTOR_EXTENSION_MULTIPLIER.default as f32,
+        ],
+        extension_capacity: [
+            BASIC_MOTOR_EXTENSION_EXTRA_CAPACITY.default as i64,
+            ADVANCED_MOTOR_EXTENSION_EXTRA_CAPACITY.default as i64,
+        ],
+        extension_step: [
+            BASIC_MOTOR_EXTENSION_SCROLL_STEP.default,
+            ADVANCED_MOTOR_EXTENSION_SCROLL_STEP.default,
+        ],
+        max_rods: MAX_RODS_IN_DIRECTION.default as usize,
+        rod_heat: NUCLEAR_REACTOR_ROD_HEAT.default,
+        rod_loss: NUCLEAR_REACTOR_ROD_HEAT_LOSS.default,
+        explosion_scale: RADIATION_DAMAGE_EXPLOSION_SCALE.default,
+        explosion_fire: RADIATION_DAMAGE_EXPLOSION_FIRE.default,
+        overheat_explosion: REACTOR_OVERHEAT_EXPLOSION_MULTIPLIER.default,
+        geiger: GEIGER_COUNTER_SOUNDS.default,
+        nausea: NAUSEA_INDUCING_RADIATION.default,
+    };
+
+    pub(crate) fn read(root: &toml::Table) -> Self {
+        Self {
+            su_to_energy: SU_TO_ENERGY.or_default(root),
+            max_coils: MAX_COILS.or_default(root) as usize,
+            conductivity: CONDUCTIVITY_MULTIPLIER.or_default(root),
+            depth: MAX_PATHFINDING_DEPTH.or_default(root) as u32,
+            energiser_speed: ENERGISER_SPEED_MULTIPLIER.or_default(root),
+            overheating: OVERHEATING_MULTIPLIER.or_default(root),
+            pipe_loss: PASSIVE_PIPE_HEAT_LOSS.or_default(root),
+            heater_heat: HEATER_REQUIRED_HEAT_MULTIPLIER.or_default(root),
+            solar_heat: SOLAR_PANEL_HEAT_MULTIPLIER.or_default(root),
+            wire_length: MAX_WIRE_LENGTH.or_default(root),
+            light_capacity: STREET_LIGHT_CAPACITY.or_default(root) as i64,
+            light_extraction: STREET_LIGHT_LEVEL_EXTRACTION.or_default(root) as i64,
+            motor_su: MOTOR_SUMULTIPLIER.or_default(root),
+            motor_capacity: [
+                BASIC_MOTOR_CAPACITY.or_default(root) as i64,
+                ADVANCED_MOTOR_CAPACITY.or_default(root) as i64,
+                REINFORCED_MOTOR_CAPACITY.or_default(root) as i64,
+            ],
+            motor_speed: [
+                BASIC_MOTOR_SPEED.or_default(root) as i32,
+                ADVANCED_MOTOR_SPEED.or_default(root) as i32,
+                REINFORCED_MOTOR_SPEED.or_default(root) as i32,
+            ],
+            motor_stress: [
+                BASIC_MOTOR_STRESS.or_default(root).min(f64::from(f32::MAX)) as f32,
+                ADVANCED_MOTOR_STRESS.or_default(root).min(f64::from(f32::MAX)) as f32,
+                REINFORCED_MOTOR_STRESS.or_default(root).min(f64::from(f32::MAX)) as f32,
+            ],
+            extension_multiplier: [
+                BASIC_MOTOR_EXTENSION_MULTIPLIER.or_default(root).min(f64::from(f32::MAX)) as f32,
+                ADVANCED_MOTOR_EXTENSION_MULTIPLIER.or_default(root).min(f64::from(f32::MAX)) as f32,
+            ],
+            extension_capacity: [
+                BASIC_MOTOR_EXTENSION_EXTRA_CAPACITY.or_default(root) as i64,
+                ADVANCED_MOTOR_EXTENSION_EXTRA_CAPACITY.or_default(root) as i64,
+            ],
+            extension_step: [
+                BASIC_MOTOR_EXTENSION_SCROLL_STEP.or_default(root),
+                ADVANCED_MOTOR_EXTENSION_SCROLL_STEP.or_default(root),
+            ],
+            max_rods: MAX_RODS_IN_DIRECTION.or_default(root) as usize,
+            rod_heat: NUCLEAR_REACTOR_ROD_HEAT.or_default(root),
+            rod_loss: NUCLEAR_REACTOR_ROD_HEAT_LOSS.or_default(root),
+            explosion_scale: RADIATION_DAMAGE_EXPLOSION_SCALE.or_default(root),
+            explosion_fire: RADIATION_DAMAGE_EXPLOSION_FIRE.or_default(root),
+            overheat_explosion: REACTOR_OVERHEAT_EXPLOSION_MULTIPLIER.or_default(root),
+            geiger: GEIGER_COUNTER_SOUNDS.or_default(root),
+            nausea: NAUSEA_INDUCING_RADIATION.or_default(root),
+        }
+    }
+}
+
+pub(crate) const STARTUP_DEFAULTS_TOML: &str = r#"# Generated from the release startup configuration. Restart after editing.
+boilerRequiredHeatMultiplier = 1.0
+conductivityMultiplier = 1.0
+energiserSpeedMultiplier = 1.0
+maxCoils = 8
+maxPathfindingDepth = 24
+maxWireLength = 16
+overheatingMultiplier = 1.0
+passiveHeatSourceMultiplier = 1.0
+passivePipeHeatLoss = 1.0
+solarPanelHeatMultiplier = 1.0
+streetLightCapacity = 10000
+streetLightLevelExtraction = 1
+suToEnergy = 0.029296875
+
+["Motor Extensions"]
+advancedMotorExtensionExtraCapacity = 256000
+advancedMotorExtensionMultiplier = 8.0
+advancedMotorExtensionScrollStep = 8
+basicMotorExtensionExtraCapacity = 64000
+basicMotorExtensionMultiplier = 2.0
+basicMotorExtensionScrollStep = 1
+
+[Motors]
+advancedMotorCapacity = 64000
+advancedMotorSpeed = 256.0
+advancedMotorStress = 2048.0
+basicMotorCapacity = 16000
+basicMotorSpeed = 128.0
+basicMotorStress = 512.0
+motorSuMultiplier = 1.0
+reinforcedMotorCapacity = 128000
+reinforcedMotorSpeed = 256.0
+reinforcedMotorStress = 8192.0
+
+[Reactor]
+ReactorRodHeat = 30.0
+ReactorRodHeatLoss = 25.0
+geigerCounterSounds = true
+maxRodsInDirection = 32
+nauseaInducingRadiation = true
+radiationDamageExplosionFire = true
+radiationDamageExplosionScale = 2.0
+reactorOverheatExplosionMultiplier = 0.9
+"#;

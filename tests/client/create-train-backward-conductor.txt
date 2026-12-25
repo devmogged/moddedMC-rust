@@ -32,18 +32,24 @@ client-step 8 use {"ticks":1}
 tick 4
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:track_station"}].components."minecraft:custom_data"."moddedmc:data"
 expect ^Test passed$
+# The next placement is a distinct click; finish the client use cooldown.
+client-step 16 wait_ticks {"ticks":10}
 client look_at {"pos":[8.5,150.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,1]}
 client-step 8 use {"ticks":1}
 cmd station 8 151 1
 expect Track Station targets 9 151 0 Connected
 client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
 client look_at {"pos":[3.5,151.1,0.5]}
 client-step 8 use {"ticks":1}
+client-step 16 wait_ticks {"ticks":10}
 client look_at {"pos":[5.5,150.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,1]}
 client-step 8 use {"ticks":1}
 cmd station 5 151 1
 expect Track Station targets 3 151 0 Connected
 cmd item replace entity TestClient hotbar.0 with minecraft:air
+client-step 12 wait_ticks {"ticks":8}
 client look_at {"pos":[5.5,151.5,1.5]}
 client-step 8 use {"ticks":1}
 cmd station 5 151 1
@@ -120,6 +126,7 @@ client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Door Control"}
 client-step 8 screen_click {"label":"Rename station"}
+client-step 12 wait_ticks {"ticks":8}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Train Name"}
 client type_text {"text":"Back Bay"}

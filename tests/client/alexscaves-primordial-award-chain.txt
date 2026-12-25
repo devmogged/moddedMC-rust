@@ -1,0 +1,251 @@
+# -Seed 12345: real biome, native/physical awards and the paid current release recipe.
+# The test prepares safe access and wounds the already-awakened 600-HP boss before the
+# real finale hit; this qualifies earned progression and drops, not a full fight.
+seed 12345
+area 6064 -39 -4720 6111 63 -4687
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 6064 -4720 6111 -4689
+cmd forceload add 799 591 815 607
+cmd fill 6101 57 -4693 6108 57 -4687 minecraft:sea_lantern
+cmd fill 6101 58 -4693 6108 62 -4687 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if biome 6080 -34 -4704 alexscaves:primordial_caves if block 6080 -14 -4704 alexscaves:volcanic_core
+expect ^Test passed
+cmd tp TestClient 6104.5 58 -4689.5 180 0
+client wait_position {"pos":[6104.5,58,-4689.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/discover_primordial_caves=false,alexscaves:alexscaves/limestone=false,alexscaves:alexscaves/cave_painting=false,alexscaves:alexscaves/mystery_cave_painting=false}]
+expect ^Test passed
+live 60000
+cmd summon minecraft:item 6104.5 58.1 -4689.5 {PickupDelay:0s,Item:{id:"alexscaves:cave_map",count:1}}
+client wait_ticks {"ticks":20}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/cave_map=true,alexscaves:alexscaves/discover_primordial_caves=false}]
+expect ^Test passed
+cmd setblock 6080 -35 -4704 minecraft:sea_lantern
+cmd fill 6080 -34 -4704 6080 -32 -4704 minecraft:air
+cmd tp TestClient 6080.5 -34 -4703.5
+client wait_position {"pos":[6080.5,-34,-4703.5],"tolerance":0.2}
+client wait_chunks
+client wait_ticks {"ticks":30}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/discover_primordial_caves=true,alexscaves:alexscaves/limestone=false}]
+expect ^Test passed
+cmd summon minecraft:item 6080.5 -33.9 -4703.5 {PickupDelay:0s,Item:{id:"alexscaves:smooth_limestone",count:1}}
+client wait_ticks {"ticks":15}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/limestone=false}]
+expect ^Test passed
+cmd summon minecraft:item 6080.5 -33.9 -4703.5 {PickupDelay:0s,Item:{id:"alexscaves:limestone",count:1}}
+client wait_ticks {"ticks":15}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/limestone=true,alexscaves:alexscaves/cave_painting=false}]
+expect ^Test passed
+cmd tp TestClient 6104.5 58 -4688.5 180 0
+client wait_position {"pos":[6104.5,58,-4688.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:charcoal[minecraft:custom_data={PrimordialPayment:1}] 6
+client hotbar_select {"slot":0}
+# The seeded world draws five ordinary results before the sixth eligible mural.
+cmd setblock 6104 59 -4691 alexscaves:smooth_limestone
+client look_at {"pos":[6104.5,59.5,-4690.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[6104,59,-4691]}
+client use
+client wait_ticks {"ticks":5}
+cmd execute if block 6104 59 -4691 #alexscaves:cave_paintings[facing=south] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:charcoal",count:5,components:{"minecraft:custom_data":{PrimordialPayment:1}}}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/cave_painting=true,alexscaves:alexscaves/mystery_cave_painting=false}]
+expect ^Test passed
+cmd setblock 6104 59 -4691 alexscaves:smooth_limestone
+client look_at {"pos":[6104.5,59.5,-4690.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[6104,59,-4691]}
+client use
+client wait_ticks {"ticks":5}
+cmd execute if block 6104 59 -4691 #alexscaves:cave_paintings[facing=south] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:charcoal",count:4,components:{"minecraft:custom_data":{PrimordialPayment:1}}}]
+expect ^Test passed
+cmd setblock 6104 59 -4691 alexscaves:smooth_limestone
+client look_at {"pos":[6104.5,59.5,-4690.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[6104,59,-4691]}
+client use
+client wait_ticks {"ticks":5}
+cmd execute if block 6104 59 -4691 #alexscaves:cave_paintings[facing=south] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:charcoal",count:3,components:{"minecraft:custom_data":{PrimordialPayment:1}}}]
+expect ^Test passed
+cmd setblock 6104 59 -4691 alexscaves:smooth_limestone
+client look_at {"pos":[6104.5,59.5,-4690.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[6104,59,-4691]}
+client use
+client wait_ticks {"ticks":5}
+cmd execute if block 6104 59 -4691 #alexscaves:cave_paintings[facing=south] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{PrimordialPayment:1}}}]
+expect ^Test passed
+cmd setblock 6104 59 -4691 alexscaves:smooth_limestone
+client look_at {"pos":[6104.5,59.5,-4690.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[6104,59,-4691]}
+client use
+client wait_ticks {"ticks":5}
+cmd execute if block 6104 59 -4691 #alexscaves:cave_paintings[facing=south] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{PrimordialPayment:1}}}]
+expect ^Test passed
+cmd fill 6103 58 -4691 6105 60 -4691 alexscaves:smooth_limestone
+client look_at {"pos":[6104.5,59.5,-4690.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[6104,59,-4691]}
+client use
+client wait_ticks {"ticks":8}
+cmd execute if block 6104 59 -4691 alexscaves:cave_painting_mystery_5[facing=south] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/mystery_cave_painting=true,alexscaves:alexscaves/ominous_catalyst=false,alexscaves:alexscaves/summon_luxtructosaurus=false}]
+expect ^Test passed
+freeze
+# The native acquire criterion uses this actual ground pickup, not the later Q or a grant.
+cmd clear TestClient
+live 20000
+cmd summon minecraft:item 6104.5 58.1 -4688.5 {PickupDelay:0s,Item:{id:"alexscaves:ominous_catalyst",count:2,components:{"minecraft:custom_data":{PrimordialPayment:2}}}}
+client wait_ticks {"ticks":20}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/ominous_catalyst=true,alexscaves:alexscaves/summon_luxtructosaurus=false}]
+expect ^Test passed
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ominous_catalyst",count:2,components:{"minecraft:custom_data":{PrimordialPayment:2}}}]
+expect ^Test passed
+freeze
+cmd fill 6079 -14 -4703 6081 -14 -4700 minecraft:smooth_stone
+cmd fill 6079 -13 -4704 6081 -10 -4700 minecraft:smooth_stone
+cmd fill 6080 -13 -4704 6080 -11 -4701 minecraft:air
+cmd effect give TestClient minecraft:fire_resistance 240 0 true
+cmd effect give TestClient minecraft:night_vision 240 0 true
+cmd tp TestClient 6080.5 -13 -4701.6 180 32
+client wait_position {"pos":[6080.5,-13,-4701.6],"tolerance":0.2}
+client wait_chunks
+tick 10
+client look_at {"pos":[6080.5,-12.85,-4703.4]}
+client hotbar_select {"slot":0}
+live 20000
+client key_press {"mapping":"key.drop","ticks":1}
+client wait_ticks {"ticks":65}
+freeze
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/summon_luxtructosaurus=true,alexscaves:alexscaves/defeat_luxtructosaurus=false}]
+expect ^Test passed
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ominous_catalyst",count:1,components:{"minecraft:custom_data":{PrimordialPayment:2}}}]
+expect ^Test passed
+cmd data get entity @e[type=alexscaves:luxtructosaurus,limit=1] Health
+expect following entity data: 600f$
+# Wound the exact spawned actor for a controlled, real Survival finishing hit.
+cmd clear TestClient alexscaves:ominous_catalyst
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond_sword
+
+# The identical stock carrier alone must not earn the logical Lux kill criterion.
+cmd summon minecraft:ravager 6106.5 58 -4690.5 {NoAI:1b,Health:4f,Tags:["plain_ravager_control"]}
+cmd tp TestClient 6106.5 58 -4688.5 180 0
+client wait_position {"pos":[6106.5,58,-4688.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[6106.5,59.2,-4690.5]}
+live 20000
+client wait_ticks {"ticks":10}
+client attack {"ticks":1}
+client wait_ticks {"ticks":24}
+cmd execute unless entity @e[tag=plain_ravager_control] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defeat_luxtructosaurus=false}]
+expect ^Test passed
+freeze
+cmd attribute @e[type=alexscaves:luxtructosaurus,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,limit=1] {Health:1f}
+cmd clear TestClient minecraft:saddle
+cmd fill 6087 149 -4702 6101 149 -4689 minecraft:smooth_stone
+cmd fill 6087 150 -4702 6101 162 -4689 minecraft:air
+cmd tp @e[type=alexscaves:luxtructosaurus,limit=1] 6094.5 150 -4697.5
+cmd effect give TestClient minecraft:resistance 30 4 true
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+# Reach the stock Ravager-shaped carrier without overlapping the native width.
+cmd tp TestClient 6094.5 150 -4694.1 180 0
+client wait_position {"pos":[6094.5,150,-4694.1],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":1}
+live 20000
+client wait_ticks {"ticks":8}
+client look_at {"pos":[6094.5,151.62,-4697.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client attack {"ticks":1}
+client wait_ticks {"ticks":20}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defeat_luxtructosaurus=true,alexscaves:alexscaves/extinction_spear=false}]
+expect ^Test passed
+cmd execute if entity @e[type=alexscaves:luxtructosaurus,nbt={Health:0f}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard"}}]
+expect ^Test passed
+client wait_ticks {"ticks":104}
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard"}}]
+expect ^Test passed
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard"}},limit=1]
+client wait_ticks {"ticks":23}
+cmd clear TestClient alexscaves:tectonic_shard 0
+expect Found (?:[7-9]|1[01]) matching item
+freeze
+# Spend the real boss shards in the actual released recipe; other materials are fixture supplies.
+cmd item replace entity TestClient hotbar.1 with alexscaves:limestone_spear
+cmd item replace entity TestClient hotbar.2 with alexscaves:amber_curiosity 2
+cmd item replace entity TestClient hotbar.3 with alexscaves:heavy_bone
+cmd setblock 6104 58 -4690 minecraft:crafting_table
+cmd tp TestClient 6104.5 58 -4688.5 180 25
+client wait_position {"pos":[6104.5,58,-4688.5],"tolerance":0.2}
+client wait_chunks
+live 45000
+client look_at {"pos":[6104.5,58.7,-4689.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[6104,58,-4690]}
+client use
+client wait_ticks {"ticks":7}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":5,"button":0}
+client slot_click {"slot":39,"button":0}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":9,"button":1}
+client slot_click {"slot":40,"button":0}
+client slot_click {"slot":8,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Extinction Spear"}
+client screenshot {"name":"paid-primordial-extinction-spear"}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":39,"button":0}
+client close_screen
+client wait_ticks {"ticks":10}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/extinction_spear=true}]
+expect ^Test passed
+# The actual generated Cabin unlocks the advancement tab, not a command grant.
+freeze
+cmd execute if block 801 12 596 alexscaves:spelunkery_table if block 805 12 599 minecraft:barrel
+expect ^Test passed
+cmd fill 804 11 596 804 11 606 minecraft:stone
+cmd fill 804 12 596 804 13 606 minecraft:air
+cmd setblock 804 12 595 minecraft:stone
+cmd execute if block 804 11 606 minecraft:stone if block 804 12 606 minecraft:air
+expect ^Test passed
+# Avoid predicting gravity before the distant floor packet arrives. The
+# outside control and the entrance itself are both exercised in Survival.
+cmd gamemode spectator TestClient
+client camera {"pos":[804.5,12,606.5],"yaw":180,"pitch":0}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 48
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=804,y=12,z=606,dx=0,dy=1,dz=0,advancements={alexscaves:alexscaves/root=false}]
+expect ^Test passed
+client look_at {"yaw":180,"pitch":0}
+client-step 85 move {"direction":"forward","ticks":78}
+tick 48
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=803,y=11,z=595,dx=2,dy=2,dz=3,advancements={alexscaves:alexscaves/root=true}]
+expect ^Test passed
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/cave_map=true,alexscaves:alexscaves/discover_primordial_caves=true,alexscaves:alexscaves/limestone=true,alexscaves:alexscaves/cave_painting=true,alexscaves:alexscaves/mystery_cave_painting=true,alexscaves:alexscaves/ominous_catalyst=true,alexscaves:alexscaves/summon_luxtructosaurus=true,alexscaves:alexscaves/defeat_luxtructosaurus=true,alexscaves:alexscaves/extinction_spear=true}]
+expect ^Test passed
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:extinction_spear",count:1}]
+expect ^Test passed
+client open_screen {"screen":"advancements","tab":"alexscaves:alexscaves/root"}
+client read_screen {"advancement":"alexscaves:alexscaves/extinction_spear"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client assert_no_render_errors
+client disconnect
+stop

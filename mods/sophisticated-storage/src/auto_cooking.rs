@@ -8,10 +8,11 @@ use moddedmc_api::{content::World, crafting::CookingKind};
 use crate::{
     API,
     blocks::Storage,
+    compression,
     cooking::{self, State},
     filters,
-    inventory::{Compound, Inventory, decode_stack, stack_limit},
-    shulkers, stack_upgrades,
+    inventory::{Compound, Inventory, decode_stack, matching_count, stack_limit},
+    limited, shulkers, stack_upgrades,
 };
 
 static DEFAULT: LazyLock<Compound> =
@@ -116,7 +117,76 @@ fn pull(
     }
 }
 
-fn push(inventory: &mut Inventory, slot: &mut Option<Compound>, limit: u32) {
+// Projected slots are alternate quotations against the same actual bank, not
+// stock to count or debit in bulk. Choose a variant as the released processing
+// wrapper does, then take it through its real slot transaction.
+fn pull_projected(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    base: u32,
+    slot: &mut Option<Compound>,
+    accepts: impl Fn(&Inventory, &Compound) -> bool,
+    max_count: impl Fn(&[u8]) -> Option<u32>,
+) -> Option<()> {
+    let projected =
+        compression::projection(world, inventory, base, 0..inventory.capacity(), false)?;
+    let current = slot.as_ref().and_then(cooking::count).unwrap_or(0);
+    let item = if let Some(item) = slot.as_ref() {
+        if !accepts(inventory, item) {
+            return None;
+        }
+        item.clone()
+    } else {
+        projected
+            .iter()
+            .flatten()
+            .filter_map(|raw| decode_stack(raw))
+            .find(|item| accepts(inventory, item))?
+    };
+    let limit = max_count(&cooking::bytes(&item)?)?;
+    if limit <= current {
+        return None;
+    }
+    let mut paid = 0;
+    for (index, preview) in projected.iter().enumerate() {
+        let Some(stock) = preview.as_deref().and_then(decode_stack) else {
+            continue;
+        };
+        if matching_count(&stock, &item).is_none() {
+            continue;
+        }
+        let remaining = limit - current - paid;
+        let debit = if compression::protected(inventory.entity_data(), index) {
+            let count = cooking::count(&stock)?.min(remaining);
+            let raw = limited::remainder(&cooking::bytes(&item)?, count as i32)?;
+            compression::quote_transfer_take(world, inventory, base, index, &raw)
+        } else {
+            let Some(expected) = inventory.take(index, remaining, None) else {
+                continue;
+            };
+            inventory.take(index, remaining, Some(&expected))
+        };
+        if let Some(debit) = debit {
+            paid += matching_count(&decode_stack(&debit)?, &item)?;
+            if current + paid == limit {
+                break;
+            }
+        }
+    }
+    if paid != 0 {
+        set_count(slot, item, current + paid);
+    }
+    Some(())
+}
+
+fn push(
+    world: World<'_>,
+    storage: &Storage,
+    inventory: &mut Inventory,
+    slot: &mut Option<Compound>,
+    limit: u32,
+    compressed: bool,
+) {
     let Some(item) = slot.clone() else { return };
     let Some(count) = cooking::count(&item) else {
         return;
@@ -130,8 +200,29 @@ fn push(inventory: &mut Inventory, slot: &mut Option<Compound>, limit: u32) {
     let Some(raw) = cooking::bytes(&stack) else {
         return;
     };
-    if let Some((_, remaining)) = inventory.insert_with_void(&raw, limit, false) {
-        set_count(slot, item, count - offered + remaining as u32);
+    let remaining = if compressed {
+        let mut candidate = inventory.clone();
+        compression::offer_processed(world, storage, &mut candidate, &raw, |_| true).and_then(
+            |offer| {
+                let remaining = if offer.remainder.is_empty() {
+                    0
+                } else {
+                    matching_count(&decode_stack(&offer.remainder)?, &stack)?
+                };
+                if remaining > offered {
+                    return None;
+                }
+                *inventory = candidate;
+                Some(remaining)
+            },
+        )
+    } else {
+        inventory
+            .insert_with_void(&raw, limit, false)
+            .map(|(_, rest)| rest as u32)
+    };
+    if let Some(remaining) = remaining {
+        set_count(slot, item, count - offered + remaining);
     }
 }
 
@@ -146,6 +237,7 @@ pub(crate) fn transfer(
     let Some(api) = API.get() else { return };
     // Internal upgrade processing uses the storage inventory directly, not its external I/O filters.
     let base = stack_upgrades::base_limit(storage, inventory.entity_data());
+    let compressed = compression::has_mode(inventory.entity_data());
     for index in [2, 1] {
         let Some(item) = &state.slots[index] else {
             continue;
@@ -163,20 +255,38 @@ pub(crate) fn transfer(
             continue;
         };
         push(
+            world,
+            storage,
             inventory,
             &mut state.slots[index],
             stack_limit(base, &raw, info.max_count),
+            compressed,
         );
     }
     for index in [1, 0] {
-        pull(
-            inventory,
-            &mut state.slots[index],
-            |inventory, item| {
-                matches(upgrade, index == 1, inventory, item)
-                    && cooking::accepts_slot(world, kind, index, item)
-            },
-            |raw| Some(api.stacks.info(raw)?.max_count),
-        );
+        let accepts = |inventory: &Inventory, item: &Compound| {
+            matches(upgrade, index == 1, inventory, item)
+                && cooking::accepts_slot(world, kind, index, item)
+        };
+        let max_count = |raw: &[u8]| Some(api.stacks.info(raw)?.max_count);
+        if compressed {
+            // Invalid or changed recipe projections cannot fall back to an
+            // ordinary raw slot debit inside a reserved bank.
+            let mut candidate = inventory.clone();
+            if pull_projected(
+                world,
+                &mut candidate,
+                base,
+                &mut state.slots[index],
+                accepts,
+                max_count,
+            )
+            .is_some()
+            {
+                *inventory = candidate;
+            }
+        } else {
+            pull(inventory, &mut state.slots[index], accepts, max_count);
+        }
     }
 }

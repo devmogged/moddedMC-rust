@@ -4,6 +4,63 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ScreenLayoutTest {
+    @Test
+    void exactMaximumRemainsSelectableOnAFullIntegerRangeBoard() {
+        var state = com.google.gson.JsonParser.parseString("""
+            {"title":"Settings","action":"create:board/1","target":[1,2,3],"face":1,
+             "row_labels":["Value"],"option_labels":[],"row":0,"min":0,"max":2147483647,
+             "step":1,"value":2147483646,"milestone":10,"signed":false,"suffix":"","nonzero":false}
+            """).getAsJsonObject();
+        var board = RangeBoard.parse(state);
+        assertNotNull(board);
+        assertEquals(Integer.MAX_VALUE - 1, board.initial());
+        assertEquals(Integer.MAX_VALUE, board.nearest(1.0, false));
+        assertEquals(Integer.MAX_VALUE, board.nearest(1.0, true));
+        assertEquals(Integer.MAX_VALUE, board.advance(board.initial(), 1, false));
+        assertEquals(Integer.MAX_VALUE - 1, board.at(Integer.MAX_VALUE - 1));
+        assertTrue(board.coordinate(Integer.MAX_VALUE) > board.coordinate(Integer.MAX_VALUE - 1));
+        var projected = new java.util.concurrent.atomic.AtomicInteger();
+        long next = board.nextVisibleMilestone(0, 5, i -> {
+            projected.incrementAndGet();
+            return (int)(i * 200L / Integer.MAX_VALUE);
+        });
+        assertTrue(next > 50_000L);
+        assertTrue(projected.get() <= 32);
+
+        state.addProperty("min", -1);
+        assertNull(RangeBoard.parse(state));
+    }
+
+    @Test
+    void standaloneFormsKeepTheLegacyChoiceAndValidateIndependentChoices() {
+        var panel = """
+            {"edit":{"version":2,"title":"Placement","width":180,"height":90,
+              "texture":"textures/gui/demo.png","textureWidth":256,"textureHeight":256,
+              "tabs":[],"lists":[],"labels":[],"layers":[],
+              "atlases":{"confirm":{"texture":"textures/gui/demo.png","width":16,"height":16}},
+              "controls":[{"atlas":"confirm","x":160,"y":70,"label":"Confirm","action":"apply"}],
+              "form":{"action":"apply","applyOnClose":true,
+                "fields":[{"name":"x","label":"X","x":5,"y":5,"width":34,"height":12,"maxLength":11}],
+                "choices":[
+                  {"name":"rotation","label":"Rotation","x":5,"y":30,"width":70,"height":16,
+                   "options":["None","90","180","270"]},
+                  {"name":"mirror","label":"Mirror","x":80,"y":30,"width":70,"height":16,
+                   "options":["None","Left-Right","Front-Back"]}]}}}
+            """;
+        var layout = StandaloneLayout.parse(panel, "edit");
+        assertNotNull(layout);
+        assertTrue(layout.form().applyOnClose());
+        assertEquals(java.util.List.of("rotation", "mirror"),
+                layout.form().choices().stream().map(StandaloneLayout.Choice::name).toList());
+        assertNull(StandaloneLayout.parse(panel.replace("\"name\":\"mirror\"", "\"name\":\"rotation\""), "edit"));
+        var legacy = com.google.gson.JsonParser.parseString(panel).getAsJsonObject();
+        var form = legacy.getAsJsonObject("edit").getAsJsonObject("form");
+        form.add("choice", form.remove("choices").getAsJsonArray().get(0));
+        var older = StandaloneLayout.parse(legacy.toString(), "edit");
+        assertNotNull(older);
+        assertEquals("rotation", older.form().choices().getFirst().name());
+    }
+
     private static ScreenLayout hint(String value) {
         return ScreenLayout.parse("""
             {"demo":{"version":1,"title":"Demo","width":176,"height":166,

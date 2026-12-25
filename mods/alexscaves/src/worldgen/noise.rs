@@ -146,7 +146,7 @@ fn simplex_3d(pos @ [x, y, z]: [f64; 3]) -> f64 {
     32.0 * sum
 }
 
-pub(super) fn surface_noise(pos: [i32; 3], scale: f32) -> f32 {
+pub(crate) fn surface_noise(pos: [i32; 3], scale: f32) -> f32 {
     surface_noise_fractional(pos.map(|coord| coord as f32), scale)
 }
 

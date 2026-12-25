@@ -8,7 +8,8 @@
   "display": {
     "description": {
       "color": "#DBA213",
-      "translate": "advancement.create.hose_pulley_lava.desc"
+      "translate": "advancement.create.hose_pulley_lava.desc",
+      "fallback": "Pump from a body of lava large enough to be considered infinite"
     },
     "frame": "goal",
     "icon": {
@@ -16,7 +17,8 @@
       "id": "create:hose_pulley"
     },
     "title": {
-      "translate": "advancement.create.hose_pulley_lava"
+      "translate": "advancement.create.hose_pulley_lava",
+      "fallback": "Tapping the Mantle"
     }
   },
   "requirements": [

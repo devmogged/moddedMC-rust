@@ -1,0 +1,47 @@
+# A genuinely bottomless lava spring grants the original goal without consuming any source.
+mods target/mods/create.mmc
+config-file ../fixtures/create-hydraulics-config/server.toml create/server.toml
+start
+cmd forceload add 1018 1018 1035 1041
+await-cmd 45 ^Test passed$ && execute if loaded 1018 99 1018 if loaded 1035 110 1041
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 1027.5 104 1031.5
+await 12 \[bot\] teleported
+cmd difficulty peaceful
+cmd fill 1018 100 1018 1035 110 1041 minecraft:air
+cmd fill 1025 99 1032 1031 99 1037 minecraft:smooth_stone
+cmd fill 1026 100 1033 1029 100 1036 minecraft:smooth_stone
+cmd setblock 1027 100 1034 minecraft:lava
+cmd setblock 1028 100 1034 minecraft:lava
+cmd setblock 1027 100 1035 minecraft:lava
+cmd setblock 1028 104 1034 create:creative_motor[facing=west]
+cmd setblock 1023 102 1031 create:creative_motor[facing=east]
+cmd setblock 1024 102 1031 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1025 102 1031 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 103 1032 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 104 1032 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 104 1033 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1026 104 1034 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock 1024 104 1034 create:fluid_tank
+await-cmd 12 creative_motor.*Speed= && kinetics 1028 104 1034
+cmd kinetics 1028 104 1034 0
+cmd setblock 1027 103 1034 minecraft:stone
+cmd tp tester 1027.5 104 1031.5 0 0
+await 12 \[bot\] teleported
+cmd item replace entity tester weapon.mainhand with create:hose_pulley
+await 8 Replaced a slot on tester
+bot use 1027 103 1034
+await-cmd 8 ^Test passed && execute if block 1027 104 1034 create:hose_pulley[facing=north] if data block 1027 104 1034 Owner
+cmd setblock 1027 103 1034 minecraft:air
+await-cmd 12 creative_motor.*Speed= && kinetics 1023 102 1031
+cmd kinetics 1028 104 1034 -64
+cmd kinetics 1023 102 1031 64
+await-cmd 15 block data: 4f$ && data get block 1027 104 1034 Offset.Value
+cmd setblock 1025 104 1034 create:mechanical_pump[facing=west,waterlogged=false]
+await 15 \[bot\] sound: item\.bucket\.fill_lava
+await-cmd 30 Tank\(minecraft:lava 8000/8000 mB\) && fluidpipe 1024 104 1034
+await-cmd 10 ^Test passed && execute if block 1027 100 1034 minecraft:lava[level=0] if block 1028 100 1034 minecraft:lava[level=0] if block 1027 100 1035 minecraft:lava[level=0] if entity @a[name=tester,advancements={create:hose_pulley=true,create:hose_pulley_lava=true}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

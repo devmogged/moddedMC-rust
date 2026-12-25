@@ -68,13 +68,24 @@ static DEFINITIONS: LazyLock<Mutex<BTreeMap<String, Definition>>> = LazyLock::ne
         .collect(),
     )
 });
-static TABLE: StationTable = StationTable {
-    base: Table {
-        size: std::mem::size_of::<StationTable>(),
-        register,
+static TABLE: InstructionTable = InstructionTable {
+    base: StationTable {
+        base: Table {
+            size: std::mem::size_of::<InstructionTable>(),
+            register,
+        },
+        context_size: std::mem::size_of::<StationContext>(),
     },
-    context_size: std::mem::size_of::<StationContext>(),
+    enable: enable_instruction,
 };
+
+unsafe extern "C" fn enable_instruction(id: abi::Str) -> bool {
+    if id.len > 128 {
+        return false;
+    }
+    // SAFETY: registration borrows a bounded UTF-8 ID for this call.
+    std::str::from_utf8(unsafe { id.bytes() }).is_ok_and(super::schedule_instructions::enable)
+}
 
 pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;

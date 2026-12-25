@@ -1,0 +1,70 @@
+# A real Receiver-only Destructor harvests and makes paid loose-item claims into the owner's digital bank.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+mods target/mods/refinedstorage.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1032 1032
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1032 1032
+await-cmd 40 rs-remote-breaker-loaded$ && execute if loaded 1025 100 1025 in minecraft:the_nether if loaded 1029 100 1024 run say rs-remote-breaker-loaded
+cmd fill 1021 99 1021 1031 99 1031 minecraft:stone
+cmd fill 1021 100 1021 1031 105 1031 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1032 106 1032 minecraft:stone hollow
+cmd execute in minecraft:the_nether run fill 1021 100 1021 1031 105 1031 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1025 100 1024 refinedstorage:1k_storage_block
+cmd data merge block 1025 100 1024 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:cobblestone",count:1},amount:1024L}]}}
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd setblock 1029 100 1024 minecraft:coal_ore
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run fill 1026 100 1025 1029 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1026 refinedstorage:grid[facing=south]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd execute in minecraft:the_nether run tp tester 1025.5 100 1022.5
+await 15 Teleported tester
+cmd item replace entity tester hotbar.0 with refinedstorage:network_card
+bot hotbar 0
+bot use 1025 100 1025 north
+await 8 Network Card bound to 1025, 100, 1025
+cmd execute in minecraft:overworld run tp tester 1026.5 100 1023.5
+await 10 Teleported tester
+wait 0.5
+bot use 1026 100 1025 north
+await 8 Network Card installed
+await-cmd 8 rs-remote-breaker-paid$ && execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity tester Inventory[{id:"refinedstorage:network_card"}] in minecraft:the_nether if block 1027 100 1026 refinedstorage:grid[active=true] run say rs-remote-breaker-paid
+cmd execute in minecraft:the_nether run setblock 1028 100 1024 refinedstorage:destructor[facing=east]
+cmd execute in minecraft:the_nether run data merge block 1028 100 1024 {refinedstorage_destructor:{allow:1b,signal:1b,pickup:1b,filters:[{id:"minecraft:coal_ore",count:1},{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ReceiverHarvest:65}}}],upgrades:[]}}
+cmd execute in minecraft:the_nether run tp tester 1028.5 100 1022.5
+await 10 \[bot\] teleported to .*1028\.5.*1022\.5
+cmd item replace entity tester hotbar.0 with refinedstorage:silk_touch_upgrade
+bot hotbar 0
+wait 0.4
+bot use 1028 100 1024 north
+await 8 Upgrade installed
+await-cmd 8 rs-remote-breaker-upgrade$ && execute unless data entity tester Inventory[{id:"refinedstorage:silk_touch_upgrade"}] run say rs-remote-breaker-upgrade
+cmd execute in minecraft:the_nether run setblock 1029 100 1024 minecraft:coal_ore
+cmd execute in minecraft:the_nether run setblock 1028 101 1024 minecraft:redstone_block
+wait 3
+await-cmd 8 rs-remote-breaker-full$ && execute if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:1024L}] in minecraft:the_nether if block 1029 100 1024 minecraft:coal_ore run say rs-remote-breaker-full
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.items[0].amount set value 1023L
+wait 3
+await-cmd 8 rs-remote-breaker-cut$ && execute if block 1029 100 1024 minecraft:coal_ore unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:coal_ore"}}] in minecraft:the_nether if block 1029 100 1024 minecraft:coal_ore run say rs-remote-breaker-cut
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+await-cmd 12 rs-remote-breaker-harvest$ && execute if block 1029 100 1024 minecraft:coal_ore if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:coal_ore"},amount:1L}] in minecraft:the_nether if block 1029 100 1024 minecraft:air if block 1027 100 1026 refinedstorage:grid[active=true] run say rs-remote-breaker-harvest
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"}}].amount set value 1021L
+cmd execute in minecraft:the_nether run summon minecraft:item 1029.5 100.1 1024.5 {Item:{id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{ReceiverHarvest:65}}}}
+cmd execute in minecraft:the_nether run summon minecraft:item 1029.5 100.1 1024.5 {Item:{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{WrongReceiverHarvest:65}}}}
+await-cmd 12 rs-remote-breaker-prefix$ && execute if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{ReceiverHarvest:65}}},amount:2L}] in minecraft:the_nether positioned 1029.5 100.4 1024.5 if entity @e[type=minecraft:item,distance=..1,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{ReceiverHarvest:65}}}}] run say rs-remote-breaker-prefix
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"}}].amount set value 1016L
+await-cmd 12 rs-remote-breaker-return$ && execute if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{ReceiverHarvest:65}}},amount:7L}] in minecraft:the_nether positioned 1029.5 100.4 1024.5 if entity @e[type=minecraft:item,distance=..1,nbt={Item:{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{WrongReceiverHarvest:65}}}}] unless entity @e[type=minecraft:item,distance=..1,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{ReceiverHarvest:65}}}}] run say rs-remote-breaker-return
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1032 1032
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1032 1032
+await-cmd 30 rs-remote-breaker-cold$ && execute if block 1029 100 1024 minecraft:coal_ore if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:coal_ore"},amount:1L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{ReceiverHarvest:65}}},amount:7L}] in minecraft:the_nether if block 1029 100 1024 minecraft:air run say rs-remote-breaker-cold
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

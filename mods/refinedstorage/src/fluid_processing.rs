@@ -8,6 +8,7 @@ use crate::{
 };
 use moddedmc_api::{
     Pos,
+    abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS,
     content::{EntitySnapshot, UNLOADED_STATE, World},
     fluid_world,
     multi_entity_cas::Participant,
@@ -18,7 +19,10 @@ use std::cell::{Cell as Flag, RefCell};
 mod native_batch;
 pub(crate) use native_batch::{guard_ordinary, guarded_orders};
 mod stock;
-pub(crate) use stock::{observe_requested, pending_quote, physical_contents, warm};
+pub(crate) use stock::{
+    LinkedBucketQuote, bucket_quote, linked_bucket_quote, monitor_bucket_quote, observe_requested,
+    pending_quote, physical_contents, warm,
+};
 
 pub(crate) fn uses_fluid(task: &Task<Resource>) -> bool {
     task.measured_chain
@@ -43,7 +47,8 @@ pub(crate) fn uses_fluid(task: &Task<Resource>) -> bool {
 /// use the same guarded stock movement as measured tasks. Ordinary external
 /// machine recipes keep their own existing sink executor while running.
 pub(crate) fn guarded(task: &Task<Resource>, external: bool) -> bool {
-    uses_fluid(task)
+    task.guarded_items
+        || uses_fluid(task)
         || (external
             && (task.state != TaskState::Running
                 || task.patterns.iter().all(|p| !p.layout.external)))
@@ -95,12 +100,7 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
         root,
         patterns.len(),
         patterns.iter().map(|p| &p.layout),
-        |consumer, index| {
-            let [(chosen, _)] = patterns.get(consumer)?.ingredients.get(&index)?.entries() else {
-                return None;
-            };
-            Some(chosen)
-        },
+        |consumer, index| Some(patterns.get(consumer)?.ingredients.get(&index)?.entries()),
     )
 }
 
@@ -108,7 +108,7 @@ fn connected_intermediates<'a>(
     root: usize,
     count: usize,
     layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
-    selected: impl Fn(usize, usize) -> Option<&'a Resource>,
+    selected: impl Fn(usize, usize) -> Option<&'a [(Resource, u64)]>,
 ) -> bool {
     fn identity(key: &Resource) -> (bool, &str) {
         match key {
@@ -133,25 +133,34 @@ fn connected_intermediates<'a>(
     let mut edges = std::collections::HashSet::new();
     for (consumer, layout) in layouts.enumerate() {
         for (index, ingredient) in layout.ingredients.iter().enumerate() {
-            let mut supplier = None;
-            for wanted in &ingredient.inputs {
+            // AbstractTaskPattern keeps an order-preserving allocation per
+            // ingredient. An ordinary recipe with two paid alternatives may
+            // require a stored variant in one iteration and an exact child
+            // output in the next. Only the actual calculator allocation is
+            // authority here, never all the members of the allowed tag.
+            let wanted: Vec<_> = match selected(consumer, index) {
+                Some(chosen) => {
+                    if chosen.is_empty()
+                        || chosen
+                            .iter()
+                            .any(|(key, amount)| *amount == 0 || !ingredient.inputs.contains(key))
+                    {
+                        return false;
+                    }
+                    chosen.iter().map(|(key, _)| key).collect()
+                }
+                None if ingredient.inputs.len() == 1 => ingredient.inputs.iter().collect(),
+                None => return false,
+            };
+            for wanted in wanted {
+                let mut supplier = None;
                 for &(provider, produced) in outputs.get(&identity(wanted)).into_iter().flatten() {
                     if produced != wanted {
                         continue;
                     }
-                    // One exact resource may be required by several recipes.
-                    // Two distinct producers for that same ingredient are not
-                    // interchangeable and a fuzzy alternative isn't authority.
-                    // A tag is not a resource identity. Use the calculator's
-                    // actual paid choice; never infer a member from the tag
-                    // alone or let another allowed member pay this edge.
-                    if ingredient.inputs.len() != 1 {
-                        match selected(consumer, index) {
-                            Some(chosen) if chosen != wanted => continue,
-                            Some(_) => {}
-                            None => return false,
-                        }
-                    }
+                    // Distinct exact alternatives can legitimately have
+                    // different providers. Still refuse competing producers
+                    // of the very same exact resource, and actual cycles.
                     if provider == consumer
                         || provider == root
                         || supplier.is_some_and(|known| known != provider)
@@ -160,12 +169,12 @@ fn connected_intermediates<'a>(
                     }
                     supplier = Some(provider);
                 }
-            }
-            if let Some(provider) = supplier
-                && edges.insert((provider, consumer))
-            {
-                upstream[consumer].push(provider);
-                consumers[provider] += 1;
+                if let Some(provider) = supplier
+                    && edges.insert((provider, consumer))
+                {
+                    upstream[consumer].push(provider);
+                    consumers[provider] += 1;
+                }
             }
         }
     }
@@ -202,10 +211,51 @@ impl Cell {
     }
 }
 
+#[derive(Clone, Copy)]
+enum LiveFluidOp {
+    Dispatch {
+        empty: bool,
+    },
+    /// A plain Empty-mode dispatch must retain the complete input, not
+    /// merely receive the provider's ordinary accepted/Void amount.
+    RetainedDispatch,
+    Reserve,
+    Refund,
+}
+
+impl LiveFluidOp {
+    fn requires_empty(self) -> bool {
+        matches!(
+            self,
+            Self::Dispatch { empty: true } | Self::RetainedDispatch
+        )
+    }
+
+    fn retained(self) -> bool {
+        matches!(self, Self::RetainedDispatch | Self::Refund)
+    }
+
+    fn inserts(self) -> bool {
+        matches!(
+            self,
+            Self::Dispatch { .. } | Self::RetainedDispatch | Self::Refund
+        )
+    }
+}
+
 enum Staged {
     Storage(Cell),
     NativeBatch(native_batch::Proposal),
     Interface(Cell),
+    LiveFluid {
+        attachment: (Pos, EntitySnapshot),
+        endpoint: crate::transfer::Endpoint,
+        provider: EntitySnapshot,
+        provider_cells: usize,
+        fluid: item_fluid::Fluid,
+        amount: u32,
+        operation: LiveFluidOp,
+    },
     Inventory {
         target: crate::transfer::Endpoint,
         state: u32,
@@ -290,7 +340,13 @@ impl SinkLocks {
                 }
                 state.locked = locked;
             } else {
-                let after = autocrafting::with_lock(&expected.nbt, locked)?;
+                // A Never/high/low machine is still the exact physical route
+                // witness, but the unchanged lock must not rewrite its NBT.
+                let after = if autocrafting::from_nbt(&expected.nbt)?.locked == locked {
+                    expected.nbt.clone()
+                } else {
+                    autocrafting::with_lock(&expected.nbt, locked)?
+                };
                 cells.push(Cell {
                     pos,
                     before: expected,
@@ -309,10 +365,78 @@ struct Machines<'a, 'w> {
     failed: &'a Flag<bool>,
 }
 
+/// Both fluid-only and mixed recipes compose exact proposals against one
+/// registered sided receiver, never publish an accepted prefix, and only
+/// require an item handler when the batch actually contains an item.
+fn registered_fluid_inputs(
+    api: Runtime,
+    world: World<'_>,
+    target: crate::transfer::Endpoint,
+    before: &EntitySnapshot,
+    inputs: &[(Resource, u64)],
+    empty: bool,
+) -> Option<Vec<u8>> {
+    let slots = if inputs.iter().any(|(resource, _)| resource.item().is_some()) {
+        Some(crate::item_exchange::ExternalSlots::open_readonly(
+            api, world, target,
+        )?)
+    } else {
+        None
+    };
+    let tanks = crate::fluid_storage::external_tanks(world, target)?;
+    if tanks.is_empty() || (empty && tanks.iter().any(|t| t.amount != 0)) {
+        return None;
+    }
+    let plans = fluid_world::require_provider_plans().ok()?;
+    let mut staged = before.clone();
+    for row in inputs {
+        match &row.0 {
+            Resource::Item(_) => {
+                staged.nbt =
+                    slots
+                        .as_ref()?
+                        .machine_batch(api, &staged, std::slice::from_ref(row), empty)?
+            }
+            Resource::Fluid(resource) => {
+                let n = u32::try_from(row.1).ok().filter(|v| *v > 0)?;
+                let key = item_fluid::Fluid {
+                    id: resource.id.clone(),
+                    components: if resource.components.is_empty() {
+                        Vec::new()
+                    } else {
+                        fastnbt::to_bytes(&resource.components).ok()?
+                    },
+                };
+                let next = plans.plan(world, (target.pos, target.face, &staged), &key, n, true)?;
+                let original =
+                    fastnbt::from_bytes::<crate::settings::Compound>(&staged.nbt).ok()?;
+                if fastnbt::from_bytes::<crate::settings::Compound>(&next).ok()? == original {
+                    return None;
+                }
+                staged.nbt = next;
+                if empty {
+                    // A voiding provider may accept a fill without retaining it.
+                    // The exact drain must succeed; its postimage may normalize
+                    // empty slots, so it need not have the original NBT encoding.
+                    let drained =
+                        plans.plan(world, (target.pos, target.face, &staged), &key, n, false)?;
+                    if fastnbt::from_bytes::<crate::settings::Compound>(&drained).ok()?
+                        == fastnbt::from_bytes::<crate::settings::Compound>(&staged.nbt).ok()?
+                    {
+                        return None;
+                    }
+                }
+            }
+        }
+    }
+    Some(staged.nbt)
+}
+
 impl Machines<'_, '_> {
     fn predict(
         &self,
         root: Pos,
+        machine: &EntitySnapshot,
         inputs: &[(Resource, u64)],
         lock: autocrafting::LockMode,
     ) -> Option<Staged> {
@@ -334,6 +458,18 @@ impl Machines<'_, '_> {
             let after = interface::Interface::plan_processing_batch(&before.nbt, inputs)?;
             return Some(Staged::Interface(Cell { pos, before, after }));
         }
+        if inputs.len() > 1 && inputs.iter().any(|(r, _)| matches!(r, Resource::Fluid(_))) {
+            let before = world
+                .entity_snapshot(pos)
+                .filter(|cell| cell.state == state[0])?;
+            let target = crate::transfer::Endpoint { pos, face: side };
+            let empty = lock == autocrafting::LockMode::UntilConnectedMachineIsEmpty;
+            if empty && crate::machine_empty(api, world, root) != Some(true) {
+                return None;
+            }
+            let after = registered_fluid_inputs(api, world, target, &before, inputs, empty)?;
+            return Some(Staged::Storage(Cell { pos, before, after }));
+        }
         // A registered, single-cell sided storage can receive more than one
         // item kind in a single transaction; never publish a successful prefix.
         if inputs.iter().all(|(resource, _)| resource.item().is_some())
@@ -349,8 +485,8 @@ impl Machines<'_, '_> {
             return Some(Staged::Storage(Cell { pos, before, after }));
         }
         if inputs.iter().all(|(resource, _)| resource.item().is_some())
-            && let Ok(batch) = moddedmc_api::containers::require_mixed_item_batch()
-            && native_batch::eligible(api, state[0])
+            && let Some(receiver) = native_batch::Receiver::at(api, state[0])
+            && receiver.handles(inputs.len())
         {
             return native_batch::plan(
                 api,
@@ -359,7 +495,7 @@ impl Machines<'_, '_> {
                 crate::transfer::Endpoint { pos, face: side },
                 state[0],
                 inputs,
-                batch,
+                receiver,
                 lock == autocrafting::LockMode::UntilConnectedMachineIsEmpty,
             )
             .map(Staged::NativeBatch);
@@ -382,18 +518,76 @@ impl Machines<'_, '_> {
             return None;
         };
         let qty = u32::try_from(*amount).ok().filter(|amount| *amount > 0)?;
-        let fluid = item_fluid::Fluid {
-            id: resource.id.clone(),
-            components: if resource.components.is_empty() {
-                Vec::new()
-            } else {
-                fastnbt::to_bytes(&resource.components).ok()?
-            },
-        };
-        if let Some(before) = world.entity_snapshot(pos) {
-            // Only the handler exposed by this actual face can receive the
-            // batch. The owner's pure planner also serves other block types.
-            let tanks = fluid_handlers::require().ok()?.tanks(world, pos, side)?;
+        let fluid = crate::fluid_storage::as_provider_fluid(resource)?;
+        if let Some(before) = world
+            .entity_snapshot(pos)
+            .filter(|before| before.state == state[0])
+        {
+            let target = crate::transfer::Endpoint { pos, face: side };
+            let empty_lock = lock == autocrafting::LockMode::UntilConnectedMachineIsEmpty;
+            // The already shipped V7 retained planner covers a complete
+            // ordinary loaded column, including a plain resource at an upper
+            // member. Its positive prefix must equal this whole iteration.
+            // Do not reinterpret an explicit refusal as legacy permission.
+            if empty_lock
+                && fluid.components.is_empty()
+                && let Ok(transfer) = fluid_world::require_live_retained_provider_transfer()
+            {
+                use fluid_world::LiveFluidQuote;
+                match transfer.quote(world, (pos, side, &before), &fluid, qty) {
+                    LiveFluidQuote::Unsupported => {}
+                    LiveFluidQuote::Amount {
+                        amount,
+                        provider_cells,
+                    } if amount == qty => {
+                        return Some(Staged::LiveFluid {
+                            attachment: (root, machine.clone()),
+                            endpoint: target,
+                            provider: before,
+                            provider_cells,
+                            fluid,
+                            amount,
+                            operation: LiveFluidOp::RetainedDispatch,
+                        });
+                    }
+                    _ => return None,
+                }
+            }
+            // An ordinary live quote describes accepted amount, not retained
+            // amount. Preserve the pre-existing typed dispatch and the older
+            // reversible single-cell plain Empty-mode probe.
+            if (!empty_lock || !fluid.components.is_empty())
+                && let Ok(transfer) = fluid_world::require_live_provider_transfer()
+            {
+                use fluid_world::LiveFluidQuote;
+                match transfer.quote(world, (pos, side, &before), &fluid, qty, true) {
+                    LiveFluidQuote::Unsupported => {}
+                    LiveFluidQuote::Amount {
+                        amount,
+                        provider_cells,
+                    } if amount == qty => {
+                        if empty_lock && crate::machine_empty(api, world, root) != Some(true) {
+                            return None;
+                        }
+                        return Some(Staged::LiveFluid {
+                            attachment: (root, machine.clone()),
+                            endpoint: target,
+                            provider: before,
+                            provider_cells,
+                            fluid,
+                            amount,
+                            operation: LiveFluidOp::Dispatch { empty: empty_lock },
+                        });
+                    }
+                    // Processing requests a complete iteration. A foreign
+                    // grouped store may accept a prefix for ordinary IO, but
+                    // that must not pay any part of this pattern or its lock.
+                    _ => return None,
+                }
+            }
+            // The released single-cell route still serves providers with no
+            // live planner and older hosts.
+            let tanks = crate::fluid_storage::external_tanks(world, target)?;
             if tanks.is_empty() {
                 return None;
             }
@@ -466,14 +660,23 @@ impl Machines<'_, '_> {
         if crafter.locked {
             return SinkResult::Locked;
         }
-        let Some(prepared) = self.predict(root, resources, crafter.lock_mode) else {
+        if crafter.lock_mode == autocrafting::LockMode::UntilConnectedMachineIsEmpty {
+            match crate::machine_empty(self.patterns.api, self.patterns.world, root) {
+                Some(true) => {}
+                Some(false) => return SinkResult::Locked,
+                // The released absent-sink route is skipped, not a powered
+                // machine lock. Unknown occupancy cannot authorize a payment.
+                None => return SinkResult::Skipped,
+            }
+        }
+        let Some(prepared) = self.predict(root, &before, resources, crafter.lock_mode) else {
             return SinkResult::Rejected;
         };
         if !simulate {
-            if crafter.lock_mode != autocrafting::LockMode::Never {
-                crafter.accepted(|| Some(false));
-                self.locks.stage(root, before, crafter.locked);
-            }
+            crafter.accepted(|| Some(false));
+            // Even unchanged Never/signal locks witness the real machine-side
+            // root during a distinct task owner's exact settlement.
+            self.locks.stage(root, before, crafter.locked);
             self.staged.replace(Some(prepared));
         }
         SinkResult::Accepted
@@ -562,7 +765,7 @@ pub(crate) fn tick(
     world: World<'_>,
     site: Pos,
     net: &network::Network,
-    native_orders: &std::collections::HashSet<u64>,
+    admitted_orders: &std::collections::HashSet<u64>,
     steps: &mut dyn FnMut(&TaskPattern<Resource>) -> u32,
 ) {
     let Some(before) = world.entity_snapshot(site) else {
@@ -586,11 +789,12 @@ pub(crate) fn tick(
         state,
         root,
         providers: crate::patterns(api, world, net, false),
+        admitted_orders,
     };
     let mut index = 0;
     while index < frame.state.tasks.len() {
         let task = &frame.state.tasks[index];
-        if !native_orders.contains(&task.id) && !guarded(task, !net.external.is_empty()) {
+        if !admitted_orders.contains(&task.id) && !guarded(task, !net.external.is_empty()) {
             index += 1;
             continue;
         }
@@ -621,6 +825,7 @@ struct Frame<'a, 'w> {
     state: autocrafting::Autocrafter,
     root: crate::settings::Compound,
     providers: crate::Patterns<'w>,
+    admitted_orders: &'a std::collections::HashSet<u64>,
 }
 
 impl Frame<'_, '_> {
@@ -677,6 +882,8 @@ impl Frame<'_, '_> {
             failed: &failed,
         };
         let mut next = self.state.tasks[index].clone();
+        let pin = !next.guarded_items && self.admitted_orders.contains(&next.id);
+        next.guarded_items |= pin;
         let result = if let Some(slot) = pattern {
             next.step_pattern(slot, &mut stock, &mut machines)
         } else if next.step(&mut stock, &mut machines, &mut |_| 0)
@@ -691,7 +898,7 @@ impl Frame<'_, '_> {
         if failed.get() {
             return None;
         }
-        if result == Step::Idle {
+        if result == Step::Idle && !pin {
             return Some(result);
         }
         if next.state == TaskState::Completed {
@@ -709,7 +916,11 @@ impl Frame<'_, '_> {
             return None;
         }
         cell.before.nbt = std::mem::take(&mut cell.after);
-        Some(result)
+        Some(if result == Step::Idle && pin {
+            Step::Running
+        } else {
+            result
+        })
     }
 }
 
@@ -735,6 +946,48 @@ fn settle(
                 interface::menu::queue(world, cell.pos);
             }
             paid
+        }
+        Some(Staged::LiveFluid {
+            attachment: (site, anchor),
+            endpoint,
+            provider,
+            provider_cells,
+            fluid,
+            amount,
+            operation,
+        }) => {
+            if let Some(edit) = edits.iter().find(|edit| edit.position == *site) {
+                if edit.expected.state != anchor.state
+                    || edit.expected.incarnation != anchor.incarnation
+                    || edit.expected.nbt != anchor.nbt
+                {
+                    return false;
+                }
+            } else {
+                edits.push(Participant {
+                    position: *site,
+                    expected: anchor,
+                    replacement: &anchor.nbt,
+                });
+            }
+            if edits.len() + provider_cells > MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+                || (operation.requires_empty()
+                    && crate::machine_empty(api, world, *site) != Some(true))
+            {
+                return false;
+            }
+            let target = (endpoint.pos, endpoint.face, provider);
+            if operation.retained() {
+                fluid_world::require_live_retained_provider_transfer().is_ok_and(|transfer| {
+                    transfer.compare(world, target, fluid, *amount, &edits)
+                        == fluid_world::LiveFluidOutcome::Applied
+                })
+            } else {
+                fluid_world::require_live_provider_transfer().is_ok_and(|transfer| {
+                    transfer.compare(world, target, fluid, *amount, operation.inserts(), &edits)
+                        == fluid_world::LiveFluidOutcome::Applied
+                })
+            }
         }
         Some(Staged::Inventory {
             target,
@@ -834,8 +1087,10 @@ struct PendingReceipt {
 }
 
 /// Before storage, the released task may keep a dispatched child's output as
-/// its own intermediate. After storage, only actually stored stock may credit
-/// a root. Both phases are just plans until the same provider debit commits.
+/// its own intermediate. After storage, the actual receiving policy determines
+/// the credit: measured paths explicitly supply their retained amount, while
+/// the ordinary item RootStorage listener supplies its accepted amount. Both
+/// phases are just plans until the same provider debit commits.
 pub(crate) struct ResourceReceipts {
     resource: Resource,
     unclaimed: u32,
@@ -848,6 +1103,28 @@ impl ResourceReceipts {
         net: &network::Network,
         resource: Resource,
         amount: u32,
+    ) -> Self {
+        Self::observe(world, net, resource, amount, false)
+    }
+
+    /// Ordinary item RootStorage notifies listeners of the actual accepted
+    /// insertion, including an explicitly configured Void policy. Preserve
+    /// waiting root order without intercepting a child or pre-crediting stock.
+    pub(crate) fn accepted_item_root(
+        world: World<'_>,
+        net: &network::Network,
+        resource: Resource,
+        amount: u32,
+    ) -> Self {
+        Self::observe(world, net, resource, amount, true)
+    }
+
+    fn observe(
+        world: World<'_>,
+        net: &network::Network,
+        resource: Resource,
+        amount: u32,
+        item_root_only: bool,
     ) -> Self {
         let mut unclaimed = u64::from(amount);
         let mut cells = Vec::new();
@@ -866,18 +1143,24 @@ impl ResourceReceipts {
             // fluid even though the player requested its other (item) output.
             if !state.tasks.iter().any(|task| {
                 task.patterns.iter().any(|pattern| {
-                    (matches!(resource, Resource::Fluid(_)) || !pattern.root)
-                        && matches!(&pattern.progress, crate::task::Progress::External(work)
-                        if work.expected_outputs.get(&resource) > 0)
+                    if item_root_only {
+                        pattern.root && pattern.claimable_output(&resource) > 0
+                    } else {
+                        (matches!(resource, Resource::Fluid(_)) || !pattern.root)
+                            && matches!(&pattern.progress, crate::task::Progress::External(work)
+                            if work.expected_outputs.get(&resource) > 0)
+                    }
                 })
             }) {
                 continue;
             }
             let initial = unclaimed;
-            for task in &mut state.tasks {
-                unclaimed -= task.before_insert(&resource, unclaimed);
-                if unclaimed == 0 {
-                    break;
+            if !item_root_only {
+                for task in &mut state.tasks {
+                    unclaimed -= task.before_insert(&resource, unclaimed);
+                    if unclaimed == 0 {
+                        break;
+                    }
                 }
             }
             cells.push(PendingReceipt {
@@ -900,6 +1183,10 @@ impl ResourceReceipts {
 
     pub(crate) fn unclaimed(&self) -> u32 {
         self.unclaimed
+    }
+
+    pub(crate) fn observed(&self) -> bool {
+        !self.cells.is_empty()
     }
 
     pub(crate) fn finish(
@@ -1047,6 +1334,47 @@ mod chain_admission {
             0,
             3,
             [&root, &cycle_a, &cycle_b].into_iter()
+        ));
+    }
+
+    #[test]
+    fn selected_alternatives_can_split_between_initial_stock_and_a_typed_dependency() {
+        let coal = Resource::Item(Stack::of("minecraft:coal").unwrap());
+        let charcoal = Resource::Item(Stack::of("minecraft:charcoal").unwrap());
+        let torch = Resource::Item(Stack::of("minecraft:torch").unwrap());
+        let mut root = stage(coal.clone(), torch);
+        root.external = false;
+        root.ingredients[0].inputs.push(charcoal.clone());
+        let child = stage(fluid("minecraft:lava"), charcoal.clone());
+        let layouts = [&root, &child];
+        let chosen = [(coal.clone(), 1), (charcoal.clone(), 1)];
+        assert!(super::connected_intermediates(
+            0,
+            2,
+            layouts.into_iter(),
+            |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice())
+        ));
+        // A permitted but unallocated output is not an edge.
+        let unchosen = [(coal.clone(), 2)];
+        assert!(!super::connected_intermediates(
+            0,
+            2,
+            layouts.into_iter(),
+            |consumer, index| (consumer == 0 && index == 0).then_some(unchosen.as_slice())
+        ));
+        let absent = Resource::Item(Stack::of("minecraft:iron_ingot").unwrap());
+        let wrong = [(coal, 1), (absent, 1)];
+        assert!(!super::connected_intermediates(
+            0,
+            2,
+            layouts.into_iter(),
+            |consumer, index| (consumer == 0 && index == 0).then_some(wrong.as_slice())
+        ));
+        assert!(!super::connected_intermediates(
+            0,
+            3,
+            [&root, &child, &child].into_iter(),
+            |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice())
         ));
     }
 

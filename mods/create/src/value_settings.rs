@@ -20,8 +20,8 @@ use moddedmc_api::{
 use crate::{
     CONTENT, MAX_SPEED, MOTOR, WRENCH, WorldLevel,
     filtering::Compound,
-    kinetics::{FACES, Kind, face_axis},
-    release_layouts::CREATIVE_MOTOR_SCROLL as SCROLL,
+    kinetics::Kind,
+    release_layouts::{CREATIVE_MOTOR_SCROLL as SCROLL, CREATIVE_MOTOR_TARGET},
 };
 
 #[derive(Clone, Copy)]
@@ -29,6 +29,7 @@ struct Provider {
     key: &'static str,
     label: &'static str,
     requires_wrench: bool,
+    chassis: bool,
     options: &'static [&'static str],
     read: api::Read,
     write: api::Write,
@@ -161,6 +162,7 @@ fn insert_provider(
             key: Box::leak(key.to_owned().into_boxed_str()),
             label: Box::leak(label.to_owned().into_boxed_str()),
             requires_wrench,
+            chassis: crate::chassis::is_chassis(block),
             options: &[],
             read,
             write,
@@ -199,7 +201,8 @@ fn valid(r: api::Reading) -> bool {
         && r.min <= r.value
         && r.value <= r.max
         && r.step > 0
-        && i64::from(r.max) - i64::from(r.min) <= 100_000
+        // The protocol and page indexes are signed integers; their difference is not.
+        && i64::from(r.max) - i64::from(r.min) <= i64::from(i32::MAX)
 }
 
 fn context(
@@ -307,7 +310,12 @@ fn value_at(r: api::Reading, index: i32) -> i32 {
     (i64::from(r.min) + i64::from(index) * i64::from(r.step)).min(i64::from(r.max)) as i32
 }
 
-fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
+fn page_indexes(r: api::Reading, page: i32) -> std::ops::RangeInclusive<i32> {
+    let first = page * PAGE;
+    first..=first.saturating_add(PAGE - 1).min(last_index(r))
+}
+
+fn show(world: World<'_>, player: &Player<'_>, mut session: Session, provider: Provider) {
     session.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
     let nonce = session.nonce;
     let r = session.original;
@@ -339,8 +347,7 @@ fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
             1,
         );
     }
-    let first = session.page * PAGE;
-    for index in first..=(first + PAGE - 1).min(last_index(r)) {
+    for index in page_indexes(r, session.page) {
         let value = value_at(r, index);
         let label = provider
             .options
@@ -351,7 +358,7 @@ fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
     if session.page > 0 {
         button("Previous values".into(), "page", session.page - 1);
     }
-    if first + PAGE <= last_index(r) {
+    if session.page < last_index(r) / PAGE {
         button("More values".into(), "page", session.page + 1);
     }
     let board_action = format!("{PREFIX}{nonce}/board");
@@ -371,6 +378,9 @@ fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
     actions.insert(board_action.clone(), true);
     let extension = provider.key == "Stress Multiplier";
     let signed = r.rows == 2;
+    let preview = provider
+        .chassis
+        .then(|| crate::chassis::range_preview(world, session.pos, r.max));
     buttons.push(MenuButton {
         label: String::new(),
         action: "moddedmc:pack_screen".into(),
@@ -384,6 +394,8 @@ fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
                 "face": session.face,
                 "row_labels": if signed { vec!["\u{27f3}", "\u{27f2}"] } else if extension { vec!["%"] } else { vec!["Value"] },
                 "min": r.min, "max": r.max, "step": r.step, "row": session.row, "value": r.value,
+                "bulk": provider.chassis,
+                "range_preview": preview,
                 "milestone": if signed { (last_index(r) / 8).max(1) } else if extension { 100 } else { 10 },
                 "suffix": if extension { "%" } else { "" },
                 "signed": signed, "nonzero": signed || extension,
@@ -435,6 +447,7 @@ fn open(
     let index =
         ((i64::from(original.value) - i64::from(original.min)) / i64::from(original.step)) as i32;
     show(
+        world,
         &player,
         Session {
             nonce: 0,
@@ -548,7 +561,10 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         return;
     }
     let board = op == "board";
-    let (op, value) = if board {
+    let (op, value, bulk) = if board {
+        let (raw, bulk) = raw
+            .strip_suffix(" bulk")
+            .map_or((raw, false), |n| (n, true));
         let Some((row, value)) = raw
             .split_once(' ')
             .and_then(|(row, value)| Some((row.parse::<i32>().ok()?, value.parse::<i32>().ok()?)))
@@ -559,12 +575,12 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             return;
         }
         session.row = row;
-        ("value", value)
+        ("value", value, bulk)
     } else {
         let Ok(value) = raw.parse::<i32>() else {
             return;
         };
-        (op, value)
+        (op, value, false)
     };
     player.with_entity_context(|world, entity| {
         if !entity.may_build() || world.dimension_id() != Some(session.dimension.as_str()) {
@@ -610,15 +626,20 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         match op {
             "row" if (0..session.original.rows).contains(&value) => {
                 session.row = value;
-                show(player, session, provider);
+                show(world, player, session, provider);
             }
             "page" if (0..=last_index(session.original) / PAGE).contains(&value) => {
                 session.page = value;
-                show(player, session, provider);
+                show(world, player, session, provider);
             }
-            "value" if selection_valid(session.original, value) => {
-                // SAFETY: ctx and original remain live for the synchronous owner update.
-                if unsafe { (provider.write)(&ctx, &session.original, session.row, value) } {
+            "value" if (!bulk || provider.chassis) && selection_valid(session.original, value) => {
+                let written = if bulk {
+                    crate::chassis::write_group(world, &ctx, session.original, session.row, value)
+                } else {
+                    // SAFETY: ctx and original remain live for the synchronous owner update.
+                    unsafe { (provider.write)(&ctx, &session.original, session.row, value) }
+                };
+                if written {
                     if board {
                         if (session.row != session.original.row || value != session.original.value)
                             && let Some(effects) = crate::EFFECTS.get()
@@ -649,25 +670,6 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     });
 }
 
-fn motor_hit(facing: u8, face: u8, hit: [f32; 3]) -> bool {
-    if facing >= 6
-        || face >= 6
-        || face_axis(facing) == face_axis(face)
-        || (face == 0 && face_axis(facing) != 1)
-    {
-        return false;
-    }
-    let center = std::array::from_fn::<_, 3, _>(|axis| {
-        0.5 + FACES[face as usize][axis] as f32 * (4.5 / 16.0)
-            - FACES[facing as usize][axis] as f32 / 16.0
-    });
-    hit.iter()
-        .zip(center)
-        .map(|(a, b)| (a - b).powi(2))
-        .sum::<f32>()
-        < 0.25_f32.powi(2)
-}
-
 fn motor_reading(world: World<'_>, ctx: &api::Context) -> Option<api::Reading> {
     let snapshot = world.entity_snapshot(ctx.position)?;
     if snapshot.incarnation != ctx.incarnation || snapshot.state != ctx.state {
@@ -676,7 +678,7 @@ fn motor_reading(world: World<'_>, ctx: &api::Context) -> Option<api::Reading> {
     let Some(Kind::Motor(facing)) = crate::states()?.kind(snapshot.state) else {
         return None;
     };
-    if ctx.purpose == api::EDIT && !motor_hit(facing, ctx.face, ctx.hit) {
+    if ctx.purpose == api::EDIT && !CREATIVE_MOTOR_TARGET.matches(facing, ctx.face, ctx.hit) {
         return None;
     }
     let rpm = crate::with_world(world, |k| k.get(ctx.position).map(|be| be.generated))?;
@@ -757,4 +759,30 @@ unsafe extern "C" fn motor_write(
         .unwrap_or(false)
     }))
     .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod wide_range_tests {
+    use super::*;
+
+    #[test]
+    fn admits_the_released_i32_pump_range_without_narrowing_selection() {
+        let reading = api::Reading {
+            row: 0,
+            value: i32::MAX - 1,
+            min: 0,
+            max: i32::MAX,
+            step: 1,
+            rows: 1,
+        };
+        assert!(valid(reading));
+        assert_eq!(last_index(reading), i32::MAX);
+        assert!(selection_valid(reading, i32::MAX - 1));
+        assert!(selection_valid(reading, i32::MAX));
+        assert_eq!(value_at(reading, i32::MAX), i32::MAX);
+        let final_page = page_indexes(reading, i32::MAX / PAGE);
+        assert_eq!(*final_page.start(), i32::MAX - (PAGE - 1));
+        assert_eq!(*final_page.end(), i32::MAX);
+        assert!(!valid(api::Reading { min: -1, ..reading }));
+    }
 }

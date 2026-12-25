@@ -1,0 +1,32 @@
+# Two released Volcanic Cores: one isolated placement cools on its actual
+# scheduled tick, while a fourth lava face keeps the other core hot.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 0 31 15
+await-cmd 40 ^Test passed$ && execute if loaded 21 150 6
+cmd fill 3 149 2 27 155 10 minecraft:stone
+cmd setblock 4 151 6 alexscaves:volcanic_core
+cmd setblock 20 151 6 minecraft:lava
+cmd setblock 22 151 6 minecraft:lava
+cmd setblock 21 151 5 minecraft:lava
+cmd setblock 21 151 7 minecraft:lava
+cmd setblock 21 151 6 alexscaves:volcanic_core
+await-cmd 2 cores-still-hot$ && execute if block 4 151 6 alexscaves:volcanic_core if block 21 151 6 alexscaves:volcanic_core run say cores-still-hot
+wait 1.6
+await-cmd 1 core-does-not-cool-early$ && execute if block 4 151 6 alexscaves:volcanic_core run say core-does-not-cool-early
+await-cmd 8 four-lava-faces-preserve-core$ && execute if block 4 151 6 alexscaves:flood_basalt if block 21 151 6 alexscaves:volcanic_core run say four-lava-faces-preserve-core
+# Strip one real lava face, then return it before its already scheduled tick.
+cmd setblock 21 151 7 minecraft:stone
+wait 1.25
+cmd setblock 21 151 7 minecraft:lava
+wait 4.4
+await-cmd 2 replacing-fourth-face-preserves-core$ && execute if block 21 151 6 alexscaves:volcanic_core run say replacing-fourth-face-preserves-core
+# Leave the face dry this time. Reload the world while the tick is pending.
+cmd setblock 21 151 7 minecraft:stone
+await-cmd 1 three-faces-are-still-hot-at-write$ && execute if block 21 151 6 alexscaves:volcanic_core run say three-faces-are-still-hot-at-write
+stop
+start
+await-cmd 25 insufficient-core-cooled-cold$ && execute if block 21 151 6 alexscaves:flood_basalt if block 4 151 6 alexscaves:flood_basalt run say insufficient-core-cooled-cold
+reject-log (?i)panic|failed to register
+stop

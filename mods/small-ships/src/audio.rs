@@ -5,12 +5,12 @@ use moddedmc_api::{
     content::World,
     effects::Effects,
     entities::Entity,
-    resources::{self, Resources},
+    resources::{self, RecipeCache, Resources},
 };
 use std::sync::OnceLock;
 
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
-static AVAILABLE: OnceLock<bool> = OnceLock::new();
+static AVAILABLE: RecipeCache<bool> = RecipeCache::new();
 const MANIFEST: &str = "smallships:client_audio/sounds.0.bin";
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
@@ -52,14 +52,20 @@ fn complete_manifest(bytes: &[u8]) -> bool {
 }
 
 fn available() -> bool {
-    let Some(resources) = RESOURCES.get().filter(|r| r.generation() != 0) else {
+    let Some(&resources) = RESOURCES.get() else {
         return false;
     };
-    *AVAILABLE.get_or_init(|| {
-        resources
-            .read(MANIFEST)
-            .is_some_and(|data| complete_manifest(&data))
-    })
+    // A reload can replace the published sound marker. Cache both positive and
+    // negative lookups only for the generation in which they completed.
+    AVAILABLE
+        .current(resources, |resources| {
+            Some(
+                resources
+                    .read(MANIFEST)
+                    .is_some_and(|data| complete_manifest(&data)),
+            )
+        })
+        .is_some_and(|(_, present)| *present)
 }
 
 pub fn cannon_sound() -> &'static str {
@@ -67,7 +73,11 @@ pub fn cannon_sound() -> &'static str {
 }
 
 pub fn damage_sound(mast: bool) -> &'static str {
-    match (available(), mast) {
+    damage_event(available(), mast)
+}
+
+fn damage_event(original: bool, mast: bool) -> &'static str {
+    match (original, mast) {
         (true, true) => "smallships:sail_hit",
         (true, false) => "smallships:ship_hit",
         (false, true) => "minecraft:block.wool.break",
@@ -101,5 +111,57 @@ pub fn sail(effects: Effects, world: World<'_>, entity: Entity<'_>, state: u8) {
     {
         let (event, volume, pitch) = sail_event(state);
         effects.play_sound(world, view.position, event, SOUND_NEUTRAL, volume, pitch);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Map, Value, json};
+
+    fn staged_manifest() -> Value {
+        let mut events = Map::new();
+        for event in ["cannon_shot", "ship_hit", "sail_hit", "soft_hit"] {
+            let variants = (1..=5)
+                .map(|variant| json!({ "name": format!("smallships:entity/ship/{event}_{variant}") }))
+                .collect::<Vec<_>>();
+            events.insert(event.to_owned(), json!({ "sounds": variants }));
+        }
+        for event in ["sail_pull", "sail_move"] {
+            events.insert(
+                event.to_owned(),
+                json!({ "sounds": [{ "name": format!("smallships:entity/ship/{event}") }] }),
+            );
+        }
+        Value::Object(events)
+    }
+
+    #[test]
+    fn original_cannon_and_damage_cues_need_the_complete_manifest() {
+        let original = staged_manifest();
+        let present = complete_manifest(&serde_json::to_vec(&original).unwrap());
+        assert!(present);
+        assert_eq!(cannon_event(present), "smallships:cannon_shot");
+        assert_eq!(damage_event(present, false), "smallships:ship_hit");
+        assert_eq!(damage_event(present, true), "smallships:sail_hit");
+
+        let mut missing_variant = original.clone();
+        missing_variant["ship_hit"]["sounds"]
+            .as_array_mut()
+            .unwrap()
+            .pop();
+        let mut wrong_name = original;
+        wrong_name["cannon_shot"]["sounds"][0]["name"] = json!("smallships:entity/ship/ship_hit_1");
+        for data in [
+            serde_json::to_vec(&missing_variant).unwrap(),
+            serde_json::to_vec(&wrong_name).unwrap(),
+            Vec::new(),
+        ] {
+            let present = complete_manifest(&data);
+            assert!(!present);
+            assert_eq!(cannon_event(present), "minecraft:entity.generic.explode");
+            assert_eq!(damage_event(present, false), "minecraft:block.wood.hit");
+            assert_eq!(damage_event(present, true), "minecraft:block.wool.break");
+        }
     }
 }

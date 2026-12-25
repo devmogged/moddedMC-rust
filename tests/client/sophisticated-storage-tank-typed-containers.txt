@@ -1,0 +1,72 @@
+# A stock player can pay and recover an exact paint color through a real Tank column.
+seed 976
+area 0 147 0 12 157 10
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 0 149 0 12 149 10 minecraft:smooth_stone
+cmd fill 0 150 0 12 155 10 minecraft:air
+cmd setworldspawn 5 150 2
+cmd setblock 5 150 4 sophisticatedstorage:tank[facing=north]
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,TypedGauge:981}]
+cmd item replace entity TestClient hotbar.1 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2,TypedGauge:982}]
+cmd item replace entity TestClient hotbar.2 with railways:empty_paint_pitcher[minecraft:custom_data={TypedGauge:983}]
+cmd item replace entity TestClient hotbar.3 with minecraft:bucket
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:tank
+client camera {"pos":[5.5,150,1.5],"yaw":0,"pitch":16}
+client look_at {"pos":[5.5,150.99,4.5]}
+client hotbar_select {"slot":6}
+client-step 20 use {"ticks":1}
+cmd execute if block 5 150 4 sophisticatedstorage:tank[form=bottom] if block 5 151 4 sophisticatedstorage:tank[form=top] unless data entity TestClient Inventory[{Slot:6b}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,151.45,4.04]}
+client-step 20 use {"ticks":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client-step 20 slot_click {"slot":16,"button":0}
+client-step 16 slot_click {"slot":45,"button":0}
+cmd execute if data block 5 150 4 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{TypedGauge:981}}}]
+expect ^Test passed$
+# Different paint remains with its owner. A vanilla bucket cannot become a plain
+# representation of this internally owned fluid, even with a real gauge click.
+client-step 16 slot_click {"slot":46,"button":0}
+client-step 20 slot_click {"slot":16,"button":0}
+client-step 16 slot_click {"slot":46,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client-step 20 slot_click {"slot":16,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+cmd execute if data block 5 150 4 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} if data entity TestClient Inventory[{Slot:1b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,TypedGauge:982}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}]
+expect ^Test passed$
+client-step 16 slot_click {"slot":47,"button":0}
+client-step 20 slot_click {"slot":13,"button":0}
+tick 40
+cmd execute unless data block 5 150 4 tankFluid if data block 5 150 4 tankContainerQueue[{slot:1b,item:{id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,TypedGauge:983}}}}] unless data entity TestClient Inventory[{Slot:2b}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[5.5,150,1.5],"yaw":0,"pitch":16}
+client look_at {"pos":[5.5,151.45,4.04]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client-step 16 slot_click {"slot":13,"button":0}
+client-step 16 slot_click {"slot":47,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,TypedGauge:983}}}] if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{TypedGauge:981}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,TypedGauge:982}}}] unless data block 5 150 4 tankContainerQueue unless data block 5 150 4 tankFluid
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

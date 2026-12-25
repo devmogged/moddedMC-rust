@@ -1,0 +1,121 @@
+# Ordinary Nether Grid bound over its actual offered card to a powered Overworld bank.
+seed 46
+area -8 95 -8 8 109 8
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add -5 -5 6 6
+cmd execute in minecraft:the_nether run forceload add -5 -5 6 6
+tick 40
+cmd fill -4 99 -4 5 99 5 minecraft:stone
+cmd fill -4 100 -4 5 105 5 minecraft:air
+cmd execute in minecraft:the_nether run fill -4 99 -4 5 99 5 minecraft:stone
+cmd execute in minecraft:the_nether run fill -4 100 -4 5 105 5 minecraft:air
+cmd setblock 0 100 0 refinedstorage:controller
+cmd data merge block 0 100 0 {stored:90000L}
+cmd setblock -1 100 0 refinedstorage:1k_storage_block
+cmd data merge block -1 100 0 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L}]}}
+cmd setblock 1 100 0 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 0 100 0 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1 100 0 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 2 100 0 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run setblock -1 100 0 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]}
+cmd setworldspawn 1 100 -3
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute in minecraft:the_nether run tp TestClient 1.5 100 -2.5 0 21
+client wait_position {"pos":[1.5,100,-2.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,100.5,0.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:the_nether"
+cmd execute in minecraft:overworld run tp TestClient 1.5 100 -2.5 0 21
+client wait_position {"pos":[1.5,100,-2.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1.5,100.5,0.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+cmd clear TestClient refinedstorage:network_card 0
+expect No items were found
+tick 20
+cmd execute in minecraft:the_nether if block 2 100 0 refinedstorage:grid[active=true]
+expect ^Test passed
+cmd execute in minecraft:the_nether run tp TestClient 2.5 100 -2.5 0 21
+client wait_position {"pos":[2.5,100,-2.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[2.5,100.5,0.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+# Cut the real receiver cable while its Grid window is open.
+cmd execute in minecraft:the_nether run setblock 1 100 0 minecraft:air
+tick 20
+cmd execute in minecraft:the_nether if block 2 100 0 refinedstorage:grid[active=false]
+expect ^Test passed
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L}] in minecraft:the_nether if data block -1 100 0 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]
+expect ^Test passed
+client close_screen
+cmd execute in minecraft:the_nether run setblock 1 100 0 refinedstorage:cable
+tick 20
+cmd execute in minecraft:the_nether if block 2 100 0 refinedstorage:grid[active=true]
+expect ^Test passed
+client look_at {"pos":[2.5,100.5,0.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client-step 10 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:3L}] in minecraft:the_nether if data block -1 100 0 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]
+expect ^Test passed
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}}] unless data block -1 100 0 refinedstorage_storage_block.items[0] in minecraft:the_nether if data block -1 100 0 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]
+expect ^Test passed
+client-step 10 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L}] in minecraft:the_nether if data block -1 100 0 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]
+expect ^Test passed
+client close_screen
+cmd data merge block 0 100 0 {stored:90000L}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data merge block 0 100 0 {stored:90000L}
+cmd execute in minecraft:the_nether run tp TestClient 2.5 100 -2.5 0 21
+client wait_position {"pos":[2.5,100,-2.5],"tolerance":0.35}
+client wait_chunks
+tick 20
+cmd execute in minecraft:the_nether if block 2 100 0 refinedstorage:grid[active=true]
+expect ^Test passed
+client look_at {"pos":[2.5,100.5,0.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}}] unless data block -1 100 0 refinedstorage_storage_block.items[0] in minecraft:the_nether if data block -1 100 0 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]
+expect ^Test passed
+client assert_no_render_errors
+client disconnect
+stop

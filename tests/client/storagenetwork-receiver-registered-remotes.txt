@@ -1,0 +1,132 @@
+# Released Picker and Builder at the Root, one paid far registered link.
+seed 82
+area 1023 145 1023 1033 156 1033
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+tick 60
+cmd execute if loaded 1026 150 1027 in minecraft:the_nether if loaded 1028 150 1027 run say STOCK_TOOLS_LOADED
+expect STOCK_TOOLS_LOADED$
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run fill 1024 149 1024 1032 156 1032 minecraft:stone hollow
+cmd setblock 1026 150 1026 storagenetwork:inventory
+cmd setblock 1025 150 1027 minecraft:oak_log[axis=x]
+cmd setblock 1026 150 1028 minecraft:stone
+cmd setblock 1027 150 1028 minecraft:stone
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}]}
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd execute in minecraft:the_nether run data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}},{Slot:8b,id:"minecraft:spruce_log",count:9,components:{"minecraft:custom_data":{WrongVariant:62}}}]}
+cmd execute in minecraft:the_nether run setblock 1026 150 1028 storagenetwork:filter_kabel[south=inventory]
+cmd execute in minecraft:the_nether run data merge block 1026 150 1028 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:lapis_lazuli",count:1}]}}
+cmd execute in minecraft:the_nether run setblock 1026 150 1029 minecraft:barrel
+cmd execute in minecraft:the_nether run item replace block 1026 150 1029 container.0 with minecraft:lapis_lazuli 2
+cmd setworldspawn 1026 150 1024
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+client camera {"pos":[1026.5,150,1024.5],"yaw":0,"pitch":20}
+cmd item replace entity TestClient hotbar.0 with storagenetwork:receiver
+client hotbar_select {"slot":0}
+client look_at {"pos":[1026.5,150.92,1027.55]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1027]}
+client-step 12 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:receiver"}].components."minecraft:custom_data"."moddedmc:data" run say STOCK_TOOLS_BIND
+expect STOCK_TOOLS_BIND$
+cmd execute in minecraft:the_nether run tp TestClient 1025.5 150 1025.5 0 20
+client wait_position {"pos":[1025.5,150,1025.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,149.95,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,149,1027]}
+client-step 16 use {"ticks":1}
+cmd execute in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} unless data entity TestClient Inventory[{id:"storagenetwork:receiver"}] run say STOCK_TOOLS_RECEIVER
+expect STOCK_TOOLS_RECEIVER$
+cmd execute in minecraft:overworld run tp TestClient 1026.5 150 1024.5 0 20
+client wait_position {"pos":[1026.5,150,1024.5],"tolerance":0.35}
+client wait_chunks
+tick 35
+client hotbar_select {"slot":8}
+client look_at {"pos":[1026.5,150.55,1026.02]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lapis_lazuli"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/1/count","equals":6}
+client close_screen
+cmd item replace entity TestClient hotbar.0 with storagenetwork:picker_remote
+cmd item replace entity TestClient hotbar.1 with storagenetwork:builder_remote
+client look_at {"pos":[1026.5,150.92,1027.55]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1027]}
+client hotbar_select {"slot":0}
+client-step 10 use {"ticks":1}
+client hotbar_select {"slot":1}
+client-step 10 use {"ticks":1}
+client look_at {"pos":[1025.5,150.55,1027.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1027]}
+client-step 3 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,components:{"minecraft:custom_data":{blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] run say STOCK_TOOLS_AXIS
+expect STOCK_TOOLS_AXIS$
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 minecraft:air
+client hotbar_select {"slot":0}
+client-step 10 key_press {"mapping":"key.sneak","phase":"hold","ticks":5}
+client-step 12 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}}] run say STOCK_TOOLS_CUT
+expect STOCK_TOOLS_CUT$
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+tick 30
+client-step 12 use {"ticks":1}
+client-step 10 key_press {"mapping":"key.sneak","phase":"release"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:5,components:{"minecraft:custom_data":{PaidNether:57}}}] run say STOCK_TOOLS_PICKER
+expect STOCK_TOOLS_PICKER$
+client camera {"pos":[1026.5,150,1031.5],"yaw":180,"pitch":17}
+client hotbar_select {"slot":1}
+client look_at {"pos":[1026.5,150.55,1028.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1028]}
+client-step 12 use {"ticks":1}
+cmd execute if block 1026 150 1029 minecraft:oak_log[axis=x] if data entity TestClient Inventory[{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:4,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:8b,count:9,components:{"minecraft:custom_data":{WrongVariant:62}}}] run say STOCK_TOOLS_BUILDER
+expect STOCK_TOOLS_BUILDER$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd execute in minecraft:overworld run forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+cmd execute in minecraft:overworld run tp TestClient 1026.5 150 1031.5 180 17
+client wait_position {"pos":[1026.5,150,1031.5],"tolerance":0.35}
+client wait_chunks
+tick 30
+client hotbar_select {"slot":1}
+client look_at {"pos":[1027.5,150.55,1028.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1028]}
+client-step 12 use {"ticks":1}
+cmd execute if block 1026 150 1029 minecraft:oak_log[axis=x] if block 1027 150 1029 minecraft:oak_log[axis=x] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:3,components:{"minecraft:custom_data":{PaidNether:57}}}] run say STOCK_TOOLS_COLD_BUILD
+expect STOCK_TOOLS_COLD_BUILD$
+client camera {"pos":[1026.5,150,1024.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1025.5,150.55,1027.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1027]}
+client-step 12 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:oak_log",count:4,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether unless data block 1028 150 1027 Items[{Slot:7b}] if data block 1028 150 1027 Items[{Slot:8b,count:9,components:{"minecraft:custom_data":{WrongVariant:62}}}] if data block 1026 150 1029 Items[{id:"minecraft:lapis_lazuli",count:2}] run say STOCK_TOOLS_COLD_PICK
+expect STOCK_TOOLS_COLD_PICK$
+cmd clear TestClient minecraft:oak_log
+cmd give TestClient minecraft:cobblestone 2176
+cmd clear TestClient minecraft:cobblestone 0
+expect Found 2176 matching item
+cmd execute in minecraft:the_nether run data modify block 1028 150 1027 Items append value {Slot:7b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}}
+client-step 12 use {"ticks":1}
+cmd execute positioned 1026.5 150 1024.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}}}] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] in minecraft:the_nether unless data block 1028 150 1027 Items[{Slot:7b}] run say STOCK_TOOLS_OVERFLOW
+expect STOCK_TOOLS_OVERFLOW$
+client assert_no_render_errors
+client disconnect
+stop

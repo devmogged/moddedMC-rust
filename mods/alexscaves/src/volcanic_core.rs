@@ -3,20 +3,23 @@
 use std::{
     collections::{HashMap, HashSet},
     sync::{
-        Mutex, PoisonError,
+        Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
 };
 
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
-    abi::{EntityChange, SET_MOTION, UNLOADED_STATE},
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::{BlockUpdate, ENTITY_LIVING, EntityChange, SET_MOTION, UNLOADED_STATE, UPDATE_CLIENTS},
+    block_ticks::{self, ScheduledBlock},
     containers,
     content::{
-        ContentEvent, EntitySnapshot, LOADED, MOVED_STATE_CHANGED, STATE_CHANGED, UNLOADED, World,
+        Content, ContentEvent, EntitySnapshot, LOADED, MOVED_STATE_CHANGED, STATE_CHANGED,
+        UNLOADED, World, WorldExtension,
     },
     entities::{self, Entity},
+    equipment::{self, Slot},
     mobs,
     player_transactions::BlockEntityEdit,
     stacks::{self, GroundItemTick},
@@ -26,10 +29,12 @@ use moddedmc_api::{
 use crate::{CONTENT, abyssal_altar::Nbt};
 
 pub(crate) const CORE: &str = "alexscaves:volcanic_core";
-const CATALYST: &str = "alexscaves:ominous_catalyst";
+const COOLED: &str = "alexscaves:flood_basalt";
+const CATALYST: &str = crate::release_ground_routes::OMINOUS_CATALYST_DROP_ITEMS[0];
 const BOSS: &str = "alexscaves:luxtructosaurus";
 const TIMER: &str = "BossSpawnCooldown";
 const PAID: &str = "moddedmc:PendingVolcanoAwakening";
+const AWAKENING: &str = "alexscaves:summon_luxtructosaurus";
 const WAIT: i32 = 24_000;
 const SOFTEN: f64 = 0.8_f32 as f64;
 const PULL: f64 = 0.2_f32 as f64;
@@ -45,14 +50,132 @@ static WORK: Mutex<Option<HashMap<&'static str, Pending>>> = Mutex::new(None);
 static LOADED_CORES: Mutex<Option<HashMap<&'static str, HashSet<Pos>>>> = Mutex::new(None);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    content.require_extension(WorldExtension::FluidId)?;
+    content.require_extension(WorldExtension::CompareTransition)?;
+    content.require_extension(WorldExtension::Random)?;
+    block_ticks::require()?.require_neighbor()
+}
+
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    block_ticks::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register::<HotCore>(registry, CORE)?;
     if containers::require_ground_block_entity_insert().is_err() {
         return Ok(());
     }
-    stacks::require_ground_entities()
-        .and_then(stacks::GroundEntities::require_item_tick)
+    mobs::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_item_tick(registry, CATALYST, f64::INFINITY, schedule_item)
+        .register_criterion_trigger(registry, AWAKENING)?;
+    let ground = stacks::require_ground_entities()
+        .and_then(stacks::GroundEntities::require_item_tick)
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    crate::release_ground_routes::ominous_catalyst_drop(
+        ground,
+        registry,
+        f64::INFINITY,
+        schedule_item,
+    )
+}
+
+struct HotCore;
+
+impl ScheduledBlock for HotCore {
+    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(schedule_cooling);
+    const NEIGHBOR_CHANGED: Option<fn(World<'_>, Pos, u32)> = Some(schedule_cooling);
+
+    fn tick(world: World<'_>, pos: Pos, state: u32) {
+        let Some(basalt) = CONTENT.get().and_then(|content| content.state(COOLED)) else {
+            return;
+        };
+        match lava_support(world, pos) {
+            Some(false) => {
+                world.compare_transition(
+                    BlockUpdate {
+                        position: pos,
+                        state: basalt,
+                        flags: UPDATE_CLIENTS,
+                    },
+                    state,
+                    None,
+                );
+            }
+            // Do not read unloaded terrain as dry or generate its chunk. A pending
+            // native tick will recheck when the other side becomes available.
+            None => schedule_cooling(world, pos, state),
+            Some(true) => {}
+        }
+    }
+}
+
+fn schedule_cooling(world: World<'_>, pos: Pos, _: u32) {
+    if lava_support(world, pos) != Some(true)
+        && let (Some(delay), Ok(ticks)) = (world.random_int(40), block_ticks::require())
+    {
+        ticks.schedule(world, pos, 60 + delay as u32);
+    }
+}
+
+fn lava_support(world: World<'_>, pos: Pos) -> Option<bool> {
+    let tags = tags::require().ok()?;
+    let mut wet = 0;
+    let mut dry = 0;
+    for face in 0..crate::neodymium::FACES.len() {
+        let neighbor = crate::neodymium::relative(pos, face);
+        if world.block_state(neighbor).is_none() {
+            continue;
+        }
+        if world
+            .fluid_id(neighbor)
+            .is_some_and(|fluid| tags.contains("fluid", "minecraft:lava", &fluid))
+        {
+            wet += 1;
+        } else {
+            dry += 1;
+        }
+    }
+    if wet > 3 {
+        Some(true)
+    } else if dry >= 3 {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// Released entityInside: the resident Core never burns native fire-immune
+/// creatures, Frost Walker's wearer, or an actor that is not living.
+pub(crate) fn inside(state: u32, entity: Entity<'_>) -> bool {
+    static CORE_STATE: OnceLock<u32> = OnceLock::new();
+    let core = CORE_STATE.get_or_init(|| {
+        CONTENT
+            .get()
+            .and_then(|content| content.state(CORE))
+            .unwrap_or(UNLOADED_STATE)
+    });
+    if state != *core || state == UNLOADED_STATE {
+        return false;
+    }
+    // A host that cannot report true native immunity keeps the old safe no-contact behavior.
+    if entity.fire_immune() == Some(false)
+        && entity
+            .view()
+            .is_some_and(|view| view.kind & ENTITY_LIVING != 0)
+        && let (Ok(gear), Ok(mobs)) = (equipment::require(), mobs::require())
+        && gear.require_living_slot_wear().is_ok()
+        && !gear
+            .living_slot_stack(entity, Slot::Feet)
+            .as_deref()
+            .is_some_and(frost_walker)
+    {
+        entity.hurt("minecraft:hot_floor", 1.0);
+        mobs.set_on_fire(entity, 60);
+    }
+    true
+}
+
+fn frost_walker(boots: &[u8]) -> bool {
+    crate::weapon_enchantments::level_in_archive(boots, "minecraft:frost_walker") > 0
 }
 
 fn schedule(world: World<'_>, f: impl FnOnce(&mut Pending)) {
@@ -192,7 +315,11 @@ fn advance(world: World<'_>, at: Pos) -> Option<i32> {
             let next = fastnbt::to_bytes(&nbt).ok()?;
             if world.compare_entity(at, &before, &next) {
                 if let Some(boss) = api.spawn(world, BOSS, position) {
-                    entities.with_entity(world, boss, |mob| api.make_persistent(mob));
+                    entities.with_entity(world, boss, |mob| {
+                        api.make_persistent(mob);
+                        crate::luxtructosaurus::awaken(world, mob);
+                    });
+                    credit_awakening(world, at, api, entities);
                 } else if let Some((current, mut record)) = snapshot(world, at)
                     && current.incarnation == before.incarnation
                     && record == nbt
@@ -213,6 +340,24 @@ fn advance(world: World<'_>, at: Pos) -> Option<i32> {
     } else {
         left
     })
+}
+
+fn credit_awakening(world: World<'_>, core: Pos, mobs: mobs::Mobs, entities: entities::Entities) {
+    let center = center(core);
+    // The released box is centered on the Core, not the actual spawn point,
+    // and excludes spectators, not Creative. Native hit selection for players
+    // is exactly non-spectator and still present.
+    for id in entities.players(world) {
+        entities.with_entity(world, id, |player| {
+            if player.is_pickable() == Some(true)
+                && player
+                    .body()
+                    .is_some_and(|body| inside_bounds(center, body.min, body.max))
+            {
+                mobs.fire_criterion_trigger(player, AWAKENING, "{}");
+            }
+        });
+    }
 }
 
 fn charge(world: World<'_>, item: Entity<'_>, cores: &[Pos]) -> Option<()> {

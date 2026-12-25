@@ -5,7 +5,10 @@ use moddedmc_api::{
     fluid_world::{self, FluidCell},
     services::{fluid_handlers, item_fluid::Fluid},
 };
-use std::collections::{HashSet, VecDeque};
+use std::{
+    borrow::Cow,
+    collections::{HashSet, VecDeque},
+};
 
 mod cauldron;
 
@@ -204,7 +207,7 @@ fn pumps(bag: &Bag, advanced: bool) -> Vec<(usize, Pump)> {
 }
 
 fn adjacent_transfer(
-    dimension: &str,
+    world: World<'_>,
     store: &mut Store,
     (root, id): (u64, u64),
     members: &[u64],
@@ -215,7 +218,7 @@ fn adjacent_transfer(
     if !pump.handlers {
         return false;
     }
-    let Some(bag) = store.bags.get(&id) else {
+    let (Some(bag), Some(dimension)) = (store.bags.get(&id), world.dimension_id()) else {
         return false;
     };
     let max = max_transfer(bag, CONFIG.get().copied().unwrap_or_default());
@@ -236,13 +239,11 @@ fn adjacent_transfer(
         if other_root == root || !eligible(other, placement) {
             continue;
         }
-        let remote_members = inception::members(store, other_root);
-        let remote = inception::ordered(
-            store,
-            other_root,
-            &remote_members,
-            inception::upgrades_enabled(),
-        );
+        let Some((_, tier)) = single_bag(&placement.stack) else {
+            continue;
+        };
+        let remote =
+            automation::placed_routes(world, store, other, tier, inception::upgrades_enabled());
         let (sources, targets) = if pump.input {
             (&remote, &local)
         } else {
@@ -540,19 +541,60 @@ fn external_handlers(
     false
 }
 
+#[derive(Clone, Copy)]
+struct PumpSite {
+    position: [i32; 3],
+    editor_slot: Option<usize>,
+}
+
+impl PumpSite {
+    fn closed(position: [i32; 3]) -> Self {
+        Self {
+            position,
+            editor_slot: None,
+        }
+    }
+
+    fn runs(self, slot: usize) -> bool {
+        self.editor_slot.is_none_or(|edited| edited == slot)
+    }
+
+    fn members<'a>(
+        self,
+        world: World<'_>,
+        root: u64,
+        child: u64,
+        members: &'a [u64],
+    ) -> Option<Cow<'a, [u64]>> {
+        if self.editor_slot.is_none() {
+            return Some(Cow::Borrowed(members));
+        }
+        // Check physical copies only once when this exact watched pump is due,
+        // not whenever any placed bag visits the world tick.
+        if !no_foreign_carrier(world, None, child) {
+            return None;
+        }
+        Some(Cow::Owned(
+            members
+                .iter()
+                .copied()
+                .filter(|&bag| bag == root || bag == child || no_foreign_carrier(world, None, bag))
+                .collect(),
+        ))
+    }
+}
+
 fn handler_tick(
     world: World<'_>,
     store: &mut Store,
     (root, id): (u64, u64),
     members: &[u64],
-    pos: [i32; 3],
+    site: PumpSite,
     now: u64,
     carrier: Option<(Entity<'_>, u8)>,
 ) -> bool {
+    let pos = site.position;
     let Some(bag) = store.bags.get(&id) else {
-        return false;
-    };
-    let Some(dimension) = world.dimension_id() else {
         return false;
     };
     let pumps = pumps(bag, false);
@@ -561,17 +603,20 @@ fn handler_tick(
     };
     prune(&mut next, world, now);
     let mut changed = false;
-    for (slot, pump) in pumps {
+    for (slot, pump) in pumps.into_iter().filter(|(slot, _)| site.runs(*slot)) {
         let key = (world.id(), id, slot);
         if next.get(&key).is_some_and(|(due, _)| *due > now) {
             continue;
         }
+        let Some(members) = site.members(world, root, id, members) else {
+            continue;
+        };
         let mut candidate = store.clone();
         let moved = adjacent_transfer(
-            dimension,
+            world,
             &mut candidate,
             (root, id),
-            members,
+            &members,
             pos,
             &pump,
             |other, placement| {
@@ -583,7 +628,7 @@ fn handler_tick(
         if committed {
             *store = candidate;
         } else if !moved {
-            committed = external_handlers(world, store, (root, id), members, pos, &pump, carrier);
+            committed = external_handlers(world, store, (root, id), &members, pos, &pump, carrier);
         }
         changed |= committed;
         next.insert(
@@ -601,14 +646,37 @@ fn handler_tick(
     changed
 }
 
+fn placed_child_editor(world: World<'_>, store: &Store, root: u64) -> Option<Context> {
+    let context = ACTIVE.try_lock().ok()?.get(&root)?.context;
+    (index(context.page).is_some()
+        && context.placed.is_some()
+        && context.parent.is_some()
+        && context.guest_holder.is_none()
+        && context.link.is_none()
+        && store.live_context(world, context))
+    .then_some(context)
+}
+
+fn editor_pump(store: &Store, context: Context) -> Option<(usize, Pump)> {
+    let slot = index(context.page)?;
+    let raw = store
+        .bags
+        .get(&context.bag)?
+        .upgrades
+        .get(slot)?
+        .as_deref()?;
+    Some((slot, Pump::decode(raw)?))
+}
+
 pub(super) fn tick_placed(world: World<'_>, now: u64) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
-    let Ok(_lock) = STORE_LOCK.try_lock() else {
+    let Ok(lock) = STORE_LOCK.try_lock() else {
         return;
     };
     let Some(mut store) = read(world) else { return };
+    let mut watched_hands = Vec::new();
     let candidates: Vec<_> = store
         .placed
         .iter()
@@ -620,10 +688,25 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         })
         .collect();
     for (id, pos) in candidates {
-        if !store.idle_upgrade_root(id) {
+        let editor = if store.idle_upgrade_root(id) {
+            None
+        } else {
+            let Some(editor) = placed_child_editor(world, &store, id) else {
+                continue;
+            };
+            let Some((slot, pump)) = editor_pump(&store, editor) else {
+                continue;
+            };
+            if pump.hand {
+                watched_hands.push(editor);
+                continue;
+            }
+            Some((editor.bag, slot))
+        };
+        let members = inception::members(&store, id);
+        if editor.is_some_and(|(child, _)| !members.contains(&child)) {
             continue;
         }
-        let members = inception::members(&store, id);
         let eligible = inception::upgrade_bags(&members).any(|member| {
             store.bags.get(&member).is_some_and(|bag| {
                 bag.upgrades
@@ -640,11 +723,119 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         {
             continue;
         }
-        for upgrade in inception::upgrade_bags(&members) {
-            handler_tick(world, &mut store, (id, upgrade), &members, pos, now, None);
-            advanced_tick(world, &mut store, (id, upgrade), &members, pos, now, None);
+        let site = PumpSite {
+            position: pos,
+            editor_slot: editor.map(|(_, slot)| slot),
+        };
+        for upgrade in inception::upgrade_bags(&members)
+            .filter(|&bag| editor.is_none_or(|(child, _)| bag == child))
+        {
+            handler_tick(world, &mut store, (id, upgrade), &members, site, now, None);
+            advanced_tick(world, &mut store, (id, upgrade), &members, site, now, None);
         }
     }
+    // Player hand exchanges can settle against an open native screen. Its
+    // click callback can take STORE_LOCK, so never acquire native player
+    // inventory locks from the guarded placed iteration above.
+    drop(lock);
+    for context in watched_hands {
+        let _ = tick_watched_hand(world, context, now);
+    }
+}
+
+fn tick_watched_hand(world: World<'_>, context: Context, now: u64) -> Option<()> {
+    let (root, tier) = context.root();
+    let child = context.bag;
+    let slot = index(context.page)?;
+    let timer = (world.id(), child, slot);
+    if NEXT
+        .try_lock()
+        .ok()?
+        .get(&timer)
+        .is_some_and(|(due, _)| *due > now)
+    {
+        return None;
+    }
+    let host = HOST.get()?;
+    let archive = *KEY.get()?;
+    let lock = STORE_LOCK.try_lock().ok()?;
+    let before = host.transfers.read(world, archive)??;
+    let mut store = Store::decode(&before)?;
+    if placed_child_editor(world, &store, root)? != context {
+        return None;
+    }
+    let (_, pump) = editor_pump(&store, context)?;
+    if !pump.hand {
+        return None;
+    }
+    let pos = context.placed?.position;
+    let cell = placed_transfer::live_carrier_snapshot(world, &store, root, tier, pos)?;
+    if !no_foreign_carrier(world, None, root) {
+        return None;
+    }
+    let members = inception::members(&store, root);
+    if !members.contains(&child) {
+        return None;
+    }
+    let site = PumpSite {
+        position: pos,
+        editor_slot: Some(slot),
+    };
+    let routed = site.members(world, root, child, &members)?;
+    let routes = inception::ordered(&store, child, &routed, inception::upgrades_enabled());
+    drop(lock);
+
+    let [x, y, z] = pos;
+    let paid = host.entities.players(world).into_iter().any(|id| {
+        host.entities.with_entity(world, id, |player| {
+            let pay = || {
+                if !nearby(player, pos) {
+                    return None;
+                }
+                let snapshot = host.transfers.snapshot(player)?;
+                let (trial, slots) = plan_hand(&store, &snapshot, &routes, &pump)?;
+                transfers::commit_using(
+                    world,
+                    player,
+                    host,
+                    archive,
+                    Some(&before),
+                    &trial,
+                    &snapshot,
+                    &slots,
+                    None,
+                    None,
+                    Some(transfers::TransferGuard::Placed(
+                        player_transactions::CellEdit {
+                            position: Pos { x, y, z },
+                            state: cell.state,
+                            incarnation: cell.incarnation,
+                            expected: Some(&cell.nbt),
+                            replacement_state: cell.state,
+                            replacement: Some(&cell.nbt),
+                        },
+                    )),
+                )
+            };
+            pay() == Some(true)
+        }) == Some(true)
+    });
+    if paid {
+        NEXT.lock()
+            .ok()?
+            .insert(timer, (now.saturating_add(HAND_COOLDOWN), Some(now)));
+    } else {
+        let _lock = STORE_LOCK.try_lock().ok()?;
+        if host.transfers.read(world, archive)?.as_deref() != Some(before.as_slice())
+            || placed_child_editor(world, &store, root)? != context
+        {
+            return None;
+        }
+        // The release tries hands, then world, then adjacent handlers. The
+        // player attempt is over and the original plan is still current.
+        advanced_tick(world, &mut store, (root, child), &members, site, now, None);
+    }
+    Some(())
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -1126,6 +1317,26 @@ struct PlayerPump<'a> {
     snapshot: player_transactions::InventorySnapshot,
 }
 
+fn plan_hand(
+    store: &Store,
+    snapshot: &player_transactions::InventorySnapshot,
+    routes: &[u64],
+    pump: &Pump,
+) -> Option<(Store, Vec<Vec<u8>>)> {
+    for slot in [usize::from(snapshot.selected), 40] {
+        let mut trial = store.clone();
+        if let Some(next) = routes
+            .iter()
+            .find_map(|id| hand_exchange(trial.bags.get_mut(id)?, pump, snapshot.slots.get(slot)?))
+        {
+            let mut replacement = snapshot.slots.clone();
+            replacement[slot] = next;
+            return Some((trial, replacement));
+        }
+    }
+    None
+}
+
 impl<'a> PlayerPump<'a> {
     fn new(world: World<'a>, entity: Entity<'a>, carried: Option<(u64, u8)>) -> Option<Self> {
         let host = HOST.get()?;
@@ -1164,21 +1375,14 @@ impl<'a> PlayerPump<'a> {
     }
 
     fn hand(&self, store: &mut Store, routes: &[u64], pump: &Pump) -> bool {
-        for slot in [usize::from(self.snapshot.selected), 40] {
-            let mut trial = store.clone();
-            if let Some(next) = routes.iter().find_map(|id| {
-                hand_exchange(trial.bags.get_mut(id)?, pump, &self.snapshot.slots[slot])
-            }) {
-                let mut replacement = self.snapshot.slots.clone();
-                replacement[slot] = next;
-                if self.commit(&trial, &replacement) {
-                    *store = trial;
-                    return true;
-                }
-                return false;
-            }
+        let Some((trial, replacement)) = plan_hand(store, &self.snapshot, routes, pump) else {
+            return false;
+        };
+        if !self.commit(&trial, &replacement) {
+            return false;
         }
-        false
+        *store = trial;
+        true
     }
 
     fn commit_cell(&self, store: &Store, cell: player_transactions::CellEdit<'_>) -> Option<bool> {
@@ -1345,14 +1549,12 @@ fn advanced_tick(
     store: &mut Store,
     (root, id): (u64, u64),
     members: &[u64],
-    pos: [i32; 3],
+    site: PumpSite,
     now: u64,
     carried: Option<(Entity<'_>, u8)>,
 ) -> bool {
+    let pos = site.position;
     let Some(bag) = store.bags.get(&id) else {
-        return false;
-    };
-    let Some(dimension) = world.dimension_id() else {
         return false;
     };
     let Some(host) = HOST.get() else { return false };
@@ -1365,7 +1567,7 @@ fn advanced_tick(
     };
     prune(&mut next, world, now);
     let mut changed = false;
-    for (slot, pump) in settings {
+    for (slot, pump) in settings.into_iter().filter(|(slot, _)| site.runs(*slot)) {
         let key = (world.id(), id, slot);
         let (due, mut last_hand) = next.get(&key).copied().unwrap_or_default();
         if due > now {
@@ -1379,8 +1581,12 @@ fn advanced_tick(
         {
             continue;
         }
-        let routes = inception::ordered(store, id, members, inception::upgrades_enabled());
+        let Some(members) = site.members(world, root, id, members) else {
+            continue;
+        };
+        let routes = inception::ordered(store, id, &members, inception::upgrades_enabled());
         let hand = pump.hand
+            && site.editor_slot.is_none()
             && if let Some((entity, tier)) = carried {
                 PlayerPump::new(world, entity, Some((root, tier)))
                     .is_some_and(|p| p.hand(store, &routes, &pump))
@@ -1414,10 +1620,10 @@ fn advanced_tick(
                 let permitted = carried.is_none_or(|(entity, _)| entity.may_build());
                 let moved = permitted
                     && adjacent_transfer(
-                        dimension,
+                        world,
                         &mut trial,
                         (root, id),
-                        members,
+                        &members,
                         pos,
                         &pump,
                         |other, placement| {
@@ -1430,7 +1636,7 @@ fn advanced_tick(
                     *store = trial;
                 } else if permitted && !moved {
                     committed =
-                        external_handlers(world, store, (root, id), members, pos, &pump, carried);
+                        external_handlers(world, store, (root, id), &members, pos, &pump, carried);
                 }
                 if committed {
                     changed = true;
@@ -1485,7 +1691,7 @@ pub(super) fn tick(
             &mut store,
             (id, upgrade),
             &members,
-            pos,
+            PumpSite::closed(pos),
             now,
             Some((entity, tier)),
         );
@@ -1496,7 +1702,7 @@ pub(super) fn tick(
             &mut store,
             (id, upgrade),
             &members,
-            pos,
+            PumpSite::closed(pos),
             now,
             Some((entity, tier)),
         );

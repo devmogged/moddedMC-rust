@@ -5,7 +5,7 @@ from collections import defaultdict
 import re
 
 import port_crafting
-from port_jar import CONDITIONS, REGISTRY_RENAMES
+from port_jar import CONDITIONS, REGISTRY_RENAMES, resource_items
 
 
 def rewards(value):
@@ -143,6 +143,9 @@ def progress_data(path, value):
             current = {"items": selector}
             if "count" in entry:
                 count = entry["count"]
+                # The host decodes a scalar as an exact, two-sided stack bound.
+                if type(count) is int:
+                    count = {"min": count, "max": count}
                 if (not isinstance(count, dict) or not count or count.keys() - {"min", "max"}
                         or not all(type(n) is int and 0 <= n <= 2**31-1 for n in count.values())
                         or count.get("min", 0) > count.get("max", 2**31-1)):
@@ -249,7 +252,7 @@ def example(path, value, tags, validate=None):
 def collect(port, release, dependencies, resources, review, validate, conditions):
     tags = None
     cases = []
-    for path, (value, raw) in sorted(release.data.items()):
+    for path, (value, raw) in resource_items(release.data, "advancement", ordered=True):
         if not recipe_unlock(path, value):
             continue
         try:

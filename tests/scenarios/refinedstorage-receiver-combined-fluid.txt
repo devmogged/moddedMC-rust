@@ -1,0 +1,158 @@
+# One powered Grid legally sees both owned fluid banks of the paid Receiver link.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 40 ^Test passed$ && execute if loaded 1025 100 1025 in minecraft:the_nether if loaded 1025 100 1025
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1032 106 1032 minecraft:stone hollow
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1025 100 1024 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1025 100 1024 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:649L},{id:"minecraft:lava",amount:75L}]}}
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run setblock 1026 100 1026 refinedstorage:64b_fluid_storage_block
+cmd execute in minecraft:the_nether run data merge block 1026 100 1026 {refinedstorage_storage_policy:{insert_priority:20,extract_priority:20,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]},refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:350L}]}}
+cmd execute in minecraft:the_nether run setblock 1025 100 1024 minecraft:lava_cauldron
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd execute in minecraft:the_nether run tp tester 1026.5 100 1023.5
+await 12 Teleported tester
+wait 0.7
+cmd item replace entity tester hotbar.0 with refinedstorage:network_card
+bot hotbar 0
+bot use 1025 100 1025
+await 10 Network Card bound to 1025, 100, 1025
+cmd execute in minecraft:overworld run tp tester 1026.5 100 1023.5
+await 12 Teleported tester
+wait 0.7
+bot use 1026 100 1025
+await 10 Network Card installed
+await-cmd 10 \bRF_SPLIT_CARD$ && execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity tester Inventory[{id:"refinedstorage:network_card"}] run say RF_SPLIT_CARD
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5
+await 12 Teleported tester
+wait 0.7
+cmd item replace entity tester hotbar.2 with minecraft:bucket
+bot hotbar 8
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 1 minecraft:water_bucket 1
+await 8 expect inventory ok slot 1 water_bucket 1
+bot inventory-click 1 left
+wait 0.55
+await-cmd 8 \bRF_SPLIT_SHORT$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:649L}] in minecraft:the_nether if data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:350L}] run say RF_SPLIT_SHORT
+# Positive control: this same held bucket pays when the Controller alone has a whole measure.
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids[0].amount set value 1000L
+cmd execute in minecraft:the_nether run data modify block 1026 100 1026 refinedstorage_storage_block.fluids set value []
+bot inventory-click 1 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
+await-cmd 10 \bRF_SPLIT_FAR_CONTROL$ && execute unless data entity tester Inventory[{Slot:2b,id:"minecraft:bucket"}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] in minecraft:the_nether unless data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_SPLIT_FAR_CONTROL
+bot inventory-click 84 left
+bot inventory-close
+cmd item replace entity tester hotbar.2 with minecraft:bucket
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids append value {id:"minecraft:water",amount:650L}
+cmd execute in minecraft:the_nether run data modify block 1026 100 1026 refinedstorage_storage_block.fluids set value [{id:"minecraft:water",amount:350L}]
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 1 minecraft:water_bucket 1
+await 8 expect inventory ok slot 1 water_bucket 1
+bot inventory-click 1 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
+await-cmd 10 \bRF_SPLIT_PAID$ && execute unless data entity tester Inventory[{Slot:2b,id:"minecraft:bucket"}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:75L}] in minecraft:the_nether unless data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if block 1025 100 1024 minecraft:lava_cauldron run say RF_SPLIT_PAID
+# One full physical output can be returned to two exact capacity partitions.
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids set value [{id:"minecraft:lava",amount:63351L}]
+cmd execute in minecraft:the_nether run data modify block 1026 100 1026 refinedstorage_storage_block.fluids set value [{id:"minecraft:lava",amount:63650L}]
+bot expect inventory-within 8 slot 0 minecraft:lava_bucket 1
+await 8 expect inventory ok slot 0 lava_bucket 1
+bot inventory-click 0 left
+wait 0.55
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
+await-cmd 10 \bRF_SPLIT_NO_FIRST_PART$ && execute if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:63351L}] in minecraft:the_nether if data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:63650L}] unless data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_SPLIT_NO_FIRST_PART
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids[0].amount set value 63350L
+bot inventory-click 85 left
+bot expect inventory-within 8 slot 85 minecraft:water_bucket 1
+await 8 expect inventory ok slot 85 water_bucket 1
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+wait 0.9
+bot inventory-click 85 shift-left
+wait 0.5
+await-cmd 10 \bRF_SPLIT_CUT$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] in minecraft:the_nether unless data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_SPLIT_CUT
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+await-cmd 12 ^Test passed$ && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:lava_bucket 1
+await 8 expect inventory ok slot 0 lava_bucket 1
+bot inventory-click 85 shift-left
+await-cmd 12 \bRF_SPLIT_RETURN$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:650L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:63350L}] in minecraft:the_nether if data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:350L}] if data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:63650L}] run say RF_SPLIT_RETURN
+bot quit
+await 15 (?i)tester.*(lost connection|left the game)
+cmd save-all flush
+await 60 Saved the game
+stop
+
+start
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 35 ^Test passed$ && execute if loaded 1025 100 1024 in minecraft:the_nether if loaded 1026 100 1026
+cmd data merge block 1025 100 1025 {stored:90000L}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5
+await 12 Teleported tester
+wait 0.7
+await-cmd 10 \bRF_SPLIT_COLD$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:650L}] in minecraft:the_nether if data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:350L}] run say RF_SPLIT_COLD
+# A second Survival player opens the exact same combined cold stock first.
+botstart witness
+await 30 \[bot\] joined as witness
+cmd gamemode survival witness
+cmd execute in minecraft:the_nether run tp witness 1028.5 100 1023.5
+await 12 Teleported witness
+wait 0.7
+cmd item replace entity witness hotbar.0 with minecraft:bucket
+botselect witness
+bot hotbar 8
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 8 expect inventory ok slot 0 water_bucket 1
+botselect tester
+bot hotbar 8
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 8 expect inventory ok slot 0 water_bucket 1
+bot inventory-click 0 shift-left
+await-cmd 12 \bRF_SPLIT_COLD_PAID$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{Slot:4b,id:"minecraft:bucket"}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:63350L}] in minecraft:the_nether unless data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:63650L}] if block 1025 100 1024 minecraft:lava_cauldron run say RF_SPLIT_COLD_PAID
+botselect witness
+bot inventory-click 0 left
+wait 0.6
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+await-cmd 12 \bRF_SPLIT_SECOND_UNPAID$ && execute if data entity witness Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity witness Inventory[{id:"minecraft:water_bucket"}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] in minecraft:the_nether unless data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_SPLIT_SECOND_UNPAID
+bot quit
+botselect tester
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

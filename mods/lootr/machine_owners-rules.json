@@ -1,0 +1,20 @@
+{
+  "namespace": "lootr",
+  "owner": "noobanidus/mods/lootr/fabric/init/ModBlockEntities",
+  "groups": [
+    "CHEST",
+    "BARREL",
+    "TRAPPED_CHEST",
+    "SHULKER_BOX",
+    "BRUSHABLE_BLOCK",
+    "DECORATED_POT"
+  ],
+  "registration": "fabric_direct",
+  "fabric": {
+    "entities": "registerBlockEntities",
+    "blocks": [
+      "noobanidus/mods/lootr/fabric/init/ModBlocks",
+      "registerBlocks"
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "alexscaves:raygun", "required": false },
+    { "id": "alexscaves:dark_arrow", "required": false }
+  ]
+}

@@ -1,0 +1,139 @@
+"""Native batch regressions; fixture repository and transcript server are disposable, not game evidence."""
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import native_batch as batch
+
+
+class NativeBatchTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.repo = Path(self.temp.name) / "repo"
+        self.repo.mkdir()
+        def write(path, data):
+            p = self.repo / path
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(data, encoding="utf-8")
+            return p
+        self.write = write
+        self.git = lambda *args: subprocess.check_output(["git", "-C", str(self.repo), *args])
+        self.git("init", "-q")
+        write(batch.RUNNER, (batch.ROOT / batch.RUNNER).read_text(encoding="utf-8"))
+        self.before = "mods target/mods/sample.mmc\nconfig-file ../fixtures/batch.conf game.conf\nstart\nsteps check\nstop\n"
+        for name in ("good", "bad"):
+            write(f"tests/scenarios/{name}.txt", self.before if name == "good" else self.before.replace("steps check", "expect NEVER-SEEN"))
+        write("tests/fixtures/batch.conf", "original\n")
+        write("tests/fixtures/scenario-steps/check.txt", "expect moddedmc: loaded sample\n")
+        self.git("add", "scripts", "tests")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "fixture")
+        self.rev = self.git("rev-parse", "HEAD").decode().strip()
+        binfile = Path(sys.executable).resolve()
+        pin = {"path": str(binfile), "sha256": batch.sha(binfile)}
+        self.mods = Path(self.temp.name) / "mods"
+        self.mods.mkdir()
+        (self.mods / "sample.mmc").write_bytes(b"sample")
+        self.plan = dict(version=1, revision=self.rev, pwsh_sha256=batch.sha(Path(shutil.which("pwsh") or sys.executable)),
+                         server=pin, bot=pin, mods_directory=str(self.mods),
+                         packages={"sample.mmc": hashlib.sha256(b"sample").hexdigest()}, asset_jars=[],
+                         cases=[dict(name="good", seed=4, port=29600), dict(name="bad", seed=4, port=29610)])
+
+    def test_freeze_only_exact_tracked_closure(self):
+        self.write("tests/fixtures/batch.conf", "dirty unrelated checkout")
+        self.write("tests/fixtures/scenario-steps/check.txt", "reject unexpected mutable text")
+        snap = self.repo / "ignored"
+        blobs = batch.freeze(self.repo, self.rev, snap, self.plan["cases"], self.plan["packages"])
+        self.assertEqual(len(blobs), 5)
+        self.assertEqual((snap / "tests/fixtures/batch.conf").read_text(), "original\n")
+        self.assertIn("loaded sample", (snap / "tests/fixtures/scenario-steps/check.txt").read_text())
+        self.assertFalse((snap / ".git").exists())
+        self.assertFalse((snap / "target").exists())
+
+    def test_reject_before_any_launch(self):
+        for field, value in (("port", 29601), ("name", "good"), ("name", "../bad")):
+            plan = copy.deepcopy(self.plan)
+            plan["cases"][1][field] = value
+            with self.assertRaises(ValueError):
+                batch.validate(plan)
+        with self.assertRaisesRegex(ValueError, "PowerShell not found"):
+            batch.run(self.plan, self.repo, "intentionally-missing-native-batch-pwsh", 2, False)
+        plan = copy.deepcopy(self.plan)
+        plan["packages"]["sample.mmc"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "input hash mismatch"):
+            batch.inputs(plan)
+        self.assertFalse((self.repo / "run").exists())
+
+    def test_missing_config_and_datapack_refused(self):
+        for n, line, reason in (("missing", "config-file ../fixtures/missing.conf x", "missing"),
+                                ("outside", "config-file ../../.git/config x", "unreviewed"),
+                                ("pack", "datapack tests/somepack p", "datapack")):
+            self.write(f"tests/scenarios/{n}.txt", line + "\nstart\nstop\n")
+            self.git("add", "tests")
+            self.git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", n)
+            rev = self.git("rev-parse", "HEAD").decode().strip()
+            with self.assertRaisesRegex(ValueError, reason):
+                batch.freeze(self.repo, rev, self.repo / ("out-" + n), [{"name": n}], self.plan["packages"])
+
+    def test_extra_kit_and_late_mods_refused(self):
+        with self.assertRaisesRegex(ValueError, "declare the exact kit"):
+            batch.freeze(self.repo, self.rev, self.repo / "extra", [{"name": "good"}],
+                         {**self.plan["packages"], "other.mmc": "0" * 64})
+        self.write("tests/scenarios/late.txt", "start\nmods target/mods/sample.mmc\nstop\n")
+        self.git("add", "tests")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "late")
+        rev = self.git("rev-parse", "HEAD").decode().strip()
+        with self.assertRaisesRegex(ValueError, "late mods declaration"):
+            batch.freeze(self.repo, rev, self.repo / "late", [{"name": "late"}], self.plan["packages"])
+
+    def test_authored_seed_is_not_overridden(self):
+        self.write("tests/scenarios/seeded.txt", "# normal -Seed 20261126\n" + self.before)
+        self.git("add", "tests")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "seed")
+        rev = self.git("rev-parse", "HEAD").decode().strip()
+        with self.assertRaisesRegex(ValueError, "plan seed differs"):
+            batch.freeze(self.repo, rev, self.repo / "seedbad", [{"name": "seeded", "seed": 123}], self.plan["packages"])
+        self.assertEqual(len(batch.freeze(self.repo, rev, self.repo / "seedok",
+                                         [{"name": "seeded", "seed": 20261126}], self.plan["packages"])), 4)
+
+    @unittest.skipUnless(os.name == "posix" and shutil.which("pwsh"), "real PowerShell 7 + POSIX required")
+    def test_real_runner_one_failure_is_not_a_green_batch(self):
+        stub = Path(self.temp.name) / "transcript-server"
+        stub.write_text("#!" + sys.executable + "\n" + """
+import sys
+print('INFO moddedmc: loaded sample 1.0 from mods/sample.mmc')
+print('INFO moddedmc: loaded 1 mods in 1ms')
+print('Started server; took 0s', flush=True)
+for line in sys.stdin:
+    if line.strip() == 'stop':
+        break
+""", encoding="utf-8")
+        stub.chmod(0o755)
+        self.plan["server"] = {"path": str(stub), "sha256": batch.sha(stub)}
+        # Both children must use the frozen commit, not these changed sources.
+        self.write("tests/scenarios/good.txt", "expect use mutable checkout and fail\n")
+        self.write("tests/fixtures/scenario-steps/check.txt", "expect DIRTY\n")
+        # Git would normally discover the enclosing checkout above this ignored run root.
+        # Prevent that: explicit asset mode + -NoCache must not require a git working tree.
+        ceiling = str(self.repo / "run/native-batches")
+        with patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": ceiling}):
+            self.assertEqual(batch.run(self.plan, self.repo, "pwsh", 2, False), 1)
+        out, = (self.repo / "run/native-batches").iterdir()
+        read = lambda f: json.loads((out / f).read_text())
+        self.assertEqual(read("good.result.json")["status"], "passed")
+        self.assertEqual(read("bad.result.json")["first"]["step"], "> expect NEVER-SEEN")
+        self.assertEqual(read("result.json")["passed"], 1)
+        with self.assertRaises(FileExistsError):
+            batch.run(self.plan, self.repo, "pwsh", 2, False)
+
+
+if __name__ == "__main__":
+    unittest.main()

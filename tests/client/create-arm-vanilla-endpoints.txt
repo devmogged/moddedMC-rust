@@ -1,0 +1,103 @@
+# A real Java player buys an Arm route at the configured boundary and runs paid vanilla automation.
+seed 9030
+area -5 97 -6 15 108 7
+properties gamemode=survival
+gamerules deterministic
+config-file ../fixtures/create-arm-vanilla/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 100 -6 15 106 7 minecraft:air
+cmd fill -5 99 -6 15 99 7 minecraft:smooth_stone
+cmd setblock -1 99 0 create:creative_motor[facing=up]
+cmd setblock -1 100 0 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock -1 100 1 create:depot
+cmd setblock 6 100 0 minecraft:composter[level=0]
+cmd setblock 4 100 1 minecraft:respawn_anchor[charges=3]
+cmd setblock 8 100 0 create:depot
+cmd setblock 0 100 -1 minecraft:redstone_block
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:mechanical_arm
+client hotbar_select {"slot":0}
+client camera {"pos":[-0.5,100,3.5],"yaw":180,"pitch":40}
+client look_at {"pos":[-0.5,100.8,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,100,1]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[5.5,100,2.5],"yaw":180,"pitch":40}
+client look_at {"pos":[6.85,100.82,0.8]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,100,0]}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[4.5,100.95,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,1]}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:mechanical_arm",count:1,components:{"minecraft:custom_data":{CreateArm:{points:[{kind:"respawn_anchor",take:0b}]}}}}]
+expect ^Test passed$
+client look_at {"pos":[8.5,100.6,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,100,0]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[0.5,100,2.5],"yaw":180,"pitch":40}
+client look_at {"pos":[0.5,99.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,99,0]}
+client-step 8 use {"ticks":1}
+client-step 12 wait_ticks {"ticks":18}
+cmd execute if block 0 100 0 create:mechanical_arm[ceiling=false] if data block 0 100 0 Arm.InteractionPoints[{kind:"composter",pos:[6,0,0],take:0b}] if data block 0 100 0 Arm.InteractionPoints[{kind:"respawn_anchor",take:0b}] unless data block 0 100 0 Arm.InteractionPoints[{pos:[8,0,0]}] unless data entity TestClient Inventory[{id:"create:mechanical_arm"}]
+expect ^Test passed$
+cmd kinetics -1 99 0 128
+cmd kinetics 0 100 0
+expect ^create:mechanical_arm.*Speed=-?128\b
+cmd item replace entity TestClient hotbar.0 with minecraft:pumpkin_pie[minecraft:custom_data={PaidEndpoint:91}]
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[-0.5,100.80,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,100,1]}
+client-step 8 use {"ticks":1}
+cmd execute if data block -1 100 1 HeldItem.Item{id:"minecraft:pumpkin_pie",count:1,components:{"minecraft:custom_data":{PaidEndpoint:91}}}
+expect ^Test passed$
+cmd setblock 0 100 -1 minecraft:air
+client-step 26 wait_ticks {"ticks":100}
+cmd execute if block 6 100 0 minecraft:composter[level=1] unless data block -1 100 1 HeldItem unless data entity TestClient Inventory[{id:"minecraft:pumpkin_pie"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:glowstone[minecraft:custom_data={PaidEndpoint:92}] 2
+client-step 10 wait_ticks {"ticks":8}
+client-step 8 use {"ticks":1}
+client-step 26 wait_ticks {"ticks":100}
+cmd execute if block 6 100 0 minecraft:composter[level=1] if block 4 100 1 minecraft:respawn_anchor[charges=4] if data block -1 100 1 HeldItem.Item{count:1,components:{"minecraft:custom_data":{PaidEndpoint:92}}}
+expect ^Test passed$
+client assert_sound {"id":"minecraft:block.respawn_anchor.charge","since_tick":0}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 4 100 1 minecraft:respawn_anchor[charges=4] if block 6 100 0 minecraft:composter[level=1] if data block -1 100 1 HeldItem.Item{count:1,components:{"minecraft:custom_data":{PaidEndpoint:92}}}
+expect ^Test passed$
+# Build a second legitimate route that withdraws from the mature native container.
+cmd setblock 10 99 0 create:creative_motor[facing=up]
+cmd setblock 10 100 0 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 10 100 1 create:depot
+cmd setblock 12 100 1 minecraft:composter[level=8]
+cmd item replace entity TestClient hotbar.0 with create:mechanical_arm
+client hotbar_select {"slot":0}
+client camera {"pos":[11.5,100,3.5],"yaw":180,"pitch":40}
+client look_at {"pos":[12.85,100.90,1.8]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,100,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[10.5,100.80,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,100,1]}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[11.5,99.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,99,0]}
+client-step 8 use {"ticks":1}
+client-step 12 wait_ticks {"ticks":18}
+cmd kinetics 10 99 0 128
+cmd kinetics 11 100 0
+expect ^create:mechanical_arm.*Speed=-?128\b
+client-step 26 wait_ticks {"ticks":100}
+cmd execute if block 12 100 1 minecraft:composter[level=0] if data block 10 100 1 HeldItem.Item{id:"minecraft:bone_meal",count:1} unless data block 11 100 0 Arm.HeldItem
+expect ^Test passed$
+client assert_no_render_errors
+stop

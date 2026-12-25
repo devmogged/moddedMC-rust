@@ -1,0 +1,73 @@
+# A Survival client recovers loose Drill output after cold boot, not from its marked cargo chest.
+seed 12345
+area -4 148 3 17 159 16
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/create-mounted-output/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd forceload add -4 3 17 16
+tick 35
+cmd fill -3 150 4 16 158 15 minecraft:air
+cmd fill -3 149 4 16 149 15 minecraft:stone
+cmd setblock 5 150 11 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 5 150 11 0
+cmd setblock 5 151 11 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2 151 11 4 151 11 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 11 minecraft:slime_block
+cmd setblock 6 152 11 create:mechanical_drill[facing=east]
+cmd setblock 6 151 10 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 6 151 10 container.26 with minecraft:emerald[minecraft:custom_data={MountedHarvestMark:29}] 13
+cmd setblock 8 152 11 minecraft:oak_planks
+cmd setblock 8 153 11 minecraft:sand
+cmd setblock 8 154 11 minecraft:red_sand
+cmd setblock 8 155 11 minecraft:yellow_concrete_powder
+cmd setblock 8 156 11 minecraft:sandstone
+cmd setworldspawn 12 150 6
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[10.7,150,8.3],"yaw":29,"pitch":-12}
+client look_at {"pos":[8.5,152.7,11.5]}
+cmd kinetics 5 150 11 -128
+client-step 32 assert_sound {"id":"minecraft:block.wood.hit","since_tick":0}
+client assert_break_stage {"pos":[8,152,11],"stage":1,"max_stage":9}
+tick 240
+cmd execute if block 5 151 11 create:sticky_mechanical_piston[state=extended] if block 8 152 11 minecraft:air if block 8 155 11 minecraft:air if block 8 156 11 minecraft:sandstone if block 6 151 10 minecraft:air
+expect ^Test passed$
+cmd execute if data block 9 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{MountedHarvestMark:29}}}] unless data block 9 151 10 Items[{id:"minecraft:oak_planks"}] unless data block 9 151 10 Items[{id:"minecraft:yellow_concrete_powder"}]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=6,y=149,z=9,dx=8,dy=9,dz=6,nbt={Item:{id:"minecraft:oak_planks",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd clear TestClient minecraft:oak_planks 0
+expect No items were found
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if entity @e[type=minecraft:item,x=6,y=149,z=9,dx=8,dy=9,dz=6,nbt={Item:{id:"minecraft:oak_planks",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks",count:1}},limit=1]
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient minecraft:oak_planks 0
+expect Found 1 matching item
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}]
+expect ^Test passed$
+client camera {"pos":[9.5,150,7.9],"yaw":0,"pitch":17}
+client look_at {"pos":[9.5,151.5,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,151,10]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+cmd execute if data block 9 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{MountedHarvestMark:29}}}] unless data block 9 151 10 Items[{id:"minecraft:oak_planks"}]
+expect ^Test passed$
+client close_screen
+client assert_no_render_errors
+stop

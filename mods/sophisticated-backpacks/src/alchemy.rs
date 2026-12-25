@@ -411,7 +411,7 @@ pub(super) fn edit(filter: &mut filters::Filter, tag: u64, placed: bool, advance
 #[derive(Clone, Copy)]
 enum Carrier {
     Held(Owner),
-    Placed([i32; 3]),
+    Placed(placed_transfer::Session),
 }
 
 struct Drink {
@@ -463,7 +463,7 @@ enum Kind {
 
 impl Kind {
     fn of(raw: &[u8]) -> Option<Self> {
-        if !processing::alchemy_stack(raw) {
+        if !processing::consumable_dose(raw) {
             return None;
         }
         match item_id(raw)?.as_str() {
@@ -518,7 +518,7 @@ fn living_state(host: &Host, entity: Entity<'_>) -> Option<LivingState> {
     {
         return None;
     }
-    let activity = entity.player_activity().unwrap_or_default();
+    let activity = sophisticated_consumable_data::living_activity(entity);
     Some(LivingState {
         health,
         max_health,
@@ -527,7 +527,6 @@ fn living_state(host: &Host, entity: Entity<'_>) -> Option<LivingState> {
         on_fire: activity.burning,
         mining: activity.mining,
         sprinting: activity.sprinting,
-        // shortcut: non-player burning and sprinting need a generic entity query.
         ..Default::default()
     })
 }
@@ -749,9 +748,6 @@ fn admit_exchange(bag: &Bag, slot: usize, remainder: &[u8], host: &Host) -> Opti
 
 pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now: u64) {
     let Some(host) = HOST.get() else { return };
-    if closed_root(host, world, entity, id) != Some(true) {
-        return;
-    }
     let Some(owner) = Owner::capture(entity) else {
         return;
     };
@@ -761,7 +757,7 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     let Some(store) = read_shared(world) else {
         return;
     };
-    if store.root_lockout(id, tier).is_some() || !store.idle_upgrade_root(id) {
+    if store.root_lockout(id, tier).is_some() || store.canonical(id) != id {
         return;
     }
     let Some(snapshot) = host.transfers.snapshot(entity) else {
@@ -772,7 +768,9 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     {
         return;
     }
-    let members = inception::held_members(&store, id, &snapshot);
+    let members = inception::held_passive_members(&store, id, &snapshot, |child| {
+        no_foreign_carrier(world, None, child)
+    });
     for upgrade_bag in inception::upgrade_bags(&members) {
         let Some(bag) = store.bags.get(&upgrade_bag) else {
             continue;
@@ -805,13 +803,6 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     }
 }
 
-fn loaded(world: World<'_>, position: [i32; 3]) -> bool {
-    let [x, y, z] = position;
-    let mut state = [content::UNLOADED_STATE];
-    world.read(&[moddedmc_api::abi::Pos { x, y, z }], &mut state)
-        && state[0] != content::UNLOADED_STATE
-}
-
 fn bounds(position: [i32; 3]) -> ([f64; 3], [f64; 3]) {
     (
         position.map(|p| f64::from(p) - 3.0),
@@ -831,16 +822,25 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         return;
     };
     for (&id, placement) in &store.placed {
-        if placement.dimension != dimension || !store.idle_upgrade_root(id) {
+        if placement.dimension != dimension || store.canonical(id) != id {
             continue;
         }
         let Some((_, tier)) = single_bag(&placement.stack) else {
             continue;
         };
-        if !loaded(world, placement.position) {
+        let Some(observed) =
+            placed_transfer::live_carrier_snapshot(world, &store, id, tier, placement.position)
+        else {
             continue;
-        }
-        let members = inception::members(&store, id);
+        };
+        let cell = placed_transfer::Session {
+            position: placement.position,
+            state: observed.state,
+            incarnation: observed.incarnation,
+        };
+        let members = inception::placed_passive_members(&store, id, tier, |child| {
+            no_foreign_carrier(world, None, child)
+        });
         let (min, max) = bounds(placement.position);
         for upgrade_bag in inception::upgrade_bags(&members) {
             let Some(bag) = store.bags.get(&upgrade_bag) else {
@@ -877,7 +877,7 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
                                     &store,
                                     (id, tier),
                                     &sources,
-                                    Carrier::Placed(placement.position),
+                                    Carrier::Placed(cell),
                                     upgrade,
                                 )
                             })
@@ -900,12 +900,11 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         if let Carrier::Held(owner) = drink.carrier
             && (!owner.matches(entity)
                 || !has_unique_loaded_carrier(world, entity, drink.root, drink.tier)
-                || !nerfs::active_carrier(world, entity, drink.root, drink.tier)
-                || closed_root(host, world, entity, drink.root) != Some(true))
+                || !nerfs::active_carrier(world, entity, drink.root, drink.tier))
         {
             return;
         }
-        let Ok(_lock) = STORE_LOCK.try_lock() else {
+        let Ok(lock) = STORE_LOCK.try_lock() else {
             return;
         };
         let Some(&key) = KEY.get() else { return };
@@ -915,11 +914,12 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         let Some(mut store) = Store::decode(&before) else {
             return;
         };
-        if !store.idle_upgrade_root(drink.root)
+        if store.canonical(drink.root) != drink.root
             || store.group_view(drink.root, drink.tier) != drink.link
         {
             return;
         }
+        let mut placed_snapshot = None;
         let members = match drink.carrier {
             Carrier::Held(_) => {
                 if store.root_lockout(drink.root, drink.tier).is_some() {
@@ -933,23 +933,30 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
                 {
                     return;
                 }
-                inception::held_members(&store, drink.root, &snapshot)
+                inception::held_passive_members(&store, drink.root, &snapshot, |child| {
+                    no_foreign_carrier(world, None, child)
+                })
             }
-            Carrier::Placed(position) => {
-                if !no_foreign_carrier(world, None, drink.root)
-                    || !store.placed.get(&drink.root).is_some_and(|p| {
-                        p.position == position
-                            && world.dimension_id() == Some(p.dimension.as_str())
-                            && single_bag(&p.stack) == Some((drink.root, drink.tier))
-                    })
-                    || placed_transfer::live_carrier_snapshot(
-                        world, &store, drink.root, drink.tier, position,
-                    )
-                    .is_none()
-                {
+            Carrier::Placed(cell) => {
+                if !no_foreign_carrier(world, None, drink.root) {
                     return;
                 }
-                inception::members(&store, drink.root)
+                let Some(observed) = placed_transfer::live_carrier_snapshot(
+                    world,
+                    &store,
+                    drink.root,
+                    drink.tier,
+                    cell.position,
+                ) else {
+                    return;
+                };
+                if observed.state != cell.state || observed.incarnation != cell.incarnation {
+                    return;
+                }
+                placed_snapshot = Some((cell.pos(), observed));
+                inception::placed_passive_members(&store, drink.root, drink.tier, |child| {
+                    no_foreign_carrier(world, None, child)
+                })
             }
         };
         if !inception::upgrade_bags(&members).any(|upgrade| upgrade == id)
@@ -995,17 +1002,33 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
             let Some(after) = store.encode() else { return };
             after
         };
-        finish.finish(
-            world,
-            entity,
-            &consumed,
-            creative,
-            moddedmc_api::block_output::ArchiveEdit {
-                key,
-                expected: Some(&before),
-                replacement: &after,
-            },
-        );
+        // Menu writes can hold the native player lock while taking STORE_LOCK.
+        // The exact archive is still compared at finish; a paid placed use
+        // also fences the same physical backpack that started the drink.
+        drop(lock);
+        let edit = moddedmc_api::block_output::ArchiveEdit {
+            key,
+            expected: Some(&before),
+            replacement: &after,
+        };
+        let committed = if let Some((position, snapshot)) = placed_snapshot
+            && !creative
+        {
+            let Ok(native) = interaction::require_placed_consumable_archive_cells() else {
+                return;
+            };
+            let cells = [moddedmc_api::multi_entity_cas::Participant {
+                position,
+                expected: &snapshot,
+                replacement: &snapshot.nbt,
+            }];
+            native.finish(world, entity, &consumed, &cells, edit, false)
+        } else {
+            finish.finish(world, entity, &consumed, creative, edit)
+        };
+        if committed && !creative {
+            queue_cargo_refresh(world, &store, drink.source);
+        }
     });
 }
 

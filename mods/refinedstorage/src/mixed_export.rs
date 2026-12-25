@@ -1,9 +1,12 @@
 //! Export digital and physical network stock in extraction priority order.
 //! Every digital debit and physical destination slot settle in one host journal.
 use crate::{
-    Runtime, Stack, mixed_fluid, regulator,
+    Runtime, Stack,
+    export_status::{Changes, Status},
+    item_exchange::ExternalSlots,
+    regulator,
     storage_policy::{Access, Target},
-    transfer::{self, Endpoint, External, Live, Port, Provider, Slots, Upgrade},
+    transfer::{self, Endpoint, Live, MachineProvider, Port, Provider, Slots, Upgrade},
 };
 use moddedmc_api::{
     content::{UNLOADED_STATE, World},
@@ -14,13 +17,7 @@ use moddedmc_api::{
 /// compound. Digital identity deliberately treats an omitted empty patch as
 /// equivalent, so restore the canonical representation at the native boundary.
 pub(crate) fn native_stack(item: &Stack, count: u32) -> Option<Vec<u8>> {
-    let raw = item.with_count(count)?;
-    let mut fields: std::collections::HashMap<String, fastnbt::Value> =
-        fastnbt::from_bytes(&raw).ok()?;
-    fields
-        .entry("components".into())
-        .or_insert_with(|| fastnbt::Value::Compound(Default::default()));
-    fastnbt::to_bytes(&fields).ok()
+    moddedmc_block_components::stack_images::native_image(item.fields_with_count(count)?)
 }
 
 const ACTOR: &str =
@@ -112,7 +109,7 @@ struct Outcome {
 struct Route<'a, 'w> {
     api: Runtime,
     target: Endpoint,
-    sources: Vec<Provider<'a>>,
+    sources: &'a [MachineProvider<'a>],
     io: &'a mut Live<'w>,
 }
 
@@ -123,8 +120,8 @@ impl Route<'_, '_> {
             selected: None,
             complete: true,
         };
-        for source in &self.sources {
-            let candidates: Vec<(u32, Stack)> = match source {
+        for source in self.sources {
+            let candidates: Vec<(u32, Stack)> = match &source.provider {
                 Provider::Physical(endpoint, policy) => {
                     if !policy.can_extract || endpoint.pos == self.target.pos {
                         continue;
@@ -140,23 +137,22 @@ impl Route<'_, '_> {
                                 outcome.complete = false;
                                 return None;
                             };
-                            policy.allows(&item).then_some((slot, item))
+                            Some((slot, item))
                         })
                         .collect()
                 }
                 Provider::Digital(target) => {
-                    if target.policy.access == Access::Insert || !target.active(self.io.world) {
-                        continue;
-                    }
-                    let Some(records) = target.records(self.io.world) else {
+                    let records = if let Some(link) = source.link {
+                        link.observe(|world| digital_candidates(world, target))
+                            .flatten()
+                    } else {
+                        digital_candidates(self.io.world, target)
+                    };
+                    let Some(records) = records else {
                         outcome.complete = false;
                         continue;
                     };
                     records
-                        .into_iter()
-                        .filter(|record| record.count > 0)
-                        .map(|record| (0, record.sample))
-                        .collect()
                 }
             };
             for (slot, item) in candidates {
@@ -189,8 +185,8 @@ impl Route<'_, '_> {
                         );
                     }
                 }
-                let moved = match source {
-                    Provider::Physical(endpoint, _) => transfer::move_to(
+                let moved = match (&source.provider, source.link) {
+                    (Provider::Physical(endpoint, _), _) => transfer::move_to(
                         self.io,
                         *endpoint,
                         slot,
@@ -198,7 +194,10 @@ impl Route<'_, '_> {
                         &item,
                         remaining.min(item.count),
                     ),
-                    Provider::Digital(target) => digital_to_physical(
+                    (Provider::Digital(target), Some(link)) => {
+                        self.export_outbound((link, target), &item, remaining)
+                    }
+                    (Provider::Digital(target), None) => digital_to_physical(
                         self.api,
                         self.io.world,
                         target,
@@ -220,24 +219,70 @@ impl Route<'_, '_> {
         }
         outcome
     }
+
+    fn export_outbound(
+        &self,
+        source: (crate::bridge::MachineLink, &Target),
+        item: &Stack,
+        amount: u32,
+    ) -> u32 {
+        if amount == 0 {
+            return 0;
+        }
+        let Some(target) = ExternalSlots::open_readonly(self.api, self.io.world, self.target)
+        else {
+            return 0;
+        };
+        if self.io.world.entity_snapshot(self.target.pos).is_some() {
+            // The registered owner selects its ingress (and it can cover
+            // several slots). Don't repeat a native slot sweep over that plan.
+            return target
+                .move_linked(self.api, source, 0, (item, amount), false, ACTOR)
+                .unwrap_or(0);
+        }
+        let mut moved = 0;
+        for slot in 0..target.size {
+            moved += target
+                .move_linked(self.api, source, slot, (item, amount - moved), false, ACTOR)
+                .unwrap_or(0);
+            if moved == amount {
+                break;
+            }
+        }
+        moved
+    }
+}
+
+fn digital_candidates(world: World<'_>, target: &Target) -> Option<Vec<(u32, Stack)>> {
+    if target.policy.access == Access::Insert || !target.active(world) {
+        return Some(Vec::new());
+    }
+    Some(
+        target
+            .records(world)?
+            .into_iter()
+            .filter(|record| record.count > 0)
+            .map(|record| (0, record.sample))
+            .collect(),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn export(
     api: Runtime,
     io: &mut Live<'_>,
-    external: &[(Endpoint, External)],
-    digital: &[Target],
+    sources: &[MachineProvider<'_>],
     target: Endpoint,
     port: &mut Port,
     seed: u64,
-    mut missing: impl FnMut(&Stack, u64),
+    mut export_fluid: impl FnMut(&Port, Option<&crate::fluid_storage::Resource>) -> Option<Status>,
+    mut missing: impl FnMut(&Stack, u64) -> Status,
+    changes: &mut Changes,
 ) -> bool {
     let accepts_items = io.size(target).is_some_and(|size| size > 0 && size <= 256);
     if !accepts_items && port.allowlist && port.fluid_filters.iter().all(Option::is_none) {
         return false;
     }
-    let sources = transfer::providers(external, digital, false);
     let mut route = Route {
         api,
         target,
@@ -247,7 +292,7 @@ pub fn export(
     let quota = port.rate();
     if !port.allowlist {
         return accepts_items && route.transfer(port, None, quota).moved > 0
-            || mixed_fluid::export(api, route.io.world, target, digital, port, None);
+            || export_fluid(port, None).is_some_and(Status::exported);
     }
     let tasks: Vec<_> = port
         .filters
@@ -263,7 +308,8 @@ pub fn export(
     let success = port.scheduling.execute(&mut index, tasks.len(), seed, |i| {
         let (item, fluid) = tasks[i];
         if let Some(fluid) = fluid {
-            return mixed_fluid::export(api, route.io.world, target, digital, port, Some(fluid));
+            changes[i] = export_fluid(port, Some(fluid));
+            return changes[i].is_some_and(Status::exported);
         }
         let Some(filter) = item.as_ref().filter(|_| accepts_items) else {
             return false;
@@ -279,14 +325,59 @@ pub fn export(
         };
         let limit = quota.min(u32::try_from(needed).unwrap_or(u32::MAX));
         if limit == 0 {
+            changes[i] = Some(Status::Neutral);
             return false;
         }
         let result = route.transfer(port, Some(filter), limit);
-        if autocraft && result.complete && result.selected.is_none() {
-            missing(filter, needed);
-        }
+        changes[i] = if result.moved > 0 {
+            Some(Status::Exported)
+        } else if let Some(item) = result.selected {
+            (transfer::accepts_item(route.io, route.target, &item) == Some(false))
+                .then_some(Status::Refused)
+        } else if result.complete {
+            Some(if autocraft {
+                missing(filter, needed)
+            } else {
+                Status::Missing
+            })
+        } else {
+            None
+        };
         result.moved > 0
     });
     port.index = index;
     success
+}
+
+#[cfg(test)]
+mod stack_boundary_tests {
+    use super::*;
+    use fastnbt::Value;
+    use std::collections::HashMap;
+
+    fn stack(fields: Value) -> Stack {
+        Stack::parse(&fastnbt::to_bytes(&fields).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn native_offer_rejects_a_non_compound_component_patch() {
+        let item = stack(fastnbt::nbt!({
+            "id": "minecraft:diamond", "count": 1i32, "components": 4i32
+        }));
+        assert!(native_stack(&item, 2).is_none());
+    }
+
+    #[test]
+    fn native_offer_keeps_exact_removed_and_unknown_components() {
+        let item = stack(fastnbt::nbt!({
+            "id": "minecraft:diamond", "count": 1i32,
+            "components": {"!minecraft:rarity": {}, "minecraft:custom_data": {"Payment": 47i32}},
+            "future_top_level": 42i32
+        }));
+        let offered: HashMap<String, Value> =
+            fastnbt::from_bytes(&native_stack(&item, 2).unwrap()).unwrap();
+        assert_eq!(offered["count"], Value::Int(2));
+        assert_eq!(offered["future_top_level"], Value::Int(42));
+        assert_eq!(offered["components"], item.key["components"]);
+    }
 }

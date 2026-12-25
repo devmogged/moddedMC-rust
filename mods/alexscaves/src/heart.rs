@@ -139,6 +139,17 @@ pub(crate) fn handles_state(state: u32) -> bool {
     state != UNLOADED_STATE && ids().is_some_and(|ids| ids.iter().flatten().any(|&id| id == state))
 }
 
+fn horizontal_axis(sin_yaw: f32, cos_yaw: f32) -> usize {
+    if sin_yaw.abs() > cos_yaw.abs() { 1 } else { 2 }
+}
+
+/// The released detached Heart uses the defeated Magnetron's horizontal axis.
+pub(crate) fn dry_horizontal(yaw: f32) -> Option<u32> {
+    let (sin, cos) = yaw.to_radians().sin_cos();
+    let id = ids()?[horizontal_axis(sin, cos)][0];
+    (id != UNLOADED_STATE).then_some(id)
+}
+
 pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     let wet = placement.world.fluid_id(placement.position)?.as_str() == crate::WATER;
     let (sin_pitch, cos_pitch) = placement.pitch.to_radians().sin_cos();
@@ -147,10 +158,8 @@ pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     // Direction.orderedByNearest prefers horizontal axes at ties and Z over X.
     let axis = if sin_pitch.abs() > horizontal {
         0
-    } else if sin_yaw.abs() > cos_yaw.abs() {
-        1
     } else {
-        2
+        horizontal_axis(sin_yaw, cos_yaw)
     };
     let id = ids()?[axis][usize::from(wet)];
     (id != UNLOADED_STATE).then_some(id)

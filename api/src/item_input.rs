@@ -185,6 +185,18 @@ type OutputLimit = fn(OutputQuery<'_>, u32) -> u32;
 static OUTPUT_PAGE: OnceLock<OutputPage> = OnceLock::new();
 static OUTPUT_LIMIT: OnceLock<OutputLimit> = OnceLock::new();
 
+/// The three views of one physical output bank plus its bounded dense fallback.
+/// The page and candidates report live physical indices, not compacted row numbers.
+/// Only the owner callback can pay a take after rechecking the exact stack.
+#[derive(Clone, Copy)]
+pub struct SparseOutput {
+    pub dense_slots: u32,
+    pub take: Extract,
+    pub candidates: OutputCandidates,
+    pub page: OutputPage,
+    pub limit: OutputLimit,
+}
+
 type StackInsert = fn(OutputQuery<'_>, Option<u32>, &[u8], bool) -> u32;
 type StackExtract = fn(OutputQuery<'_>, u32, u32, bool) -> Option<Vec<u8>>;
 static STACK_ACCESS: OnceLock<(StackInsert, StackExtract)> = OnceLock::new();
@@ -387,6 +399,34 @@ impl ItemInput {
                 name: abi::ITEM_INPUT,
                 version: 1,
             })
+    }
+
+    pub fn require_sparse_output(self) -> Result<(), InterfaceUnavailable> {
+        self.require_output()?;
+        self.require_output_candidates()?;
+        self.require_output_view()
+    }
+
+    /// Bind a sparse inventory to exactly the same owners for extraction, hopper
+    /// candidate discovery and paged views. The dense bound is not the capacity.
+    pub fn register_sparse_output(
+        self,
+        registry: &mut Registry<'_>,
+        blocks: &[&str],
+        output: SparseOutput,
+    ) -> Result<(), RegistrationError> {
+        if blocks.is_empty() || !(1..=abi::MAX_CONTAINER_PAGE_SLOTS).contains(&output.dense_slots) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        self.require_sparse_output()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        self.register_outputs(
+            registry,
+            blocks.iter().map(|&block| (block, output.dense_slots)),
+            output.take,
+        )?;
+        self.register_output_candidates(registry, blocks, output.candidates)?;
+        self.register_output_view(registry, blocks, output.page, output.limit)
     }
 
     pub fn register_output(

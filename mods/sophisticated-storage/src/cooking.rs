@@ -425,34 +425,68 @@ impl State {
 }
 
 pub(crate) fn changed(world: World<'_>, pos: Pos) {
-    let active = Container::load(world, pos).and_then(|container| {
-        let inventory = container.inventory()?;
-        let slots = stack_upgrades::read_slots(
-            inventory.entity_data(),
-            crate::upgrade_slots::count(container.storage, inventory.entity_data()),
-        )?;
-        Some((
-            container.position,
-            slots.iter().flatten().any(|upgrade| {
-                kind_for_upgrade(upgrade).is_some()
-                    && State::read(upgrade).is_some_and(|state| {
-                        state.active() || automatic(upgrade) && !state.disabled
-                    })
-            }),
-        ))
+    let Some(container) = Container::load(world, pos) else {
+        set_active(world, pos, false);
+        return;
+    };
+    if container.is_tick_owner() {
+        update_active(world, &container);
+        return;
+    }
+
+    // Menus on a secondary can edit the shared job. Only the loaded
+    // physical primary is allowed to schedule it, regardless of the editor.
+    set_active(world, container.position, false);
+    let Some(bank) = container.shared_bank() else {
+        return;
+    };
+    let Some((dimension, primary_pos)) = bank.primary_address() else {
+        return;
+    };
+    let update = |primary_world: World<'_>| {
+        let Some(primary) = Container::load(primary_world, primary_pos) else {
+            return;
+        };
+        if primary.position == primary_pos
+            && primary.is_tick_owner()
+            && primary.shared_bank_id() == Some(bank.id())
+        {
+            update_active(primary_world, &primary);
+        }
+    };
+    if world.dimension_id() == Some(dimension) {
+        update(world);
+    } else if let Ok(worlds) = moddedmc_api::content::loaded_worlds::require() {
+        worlds.with_world(dimension, update);
+    }
+}
+
+fn update_active(world: World<'_>, container: &Container) {
+    let active = container.inventory().is_some_and(|inventory| {
+        let data = inventory.entity_data();
+        stack_upgrades::read_slots(data, crate::upgrade_slots::count(container.storage, data))
+            .is_some_and(|slots| {
+                slots.iter().flatten().any(|upgrade| {
+                    kind_for_upgrade(upgrade).is_some()
+                        && State::read(upgrade).is_some_and(|state| {
+                            state.active() || automatic(upgrade) && !state.disabled
+                        })
+                })
+            })
     });
+    set_active(world, container.position, active);
+}
+
+fn set_active(world: World<'_>, pos: Pos, active: bool) {
     if let Ok(mut schedule) = SCHEDULE.lock() {
-        let positions = schedule.entry(world.id()).or_default();
-        match active {
-            Some((owner, true)) => {
-                positions.entry(owner).or_insert(None);
-            }
-            Some((owner, false)) => {
-                positions.remove(&owner);
-            }
-            None => {
-                positions.remove(&pos);
-            }
+        if active {
+            schedule
+                .entry(world.id())
+                .or_default()
+                .entry(pos)
+                .or_insert(None);
+        } else if let Some(positions) = schedule.get_mut(&world.id()) {
+            positions.remove(&pos);
         }
         HAS_SCHEDULE.store(
             schedule.values().any(|positions| !positions.is_empty()),
@@ -460,7 +494,6 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
         );
     }
 }
-
 pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     for event in events {
         if event.reason == content::UNLOADED {
@@ -508,7 +541,14 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
 }
 
 fn process(world: World<'_>, pos: Pos, elapsed: u32) -> Option<()> {
-    let container = Container::load(world, pos)?;
+    let Some(container) = Container::load(world, pos) else {
+        set_active(world, pos, false);
+        return None;
+    };
+    if container.position != pos || !container.is_tick_owner() {
+        set_active(world, pos, false);
+        return None;
+    }
     let mut inventory = container.inventory()?;
     let mut upgrades = stack_upgrades::read_slots(
         inventory.entity_data(),
@@ -575,7 +615,7 @@ fn process(world: World<'_>, pos: Pos, elapsed: u32) -> Option<()> {
             crate::limited_visual::changed(world, pos);
         }
         pages::schedule_refresh(world, pos);
-        upgrade_menu::refresh(world, pos);
+        upgrade_menu::refresh_cooking(world, pos, container.shared_bank_id());
     }
     if !active {
         changed(world, pos);

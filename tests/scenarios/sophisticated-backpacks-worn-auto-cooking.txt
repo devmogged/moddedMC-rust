@@ -81,8 +81,8 @@ bot inventory-click 45 left
 bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
 cmd item replace entity helper hotbar.4 with minecraft:raw_iron[minecraft:custom_data={CampStock:"untouched"}]
 cmd item replace entity helper hotbar.5 with minecraft:charcoal[minecraft:custom_data={CampFuel:"untouched"}]
-cmd item replace entity helper hotbar.6 with minecraft:raw_gold
-cmd item replace entity helper hotbar.7 with minecraft:coal
+cmd item replace entity helper hotbar.6 with minecraft:raw_gold[minecraft:custom_data={CampPaid:841}]
+cmd item replace entity helper hotbar.7 with minecraft:coal[minecraft:custom_data={CampFuel:842}]
 bot inventory-click 85 left
 bot expect inventory-within 8 cursor minecraft:raw_iron 1
 bot inventory-click 0 left
@@ -96,7 +96,7 @@ bot inventory-click 88 left
 bot expect inventory-within 8 cursor minecraft:coal 1
 bot inventory-click 3 left
 bot inventory-close
-wait 14
+wait 30
 bot quit
 botselect tester
 bot quit
@@ -146,8 +146,8 @@ bot inventory-click 87 left
 bot inventory-click 67 left
 await-cmd 10 ^Test passed$ && execute unless data entity helper Inventory[{Slot:4b}] unless data entity helper Inventory[{Slot:5b}] unless data entity helper Inventory[{Slot:6b}]
 cmd item replace entity helper hotbar.4 with sophisticatedbackpacks:auto_smoking_upgrade
-cmd item replace entity helper hotbar.5 with minecraft:beef
-cmd item replace entity helper hotbar.6 with minecraft:coal
+cmd item replace entity helper hotbar.5 with minecraft:beef[minecraft:custom_data={CampPaid:843}]
+cmd item replace entity helper hotbar.6 with minecraft:coal[minecraft:custom_data={CampFuel:845}]
 bot inventory-click 85 shift-left
 bot expect inventory-within 8 slot 10 minecraft:smoker 1
 await 10 expect inventory ok slot 10 smoker 1
@@ -172,7 +172,7 @@ bot inventory-click 0 left
 bot inventory-click 87 left
 bot inventory-click 1 left
 bot inventory-close
-wait 9
+wait 18
 bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
 bot expect inventory-within 8 slot 0 minecraft:cooked_beef 1
 await 10 expect inventory ok slot 0 cooked_beef 1
@@ -198,8 +198,8 @@ bot inventory-click 87 left
 bot inventory-click 71 left
 await-cmd 10 ^Test passed$ && execute unless data entity helper Inventory[{Slot:4b}] unless data entity helper Inventory[{Slot:5b}] unless data entity helper Inventory[{Slot:6b}]
 cmd item replace entity helper hotbar.4 with sophisticatedbackpacks:auto_blasting_upgrade
-cmd item replace entity helper hotbar.5 with minecraft:raw_iron
-cmd item replace entity helper hotbar.6 with minecraft:coal
+cmd item replace entity helper hotbar.5 with minecraft:raw_iron[minecraft:custom_data={CampPaid:844}]
+cmd item replace entity helper hotbar.6 with minecraft:coal[minecraft:custom_data={CampFuel:845}]
 bot inventory-click 85 shift-left
 bot expect inventory-within 8 slot 10 minecraft:blast_furnace 1
 await 10 expect inventory ok slot 10 blast_furnace 1
@@ -224,7 +224,7 @@ bot inventory-click 0 left
 bot inventory-click 87 left
 bot inventory-click 1 left
 bot inventory-close
-wait 9
+wait 18
 bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
 bot expect inventory-within 8 slot 0 minecraft:iron_ingot 1
 await 10 expect inventory ok slot 0 iron_ingot 1

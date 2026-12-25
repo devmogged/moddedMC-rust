@@ -187,12 +187,12 @@ pub enum Kind {
     InventoryViewer,
 }
 
-pub const BREEDER: &str = "easy_villagers:breeder";
-pub const INCUBATOR: &str = "easy_villagers:incubator";
-pub const CONVERTER: &str = "easy_villagers:converter";
-pub const TRADER: &str = "easy_villagers:trader";
-pub const FARMER: &str = "easy_villagers:farmer";
-pub const IRON_FARM: &str = "easy_villagers:iron_farm";
+pub const BREEDER: &str = crate::release_machine_owners::BREEDER[0];
+pub const INCUBATOR: &str = crate::release_machine_owners::INCUBATOR[0];
+pub const CONVERTER: &str = crate::release_machine_owners::CONVERTER[0];
+pub const TRADER: &str = crate::release_machine_owners::TRADER[0];
+pub const FARMER: &str = crate::release_machine_owners::FARMER[0];
+pub const IRON_FARM: &str = crate::release_machine_owners::IRON_FARM[0];
 pub const BLOCKS: [&str; 7] = [
     TRADER,
     BREEDER,
@@ -200,7 +200,7 @@ pub const BLOCKS: [&str; 7] = [
     CONVERTER,
     FARMER,
     IRON_FARM,
-    "easy_villagers:inventory_viewer",
+    crate::release_machine_owners::INVENTORY_VIEWER[0],
 ];
 
 impl Kind {

@@ -1,0 +1,10 @@
+# Exact Create 6.0.10 server group, independent of top-level kinetics.
+[kinetics]
+maxCartCouplingLength = 9
+
+[kinetics.contraptions]
+maxBlocksMoved = 12
+maxChassisRange = 4
+maxPistonPoles = 2
+maxRopeLength = 6
+maxCartCouplingLength = 2

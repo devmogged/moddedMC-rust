@@ -1525,6 +1525,45 @@ impl Content {
         })
     }
 
+    /// Whether the Host can include player-only collision in the logical shape catalog.
+    pub fn client_player_collision_available(self) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ContentV1,
+                set_client_player_collision
+            ))
+            .is_some()
+    }
+
+    /// Project an exact staged state's collision for real players to the companion.
+    /// Use the same cell-local boxes as its existing native contextual callback.
+    /// The default collision, selection and server movement are not changed.
+    /// An empty slice declares a pass-through player shape, rather than fallback.
+    pub fn set_client_player_collision(
+        self,
+        reg: &mut Registry<'_>,
+        selector: &str,
+        boxes: &[CollisionBox],
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ContentV1,
+                set_client_player_collision
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field and all registrations are size checked; the boxes
+        // are borrowed from the mod only for this synchronous registration.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_client_player_collision).read())(
+                reg.reg,
+                s(selector),
+                boxes.as_ptr(),
+                boxes.len(),
+            )
+        })
+    }
+
     /// Require itemless block registration before staging blocks.
     pub fn require_block_itemless(self) -> Result<(), InterfaceUnavailable> {
         self.0
@@ -2490,12 +2529,50 @@ impl World<'_> {
         found.then(|| String::from_utf8(out).ok()).flatten()
     }
 
+    /// Borrows the fluid id at `pos` synchronously without allocating a `String`.
+    pub fn with_fluid_id<F, R>(self, pos: Pos, f: F) -> Option<R>
+    where
+        F: FnOnce(&str) -> R,
+    {
+        if !WorldExtension::FluidId.available(self.api) {
+            return None;
+        }
+        struct State<F, R> {
+            f: Option<F>,
+            out: Option<R>,
+        }
+        unsafe extern "C" fn put<F, R>(ctx: *mut core::ffi::c_void, _tag: u64, raw: abi::Str)
+        where
+            F: FnOnce(&str) -> R,
+        {
+            // SAFETY: `ctx` points to `State<F, R>` for the duration of this synchronous call.
+            let state = unsafe { &mut *ctx.cast::<State<F, R>>() };
+            // SAFETY: `raw` is valid for the duration of this synchronous callback.
+            if let Ok(s) = core::str::from_utf8(unsafe { raw.bytes() })
+                && let Some(f) = state.f.take()
+            {
+                state.out = Some(f(s));
+            }
+        }
+        let mut state = State {
+            f: Some(f),
+            out: None,
+        };
+        let sink = abi::Sink {
+            ctx: (&raw mut state).cast(),
+            put: put::<F, R>,
+        };
+        // SAFETY: the size check covers the appended field; the sink borrows `state` synchronously.
+        let found = unsafe { ((&raw const (*self.api.ptr).fluid_id).read())(self.raw, pos, sink) };
+        found.then_some(state.out).flatten()
+    }
+
     #[must_use]
     pub fn is_water(self, pos: Pos) -> bool {
-        matches!(
-            self.fluid_id(pos).as_deref(),
-            Some("minecraft:water" | "minecraft:flowing_water")
-        )
+        self.with_fluid_id(pos, |id| {
+            matches!(id, "minecraft:water" | "minecraft:flowing_water")
+        })
+        .unwrap_or(false)
     }
 
     #[must_use]
@@ -3485,6 +3562,36 @@ impl World<'_> {
             )
         };
         u8::try_from(result).ok()
+    }
+
+    /// Bottle an exact, full native hive without assigning a player or mob as
+    /// the raider. Settle the already-admitted container and its return in
+    /// `pay`; this callback cannot reenter or modify the target hive.
+    pub fn bottle_full_beehive<F: FnOnce() -> bool>(self, pos: Pos, expected: u32, pay: F) -> bool {
+        unsafe extern "C" fn dispatch<F: FnOnce() -> bool>(ctx: *mut std::ffi::c_void) -> bool {
+            crate::guard("native hive bottling payment", false, || {
+                // SAFETY: this synchronous invocation borrows the initialized option.
+                unsafe { ctx.cast::<Option<F>>().as_mut() }
+                    .is_some_and(|pay| pay.take().is_some_and(|pay| pay()))
+            })
+        }
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, bottle_full_beehive))
+        else {
+            return false;
+        };
+        let mut context = Some(pay);
+        // SAFETY: the suffix and synchronous one-shot payment context are live.
+        unsafe {
+            ((&raw const (*api).bottle_full_beehive).read())(
+                self.raw,
+                pos,
+                expected,
+                dispatch::<F>,
+                (&raw mut context).cast(),
+            )
+        }
     }
 
     /// Native rain exposure, including sky, shelter and biome precipitation.

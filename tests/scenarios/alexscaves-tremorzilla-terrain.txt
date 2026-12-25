@@ -1,0 +1,33 @@
+# The original full mounted beam opens the five-block sweep and clipped end,
+# and invokes vanilla's actual TNT explosion hook, without a second nuclear hit.
+mods target/mods/alexscaves.mmc
+datapack tests/fixtures/alexscaves-tremorzilla-terrain/tag beam-tag
+start
+steps alexscaves-tremorzilla-terrain
+cmd fill 12 155 6 14 159 10 minecraft:dirt
+cmd fill 16 155 6 18 159 10 minecraft:dirt
+cmd setblock 14 158 8 minecraft:obsidian
+cmd setblock 16 157 8 minecraft:stone
+cmd setblock 17 157 9 minecraft:stone
+cmd fill 12 156 7 14 156 9 minecraft:tnt
+cmd summon minecraft:iron_golem 8.5 157.5 8.5 {NoAI:1b,NoGravity:1b,Tags:["outside_terrain_beam"]}
+cmd gamerule minecraft:mob_griefing true
+await-cmd 5 ^Test passed\. Count: 1$ && execute if block 16 157 8 minecraft:air if block 19 157 8 minecraft:air if block 18 157 27 minecraft:air if block 17 157 9 minecraft:air if entity @e[type=minecraft:tnt,limit=1] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:dirt"}},limit=1]
+cmd tick freeze
+await-cmd 5 ^Test passed$ && execute if block 15 157 27 minecraft:bedrock if block 22 157 8 minecraft:stone if block 14 158 8 minecraft:obsidian if block 15 158 8 minecraft:copper_block
+await-cmd 4 entity data: 100(?:\.0)?f$ && data get entity @e[tag=outside_terrain_beam,limit=1] Health
+# Stop the independent vanilla fuses after observing their actual callback,
+# to keep the cold check specific to the cells changed by the beam.
+cmd kill @e[type=minecraft:tnt]
+bot input sneak
+wait 0.2
+bot quit
+cmd save-all flush
+await 25 Saved the game
+stop
+
+start
+cmd forceload add 0 -16 31 159
+await-cmd 35 ^Test passed$ && execute if block 16 157 8 minecraft:air if block 19 157 8 minecraft:air if block 18 157 27 minecraft:air if block 17 157 9 minecraft:air if block 15 158 8 minecraft:copper_block
+reject-log (?i)panicked|\[bot\] error
+stop

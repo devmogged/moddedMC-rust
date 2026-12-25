@@ -2,9 +2,14 @@
 //! linker mutations in this module are confined to that single saved record.
 //! Physical stack/block transitions need the host durable-transfer journal.
 use super::*;
+use moddedmc_api::stack_interactions::{
+    ArchiveDecision, ArchiveInteraction, ArchivePress, ArchiveSplitBindingDecision,
+    SplitArchiveBinding,
+};
 use std::collections::BTreeSet;
 
 pub const LINKER: &str = "sophisticatedcore:ender_linker";
+pub(super) const KEY_DOMAIN: [u8; 4] = *b"BKB1";
 pub const LINK: u64 = 80;
 pub const UNLINK: u64 = 81;
 pub const CLEAR: u64 = 82;
@@ -45,17 +50,21 @@ enum Linker {
     Blank,
     Target(u64),
     PlacedStorage,
+    PlacedTank,
 }
 
 pub(super) fn target(raw: &[u8]) -> Option<u64> {
     match linker(raw)? {
         Linker::Target(id) => Some(id),
-        Linker::Blank | Linker::PlacedStorage => None,
+        Linker::Blank | Linker::PlacedStorage | Linker::PlacedTank => None,
     }
 }
 
 fn is_bound(raw: &[u8]) -> bool {
-    matches!(linker(raw), Some(Linker::Target(_) | Linker::PlacedStorage))
+    matches!(
+        linker(raw),
+        Some(Linker::Target(_) | Linker::PlacedStorage | Linker::PlacedTank)
+    )
 }
 
 const LINKER_MAX_COUNT: u32 = 64;
@@ -76,6 +85,83 @@ pub(super) fn clear_craft(recipe: &crafting::NativeRecipe<'_>) -> Option<craftin
     })
 }
 
+const ENDPOINT_RECIPE: &str = "sophisticatedcore:ender_linker_endpoint";
+
+pub(super) fn register_paid_craft(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let sdk = crafting::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    if sdk.require_paid_recipe().is_err() {
+        return Ok(());
+    }
+    let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let ids = TIERS.map(|(id, ..)| format!("{NS}{id}"));
+    let routes = ids.each_ref().map(|id| (ENDPOINT_RECIPE, id.as_str(), key));
+    sdk.register_paid_recipes(registry, &routes, craft_preview, craft_take)
+}
+
+fn craft_inputs<'a>(grid: &[&'a [u8]]) -> Option<(usize, Vec<u8>, Linker, &'a [u8])> {
+    let [(ai, a), (bi, b)] = crafting::exact_pair(grid)?;
+    let (carrier_slot, raw_key, bag) = if held_single(a)
+        .is_some_and(|(_, unit)| single_item_id(&unit).as_deref() == Some(LINKER))
+    {
+        (bi, a, b)
+    } else {
+        (ai, b, a)
+    };
+    let (_, key) = held_single(raw_key)?;
+    let kind = linker(&key)?;
+    if matches!(kind, Linker::PlacedStorage | Linker::PlacedTank)
+        || !mob_backpacks::plain_for_stash(bag)
+    {
+        return None;
+    }
+    carrier(bag)?;
+    Some((carrier_slot, key, kind, bag))
+}
+
+fn craft_preview(input: &crafting::NativeRecipe<'_>) -> Option<crafting::Finished> {
+    let (_, key, kind, bag) = craft_inputs(&input.grid)?;
+    Some(crafting::Finished {
+        result: if kind == Linker::Blank {
+            linker_presentation::pending(key)
+        } else {
+            bag.to_vec()
+        },
+        remainders: Vec::new(),
+    })
+}
+
+fn craft_take(input: &crafting::PaidCrafting<'_>) -> Option<crafting::PaidCraftingResult> {
+    let (slot, key, kind, bag) = craft_inputs(&input.grid)?;
+    let mut store = opened_archive(input.archive)?;
+    let (id, bound) = paid_carrier(&mut store, bag)?;
+    let paid = store.enroll(id, input.player, &key, None).ok()?;
+    store.transfer_revision = store.transfer_revision.checked_add(1)?;
+    let finished = match kind {
+        Linker::Blank => {
+            let delivered = paid?;
+            let result = match store.group_view(id, 0) {
+                Some(view) if view.canonical == id => {
+                    linker_presentation::named_target(delivered, &stack_fields(bag)?)
+                }
+                _ => delivered,
+            };
+            crafting::Finished {
+                result,
+                remainders: vec![(slot, bound)],
+            }
+        }
+        Linker::Target(_) if paid.is_none() => crafting::Finished {
+            result: bound,
+            remainders: Vec::new(),
+        },
+        _ => return None,
+    };
+    Some(crafting::PaidCraftingResult {
+        finished,
+        archive: store.encode()?,
+    })
+}
+
 fn held_single(raw: &[u8]) -> Option<(u32, Vec<u8>)> {
     let count = transfers::amount(raw)?;
     (1..=LINKER_MAX_COUNT)
@@ -88,6 +174,233 @@ fn held_single(raw: &[u8]) -> Option<(u32, Vec<u8>)> {
 pub(super) fn held_target(raw: &[u8]) -> Option<u64> {
     let (_, single) = held_single(raw)?;
     target(&single)
+}
+
+fn participants<'a>(press: &ArchivePress<'a>) -> (&'a [u8], &'a [u8]) {
+    if press.registered_on_cursor {
+        (press.cursor, press.slot)
+    } else {
+        (press.slot, press.cursor)
+    }
+}
+
+fn opened_archive(raw: Option<&[u8]>) -> Option<Store> {
+    raw.map_or_else(|| Some(Store::default()), Store::decode)
+}
+
+fn paid_carrier(store: &mut Store, raw: &[u8]) -> Option<(u64, Vec<u8>)> {
+    if !mob_backpacks::plain_for_stash(raw) {
+        return None;
+    }
+    let (tier, identity) = carrier(raw)?;
+    match identity {
+        Identity::Fresh => store.bind_fresh(raw, tier),
+        Identity::Existing(id) => store
+            .root_lockout(id, tier)
+            .is_none()
+            .then_some((id, raw.to_vec())),
+    }
+}
+
+fn commit_pair(
+    press: &ArchivePress<'_>,
+    carrier: Vec<u8>,
+    peer: Vec<u8>,
+    archive: Vec<u8>,
+) -> ArchiveDecision {
+    let (cursor, slot) = if press.registered_on_cursor {
+        (carrier, peer)
+    } else {
+        (peer, carrier)
+    };
+    ArchiveDecision::Commit {
+        cursor,
+        slot,
+        archive,
+    }
+}
+
+/// A charged key is the exact payment. It can enroll an existing empty
+/// carrier as well as an unused one, but cannot be debited twice.
+pub(super) fn inventory_secondary(press: &ArchivePress<'_>) -> ArchiveDecision {
+    let (carrier, paid) = participants(press);
+    let plan = || {
+        let mut store = Store::decode(press.archive?)?;
+        let group = held_target(paid)?;
+        if !store.groups.contains_key(&group) {
+            return None;
+        }
+        let (id, carrier) = paid_carrier(&mut store, carrier)?;
+        let HeldLink { hand, extra: None } = store.enroll_held(id, press.player, paid).ok()? else {
+            return None;
+        };
+        Some(commit_pair(press, carrier, hand, store.encode()?))
+    };
+    plan().unwrap_or(ArchiveDecision::Refuse)
+}
+
+pub(super) struct InventoryPresentation;
+
+impl moddedmc_api::stack_interactions::ArchiveFeedbackObserver for InventoryPresentation {
+    fn present(event: moddedmc_api::stack_interactions::ArchiveFeedback<'_>) {
+        use linker_presentation::{InventoryFeedback, inventory};
+        // A cursor Backpack can stash a Linker first. Even a real stash debit
+        // must not be mistaken for the subsequent original enrollment gesture.
+        if !transfers::QuickStash::yields_to_linker(&event.press) {
+            return;
+        }
+        if event.paid {
+            inventory(&event, InventoryFeedback::Paid);
+        } else if let Some(reason) = enrollment_refusal(&event.press) {
+            inventory(&event, reason);
+        }
+    }
+}
+
+fn enrollment_refusal(press: &ArchivePress<'_>) -> Option<linker_presentation::InventoryFeedback> {
+    use linker_presentation::InventoryFeedback;
+    let (bag, peer) = participants(press);
+    let (_, paid) = held_single(peer)?;
+    let kind = linker(&paid)?;
+    let (tier, identity) = carrier(bag)?;
+    if stack_fields(&paid)
+        .is_some_and(|stack| linker_presentation::other_owner(&stack, &KEY_DOMAIN))
+    {
+        return Some(InventoryFeedback::Incompatible);
+    }
+    let Linker::Target(group) = kind else {
+        return None;
+    };
+    let Identity::Existing(id) = identity else {
+        return None;
+    };
+    let store = Store::decode(press.archive?)?;
+    if store.root_lockout(id, tier).is_some() {
+        return None;
+    }
+    if store.group_view(id, tier).is_some() {
+        return Some(InventoryFeedback::AlreadyLinked);
+    }
+    store.groups.get(&group)?;
+    let existing = store.bags.get(&id)?;
+    (!empty_except(existing, None)).then_some(InventoryFeedback::HasContents)
+}
+
+struct BoundImages {
+    carrier: Vec<u8>,
+    peer: Vec<u8>,
+    archive: Vec<u8>,
+}
+
+fn prepare_blank(press: &ArchivePress<'_>, carrier: &[u8], peer: &[u8]) -> Option<BoundImages> {
+    let mut store = opened_archive(press.archive)?;
+    let (id, carrier) = paid_carrier(&mut store, carrier)?;
+    let key = store.enroll(id, press.player, peer, None).ok()??;
+    // Retargeting an existing group still pays a real blank peer, even though
+    // its membership is unchanged. Publish it with the same archive decision.
+    store.transfer_revision = store.transfer_revision.checked_add(1)?;
+    Some(BoundImages {
+        carrier,
+        peer: key,
+        archive: store.encode()?,
+    })
+}
+
+pub(super) struct BlankLink;
+
+impl ArchiveInteraction for BlankLink {
+    fn secondary(press: ArchivePress<'_>) -> ArchiveDecision {
+        let (carrier, peer) = participants(&press);
+        if linker(peer) != Some(Linker::Blank) || !transfers::QuickStash::yields_to_linker(&press) {
+            return ArchiveDecision::Pass;
+        }
+        prepare_blank(&press, carrier, peer).map_or(ArchiveDecision::Refuse, |images| {
+            commit_pair(&press, images.carrier, images.peer, images.archive)
+        })
+    }
+}
+
+pub(super) struct SplitBlankLink;
+
+impl SplitArchiveBinding for SplitBlankLink {
+    fn secondary(press: ArchivePress<'_>) -> ArchiveSplitBindingDecision {
+        let (carrier, peer) = participants(&press);
+        let Some((count, key)) = held_single(peer) else {
+            return ArchiveSplitBindingDecision::Pass;
+        };
+        if count == 1
+            || linker(&key) != Some(Linker::Blank)
+            || !transfers::QuickStash::yields_to_linker(&press)
+        {
+            return ArchiveSplitBindingDecision::Pass;
+        }
+        prepare_blank(&press, carrier, &key).map_or(ArchiveSplitBindingDecision::Refuse, |images| {
+            ArchiveSplitBindingDecision::Commit {
+                carrier: images.carrier,
+                peer: images.peer,
+                archive: images.archive,
+            }
+        })
+    }
+}
+
+/// A single blank cursor Linker and the fresh bag both gain their own native payload.
+/// A stack of blanks needs another physical destination; it cannot use this operation.
+pub(super) struct FreshPrimary;
+
+impl moddedmc_api::stack_interactions::ArchiveInteraction for FreshPrimary {
+    fn secondary(
+        press: moddedmc_api::stack_interactions::ArchivePress<'_>,
+    ) -> moddedmc_api::stack_interactions::ArchiveDecision {
+        use moddedmc_api::stack_interactions::ArchiveDecision::{Pass, Refuse};
+        let Some((count, single)) = held_single(press.cursor) else {
+            return Refuse;
+        };
+        if matches!(linker(&single), Some(Linker::Target(_))) {
+            return Pass;
+        }
+        if count != 1 || linker(&single) != Some(Linker::Blank) {
+            return Refuse;
+        }
+        let store = match press.archive {
+            None => Store::default(),
+            Some(raw) => {
+                let Some(s) = Store::decode(raw) else {
+                    return Refuse;
+                };
+                s
+            }
+        };
+        bind_inventory_bag(&press, store)
+    }
+}
+
+fn bind_inventory_bag(
+    press: &moddedmc_api::stack_interactions::ArchivePress<'_>,
+    mut store: Store,
+) -> moddedmc_api::stack_interactions::ArchiveDecision {
+    use moddedmc_api::stack_interactions::ArchiveDecision::{Commit, Refuse};
+    let Some((tier, Identity::Fresh)) = carrier(press.slot) else {
+        return Refuse;
+    };
+    if !mob_backpacks::plain_for_stash(press.slot) {
+        return Refuse;
+    }
+    let Some((id, bound)) = store.bind_fresh(press.slot, tier) else {
+        return Refuse;
+    };
+    let Ok(HeldLink { hand, extra: None }) = store.enroll_held(id, press.player, press.cursor)
+    else {
+        return Refuse;
+    };
+    let Some(archive) = store.encode() else {
+        return Refuse;
+    };
+    Commit {
+        cursor: hand,
+        slot: bound,
+        archive,
+    }
 }
 
 pub(super) fn splits_blank(raw: &[u8]) -> bool {
@@ -129,15 +442,19 @@ fn linker(raw: &[u8]) -> Option<Linker> {
             None => Some(Linker::Blank),
             Some(Value::ByteArray(raw)) => {
                 let bytes: Vec<_> = raw.iter().map(|v| *v as u8).collect();
-                // The placed Storage port shares the Core item and clear
-                // recipe, but a placed Storage bank is never a Backpack group.
-                if let Some(raw) = bytes.strip_prefix(b"SSB1")
-                    && let Ok(id) = <[u8; 8]>::try_from(raw)
-                    && u64::from_le_bytes(id) != 0
-                {
-                    Some(Linker::PlacedStorage)
+                // Core's clear recipe accepts real bound keys for either
+                // placed bank, without admitting them as Backpack group IDs.
+                if let Some(id) = bytes.strip_prefix(b"SSB1").filter(|id| id.len() == 8) {
+                    decode_id(id).map(|_| Linker::PlacedStorage)
+                } else if let Some(id) = bytes.strip_prefix(b"SST1").filter(|id| id.len() == 8) {
+                    decode_id(id).map(|_| Linker::PlacedTank)
                 } else {
-                    Some(Linker::Target(decode_id(&bytes)?))
+                    Some(Linker::Target(decode_id(
+                        bytes
+                            .strip_prefix(&KEY_DOMAIN)
+                            .filter(|id| id.len() == 8)
+                            .unwrap_or(&bytes),
+                    )?))
                 }
             }
             _ => None,
@@ -147,7 +464,7 @@ fn linker(raw: &[u8]) -> Option<Linker> {
 }
 
 fn set_target(raw: &[u8], target: Option<u64>) -> Option<Vec<u8>> {
-    linker(raw)?;
+    let previous = linker(raw)?;
     let mut fields = stack_fields(raw)?;
     let Value::Compound(components) = fields
         .entry("components".into())
@@ -166,13 +483,27 @@ fn set_target(raw: &[u8], target: Option<u64>) -> Option<Vec<u8>> {
         data.insert(
             "moddedmc:data".into(),
             Value::ByteArray(fastnbt::ByteArray::new(
-                id.to_le_bytes().map(|v| v as i8).to_vec(),
+                KEY_DOMAIN
+                    .into_iter()
+                    .chain(id.to_le_bytes())
+                    .map(|v| v as i8)
+                    .collect(),
             )),
         );
     } else {
         data.remove("moddedmc:data");
+        linker_presentation::clear_target(data);
+        // Cleared Backpack and Tank keys can restack with a fresh blank.
+        // Preserve authored data and the existing placed item-Storage format.
+        if matches!(previous, Linker::Target(_) | Linker::PlacedTank) && data.is_empty() {
+            components.remove("minecraft:custom_data");
+        }
     }
     fastnbt::to_bytes(&fields).ok()
+}
+
+fn is_backpack(raw: &[u8]) -> bool {
+    item_id(raw).is_some_and(|id| super::tier(&id).is_some())
 }
 
 impl Store {
@@ -215,6 +546,63 @@ impl Store {
         Some(())
     }
 
+    // A linked endpoint can be held loose, placed, or kept in one physical
+    // item slot of an Inception bag. The slot does not add an endpoint or
+    // grant access to the parent bank through an independent child carrier.
+    fn valid_linked_member_location(&self, endpoint: u64, tier: u8) -> bool {
+        let mut holders = self.bags.iter().flat_map(|(&id, bag)| {
+            bag.references()
+                .filter(move |&child| child == endpoint)
+                .map(move |_| (id, bag))
+        });
+        let Some((holder, bag)) = holders.next() else {
+            return true;
+        };
+        holders.next().is_none()
+            && bag.valid()
+            && bag.has_inception()
+            && !self.nested(holder)
+            && !self.placed.contains_key(&endpoint)
+            && self.linked_child_allowed(endpoint, holder)
+            && bag
+                .items
+                .iter()
+                .flatten()
+                .any(|raw| single_bag(raw) == Some((endpoint, tier)))
+    }
+
+    // The primary owns the inventory and upgrade images. A linked Inception
+    // primary can retain a leaf child in a distinct bank, but cannot make a
+    // copy of that child, contain its own alias, or nest another parent.
+    fn valid_linked_primary(&self, id: u64, bag: &Bag) -> bool {
+        if bag.has_inception() && self.nested(id) {
+            return false;
+        }
+        if !bag.has_children() {
+            return true;
+        }
+        if !bag.has_inception() || bag.upgrades.iter().flatten().any(|raw| is_backpack(raw)) {
+            return false;
+        }
+        bag.items
+            .iter()
+            .flatten()
+            .filter(|raw| is_backpack(raw))
+            .all(|raw| match carrier(raw) {
+                Some((_, Identity::Fresh)) => true,
+                Some((tier, Identity::Existing(child))) => {
+                    child != id
+                        && self.linked_child_allowed(child, id)
+                        && self.record_lockout(child, tier).is_none()
+                        && self.unique_nested_reference(child)
+                        && self.bags.get(&child).is_some_and(|child| {
+                            child.tier == tier && !child.has_inception() && !child.has_children()
+                        })
+                }
+                None => false,
+            })
+    }
+
     pub fn valid_groups(&self) -> bool {
         let mut seen = BTreeSet::new();
         self.groups.iter().all(|(&id, group)| {
@@ -224,12 +612,16 @@ impl Store {
                 && group.endpoints.contains(&group.primary)
                 && group.endpoints.iter().all(|endpoint| {
                     seen.insert(*endpoint)
-                        && !self.nested(*endpoint)
                         && self.bags.get(endpoint).is_some_and(|bag| {
                             bag.valid()
-                                && !bag.has_children()
-                                && !bag.has_inception()
-                                && (*endpoint == group.primary || empty_except(bag, None))
+                                && self.valid_linked_member_location(*endpoint, bag.tier)
+                                && if *endpoint == group.primary {
+                                    self.valid_linked_primary(*endpoint, bag)
+                                } else {
+                                    !bag.has_children()
+                                        && !bag.has_inception()
+                                        && empty_except(bag, None)
+                                }
                         })
                 })
         })
@@ -293,12 +685,14 @@ impl Store {
     ) -> Result<Stack, &'static str> {
         let backing = self.canonical(endpoint);
         let bag = self.bags.get(&backing).ok_or("Missing backpack storage.")?;
-        if self.nested(endpoint) || bag.has_inception() || bag.has_children() {
-            return Err("Linked storage with nested backpacks is not supported yet.");
+        if self.nested(endpoint) || !self.valid_linked_primary(backing, bag) {
+            return Err("A linked Inception primary can only own distinct, non-nesting children.");
         }
         let state = linker(raw).ok_or("Use one valid Ender Linker.")?;
         match (self.group_view(endpoint, 0), state) {
-            (_, Linker::PlacedStorage) => Err("That Ender Linker belongs to placed Storage."),
+            (_, Linker::PlacedStorage | Linker::PlacedTank) => {
+                Err("That Ender Linker belongs to placed Storage.")
+            }
             (Some(view), Linker::Blank) => set_target(raw, Some(view.group))
                 .map(Some)
                 .ok_or("Invalid linker data."),
@@ -423,6 +817,85 @@ mod tests {
     }
 
     #[test]
+    fn primary_group_keeps_distinct_leaf_banks_and_rejects_its_own_alias() {
+        let mut store = Store::default();
+        let parent = store.reserve(2).unwrap();
+        let child = store.reserve(1).unwrap();
+        let alias = store.reserve(0).unwrap();
+        let raw = marker("sophisticatedbackpacks:copper_backpack").unwrap();
+        let primary = store.bags.get_mut(&parent).unwrap();
+        primary.upgrades[0] = marker(INCEPTION);
+        primary.items[0] = Some(with_new_identity(&raw, child).unwrap());
+
+        let key = store
+            .enroll(parent, [0; 16], &blank(1), None)
+            .unwrap()
+            .unwrap();
+        assert!(store.enroll(alias, [0; 16], &key, None).unwrap().is_none());
+        let saved = Store::decode(&store.encode().unwrap()).unwrap();
+        assert_eq!(saved.canonical(alias), parent);
+        assert!(saved.unique_nested_reference(child));
+        assert_eq!(
+            saved.bags[&parent].items[0].as_deref().and_then(single_bag),
+            Some((child, 1))
+        );
+
+        let mut crossed = saved;
+        let linked_child = crossed.reserve(1).unwrap();
+        assert!(
+            crossed
+                .enroll(linked_child, [0; 16], &blank(1), None)
+                .unwrap()
+                .is_some()
+        );
+        crossed.bags.get_mut(&parent).unwrap().items[1] =
+            Some(with_new_identity(&raw, linked_child).unwrap());
+        let two_banks = Store::decode(&crossed.encode().unwrap()).unwrap();
+        assert_eq!(two_banks.canonical(linked_child), linked_child);
+        assert!(two_banks.unique_nested_reference(linked_child));
+
+        let mut deep = two_banks.clone();
+        deep.bags.get_mut(&linked_child).unwrap().upgrades[0] = marker(INCEPTION);
+        assert!(Store::decode(&deep.encode().unwrap()).is_none());
+
+        let mut cycle = two_banks;
+        let own_alias = marker("sophisticatedbackpacks:backpack").unwrap();
+        cycle.bags.get_mut(&parent).unwrap().items[1] =
+            Some(with_new_identity(&own_alias, alias).unwrap());
+        assert!(Store::decode(&cycle.encode().unwrap()).is_none());
+    }
+
+    #[test]
+    fn linked_child_survives_save_reopen_without_allowing_a_second_reference() {
+        let mut store = Store::default();
+        store.bags.insert(1, Bag::new(1));
+        store.bags.insert(2, Bag::new(0));
+        store.bags.insert(3, Bag::new(2));
+        let key = store.enroll(1, [0; 16], &blank(1), None).unwrap().unwrap();
+        assert!(store.enroll(2, [0; 16], &key, None).unwrap().is_none());
+        let paid = with_new_identity(
+            &marker("sophisticatedbackpacks:copper_backpack").unwrap(),
+            1,
+        )
+        .unwrap();
+        let holder = store.bags.get_mut(&3).unwrap();
+        holder.upgrades[0] = marker(INCEPTION);
+        holder.items[0] = Some(paid.clone());
+        let reopened = Store::decode(&store.encode().unwrap()).unwrap();
+        assert_eq!(reopened.canonical(2), 1);
+        assert!(reopened.nested(1));
+        assert_eq!(reopened.bags[&3].items[0].as_deref(), Some(paid.as_slice()));
+
+        let mut duplicate = reopened.clone();
+        duplicate.bags.get_mut(&3).unwrap().items[1] = Some(paid.clone());
+        assert!(Store::decode(&duplicate.encode().unwrap()).is_none());
+
+        let mut stacked = reopened;
+        stacked.bags.get_mut(&3).unwrap().items[0] = Some(transfers::counted(&paid, 2).unwrap());
+        assert!(Store::decode(&stacked.encode().unwrap()).is_none());
+    }
+
+    #[test]
     fn placed_linker_pays_one_unit_per_binding_or_join() {
         let mut store = Store {
             next: 2,
@@ -468,5 +941,144 @@ mod tests {
         assert!(cleared.remainders.is_empty());
         assert!(clear_craft(&recipe(vec![&stack, &blank, &[], &[]])).is_none());
         assert!(clear_craft(&recipe(vec![&blank, &[], &[], &[]])).is_none());
+    }
+}
+
+#[cfg(test)]
+mod clear_stack_regression {
+    use super::*;
+
+    fn from_fields(fields: HashMap<String, Value>) -> Vec<u8> {
+        fastnbt::to_bytes(&fields).unwrap()
+    }
+
+    fn blank() -> Vec<u8> {
+        from_fields(HashMap::from([
+            ("id".into(), Value::String(LINKER.into())),
+            ("count".into(), Value::Int(1)),
+        ]))
+    }
+
+    fn clear_one(input: &[u8]) -> Vec<u8> {
+        let result = clear_craft(&crafting::NativeRecipe {
+            serializer: CLEAR_RECIPE,
+            recipe: CLEAR_RECIPE,
+            width: 2,
+            height: 2,
+            grid: vec![&[], input, &[], &[]],
+        })
+        .unwrap();
+        assert!(result.remainders.is_empty());
+        assert_eq!(transfers::amount(&result.result), Some(1));
+        assert_eq!(linker(&result.result), Some(Linker::Blank));
+        result.result
+    }
+
+    #[test]
+    fn a_cleared_plain_backpack_linker_has_the_fresh_blank_component_patch() {
+        let fresh = blank();
+        let bound = set_target(&fresh, Some(3)).unwrap();
+        let stack = transfers::counted(&bound, 3).unwrap();
+        let cleared = clear_one(&stack);
+        let components = |raw: &[u8]| {
+            let mut fields = stack_fields(raw).unwrap();
+            match fields.remove("components") {
+                None => HashMap::new(),
+                Some(Value::Compound(components)) => components,
+                other => panic!("unexpected component patch: {other:?}"),
+            }
+        };
+        assert_eq!(components(&cleared), components(&fresh));
+        assert_eq!(single_item_id(&cleared).as_deref(), Some(LINKER));
+        assert_eq!(held_target(&stack), Some(3));
+        assert_eq!(transfers::amount(&stack), Some(3));
+    }
+
+    #[test]
+    fn clearing_keeps_authored_custom_data_names_and_lore() {
+        let mut fields = stack_fields(&blank()).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([
+                (
+                    "minecraft:custom_name".into(),
+                    Value::String("Survey".into()),
+                ),
+                (
+                    "minecraft:lore".into(),
+                    Value::List(vec![Value::String("Keep this line".into())]),
+                ),
+                (
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::from([
+                        ("SurveyMark".into(), Value::Long(37)),
+                        (
+                            "Nested".into(),
+                            Value::Compound(HashMap::from([(
+                                "Signal".into(),
+                                Value::String("west".into()),
+                            )])),
+                        ),
+                    ])),
+                ),
+            ])),
+        );
+        let authored = from_fields(fields.clone());
+        let bound = set_target(&authored, Some(3)).unwrap();
+        assert_eq!(stack_fields(&clear_one(&bound)), Some(fields));
+    }
+
+    #[test]
+    fn placed_tank_linker_only_clears_the_known_nonzero_target() {
+        let target = |id: u64| {
+            let mut fields = stack_fields(&blank()).unwrap();
+            let bytes = b"SST1"
+                .iter()
+                .copied()
+                .chain(id.to_le_bytes())
+                .map(|byte| byte as i8)
+                .collect();
+            fields.insert(
+                "components".into(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::from([(
+                        "moddedmc:data".into(),
+                        Value::ByteArray(fastnbt::ByteArray::new(bytes)),
+                    )])),
+                )])),
+            );
+            from_fields(fields)
+        };
+        let tank = target(19);
+        assert_eq!(linker(&tank), Some(Linker::PlacedTank));
+        assert_eq!(held_target(&tank), None);
+        assert_eq!(custom_data(&clear_one(&tank)), None);
+        assert_eq!(linker(&target(0)), None);
+    }
+
+    #[test]
+    fn placed_storage_linker_clear_keeps_its_existing_component_shape() {
+        let mut payload = b"SSB1".to_vec();
+        payload.extend_from_slice(&19u64.to_le_bytes());
+        let mut fields = stack_fields(&blank()).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([(
+                    "moddedmc:data".into(),
+                    Value::ByteArray(fastnbt::ByteArray::new(
+                        payload.into_iter().map(|b| b as i8).collect(),
+                    )),
+                )])),
+            )])),
+        );
+        let placed_storage = from_fields(fields);
+        assert_eq!(linker(&placed_storage), Some(Linker::PlacedStorage));
+        assert_eq!(
+            custom_data(&clear_one(&placed_storage)),
+            Some(HashMap::new())
+        );
     }
 }

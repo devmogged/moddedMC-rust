@@ -1,0 +1,55 @@
+{
+  "namespace": "createaddition",
+  "owner": "com/mrh0/createaddition/index/CABlockEntities",
+  "groups": [
+    "ROLLING_MILL",
+    "TESLA_COIL",
+    "ELECTRIC_PUMP",
+    "PORTABLE_ENERGY_INTERFACE",
+    "DIGITAL_ADAPTER"
+  ],
+  "capabilities": {
+    "TESLA_COIL": {
+      "site": [
+        "com/mrh0/createaddition/blocks/tesla_coil/TeslaCoilBlockEntity",
+        "registerCapabilities"
+      ],
+      "entry": [
+        "com/mrh0/createaddition/index/CACapabilities",
+        "register"
+      ],
+      "kinds": [
+        "energy"
+      ],
+      "listener": "com/mrh0/createaddition/CreateAddition"
+    },
+    "ELECTRIC_PUMP": {
+      "site": [
+        "com/mrh0/createaddition/blocks/electric_pump/ElectricPumpBlockEntity",
+        "registerCapabilities"
+      ],
+      "entry": [
+        "com/mrh0/createaddition/index/CACapabilities",
+        "register"
+      ],
+      "kinds": [
+        "energy"
+      ],
+      "listener": "com/mrh0/createaddition/CreateAddition"
+    },
+    "PORTABLE_ENERGY_INTERFACE": {
+      "site": [
+        "com/mrh0/createaddition/blocks/portable_energy_interface/PortableEnergyInterfaceBlockEntity",
+        "registerCapabilities"
+      ],
+      "entry": [
+        "com/mrh0/createaddition/index/CACapabilities",
+        "register"
+      ],
+      "kinds": [
+        "energy"
+      ],
+      "listener": "com/mrh0/createaddition/CreateAddition"
+    }
+  }
+}

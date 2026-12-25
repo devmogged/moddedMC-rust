@@ -1,0 +1,59 @@
+# Paid Void Upgrade may discard a guarded far registered Link's actual surplus.
+# Losing the provider's answer is not capacity evidence.
+mods target/mods/storagenetwork.mmc target/mods/sophisticated-storage.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027 in minecraft:the_nether if loaded 1028 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run fill 1024 149 1024 1032 156 1032 minecraft:stone hollow
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1028 150 1027 minecraft:barrel
+cmd item replace block 1028 150 1027 container.0 with minecraft:diamond[minecraft:custom_data={CoordinateDecoy:59}] 11
+cmd setblock 1026 150 1029 minecraft:barrel
+cmd setblock 1026 150 1028 storagenetwork:import_filter_kabel[south=inventory]
+cmd data merge block 1026 150 1028 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ReceiverVoid:59}}}],upgrades:["storagenetwork:stock_upgrade"]}}
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 sophisticatedstorage:controller
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 150 1025.5
+await 12 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with storagenetwork:receiver
+bot hotbar 0
+bot use 1026 150 1027 north
+await 8 Network Receiver bound to minecraft:overworld
+cmd execute in minecraft:the_nether run tp tester 1025.5 150 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+bot use 1026 149 1027 up
+await-cmd 10 ^Test passed$ && execute in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} unless data entity tester Inventory[{id:"storagenetwork:receiver"}]
+cmd execute in minecraft:overworld run tp tester 1025.5 150 1026.5
+await 14 \[bot\] teleported to .*1025\.5.*1026\.5
+cmd item replace entity tester hotbar.0 with storagenetwork:void_upgrade
+bot use 1026 150 1028 north
+await 8 Storage cable upgrade installed
+await-cmd 8 No items were found && clear tester storagenetwork:void_upgrade 0
+cmd item replace block 1026 150 1029 container.0 with minecraft:diamond[minecraft:custom_data={ReceiverVoid:59}] 7
+cmd item replace block 1026 150 1029 container.1 with minecraft:diamond[minecraft:custom_data={Unrelated:59}] 9
+wait 4
+await-cmd 8 ssn-void-unadmitted$ && execute if data block 1026 150 1029 Items[{Slot:0b,count:7}] if data block 1026 150 1029 Items[{Slot:1b,count:9}] run say ssn-void-unadmitted
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 minecraft:air
+wait 3
+await-cmd 8 ssn-void-cut$ && execute if data block 1026 150 1029 Items[{Slot:0b,count:7}] if data block 1026 150 1029 Items[{Slot:1b,count:9}] run say ssn-void-cut
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 sophisticatedstorage:barrel[facing=south]
+cmd execute in minecraft:the_nether run data merge block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:diamond",count:63,components:{"minecraft:custom_data":{ReceiverVoid:59}}},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+await-cmd 12 ssn-void-stock-credit$ && execute in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ReceiverVoid:59}}}] run say ssn-void-stock-credit
+await-cmd 12 ssn-void-only-surplus$ && execute if data block 1026 150 1029 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{ReceiverVoid:59}}}] if data block 1026 150 1029 Items[{Slot:1b,count:9}] if data block 1028 150 1027 Items[{Slot:0b,count:11,components:{"minecraft:custom_data":{CoordinateDecoy:59}}}] run say ssn-void-only-surplus
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 ssn-void-cold$ && execute if data block 1026 150 1029 Items[{Slot:0b,count:3}] if data block 1026 150 1029 Items[{Slot:1b,count:9}] if data block 1028 150 1027 Items[{Slot:0b,count:11}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:0b,count:64}] run say ssn-void-cold
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

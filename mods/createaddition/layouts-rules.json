@@ -1,4 +1,20 @@
 {
+  "value_box_library": {
+    "jar": "create-1.21.1-6.0.10.jar",
+    "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a"
+  },
+  "value_box_targets": {
+    "ELECTRIC_MOTOR_TARGET": {
+      "owner": "com/mrh0/createaddition/blocks/electric_motor/ElectricMotorBlockEntity",
+      "field": "generatedSpeed",
+      "transform": "com/simibubi/create/foundation/blockEntity/behaviour/CenteredSideValueBoxTransform"
+    },
+    "ELECTRIC_PUMP_TARGET": {
+      "owner": "com/mrh0/createaddition/blocks/electric_pump/ElectricPumpBlockEntity",
+      "field": "speedBehaviour",
+      "transform": "com/simibubi/create/foundation/blockEntity/behaviour/CenteredSideValueBoxTransform"
+    }
+  },
   "machine_ports": {
     "ROLLING": {
       "registration": [
@@ -75,5 +91,9 @@
       ],
       "title": "generic.speed"
     }
+  },
+  "saved_banks": {
+    "ROLLING_SAVED_INPUT": "ROLLING_INPUT_SLOTS",
+    "ROLLING_SAVED_OUTPUT": "ROLLING_OUTPUT_SLOTS"
   }
 }

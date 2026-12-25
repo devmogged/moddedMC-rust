@@ -37,7 +37,10 @@ use std::sync::Arc;
 pub mod adjacent;
 pub mod batch;
 mod linked;
-pub use linked::{LINKED_ITEM_ACTIONS, LINKED_ITEM_TRANSFER};
+pub use linked::shared_server as linked_world_server;
+pub use linked::{
+    LINKED_ITEM_ACTIONS, LINKED_ITEM_ACTIONS_V2, LINKED_ITEM_TRANSFER, LINKED_OVERFLOW_DEBIT,
+};
 
 pub static MIXED_ITEM_TRANSFER: abi::MixedItemTransferV1 = abi::MixedItemTransferV1 {
     size: size_of::<abi::MixedItemTransferV1>(),
@@ -53,6 +56,14 @@ pub static MIXED_ITEM_TRANSFER_V2: abi::MixedItemTransferV2 = abi::MixedItemTran
 pub static MIXED_ITEM_TRANSFER_V3: abi::MixedItemTransferV3 = abi::MixedItemTransferV3 {
     size: size_of::<abi::MixedItemTransferV3>(),
     compare: compare::<3, false>,
+};
+
+pub static GUARDED_ARCHIVE_DEBIT: abi::GuardedItemDebitV2 = abi::GuardedItemDebitV2 {
+    base: abi::GuardedItemDebitV1 {
+        size: size_of::<abi::GuardedItemDebitV2>(),
+        compare: compare::<2, true>,
+    },
+    compare_archive: compare_archive_debit,
 };
 
 pub static GUARDED_ITEM_DEBIT: abi::GuardedItemDebitV1 = abi::GuardedItemDebitV1 {
@@ -272,12 +283,68 @@ pub static LINKED_INVENTORY_TRANSFER: abi::LinkedInventoryTransferV1 =
 pub enum MenuTarget<'a> {
     Native(&'a NativeMenuTransfer),
     Cell(ContentEntitySettlement),
+    LinkedDevice(ContentEntitySettlement),
+    LinkedDeviceCohort {
+        local: &'a [ContentEntitySettlement],
+        remote: &'a [ContentEntitySettlement],
+    },
+    LinkedDeviceSplit {
+        local: &'a [ContentEntitySettlement],
+        remote: &'a [ContentEntitySettlement],
+    },
+    LinkedBucketCohort {
+        local: &'a [ContentEntitySettlement],
+        remote: &'a [ContentEntitySettlement],
+    },
+    RelayedCatalogue {
+        local: &'a [ContentEntitySettlement],
+        transit: &'a [ContentEntitySettlement],
+    },
+    Cells(&'a [ContentEntitySettlement]),
+    LinkedRegisteredBucket {
+        local: &'a [ContentEntitySettlement],
+        remote: &'a [ContentEntitySettlement],
+        payer: registered_bucket::RegisteredPayer,
+    },
+    LinkedProvider {
+        owned: &'a [ContentEntitySettlement],
+        group: crate::fluid_world::live_provider::ProviderGroup,
+    },
     Bucket(&'a NativeMenuTransfer, &'a [ContentEntitySettlement]),
+}
+
+impl MenuTarget<'_> {
+    pub const fn charged_cells(
+        &self,
+    ) -> Option<(&[ContentEntitySettlement], &[ContentEntitySettlement])> {
+        match self {
+            Self::LinkedDevice(cell) => Some((&[], std::slice::from_ref(cell))),
+            Self::LinkedDeviceCohort { local, remote }
+            | Self::LinkedDeviceSplit { local, remote } => Some((local, remote)),
+            _ => None,
+        }
+    }
 }
 
 pub enum PlayerEnd {
     Inventory,
     ExactInventory,
+    PlayerBucket {
+        carried: bool,
+    },
+    LinkedBucketResult {
+        quick: bool,
+        carried: bool,
+    },
+    LinkedCarriedDeposit {
+        slot: Option<usize>,
+        filled: &'static pumpkin_data::item::Item,
+    },
+    LinkedFluidContainer {
+        slot: Option<usize>,
+        fill: bool,
+        replacement: ItemStack,
+    },
     Cursor,
     Result {
         into_inventory: bool,
@@ -566,11 +633,199 @@ fn decode_deposit(
 }
 
 pub static NATIVE_INVENTORY_TRANSFER: abi::NativeInventoryTransferV4 =
+    native_inventory_transfer_v4(size_of::<abi::NativeInventoryTransferV4>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V5: abi::NativeInventoryTransferV5 =
+    abi::NativeInventoryTransferV5 {
+        base: native_inventory_transfer_v4(size_of::<abi::NativeInventoryTransferV5>()),
+        fill_player_bucket,
+    };
+
+pub static NATIVE_INVENTORY_TRANSFER_V6: abi::NativeInventoryTransferV6 =
+    native_inventory_transfer_v6(size_of::<abi::NativeInventoryTransferV6>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V7: abi::NativeInventoryTransferV7 =
+    native_inventory_transfer_v7(size_of::<abi::NativeInventoryTransferV7>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V8: abi::NativeInventoryTransferV8 =
+    native_inventory_transfer_v8(size_of::<abi::NativeInventoryTransferV8>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V9: abi::NativeInventoryTransferV9 =
+    native_inventory_transfer_v9(size_of::<abi::NativeInventoryTransferV9>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V10: abi::NativeInventoryTransferV10 =
+    native_inventory_transfer_v10(size_of::<abi::NativeInventoryTransferV10>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V11: abi::NativeInventoryTransferV11 =
+    native_inventory_transfer_v11(size_of::<abi::NativeInventoryTransferV11>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V12: abi::NativeInventoryTransferV12 =
+    native_inventory_transfer_v12(size_of::<abi::NativeInventoryTransferV12>());
+
+mod catalogue_bucket_cohort;
+mod catalogue_bucket_device;
+mod catalogue_cohort;
+mod catalogue_device_split;
+mod catalogue_relay;
+mod player_bucket_provider;
+mod registered_bucket;
+
+pub static NATIVE_INVENTORY_TRANSFER_V13: abi::NativeInventoryTransferV13 =
+    native_inventory_transfer_v13(size_of::<abi::NativeInventoryTransferV13>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V14: abi::NativeInventoryTransferV14 =
+    native_inventory_transfer_v14(size_of::<abi::NativeInventoryTransferV14>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V15: abi::NativeInventoryTransferV15 =
+    native_inventory_transfer_v15(size_of::<abi::NativeInventoryTransferV15>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V16: abi::NativeInventoryTransferV16 =
+    native_inventory_transfer_v16(size_of::<abi::NativeInventoryTransferV16>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V17: abi::NativeInventoryTransferV17 =
+    native_inventory_transfer_v17(size_of::<abi::NativeInventoryTransferV17>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V18: abi::NativeInventoryTransferV18 =
+    native_inventory_transfer_v18(size_of::<abi::NativeInventoryTransferV18>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V19: abi::NativeInventoryTransferV19 =
+    native_inventory_transfer_v19(size_of::<abi::NativeInventoryTransferV19>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V20: abi::NativeInventoryTransferV20 =
+    native_inventory_transfer_v20(size_of::<abi::NativeInventoryTransferV20>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V21: abi::NativeInventoryTransferV21 =
+    native_inventory_transfer_v21(size_of::<abi::NativeInventoryTransferV21>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V22: abi::NativeInventoryTransferV22 =
+    abi::NativeInventoryTransferV22 {
+        base: native_inventory_transfer_v21(size_of::<abi::NativeInventoryTransferV22>()),
+        fill_player_network_bucket_provider: player_bucket_provider::fill_network,
+    };
+
+const fn native_inventory_transfer_v21(size: usize) -> abi::NativeInventoryTransferV21 {
+    abi::NativeInventoryTransferV21 {
+        base: native_inventory_transfer_v20(size),
+        fill_player_registered_bucket_provider: player_bucket_provider::fill_registered,
+    }
+}
+
+const fn native_inventory_transfer_v20(size: usize) -> abi::NativeInventoryTransferV20 {
+    abi::NativeInventoryTransferV20 {
+        base: native_inventory_transfer_v19(size),
+        transfer_relayed_catalogue: catalogue_relay::transfer,
+    }
+}
+
+const fn native_inventory_transfer_v19(size: usize) -> abi::NativeInventoryTransferV19 {
+    abi::NativeInventoryTransferV19 {
+        base: native_inventory_transfer_v18(size),
+        transfer_linked_catalogue_bucket_device_split: catalogue_bucket_cohort::transfer_device,
+    }
+}
+
+const fn native_inventory_transfer_v18(size: usize) -> abi::NativeInventoryTransferV18 {
+    abi::NativeInventoryTransferV18 {
+        base: native_inventory_transfer_v17(size),
+        transfer_linked_catalogue_device_split: catalogue_device_split::transfer,
+    }
+}
+
+const fn native_inventory_transfer_v17(size: usize) -> abi::NativeInventoryTransferV17 {
+    abi::NativeInventoryTransferV17 {
+        base: native_inventory_transfer_v16(size),
+        transfer_linked_catalogue_bucket_cohort: catalogue_bucket_cohort::transfer,
+    }
+}
+
+const fn native_inventory_transfer_v16(size: usize) -> abi::NativeInventoryTransferV16 {
+    abi::NativeInventoryTransferV16 {
+        base: native_inventory_transfer_v15(size),
+        transfer_linked_catalogue_bucket_device: catalogue_bucket_device::transfer,
+    }
+}
+
+const fn native_inventory_transfer_v15(size: usize) -> abi::NativeInventoryTransferV15 {
+    abi::NativeInventoryTransferV15 {
+        base: native_inventory_transfer_v14(size),
+        fill_player_bucket_provider: player_bucket_provider::fill,
+    }
+}
+
+const fn native_inventory_transfer_v14(size: usize) -> abi::NativeInventoryTransferV14 {
+    abi::NativeInventoryTransferV14 {
+        base: native_inventory_transfer_v13(size),
+        fill_linked_registered_bucket: registered_bucket::fill,
+    }
+}
+
+const fn native_inventory_transfer_v13(size: usize) -> abi::NativeInventoryTransferV13 {
+    abi::NativeInventoryTransferV13 {
+        base: native_inventory_transfer_v12(size),
+        transfer_linked_catalogue_cohort: catalogue_cohort::transfer,
+    }
+}
+
+const fn native_inventory_transfer_v12(size: usize) -> abi::NativeInventoryTransferV12 {
+    abi::NativeInventoryTransferV12 {
+        base: native_inventory_transfer_v11(size),
+        transfer_linked_catalogue_device,
+    }
+}
+
+const fn native_inventory_transfer_v11(size: usize) -> abi::NativeInventoryTransferV11 {
+    abi::NativeInventoryTransferV11 {
+        base: native_inventory_transfer_v10(size),
+        exchange_linked_provider_bucket,
+    }
+}
+
+const fn native_inventory_transfer_v10(size: usize) -> abi::NativeInventoryTransferV10 {
+    abi::NativeInventoryTransferV10 {
+        base: native_inventory_transfer_v9(size),
+        supports_linked_fluid_provider: crate::fluid_world::live_provider::supports,
+        quote_linked_fluid_provider: crate::fluid_world::live_provider::quote_linked,
+        exchange_linked_provider_container,
+    }
+}
+
+const fn native_inventory_transfer_v9(size: usize) -> abi::NativeInventoryTransferV9 {
+    abi::NativeInventoryTransferV9 {
+        base: native_inventory_transfer_v8(size),
+        fill_linked_network_catalogue_bucket,
+    }
+}
+
+const fn native_inventory_transfer_v8(size: usize) -> abi::NativeInventoryTransferV8 {
+    abi::NativeInventoryTransferV8 {
+        base: native_inventory_transfer_v7(size),
+        exchange_linked_catalogue_fluid_container,
+    }
+}
+
+const fn native_inventory_transfer_v7(size: usize) -> abi::NativeInventoryTransferV7 {
+    abi::NativeInventoryTransferV7 {
+        base: native_inventory_transfer_v6(size),
+        deposit_linked_carried_catalogue_bucket,
+    }
+}
+
+const fn native_inventory_transfer_v6(size: usize) -> abi::NativeInventoryTransferV6 {
+    abi::NativeInventoryTransferV6 {
+        base: abi::NativeInventoryTransferV5 {
+            base: native_inventory_transfer_v4(size),
+            fill_player_bucket,
+        },
+        fill_linked_carried_catalogue_bucket,
+    }
+}
+
+const fn native_inventory_transfer_v4(size: usize) -> abi::NativeInventoryTransferV4 {
     abi::NativeInventoryTransferV4 {
         base: abi::NativeInventoryTransferV3 {
             base: abi::NativeInventoryTransferV2 {
                 base: abi::NativeInventoryTransferV1 {
-                    size: size_of::<abi::NativeInventoryTransferV4>(),
+                    size,
                     deposit: deposit_inventory,
                     withdraw: withdraw_inventory_guarded,
                 },
@@ -580,7 +835,8 @@ pub static NATIVE_INVENTORY_TRANSFER: abi::NativeInventoryTransferV4 =
         },
         fill_catalogue_bucket,
         can_inspect_native,
-    };
+    }
+}
 
 fn carried_source(slot: u8, source: ItemStack, moved: &ItemStack) -> Option<PlayerEnd> {
     let slot = usize::from(slot);
@@ -765,42 +1021,22 @@ unsafe extern "C" fn fill_catalogue_bucket(
     }) else {
         return false;
     };
-    let (Some(expected), Some(output), Some(cells), Some(face)) = (
-        read_exact_stack(slot.expected),
+    let (Some(output), Some(cells)) = (
         crate::content::filled_source_bucket(fluid),
         cells
             .iter()
             .map(decode_participant)
             .collect::<Option<Vec<_>>>(),
-        BlockDirection::all().get(usize::from(slot.face)).copied(),
     ) else {
         return false;
     };
-    let empty = ItemStack::new(1, &pumpkin_data::item::Item::BUCKET);
-    let bridge = block_pos(slot.position).offset(face.to_offset());
-    if expected.is_empty()
-        || !expected.are_items_and_components_equal(&empty)
-        || !cells.iter().any(|cell| {
-            cell.position == bridge && cell.expected.entity.as_ref() == Some(&cell.replacement)
-        })
-        || !cells
-            .iter()
-            .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
-    {
+    let end = if quick {
+        PlayerEnd::ExactInventory
+    } else {
+        PlayerEnd::Cursor
+    };
+    let Some(change) = bucket_source(slot, &cells, end) else {
         return false;
-    }
-    let change = NativeMenuTransfer {
-        position: slot.position,
-        state: slot.state,
-        slot: slot.slot,
-        face: slot.face,
-        expected,
-        moved: empty,
-        player_end: if quick {
-            PlayerEnd::ExactInventory
-        } else {
-            PlayerEnd::Cursor
-        },
     };
     crate::player_transactions::transfer_menu::<false>(
         world,
@@ -810,6 +1046,617 @@ unsafe extern "C" fn fill_catalogue_bucket(
         &change.player_end,
         MenuTarget::Bucket(&change, &cells),
         device,
+    )
+}
+
+fn bucket_source(
+    slot: &abi::LinkedItemSlot,
+    cells: &[ContentEntitySettlement],
+    player_end: PlayerEnd,
+) -> Option<NativeMenuTransfer> {
+    let expected = read_exact_stack(slot.expected)?;
+    let empty = ItemStack::new(1, &pumpkin_data::item::Item::BUCKET);
+    let face = BlockDirection::all().get(usize::from(slot.face)).copied()?;
+    let bridge = block_pos(slot.position).offset(face.to_offset());
+    (!expected.is_empty()
+        && expected.are_items_and_components_equal(&empty)
+        && cells.iter().any(|cell| {
+            cell.position == bridge && cell.expected.entity.as_ref() == Some(&cell.replacement)
+        })
+        && cells
+            .iter()
+            .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement)))
+    .then_some(NativeMenuTransfer {
+        position: slot.position,
+        state: slot.state,
+        slot: slot.slot,
+        face: slot.face,
+        expected,
+        moved: empty,
+        player_end,
+    })
+}
+
+unsafe extern "C" fn fill_player_bucket(
+    raw: WorldRef,
+    actor: abi::EntityRef,
+    native: *const abi::LinkedItemSlot,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    fluid: Str,
+    carried: bool,
+) -> bool {
+    if cells.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+        || fluid.ptr.is_null()
+        || !(1..=1024).contains(&fluid.len)
+        || (carried && !native.is_null())
+        || !crate::content::in_world_tick(raw)
+    {
+        return false;
+    }
+    // SAFETY: the world, entity and bounded descriptors are borrowed for this call.
+    let (Some(world), Some(player), native, Some(cells), Some(output)) = (unsafe {
+        (
+            world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            native.as_ref(),
+            std::slice::from_raw_parts(cells, count)
+                .iter()
+                .map(decode_participant)
+                .collect::<Option<Vec<_>>>(),
+            crate::content::filled_source_bucket(fluid.str()),
+        )
+    }) else {
+        return false;
+    };
+    if cells
+        .iter()
+        .any(|cell| !crate::content::owns_block_in_tick(raw, cell.expected.state))
+        || !cells
+            .iter()
+            .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
+    {
+        return false;
+    }
+    let end = PlayerEnd::PlayerBucket { carried };
+    let filled = ItemStack::new(1, output);
+    if let Some(slot) = native {
+        let Some(change) = bucket_source(slot, &cells, end) else {
+            return false;
+        };
+        return crate::player_transactions::transfer_player_bucket(
+            world,
+            player,
+            &filled,
+            &change.player_end,
+            MenuTarget::Bucket(&change, &cells),
+        );
+    }
+    crate::player_transactions::transfer_player_bucket(
+        world,
+        player,
+        &filled,
+        &end,
+        MenuTarget::Cells(&cells),
+    )
+}
+
+/// One actual carried payer and a managed result from a linked, owned source.
+unsafe extern "C" fn fill_linked_carried_catalogue_bucket(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    fluid: Str,
+    quick: bool,
+) -> bool {
+    // SAFETY: the admitted caller lends the descriptors through the same commit.
+    unsafe {
+        linked_bucket_result::<true>(
+            raw, actor, kind, inventory, cursor, cells, count, fluid, quick,
+        )
+    }
+}
+
+unsafe extern "C" fn fill_linked_network_catalogue_bucket(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    fluid: Str,
+    quick: bool,
+) -> bool {
+    // SAFETY: the admitted caller lends the descriptors through the same commit.
+    unsafe {
+        linked_bucket_result::<false>(
+            raw, actor, kind, inventory, cursor, cells, count, fluid, quick,
+        )
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "same boundary for independently negotiated payer routes"
+)]
+unsafe fn linked_bucket_result<const CARRIED: bool>(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    fluid: Str,
+    quick: bool,
+) -> bool {
+    if cells.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+        || fluid.ptr.is_null()
+        || !(1..=1024).contains(&fluid.len)
+        || cursor.len != 0
+    {
+        return false;
+    }
+    // SAFETY: world, player, descriptor array and fluid text are borrowed for this call.
+    let (Some(source), Some(player), Some(cells), Some(output)) = (unsafe {
+        (
+            world(raw),
+            crate::native::player(actor),
+            std::slice::from_raw_parts(cells, count)
+                .iter()
+                .map(decode_participant)
+                .collect::<Option<Vec<_>>>(),
+            match fluid.str() {
+                "minecraft:water" => Some(&pumpkin_data::item::Item::WATER_BUCKET),
+                "minecraft:lava" => Some(&pumpkin_data::item::Item::LAVA_BUCKET),
+                _ => None,
+            },
+        )
+    }) else {
+        return false;
+    };
+    if std::ptr::eq(source, player.world().as_ref())
+        || !cells
+            .iter()
+            .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
+    {
+        return false;
+    }
+    let filled = ItemStack::new(1, output);
+    crate::player_transactions::transfer_menu::<true>(
+        source,
+        player,
+        Some(((kind, inventory), ItemStack::EMPTY)),
+        &filled,
+        &PlayerEnd::LinkedBucketResult {
+            quick,
+            carried: CARRIED,
+        },
+        MenuTarget::Cells(&cells),
+        None,
+    )
+}
+
+/// Debit one genuine plain bucket, returning the empty item atomically.
+unsafe extern "C" fn deposit_linked_carried_catalogue_bucket(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    fluid: Str,
+    source_slot: i32,
+    expected_slot: Str,
+) -> bool {
+    use pumpkin_data::item::Item;
+    if cells.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+        || fluid.ptr.is_null()
+        || !(1..=1024).contains(&fluid.len)
+    {
+        return false;
+    }
+    // SAFETY: world, player, bounded descriptors and fluid ID live through this call.
+    let (Some(destination), Some(player), Some(cells), Some(filled)) = (unsafe {
+        (
+            world(raw),
+            crate::native::player(actor),
+            std::slice::from_raw_parts(cells, count)
+                .iter()
+                .map(decode_participant)
+                .collect::<Option<Vec<_>>>(),
+            match fluid.str() {
+                "minecraft:water" => Some(&Item::WATER_BUCKET),
+                "minecraft:lava" => Some(&Item::LAVA_BUCKET),
+                _ => None,
+            },
+        )
+    }) else {
+        return false;
+    };
+    if std::ptr::eq(destination, player.world().as_ref())
+        || !cells
+            .iter()
+            .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
+    {
+        return false;
+    }
+    let Some(cursor) = stack_or_empty(cursor) else {
+        return false;
+    };
+    let (slot, source) = match source_slot {
+        -1 if expected_slot.len == 0 => (None, cursor.clone()),
+        0..=35 if cursor.is_empty() => {
+            let Some(source) = read_exact_stack(expected_slot) else {
+                return false;
+            };
+            (Some(source_slot as usize), source)
+        }
+        _ => return false,
+    };
+    let native = ItemStack::new(1, filled);
+    if !crate::player_transactions::same(&source, &native) {
+        return false;
+    }
+    crate::player_transactions::transfer_menu::<true>(
+        destination,
+        player,
+        Some(((kind, inventory), &cursor)),
+        &native,
+        &PlayerEnd::LinkedCarriedDeposit { slot, filled },
+        MenuTarget::Cells(&cells),
+        None,
+    )
+}
+
+fn plain_fluid_bucket_after(
+    source: &ItemStack,
+    payment: &abi::LinkedFluidContainerEdit,
+) -> Option<ItemStack> {
+    use pumpkin_data::item::Item;
+
+    if payment.amount != 1000
+        || payment.components.len != 0
+        || payment.fluid.ptr.is_null()
+        || !(1..=1024).contains(&payment.fluid.len)
+    {
+        return None;
+    }
+    // SAFETY: the exact fluid descriptor is borrowed through this call.
+    let filled = match unsafe { payment.fluid.bytes() } {
+        b"minecraft:water" => &Item::WATER_BUCKET,
+        b"minecraft:lava" => &Item::LAVA_BUCKET,
+        _ => return None,
+    };
+    let (before, after) = if payment.fill_container {
+        (&Item::BUCKET, filled)
+    } else {
+        (filled, &Item::BUCKET)
+    };
+    crate::player_transactions::same(source, &ItemStack::new(1, before))
+        .then(|| ItemStack::new(1, after))
+}
+
+fn registered_fluid_container_after(
+    source: &ItemStack,
+    expected: Str,
+    payment: &abi::LinkedFluidContainerEdit,
+) -> Option<ItemStack> {
+    use moddedmc_api::services::item_fluid::{Fluid, ItemFluid, Table, VERSION};
+
+    if source.is_empty()
+        || source.item_count != 1
+        || payment.amount == 0
+        || payment.fluid.ptr.is_null()
+        || !(1..=1024).contains(&payment.fluid.len)
+        || payment.components.len > abi::MAX_STACK_BYTES
+        || (payment.components.len != 0 && payment.components.ptr.is_null())
+    {
+        return None;
+    }
+    // SAFETY: the payment and amount are borrowed for this synchronous callback.
+    let (id, components) = unsafe { (payment.fluid.bytes(), payment.components.bytes()) };
+    let id = std::str::from_utf8(id).ok()?;
+    let (namespace, _) = source.item.registry_key.split_once(':')?;
+    if namespace == "minecraft"
+        || !id
+            .split_once(':')
+            .is_some_and(|(owner, path)| !owner.is_empty() && !path.is_empty())
+        || (!components.is_empty() && crate::content::read_nbt(components).is_none())
+    {
+        return None;
+    }
+    let table = crate::services::lookup(&format!("{namespace}:item_fluid"), VERSION);
+    // SAFETY: the owner's process-lifetime registered service has a readable header.
+    if table.is_null() || unsafe { table.cast::<usize>().read() } < size_of::<Table>() {
+        return None;
+    }
+    // SAFETY: this is the compatible complete immutable service for the observed item namespace.
+    let provider = unsafe { ItemFluid::from_registered_table(&*table.cast::<Table>()) };
+    let resource = Fluid {
+        id: id.to_owned(),
+        components: components.to_vec(),
+    };
+    // SAFETY: the same validated source descriptor is borrowed through this call.
+    let (amount, result) = provider.plan(
+        unsafe { expected.bytes() },
+        &resource,
+        payment.amount,
+        payment.fill_container,
+    )?;
+    if amount != payment.amount {
+        return None;
+    }
+    read_exact_stack(Str::new(&result)).filter(|stack| !stack.is_empty() && stack.item_count == 1)
+}
+
+unsafe extern "C" fn exchange_linked_catalogue_fluid_container(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    payment: *const abi::LinkedFluidContainerEdit,
+) -> bool {
+    // SAFETY: inherited V8 synchronous borrowed descriptor contract.
+    unsafe {
+        transfer_linked_catalogue_fluid::<false>(
+            raw,
+            actor,
+            (kind, inventory),
+            cursor,
+            cells,
+            count,
+            payment,
+            None,
+        )
+    }
+}
+
+unsafe extern "C" fn exchange_linked_provider_container(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    payment: *const abi::LinkedFluidContainerEdit,
+    provider: *const abi::FluidProviderEdit,
+) -> bool {
+    // SAFETY: the distinct V10 target is a borrowed, non-optional descriptor.
+    let Some(provider) = (unsafe { provider.as_ref() }) else {
+        return false;
+    };
+    // SAFETY: V10 uses the same synchronous borrowed descriptor contract as V8.
+    unsafe {
+        transfer_linked_catalogue_fluid::<false>(
+            raw,
+            actor,
+            (kind, inventory),
+            cursor,
+            cells,
+            count,
+            payment,
+            Some(provider),
+        )
+    }
+}
+
+unsafe extern "C" fn exchange_linked_provider_bucket(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    payment: *const abi::LinkedFluidContainerEdit,
+    provider: *const abi::FluidProviderEdit,
+) -> bool {
+    // SAFETY: the V11 provider, payment, world and descriptor array are borrowed until return.
+    let Some(provider) = (unsafe { provider.as_ref() }) else {
+        return false;
+    };
+    // SAFETY: the remaining V11 descriptors have the same borrowed scope as the provider.
+    unsafe {
+        transfer_linked_catalogue_fluid::<true>(
+            raw,
+            actor,
+            (kind, inventory),
+            cursor,
+            cells,
+            count,
+            payment,
+            Some(provider),
+        )
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "shared borrowed ABI arguments for exact catalogue payments"
+)]
+unsafe fn transfer_linked_catalogue_fluid<const BUCKET: bool>(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    menu: (u64, u64),
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    payment: *const abi::LinkedFluidContainerEdit,
+    provider: Option<&abi::FluidProviderEdit>,
+) -> bool {
+    if cells.is_null() || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count) {
+        return false;
+    }
+    // SAFETY: the world, player, bounded participants and payment are lent until return.
+    let (Some(remote), Some(player), Some(cells), Some(payment)) = (unsafe {
+        (
+            world(raw),
+            crate::native::player(actor),
+            std::slice::from_raw_parts(cells, count)
+                .iter()
+                .map(decode_participant)
+                .collect::<Option<Vec<_>>>(),
+            payment.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if std::ptr::eq(remote, player.world().as_ref()) {
+        return false;
+    }
+    let changed_owned = cells
+        .iter()
+        .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement));
+    let Some(observed_cursor) = stack_or_empty(cursor) else {
+        return false;
+    };
+    let (slot, expected, source) = match payment.source_slot {
+        -1 if payment.expected_slot.len == 0 => (None, cursor, observed_cursor.clone()),
+        0..=35 if observed_cursor.is_empty() && !payment.fill_container => {
+            let Some(source) = read_exact_stack(payment.expected_slot) else {
+                return false;
+            };
+            (
+                Some(payment.source_slot as usize),
+                payment.expected_slot,
+                source,
+            )
+        }
+        _ => return false,
+    };
+    let replacement = if BUCKET {
+        plain_fluid_bucket_after(&source, payment)
+    } else {
+        registered_fluid_container_after(&source, expected, payment)
+    };
+    let Some(replacement) = replacement else {
+        return false;
+    };
+    let payer = PlayerEnd::LinkedFluidContainer {
+        slot,
+        fill: payment.fill_container,
+        replacement,
+    };
+    let settle = |target| {
+        crate::player_transactions::transfer_menu::<true>(
+            remote,
+            player,
+            Some((menu, &observed_cursor)),
+            &source,
+            &payer,
+            target,
+            None,
+        )
+    };
+    if let Some(provider) = provider {
+        return matching_linked_fluid(payment, provider, changed_owned)
+            && crate::fluid_world::live_provider::settle_linked(
+                raw,
+                remote,
+                provider,
+                cells.len(),
+                |group| {
+                    settle(MenuTarget::LinkedProvider {
+                        owned: &cells,
+                        group,
+                    })
+                },
+            );
+    }
+    changed_owned && settle(MenuTarget::Cells(&cells))
+}
+
+fn matching_linked_fluid(
+    payment: &abi::LinkedFluidContainerEdit,
+    provider: &abi::FluidProviderEdit,
+    changed_owned: bool,
+) -> bool {
+    if provider.insert == payment.fill_container
+        || !(1..=payment.amount).contains(&provider.amount)
+        || changed_owned != (provider.amount < payment.amount)
+        || provider.fluid.len != payment.fluid.len
+        || provider.fluid.ptr.is_null()
+        || provider.components.len != payment.components.len
+        || (provider.components.len != 0 && provider.components.ptr.is_null())
+    {
+        return false;
+    }
+    // SAFETY: the container payment already checked the payment spans;
+    // the synchronous provider descriptor lends equally bounded inputs.
+    unsafe {
+        provider.fluid.bytes() == payment.fluid.bytes()
+            && provider.components.bytes() == payment.components.bytes()
+    }
+}
+
+unsafe extern "C" fn transfer_linked_catalogue_device(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cell: *const abi::ContentEntityEdit,
+    moved: Str,
+    end: i32,
+    expected_slot: Str,
+    device: *const abi::PlayerSlotEdit,
+) -> bool {
+    // SAFETY: the caller lends all live handles and descriptors for this call.
+    let (Some(remote), Some(player), Some(cell), Some(device)) = (unsafe {
+        (
+            world(raw),
+            crate::native::player(player),
+            cell.as_ref(),
+            device.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if !matches!(device.slot, 0..=8 | 40) {
+        return false;
+    }
+    let (Some(cursor), Some(moved), Some(cell)) = (
+        stack_or_empty(cursor),
+        read_exact_stack(moved),
+        decode_participant(cell),
+    ) else {
+        return false;
+    };
+    if moved.is_empty()
+        || moved.item_count > moved.get_max_stack_size()
+        || cell
+            .expected
+            .entity
+            .as_ref()
+            .is_none_or(|before| before == &cell.replacement)
+    {
+        return false;
+    }
+    let Some(player_end) = catalogue_end(&cursor, &moved, end, expected_slot) else {
+        return false;
+    };
+    crate::player_transactions::transfer_menu::<true>(
+        remote,
+        player,
+        Some(((kind, inventory), &cursor)),
+        &moved,
+        &player_end,
+        MenuTarget::LinkedDevice(cell),
+        Some(device),
     )
 }
 
@@ -1166,8 +2013,54 @@ pub fn settle_menu_transfer(
         MenuTarget::Bucket(change, cells) => {
             return settle_bucket(world, gate, change, cells, commit);
         }
+        MenuTarget::Cells(cells) | MenuTarget::LinkedDeviceCohort { remote: cells, .. } => {
+            return crate::menu_checkpoint::transfer::block::with_fenced_content(
+                world,
+                gate,
+                &[],
+                cells,
+                |_, _, _, _, edits, storage| commit(edits, storage),
+            );
+        }
+        // Coordinate both writable world fences and the player record in the same decision.
+        MenuTarget::LinkedBucketCohort { .. }
+        | MenuTarget::LinkedDeviceSplit { .. }
+        | MenuTarget::RelayedCatalogue { .. } => {
+            return false;
+        }
+        MenuTarget::LinkedRegisteredBucket { remote, payer, .. } => {
+            return registered_bucket::settle(world, gate, remote, payer, commit);
+        }
+        MenuTarget::LinkedProvider { owned, mut group } => {
+            use crate::menu_checkpoint::transfer::block::{
+                MixedDestination, with_fenced_destination,
+            };
+            group.cells.extend_from_slice(owned);
+            let archive = group.archive;
+            // A linked archive changes its one canonical save image but must hold
+            // all touched physical members and route guards, even when unchanged.
+            let destination = if archive.is_some() {
+                MixedDestination::GuardedEntities(&group.cells)
+            } else {
+                MixedDestination::Entities(&group.cells)
+            };
+            return with_fenced_destination(
+                world,
+                gate,
+                &[],
+                destination,
+                |_, _, _, _, mut edits, storage| {
+                    edits.extend(archive);
+                    commit(edits, storage)
+                },
+            )
+            .is_some_and(|(applied, changes)| {
+                debug_assert!(changes.is_empty());
+                applied
+            });
+        }
         MenuTarget::Native(change) => change,
-        MenuTarget::Cell(cell) => {
+        MenuTarget::Cell(cell) | MenuTarget::LinkedDevice(cell) => {
             return settle_content_cell(world, server, gate, cell, other, |edit, store| {
                 commit(vec![edit], store)
             });
@@ -1198,7 +2091,11 @@ pub fn settle_menu_transfer(
         PlayerEnd::Inventory | PlayerEnd::ExactInventory | PlayerEnd::Cursor => {
             NativeDelta::Extract(&change.moved)
         }
-        PlayerEnd::Result { .. } => return false,
+        PlayerEnd::Result { .. }
+        | PlayerEnd::PlayerBucket { .. }
+        | PlayerEnd::LinkedBucketResult { .. }
+        | PlayerEnd::LinkedCarriedDeposit { .. }
+        | PlayerEnd::LinkedFluidContainer { .. } => return false,
     };
     let applied = port.with_checkpoint(
         world,
@@ -1625,6 +2522,91 @@ unsafe fn compare_archive_guarded(
     )
 }
 
+unsafe extern "C" fn compare_archive_debit(
+    raw: WorldRef,
+    native: *const abi::LinkedItemSlot,
+    moved: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    archive: *const abi::GuardedArchiveWitness,
+) -> bool {
+    if cells.is_null() || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count) {
+        return false;
+    }
+    // SAFETY: the SDK lends the world, descriptors and guard array for this call.
+    let (Some(world), Some(native), cells, Some(archive)) = (unsafe {
+        (
+            world(raw),
+            native.as_ref(),
+            std::slice::from_raw_parts(cells, count),
+            archive.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if archive.expected.ptr.is_null()
+        || !(1..=abi::MAX_SAVED_DATA_BYTES).contains(&archive.expected.len)
+    {
+        return false;
+    }
+    let (Some((expected, removed)), Some(cells), Some(key)) = (
+        transfer_stacks(native.expected, moved),
+        cells
+            .iter()
+            .map(decode_participant)
+            .collect::<Option<Vec<_>>>(),
+        saved_data::output_archive_key(archive.key),
+    ) else {
+        return false;
+    };
+    let Some(owner) = crate::content::owner(cells[0].expected.state) else {
+        return false;
+    };
+    let Some(module) = crate::module(owner) else {
+        return false;
+    };
+    if key
+        .split_once(':')
+        .is_none_or(|(namespace, _)| namespace != module.id)
+        || cells.iter().any(|cell| {
+            crate::content::owner(cell.expected.state) != Some(owner)
+                || cell.expected.entity.as_ref() != Some(&cell.replacement)
+        })
+    {
+        return false;
+    }
+    let pos = block_pos(native.position);
+    let nearby = cells.iter().any(|cell| {
+        let p = cell.position.0;
+        let v = pos.0;
+        p.x.abs_diff(v.x)
+            .saturating_add(p.y.abs_diff(v.y))
+            .saturating_add(p.z.abs_diff(v.z))
+            == 1
+    });
+    let admitted = (nearby && crate::content::in_owned_tick(raw, owner))
+        || crate::content::admits_hopper_archive_debit(raw, owner, native, moved, &cells);
+    if !admitted {
+        return false;
+    }
+    let witness = saved_data::ArchiveWitness {
+        key,
+        // SAFETY: length and pointer were checked; the bytes are borrowed through settlement.
+        expected: unsafe { archive.expected.bytes() },
+    };
+    settle_native_with_archive::<3>(
+        world,
+        pos,
+        native.state,
+        native.face,
+        native.slot,
+        &expected,
+        NativeDelta::Extract(&removed),
+        MixedDestination::GuardedEntities(&cells),
+        NativeArchive::Witness(&witness),
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 unsafe extern "C" fn compare<const VERSION: u8, const GUARDED_DEBIT: bool>(
     raw: WorldRef,
@@ -1878,6 +2860,37 @@ fn settle_native<const VERSION: u8>(
     destination: MixedDestination<'_>,
     archive: Option<Edit>,
 ) -> bool {
+    settle_native_with_archive::<VERSION>(
+        world,
+        position,
+        expected_state,
+        face,
+        slot,
+        expected,
+        delta,
+        destination,
+        archive.map_or(NativeArchive::None, NativeArchive::Edit),
+    )
+}
+
+enum NativeArchive<'a> {
+    None,
+    Edit(Edit),
+    Witness(&'a saved_data::ArchiveWitness<'a>),
+}
+
+#[allow(clippy::too_many_arguments)]
+fn settle_native_with_archive<const VERSION: u8>(
+    world: &World,
+    position: BlockPos,
+    expected_state: u32,
+    face: u8,
+    slot: u32,
+    expected: &ItemStack,
+    delta: NativeDelta<'_>,
+    destination: MixedDestination<'_>,
+    archive: NativeArchive<'_>,
+) -> bool {
     let Some(port) = resolve(world, position, expected_state, face, slot, VERSION) else {
         return false;
     };
@@ -1901,7 +2914,14 @@ fn settle_native<const VERSION: u8>(
         &port.positions(),
         destination,
         |server, dimension, _, checkpoints, mut edits, other| {
-            edits.extend(archive);
+            let witness = match archive {
+                NativeArchive::None => None,
+                NativeArchive::Edit(archive) => {
+                    edits.push(archive);
+                    None
+                }
+                NativeArchive::Witness(witness) => Some(witness),
+            };
             port.with_edit(
                 world,
                 server,
@@ -1912,7 +2932,7 @@ fn settle_native<const VERSION: u8>(
                 other,
                 |edit, storage| {
                     edits.push(edit);
-                    commit_item_edits(world, edits, storage)
+                    commit_native_edits(world, edits, storage, witness)
                 },
             )
         },
@@ -1923,18 +2943,302 @@ fn settle_native<const VERSION: u8>(
     applied
 }
 
-fn commit_item_edits(world: &World, edits: Vec<Edit>, mut storage: &mut dyn Storage) -> bool {
+fn commit_item_edits(world: &World, edits: Vec<Edit>, storage: &mut dyn Storage) -> bool {
+    commit_native_edits(world, edits, storage, None)
+}
+
+fn commit_native_edits(
+    world: &World,
+    edits: Vec<Edit>,
+    mut storage: &mut dyn Storage,
+    witness: Option<&saved_data::ArchiveWitness<'_>>,
+) -> bool {
     let decision = Transfer {
         id: uuid::Uuid::new_v4(),
         edits,
     };
-    match saved_data::commit_transfer(&saved_data::world_save_path(world), &decision, &mut storage)
-    {
+    let path = saved_data::world_save_path(world);
+    let outcome = if let Some(witness) = witness {
+        saved_data::commit_archive_witness_transfer(&path, &decision, &mut storage, witness)
+    } else {
+        saved_data::commit_transfer(&path, &decision, &mut storage)
+    };
+    match outcome {
         TransferOutcome::Rejected(_) => false,
         TransferOutcome::Applied => true,
         TransferOutcome::CommittedPending(_) => {
             saved_data::fail_stop("mixed native item transfer requires recovery")
         }
+    }
+}
+
+/// One exact native-sided source pays the placement chosen by the ordinary
+/// block registry for its real colocated machine, all under one journal.
+pub static MACHINE_NATIVE_ITEM_PLACEMENT: abi::MachineNativeItemPlacementV1 =
+    abi::MachineNativeItemPlacementV1 {
+        size: size_of::<abi::MachineNativeItemPlacementV1>(),
+        place: place_machine_native_item,
+    };
+
+const MACHINE_FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+
+fn machine_step(pos: BlockPos, face: u8) -> Option<BlockPos> {
+    let (x, y, z) = match face {
+        0 => (0, -1, 0),
+        1 => (0, 1, 0),
+        2 => (0, 0, -1),
+        3 => (0, 0, 1),
+        4 => (-1, 0, 0),
+        5 => (1, 0, 0),
+        _ => return None,
+    };
+    Some(BlockPos::new(
+        pos.0.x.checked_add(x)?,
+        pos.0.y.checked_add(y)?,
+        pos.0.z.checked_add(z)?,
+    ))
+}
+
+fn machine_neighbors(a: BlockPos, b: BlockPos) -> bool {
+    (0..6).any(|face| machine_step(a, face) == Some(b))
+}
+
+fn machine_guard_facing(cell: &ContentEntitySettlement, facing: u8) -> bool {
+    let Some(state) = pumpkin_data::content::state(cell.expected.state.as_u32()) else {
+        return false;
+    };
+    MACHINE_FACES
+        .get(usize::from(facing))
+        .is_some_and(|name| state.properties.get("facing") == Some(*name))
+}
+
+fn machine_placement_route(
+    raw: WorldRef,
+    cells: &[ContentEntitySettlement; 3],
+    source: BlockPos,
+    source_face: u8,
+    dest: BlockPos,
+    dest_face: u8,
+) -> bool {
+    let [machine, controller, external] = cells;
+    let locations = [
+        machine.position,
+        controller.position,
+        external.position,
+        source,
+        dest,
+    ];
+    if locations
+        .iter()
+        .enumerate()
+        .any(|(i, pt)| locations[..i].contains(pt))
+    {
+        return false;
+    }
+    cells.iter().all(|guard| {
+        guard.expected.entity.as_ref() == Some(&guard.replacement)
+            && crate::content::owns_block_in_tick(raw, guard.expected.state)
+    }) && machine_guard_facing(machine, dest_face ^ 1)
+        && machine_guard_facing(external, source_face ^ 1)
+        && machine_neighbors(controller.position, machine.position)
+        && machine_neighbors(controller.position, external.position)
+        && machine_step(dest, dest_face) == Some(machine.position)
+        && machine_step(source, source_face) == Some(external.position)
+}
+
+unsafe extern "C" fn place_machine_native_item(
+    raw: WorldRef,
+    debit: *const abi::NativeContainerDebit,
+    guards: *const abi::ContentEntityEdit,
+    guard_count: usize,
+    position: Pos,
+    face: u8,
+    hit: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+) -> bool {
+    use pumpkin_protocol::{codec::var_int::VarInt, java::server::play::SUseItemOn};
+    use pumpkin_util::math::vector3::Vector3;
+
+    if guard_count != 3
+        || guards.is_null()
+        || face >= 6
+        || !yaw.is_finite()
+        || !(-90.0..=90.0).contains(&pitch)
+        || hit.0.iter().any(|value| !(0.0..=1.0).contains(value))
+    {
+        return false;
+    }
+    // SAFETY: the caller supplies three initialized guards and a borrowed
+    // native slot and live world for this synchronous callback.
+    let (Some(world), Some(debit), guards) = (unsafe {
+        (
+            world(raw).and_then(crate::content::shared),
+            debit.as_ref(),
+            std::slice::from_raw_parts(guards, guard_count),
+        )
+    }) else {
+        return false;
+    };
+    if debit.count != 1
+        || debit.face >= 6
+        || BlockStateId::from_runtime_id(debit.state)
+            .is_none_or(|state| state.to_block().id != Block::BARREL.id)
+    {
+        return false;
+    }
+    let [machine, controller, external] = guards else {
+        return false;
+    };
+    let (Some(machine), Some(controller), Some(external)) = (
+        decode_participant(machine),
+        decode_participant(controller),
+        decode_participant(external),
+    ) else {
+        return false;
+    };
+    let cells = [machine, controller, external];
+    let (source, dest) = (block_pos(debit.position), block_pos(position));
+    if !machine_placement_route(raw, &cells, source, debit.face, dest, face)
+        || !world
+            .get_block_state_id_if_loaded(&dest)
+            .is_some_and(|state| state.to_state().is_air())
+    {
+        return false;
+    }
+    let Some(expected) = read_exact_stack(debit.expected).filter(|stack| !stack.is_empty()) else {
+        return false;
+    };
+    let moved = expected.copy_with_count(1);
+    // The separate stand-in post-placement hook is not covered by this
+    // native-selected block-cell plan and cannot represent the paid result.
+    if moved
+        .get_custom_data(crate::NAMESPACE, crate::ITEM_BLOCK_KEY)
+        .is_some()
+    {
+        return false;
+    }
+    let Some(direction) = BlockDirection::all().get(usize::from(face)).copied() else {
+        return false;
+    };
+    let packet = SUseItemOn {
+        hand: VarInt(0),
+        position: dest,
+        face: VarInt(i32::from(direction.to_index())),
+        cursor_pos: Vector3::new(hit.0[0] as f32, hit.0[1] as f32, hit.0[2] as f32),
+        inside_block: false,
+        is_against_world_border: false,
+        sequence: VarInt(0),
+    };
+    world.block_registry.place_block_at_plan_journaled(
+        &world,
+        &moved,
+        &packet,
+        direction,
+        yaw,
+        pitch,
+        &mut |plan| {
+            let [target] = plan else {
+                return false;
+            };
+            if target.position != dest || !target.before.to_state().is_air() {
+                return false;
+            }
+            settle_native::<1>(
+                &world,
+                source,
+                debit.state,
+                debit.face,
+                debit.slot,
+                &expected,
+                NativeDelta::Extract(&moved),
+                MixedDestination::GuardedPlacement {
+                    participants: &cells,
+                    plan,
+                },
+                None,
+            )
+        },
+    )
+}
+
+/// Reject impossible or inverted geometry at the same boundary used by the
+/// actual signed network destination; no unpinned vertical fallback.
+#[cfg(test)]
+mod machine_placement_geometry_tests {
+    use super::{BlockPos, machine_neighbors, machine_step};
+
+    #[test]
+    fn six_physical_faces_are_reciprocal_and_adjacent_only() -> Result<(), &'static str> {
+        let center = BlockPos::new(0, 101, 0);
+        for face in 0..6 {
+            let adjacent = machine_step(center, face).ok_or("valid face")?;
+            assert!(machine_neighbors(center, adjacent));
+            assert_eq!(machine_step(adjacent, face ^ 1), Some(center));
+            assert_ne!(machine_step(adjacent, face), Some(center));
+        }
+        assert!(!machine_neighbors(center, center));
+        assert!(!machine_neighbors(center, BlockPos::new(0, 101, 2)));
+        assert!(!machine_neighbors(center, BlockPos::new(1, 101, 1)));
+        assert_eq!(machine_step(center, 6), None);
+        assert_eq!(machine_step(BlockPos::new(i32::MAX, 101, 0), 5), None);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod linked_plain_buckets {
+    use super::{ItemStack, NbtCompound, Str, abi, plain_fluid_bucket_after};
+    use pumpkin_data::{data_component_impl::CustomDataImpl, item::Item};
+
+    fn payment(fluid: &'static str, fill: bool) -> abi::LinkedFluidContainerEdit {
+        abi::LinkedFluidContainerEdit {
+            fluid: Str::from(fluid),
+            components: Str::EMPTY,
+            amount: 1000,
+            fill_container: fill,
+            source_slot: -1,
+            expected_slot: Str::EMPTY,
+        }
+    }
+
+    #[test]
+    fn plain_linked_buckets_are_exact_native_units_in_both_directions() -> Result<(), &'static str>
+    {
+        let bucket = ItemStack::new(1, &Item::BUCKET);
+        for (id, filled) in [
+            ("minecraft:water", &Item::WATER_BUCKET),
+            ("minecraft:lava", &Item::LAVA_BUCKET),
+        ] {
+            let wet =
+                plain_fluid_bucket_after(&bucket, &payment(id, true)).ok_or("fill refused")?;
+            assert!(wet.are_equal(&ItemStack::new(1, filled)));
+            let dry = plain_fluid_bucket_after(&wet, &payment(id, false)).ok_or("drain refused")?;
+            assert!(dry.are_equal(&bucket));
+        }
+        assert!(plain_fluid_bucket_after(&bucket, &payment("create:honey", true)).is_none());
+        let mut short = payment("minecraft:water", true);
+        short.amount = 999;
+        assert!(plain_fluid_bucket_after(&bucket, &short).is_none());
+        assert!(
+            plain_fluid_bucket_after(
+                &ItemStack::new(1, &Item::LAVA_BUCKET),
+                &payment("minecraft:water", false)
+            )
+            .is_none()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn marked_or_stacked_buckets_cannot_be_replaced_with_a_plain_unit() {
+        let water = payment("minecraft:water", true);
+        assert!(plain_fluid_bucket_after(&ItemStack::new(2, &Item::BUCKET), &water).is_none());
+        let mut marked = ItemStack::new(1, &Item::BUCKET);
+        let mut custom = NbtCompound::new();
+        custom.put_int("Marker", 7711);
+        marked.set_data_component(CustomDataImpl::new(custom));
+        assert!(plain_fluid_bucket_after(&marked, &water).is_none());
     }
 }
 

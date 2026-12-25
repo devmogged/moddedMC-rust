@@ -6,6 +6,7 @@
     "DRAWER_POLL_INTERVAL": {"path": ["storagenetwork", "drawerPollInterval"], "rule": ["i64", 1, 4096]},
     "EXCHANGEBUFFER": {"path": ["storagenetwork", "exchangeBufferSize"], "rule": ["i64", 1, 5000]},
     "IO_DEFAULT_SPEED": {"path": ["storagenetwork", "ioDefaultSpeed"], "rule": ["i64", 1, 4096]},
-    "ITEMRANGE": {"path": ["storagenetwork", "remoteMaxRange"], "rule": ["i64", -1, 8388607]}
+    "ITEMRANGE": {"path": ["storagenetwork", "remoteMaxRange"], "rule": ["i64", -1, 8388607]},
+    "RECIPEMAXTAGS": {"path": ["storagenetwork", "jeiMaximumRecipeTags"], "rule": ["i64", 5, 128]}
   }
 }

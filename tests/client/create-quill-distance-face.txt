@@ -1,0 +1,62 @@
+# Use the released Ctrl-controlled air range, then widen only the pointed face.
+seed 8051
+area -3 147 -4 14 160 32
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -3 150 -4 14 150 32 minecraft:smooth_stone
+cmd fill -3 151 -4 14 156 32 minecraft:air
+# Only the two-cell west extension includes any printable source block.
+cmd setblock 2 152 13 minecraft:polished_andesite
+client join
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill[minecraft:custom_data={SurveyQuill:408}]
+client camera {"pos":[4.5,151,2.5],"yaw":0,"pitch":0}
+client assert_result {"pointer":"/target","equals":null}
+client set_control_key {"down":true}
+client-step 8 scroll {"amount":1}
+client-step 8 scroll {"amount":1}
+client-step 8 scroll {"amount":0.25}
+client-step 8 scroll {"amount":-0.25}
+# Range is now 11: a real click marks air in the z=13 plane.
+client-step 8 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"First position set."}
+client camera {"pos":[6.5,151,2.5],"yaw":0,"pitch":0}
+client assert_result {"pointer":"/target","equals":null}
+client-step 8 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Second position set."}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{SurveyQuill:408}}}] unless data entity TestClient Inventory[{id:"create:schematic"}]
+expect ^Test passed$
+# From the west, expand that one face two cells (including a fractional step).
+client camera {"pos":[-0.5,151,13.5],"yaw":-90,"pitch":0}
+client-step 8 scroll {"amount":1}
+client-step 8 scroll {"amount":0.25}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Schematic Size: 5x1x1"}
+client set_control_key {"down":false}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Air survey"}
+client screen_key {"key":"enter"}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Air survey",Bounds:[5,1,1],Deployed:0b}}}}] unless data entity TestClient Inventory[{id:"create:schematic_and_quill"}]
+expect ^Test passed$
+cmd execute if block 2 152 13 minecraft:polished_andesite if block 5 152 13 minecraft:air if block 6 152 13 minecraft:air
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Air survey",Bounds:[5,1,1],Deployed:0b}}}}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

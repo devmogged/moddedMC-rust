@@ -1,0 +1,64 @@
+# Stock Survival: an unfed adult refuses, a real salad opens temporary riding,
+# ordinary forward and reverse input reach the native controller, and a cold
+# rejoin is still eligible without giving the player a pet owner marker.
+seed 12345
+area 3 147 -8 42 163 38
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 3 149 -8 42 149 38 minecraft:smooth_stone
+cmd fill 3 150 -8 42 162 38 minecraft:air
+cmd summon alexscaves:atlatitan 17.5 150 0.5 {PersistenceRequired:1b,Tags:["stock_atlatitan"]}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[14.5,150,0.5],"yaw":-90,"pitch":0}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 15
+client look_at {"pos":[17.5,151.5,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd execute positioned 14.5 150 0.5 if entity @a[name=TestClient,gamemode=survival,distance=..0.5]
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient hotbar.0 with alexscaves:serene_salad
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:serene_salad"}] if data entity @e[tag=stock_atlatitan,limit=1] data."alexscaves:atlatitan_rideable_time" unless data entity @e[tag=stock_atlatitan,limit=1] "moddedmc:PetOwner"
+expect ^Test passed$
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:atlatitan,tag=stock_atlatitan]
+expect ^Test passed\. Count: 1$
+client look_at {"yaw":0,"pitch":0}
+client-step 35 key_press {"mapping":"key.forward","phase":"hold"}
+client-step 6 key_press {"mapping":"key.forward","phase":"release"}
+cmd data get entity @e[tag=stock_atlatitan,limit=1] Pos[2]
+expect entity data: (?:[3-9]|[1-2][0-9])(?:\.\d+)?d$
+cmd tp @e[tag=stock_atlatitan,limit=1] 17.5 150 10.5
+client-step 6 wait_ticks {"ticks":4}
+client look_at {"yaw":0,"pitch":0}
+client-step 40 key_press {"mapping":"key.back","phase":"hold"}
+client-step 6 key_press {"mapping":"key.back","phase":"release"}
+cmd data get entity @e[tag=stock_atlatitan,limit=1] Pos[2]
+expect entity data: (?:-?[0-8])(?:\.\d+)?d$
+client-step 8 key_press {"mapping":"key.sneak","phase":"tap"}
+cmd tp @e[tag=stock_atlatitan,limit=1] 17.5 150 0.5
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[14.5,150,0.5],"yaw":-90,"pitch":0}
+client wait_chunks
+cmd gamemode survival TestClient
+client look_at {"pos":[17.5,151.5,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:atlatitan,tag=stock_atlatitan]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors
+client disconnect
+stop

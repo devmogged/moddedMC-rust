@@ -73,6 +73,50 @@ def dispatchers(methods, blocks, items):
             yield key, (ns, methods.get(body[9][1:], []))
 
 
+def property_wrapper_declarations(tables, blocks, items):
+    """Find a real block holder when a separate item supplier captures extra metadata.
+
+    The wrapper returns the result of registering the original block supplier.
+    The extra typed object is used only to construct the separate item callback.
+    This proves the block factory, not that the companion item is an ordinary block item.
+    """
+    wrappers = {}
+    prefix = f"({STRING}{SUPPLIER}"
+    suffix = f"){HOLDER}"
+    for key, body in tables.items():
+        desc = key[2]
+        if not desc.startswith(prefix) or not desc.endswith(suffix) or len(body) != 15:
+            continue
+        prop = desc[len(prefix):-len(suffix)]
+        if not prop.startswith("L") or not prop.endswith(";") or prop.count(";") != 1:
+            continue
+        if (body[0] != ("STATIC",) or body[1][0] != "GETSTATIC" or body[6][0] != "GETSTATIC"
+                or body[2:6] != [("LOAD", "0"), ("LOAD", "1"), REGISTER, ("STORE", "3")]
+                or body[7:10] != [("LOAD", "0"), ("LOAD", "3"), ("LOAD", "2")]
+                or body[11:] != [REGISTER, ("POP",), ("LOAD", "3"), ("ARETURN",)]):
+            continue
+        capture = body[10]
+        if (capture[:4] != ("LAMBDA", "get", f"({HOLDER}{prop}){SUPPLIER}", "STATIC")
+                or capture[4:] not in tables):
+            continue
+        namespace = blocks.get(body[1][1:])
+        if namespace and items.get(body[6][1:]) == namespace:
+            wrappers[key] = namespace, prop
+    for (owner, name, desc), body in tables.items():
+        if (name, desc) != ("<clinit>", "()V") or body[:1] != [("STATIC",)]:
+            continue
+        for i, callback in enumerate(body):
+            if i < 3 or callback[0] != "INVOKESTATIC" or callback[1:] not in wrappers:
+                continue
+            namespace, prop = wrappers[callback[1:]]
+            key, source, extra = body[i-3:i]
+            target = body[i+1] if i+1 < len(body) else ()
+            if (key[0] == "STRING" and source[:4] == ("LAMBDA", "get", f"(){SUPPLIER}", "STATIC")
+                    and source[4:] in tables and extra[0] == "GETSTATIC" and extra[3] == prop
+                    and target[:2] == ("PUTSTATIC", owner) and target[3:] == (HOLDER,)):
+                yield namespace, key[1], source[4:], False, None
+
+
 def declarations(methods, blocks, items):
     direct = dict(dispatchers(methods, blocks, items))
     if not direct:

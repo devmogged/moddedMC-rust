@@ -1,0 +1,89 @@
+# Stock Survival assembles and places the released egg, then ignites the
+# actual Nucleeper. No operator command hatches a baby or grants its credit.
+seed 12345
+area 2 146 -5 59 160 10
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:mob_griefing true
+cmd time set midnight
+cmd fill 3 149 -3 57 149 7 minecraft:bedrock
+cmd fill 3 150 -3 57 156 7 minecraft:air
+cmd setblock 8 150 2 minecraft:crafting_table
+cmd fill 27 150 1 27 154 4 minecraft:bedrock
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[10.5,150,2.5],"yaw":90,"pitch":25}
+client wait_chunks
+cmd tp TestClient 10.5 150 2.5 90 25
+client wait_position {"pos":[10.5,150,2.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+tick 4
+cmd item replace entity TestClient hotbar.0 with alexscaves:tectonic_shard 5
+cmd item replace entity TestClient hotbar.1 with alexscaves:immortal_embryo
+cmd item replace entity TestClient hotbar.2 with alexscaves:tremorsaurus_egg
+client hotbar_select {"slot":3}
+client look_at {"pos":[8.99,150.55,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,2]}
+client-step 6 use {"phase":"tap"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":9,"button":1}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":5,"button":0}
+client slot_click {"slot":39,"button":0}
+client slot_click {"slot":8,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":40,"button":0}
+client close_screen
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tremorzilla_egg",count:1}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/tremorzilla_egg=true,alexscaves:alexscaves/hatch_tremorzilla_egg=false}]
+expect ^Test passed. Count: 1$
+client hotbar_select {"slot":3}
+client look_at {"pos":[13.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[13,149,3]}
+client-step 7 use {"phase":"tap"}
+cmd execute if block 13 150 3 alexscaves:tremorzilla_egg unless data entity TestClient Inventory[{id:"alexscaves:tremorzilla_egg"}] unless entity @e[type=alexscaves:tremorzilla]
+expect ^Test passed$
+cmd summon alexscaves:nucleeper 12.5 150 2.5 {PersistenceRequired:1b,Tags:["stock_egg_igniter"]}
+cmd attribute @e[tag=stock_egg_igniter,limit=1] minecraft:movement_speed base set 0
+cmd item replace entity TestClient hotbar.0 with minecraft:flint_and_steel
+client hotbar_select {"slot":0}
+tick 6
+client look_at {"pos":[12.5,151.2,2.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 7 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:flint_and_steel",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:nucleeper_charge","since_tick":0}
+cmd effect give TestClient minecraft:resistance 60 4 true
+cmd tp TestClient 24.5 150 2.5 90 0
+client wait_position {"pos":[24.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+tick 330
+cmd execute if block 13 150 3 minecraft:air unless entity @e[tag=stock_egg_igniter] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/hatch_tremorzilla_egg=true}] if entity @e[type=alexscaves:tremorzilla]
+expect ^Test passed. Count: 1$
+cmd data get entity @e[type=alexscaves:tremorzilla,limit=1] Age
+expect following entity data: (?:-24000|-23[0-9]{3})$
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if block 13 150 3 minecraft:air if entity @a[name=TestClient,advancements={alexscaves:alexscaves/tremorzilla_egg=true,alexscaves:alexscaves/hatch_tremorzilla_egg=true}] if entity @e[type=alexscaves:tremorzilla]
+expect ^Test passed. Count: 1$
+client disconnect
+stop

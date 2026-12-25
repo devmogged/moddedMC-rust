@@ -12,7 +12,7 @@ use moddedmc_api::{
         ShapeBox, State, World,
     },
     effects::{self, Effects},
-    services::create_assembly::{self, Assemblies},
+    services::create_assembly::{self, Assemblies, Completion},
     services::create_kinetics::{self, Drive, Kinetics},
     services::create_transport::{self, Offer, Proposal, Transport},
     services::item_energy::{self, Energy},
@@ -22,11 +22,11 @@ use std::{
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
 };
 type Tag = HashMap<String, Value>;
-const IDS: [&str; 3] = [
-    "basic_energiser",
-    "advanced_energiser",
-    "reinforced_energiser",
-];
+const IDS: [&str; 3] = crate::release_machine_owners::ENERGISER;
+
+fn block_stem(id: &str) -> &str {
+    id.split_once(':').map_or(id, |(_, path)| path)
+}
 const NAMES: [&str; 3] = [
     "Basic Energiser",
     "Advanced Energiser",
@@ -94,10 +94,7 @@ struct Kind {
 }
 impl Kind {
     fn selector(self) -> String {
-        format!(
-            "create_new_age:{}[facing={}]",
-            IDS[self.tier], FACES[self.face as usize]
-        )
+        format!("{}[facing={}]", IDS[self.tier], FACES[self.face as usize])
     }
     fn drive(self) -> Drive {
         use crate::release_stress as r;
@@ -106,7 +103,11 @@ impl Kind {
             r::ADVANCED_ENERGISER_SHAFT,
             r::REINFORCED_ENERGISER_SHAFT,
         ][self.tier][usize::from(self.face)];
-        Drive::consumer(axis, mask, crate::release_stress::impact(IDS[self.tier]))
+        Drive::consumer(
+            axis,
+            mask,
+            crate::release_stress::impact(block_stem(IDS[self.tier])),
+        )
     }
 }
 fn kind(content: Content, state: u32) -> Option<Kind> {
@@ -171,14 +172,15 @@ pub fn register(
     if !ASSEMBLIES
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
-        .declare(ASSEMBLY_PROCESSOR)
+        .declare_with_empty_completion(ASSEMBLY_PROCESSOR)
     {
         return Err(RegistrationError::InvalidDefinition);
     }
     for tier in 0..3 {
-        let id = format!("create_new_age:{}", IDS[tier]);
-        let model = format!("create_new_age:block/{}", IDS[tier]);
-        let item = format!("create_new_age:item/{}", IDS[tier]);
+        let id = IDS[tier];
+        let path = block_stem(id);
+        let model = format!("create_new_age:block/{path}");
+        let item = format!("create_new_age:item/{path}");
         let props = [2, 3, 4, 5].map(|f| format!("facing={}", FACES[f]));
         let shape = [ShapeBox {
             min: [0, 2, 0],
@@ -201,9 +203,9 @@ pub fn register(
         content.add_block(
             registry,
             &Block {
-                id: &id,
+                id,
                 display_name: NAMES[tier],
-                entity: &id,
+                entity: id,
                 item_model: &item,
                 states: &states,
             },
@@ -211,7 +213,7 @@ pub fn register(
         )?;
         content.set_block_material(
             registry,
-            &id,
+            id,
             &BlockMaterial {
                 template: "minecraft:iron_block",
                 hardness: Some(2.5),
@@ -219,7 +221,7 @@ pub fn register(
             },
         )?;
         // Released EnergiserBlock uses strength(2.5F, 1.0F).
-        physics.set(registry, &id, 2.5, 1.0, true, "minecraft:iron_block")?;
+        physics.set(registry, id, 2.5, 1.0, true, "minecraft:iron_block")?;
         for face in 2..6 {
             let selector = Kind { tier, face }.selector();
             // CNABlocks applies noOcclusion to all three tiers. The shaft through
@@ -515,11 +517,14 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
                 quote: None,
             },
             |count| {
-                let (actual, output) = service.query(ASSEMBLY_PROCESSOR, offer.stack, true)?;
+                let (actual, completion) = service.finish(ASSEMBLY_PROCESSOR, offer.stack)?;
                 if actual != metadata {
                     return None;
                 }
-                let mut output: Tag = fastnbt::from_bytes(&output?).ok()?;
+                let Completion::Product(output) = completion else {
+                    return Some(Vec::new());
+                };
+                let mut output: Tag = fastnbt::from_bytes(&output).ok()?;
                 let Value::Int(result_count) = output.get_mut("count")? else {
                     return None;
                 };

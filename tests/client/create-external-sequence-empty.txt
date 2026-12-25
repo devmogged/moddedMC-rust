@@ -1,0 +1,88 @@
+# Both paid external machines acknowledge their empty terminal result after their full released cost.
+seed 598
+area 0 148 0 17 158 16
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+world-file ../fixtures/create-external-sequence-empty/pack.mcmeta datapacks/create-external-sequence-empty/pack.mcmeta
+world-file ../fixtures/create-external-sequence-empty/data/assembly_test/recipe/spent_charge.json datapacks/create-external-sequence-empty/data/assembly_test/recipe/spent_charge.json
+world-file ../fixtures/create-external-sequence-empty/data/assembly_test/recipe/spent_energising.json datapacks/create-external-sequence-empty/data/assembly_test/recipe/spent_energising.json
+start
+cmd difficulty peaceful
+cmd fill 0 150 0 17 150 16 minecraft:stone
+cmd fill 0 151 0 17 157 16 minecraft:air
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd setblock 5 151 7 minecraft:stone
+cmd setblock 5 151 8 create:depot
+cmd setblock 4 153 8 create:creative_motor[facing=east]
+cmd setblock 5 153 8 create:mechanical_press[facing=east]
+tick 15
+cmd kinetics 4 153 8 128
+tick 10
+cmd kinetics 5 153 8
+expect ^create:mechanical_press.*Speed=128
+cmd tp TestClient 5.5 152 7.5
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[5.5,151.60,8.49]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,8]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:echo_shard
+client-step 5 wait_ticks {"ticks":5}
+client-step 5 use {"ticks":1}
+client-step 75 wait_ticks {"ticks":75}
+cmd execute if data block 5 151 8 HeldItem.Item{id:"create:incomplete_track",count:1,components:{"minecraft:custom_data":{paid:441,"create:sequenced_assembly":{id:"assembly_test:spent_charge",step:1}}}} unless data entity TestClient Inventory[{id:"minecraft:echo_shard"}]
+expect ^Test passed$
+cmd setblock 11 151 7 minecraft:stone
+cmd setblock 11 151 8 create:depot
+cmd setblock 10 153 8 create:creative_motor[facing=east]
+cmd setblock 11 153 8 create:mechanical_press[facing=east]
+tick 15
+cmd kinetics 10 153 8 128
+tick 10
+cmd kinetics 11 153 8
+expect ^create:mechanical_press.*Speed=128
+cmd tp TestClient 11.5 152 7.5
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[11.5,151.60,8.49]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,151,8]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:nautilus_shell
+client-step 5 wait_ticks {"ticks":5}
+client-step 5 use {"ticks":1}
+client-step 75 wait_ticks {"ticks":75}
+cmd execute if data block 11 151 8 HeldItem.Item{id:"create:incomplete_track",count:1,components:{"minecraft:custom_data":{paid:442,"create:sequenced_assembly":{id:"assembly_test:spent_energising",step:1}}}} unless data entity TestClient Inventory[{id:"minecraft:nautilus_shell"}]
+expect ^Test passed$
+cmd setblock 5 153 8 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 11 153 8 create_new_age:reinforced_energiser[facing=east]
+tick 30
+cmd data merge block 5 153 8 {energy:29}
+cmd data merge block 11 153 8 {Energy:99L}
+tick 150
+cmd execute if data block 5 153 8 {energy:0,ChargingProgress:{Paid:29,Required:40}} if data block 5 151 8 HeldItem.Item{components:{"minecraft:custom_data":{paid:441}}}
+expect ^Test passed$
+cmd execute if data block 11 153 8 {Energy:0L,charged:99L,needed:100L} if data block 11 151 8 HeldItem.Item{components:{"minecraft:custom_data":{paid:442}}}
+expect ^Test passed$
+# Feed the same Tesla instance through a finite overhead accumulator.
+cmd setblock 5 154 8 createaddition:modular_accumulator
+tick 20
+cmd data merge block 5 154 8 {EnergyContent:{energy:12}}
+cmd data merge block 11 153 8 {Energy:2L}
+tick 80
+cmd execute if data block 5 153 8 {energy:1} if data block 5 154 8 {EnergyContent:{energy:0}} unless data block 5 151 8 HeldItem.Item.id unless data block 5 151 8 OutputBuffer.Items[0]
+expect ^Test passed$
+cmd execute if data block 11 153 8 {Energy:1L,charged:0L,needed:0L} unless data block 11 151 8 HeldItem.Item.id unless data block 11 151 8 OutputBuffer.Items[0]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if loaded 5 151 8 if loaded 11 151 8 if data block 5 153 8 {energy:1} if data block 11 153 8 {Energy:1L,charged:0L,needed:0L} unless data block 5 151 8 HeldItem.Item.id unless data block 11 151 8 HeldItem.Item.id unless entity @e[type=minecraft:item,nbt={Item:{id:"create:incomplete_track"}}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

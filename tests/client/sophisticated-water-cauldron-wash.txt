@@ -1,0 +1,287 @@
+# Genuine Java 26.3: same paid ordinary dyes, actual water, packed stock and cold return. No synthetic GUI data.
+seed 2091
+area 0 145 0 15 158 15
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 1 13 149 13 minecraft:smooth_stone
+cmd fill 1 150 1 13 155 13 minecraft:air
+cmd setblock 5 150 5 minecraft:crafting_table
+cmd setblock 8 150 5 minecraft:water_cauldron[level=3]
+cmd setblock 10 150 5 minecraft:water_cauldron[level=3]
+cmd setblock 12 150 5 minecraft:water_cauldron[level=3]
+client join {"timeout_ms":120000}
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[5.5,150,2.5],"yaw":0,"pitch":25}
+cmd item replace entity TestClient hotbar.0 with minecraft:red_dye[minecraft:custom_data={WashDye:701}] 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:backpack[minecraft:custom_data={WashShell:701}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:blue_dye[minecraft:custom_data={WashDye:702}] 1
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:red_dye"}
+client-step 16 slot_click {"slot":37,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":38,"button":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client-step 16 slot_click {"slot":39,"button":0}
+client-step 16 slot_click {"slot":3,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:backpack"}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":38,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/38/properties/model","equals":"sophisticatedbackpacks:backpack"}
+client-step 12 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{WashShell:701,"sophisticatedcore:main_color":-5231066,"sophisticatedcore:accent_color":-12827478}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WashDye:701}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WashDye:702}}}] run say WASH_PACK_DYES_PAID
+expect ^.*\bWASH_PACK_DYES_PAID$
+client hotbar_select {"slot":1}
+client assert_item_tint {"expected_rgb":11546150}
+client assert_item_tint {"expected_rgb":3949738}
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={WashCargo:701}] 7
+client hotbar_select {"slot":1}
+client look_at {"pos":[5.5,180,2.51]}
+client-step 24 use {"ticks":1}
+client read_screen
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client-step 12 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WashCargo:701}}}] run say WASH_PACK_CARGO_PAID
+expect ^.*\bWASH_PACK_CARGO_PAID$
+client camera {"pos":[8.5,150,2.5],"yaw":0,"pitch":25}
+client hotbar_select {"slot":1}
+client look_at {"pos":[8.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,5]}
+cmd setblock 7 150 6 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0,waterlogged=false]
+tick 3
+cmd data get block 7 150 6 last_vibration_frequency
+expect following block data: 0$
+client-step 24 use {"ticks":1}
+cmd execute if block 8 150 5 minecraft:water_cauldron[level=2] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{WashShell:701,"sophisticatedcore:main_color":-3382982,"sophisticatedcore:accent_color":-10342886},"minecraft:custom_model_data":{colors:[-3382982,-10342886]}}}].components."minecraft:custom_data"."moddedmc:data" run say WASH_PACK_CLEAN
+expect ^.*\bWASH_PACK_CLEAN$
+tick 12
+cmd data get block 7 150 6 last_vibration_frequency
+expect following block data: 11$
+cmd setblock 7 150 6 minecraft:air
+cmd setblock 7 150 6 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0,waterlogged=false]
+tick 3
+cmd data get block 7 150 6 last_vibration_frequency
+expect following block data: 0$
+client assert_item_tint {"expected_rgb":13394234}
+client assert_item_tint {"expected_rgb":6434330}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+client look_at {"pos":[8.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,5]}
+client-step 24 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 8 150 5 minecraft:water_cauldron[level=2] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{WashShell:701,"sophisticatedcore:main_color":-3382982,"sophisticatedcore:accent_color":-10342886}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WashCargo:701}}}] run say WASH_DEFAULT_PACK_REFUSES
+expect ^.*\bWASH_DEFAULT_PACK_REFUSES$
+tick 20
+cmd data get block 7 150 6 last_vibration_frequency
+expect following block data: 0$
+cmd setblock 7 150 6 minecraft:air
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+
+# Paint the actual ordinary Barrel with both dyes, then pay real obsidian material.
+client camera {"pos":[5.5,150,2.5],"yaw":0,"pitch":25}
+cmd item replace entity TestClient hotbar.0 with minecraft:red_dye 1
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:barrel[minecraft:custom_data={WashShell:702}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:blue_dye 1
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:red_dye"}
+client-step 16 slot_click {"slot":37,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":40,"button":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client-step 16 slot_click {"slot":39,"button":0}
+client-step 16 slot_click {"slot":3,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedstorage:barrel"}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":40,"button":0}
+client-step 12 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{WashShell:702,"sophisticatedstorage:decoration_tints":[I;11546150,3949738]}}}] unless data entity TestClient Inventory[{id:"minecraft:red_dye"}] unless data entity TestClient Inventory[{id:"minecraft:blue_dye"}] run say WASH_BARREL_DYES_PAID
+expect ^.*\bWASH_BARREL_DYES_PAID$
+cmd item replace entity TestClient hotbar.0 with minecraft:obsidian[minecraft:custom_data={WashMaterial:702}] 1
+client look_at {"pos":[5.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:obsidian"}
+client-step 16 slot_click {"slot":37,"button":0}
+client-step 16 slot_click {"slot":4,"button":0}
+client-step 16 slot_click {"slot":40,"button":0}
+client-step 16 slot_click {"slot":5,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedstorage:barrel"}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":40,"button":0}
+client-step 12 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{WashShell:702,"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WashMaterial:702}}}] run say WASH_BARREL_MATERIAL_PAID
+expect ^.*\bWASH_BARREL_MATERIAL_PAID$
+client camera {"pos":[5.5,150,7.5],"yaw":0,"pitch":25}
+client hotbar_select {"slot":3}
+client look_at {"pos":[5.5,149.99,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,10]}
+client-step 24 use {"ticks":1}
+cmd execute if block 5 150 10 sophisticatedstorage:barrel if data block 5 150 10 {"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] run say WASH_BARREL_PLACED
+expect ^.*\bWASH_BARREL_PLACED$
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[5,150,10],"model":"sophisticatedstorage:moddedmc/parts/barrel/materials","count":1,"sprites":["minecraft:block/obsidian"]}
+cmd item replace entity TestClient hotbar.2 with minecraft:gold_ingot[minecraft:custom_data={WashCargo:702}] 5
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.55,10.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,10]}
+client-step 24 use {"ticks":1}
+client read_screen
+client-step 16 slot_click {"slot":65,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client-step 12 close_screen
+cmd execute if data block 5 150 10 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{WashCargo:702}}}]} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WashCargo:702}}}] run say WASH_BARREL_CARGO_PAID
+expect ^.*\bWASH_BARREL_CARGO_PAID$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:packing_tape
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_axe
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,150.55,10.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,10]}
+client-step 24 use {"ticks":1}
+cmd execute if data block 5 150 10 {packed:1b} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:packing_tape",components:{"minecraft:damage":1}}] run say WASH_BARREL_TAPE_PAID
+expect ^.*\bWASH_BARREL_TAPE_PAID$
+client hotbar_select {"slot":2}
+client look_at {"pos":[5.5,150.5,10.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,10]}
+client-step 100 attack {"ticks":90}
+cmd execute if block 5 150 10 minecraft:air
+expect ^Test passed$
+client camera {"pos":[5.5,150,10.5],"yaw":0,"pitch":20}
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738],"pumpkin:portable_block_entity":{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{WashCargo:702}}}]}}}}] run say WASH_PACKED_ORIGINAL
+expect ^.*\bWASH_PACKED_ORIGINAL$
+client camera {"pos":[10.5,150,2.5],"yaw":0,"pitch":25}
+client hotbar_select {"slot":3}
+client look_at {"pos":[10.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,5]}
+client-step 24 use {"ticks":1}
+cmd execute if block 10 150 5 minecraft:water_cauldron[level=2] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{WashCargo:702}}}]}}}}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."sophisticatedstorage:barrel_materials" unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."sophisticatedstorage:decoration_tints" unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:barrel_materials" unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:decoration_tints" run say WASH_PACKED_CLEAN
+expect ^.*\bWASH_PACKED_CLEAN$
+
+# A fresh ordinary wooden Chest has no wood component. Release washes both
+# painted and already-clean storage, applying its default Acacia fallback.
+cmd item replace entity TestClient hotbar.0 with minecraft:red_dye 1
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:chest[minecraft:custom_data={WashShell:703}]
+cmd item replace entity TestClient hotbar.5 with minecraft:blue_dye 1
+client camera {"pos":[5.5,150,2.5],"yaw":0,"pitch":25}
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:red_dye"}
+client-step 16 slot_click {"slot":37,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":41,"button":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client-step 16 slot_click {"slot":42,"button":0}
+client-step 16 slot_click {"slot":3,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedstorage:chest"}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":41,"button":0}
+client-step 12 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:chest",count:1,components:{"minecraft:custom_data":{WashShell:703,"sophisticatedstorage:decoration_tints":[I;11546150,3949738]}}}] unless data entity TestClient Inventory[{id:"minecraft:red_dye"}] unless data entity TestClient Inventory[{id:"minecraft:blue_dye"}] run say WASH_CHEST_DYES_PAID
+expect ^.*\bWASH_CHEST_DYES_PAID$
+client camera {"pos":[12.5,150,2.5],"yaw":0,"pitch":25}
+client hotbar_select {"slot":4}
+client look_at {"pos":[12.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,5]}
+client-step 24 use {"ticks":1}
+cmd execute if block 12 150 5 minecraft:water_cauldron[level=2] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:chest",count:1,components:{"minecraft:custom_data":{WashShell:703,"sophisticatedstorage:wood":"acacia"}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."sophisticatedstorage:decoration_tints" run say WASH_CHEST_ACACIA
+expect ^.*\bWASH_CHEST_ACACIA$
+client look_at {"pos":[12.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,5]}
+client-step 24 use {"ticks":1}
+cmd execute if block 12 150 5 minecraft:water_cauldron[level=1] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:chest",count:1,components:{"minecraft:custom_data":{WashShell:703,"sophisticatedstorage:wood":"acacia"}}}] run say WASH_PLAIN_STORAGE_LOWERS
+expect ^.*\bWASH_PLAIN_STORAGE_LOWERS$
+client disconnect
+
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 8 150 5 minecraft:water_cauldron[level=2] if block 10 150 5 minecraft:water_cauldron[level=2] if block 12 150 5 minecraft:water_cauldron[level=1] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{WashShell:701,"sophisticatedcore:main_color":-3382982,"sophisticatedcore:accent_color":-10342886}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WashCargo:701}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WashCargo:702}}}] run say WASH_COLD_LEVELS
+expect ^.*\bWASH_COLD_LEVELS$
+client camera {"pos":[3.5,150,3.5],"yaw":180,"pitch":-75}
+client hotbar_select {"slot":1}
+client assert_item_tint {"expected_rgb":13394234}
+client assert_item_tint {"expected_rgb":6434330}
+client look_at {"pos":[3.5,180,3.51]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{WashCargo:701}}}] run say WASH_PACK_COLD_CARGO
+expect ^.*\bWASH_PACK_COLD_CARGO$
+client camera {"pos":[5.5,150,7.5],"yaw":0,"pitch":25}
+client hotbar_select {"slot":3}
+client look_at {"pos":[5.5,149.99,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,10]}
+client-step 24 use {"ticks":1}
+cmd execute if block 5 150 10 sophisticatedstorage:barrel if data block 5 150 10 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{WashCargo:702}}}]} unless data block 5 150 10 "sophisticatedstorage:barrel_materials" unless data block 5 150 10 "sophisticatedstorage:decoration_tints" unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] run say WASH_BARREL_COLD_RESTORED
+expect ^.*\bWASH_BARREL_COLD_RESTORED$
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[5,150,10],"model":"sophisticatedstorage:moddedmc/parts/barrel/materials","count":0}
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.55,10.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,10]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{WashCargo:702}}}] unless data block 5 150 10 Items[0] run say WASH_BARREL_COLD_CARGO
+expect ^.*\bWASH_BARREL_COLD_CARGO$
+cmd clear TestClient minecraft:diamond 0
+expect ^Found 7 matching item\(s\) on player TestClient$
+cmd clear TestClient minecraft:gold_ingot 0
+expect ^Found 5 matching item\(s\) on player TestClient$
+client camera {"pos":[12.5,150,7.5],"yaw":0,"pitch":25}
+client hotbar_select {"slot":4}
+client look_at {"pos":[12.5,149.99,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,149,10]}
+client-step 24 use {"ticks":1}
+cmd execute if block 12 150 10 sophisticatedstorage:chest[wood=acacia] unless data entity TestClient Inventory[{id:"sophisticatedstorage:chest"}] run say WASH_ACACIA_CHEST_PLACED
+expect ^.*\bWASH_ACACIA_CHEST_PLACED$
+client assert_no_render_errors
+client disconnect
+stop

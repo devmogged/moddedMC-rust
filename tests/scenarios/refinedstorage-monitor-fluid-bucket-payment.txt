@@ -32,12 +32,14 @@ cmd item replace entity tester weapon.offhand with minecraft:air
 cmd clear tester
 cmd give tester minecraft:cobblestone 2304
 await-cmd 8 Found 2304 matching item && clear tester minecraft:cobblestone 0
-# Distinct banks cannot use the single-record drop API. Both remain untouched.
+# Full inventory still cannot pay a partial measure or spend a digital bucket for it.
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:999L}]}}
 bot dig start 0 150 -1 north
 bot dig abort
 wait 0.35
-await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1250L}] if data block 1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}]
-# A real offhand bucket is one exact physical payment, so the single source can drop at the player.
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:999L}] if data block 1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}]
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1250L}]}}
+# A real offhand bucket takes priority, and the single source still drops at the player.
 cmd item replace entity tester weapon.offhand with minecraft:bucket[minecraft:custom_data={Carried:7}] 2
 bot dig start 0 150 -1 north
 bot dig abort

@@ -1,0 +1,319 @@
+# Reuse paid physical Backpack identities instead of opening or re-binding a bag for each stash.
+mods target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-containers/backpack-small-quick-stash.json sophisticated-backpacks/tiers.json
+config-file ../fixtures/sophisticated-storage-compacting-shapes/compacting.json sophisticated-backpacks/compacting.json
+datapack tests/fixtures/sophisticated-storage-compacting-shapes/datapack storage-shapes
+start
+expect sophisticated_backpacks ready
+cmd difficulty peaceful
+botstart ranger
+await 30 joined as ranger
+cmd gamemode survival ranger
+
+# The first offer initializes the real ordinary carrier. The second press
+# while the now-bound Backpack is on the cursor must keep the same contents.
+cmd item replace entity ranger hotbar.0 with sophisticatedbackpacks:backpack[minecraft:custom_name="Field journal"]
+cmd item replace entity ranger hotbar.1 with minecraft:paper[minecraft:custom_data={FieldPages:811}] 49
+bot inventory-click 37 left
+bot expect inventory-within 8 cursor minecraft:paper 49
+await 10 expect inventory ok cursor paper 49
+bot inventory-click 36 right
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack"}].components."minecraft:custom_data"."moddedmc:data"
+cmd item replace entity ranger hotbar.1 with minecraft:paper[minecraft:custom_data={FieldPages:811}] 18
+bot inventory-click 36 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:backpack 1
+await 10 expect inventory ok cursor .*backpack 1
+bot inventory-click 37 right
+bot expect inventory-within 10 slot 37 minecraft:air 0
+await 10 expect inventory ok slot 37 air 0
+bot inventory-click 36 left
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_name":"Field journal"}}] unless data entity ranger Inventory[{id:"minecraft:paper"}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:paper 64
+await 10 expect inventory ok slot 0 paper 64
+bot expect inventory-within 10 slot 1 minecraft:paper 3
+await 10 expect inventory ok slot 1 paper 3
+bot inventory-close
+await 10 did: inventory-close
+
+# When there are no other places to insert, the one-slot configured bag
+# accepts only the space it has and keeps the exact offered remainder.
+cmd item replace entity ranger hotbar.7 with sophisticatedbackpacks:iron_backpack[minecraft:custom_name="Small bag"]
+cmd item replace entity ranger hotbar.8 with minecraft:amethyst_shard[minecraft:custom_data={BagLimit:831}] 62
+bot inventory-click 44 left
+bot expect inventory-within 10 cursor minecraft:amethyst_shard 62
+bot inventory-click 43 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:7b,id:"sophisticatedbackpacks:iron_backpack"}].components."minecraft:custom_data"."moddedmc:data"
+bot hotbar 7
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:amethyst_shard 62
+await 10 expect inventory ok slot 0 amethyst_shard 62
+bot inventory-close
+await 10 did: inventory-close
+cmd item replace entity ranger hotbar.8 with minecraft:amethyst_shard[minecraft:custom_data={BagLimit:831}] 5
+bot inventory-click 44 left
+bot expect inventory-within 10 cursor minecraft:amethyst_shard 5
+bot inventory-click 43 right
+bot expect inventory-within 10 cursor minecraft:amethyst_shard 3
+await 10 expect inventory ok cursor amethyst_shard 3
+bot inventory-click 44 left
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:8b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{BagLimit:831}}}]
+bot hotbar 7
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:amethyst_shard 64
+await 10 expect inventory ok slot 0 amethyst_shard 64
+bot inventory-close
+await 10 did: inventory-close
+
+# A real single paid Linker starts the linked archive and enrolls its second
+# physical Backpack. A carried secondary must use the same paid primary.
+cmd item replace entity ranger hotbar.2 with sophisticatedbackpacks:copper_backpack[minecraft:custom_name="Home"]
+cmd item replace entity ranger hotbar.3 with sophisticatedbackpacks:backpack[minecraft:custom_name="Away"]
+cmd item replace entity ranger hotbar.4 with sophisticatedcore:ender_linker
+bot inventory-click 40 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+bot inventory-click 38 right
+bot inventory-click 40 left
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data entity ranger Inventory[{Slot:2b,id:"sophisticatedbackpacks:copper_backpack"}].components."minecraft:custom_data"."moddedmc:data"
+bot inventory-click 40 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity ranger Inventory[{id:"sophisticatedcore:ender_linker"}]
+cmd item replace entity ranger hotbar.5 with minecraft:emerald[minecraft:custom_data={RangerBank:821}] 9
+bot inventory-click 41 left
+bot expect inventory-within 10 cursor minecraft:emerald 9
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+bot hotbar 2
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:emerald 9
+await 10 expect inventory ok slot 0 emerald 9
+bot inventory-close
+await 10 did: inventory-close
+cmd item replace entity ranger hotbar.6 with minecraft:gold_ingot[minecraft:custom_data={RangerBank:822}] 6
+bot inventory-click 39 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:backpack 1
+bot inventory-click 42 right
+bot expect inventory-within 10 slot 42 minecraft:air 0
+await 10 expect inventory ok slot 42 air 0
+bot inventory-click 39 left
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_name":"Away"}}] unless data entity ranger Inventory[{id:"minecraft:emerald"}] unless data entity ranger Inventory[{id:"minecraft:gold_ingot"}]
+bot hotbar 2
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:emerald 9
+await 10 expect inventory ok slot 0 emerald 9
+bot expect inventory-within 10 slot 1 minecraft:gold_ingot 6
+await 10 expect inventory ok slot 1 gold_ingot 6
+bot inventory-close
+await 10 did: inventory-close
+bot quit
+stop
+
+start
+expect sophisticated_backpacks ready
+botstart ranger
+await 30 joined as ranger
+bot hotbar 3
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:emerald 9
+bot expect inventory-within 10 slot 1 minecraft:gold_ingot 6
+bot inventory-click 0 swap-5
+bot inventory-click 1 swap-6
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:5b,id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{RangerBank:821}}}] if data entity ranger Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:6,components:{"minecraft:custom_data":{RangerBank:822}}}]
+bot inventory-close
+await 10 did: inventory-close
+bot hotbar 2
+bot use-item main
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 smithing_table 1
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot expect inventory-within 10 slot 1 minecraft:air 0
+bot inventory-close
+await 10 did: inventory-close
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:paper 64
+bot expect inventory-within 10 slot 1 minecraft:paper 3
+bot inventory-click 0 swap-1
+bot inventory-click 1 swap-4
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:1b,id:"minecraft:paper",count:64,components:{"minecraft:custom_data":{FieldPages:811}}}] if data entity ranger Inventory[{Slot:4b,id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{FieldPages:811}}}]
+bot inventory-close
+await 12 did: inventory-close
+
+# A paid Basic wrapper compacts ordinary quick-stash even with GUI compaction off.
+cmd item replace entity ranger inventory.26 with sophisticatedbackpacks:compacting_upgrade[minecraft:custom_data={RangerWrapper:841}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot expect inventory-within 10 slot 80 sophisticatedbackpacks:compacting_upgrade 1
+bot inventory-click 80 shift-left
+bot expect inventory-within 10 slot 80 minecraft:air 0
+bot expect inventory-within 10 slot 0 sophisticatedbackpacks:compacting_upgrade 1
+bot expect inventory-within 10 slot 20 minecraft:comparator 1
+await 12 expect inventory ok slot 20 comparator 1
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 12 expect inventory ok slot 49 smithing_table 1
+bot inventory-close
+await 10 did: inventory-close
+cmd item replace entity ranger hotbar.1 with minecraft:flint 2
+bot inventory-click 37 left
+bot expect inventory-within 10 cursor minecraft:flint 2
+bot inventory-click 36 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_name":"Field journal"}}].components."minecraft:custom_data"."moddedmc:data" unless data entity ranger Inventory[{id:"minecraft:flint"}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+bot expect inventory-within 10 slot 0 minecraft:nautilus_shell 1
+await 12 expect inventory ok slot 0 nautilus_shell 1
+bot inventory-close
+await 10 did: inventory-close
+cmd item replace entity ranger hotbar.1 with minecraft:flint 3
+bot inventory-click 36 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:backpack 1
+bot expect inventory-within 10 slot 37 minecraft:flint 3
+bot inventory-click 37 right
+bot expect inventory-within 10 slot 37 minecraft:air 0
+bot inventory-click 36 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_name":"Field journal"}}] unless data entity ranger Inventory[{id:"minecraft:flint"}]
+
+# Buy the Advanced wrapper at the real primary and offer a 3x3 recipe remotely
+# through both orientations of the paid Ender-linked secondary.
+cmd item replace entity ranger inventory.26 with sophisticatedbackpacks:advanced_compacting_upgrade[minecraft:custom_data={RangerWrapper:842}]
+bot hotbar 2
+bot use-item main
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot expect inventory-within 10 slot 80 sophisticatedbackpacks:advanced_compacting_upgrade 1
+bot inventory-click 80 shift-left
+bot expect inventory-within 10 slot 80 minecraft:air 0
+bot expect inventory-within 10 slot 0 sophisticatedbackpacks:advanced_compacting_upgrade 1
+bot expect inventory-within 10 slot 20 minecraft:comparator 1
+await 12 expect inventory ok slot 20 comparator 1
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 12 expect inventory ok slot 49 smithing_table 1
+bot inventory-close
+await 10 did: inventory-close
+# A second player keeps the placed primary open while the intact alias pays.
+cmd forceload add 1024 1024
+await-cmd 20 ^Test passed$ && execute if loaded 1024 101 1024
+cmd fill 1024 100 1024 1028 100 1028 minecraft:smooth_stone
+cmd fill 1024 101 1024 1028 104 1028 minecraft:air
+cmd tp ranger 1024.5 101 1026.5 180 24
+await 12 \[bot\] teleported to .*1024\.5
+bot hotbar 2
+bot input sneak
+await 10 did: input sneak
+bot place 1024 100 1024 up
+await 10 did: place 1024 100 1024 up
+bot input none
+await-cmd 15 ^Test passed$ && execute if block 1024 101 1024 sophisticatedbackpacks:copper_backpack_block unless data entity ranger Inventory[{Slot:2b,id:"sophisticatedbackpacks:copper_backpack"}]
+botstart Watcher
+await 25 \[bot\] joined as Watcher
+cmd tp Watcher 1024.5 101 1026.5 180 24
+await 12 \[bot\] teleported to .*1024\.5
+cmd gamemode survival Watcher
+bot use 1024 101 1024 south
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await-all 12 expect inventory ok slot 49 smithing_table 1 && expect inventory ok slot 0 air 0
+botselect ranger
+cmd item replace entity ranger hotbar.5 with minecraft:copper_ingot 9
+bot expect inventory-within 10 slot 41 minecraft:copper_ingot 9
+bot inventory-click 41 left
+bot expect inventory-within 10 cursor minecraft:copper_ingot 9
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+botselect Watcher
+bot expect inventory-within 10 slot 0 minecraft:copper_block 1
+await 12 expect inventory ok slot 0 copper_block 1
+botselect ranger
+cmd item replace entity ranger hotbar.5 with minecraft:copper_ingot 10
+bot inventory-click 39 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:backpack 1
+bot expect inventory-within 10 slot 41 minecraft:copper_ingot 10
+bot inventory-click 41 right
+bot expect inventory-within 10 slot 41 minecraft:air 0
+bot inventory-click 39 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_name":"Away"}}] unless data entity ranger Inventory[{id:"minecraft:copper_ingot"}]
+cmd item replace entity ranger hotbar.6 with minecraft:copper_ingot[minecraft:custom_data={RangerSample:843}] 4
+bot inventory-click 42 left
+bot expect inventory-within 10 cursor minecraft:copper_ingot 4
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity ranger Inventory[{id:"minecraft:copper_ingot"}] unless data entity ranger Inventory[{id:"minecraft:flint"}]
+bot quit
+stop
+
+start
+expect sophisticated_backpacks ready
+botstart ranger
+await 30 joined as ranger
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+bot expect inventory-within 10 slot 0 minecraft:nautilus_shell 2
+bot expect inventory-within 10 slot 1 minecraft:flint 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:nautilus_shell 2
+bot inventory-click 54 left
+bot expect inventory-within 10 cursor minecraft:air 0
+bot inventory-click 1 left
+bot expect inventory-within 10 cursor minecraft:flint 1
+bot inventory-click 55 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:9b,id:"minecraft:nautilus_shell",count:2}] if data entity ranger Inventory[{Slot:10b,id:"minecraft:flint",count:1}]
+bot inventory-close
+await 10 did: inventory-close
+bot hotbar 3
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:copper_block 2
+bot expect inventory-within 10 slot 1 minecraft:copper_ingot 1
+bot expect inventory-within 10 slot 2 minecraft:copper_ingot 4
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:copper_block 2
+bot inventory-click 56 left
+bot expect inventory-within 10 cursor minecraft:air 0
+bot inventory-click 1 left
+bot expect inventory-within 10 cursor minecraft:copper_ingot 1
+bot inventory-click 57 left
+bot expect inventory-within 10 cursor minecraft:air 0
+bot inventory-click 2 left
+bot expect inventory-within 10 cursor minecraft:copper_ingot 4
+bot inventory-click 58 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await-cmd 10 ^Test passed$ && execute if data entity ranger Inventory[{Slot:11b,id:"minecraft:copper_block",count:2}] if data entity ranger Inventory[{Slot:12b,id:"minecraft:copper_ingot",count:1}] if data entity ranger Inventory[{Slot:13b,id:"minecraft:copper_ingot",count:4,components:{"minecraft:custom_data":{RangerSample:843}}}]
+bot inventory-close
+await 10 did: inventory-close
+cmd tp ranger 1024.5 101 1026.5 180 24
+await 12 \[bot\] teleported to .*1024\.5
+bot hotbar 2
+bot use 1024 101 1024 south
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot expect inventory-within 10 slot 1 minecraft:air 0
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await-all 12 expect inventory ok slot 49 smithing_table 1 && expect inventory ok slot 0 air 0 && expect inventory ok slot 1 air 0 && expect inventory ok slot 2 air 0
+bot inventory-close
+await 10 did: inventory-close
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop
