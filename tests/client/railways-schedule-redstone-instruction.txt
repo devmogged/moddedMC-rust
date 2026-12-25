@@ -244,11 +244,23 @@ expect ^Test passed$
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{RailPulseReceiver:81}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RailPulseEditor:82}}}] run say RailPulseStockSamplesCold
 expect RailPulseStockSamplesCold$
 client hotbar_select {"slot":1}
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{RailPulseReceiver:81}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RailPulseEditor:82}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] run say RailPulseStockSwapPreimage
+expect RailPulseStockSwapPreimage$
+client-step 10 key_press {"mapping":"key.swapOffhand","ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{RailPulseReceiver:81}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RailPulseEditor:82}}}] unless data entity TestClient Inventory[{Slot:-106b}] run say RailPulseStockActualSampleSwap
+expect RailPulseStockActualSampleSwap$
+client hotbar_select {"slot":2}
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{RailPulseReceiver:81}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RailPulseEditor:82}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:-106b}] run say RailPulseStockBothHandsEmpty
+expect RailPulseStockBothHandsEmpty$
 client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
 client look_at {"pos":[-5.5,151.5,1.5]}
 client-step 8 use {"ticks":1,"sneaking":true}
 cmd clear TestClient create:schedule 0
 expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:schedule",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{RailPulseReceiver:81}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RailPulseEditor:82}}}] unless data entity TestClient Inventory[{Slot:-106b}] run say RailPulseStockReclaimedWithSamples
+expect RailPulseStockReclaimedWithSamples$
 client camera {"pos":[-5.5,151,3.5],"yaw":0,"pitch":-35}
 client-step 8 use {"ticks":1}
 client read_screen

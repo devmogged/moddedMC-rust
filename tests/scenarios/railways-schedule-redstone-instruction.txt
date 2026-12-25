@@ -71,12 +71,20 @@ await-cmd 8 ^Test passed && execute if data block 2482 100 2453 {Receive:0} if d
 await-cmd 8 RailPulseSamplesCold$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{PulseReceiver:51}}}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{PulseEditor:52}}}] run say RailPulseSamplesCold
 cmd tp tester 2440.5 101 2451.5 180 35
 await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+# The ordinary crouch-use path needs both actual hands empty. Move the paid sample, do not recreate it.
+bot hotbar 0
+await-cmd 8 RailPulseSwapPreimage$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{PulseReceiver:51}}}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{PulseEditor:52}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] run say RailPulseSwapPreimage
+bot swap-hands
+await-cmd 8 RailPulseActualSampleSwap$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{PulseReceiver:51}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{PulseEditor:52}}}] unless data entity tester Inventory[{Slot:-106b}] run say RailPulseActualSampleSwap
+bot hotbar 1
+await-cmd 8 RailPulseBothHandsEmpty$ && execute if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{PulseReceiver:51}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{PulseEditor:52}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] run say RailPulseBothHandsEmpty
 bot input sneak
 wait 0.5
 bot use 2440 100 2450
 await 8 Reclaimed the Train Schedule
 bot input none
 await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 RailPulseReclaimedWithSamples$ && execute if data entity tester Inventory[{Slot:1b,id:"create:schedule",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{PulseReceiver:51}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{PulseEditor:52}}}] unless data entity tester Inventory[{Slot:-106b}] run say RailPulseReclaimedWithSamples
 bot use-item main
 await 8 \[bot\] dialog button: Power Redstone Link
 bot quit

@@ -68,9 +68,8 @@ cmd execute at @e[type=minecraft:marker,tag=waypoint_warm,limit=1] if entity @e[
 await 8 WaypointWarmRolling$
 bot quit
 stop
-start
-cmd tick freeze
-await 5 The game is frozen
+# Freeze before the first cold tick, not after server boot.
+start frozen
 cmd forceload add 2434 2445 2489 2455
 botstart tester
 await 25 \[bot\] joined as tester
