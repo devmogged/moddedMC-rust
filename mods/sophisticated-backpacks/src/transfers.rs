@@ -371,6 +371,26 @@ pub(super) fn restock_plan_ordered<'a>(
     (remaining < count).then_some((plans, count - remaining))
 }
 
+/// Quote one exact food remainder into an admitted ordinary processing
+/// inventory, without allowing a Void upgrade to discard the paid return.
+pub(super) fn processing_remainder(
+    bag: &Bag,
+    through_inception: bool,
+    raw: &[u8],
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<Bag> {
+    if amount(raw)? != 1 || !filters::processing_allowed(bag, through_inception, raw, true, native) {
+        return None;
+    }
+    let mut trial = bag.clone();
+    if insert_with_void(&mut trial, raw, 1, limit, native, false)? != 0 {
+        return None;
+    }
+    processing::schedule_insert_compaction(&mut trial, &bag.items);
+    Some(trial)
+}
+
 pub(super) fn deposit_offer(
     bag: &Bag,
     upgrade_slot: usize,
