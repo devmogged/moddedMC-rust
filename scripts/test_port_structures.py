@@ -39,6 +39,29 @@ def template(target, loot=None):
     return gzip.compress(body + b"\0", mtime=0)
 
 
+def template_pool_fields(palettes, state_fields, *, palette_last=False, nbt_first=False):
+    """Small compressed NBT fixture with explicit state indices and tag ordering."""
+    body = b"\x0a\0\0\x09" + name("size") + struct.pack(">biiii", 3, 3, max(len(state_fields), 1), 1, 1)
+    if len(palettes) == 1:
+        palette = compounds("palette", *(string("id", block) for block in palettes[0]))
+    else:
+        palette = b"\x09" + name("palettes") + struct.pack(">bi", 9, len(palettes))
+        for index, variant in enumerate(palettes):
+            palette += struct.pack(">bi", 10, len(variant))
+            palette += b"".join(string("Name" if index == 0 else "id", block) + b"\0"
+                                for block in variant)
+    blocks = []
+    for index, (state, fields) in enumerate(state_fields):
+        pos = b"\x09" + name("pos") + struct.pack(">biiii", 3, 3, index, 0, 0)
+        state_tag = b"\x03" + name("state") + struct.pack(">i", state)
+        nbt = (b"\x0a" + name("nbt") + string("id", "demo:block_entity") + fields + b"\0"
+               if fields is not None else b"")
+        blocks.append((nbt + state_tag + pos) if nbt_first else (pos + state_tag + nbt))
+    blocks = compounds("blocks", *blocks)
+    body += blocks + palette if palette_last else palette + blocks
+    return gzip.compress(body + b"\0", mtime=0)
+
+
 def pool(target):
     element = dict(element_type="minecraft:single_pool_element", location=target, projection="rigid",
                    processors="demo:processors")
@@ -560,6 +583,67 @@ class TestStructures(unittest.TestCase):
         nested = {"pool_aliases": [random_group_alias(([direct_alias("demo:a", "demo:x")], 1))]}
         with patch.object(structures, "MAX_ALIAS_DEPTH", 1), self.assertRaisesRegex(ValueError, "depth limit"):
             structures.pool_alias_contexts(nested)
+
+    def test_template_pool_fields_only_follow_real_jigsaw_palette_states(self):
+        rows = data()
+        rows["structures/square.nbt"] = template_pool_fields(
+            [["demo:container", "minecraft:jigsaw"]],
+            [(0, string("pool", "demo:not_a_connector")),
+             (0, b"\x03" + name("pool") + struct.pack(">i", 7)),
+             (1, string("pool", "demo:inn") + string("LootTable", "demo:chests/inn"))])
+        release = self.jar("jigsaw-palette.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        meta = report["templates"]["demo/structure/square.nbt"]
+        self.assertEqual(meta["pool"], ["demo:inn"])
+        self.assertEqual(meta["loot"], ["demo:chests/inn"])
+        self.assertEqual(set(meta["block"]), {"demo:container", "minecraft:jigsaw"})
+        self.assertNotIn("demo/worldgen/template_pool/not_a_connector.json", row["resources"])
+        self.assertIn("demo/structure/inn.nbt", row["templates"])
+        structures.stage(self.root / "jigsaw-palette.zip", release, report, files)
+
+    def test_template_jigsaw_refs_survive_palette_variants_and_reordered_nbt(self):
+        rows = data()
+        rows["structures/square.nbt"] = template_pool_fields(
+            [["demo:container", "demo:other"], ["demo:container", "minecraft:jigsaw"]],
+            [(0, b"\x03" + name("pool") + struct.pack(">i", 7)),
+             (1, string("pool", "demo:inn")),
+             (1, string("pool", ""))],
+            palette_last=True, nbt_first=True)
+        release = self.jar("late-palette.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        self.assertEqual(report["templates"]["demo/structure/square.nbt"]["pool"], ["demo:inn"])
+        self.assertIn("demo/structure/inn.nbt", row["templates"])
+        structures.stage(self.root / "late-palette.zip", release, report, files)
+
+    def test_empty_jigsaw_pool_is_terminal_but_malformed_real_connector_is_review(self):
+        rows = data()
+        rows["structures/square.nbt"] = template_pool_fields(
+            [["minecraft:jigsaw"]], [(0, string("pool", "")), (0, None)])
+        release = self.jar("empty-jigsaw.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        self.assertEqual(report["templates"]["demo/structure/square.nbt"].get("pool", []), [])
+        self.assertEqual(row["templates"], ["demo/structure/square.nbt"])
+        structures.stage(self.root / "empty-jigsaw.zip", release, report, files)
+
+        for field in (b"\x03" + name("pool") + struct.pack(">i", 7),
+                      string("pool", "invalid id"),
+                      string("pool", "demo:inn") + string("pool", "demo:inn")):
+            with self.subTest(field=field):
+                rows["structures/square.nbt"] = template_pool_fields(
+                    [["minecraft:jigsaw"]], [(0, field)], palette_last=True, nbt_first=True)
+                release = self.jar("bad-jigsaw.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("invalid or oversized structure NBT",
+                              row["review"]["demo/structure/square.nbt"])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "bad-jigsaw.zip", release, report, files)
 
     def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
         self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])

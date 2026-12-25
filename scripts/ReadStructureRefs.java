@@ -1,5 +1,7 @@
 // Bounded, read-only NBT inspection for port_structures.py. No mod classes on the classpath.
 import java.io.*;
+import java.util.BitSet;
+import java.util.HashSet;
 import java.util.TreeSet;
 import java.util.zip.GZIPInputStream;
 
@@ -11,10 +13,18 @@ class ReadStructureRefs {
 
     enum Part { ROOT, BLOCK, BLOCK_DATA, ENTITY, ENTITY_DATA, PALETTES, PALETTE, OTHER }
 
+    // The native connector test uses the block's palette state, not a field
+    // called "pool" in an unrelated block entity. The palette can follow the
+    // block list, so retain only bounded, deduplicated deferred observations.
+    record PoolField(String value, boolean invalid) {}
+    record DeferredPool(int state, PoolField field) {}
+
     final TreeSet<String> refs = new TreeSet<>();
+    final BitSet jigsawStates = new BitSet();
+    final HashSet<DeferredPool> deferredPools = new HashSet<>();
     final DataInputStream in;
     boolean palette, blocks, size;
-    int paletteLimit = Integer.MAX_VALUE, maxState = -1;
+    int paletteLimit = Integer.MAX_VALUE, maxState = -1, paletteIndex;
 
     ReadStructureRefs(byte[] data) {
         in = new DataInputStream(new ByteArrayInputStream(data));
@@ -35,10 +45,25 @@ class ReadStructureRefs {
         return count;
     }
 
+    static boolean validRef(String key) {
+        return key.length() <= 256 && key.matches("[a-z0-9_./:-]+");
+    }
+
     void ref(String kind, String key) throws IOException {
-        if (key.length() > 256 || !key.matches("[a-z0-9_./:-]+")) throw new IOException();
+        if (!validRef(key)) throw new IOException();
         refs.add(kind + " " + key);
         if (refs.size() > MAX_REFS) throw new IOException();
+    }
+
+    void poolRef(int state, PoolField field) throws IOException {
+        if (!palette) {
+            deferredPools.add(new DeferredPool(state, field));
+            if (deferredPools.size() > MAX_REFS) throw new IOException();
+        } else if (jigsawStates.get(state)) {
+            if (field.invalid()) throw new IOException();
+            // An empty/absent pool is terminal in native placement.
+            if (field.value() != null && !field.value().isEmpty()) ref("pool", field.value());
+        }
     }
 
     void value(int type, int depth, Part part) throws IOException {
@@ -59,7 +84,10 @@ class ReadStructureRefs {
                         && length != 0 && child != 10) throw new IOException();
                 if (part == Part.PALETTE) paletteLimit = Math.min(paletteLimit, length);
                 Part entry = part == Part.PALETTES ? Part.PALETTE : part;
-                for (int i = 0; i < length; i++) value(child, depth + 1, entry);
+                for (int i = 0; i < length; i++) {
+                    if (part == Part.PALETTE) paletteIndex = i;
+                    value(child, depth + 1, entry);
+                }
             }
             case 10 -> compound(depth, part);
             case 11 -> in.skipNBytes(4L * count());
@@ -68,9 +96,12 @@ class ReadStructureRefs {
         }
     }
 
-    void compound(int depth, Part part) throws IOException {
+    PoolField compound(int depth, Part part) throws IOException {
+        if (depth > 64) throw new IOException();
         String id = null, pool = null;
-        boolean pos = false, state = false;
+        boolean pos = false, state = false, poolSeen = false, poolInvalid = false;
+        int stateIndex = -1;
+        PoolField blockPool = null;
         for (int type; (type = in.readUnsignedByte()) != 0;) {
             String key = in.readUTF();
             if (part == Part.ROOT && key.equals("size")) {
@@ -83,6 +114,8 @@ class ReadStructureRefs {
                 if (palette || type != 9) throw new IOException();
                 palette = true;
                 value(type, depth + 1, key.equals("palettes") ? Part.PALETTES : Part.PALETTE);
+                for (var observation : deferredPools) poolRef(observation.state(), observation.field());
+                deferredPools.clear();
             } else if (part == Part.ROOT && key.equals("blocks")) {
                 if (blocks || type != 9) throw new IOException();
                 blocks = true;
@@ -96,13 +129,18 @@ class ReadStructureRefs {
                 pos = true;
             } else if (part == Part.BLOCK && key.equals("state")) {
                 if (state || type != 3) throw new IOException();
-                int index = in.readInt();
-                if (index < 0) throw new IOException();
-                maxState = Math.max(maxState, index);
+                stateIndex = in.readInt();
+                if (stateIndex < 0) throw new IOException();
+                maxState = Math.max(maxState, stateIndex);
                 state = true;
             } else if ((part == Part.BLOCK || part == Part.ENTITY) && key.equals("nbt")) {
                 if (type != 10) throw new IOException();
-                value(type, depth + 1, part == Part.BLOCK ? Part.BLOCK_DATA : Part.ENTITY_DATA);
+                if (part == Part.BLOCK) {
+                    PoolField next = compound(depth + 1, Part.BLOCK_DATA);
+                    if (next != null) blockPool = blockPool == null ? next : new PoolField(null, true);
+                } else {
+                    value(type, depth + 1, Part.ENTITY_DATA);
+                }
             } else if (part == Part.PALETTE && (key.equals("Name") || key.equals("id") || key.isEmpty())) {
                 if (id != null || type != 8) throw new IOException();
                 id = in.readUTF();
@@ -110,8 +148,15 @@ class ReadStructureRefs {
                 if (id != null || type != 8) throw new IOException();
                 id = in.readUTF();
             } else if (part == Part.BLOCK_DATA && key.equals("pool")) {
-                if (pool != null || type != 8) throw new IOException();
-                pool = in.readUTF();
+                if (type == 8) {
+                    String candidate = in.readUTF();
+                    if (poolSeen || (!candidate.isEmpty() && !validRef(candidate))) poolInvalid = true;
+                    else pool = candidate;
+                } else {
+                    poolInvalid = true;
+                    value(type, depth + 1, Part.OTHER);
+                }
+                poolSeen = true;
             } else if ((part == Part.BLOCK_DATA || part == Part.ENTITY_DATA) && key.equals("LootTable")) {
                 if (type != 8) throw new IOException();
                 ref("loot", in.readUTF());
@@ -119,13 +164,20 @@ class ReadStructureRefs {
                 value(type, depth + 1, Part.OTHER);
             }
         }
-        if (part == Part.BLOCK && (!pos || !state)) throw new IOException();
+        if (part == Part.BLOCK) {
+            if (!pos || !state) throw new IOException();
+            if (blockPool != null) poolRef(stateIndex, blockPool);
+        }
         if (part == Part.PALETTE) {
             if (id == null) throw new IOException();
             ref("block", id);
+            // Conservatively include a connector if any saved palette variant
+            // marks this block-state index as a jigsaw.
+            if (id.equals("minecraft:jigsaw")) jigsawStates.set(paletteIndex);
         }
-        if (part == Part.BLOCK_DATA && pool != null) ref("pool", pool);
         if (part == Part.ENTITY_DATA && id != null) ref("entity", id);
+        if (part == Part.BLOCK_DATA && poolSeen) return new PoolField(pool, poolInvalid);
+        return null;
     }
 
     void read() throws IOException {
