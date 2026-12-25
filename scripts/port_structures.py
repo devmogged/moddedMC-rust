@@ -18,6 +18,7 @@ from port_jar import CONDITIONS, Release, canonical, decode, local_data, safe_pa
 
 MAX_TEMPLATE = 8 << 20  # pack-mod.ps1 and the host's per-resource limit
 MAX_BATCH = 32 << 20
+MAX_ALIAS_CONTEXT_NODES = 65536  # bound only new context-dependent pool/template visits
 MAX_NATIVE_I32 = (1 << 31) - 1
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
@@ -209,7 +210,40 @@ def nested_loot(value):
             yield from nested_loot(child)
 
 
-def children(kind, value, *, known_optional):
+def direct_pool_aliases(structure):
+    """Resolve only the native direct alias form, with canonical names and finite chains."""
+    structure = obj(structure)
+    bindings = {}
+    for row in entries(structure.get("pool_aliases", [])):
+        row = obj(row)
+        if row.get("type") != "minecraft:direct":
+            raise ValueError("review dynamic pool alias binding")
+        if set(row) != {"type", "alias", "target"}:
+            raise ValueError("invalid direct pool alias binding")
+        try:
+            alias, target = key(row["alias"]), key(row["target"])
+        except ValueError as error:
+            raise ValueError(f"invalid direct pool alias ID: {error}") from error
+        if alias in bindings:
+            raise ValueError(f"duplicate direct pool alias {alias}")
+        bindings[alias] = target
+    # Compress resolved chains once, without recursively walking adversarial input.
+    terminal = {}
+    for alias in bindings:
+        path, seen = [], set()
+        current = alias
+        while current in bindings and current not in terminal:
+            if current in seen:
+                raise ValueError(f"cyclic direct pool alias {current}")
+            seen.add(current)
+            path.append(current)
+            current = bindings[current]
+        current = terminal.get(current, current)
+        terminal.update((name, current) for name in path)
+    return tuple(sorted(terminal.items()))
+
+
+def children(kind, value, *, known_optional, aliases=None):
     if kind == PROCESSOR:
         yield from processors(value)
         return
@@ -248,8 +282,12 @@ def children(kind, value, *, known_optional):
         if generator != "minecraft:jigsaw":
             raise ValueError(f"custom structure {generator}")
         yield POOL, value.get("start_pool")
-        if value.get("pool_aliases"):
-            raise ValueError("dynamic pool aliases")
+        if aliases is None:
+            aliases = direct_pool_aliases(value)
+        # Include every declared terminal target, even if an opaque hashed
+        # engine pool contains a connector we cannot inspect here.
+        for target in sorted({target for _, target in aliases}):
+            yield POOL, target
         biomes = value.get("biomes")
         for biome in biomes if isinstance(biomes, list) else [biomes]:
             name, _ = tag_member(biome)
@@ -329,23 +367,30 @@ def inspect(release, *, port=None, patterns=(), package=None):
     roots = [p for p in roots if not patterns or any(fnmatch.fnmatchcase(p, pattern) for pattern in patterns)]
     edges, issues, metadata, digests = {}, {}, {}, {}
     files, builtins, engine_edges = {}, {}, defaultdict(set)
-    pending = {root: SET for root in roots}
+    values = {}
+    # Only pool and template traversal depends on the owning structure's
+    # direct alias map. Share raw parsing/hash receipts across all contexts.
+    contexts, context_ids = [{}], {(): 0}
+    contextual_nodes = 0
+    pending = {(root, 0): SET for root in roots}
     with zipfile.ZipFile(release.source_path) as archive:
         while pending:
-            # Some connections exist only inside a template's jigsaw block entities.
-            # Group the frontier across every root; shared or cyclic pools are read once.
-            targets = {p for p, kind in pending.items() if kind == TEMPLATE}
+            # One NBT read per distinct template, even across alias contexts.
+            targets = {p for (p, _), kind in pending.items() if kind == TEMPLATE and p not in metadata}
             if targets:
                 metadata.update(read_templates(release, archive, source, targets))
             batch, pending = pending, {}
-            for path, kind in sorted(batch.items()):
-                edges[path] = {}
+            for node, kind in sorted(batch.items()):
+                path, context_id = node
+                edges[node] = {}
                 try:
                     if kind == TEMPLATE:
                         value = metadata[path]
                         if "review" in value:
                             raise ValueError(value["review"][0])
                         digests[path] = release.hashes["other", source[path]]
+                    elif path in values:
+                        value = values[path]
                     else:
                         if local is None and path in release.issues:
                             raise ValueError(release.issues[path])
@@ -357,9 +402,20 @@ def inspect(release, *, port=None, patterns=(), package=None):
                         else:
                             value, raw = release.data[path]
                             digest = release.hashes["data", path]
+                        values[path] = value
                         files[path] = raw
                         digests[path] = digest
-                    for child, name in children(kind, value, known_optional=known_optional):
+                    aliases = None
+                    if kind == STRUCTURE:
+                        aliases = direct_pool_aliases(value)
+                        if aliases not in context_ids:
+                            context_ids[aliases] = len(contexts)
+                            contexts.append(dict(aliases))
+                        context_id = context_ids[aliases]
+                    for child, name in children(kind, value, known_optional=known_optional, aliases=aliases):
+                        if child == POOL and context_id:
+                            name = key(name)
+                            name = contexts[context_id].get(name, name)
                         target = resource(child, name)
                         if (target.startswith("minecraft/") and target not in data
                                 and target not in source and not release_defines(target)):
@@ -370,38 +426,54 @@ def inspect(release, *, port=None, patterns=(), package=None):
                                 if not asset.is_file():
                                     raise ValueError(f"unavailable engine resource {target}")
                                 builtins[target] = hashlib.sha256(asset.read_bytes()).hexdigest()
-                            engine_edges[path].add(target)
+                            engine_edges[node].add(target)
                             continue
-                        edges[path][target] = child
-                        if target not in edges and target not in batch:
-                            pending[target] = child
+                        target_context = context_id if child in (POOL, TEMPLATE) else 0
+                        target_node = (target, target_context)
+                        if target_node not in edges and target_node not in batch and target_node not in pending:
+                            if target_context:
+                                if contextual_nodes >= MAX_ALIAS_CONTEXT_NODES:
+                                    raise ValueError("direct pool alias closure exceeds context limit")
+                                contextual_nodes += 1
+                            pending[target_node] = child
+                        edges[node][target_node] = child
                 except (ValueError, RecursionError) as error:
-                    issues[path] = str(error)
+                    issues[node] = str(error)
     if package:
-        for path, digest in digests.items():
+        for node in edges:
+            path, _ = node
+            if path not in digests:
+                continue
             kind, name = ("other", "data/" + path) if path.endswith(".nbt") else ("data", path)
             if (kind, name) not in package.hashes:
-                issues[path] = "missing from package"
-            elif package.hashes[kind, name] != digest or path in package.issues:
-                issues[path] = "package differs"
+                issues[node] = "missing from package"
+            elif package.hashes[kind, name] != digests[path] or path in package.issues:
+                issues[node] = "package differs"
 
-    # The engine rejects recursive exclusion checks. Do not stage a locally
-    # cyclic structure-set closure merely because generic graph traversal can
-    # visit it without looping (pool/template cycles are intentionally legal).
-    for path in cyclic_exclusions(edges):
-        issues.setdefault(path, "cyclic local structure-set exclusion dependency")
+    # SET-only exclusion edges are context-independent. Do not treat a valid
+    # jigsaw pool/template cycle, including one in an alias context, as a
+    # recursive structure-set placement check.
+    set_edges = {path: {child[0]: kind for child, kind in targets.items()}
+                 for (path, context), targets in edges.items()
+                 if context == 0 and path.split("/", 1)[1].startswith(SET + "/")}
+    for path in cyclic_exclusions(set_edges):
+        issues.setdefault((path, 0), "cyclic local structure-set exclusion dependency")
 
     graph = []
     for root in roots:
-        paths, stack = set(), [root]
+        nodes, stack = set(), [(root, 0)]
         while stack:
-            path = stack.pop()
-            if path not in paths:
-                paths.add(path)
-                stack.extend(edges[path])
+            node = stack.pop()
+            if node not in nodes:
+                nodes.add(node)
+                stack.extend(edges[node])
+        paths = {path for path, _ in nodes}
         row = dict(root=root, resources=sorted(paths), templates=sorted(paths & metadata.keys()),
-                   engine=sorted({target for p in paths for target in engine_edges.get(p, ())}))
-        problems = {p: issues[p] for p in sorted(paths & issues.keys())}
+                   engine=sorted({target for node in nodes for target in engine_edges.get(node, ())}))
+        by_path = defaultdict(set)
+        for node in nodes & issues.keys():
+            by_path[node[0]].add(issues[node])
+        problems = {path: "; ".join(sorted(messages)) for path, messages in sorted(by_path.items())}
         if not row["templates"] and not problems:
             problems[root] = "no local templates"
         if problems:
