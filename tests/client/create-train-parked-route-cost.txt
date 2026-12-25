@@ -18,11 +18,59 @@ cmd fill -12 151 -13 -12 151 -7 create:track[shape=zo,turn=false,waterlogged=fal
 tick 20
 cmd railway -4 151 1
 expect Create railway: Graphs=2
-cmd item replace entity Builder weapon.mainhand with create:track 16
+# Bind the original three physical straight station sites before the same real curve is attached.
+cmd gamemode survival Builder
+cmd item replace entity Builder weapon.mainhand with create:track_station 4
+cmd tp Builder -7.5 152 -0.5 90 35
+tick 15
+cmd execute if block -9 151 1 create:track[shape=xo,turn=false,waterlogged=false] if block -8 150 2 minecraft:stone if block -8 151 2 minecraft:air if data entity Builder {SelectedItemSlot:0} if data entity Builder Inventory[{Slot:0b,id:"create:track_station",count:4}] unless data entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockParkedNearPreimage
+expect CrewStockParkedNearPreimage$
+bot Builder use -9 151 1
+tick 10
+cmd execute if data entity Builder {SelectedItemSlot:0} if data entity Builder Inventory[{Slot:0b,id:"create:track_station",count:4,components:{"minecraft:custom_data":{"moddedmc:data":[B;10b,0b,0b,8b,0b,9b,100b,105b,109b,101b,110b,115b,105b,111b,110b,0b,19b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,111b,118b,101b,114b,119b,111b,114b,108b,100b,9b,0b,6b,116b,97b,114b,103b,101b,116b,3b,0b,0b,0b,3b,-1b,-1b,-1b,-9b,0b,0b,0b,-105b,0b,0b,0b,1b,1b,0b,5b,102b,114b,111b,110b,116b,1b,0b]}}}] run say CrewStockParkedNearSelected
+expect CrewStockParkedNearSelected$
+bot Builder use -8 150 2
+cmd execute if block -8 151 2 create:track_station if data block -8 151 2 {TargetTrack:[I;-1,0,-1],TargetDirection:1b} unless data block -8 151 2 Bezier if data entity Builder {SelectedItemSlot:0} if data entity Builder Inventory[{Slot:0b,id:"create:track_station",count:3}] unless data entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockParkedNearPaid
+expect CrewStockParkedNearPaid$
+cmd station -8 151 2
+expect Track Station targets -9 151 1 Connected
+cmd tp Builder -9.5 152 -8.5 180 35
+tick 15
+cmd execute if block -12 151 -10 create:track[shape=zo,turn=false,waterlogged=false] if block -10 150 -10 minecraft:stone if block -10 151 -10 minecraft:air if data entity Builder {SelectedItemSlot:0} if data entity Builder Inventory[{Slot:0b,id:"create:track_station",count:3}] unless data entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockParkedFarPreimage
+expect CrewStockParkedFarPreimage$
+bot Builder use -12 151 -10
+tick 10
+cmd execute if data entity Builder {SelectedItemSlot:0} if data entity Builder Inventory[{Slot:0b,id:"create:track_station",count:3,components:{"minecraft:custom_data":{"moddedmc:data":[B;10b,0b,0b,8b,0b,9b,100b,105b,109b,101b,110b,115b,105b,111b,110b,0b,19b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,111b,118b,101b,114b,119b,111b,114b,108b,100b,9b,0b,6b,116b,97b,114b,103b,101b,116b,3b,0b,0b,0b,3b,-1b,-1b,-1b,-12b,0b,0b,0b,-105b,-1b,-1b,-1b,-10b,1b,0b,5b,102b,114b,111b,110b,116b,1b,0b]}}}] run say CrewStockParkedFarSelected
+expect CrewStockParkedFarSelected$
+bot Builder use -10 150 -10
+cmd execute if block -10 151 -10 create:track_station if data block -10 151 -10 {TargetTrack:[I;-2,0,0],TargetDirection:1b} unless data block -10 151 -10 Bezier if data entity Builder {SelectedItemSlot:0} if data entity Builder Inventory[{Slot:0b,id:"create:track_station",count:2}] unless data entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockParkedFarPaid
+expect CrewStockParkedFarPaid$
+cmd station -10 151 -10
+expect Track Station targets -12 151 -10 Connected
+cmd tp Builder -6.5 152 -0.5 90 35
+tick 15
+cmd execute if block -8 151 1 create:track[shape=xo,turn=false,waterlogged=false] if block -7 150 2 minecraft:stone if block -7 151 2 minecraft:air if data entity Builder {SelectedItemSlot:0} if data entity Builder Inventory[{Slot:0b,id:"create:track_station",count:2}] unless data entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockParkedBystanderPreimage
+expect CrewStockParkedBystanderPreimage$
+bot Builder use -8 151 1
+tick 10
+cmd execute if data entity Builder {SelectedItemSlot:0} if data entity Builder Inventory[{Slot:0b,id:"create:track_station",count:2,components:{"minecraft:custom_data":{"moddedmc:data":[B;10b,0b,0b,8b,0b,9b,100b,105b,109b,101b,110b,115b,105b,111b,110b,0b,19b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,111b,118b,101b,114b,119b,111b,114b,108b,100b,9b,0b,6b,116b,97b,114b,103b,101b,116b,3b,0b,0b,0b,3b,-1b,-1b,-1b,-8b,0b,0b,0b,-105b,0b,0b,0b,1b,1b,0b,5b,102b,114b,111b,110b,116b,1b,0b]}}}] run say CrewStockParkedBystanderSelected
+expect CrewStockParkedBystanderSelected$
+bot Builder use -7 150 2
+cmd execute if block -7 151 2 create:track_station if data block -7 151 2 {TargetTrack:[I;-1,0,-1],TargetDirection:1b} unless data block -7 151 2 Bezier if data entity Builder {SelectedItemSlot:0} if data entity Builder Inventory[{Slot:0b,id:"create:track_station",count:1}] unless data entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockParkedBystanderPaid
+expect CrewStockParkedBystanderPaid$
+cmd station -7 151 2
+expect Track Station targets -8 151 1 Connected
+cmd execute if data entity Builder {SelectedItemSlot:0} if data entity Builder Inventory[{Slot:0b,id:"create:track_station",count:1}] unless data entity Builder Inventory[{Slot:8b}] run say CrewStockParkedOriginalHand
+expect CrewStockParkedOriginalHand$
+cmd gamemode creative Builder
+cmd item replace entity Builder hotbar.8 with create:track 16
+bot Builder hotbar 8
 cmd tp Builder -3.5 152 -0.5 90 35
 bot Builder await-teleport
+cmd execute if data entity Builder {SelectedItemSlot:8} if data entity Builder Inventory[{Slot:8b,id:"create:track",count:16}] unless data entity Builder Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockParkedCurveHand
+expect CrewStockParkedCurveHand$
 bot Builder use -4 151 1 up
-cmd data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd data get entity Builder Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data"
 expect entity data: \[B;
 cmd tp Builder -11.5 152 -4.5 180 35
 bot Builder await-teleport
@@ -30,52 +78,50 @@ bot Builder use -12 151 -7 up
 tick 20
 cmd railway -4 151 1
 expect Create railway: Graphs=1 .* Curves=1$
+cmd execute if block -4 151 1 create:track[shape=xo,turn=true,waterlogged=false] if block -12 151 -7 create:track[shape=zo,turn=true,waterlogged=false] if data entity Builder {SelectedItemSlot:8} if data entity Builder Inventory[{Slot:8b,id:"create:track",count:16}] unless data entity Builder Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStockParkedCurveEndpoints
+expect CrewStockParkedCurveEndpoints$
+cmd item replace entity Builder hotbar.8 with minecraft:air
+bot Builder hotbar 0
 cmd gamemode survival Builder
-cmd item replace entity Builder weapon.mainhand with create:track_station 4
-cmd tp Builder -7.5 152 -0.5 90 35
-tick 15
-bot Builder use -9 151 1
-tick 10
-bot Builder use -8 150 2
+cmd tp Builder -6.5 152 -0.5 90 35
+bot Builder await-teleport
+cmd execute if data entity Builder {SelectedItemSlot:0} if data entity Builder Inventory[{Slot:0b,id:"create:track_station",count:1}] unless data entity Builder Inventory[{Slot:8b}] run say CrewStockParkedOriginalHandRestored
+expect CrewStockParkedOriginalHandRestored$
+cmd execute if block -8 151 2 create:track_station if data block -8 151 2 {TargetTrack:[I;-1,0,-1],TargetDirection:1b} unless data block -8 151 2 Bezier run say CrewStockParkedNearAfterCurve
+expect CrewStockParkedNearAfterCurve$
 cmd station -8 151 2
 expect Track Station targets -9 151 1 Connected
-cmd tp Builder -9.5 152 -8.5 180 35
-tick 15
-bot Builder use -12 151 -10
-tick 10
-bot Builder use -10 150 -10
+cmd execute if block -10 151 -10 create:track_station if data block -10 151 -10 {TargetTrack:[I;-2,0,0],TargetDirection:1b} unless data block -10 151 -10 Bezier run say CrewStockParkedFarAfterCurve
+expect CrewStockParkedFarAfterCurve$
 cmd station -10 151 -10
 expect Track Station targets -12 151 -10 Connected
-cmd tp Builder -4.5 152 -0.5 90 35
-tick 15
-bot Builder use -6 151 1
-tick 10
-bot Builder use -5 150 2
-cmd station -5 151 2
-expect Track Station targets -6 151 1 Connected
+cmd execute if block -7 151 2 create:track_station if data block -7 151 2 {TargetTrack:[I;-1,0,-1],TargetDirection:1b} unless data block -7 151 2 Bezier run say CrewStockParkedBystanderAfterCurve
+expect CrewStockParkedBystanderAfterCurve$
+cmd station -7 151 2
+expect Track Station targets -8 151 1 Connected
 cmd item replace entity Builder weapon.mainhand with minecraft:air
 tick 10
-bot Builder use -5 151 2
-cmd station -5 151 2
+bot Builder use -7 151 2
+cmd station -7 151 2
 expect Assembling$
 cmd item replace entity Builder weapon.mainhand with create:railway_casing
 tick 10
-bot Builder use -5 151 1
-cmd execute if block -5 152 1 create:small_bogey[axis=x]
+bot Builder use -7 151 1
+cmd execute if block -7 152 1 create:small_bogey[axis=x]
 expect ^Test passed$
-cmd setblock -5 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock -7 153 1 create:controls[facing=east,open=false,waterlogged=false]
 cmd item replace entity Builder weapon.mainhand with create:super_glue
 tick 10
-bot Builder use -5 152 1 south
+bot Builder use -7 152 1 south
 tick 10
-bot Builder use -5 153 1 south
-cmd execute if entity @e[type=minecraft:marker,x=-4.5,y=152,z=1.5,distance=..0.25] run say parked_train_glued
+bot Builder use -7 153 1 south
+cmd execute if entity @e[type=minecraft:marker,x=-6.5,y=152,z=1.5,distance=..0.25] run say parked_train_glued
 expect \bparked_train_glued$
 cmd item replace entity Builder weapon.mainhand with minecraft:air
 bot Builder input sneak
 tick 10
-bot Builder use -5 151 2
-cmd station -5 151 2
+bot Builder use -7 151 2
+cmd station -7 151 2
 expect Docked Carriages=1 WheelPoints=2$
 bot Builder input none
 cmd item replace entity Builder weapon.mainhand with create:track_station
@@ -183,8 +229,8 @@ cmd station -10 151 -10
 expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2
 cmd station -8 151 2
 expect ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$
-cmd station -5 151 2
-expect ^Track Station targets -6 151 1 .* Docked Carriages=1 WheelPoints=2$
+cmd station -7 151 2
+expect ^Track Station targets -8 151 1 .* Docked Carriages=1 WheelPoints=2$
 client camera {"pos":[-8.5,151,-8.5],"yaw":104,"pitch":-5}
 client wait_chunks
 client look_at {"pos":[-11.5,152.5,-9.5]}
@@ -197,8 +243,8 @@ client wait_chunks
 tick 100
 cmd station -10 151 -10
 expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2
-cmd station -5 151 2
-expect ^Track Station targets -6 151 1 .* Docked Carriages=1 WheelPoints=2$
+cmd station -7 151 2
+expect ^Track Station targets -8 151 1 .* Docked Carriages=1 WheelPoints=2$
 client camera {"pos":[-8.5,151,-8.5],"yaw":104,"pitch":-5}
 client wait_chunks
 client look_at {"pos":[-11.5,152.5,-9.5]}

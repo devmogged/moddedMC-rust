@@ -132,10 +132,10 @@ botstart tester
 wait 6
 expect \[bot\] joined as tester
 cmd tp tester 2441.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2441\.5.*2451\.5
 wait 2
-cmd station 2440 100 2450
-wait 0.5
-expect Track Station targets 2439 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+await-cmd 25 LegacyTrainArrivalColdPhysicalLoaded$ && execute if loaded 2439 100 2449 if loaded 2440 100 2450 if block 2439 100 2449 create:track if block 2440 100 2450 create:track_station run say LegacyTrainArrivalColdPhysicalLoaded
+await-cmd 20 Track Station targets 2439 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
 bot expect entity minecraft:block_display near 2440.5 101.5 2449.5 within 0.05 count 2
 bot expect riding none
 wait 0.5

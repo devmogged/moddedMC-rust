@@ -91,9 +91,19 @@ bot input sneak
 bot use 2440 100 2450
 await 8 Reclaimed the Train Schedule
 bot input none
+await-cmd 12 DepotProgressActualReclaimedProgram$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:schedule",count:1}]} if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,x=2440.5,y=101,z=2450.5,distance=..2,nbt={Item:{id:"create:schedule"}}] run say DepotProgressActualReclaimedProgram
+await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+# Drop the actual returned itinerary from the same payer above the Station's own Depot, matching the already passed physical ground and arrival scenarios.
+cmd tp tester 2440.5 102.5 2450.5 0 90
+await 8 \[bot\] teleported to .*2440\.5.*2450\.5
+bot drop-item
+await 8 ^\[bot\] did: drop-item$
+wait 0.3
 cmd tp tester 2440.5 101 2452.5 180 28
 await 8 \[bot\] teleported to .*2440\.5.*2452\.5
 await-cmd 12 Auto Schedule ready$ && station 2440 100 2450
+await-cmd 12 DepotProgressRealLandedProgramPaid$ && execute unless data entity tester Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,x=2440.5,y=101,z=2450.5,distance=..2,nbt={Item:{id:"create:schedule"}}] run say DepotProgressRealLandedProgramPaid
 await-cmd 12 Docked Carriages=1 WheelPoints=2 Waiting for redstone Auto Schedule ready$ && station 2440 100 2450
 await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={create:conductor=true}]
 await-cmd 8 No items were found && clear tester create:schedule 0
@@ -110,6 +120,7 @@ await 8 \[bot\] teleported to .*2440\.5.*2452\.5
 bot use 2440 100 2450 south
 await 8 Train Station schedule template returned
 await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
 bot use-item main
 await 8 \[bot\] dialog button: Reset schedule progress \(stop 2\)
 reject-log (?i)panicked|trapped|could not save|\[bot\] error

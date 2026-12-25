@@ -3,60 +3,60 @@ mods target/mods/create.mmc
 start
 botstart tester
 steps create-train-fork-stations
-cmd tp tester 2443.5 101 2447.5 90 35
-await 8 \[bot\] teleported to .*2443\.5.*2447\.5
+cmd tp tester 2441.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2441\.5.*2447\.5
 wait 0.75
-await-cmd 12 CrewStraightStationParkedPreimage$ && execute if block 2442 100 2449 create:track[shape=xo,turn=false,waterlogged=false] if block 2443 99 2450 minecraft:stone if block 2443 100 2450 minecraft:air if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:2}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStraightStationParkedPreimage
-bot use 2442 100 2449
-await 8 ^\[bot\] did: use 2442 100 2449$
-await-cmd 12 CrewStraightStationParkedSelected$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:2,components:{"minecraft:custom_data":{"moddedmc:data":[B;10b,0b,0b,8b,0b,9b,100b,105b,109b,101b,110b,115b,105b,111b,110b,0b,19b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,111b,118b,101b,114b,119b,111b,114b,108b,100b,9b,0b,6b,116b,97b,114b,103b,101b,116b,3b,0b,0b,0b,3b,0b,0b,9b,-118b,0b,0b,0b,100b,0b,0b,9b,-111b,1b,0b,5b,102b,114b,111b,110b,116b,1b,0b]}}}] run say CrewStraightStationParkedSelected
+await-cmd 12 CrewStraightStationParkedPreimage$ && execute if block 2440 100 2449 create:track[shape=xo,turn=false,waterlogged=false] if block 2441 99 2450 minecraft:stone if block 2441 100 2450 minecraft:air if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:2}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStraightStationParkedPreimage
+bot use 2440 100 2449
+await 8 ^\[bot\] did: use 2440 100 2449$
+await-cmd 12 CrewStraightStationParkedSelected$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:2,components:{"minecraft:custom_data":{"moddedmc:data":[B;10b,0b,0b,8b,0b,9b,100b,105b,109b,101b,110b,115b,105b,111b,110b,0b,19b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,111b,118b,101b,114b,119b,111b,114b,108b,100b,9b,0b,6b,116b,97b,114b,103b,101b,116b,3b,0b,0b,0b,3b,0b,0b,9b,-120b,0b,0b,0b,100b,0b,0b,9b,-111b,1b,0b,5b,102b,114b,111b,110b,116b,1b,0b]}}}] run say CrewStraightStationParkedSelected
 wait 0.5
-bot use 2443 99 2450
-await 8 ^\[bot\] did: use 2443 99 2450$
-await-cmd 12 CrewStraightStationParkedPaid$ && execute if block 2443 100 2450 create:track_station if data block 2443 100 2450 {TargetTrack:[I;-1,0,-1],TargetDirection:1b} unless data block 2443 100 2450 Bezier if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:1}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStraightStationParkedPaid
-await-cmd 8 Track Station targets 2442 100 2449 Connected && station 2443 100 2450
+bot use 2441 99 2450
+await 8 ^\[bot\] did: use 2441 99 2450$
+await-cmd 12 CrewStraightStationParkedPaid$ && execute if block 2441 100 2450 create:track_station if data block 2441 100 2450 {TargetTrack:[I;-1,0,-1],TargetDirection:1b} unless data block 2441 100 2450 Bezier if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:1}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say CrewStraightStationParkedPaid
+await-cmd 8 Track Station targets 2440 100 2449 Connected && station 2441 100 2450
 steps create-train-connect-prebound-fork-curve
 await-cmd 12 CrewRemainingPaidStations1AfterCurve$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:1}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say CrewRemainingPaidStations1AfterCurve
 await-cmd 12 CrewStraightStationNearAfterCurve$ && execute if block 2440 100 2450 create:track_station if data block 2440 100 2450 {TargetTrack:[I;-1,0,-1],TargetDirection:1b} unless data block 2440 100 2450 Bezier run say CrewStraightStationNearAfterCurve
 await-cmd 8 Track Station targets 2439 100 2449 Connected && station 2440 100 2450
 await-cmd 12 CrewStraightStationBranchAfterCurve$ && execute if block 2438 100 2438 create:track_station if data block 2438 100 2438 {TargetTrack:[I;-2,0,0],TargetDirection:1b} unless data block 2438 100 2438 Bezier run say CrewStraightStationBranchAfterCurve
 await-cmd 8 Track Station targets 2436 100 2438 Connected && station 2438 100 2438
-await-cmd 12 CrewStraightStationParkedAfterCurve$ && execute if block 2443 100 2450 create:track_station if data block 2443 100 2450 {TargetTrack:[I;-1,0,-1],TargetDirection:1b} unless data block 2443 100 2450 Bezier run say CrewStraightStationParkedAfterCurve
-await-cmd 8 Track Station targets 2442 100 2449 Connected && station 2443 100 2450
-cmd tp tester 2443.5 101 2447.5 90 35
-await 8 \[bot\] teleported to .*2443\.5.*2447\.5
+await-cmd 12 CrewStraightStationParkedAfterCurve$ && execute if block 2441 100 2450 create:track_station if data block 2441 100 2450 {TargetTrack:[I;-1,0,-1],TargetDirection:1b} unless data block 2441 100 2450 Bezier run say CrewStraightStationParkedAfterCurve
+await-cmd 8 Track Station targets 2440 100 2449 Connected && station 2441 100 2450
+cmd tp tester 2441.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2441\.5.*2447\.5
 cmd item replace entity tester weapon.mainhand with minecraft:air
 wait 0.5
-bot use 2443 100 2450
-await-cmd 8 Assembling$ && station 2443 100 2450
+bot use 2441 100 2450
+await-cmd 8 Assembling$ && station 2441 100 2450
 cmd item replace entity tester weapon.mainhand with create:railway_casing
 wait 0.5
-bot use 2443 100 2449
-await-cmd 8 ^Test passed$ && execute if block 2443 101 2449 create:small_bogey[axis=x]
-cmd setblock 2443 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+bot use 2441 100 2449
+await-cmd 8 ^Test passed$ && execute if block 2441 101 2449 create:small_bogey[axis=x]
+cmd setblock 2441 102 2449 create:controls[facing=east,open=false,waterlogged=false]
 cmd item replace entity tester weapon.mainhand with create:super_glue
 wait 0.5
-bot use 2443 101 2449 south
+bot use 2441 101 2449 south
 wait 0.5
-bot use 2443 102 2449 south
-await-cmd 8 \bparked_train_glued$ && execute if entity @e[type=minecraft:marker,x=2443.5,y=101,z=2449.5,distance=..0.25] run say parked_train_glued
+bot use 2441 102 2449 south
+await-cmd 8 \bparked_train_glued$ && execute if entity @e[type=minecraft:marker,x=2441.5,y=101,z=2449.5,distance=..0.25] run say parked_train_glued
 cmd item replace entity tester weapon.mainhand with minecraft:air
 bot input sneak
 wait 0.5
-bot use 2443 100 2450
-await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2443 100 2450
+bot use 2441 100 2450
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2441 100 2450
 bot input none
 steps create-train-fork-service
 await-cmd 35 ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2438
 await-cmd 8 ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
-await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2443 100 2450
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2441 100 2450
 bot quit
 stop
 start
 botstart tester
 await 25 \[bot\] joined as tester
 await-cmd 25 ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2438
-await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2443 100 2450
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2441 100 2450
 bot quit
 stop
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:

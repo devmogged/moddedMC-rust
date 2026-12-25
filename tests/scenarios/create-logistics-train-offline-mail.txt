@@ -161,8 +161,18 @@ bot input sneak
 wait 0.5
 bot use 2440 100 2450
 await 5 Reclaimed the Train Schedule
+# A returned itinerary is a real held item. Preserve it and disassemble with a separately verified empty hand, as the existing moving-restart control does.
+await-cmd 12 OfflineMailReturnedProgramAndEmptyHand$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:schedule",count:1}]} if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:8b}] run say OfflineMailReturnedProgramAndEmptyHand
+await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 12 OfflineMailActualEmptySelectedHand$ && execute if data entity tester {SelectedItemSlot:8,Inventory:[{Slot:0b,id:"create:schedule",count:1}]} unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] run say OfflineMailActualEmptySelectedHand
 bot use 2440 100 2450
 await-cmd 8 ^Test passed && execute if block 2441 101 2449 minecraft:chest[type=single]
+await-cmd 8 OfflineMailPhysicalProgramRetained$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:8b}] run say OfflineMailPhysicalProgramRetained
+await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 await-cmd 8 minecraft:iron_ingot && data get block 2441 101 2449 Items[{Slot:0b}].id
 await-cmd 8 block data: 3$ && data get block 2441 101 2449 Items[{Slot:0b}].count
 await-cmd 8 block data:.*Return.*count: 9.*minecraft:lapis_lazuli && data get block 2441 101 2449 Items
