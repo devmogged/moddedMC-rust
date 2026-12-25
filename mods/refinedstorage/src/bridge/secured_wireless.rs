@@ -166,6 +166,35 @@ pub(super) fn source_root(
     net: &network::Network,
     sender: Pos,
 ) -> bool {
+    net.nodes.len() == 3 && finite_source_contacts(api, world, net, sender)
+}
+
+/// The protected Monitor is one additional, directly attached task owner.
+/// The caller checks this shape on both the raw and usable networks.
+pub(super) fn monitor_source_root(
+    api: Runtime,
+    world: World<'_>,
+    net: &network::Network,
+    sender: Pos,
+) -> Option<Pos> {
+    if net.nodes.len() != 4 || !finite_source_contacts(api, world, net, sender) {
+        return None;
+    }
+    let providers = crate::autocrafters(net);
+    let [provider] = providers.as_slice() else {
+        return None;
+    };
+    (0..6)
+        .any(|face| network::neighbor(net.controller, face) == Some(*provider))
+        .then_some(*provider)
+}
+
+fn finite_source_contacts(
+    api: Runtime,
+    world: World<'_>,
+    net: &network::Network,
+    sender: Pos,
+) -> bool {
     let [bank] = net.storage_blocks.as_slice() else {
         return false;
     };
@@ -181,7 +210,6 @@ pub(super) fn source_root(
     definition.base() == "refinedstorage:controller"
         && !tier.fluid()
         && !tier.unlimited()
-        && net.nodes.len() == 3
         && net
             .nodes
             .get(&sender)
