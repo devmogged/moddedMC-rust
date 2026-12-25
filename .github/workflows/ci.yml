@@ -376,3 +376,82 @@ jobs:
               and all(to_entries[];
                 .value.result == "success"
                 or (.value.result == "skipped" and $gates[$renamed[.key] // .key] == "false"))' > /dev/null
+
+  # Temporary, non-required acceptance for the separate #602 engine draft.
+  # Do not change the regular Recruits gitlink or use this job as a release gate.
+  recruits-daytime-bed-pair:
+    name: Recruits ordered bed (isolated engine draft)
+    if: github.event_name == 'pull_request' && github.repository == 'devmogged/moddedMC-rust' && github.event.pull_request.number == 3780 && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+    env:
+      PAIR_HEAD: '3898712a352c2c32dad9a0449065fbfb17bfd0b6'
+      PAIR_TREE: '8d0e92f4df3683b756e0a11a2990a5bb28bc93f9'
+      PAIR_ENGINE: '3709780af257e47b29663ac19158e317cbeab64c'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - name: Read only the immutable acceptance subject
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.PAIR_HEAD }}
+          persist-credentials: false
+          submodules: false
+      - name: Verify candidate tree and exact engine gitlink
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PAIR_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$PAIR_TREE"
+          test "$(git rev-parse HEAD:engine/pumpkin)" = "$PAIR_ENGINE"
+          test "$(git config -f .gitmodules --get submodule.engine/pumpkin.url)" = "https://github.com/devmogged/mmc-engine.git"
+      - name: Read only the matching engine
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: devmogged/mmc-engine
+          ref: ${{ env.PAIR_ENGINE }}
+          path: engine/pumpkin
+          persist-credentials: false
+          submodules: false
+      - name: Verify pair and official stock server data
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$PAIR_ENGINE"
+          printf 'Consumer %s\nTree %s\nEngine %s\n' "$PAIR_HEAD" "$PAIR_TREE" "$PAIR_ENGINE" >> "$GITHUB_STEP_SUMMARY"
+          jar="$RUNNER_TEMP/recruits-stock-26-3.jar"
+          sha1=33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c
+          curl -fsSL --retry 2 "https://piston-data.mojang.com/v1/objects/$sha1/server.jar" -o "$jar"
+          printf '%s  %s\n' "$sha1" "$jar" | sha1sum --check
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+          echo "MODDEDMC_ASSET_JARS=$jar" >> "$GITHUB_ENV"
+      - name: Test the exact consumer and build the paired stock host
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p recruits
+          cargo clippy --locked -p recruits --all-targets -- -D warnings
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          mods="$RUNNER_TEMP/recruits-ordered-bed-mods"
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$mods"
+          sha256sum engine/target/debug/pack-dev engine/target/debug/moddedmc-bot "$mods/recruits.mmc" >> "$GITHUB_STEP_SUMMARY"
+      - name: Exercise the actual bed, owners, replacement and unload
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=0
+          port=30420
+          for scenario in rest ordered-rest-day ordered-rest-handoff ordered-rest-replacement ordered-rest-unload ordered-rest-boundary; do
+            root="run/paired-recruits-$scenario"
+            if pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/recruits-$scenario.txt" -RunDir "$root" -Port "$port" -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$PWD/engine/target/debug/pack-dev" -BotExe "$PWD/engine/target/debug/moddedmc-bot" -ModsDirectory "$RUNNER_TEMP/recruits-ordered-bed-mods"; then
+              printf '%s: passed\n' "$scenario" >> "$GITHUB_STEP_SUMMARY"
+            else
+              printf '%s: failed\n' "$scenario" >> "$GITHUB_STEP_SUMMARY"
+              status=1
+            fi
+            port=$((port + 1))
+          done
+          exit "$status"
+
