@@ -53,7 +53,7 @@ import java.util.*;
 /** One long-lived Fabric gametest; its own thread drives only Fabric's in-client input. */
 public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
-        "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
+        "disconnect", "reconnect", "wait_ticks", "wait_position", "arm_landing", "assert_landing", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "set_control_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
         "assert_display_cycle", "assert_block_part", "assert_map_waypoint",
@@ -155,6 +155,7 @@ public final class Testkit implements FabricClientGameTest {
     private void disconnect() {
         ctx.runOnClient(mc -> {
             ControlKey.clear();
+            Observations.clearLanding();
             MovingAudioObservation.clear();
             if (mc.level != null || mc.getConnection() != null) mc.disconnect(new TitleScreen(), false);
             else mc.gui.setScreen(new TitleScreen());
@@ -1939,6 +1940,29 @@ public final class Testkit implements FabricClientGameTest {
             case "wait_ticks" -> {
                 int n = Wire.integer(a, "ticks", 0, 100000); waitTicks(r, n);
                 yield Wire.object("elapsed_ticks", n);
+            }
+            case "arm_landing" -> {
+                requireConnected();
+                Vec3 pad = position(a);
+                if (!a.has("crouching")) throw new IllegalArgumentException("Expected crouching");
+                boolean crouching = bool(a, "crouching", false);
+                Observations.armLanding(new LandingObservation(pad.x, pad.y, pad.z, crouching));
+                yield Wire.object("armed", true);
+            }
+            case "assert_landing" -> {
+                requireConnected();
+                double min = number(a.get("min_rise")), max = number(a.get("max_rise"));
+                if (min < 0 || max < min || max > 16) throw new IllegalArgumentException("Invalid rebound range");
+                try {
+                    LandingObservation landing;
+                    while ((landing = Observations.finishedLanding()) == null) { check(r); tick(); }
+                    if (landing.error() != null) throw fail("ASSERTION", landing.error());
+                    double rise = landing.peakRise();
+                    if (rise < min || rise > max)
+                        throw fail("ASSERTION", "Measured rebound " + rise + " outside [" + min + ", " + max + "]");
+                    yield Wire.object("start_y", landing.startY(), "contact_y", landing.contactY(),
+                            "peak_rise", rise, "ticks_after_contact", landing.observedTicks(), "crouching", landing.crouching);
+                } finally { Observations.clearLanding(); }
             }
             case "wait_position" -> {
                 requireConnected();

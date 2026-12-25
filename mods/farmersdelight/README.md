@@ -35,6 +35,21 @@ when both are already bundled. Keep the JAR, generated ZIP and native binary
 out of Git. Run `python -B mods/farmersdelight/tests/test_pie_assets.py` for
 offline regressions.
 
+## Focused gameplay checks
+
+Run these stock-server scenarios with one freshly packed Farmer's Delight mod.
+The two mining scenarios check different things, so a headless pass does not replace the client pass.
+
+| Scenario | What it verifies |
+| --- | --- |
+| `tests/scenarios/farmersdelight-bale-orientations.txt` | Paid Survival placement against all six faces, rice facing and straw axis, then the same twelve blocks after restart. |
+| `tests/scenarios/farmersdelight-cooking-pot-mining.txt` | Aborting a pot break leaves it intact. Bare-hand dry mining and waterlogged pickaxe mining each return one pot; the wet block restores source water and the marked tool loses one durability. |
+| `tests/client/farmersdelight-cooking-pot-mining.txt` | A real client targets dry and wet pots; checks mining progress, sounds and drops against a vanilla string control. |
+| `tests/client/farmersdelight-safety-net-landing.txt` | Compares three equal-distance Survival drops: ordinary slab, upright net, and crouched net. A client-only observer records the fall and 28 ticks after landing, while the server independently records health. |
+
+The last two need the matching Companion and client-testkit; use the existing isolated
+`scripts/client.ps1` or Linux graphical harness. A cache or pack inspection is not these tests.
+
 ## Compare placed blocks with release strength overrides
 
 In 1.21.1-1.3.4 the rope post, rope gate, cutting board, organic compost and

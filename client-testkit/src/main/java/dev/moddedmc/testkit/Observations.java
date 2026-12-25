@@ -28,6 +28,12 @@ public final class Observations {
     public static final boolean ENABLED = System.getenv("MODDEDMC_TESTKIT_TOKEN") != null
         && System.getenv("MODDEDMC_TESTKIT_RUN_DIR") != null;
     private static long tick;
+    private static LandingObservation landing;
+    static synchronized void armLanding(LandingObservation next) { landing = next; }
+    static synchronized LandingObservation finishedLanding() {
+        return landing != null && landing.done() ? landing : null;
+    }
+    static synchronized void clearLanding() { landing = null; }
     private record AmbientSample(long tick, int count) {}
     private static final Map<net.minecraft.world.entity.Entity, AmbientSample> ambient = new IdentityHashMap<>();
     private static boolean sawWindow, unsafeFocus;
@@ -46,9 +52,14 @@ public final class Observations {
     private static long[] intervals;
     private static int frameCount;
 
-    public static synchronized void tick() {
+    public static synchronized void tick(net.minecraft.client.Minecraft client) {
         if (!ENABLED) return;
         tick++;
+        if (landing != null && !landing.done()) {
+            var player = client.player;
+            if (player == null) clearLanding();
+            else landing.sample(player.getX(), player.getY(), player.getZ(), player.isShiftKeyDown());
+        }
         ambient.entrySet().removeIf(entry -> entry.getValue().tick() < tick - 1 || entry.getKey().isRemoved());
         events.headMap(tick - HISTORY_TICKS, false).clear();
     }

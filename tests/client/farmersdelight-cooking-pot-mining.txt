@@ -8,6 +8,7 @@ start
 cmd difficulty peaceful
 cmd fill 0 149 0 15 149 12 minecraft:stone
 cmd fill 0 150 0 15 154 12 minecraft:air
+cmd fill 6 150 0 6 150 12 minecraft:stone
 cmd setblock 3 150 6 farmersdelight:cooking_pot[facing=north,support=none,waterlogged=false]
 cmd setblock 8 150 6 farmersdelight:cooking_pot[facing=east,support=none,waterlogged=true]
 client join
@@ -35,15 +36,15 @@ cmd clear TestClient farmersdelight:cooking_pot 0
 expect ^Found 1 matching item
 cmd clear TestClient farmersdelight:cooking_pot
 # A non-reserved string still breaks instantly by hand.
-cmd setblock 13 150 6 minecraft:tripwire
+cmd setblock 2 150 11 minecraft:tripwire
 cmd item replace entity TestClient hotbar.0 with minecraft:air
-client camera {"pos":[13.5,150,3.5],"yaw":0,"pitch":25}
+client camera {"pos":[2.5,150,8.5],"yaw":0,"pitch":25}
 client-step 12 wait_ticks {"ticks":10}
-client look_at {"pos":[13.5,150.075,6.5]}
-client assert_result {"pointer":"/target/block_pos","equals":[13,150,6]}
+client look_at {"pos":[2.5,150.075,11.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,11]}
 client-step 4 attack {"ticks":1}
 client-step 10 wait_ticks {"ticks":8}
-cmd execute if block 13 150 6 minecraft:air
+cmd execute if block 2 150 11 minecraft:air
 expect ^Test passed
 client camera {"pos":[8.5,150,3.5],"yaw":0,"pitch":25}
 cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=11,minecraft:custom_data={PotTrial:4502}]
