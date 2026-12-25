@@ -26,6 +26,8 @@ use crate::{
     limited, release_settings as release, shulkers, stack_upgrades,
 };
 
+mod batch_push;
+
 const BASIC: &str = "sophisticatedstorage:hopper_upgrade";
 const ADVANCED: &str = "sophisticatedstorage:advanced_hopper_upgrade";
 pub(crate) const MAX_FILTER_SLOTS: usize = 8;
@@ -435,6 +437,14 @@ fn transfer(
     if !world.read(&[vanilla], &mut state) || state[0] == content::UNLOADED_STATE {
         return false;
     }
+    if push && container.shared_bank_id().is_none()
+        && !compression::has_mode(inventory.entity_data())
+        && let Some(result) = batch_push::try_push(
+            world, &container, &inventory, (vanilla, face, state[0]), hopper, config,
+        )
+    {
+        return result;
+    }
     let target = if let Some(block) = api.containers.at(world, vanilla, face) {
         // A full/empty block handler still wins over an intersecting vehicle.
         Endpoint::Block(block)
@@ -603,6 +613,35 @@ struct Transfer {
     voided: bool,
 }
 
+fn push_matches(
+    target: &Endpoint<'_>,
+    slots: u32,
+    inventory: &Inventory,
+    hopper: Hopper,
+    config: Option<&Compound>,
+    template: &[u8],
+) -> Option<bool> {
+    let Some(config) = config else { return Some(true) };
+    let stack = crate::inventory::decode_stack(template)?;
+    let id = filters::item_id(&stack)?;
+    let policy = filters::FilterKind::Contents.resolve(config);
+    Some(if policy.list == filters::ListMode::Storage {
+        (0..slots).any(|slot| {
+            target.stack(slot)
+                .and_then(|item| crate::inventory::decode_stack(&item))
+                .is_some_and(|sample| filters::matches_sample(config, &stack, id, &sample))
+        })
+    } else {
+        policy.matches_filter(
+            hopper.effective_filter_slots(true, config),
+            config,
+            inventory,
+            &stack,
+            id,
+        )
+    })
+}
+
 /// Native vehicle quotes and payment both require the exact stack encoding;
 /// digital inventory and recipe projections omit an empty component patch.
 fn plan_push(
@@ -641,29 +680,8 @@ fn plan_push(
                 batch
             }
         };
-        if let Some(config) = config {
-            let stack = crate::inventory::decode_stack(&template)?;
-            let id = filters::item_id(&stack)?;
-            let policy = filters::FilterKind::Contents.resolve(config);
-            let allowed = if policy.list == filters::ListMode::Storage {
-                (0..slots).any(|slot| {
-                    target
-                        .stack(slot)
-                        .and_then(|item| crate::inventory::decode_stack(&item))
-                        .is_some_and(|sample| filters::matches_sample(config, &stack, id, &sample))
-                })
-            } else {
-                policy.matches_filter(
-                    hopper.effective_filter_slots(true, config),
-                    config,
-                    inventory,
-                    &stack,
-                    id,
-                )
-            };
-            if !allowed {
-                continue;
-            }
+        if !push_matches(target, slots, inventory, hopper, config, &template)? {
+            continue;
         }
         let offered = count.min(hopper.limit);
         let bytes = native_stack(&limited::remainder(&template, offered as i32)?)?;
