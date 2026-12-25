@@ -1,12 +1,16 @@
 //! Bounded resource-pack object framing, shared by the game-connection transport and its tests.
 pub(super) const REQUEST_SIZE: usize = 37;
+const SLICE_REQUEST_SIZE: usize = REQUEST_SIZE + 4;
 pub(super) const CHUNK_SIZE: usize = 64 * 1024;
+pub(super) const ARCHIVE_SLICE_SIZE: u64 = 4 * 1024 * 1024;
+pub(super) const MAX_ARCHIVE_SIZE: u64 = 64 * 1024 * 1024;
 const HEADER: usize = 12;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum Kind {
     Manifest,
     Asset,
+    ArchiveSlice(u32),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -18,22 +22,42 @@ pub(super) struct Request {
 
 impl Request {
     pub(super) fn decode(bytes: &[u8]) -> Option<Self> {
-        let bytes: &[u8; REQUEST_SIZE] = bytes.try_into().ok()?;
-        let (id, rest) = bytes.split_first_chunk::<4>()?;
-        let id = u32::from_be_bytes(*id);
+        let id = u32::from_be_bytes(bytes.get(..4)?.try_into().ok()?);
         if id == 0 || id > i32::MAX as u32 {
             return None;
         }
-        let kind = match *rest.first()? {
-            0 => Kind::Manifest,
-            1 => Kind::Asset,
+        let kind = match (*bytes.get(4)?, bytes.len()) {
+            (0, REQUEST_SIZE) => Kind::Manifest,
+            (1, REQUEST_SIZE) => Kind::Asset,
+            (2, SLICE_REQUEST_SIZE) => {
+                let slice = u32::from_be_bytes(bytes.get(REQUEST_SIZE..)?.try_into().ok()?);
+                if u64::from(slice) >= MAX_ARCHIVE_SIZE / ARCHIVE_SLICE_SIZE {
+                    return None;
+                }
+                Kind::ArchiveSlice(slice)
+            }
             _ => return None,
         };
         Some(Self {
             id,
             kind,
-            digest: rest.get(1..)?.try_into().ok()?,
+            digest: bytes.get(5..REQUEST_SIZE)?.try_into().ok()?,
         })
+    }
+
+    // The engine grants disk time only for previously unseen content. A
+    // fixed archive slice has an immutable identity independent of request ID.
+    pub(super) fn object_identity(self) -> [u8; 32] {
+        if let Kind::ArchiveSlice(index) = self.kind {
+            use sha2::{Digest, Sha256};
+            let mut hash = Sha256::new();
+            hash.update(b"moddedmc-game-pack-archive-slice-v1");
+            hash.update(self.digest);
+            hash.update(index.to_be_bytes());
+            hash.finalize().into()
+        } else {
+            self.digest
+        }
     }
 }
 
@@ -70,6 +94,34 @@ mod tests {
         bytes[4] = 0;
         bytes[..4].fill(0);
         assert_eq!(Request::decode(&bytes), None);
+    }
+
+    #[test]
+    fn archive_slice_request_is_fixed_and_progress_identity_ignores_wire_id() -> Result<(), &'static str> {
+        let mut bytes = [0u8; super::SLICE_REQUEST_SIZE];
+        bytes[..4].copy_from_slice(&7u32.to_be_bytes());
+        bytes[4] = 2;
+        bytes[5..REQUEST_SIZE].fill(9);
+        bytes[REQUEST_SIZE..].copy_from_slice(&15u32.to_be_bytes());
+        let request = Request::decode(&bytes).ok_or("valid bounded slice")?;
+        assert_eq!(request.kind, Kind::ArchiveSlice(15));
+        assert_ne!(request.object_identity(), request.digest);
+        assert!(Request::decode(&bytes[..REQUEST_SIZE]).is_none());
+        bytes[..4].copy_from_slice(&8u32.to_be_bytes());
+        assert_eq!(
+            Request::decode(&bytes).ok_or("retry")?.object_identity(),
+            request.object_identity()
+        );
+        bytes[REQUEST_SIZE..].copy_from_slice(&14u32.to_be_bytes());
+        assert_ne!(
+            Request::decode(&bytes).ok_or("other slice")?.object_identity(),
+            request.object_identity()
+        );
+        bytes[REQUEST_SIZE..].copy_from_slice(&16u32.to_be_bytes());
+        assert!(Request::decode(&bytes).is_none());
+        bytes[4] = 1;
+        assert!(Request::decode(&bytes).is_none());
+        Ok(())
     }
 
     #[test]
