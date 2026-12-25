@@ -1,0 +1,181 @@
+# Independent old diagnostic: ordinary physical Wireless Transmitter is missing the released redstone mode.
+# Exact Fabric 3.2.1 screen exposes the redstone side button and real inactive transmitters reject player range validation.
+# Real marked paid Range Upgrade, marked remote, and paid marked diamond stock; base range 6, upgraded range 9. This passes only the OLD absence/Ignore behavior, not candidate or full parity.
+mods target/mods/refinedstorage.mmc
+config-file ../fixtures/refinedstorage/range.toml refinedstorage/refinedstorage.toml
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1034 1034
+await-cmd 30 RF_WT_OLD_ARENA$ && execute if loaded 1020 99 1020 if loaded 1034 99 1020 if loaded 1020 99 1034 if loaded 1034 99 1034 run say RF_WT_OLD_ARENA
+cmd fill 1020 99 1020 1034 99 1034 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd fill 1020 100 1020 1034 105 1034 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+await-cmd 12 RF_WT_OLD_NETWORK$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1026 minecraft:air if block 1026 100 1026 minecraft:air unless data block 1024 100 1025 refinedstorage_storage_block.items[0] run say RF_WT_OLD_NETWORK
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1028.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.5 with refinedstorage:wireless_transmitter
+await Replaced a slot on tester
+bot hotbar 5
+bot use 1025 100 1025 south
+await-cmd 12 RF_WT_OLD_PLACED$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if block 1026 100 1026 minecraft:air run say RF_WT_OLD_PLACED
+cmd item replace entity tester hotbar.2 with minecraft:diamond[minecraft:custom_data={TransmitterStock:1720}] 7
+await Replaced a slot on tester
+cmd tp tester 1022.5 100 1025.5 270 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 2
+bot use 1024 100 1025 west
+await-cmd 12 RF_WT_OLD_STOCK_PAID$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] run say RF_WT_OLD_STOCK_PAID
+cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":50L,TransmitterRemote:1711}]
+await Replaced a slot on tester
+cmd tp tester 1025.5 100 1023.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 0
+bot use 1025 100 1025 north
+await 12 Wireless Grid bound to this Controller
+await-cmd 12 RF_WT_OLD_BOUND$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":50L,TransmitterRemote:1711}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_OLD_BOUND
+# The identical physical viewing position lies beyond the actual configured base range of six blocks.
+cmd tp tester 1032.5 100 1026.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot-await 3 menu-mark
+bot use-item main
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 10 expect inventory-within 8 slot 0 minecraft:air 0
+bot-await 10 expect inventory-within 8 slot 48 minecraft:air 0
+bot inventory-close
+await-cmd 12 RF_WT_OLD_BASE_OUTSIDE$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] unless data block 1025 100 1026 refinedstorage_wireless.redstone unless data block 1025 100 1026 refinedstorage_wireless.rm unless data block 1025 100 1026 rm if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":45L,TransmitterRemote:1711}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_OLD_BASE_OUTSIDE
+# Pay one actual marked Range Upgrade into the physically placed transmitter, with no extra remote fee.
+cmd tp tester 1025.5 100 1028.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.1 with refinedstorage:range_upgrade[minecraft:custom_data={TransmitterRange:1712}]
+await Replaced a slot on tester
+bot hotbar 1
+bot use 1025 100 1026 south
+await 12 Wireless Transmitter range upgraded
+await-cmd 12 RF_WT_OLD_UPGRADE_PAID$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity tester Inventory[{id:"refinedstorage:range_upgrade"}] unless data block 1025 100 1026 refinedstorage_wireless.redstone unless data block 1025 100 1026 refinedstorage_wireless.rm unless data block 1025 100 1026 rm if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":45L,TransmitterRemote:1711}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_OLD_UPGRADE_PAID
+# The correct fresh transmitter screen has the paid range upgrade but lacks its released redstone side control.
+bot hotbar 8
+bot-await 3 menu-mark
+bot use 1025 100 1026 south
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 10 expect inventory-within 8 slot 18 minecraft:repeater 1
+bot-await 10 expect inventory-within 8 slot 49 minecraft:air 0
+bot inventory-click 49 left
+await 8 \[bot\] did: inventory-click 49 left
+wait 0.5
+bot-await 10 expect inventory-within 8 slot 49 minecraft:air 0
+bot-await 10 expect inventory-within 8 slot 18 minecraft:repeater 1
+bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+bot inventory-close
+await-cmd 12 RF_WT_OLD_NO_MODE_UNPOWERED$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity tester Inventory[{id:"refinedstorage:range_upgrade"}] unless data block 1025 100 1026 refinedstorage_wireless.redstone unless data block 1025 100 1026 refinedstorage_wireless.rm unless data block 1025 100 1026 rm if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":45L,TransmitterRemote:1711}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_OLD_NO_MODE_UNPOWERED
+# With the same real range-upgraded transmitter, withdraw half of seven via the bound remote while signal is absent.
+cmd tp tester 1032.5 100 1026.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 0
+bot-await 3 menu-mark
+bot use-item main
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 10 expect inventory-within 8 slot 0 minecraft:diamond 7
+await-cmd 12 RF_WT_OLD_BOOSTED_OPEN$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity tester Inventory[{id:"refinedstorage:range_upgrade"}] unless data block 1025 100 1026 refinedstorage_wireless.redstone unless data block 1025 100 1026 refinedstorage_wireless.rm unless data block 1025 100 1026 rm if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":40L,TransmitterRemote:1711}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_OLD_BOOSTED_OPEN
+bot inventory-click 0 right
+bot-await 10 expect inventory-within 8 cursor minecraft:diamond 3
+bot-await 10 expect inventory-within 8 slot 0 minecraft:diamond 4
+bot inventory-click 83 left
+bot-await 10 expect inventory-within 8 slot 83 minecraft:diamond 3
+bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+bot inventory-close
+await-cmd 12 RF_WT_OLD_UNPOWERED_PAID$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity tester Inventory[{id:"refinedstorage:range_upgrade"}] unless data block 1025 100 1026 refinedstorage_wireless.redstone unless data block 1025 100 1026 refinedstorage_wireless.rm unless data block 1025 100 1026 rm if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":35L,TransmitterRemote:1711}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_OLD_UNPOWERED_PAID
+# Actual adjacent native redstone power is present. The absent mode control still has no toggle effect.
+cmd setblock 1026 100 1026 minecraft:redstone_block
+await-cmd 12 RF_WT_OLD_SIGNAL_ON$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity tester Inventory[{id:"refinedstorage:range_upgrade"}] unless data block 1025 100 1026 refinedstorage_wireless.redstone unless data block 1025 100 1026 refinedstorage_wireless.rm unless data block 1025 100 1026 rm if block 1026 100 1026 minecraft:redstone_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":35L,TransmitterRemote:1711}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_OLD_SIGNAL_ON
+cmd tp tester 1025.5 100 1028.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 8
+bot-await 3 menu-mark
+bot use 1025 100 1026 south
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 10 expect inventory-within 8 slot 18 minecraft:repeater 1
+bot-await 10 expect inventory-within 8 slot 49 minecraft:air 0
+bot inventory-click 49 left
+await 8 \[bot\] did: inventory-click 49 left
+wait 0.5
+bot-await 10 expect inventory-within 8 slot 49 minecraft:air 0
+bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+bot inventory-close
+await-cmd 12 RF_WT_OLD_NO_MODE_POWERED$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity tester Inventory[{id:"refinedstorage:range_upgrade"}] unless data block 1025 100 1026 refinedstorage_wireless.redstone unless data block 1025 100 1026 refinedstorage_wireless.rm unless data block 1025 100 1026 rm if block 1026 100 1026 minecraft:redstone_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":35L,TransmitterRemote:1711}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_OLD_NO_MODE_POWERED
+cmd tp tester 1032.5 100 1026.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 0
+bot-await 3 menu-mark
+bot use-item main
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 10 expect inventory-within 8 slot 0 minecraft:diamond 4
+await-cmd 12 RF_WT_OLD_POWERED_OPEN$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity tester Inventory[{id:"refinedstorage:range_upgrade"}] unless data block 1025 100 1026 refinedstorage_wireless.redstone unless data block 1025 100 1026 refinedstorage_wireless.rm unless data block 1025 100 1026 rm if block 1026 100 1026 minecraft:redstone_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":30L,TransmitterRemote:1711}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_OLD_POWERED_OPEN
+bot inventory-click 0 right
+bot-await 10 expect inventory-within 8 cursor minecraft:diamond 2
+bot-await 10 expect inventory-within 8 slot 0 minecraft:diamond 2
+bot inventory-click 83 left
+bot-await 10 expect inventory-within 8 slot 83 minecraft:diamond 5
+bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+bot inventory-close
+await-cmd 12 RF_WT_OLD_POWERED_PAID$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity tester Inventory[{id:"refinedstorage:range_upgrade"}] unless data block 1025 100 1026 refinedstorage_wireless.redstone unless data block 1025 100 1026 refinedstorage_wireless.rm unless data block 1025 100 1026 rm if block 1026 100 1026 minecraft:redstone_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":25L,TransmitterRemote:1711}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_OLD_POWERED_PAID
+# Cold restart preserves actual paid range, bound remote energy, both marked portions and the absent mode.
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1034 1034
+await-cmd 30 RF_WT_OLD_COLD_ARENA$ && execute if loaded 1020 99 1020 if loaded 1034 99 1020 if loaded 1020 99 1034 if loaded 1034 99 1034 run say RF_WT_OLD_COLD_ARENA
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1028.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+await-cmd 12 RF_WT_OLD_COLD_POWERED$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity tester Inventory[{id:"refinedstorage:range_upgrade"}] unless data block 1025 100 1026 refinedstorage_wireless.redstone unless data block 1025 100 1026 refinedstorage_wireless.rm unless data block 1025 100 1026 rm if block 1026 100 1026 minecraft:redstone_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":25L,TransmitterRemote:1711}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_OLD_COLD_POWERED
+bot hotbar 8
+bot-await 3 menu-mark
+bot use 1025 100 1026 south
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 10 expect inventory-within 8 slot 18 minecraft:repeater 1
+bot-await 10 expect inventory-within 8 slot 49 minecraft:air 0
+bot inventory-close
+cmd setblock 1026 100 1026 minecraft:air
+await-cmd 12 RF_WT_OLD_COLD_SIGNAL_OFF$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity tester Inventory[{id:"refinedstorage:range_upgrade"}] unless data block 1025 100 1026 refinedstorage_wireless.redstone unless data block 1025 100 1026 refinedstorage_wireless.rm unless data block 1025 100 1026 rm if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":25L,TransmitterRemote:1711}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_OLD_COLD_SIGNAL_OFF
+cmd tp tester 1032.5 100 1026.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 0
+bot-await 3 menu-mark
+bot use-item main
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 10 expect inventory-within 8 slot 0 minecraft:diamond 2
+await-cmd 12 RF_WT_OLD_COLD_OPEN$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity tester Inventory[{id:"refinedstorage:range_upgrade"}] unless data block 1025 100 1026 refinedstorage_wireless.redstone unless data block 1025 100 1026 refinedstorage_wireless.rm unless data block 1025 100 1026 rm if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,TransmitterRemote:1711}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_OLD_COLD_OPEN
+bot inventory-click 0 left
+bot-await 10 expect inventory-within 8 cursor minecraft:diamond 2
+bot-await 10 expect inventory-within 8 slot 0 minecraft:air 0
+bot inventory-click 83 left
+bot-await 10 expect inventory-within 8 slot 83 minecraft:diamond 7
+bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+bot inventory-close
+await-cmd 12 RF_WT_OLD_COLD_PAID$ && execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity tester Inventory[{id:"refinedstorage:range_upgrade"}] unless data block 1025 100 1026 refinedstorage_wireless.redstone unless data block 1025 100 1026 refinedstorage_wireless.rm unless data block 1025 100 1026 rm if block 1026 100 1026 minecraft:air unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":15L,TransmitterRemote:1711}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:range_upgrade"}}] run say RF_WT_OLD_COLD_PAID
+cmd clear tester minecraft:diamond 0
+await Found 7 matching item
+cmd clear tester refinedstorage:wireless_grid 0
+await Found 1 matching item
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|invalid range configuration|\[bot\] error:
