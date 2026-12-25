@@ -1293,6 +1293,56 @@ pub(crate) fn deposit_bucket_charged(
     swap_bucket(api, world, entity, slot, item, &empty, &cells, charge)
 }
 
+/// The physical Storage Monitor's alternate ghost reads the first exact
+/// extractable fluid from a real singleton container, without consuming it.
+pub(crate) fn monitor_container_resource(item: &Stack) -> Option<Resource> {
+    from_bucket(item).or_else(|| {
+        if item.count != 1 {
+            return None;
+        }
+        ContainerMove::inspect(&item.raw, None, FluidClick::InsertEntire)
+            .map(|movement| movement.resource)
+    })
+}
+
+/// The Monitor is not a Grid gesture: the release simulates its entire
+/// drained measure and refuses a partial network acceptance. Preserve the
+/// existing ordinary bucket route; registered containers return the owner's
+/// exact transformed item and pay every affected cell together.
+pub(crate) fn deposit_monitor_container(
+    api: Runtime,
+    world: World<'_>,
+    payer: (Entity<'_>, u32),
+    item: &Stack,
+    resource: &Resource,
+    targets: &BucketTargets,
+    actor: &str,
+) -> Option<u32> {
+    let (entity, slot) = payer;
+    if let Some(bucket) = from_bucket(item) {
+        return (&bucket == resource
+            && deposit_bucket(api, world, entity, slot, item, targets, actor))
+        .then_some(BUCKET as u32);
+    }
+    if item.count != 1 {
+        return None;
+    }
+    let movement = ContainerMove::inspect(&item.raw, None, FluidClick::InsertEntire)?;
+    if &movement.resource != resource {
+        return None;
+    }
+    let (amount, replacement) = movement.item_after(movement.limit)?;
+    if amount != movement.limit {
+        return None;
+    }
+    let result = Stack::parse(&replacement)?;
+    let quote = targets.prepare_amount(world, resource, amount, true, Some(actor))?;
+    if quote.accepted != amount {
+        return None;
+    }
+    swap_bucket(api, world, entity, slot, item, &result, &quote.cells, None).then_some(amount)
+}
+
 #[derive(Clone)]
 pub(crate) struct Grid {
     site: Pos,
