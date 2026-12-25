@@ -1,0 +1,146 @@
+# Steam 'n' Rails 1.7.4 Conductor-carried Toolbox: an actual populated colored portable kit cannot be equipped on the old runtime.
+# Real floor placement, paid marked cargo through a Hopper menu, native pickup, real paid Conductor conversion, exact old mob click, ordinary Spy control and same-owner cold floor custody.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+await 30 moddedmc: loaded create
+await 30 moddedmc: loaded railways
+cmd difficulty peaceful
+cmd forceload add 2304 2304 2319 2319
+await-cmd 30 CrewBoxArenaLoaded$ && execute if loaded 2304 99 2304 if loaded 2319 99 2304 if loaded 2304 99 2319 if loaded 2319 99 2319 run say CrewBoxArenaLoaded
+cmd fill 2304 99 2304 2319 99 2319 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd fill 2304 100 2304 2319 105 2319 minecraft:air
+await (Successfully filled|No blocks were filled)
+await-cmd 15 CrewBoxPhysicalArena$ && execute if block 2306 99 2312 minecraft:stone if block 2306 100 2312 minecraft:air if block 2307 99 2312 minecraft:stone if block 2307 100 2312 minecraft:air if block 2309 99 2316 minecraft:stone if block 2309 100 2316 minecraft:air unless entity @e[type=minecraft:iron_golem,x=2309.5,y=100,z=2316.5,distance=..1] run say CrewBoxPhysicalArena
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2306.5 100 2314.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.2 with create:brown_toolbox[minecraft:custom_name="RailCrew",minecraft:custom_data={"create:toolbox_inventory":{UniqueId:[I;9201,2,3,4],Items:[],Compartments:[]}}]
+await Replaced a slot on tester
+bot hotbar 2
+await-cmd 15 CrewBoxEmptyPayer$ && execute if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:2b,id:"create:brown_toolbox",count:1,components:{"minecraft:custom_name":"RailCrew","minecraft:custom_data":{"create:toolbox_inventory":{UniqueId:[I;9201,2,3,4]}}}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data"."create:toolbox_inventory".Items[0] run say CrewBoxEmptyPayer
+bot use 2306 99 2312 up
+await-cmd 15 CrewBoxFloorPaid$ && execute if block 2306 100 2312 create:brown_toolbox if data block 2306 100 2312 {CustomName:"RailCrew",UniqueId:[I;9201,2,3,4]} unless data block 2306 100 2312 Items[0] unless data block 2306 100 2312 Compartments[0] unless data entity tester Inventory[{id:"create:brown_toolbox"}] run say CrewBoxFloorPaid
+# The real player deposits the paid marked cargo through a normal Hopper window, never an admin storage edit.
+cmd setblock 2306 101 2312 minecraft:hopper[facing=down]
+await-cmd 15 CrewBoxHopperReady$ && execute if block 2306 101 2312 minecraft:hopper[facing=down,enabled=true] unless data block 2306 101 2312 Items[0] if data block 2306 100 2312 {CustomName:"RailCrew",UniqueId:[I;9201,2,3,4]} unless data block 2306 100 2312 Items[0] run say CrewBoxHopperReady
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={CrewBoxCargo:9202}] 13
+await Replaced a slot on tester
+bot hotbar 8
+await-cmd 15 CrewBoxCargoPayer$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}] run say CrewBoxCargoPayer
+bot use 2306 101 2312 south
+await 8 ^\[bot\] did: use 2306 101 2312 south$
+bot expect inventory-within 10 menu 41
+await 12 ^\[bot\] did: expect inventory-within 10 menu 41$
+bot expect inventory-within 8 slot 32 minecraft:iron_ingot 13
+await 10 ^\[bot\] did: expect inventory-within 8 slot 32 minecraft:iron_ingot 13$
+bot inventory-click 32 shift-left
+await 8 ^\[bot\] did: inventory-click 32 shift-left$
+bot expect inventory-within 8 slot 32 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 32 minecraft:air 0$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close$
+await-cmd 30 CrewBoxPaidCargo$ && execute if block 2306 100 2312 create:brown_toolbox if data block 2306 100 2312 {CustomName:"RailCrew",UniqueId:[I;9201,2,3,4],Items:[{Slot:0,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}]} unless data block 2306 100 2312 Items[1] unless data block 2306 100 2312 Compartments[1] unless data block 2306 101 2312 Items[0] unless data entity tester Inventory[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brown_toolbox"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}}] run say CrewBoxPaidCargo
+cmd setblock 2306 101 2312 minecraft:air
+await-cmd 15 CrewBoxPickupPreimage$ && execute if block 2306 100 2312 create:brown_toolbox if data block 2306 100 2312 {CustomName:"RailCrew",UniqueId:[I;9201,2,3,4],Items:[{Slot:0,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}]} unless data block 2306 100 2312 Items[1] unless data block 2306 100 2312 Compartments[1] if block 2306 101 2312 minecraft:air unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brown_toolbox"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}}] run say CrewBoxPickupPreimage
+cmd item replace entity tester hotbar.0 with minecraft:diamond_axe[minecraft:damage=7,minecraft:custom_data={CrewAxe:9204}]
+await Replaced a slot on tester
+bot hotbar 0
+await-cmd 15 CrewBoxAxeSelected$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond_axe",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{CrewAxe:9204}}}] run say CrewBoxAxeSelected
+bot dig start 2306 100 2312 south
+await-cmd 20 CrewBoxOriginalPickedUp$ && execute if block 2306 100 2312 minecraft:air if data entity tester Inventory[{Slot:1b,id:"create:brown_toolbox",count:1,components:{"minecraft:custom_name":"RailCrew","minecraft:custom_data":{"create:toolbox_inventory":{UniqueId:[I;9201,2,3,4],Items:[{Slot:0,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Items[1] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Compartments[1] unless data entity tester Inventory[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brown_toolbox"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond_axe",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{CrewAxe:9204}}}] run say CrewBoxOriginalPickedUp
+bot dig finish
+# The same actor pays both a physical Andesite Casing and the actual Conductor Cap.
+cmd tp tester 2309.5 100 2319 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.3 with create:andesite_casing
+await Replaced a slot on tester
+bot hotbar 3
+await-cmd 15 CrewBoxCasingPayer$ && execute if data entity tester {SelectedItemSlot:3} if data entity tester Inventory[{Slot:3b,id:"create:andesite_casing",count:1}] if block 2309 100 2316 minecraft:air run say CrewBoxCasingPayer
+bot use 2309 99 2316 up
+await-cmd 15 CrewBoxCasingPaid$ && execute if block 2309 100 2316 create:andesite_casing unless data entity tester Inventory[{id:"create:andesite_casing"}] run say CrewBoxCasingPaid
+cmd item replace entity tester hotbar.3 with railways:blue_conductor_cap[minecraft:custom_data={CrewCap:9203}]
+await Replaced a slot on tester
+bot hotbar 3
+await-cmd 15 CrewBoxCapPayer$ && execute if data entity tester {SelectedItemSlot:3} if data entity tester Inventory[{Slot:3b,id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewCap:9203}}}] if block 2309 100 2316 create:andesite_casing run say CrewBoxCapPayer
+bot use 2309 100 2316 up
+await-cmd 15 CrewBoxConductorConverted$ && execute if block 2309 100 2316 minecraft:air if entity @e[type=minecraft:iron_golem,x=2309.5,y=100,z=2316.5,distance=..1,nbt={data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewCap:9203}}}}}] unless data entity tester Inventory[{id:"railways:blue_conductor_cap"}] run say CrewBoxConductorConverted
+cmd tag @e[type=minecraft:iron_golem,x=2309.5,y=100,z=2316.5,distance=..1,limit=1] add CrewBoxConductor
+await 5 Added tag
+await-cmd 15 CrewBoxSameActorReady$ && execute if entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,x=2309.5,y=100,z=2316.5,distance=..1] if data entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewCap:9203}}}}} if data entity tester Inventory[{Slot:1b,id:"create:brown_toolbox",count:1,components:{"minecraft:custom_name":"RailCrew","minecraft:custom_data":{"create:toolbox_inventory":{UniqueId:[I;9201,2,3,4],Items:[{Slot:0,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Items[1] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Compartments[1] unless data entity tester Inventory[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brown_toolbox"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}}] run say CrewBoxSameActorReady
+await-cmd 8 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] data.moddedmc.state
+cmd data get entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] UUID
+await 8 following entity data: \[I;
+# Actual mobile Toolbox role is missing: an otherwise eligible unassigned Conductor is clicked with the original physical kit.
+bot hotbar 1
+await-cmd 15 CrewBoxActualEquipPreimage$ && execute if entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,x=2309.5,y=100,z=2316.5,distance=..1] if data entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewCap:9203}}}}} if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:1b,id:"create:brown_toolbox",count:1,components:{"minecraft:custom_name":"RailCrew","minecraft:custom_data":{"create:toolbox_inventory":{UniqueId:[I;9201,2,3,4],Items:[{Slot:0,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Items[1] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Compartments[1] unless data entity tester Inventory[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brown_toolbox"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}}] run say CrewBoxActualEquipPreimage
+bot expect inventory-within 10 slot 37 create:brown_toolbox 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 37 create:brown_toolbox 1$
+bot expect entity-within 10 minecraft:iron_golem near 2309.5 100 2316.5 within 1 count 1
+await 12 ^\[bot\] did: expect entity-within 10 minecraft:iron_golem near 2309\.5 100 2316\.5 within 1 count 1$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot use-entity minecraft:iron_golem 2309.5 100 2316.5 main
+await 8 ^\[bot\] did: use-entity minecraft:iron_golem 2309\.5 100 2316\.5 main$
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 15 OldCrewBoxEquipRefused$ && execute if entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,x=2309.5,y=100,z=2316.5,distance=..1] if data entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewCap:9203}}}}} if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:1b,id:"create:brown_toolbox",count:1,components:{"minecraft:custom_name":"RailCrew","minecraft:custom_data":{"create:toolbox_inventory":{UniqueId:[I;9201,2,3,4],Items:[{Slot:0,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Items[1] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Compartments[1] unless data entity tester Inventory[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brown_toolbox"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}}] if block 2306 100 2312 minecraft:air run say OldCrewBoxEquipRefused
+await-cmd 8 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] data.moddedmc.state
+# A known released role still works on the very same physical actor and returns its real job item.
+cmd item replace entity tester hotbar.4 with create:goggles
+await Replaced a slot on tester
+bot hotbar 4
+await-cmd 15 CrewBoxSpyPayer$ && execute if entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,x=2309.5,y=100,z=2316.5,distance=..1] if data entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewCap:9203}}}}} if data entity tester {SelectedItemSlot:4} if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1}] if data entity tester Inventory[{Slot:1b,id:"create:brown_toolbox",count:1,components:{"minecraft:custom_name":"RailCrew","minecraft:custom_data":{"create:toolbox_inventory":{UniqueId:[I;9201,2,3,4],Items:[{Slot:0,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Items[1] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Compartments[1] run say CrewBoxSpyPayer
+bot use-entity minecraft:iron_golem 2309.5 100 2316.5 main
+await 8 \[bot\] did: use-entity
+await-cmd 15 CrewBoxSpyPaid$ && execute if entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,x=2309.5,y=100,z=2316.5,distance=..1] if data entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewCap:9203}}}}} unless data entity tester Inventory[{id:"create:goggles"}] if data entity tester Inventory[{Slot:1b,id:"create:brown_toolbox",count:1,components:{"minecraft:custom_name":"RailCrew","minecraft:custom_data":{"create:toolbox_inventory":{UniqueId:[I;9201,2,3,4],Items:[{Slot:0,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Items[1] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Compartments[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brown_toolbox"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}}] run say CrewBoxSpyPaid
+await-cmd 8 83b, 80b, 89b && data get entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] data.moddedmc.state
+bot input sneak
+wait 0.5
+bot use-entity minecraft:iron_golem 2309.5 100 2316.5 main
+await 8 \[bot\] did: use-entity
+await-cmd 15 CrewBoxSpyReturned$ && execute if entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,x=2309.5,y=100,z=2316.5,distance=..1] if data entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewCap:9203}}}}} if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1}] if data entity tester Inventory[{Slot:1b,id:"create:brown_toolbox",count:1,components:{"minecraft:custom_name":"RailCrew","minecraft:custom_data":{"create:toolbox_inventory":{UniqueId:[I;9201,2,3,4],Items:[{Slot:0,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Items[1] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Compartments[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brown_toolbox"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}}] run say CrewBoxSpyReturned
+await-cmd 8 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] data.moddedmc.state
+bot input none
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded create
+await 30 moddedmc: loaded railways
+cmd forceload add 2304 2304 2319 2319
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2309.5 100 2319 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+await-cmd 30 CrewBoxColdArena$ && execute if loaded 2304 99 2304 if loaded 2319 99 2304 if loaded 2304 99 2319 if loaded 2319 99 2319 if block 2306 100 2312 minecraft:air if block 2307 100 2312 minecraft:air run say CrewBoxColdArena
+await-cmd 15 OldCrewBoxColdOriginal$ && execute if entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,x=2309.5,y=100,z=2316.5,distance=..1] if data entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewCap:9203}}}}} if data entity tester Inventory[{Slot:1b,id:"create:brown_toolbox",count:1,components:{"minecraft:custom_name":"RailCrew","minecraft:custom_data":{"create:toolbox_inventory":{UniqueId:[I;9201,2,3,4],Items:[{Slot:0,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Items[1] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Compartments[1] unless data entity tester Inventory[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brown_toolbox"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1}] run say OldCrewBoxColdOriginal
+await-cmd 8 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] data.moddedmc.state
+cmd data get entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] UUID
+await 8 following entity data: \[I;
+# The original colored populated portable stack still places as the same floor inventory, not a duplicate.
+cmd tp tester 2307.5 100 2314.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 1
+await-cmd 15 CrewBoxColdReplantPayer$ && execute if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:1b,id:"create:brown_toolbox",count:1,components:{"minecraft:custom_name":"RailCrew","minecraft:custom_data":{"create:toolbox_inventory":{UniqueId:[I;9201,2,3,4],Items:[{Slot:0,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Items[1] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Compartments[1] unless data entity tester Inventory[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brown_toolbox"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}}] if block 2307 99 2312 minecraft:stone if block 2307 100 2312 minecraft:air run say CrewBoxColdReplantPayer
+bot use 2307 99 2312 up
+await-cmd 15 CrewBoxColdFloorCustody$ && execute if block 2307 100 2312 create:brown_toolbox if data block 2307 100 2312 {CustomName:"RailCrew",UniqueId:[I;9201,2,3,4],Items:[{Slot:0,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}]} unless data block 2307 100 2312 Items[1] unless data block 2307 100 2312 Compartments[1] if block 2306 100 2312 minecraft:air unless data entity tester Inventory[{id:"create:brown_toolbox"}] unless data entity tester Inventory[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brown_toolbox"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{CrewBoxCargo:9202}}}}] if entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,x=2309.5,y=100,z=2316.5,distance=..1] if data entity @e[type=minecraft:iron_golem,tag=CrewBoxConductor,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{CrewCap:9203}}}}} run say CrewBoxColdFloorCustody
+cmd clear tester create:brown_toolbox 0
+await No items were found
+cmd clear tester minecraft:iron_ingot 0
+await No items were found
+cmd clear tester create:goggles 0
+await Found 1 matching item
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error:
