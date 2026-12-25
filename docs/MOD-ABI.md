@@ -317,7 +317,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20, v21, v22 | `fill_player_network_bucket_provider` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
-| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival`, `register_coupling_removal`, `settle_coupling_removal` |
 | [moddedmc:native_mob_lifecycle](#native-mob-lifecycle-moddedmcnative_mob_lifecycle-v1) | v1 | `on_tick`, `hatch`, `variant`, `opposite_hand`, `consume_opposite_hand` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4, v5 | `attach_physical` |
@@ -4974,6 +4974,29 @@ physical rail tangent, speed budget and current native furnace propulsion.
 cart move and collision path. It does not teleport, load chunks, or publish
 an entity. The owner computes its linked-cart constraint and persists the
 relationship separately from transient motion.
+
+The optional `register_coupling_removal` and `settle_coupling_removal` suffix
+appends two function pointers to the existing native Minecarts v1 table
+(offsets 144 and 152; total 160 bytes on 64-bit hosts). One existing cart
+click archive owner may register this ordinary removal callback. It runs
+only on the actual unmarked native Rideable destruction path, not chunk
+unload, arbitrary discard, a fabricated click or an existing cargo marker.
+The owner supplies up to two peer UUIDs, one existing archive preimage and
+opaque replacement images for the subsets (peer 0, peer 1, both).
+The Host pins the actual source and each eligible peer under native lifecycle
+and exclusive mutation checkpoints. Missing, unloaded, marked or registered
+logical peers retain the prior unsupported graph behavior and receive no
+new output. Loaded ordinary native peer carts may be admitted without
+changing their type or cargo. The Host chooses the actual supported subset,
+constructs exactly one count-one registered primary click tool at each
+actual midpoint, and journals those native publications and the selected
+exact archive replacement as one decision. A return of zero refuses the
+decision (for example a busy or stale participant); otherwise the returned
+peer mask plus one identifies the settled subset, with mask zero requiring
+no edit. Defensive multiple-owner ambiguity does not block ordinary death.
+No caller-provided item or position, generic entity publication, or new
+native retirement authority is admitted. The subsequent ordinary vehicle
+removal stays native. Older Hosts retain the existing click path.
 
 `settle_mounted_pair` is a separate size-checked suffix for a single
 mounted structure attached to two native carts. Both exact live cart handles

@@ -4,7 +4,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::{
         Arc, Mutex, OnceLock, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -16,7 +16,7 @@ use moddedmc_api::{
     entities::{self, Entity, EntityChange, SET_MOTION},
     mobs,
     native_minecarts::{self, CartClick, Minecarts},
-    player_transactions::{self, DurableOverflowGive, SlotEdit, Transactions},
+    player_transactions::{self, ArchiveTransfers, DurableOverflowGive, SlotEdit, Transactions},
     saved_data::{self, Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,7 @@ struct Registered {
     key: Key,
     take: Transactions,
     give: DurableOverflowGive,
+    checked: Option<ArchiveTransfers>,
 }
 
 #[derive(Clone, Copy)]
@@ -42,7 +43,14 @@ struct Selection {
 }
 
 static REGISTERED: OnceLock<Registered> = OnceLock::new();
-static SELECTIONS: Mutex<Option<HashMap<CartId, Selection>>> = Mutex::new(None);
+#[derive(Default)]
+struct ClickState {
+    selections: HashMap<CartId, Selection>,
+    // A successful actual pre-destroy remains excluded until native retirement.
+    retiring: HashMap<(usize, CartId), u8>,
+}
+static SELECTIONS: Mutex<Option<ClickState>> = Mutex::new(None);
+static HAS_RETIRING: AtomicBool = AtomicBool::new(false);
 type ActiveWorlds = HashMap<usize, (u64, Arc<[Link]>)>;
 static ACTIVE: Mutex<Option<ActiveWorlds>> = Mutex::new(None);
 static REVISION: AtomicU64 = AtomicU64::new(0);
@@ -66,8 +74,16 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     if take.require_archive_compare().is_err() {
         return Ok(());
     }
+    let checked = if rails.supports_coupling_removal() {
+        player_transactions::require_archive_transfers().ok()
+    } else {
+        None
+    };
     let key = save.register(reg, "minecart_couplings")?;
     rails.on_cart_click(reg, ITEM, crate::WRENCH, key, cart_click)?;
+    if checked.is_some() {
+        rails.register_coupling_removal(reg, key, ordinary_removal)?;
+    }
     REGISTERED
         .set(Registered {
             save,
@@ -75,6 +91,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             key,
             take,
             give,
+            checked,
         })
         .map_err(|_| RegistrationError::DuplicateId)
 }
@@ -84,7 +101,13 @@ pub(crate) fn max_length() -> i32 {
 }
 
 fn read(world: World<'_>, reg: &Registered) -> Option<(Option<Vec<u8>>, Couplings)> {
-    let bytes = reg.save.read(&world, reg.key);
+    // Preserve the existing click path on older Hosts; only the optional
+    // destruction suffix requires checked, unavailable-vs-absent reads.
+    let bytes = if let Some(checked) = reg.checked {
+        checked.read(world, reg.key)?
+    } else {
+        reg.save.read(&world, reg.key)
+    };
     let graph = match bytes.as_deref() {
         Some(bytes) => fastnbt::from_bytes(bytes).ok()?,
         None => Couplings::default(),
@@ -285,7 +308,11 @@ fn cart_click(click: CartClick<'_>) -> bool {
     // Serialize this mod's rare selection/payment/release decisions, not rail
     // ticks. Same-archive owner competes with the real player slot CAS.
     let mut selection = SELECTIONS.lock().unwrap_or_else(PoisonError::into_inner);
-    let selection = selection.get_or_insert_with(HashMap::new);
+    let selection = selection.get_or_insert_with(ClickState::default);
+    let world = click.world.id();
+    if selection.retiring.contains_key(&(world, clicked)) {
+        return true;
+    }
     if click.item == crate::WRENCH {
         let structure =
             crate::cart_assembler_mounted::request_structural_release(click.world, clicked);
@@ -294,11 +321,15 @@ fn cart_click(click: CartClick<'_>) -> bool {
     if click.item != ITEM {
         return false;
     }
-    let world = click.world.id();
     if let Some(first) = selection
+        .selections
         .remove(&player)
         .filter(|entry| entry.world == world)
     {
+        if selection.retiring.contains_key(&(world, first.cart)) {
+            JoinError::MissingNeighbor.notify(click.player);
+            return true;
+        }
         if buy_link(reg, click, dimension, first.cart, clicked).is_some() {
             REVISION.fetch_add(1, Ordering::Release);
         }
@@ -308,7 +339,7 @@ fn cart_click(click: CartClick<'_>) -> bool {
     }) {
         JoinError::Full.notify(click.player);
     } else {
-        selection.insert(
+        selection.selections.insert(
             player,
             Selection {
                 world,
@@ -317,6 +348,122 @@ fn cart_click(click: CartClick<'_>) -> bool {
         );
     }
     true
+}
+
+fn ordinary_removal(world: World<'_>, cart: Entity<'_>) -> bool {
+    let Some(reg) = REGISTERED.get() else {
+        return false;
+    };
+    let (Ok(mobs), Some(dimension), Some(checked)) =
+        (mobs::require(), world.dimension_id(), reg.checked)
+    else {
+        return false;
+    };
+    let Some(id) = mobs.uuid(cart) else {
+        return false;
+    };
+    let world_id = world.id();
+    // Serialize with the real paid click and Wrench path. Native kill follows
+    // immediately on success; do not admit a new paid link in that gap.
+    let mut selection = SELECTIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    let selection = selection.get_or_insert_with(ClickState::default);
+    if selection.retiring.contains_key(&(world_id, id)) {
+        return false;
+    }
+    let Some(before) = checked.read(world, reg.key) else {
+        return false;
+    };
+    if let Some(before) = before.as_deref() {
+        // Malformed or unsupported old records must not make an ordinary cart
+        // permanently indestructible. They receive no newly authorized output.
+        if let Ok(graph) = fastnbt::from_bytes::<Couplings>(before) {
+            let mut peers = Vec::new();
+            for link in &graph.links {
+                let Some(peer) = link.neighbor(dimension, id) else {
+                    continue;
+                };
+                if link.structure || peer == id || peers.contains(&peer) || peers.len() >= 2 {
+                    peers.clear();
+                    break;
+                }
+                peers.push(peer);
+            }
+            if !peers.is_empty() {
+                let Some(replacements) = link_subsets(&graph, dimension, id, &peers) else {
+                    return false;
+                };
+                let Some(mask) = reg.rails.settle_coupling_removal(
+                    world, cart, &peers, reg.key, before,
+                    replacements.each_ref().map(Vec::as_slice),
+                ) else {
+                    return false;
+                };
+                if mask != 0 {
+                    REVISION.fetch_add(1, Ordering::Release);
+                }
+            }
+        }
+    }
+    selection.retiring.insert((world_id, id), 0);
+    HAS_RETIRING.store(true, Ordering::Release);
+    selection.selections.retain(|_, selected| selected.world != world_id || selected.cart != id);
+    true
+}
+
+fn link_subsets(
+    graph: &Couplings, dimension: &str, id: CartId, peers: &[CartId],
+) -> Option<[Vec<u8>; 3]> {
+    if !(1..=2).contains(&peers.len()) || (peers.len() == 2 && peers[0] == peers[1]) {
+        return None;
+    }
+    let mut replacements: [Vec<u8>; 3] = std::array::from_fn(|_| Vec::new());
+    for (index, image) in replacements.iter_mut().take((1_usize << peers.len()) - 1).enumerate() {
+        let mask = index + 1;
+        let links = graph.links.iter().filter(|link| {
+            let Some(peer) = link.neighbor(dimension, id) else {
+                return true;
+            };
+            peers.iter().position(|candidate| *candidate == peer)
+                .is_none_or(|index| mask & (1_usize << index) == 0)
+        }).cloned().collect();
+        *image = fastnbt::to_bytes(&Couplings { links }).ok()?;
+    }
+    Some(replacements)
+}
+
+fn forget_retired(world: World<'_>) {
+    if !HAS_RETIRING.load(Ordering::Acquire) {
+        return;
+    }
+    let Ok(entities) = entities::require() else {
+        return;
+    };
+    let mut selection = SELECTIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(selection) = selection.as_mut() {
+        selection.retiring.retain(|(world_id, id), misses| {
+            if *world_id != world.id() {
+                return true;
+            }
+            match entities.with_entity_uuid(world, *id, |actual, cart| {
+                actual.id() == world.id() && live_cart(cart)
+            }) {
+                Some(true) => {
+                    *misses = 0;
+                    true
+                }
+                Some(false) => false,
+                None => {
+                    // This is only a bounded transient exclusion around the
+                    // immediate native death, not a durable absence witness.
+                    *misses = misses.saturating_add(1);
+                    *misses < 2
+                }
+            }
+        });
+        if selection.retiring.is_empty() {
+            HAS_RETIRING.store(false, Ordering::Release);
+        }
+    }
 }
 
 fn active(world: World<'_>, reg: &Registered) -> Option<Arc<[Link]>> {
@@ -403,6 +550,7 @@ pub(crate) fn tick_structure(world: World<'_>, carts: [Entity<'_>; 2], length: f
 }
 
 pub(crate) fn tick(world: World<'_>) {
+    forget_retired(world);
     let Some(reg) = REGISTERED.get() else {
         return;
     };
@@ -608,6 +756,27 @@ mod tests {
         );
         assert_eq!(links.release(WORLD, B), Some(2));
         assert_eq!(links.release(WORLD, B), Some(0));
+    }
+
+    #[test]
+    fn removal_subsets_retire_only_the_selected_paid_reciprocal_links() {
+        let mut graph = Couplings::default();
+        assert_eq!(graph.join(WORLD, A, B, 2, 32, |_| true), Ok(()));
+        assert_eq!(graph.join(WORLD, B, C, 2, 32, |_| true), Ok(()));
+        // A separate relationship and another dimension must not be changed.
+        let (d, e) = ([4; 16], [5; 16]);
+        assert_eq!(graph.join(WORLD, d, e, 2, 32, |_| true), Ok(()));
+        assert_eq!(graph.join("minecraft:the_nether", B, C, 2, 32, |_| true), Ok(()));
+        let after = link_subsets(&graph, WORLD, B, &[A, C]).unwrap();
+        for (index, bytes) in after.iter().enumerate() {
+            let mask = index + 1;
+            let restored: Couplings = fastnbt::from_bytes(bytes).unwrap();
+            assert_eq!(restored.neighbors(WORLD, B).any(|id| id == A), mask & 1 == 0);
+            assert_eq!(restored.neighbors(WORLD, B).any(|id| id == C), mask & 2 == 0);
+            assert_eq!(restored.neighbors(WORLD, d).collect::<Vec<_>>(), [e]);
+            assert_eq!(restored.neighbors("minecraft:the_nether", B).collect::<Vec<_>>(), [C]);
+        }
+        assert_eq!(graph.links.len(), 4);
     }
 
     #[test]

@@ -19,6 +19,8 @@ const PORTABLE_DISPENSER_OFFSET: usize =
     offset_of!(abi::NativeMinecartsV1, enable_portable_dispenser);
 const PORTABLE_SURVIVAL_OFFSET: usize =
     offset_of!(abi::NativeMinecartsV1, configure_portable_survival);
+const COUPLING_REMOVAL_OFFSET: usize =
+    offset_of!(abi::NativeMinecartsV1, settle_coupling_removal);
 
 /// A real player clicked a native cart with one of the owner's tools.
 pub struct CartClick<'a> {
@@ -163,6 +165,18 @@ unsafe extern "C" fn dispatch_portable(
 pub type CartPreDestroy = fn(World<'_>, crate::entities::Entity<'_>) -> bool;
 
 static PRE_DESTROY: OnceLock<CartPreDestroy> = OnceLock::new();
+static COUPLING_REMOVAL: OnceLock<CartPreDestroy> = OnceLock::new();
+
+unsafe extern "C" fn dispatch_coupling_removal(world: abi::WorldRef, cart: abi::EntityRef) -> bool {
+    let (Some(world), Some(cart), Some(callback)) = (
+        World::borrowed(world),
+        crate::entities::Entity::borrowed(cart),
+        COUPLING_REMOVAL.get(),
+    ) else {
+        return false;
+    };
+    crate::guard("native ordinary cart coupling removal", false, || callback(world, cart))
+}
 
 unsafe extern "C" fn dispatch_destroy(world: abi::WorldRef, cart: abi::EntityRef) -> bool {
     let (Some(world), Some(cart), Some(callback)) = (
@@ -255,6 +269,63 @@ impl Minecarts {
                 dispatch_click,
             )
         })
+    }
+
+    /// Whether this Host supports a real ordinary cart destruction callback and paid link settlement.
+    pub fn supports_coupling_removal(self) -> bool {
+        self.0.upto(COUPLING_REMOVAL_OFFSET).is_some()
+    }
+
+    /// Register the ordinary link removal callback for the existing click archive.
+    /// Return true when no links remain; false preserves the actual native cart.
+    pub fn register_coupling_removal(
+        self,
+        registry: &mut Registry<'_>,
+        archive: crate::saved_data::Key,
+        callback: CartPreDestroy,
+    ) -> Result<(), RegistrationError> {
+        let api = self.0.upto(COUPLING_REMOVAL_OFFSET)
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        COUPLING_REMOVAL.set(callback).map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the full suffix and startup registration are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_coupling_removal).read())(
+                registry.reg, archive.0, dispatch_coupling_removal,
+            )
+        })
+    }
+
+    /// Retire only actual loaded ordinary peers under the same native destruction lease.
+    /// Each replacement corresponds to a nonzero peer bitmask minus one;
+    /// the host selects the supported subset. None is a failed decision,
+    /// Some(0) preserves old unsupported links and allows destruction.
+    pub fn settle_coupling_removal(
+        self,
+        world: World<'_>,
+        cart: crate::entities::Entity<'_>,
+        peers: &[[u8; 16]],
+        key: crate::saved_data::Key,
+        expected: &[u8],
+        replacements: [&[u8]; 3],
+    ) -> Option<u8> {
+        if !(1..=2).contains(&peers.len()) {
+            return None;
+        }
+        let api = self.0.upto(COUPLING_REMOVAL_OFFSET)?;
+        let plan = abi::NativeCartCouplingRemoval {
+            archive: key.0,
+            expected: abi::Str::new(expected),
+            peers: peers.as_ptr(),
+            count: peers.len(),
+            replacements: replacements.map(abi::Str::new),
+        };
+        // SAFETY: the bounded peer array and all exact archive images are borrowed.
+        let result = unsafe {
+            ((&raw const (*api).settle_coupling_removal).read())(
+                world.raw(), cart.raw(), &raw const plan,
+            )
+        };
+        result.checked_sub(1).filter(|&mask| mask < (1_u8 << peers.len()))
     }
 
     /// Inspect a real linked carrier on this archive owner's world tick.
