@@ -22,10 +22,10 @@ A vanilla client can join only if the server has no mods loaded.
 
 ## Host on Windows
 
-1. Run the x64 setup executable from [Releases](https://github.com/devmogged/moddedMC-rust/releases/latest). The app downloads the server on first launch.
+1. Run the x64 setup executable from [Releases](https://github.com/devmogged/moddedMC-rust/releases) if there is a current matching release. The app downloads the server on first launch. The published installer may predate the capabilities described here; for current source behavior, use a [matched source build](#build-from-source) and its [Companion](docs/COMPANION.md#build-developers).
 2. Choose **New server**. With the server stopped, open **Mods → Add mod** and select a Windows x86-64 `.mmc` file. Mods run native code, so install only mods you trust.
 3. Start the server and check the console for loaded mods. Use **This PC** to join locally or **LAN** for friends on your network.
-4. For friends outside your network, choose **Get a playit address**. Share that address and the Companion JAR matching your running server. Current compatible builds can send the required mod assets over the same game connection with one Playit tunnel; your friends install no additional networking software. A separately configured public pack URL, older compatible clients without in-game transfer, or packs outside the [transport limits](docs/COMPANION.md#resource-packs-through-a-single-game-tunnel) still need reachable HTTP.
+4. For friends outside your network, choose **Get a playit address**. Share that address and the Companion JAR matching your running server. In current compatible builds, the player accepts the required resource pack and receives the mod assets over the same game connection, using one Playit tunnel and no extra networking software on their PC. A configured public pack URL, older clients without this capability or packs outside the [transport limits](docs/COMPANION.md#resource-packs-through-a-single-game-tunnel) still need reachable HTTP.
 
 [Back up your world before removing mods](docs/MOD-ABI.md#for-server-owners). The app installs `.mmc` files. The separate [Fabric converter](recompiler/README.md) handles a limited subset of JARs.
 

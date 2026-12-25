@@ -70,7 +70,9 @@ cargo build -p moddedmc --release
 
 Put mods in `myserver\mods`. Link Playit once with `playit` or use `--tunnel tailscale` for the tailnet address. The console prints the join address. Telemetry starts off in new server folders.
 
-`--tunnel playit` forwards the Java game port, not the separate HTTP resource-pack listener (game port plus one by default). For a modded server, ensure both ports are reachable over Tailscale, or point `MODDEDMC_PACK_URL` at an already reachable endpoint that serves [the ZIP, manifest and assets](COMPANION.md#asset-delivery). An address in the console only confirms the game route.
+A Playit tunnel forwards only the Java game port. With a host and Companion from a current matching source revision, leave `MODDEDMC_PACK_URL` and `MODDEDMC_PACK_TRANSPORT` unset (not blank) to use automatic in-game asset delivery where supported. The adjacent HTTP listener still has to bind on the host; it need not be publicly exposed for matching clients. By default reserve the Java port and its successor locally. In direct command-line hosting you can change the listener with `MODDEDMC_PACK_BIND`; the desktop's adjacent-port preflight still expects the default pair.
+
+For a public pack URL, an older compatible Companion without game transport, or a pack above the hashed catalog limits, follow the [HTTP fallback and troubleshooting guide](COMPANION.md#resource-packs-through-a-single-game-tunnel). A printed Playit address confirms the game route, not that a matching client has finished downloading and applying its required pack.
 
 For desktop development, start the local agent from the repository root.
 
