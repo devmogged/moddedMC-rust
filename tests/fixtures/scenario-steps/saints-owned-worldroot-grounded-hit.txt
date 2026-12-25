@@ -1,0 +1,18 @@
+# Attack the same saved dragon from rest on a solid floor. Acknowledging the
+# bot packet is not sufficient: the caller must assert the resulting health.
+cmd attribute @e[tag=sd_wr_target,limit=1] minecraft:armor base set 0
+await 10 The base value for attribute Armor
+await-cmd 10 ^The value of attribute Armor .* is 0(?:\.0+)?$ && attribute @e[tag=sd_wr_target,limit=1] minecraft:armor get
+cmd tp @e[tag=sd_wr_target,limit=1] 1027.5 120 1032.5
+await 10 Teleported
+cmd tp tester 1027.5 120 1029.5 0 0
+await 10 Teleported tester
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,nbt={OnGround:1b}]
+cmd data merge entity @e[tag=sd_wr_target,limit=1] {NoAI:1b,Health:450.0f}
+await 10 Modified entity data|Nothing changed
+await-cmd 10 following entity data: 450(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
+bot expect entity minecraft:ravager near 1027.5 120 1032.5 within 1 count 1
+await 10 \[bot\] expect entity ok
+wait 1.3
+bot attack ravager 1027.5 120 1032.5
+await 10 \[bot\] did: attack

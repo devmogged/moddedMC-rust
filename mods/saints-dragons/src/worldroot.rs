@@ -129,27 +129,63 @@ fn tool_attributes_from(tool: &Tool, root: Option<&toml::Value>) -> (f64, f64) {
 }
 
 pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
+    melee_damage_with(
+        item,
+        target,
+        damage,
+        |item| {
+            crate::TAGS
+                .get()
+                .is_some_and(|tags| tags.contains("item", "saintsdragons:worldroot_tools", item))
+        },
+        |section, key, default| {
+            crate::config::with_armor_settings(section, |root| multiplier_from(root, key, default))
+        },
+    )
+}
+
+fn multiplier_from(root: Option<&toml::Value>, key: &str, default: f64) -> f64 {
+    bounded_setting(root, key, default, 1000.0)
+}
+
+// The registered item's owner installs this callback. A pack can add other Saints
+// items to the tag, not just the five default members. Vanilla and foreign-owner
+// hooks are separate paths and are not part of this change.
+fn melee_damage_with(
+    item: &str,
+    target: &str,
+    damage: f32,
+    worldroot_tagged: impl FnOnce(&str) -> bool,
+    read_multiplier: impl FnOnce(&str, &str, f64) -> f64,
+) -> f32 {
     if damage <= 0.0 {
         return damage;
     }
     let Some(kind) = target.strip_prefix("saintsdragons:") else {
         return damage;
     };
-    let multiplier = match (item, kind) {
-        ("saintsdragons:dragonlord_sword", "ignivorus") => 5.0,
-        ("saintsdragons:blood_tempest_katana", "raevyx") => 3.0,
+    let (section, key, default) = match (item, kind) {
+        ("saintsdragons:dragonlord_sword", "ignivorus") => {
+            ("dragonlord", "dragonlordIgnivorusDamageMultiplier", 5.0)
+        }
+        ("saintsdragons:blood_tempest_katana", "raevyx") => {
+            ("blood_tempest", "bloodTempestRaevyxDamageMultiplier", 3.0)
+        }
         (
-            "saintsdragons:worldroot_sword"
-            | "saintsdragons:worldroot_pickaxe"
-            | "saintsdragons:worldroot_axe"
-            | "saintsdragons:worldroot_shovel"
-            | "saintsdragons:worldroot_hoe",
+            tool,
             "cindervane" | "raevyx" | "stegonaut" | "varasuchus" | "ignivorus" | "volitans"
             | "nulljaw" | "atroxiia",
-        ) => 1.5,
+        ) if tool.starts_with("saintsdragons:") => {
+            if !worldroot_tagged(tool) {
+                return damage;
+            }
+            ("worldroot_tools", "worldrootDragonDamageMultiplier", 1.5)
+        }
         _ => return damage,
     };
-    damage * multiplier
+    // DragonWeaponDamage multiplies by its double-valued setting before the
+    // final float cast. Rounding the setting to f32 first can change damage.
+    (f64::from(damage) * read_multiplier(section, key, default)) as f32
 }
 
 pub fn names() -> impl Iterator<Item = (&'static str, &'static str)> {
@@ -426,5 +462,175 @@ mod tool_settings_tests {
         ]) {
             assert_eq!(tool_attributes_from(tool, Some(&settings)), expected);
         }
+    }
+}
+
+#[cfg(test)]
+mod melee_config_tests {
+    use super::*;
+
+    #[test]
+    fn configured_melee_bonuses_use_their_own_section_and_matching_target() {
+        let settings: toml::Value = toml::from_str(
+            r#"
+            [dragonlord]
+            dragonlordIgnivorusDamageMultiplier = 0.0
+            [blood_tempest]
+            bloodTempestRaevyxDamageMultiplier = 1000
+            [worldroot_tools]
+            worldrootDragonDamageMultiplier = 2.25
+        "#,
+        )
+        .unwrap();
+        let melee = |item, target, damage| {
+            melee_damage_with(
+                item,
+                target,
+                damage,
+                |item| item == "saintsdragons:worldroot_axe",
+                |section, key, default| multiplier_from(settings.get(section), key, default),
+            )
+        };
+        assert_eq!(
+            melee(
+                "saintsdragons:dragonlord_sword",
+                "saintsdragons:ignivorus",
+                8.0
+            ),
+            0.0
+        );
+        assert_eq!(
+            melee(
+                "saintsdragons:blood_tempest_katana",
+                "saintsdragons:raevyx",
+                8.0
+            ),
+            8000.0
+        );
+        assert_eq!(
+            melee("saintsdragons:worldroot_axe", "saintsdragons:atroxiia", 8.0),
+            18.0
+        );
+        assert_eq!(
+            melee("saintsdragons:dragonlord_sword", "minecraft:ravager", 8.0),
+            8.0
+        );
+        assert_eq!(
+            melee(
+                "saintsdragons:dragonlord_sword",
+                "saintsdragons:raevyx",
+                8.0
+            ),
+            8.0
+        );
+        assert_eq!(
+            melee(
+                "saintsdragons:dragonlord_sword",
+                "saintsdragons:ignivorus",
+                -1.0
+            ),
+            -1.0
+        );
+    }
+
+    #[test]
+    fn owned_worldroot_tools_respect_the_tag_and_other_mods_stay_isolated() {
+        let multiplier = |section: &str, key: &str, default: f64| {
+            assert_eq!(section, "worldroot_tools");
+            assert_eq!(key, "worldrootDragonDamageMultiplier");
+            assert_eq!(default, 1.5);
+            0.0
+        };
+        let member = |item: &str| item == "saintsdragons:worldroot_pickaxe";
+        let target = "saintsdragons:ignivorus";
+        assert_eq!(
+            melee_damage_with(
+                "saintsdragons:worldroot_pickaxe",
+                target,
+                8.0,
+                member,
+                multiplier
+            ),
+            0.0
+        );
+        assert_eq!(
+            melee_damage_with(
+                "saintsdragons:worldroot_sword",
+                target,
+                8.0,
+                member,
+                |_, _, _| panic!("excluded tool reached multiplier")
+            ),
+            8.0
+        );
+        assert_eq!(
+            melee_damage_with(
+                "othermod:diamond_sword",
+                target,
+                8.0,
+                |_| panic!("unrelated mod reached tag lookup"),
+                |_, _, _| panic!("unowned tool reached multiplier")
+            ),
+            8.0
+        );
+        assert_eq!(
+            melee_damage_with(
+                "saintsdragons:dragonlord_sword",
+                target,
+                8.0,
+                |_| panic!("exact weapon reached tag lookup"),
+                |_, _, default| default
+            ),
+            40.0
+        );
+    }
+
+    #[test]
+    fn pack_added_owned_items_use_the_worldroot_rule_after_exact_weapon_matches() {
+        let hit = |item, target| {
+            melee_damage_with(
+                item,
+                target,
+                6.0,
+                |_| true,
+                |section, _, _| match section {
+                    "worldroot_tools" => 2.0,
+                    "dragonlord" => 3.0,
+                    "blood_tempest" => 4.0,
+                    _ => unreachable!(),
+                },
+            )
+        };
+        assert_eq!(
+            hit("saintsdragons:raevyx_scale", "saintsdragons:ignivorus"),
+            12.0
+        );
+        assert_eq!(hit(DRAGONLORD_SWORD, "saintsdragons:raevyx"), 12.0);
+        assert_eq!(hit(DRAGONLORD_SWORD, "saintsdragons:ignivorus"), 18.0);
+        assert_eq!(hit(BLOOD_TEMPEST_KATANA, "saintsdragons:raevyx"), 24.0);
+        assert_eq!(hit("saintsdragons:raevyx_scale", "minecraft:ravager"), 6.0);
+    }
+
+    #[test]
+    fn fractional_setting_rounds_once_like_the_released_damage_calculation() {
+        // 6.0f * (float) 1.001 would instead produce 0x40c03128.
+        let adjusted = melee_damage_with(
+            "saintsdragons:worldroot_sword",
+            "saintsdragons:ignivorus",
+            6.0,
+            |_| true,
+            |_, _, _| 1.001,
+        );
+        assert_eq!(adjusted.to_bits(), 0x40c0_3127);
+    }
+
+    #[test]
+    fn malformed_and_missing_melee_multipliers_keep_existing_defaults() {
+        for value in ["-0.1", "1000.1", "nan", "inf", "\"2.0\"", "true"] {
+            let settings: toml::Value = toml::from_str(&format!("value = {value}")).unwrap();
+            assert_eq!(multiplier_from(Some(&settings), "value", 5.0), 5.0);
+        }
+        assert_eq!(multiplier_from(None, "value", 3.0), 3.0);
+        assert_eq!(multiplier_from(None, "value", 1.5), 1.5);
     }
 }
