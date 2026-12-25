@@ -202,6 +202,7 @@ impl Mod for Recruits {
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::MountedMobControl)?;
+        ai.require_extension(MobAiExtension::NavigationGoals)?;
         ai.require_extension(MobAiExtension::NavigationQueries)?;
         ai.require_extension(MobAiExtension::BoundedRoutes)?;
         pillagers::initialize(ai)?;
