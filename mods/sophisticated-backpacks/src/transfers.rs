@@ -1364,11 +1364,13 @@ fn watched_placed_refill(
     if current.len() != ctx.slots || shown.len() != current.len() {
         return None;
     }
-    Some(if current.iter().zip(shown).all(|(a, b)| same_stack(a, b)) {
-        WatchedRefill::Current
-    } else {
-        WatchedRefill::Stale
-    })
+    Some(
+        if current.iter().zip(shown).all(|(a, b)| same_stack(a, b)) {
+            WatchedRefill::Current
+        } else {
+            WatchedRefill::Stale
+        },
+    )
 }
 
 fn placed_refill_candidates(
