@@ -122,6 +122,26 @@ fn spawned(world: World<'_>, mob: Entity<'_>, reason: u8, _: u64, _: bool) -> bo
     }
     false
 }
+// The natural-spawn callback is not invoked for a player's spawn egg.
+// Leave saved actors and the distinct, forced-zero Capsid output alone.
+fn egg_skin(
+    world: World<'_>,
+    mob: Entity<'_>,
+    reason: u32,
+    _: moddedmc_api::equipment::SpawnRandom<'_>,
+) {
+    if reason != moddedmc_api::equipment::vanilla_spawn_reason::SPAWN_ITEM_USE
+        || mobs::require_lifecycle().ok().and_then(|l| l.no_ai(mob)) != Some(false)
+        || !mobs::require().is_ok_and(|m| m.state(mob).is_none_or(|bytes| bytes.is_empty()))
+    {
+        return;
+    }
+    State {
+        variant: variant(world),
+        ..Default::default()
+    }
+    .save(mob);
+}
 fn death(_: World<'_>, mob: Entity<'_>) {
     if let Ok(loot) = mobs::require_loot() {
         loot.select_default(mob, "alexsmobs:entities/enderiophage");
@@ -651,7 +671,11 @@ fn flu_tick(world: World<'_>, entity: Entity<'_>, effect: abi::EffectInstance) -
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Dimension)?;
     let m = mobs::require()?;
-    for ext in [MobsExtension::Taming, MobsExtension::SuccessfulSpawns] {
+    for ext in [
+        MobsExtension::Taming,
+        MobsExtension::SuccessfulSpawns,
+        MobsExtension::SpawnContext,
+    ] {
         m.require_extension(ext)?;
     }
     let es = entities::require()?;
@@ -715,6 +739,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     m.on_spawned(reg, KIND, spawned)?;
+    m.on_spawn_context(reg, KIND, egg_skin)?;
     m.on_death(reg, KIND, death)?;
     mobs::require_lifecycle().map_err(missing)?.configure(
         reg,
