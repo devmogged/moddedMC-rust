@@ -105,6 +105,11 @@ fn plan_inventory(
         return None;
     }
     let inventory = Inventory::read_storage(entity, storage)?;
+    // Exact read-only Survival Infinity is not an ordinary native credit or
+    // debit plan. Do not pretend retained infinite stock is a mutable seed.
+    if crate::infinity::has(inventory.entity_data()) {
+        return None;
+    }
     // Compaction needs world recipe lookup and follow-up scheduling. Do not
     // silently omit those effects in a pure single-cell provider.
     if crate::stack_upgrades::installed(inventory.entity_data())
