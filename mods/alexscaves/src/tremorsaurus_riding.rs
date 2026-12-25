@@ -65,15 +65,22 @@ fn controlling(api: Mobs, mob: Entity<'_>, rider: Entity<'_>) -> Option<EntityVi
 }
 
 fn seat(api: Mobs, mob: Entity<'_>) -> bool {
-    let (Some(body), Some(view)) = (mob.body(), mob.view()) else { return false };
+    let (Some(body), Some(view)) = (mob.body(), mob.view()) else {
+        return false;
+    };
     let (sin, cos) = f64::from(view.body_yaw).to_radians().sin_cos();
     let height = body.max[1] - view.position[1];
     // Released flat-ground fixed rider offset on the ordinary riding surface.
     // Citadel's two back-leg solver heights and rider yaw clamp remain open.
-    api.set_seat_offset(mob, 0, [
-        -sin * f64::from(0.6_f32), height * 0.75 + f64::from(0.1_f32),
-        cos * f64::from(0.6_f32),
-    ])
+    api.set_seat_offset(
+        mob,
+        0,
+        [
+            -sin * f64::from(0.6_f32),
+            height * 0.75 + f64::from(0.1_f32),
+            cos * f64::from(0.6_f32),
+        ],
+    )
 }
 
 pub(crate) fn interact(ctx: &mut UseMob<'_>) -> UseResult {
@@ -89,7 +96,9 @@ pub(crate) fn interact(ctx: &mut UseMob<'_>) -> UseResult {
     if !matches!(base, UseResult::Pass) || ctx.sneaking || ctx.stack.count() != 0 {
         return base;
     }
-    let Some(owner) = api.pet_owner(mob) else { return base };
+    let Some(owner) = api.pet_owner(mob) else {
+        return base;
+    };
     if api.age(mob).is_none_or(|age| age < 0) || mob.flags() & ENTITY_ALIVE == 0 {
         return base;
     }
@@ -129,7 +138,9 @@ pub(crate) fn travel(world: World<'_>, mob: Entity<'_>, _: [f64; 3]) -> Option<[
     }
     if let Ok(ai) = mob_ai::require() {
         ai.stop(mob);
-        if input[0] != 0. || input[2] != 0. { ai.set_target(world, mob, None); }
+        if input[0] != 0. || input[2] != 0. {
+            ai.set_target(world, mob, None);
+        }
     }
     if input[0] != 0. || input[2] != 0. {
         mob.change(&EntityChange {

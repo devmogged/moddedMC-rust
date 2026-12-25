@@ -198,8 +198,8 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::release_entities::register(registry)?;
-    let effects = moddedmc_api::effects::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    let effects =
+        moddedmc_api::effects::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for kind in ADDITIONAL_MAGNETIZING_VETO {
         effects.on_effect(registry, kind, effect_allowed)?;
     }
