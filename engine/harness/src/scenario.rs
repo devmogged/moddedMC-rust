@@ -857,7 +857,10 @@ mod one_tunnel_scenario_tests {
             "inventory-within 8 inventory-within 8 menu 90",
             "inventory-within 8 particle minecraft:smoke near 0 0 0 within 1 count 1",
         ] {
-            assert!(parse_client(&scenario(expectation)).is_err(), "{expectation}");
+            assert!(
+                parse_client(&scenario(expectation)).is_err(),
+                "{expectation}"
+            );
         }
         Ok(())
     }
