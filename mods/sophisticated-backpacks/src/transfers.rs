@@ -236,9 +236,10 @@ fn insert_with_responses(
     }
     // Prior unrelated (including GUI) work retains its existing scheduler.
     // Never evaluate destructive slot overflow against an unfinished response.
-    if ordered.as_ref().is_some_and(|(_, budget)| {
-        **budget == 0 || !bag.pending_compact.is_empty()
-    }) {
+    if ordered
+        .as_ref()
+        .is_some_and(|(_, budget)| **budget == 0 || !bag.pending_compact.is_empty())
+    {
         return Some(remaining);
     }
     let limit = stack_effects::limit(
@@ -251,9 +252,8 @@ fn insert_with_responses(
             equal_resource(existing, raw, native) && amount(existing).is_some_and(|n| n >= limit)
         })
     };
-    let overflow = |bag: &Bag, mode| {
-        allow_void && processing::void_matches(bag, raw, mode, false, native)
-    };
+    let overflow =
+        |bag: &Bag, mode| allow_void && processing::void_matches(bag, raw, mode, false, native);
     let slot_void = overflow(bag, VoidMode::SlotOverflow);
     let storage_void = overflow(bag, VoidMode::StorageOverflow);
     // InventoryHandler handles exact full-stack overflow before inserting.
@@ -326,7 +326,15 @@ fn insert_phases(
 ) -> Option<(u32, bool)> {
     // Existing stacks first, then remembered empty slots, then ordinary slots.
     for (empty, remembered) in [(false, false), (true, true), (true, false)] {
-        let blocked = phase_skips(bag, raw, limit, native, empty, remembered, ordered.is_some());
+        let blocked = phase_skips(
+            bag,
+            raw,
+            limit,
+            native,
+            empty,
+            remembered,
+            ordered.is_some(),
+        );
         for (index, blocked) in blocked.into_iter().enumerate() {
             if remaining == 0 {
                 return Some((0, true));
@@ -371,8 +379,7 @@ fn insert_phases(
                 *slot = Some(counted(slot.as_deref().unwrap_or(raw), current + moved)?);
                 remaining -= moved;
                 if let Some((world, budget)) = ordered.as_mut() {
-                    let complete =
-                        processing::ordered_pickup_insert(*world, bag, index, budget);
+                    let complete = processing::ordered_pickup_insert(*world, bag, index, budget);
                     if remaining != 0 && (!complete || **budget == 0) {
                         // Do not destroy an unaccepted remainder on contents
                         // that still await the bounded compactor response.

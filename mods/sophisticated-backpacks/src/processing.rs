@@ -3214,7 +3214,8 @@ pub(super) fn ordered_pickup_enabled(bag: &Bag) -> bool {
             continue;
         }
         compacting |= kind == filters::Kind::Compacting;
-        overflow |= kind == filters::Kind::Void && filter.void_mode == filters::VoidMode::SlotOverflow;
+        overflow |=
+            kind == filters::Kind::Void && filter.void_mode == filters::VoidMode::SlotOverflow;
         if compacting && overflow {
             return true;
         }
