@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""Run a finite, reviewed Native test matrix from git blobs, without checking out its revision."""
+import argparse
+import concurrent.futures
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import posixpath
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+from port_server import played
+from port_trial import pinned_asset_cache_preflight
+
+ROOT = Path(__file__).resolve().parents[1]
+STAMP = re.compile(r"[a-f0-9]{64}")
+CASE = re.compile(r"[a-z0-9][a-z0-9_-]{0,159}")
+MOD = re.compile(r"[a-z][a-z0-9_-]{0,62}\.mmc")
+RUNNER = "scripts/scenario.ps1"
+# Unknown future verbs may read more checkout files. Fall back, never silently omit an input.
+NO_FILES = set(("start start-crash recover-crash cmd botstart botselect bot timer-start timer-stop measure wait "
+                "probe expect expect-all await await-all await-cmd reject reject-log crash await-crash stop").split())
+
+
+def need(ok, why):
+    if not ok:
+        raise ValueError(why)
+
+
+def exact_keys(obj, keys):
+    need(isinstance(obj, dict) and set(obj) == set(keys.split()), f"expected fields: {keys}")
+
+
+def sha(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def verify_file(rec, *, executable=False):
+    exact_keys(rec, "path sha256")
+    p = Path(rec["path"])
+    need(p.is_absolute() and STAMP.fullmatch(rec["sha256"]), "expected absolute path and full SHA-256")
+    p = p.resolve(strict=True)
+    need(p.is_file() and (not executable or os.access(p, os.X_OK)), f"not a usable file: {p}")
+    need(sha(p) == rec["sha256"], f"input hash mismatch: {p}")
+    return p
+
+
+def inputs(plan):
+    server = verify_file(plan["server"], executable=True)
+    bot = verify_file(plan["bot"], executable=True)
+    mods = Path(plan["mods_directory"])
+    need(mods.is_absolute() and mods.is_dir(), "expected an absolute immutable mods directory")
+    mods = mods.resolve(strict=True)
+    expected = plan["packages"]
+    need(isinstance(expected, dict) and expected and all(MOD.fullmatch(k) for k in expected),
+         "expected explicit package filenames")
+    actual = {p.name for p in mods.iterdir() if p.suffix.lower() == ".mmc"}
+    need(actual == set(expected), f"package set mismatch: {sorted(actual)}")
+    for name, digest in expected.items():
+        verify_file({"path": str(mods / name), "sha256": digest})
+    need(isinstance(plan["asset_jars"], list), "asset_jars must be an ordered array")
+    jars = [verify_file(rec) for rec in plan["asset_jars"]]
+    need(len(jars) == len(set(jars)) and all(os.pathsep not in str(p) for p in jars), "invalid asset path list")
+    return server, bot, mods, jars
+
+
+def validate(plan):
+    exact_keys(plan, "version revision pwsh_sha256 server bot mods_directory packages asset_jars cases")
+    need(isinstance(plan["pwsh_sha256"], str) and STAMP.fullmatch(plan["pwsh_sha256"]), "expected PowerShell SHA-256")
+    need(type(plan["version"]) is int and plan["version"] == 1, "unknown plan version")
+    need(re.fullmatch(r"[0-9a-f]{40}", plan["revision"]), "expected a full reviewed commit")
+    seen, ports = set(), set()
+    need(isinstance(plan["cases"], list) and plan["cases"], "no cases")
+    for row in plan["cases"]:
+        exact_keys(row, "name port seed")
+        name, port, seed = row["name"], row["port"], row["seed"]
+        need(isinstance(name, str) and CASE.fullmatch(name) and name not in seen, f"invalid/duplicate case: {name}")
+        need(type(seed) is int and -(1 << 63) <= seed < 1 << 63, f"invalid seed: {name}")
+        need(type(port) is int and 1024 <= port <= 65534, f"invalid port: {name}")
+        need(not ports.intersection((port, port + 1)), f"overlapping server/resource-pack port: {port}")
+        seen.add(name)
+        ports.update((port, port + 1))
+
+
+def git(repo, *args):
+    return subprocess.check_output(["git", "-C", str(repo), *args])
+
+
+def allowed(path):
+    return (path == RUNNER or re.fullmatch(r"tests/(?:fixtures|scenarios)/[a-zA-Z0-9_./-]+", path)) and all(
+        part not in ("", ".", "..") for part in path.split("/"))
+
+
+def freeze(repo, rev, folder, cases, packages):
+    """Select only regular tracked input blobs. Unhandled file-bearing directives fail closed."""
+    need(git(repo, "rev-parse", "--verify", rev + "^{commit}").decode().strip() == rev, "not a local commit")
+    seen = {}
+    total = 0
+
+    def stage(path):
+        nonlocal total
+        need(allowed(path), f"not a fixture path: {path}")
+        if path in seen:
+            return
+        raw = git(repo, "ls-tree", "-z", rev, "--", ":(literal)" + path)
+        need(raw and raw.count(b"\0") == 1, f"missing or ambiguous input: {path}")
+        meta, found = raw[:-1].split(b"\t", 1)
+        mode, kind, oid = meta.decode("ascii").split()
+        need(found.decode() == path and kind == "blob" and mode in ("100644", "100755"),
+             f"not a regular tracked file: {path}")
+        size = int(git(repo, "cat-file", "-s", oid))
+        total += size
+        need(size <= 8 << 20 and total <= 32 << 20, "capsule exceeds text-fixture scope; use ordinary runner")
+        data = git(repo, "cat-file", "blob", oid)
+        need(len(data) == size and b"\0" not in data, f"not a complete text fixture: {path}")
+        dest = folder / path
+        dest.parent.mkdir(exist_ok=True, parents=True)
+        with dest.open("xb") as f:
+            f.write(data)
+        dest.chmod(0o555 if mode == "100755" else 0o444)
+        seen[path] = oid
+
+    stage(RUNNER)
+    for row in cases:
+        path = f"tests/scenarios/{row['name']}.txt"
+        stage(path)
+        configs, declared = set(), set()
+        booted = False
+        authored_seed = None
+        for line in (folder / path).read_text(encoding="utf-8-sig").splitlines():
+            # Match the first literal seed directive the underlying runner would otherwise honor.
+            if authored_seed is None and line.lstrip().startswith("#"):
+                if m := re.search(r"\s-Seed\s+(-?\d+)\b", line, re.I):
+                    authored_seed = int(m[1])
+                    need(authored_seed == row["seed"], f"{path}: plan seed differs from authored {authored_seed}")
+            words = line.strip().split()
+            if not words or words[0].startswith("#"):
+                continue
+            op = words[0].lower()
+            if op == "steps":
+                need(len(words) == 2 and re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", words[1]), f"bad steps: {line}")
+                helper = f"tests/fixtures/scenario-steps/{words[1]}.txt"
+                stage(helper)
+                for step in (folder / helper).read_text(encoding="utf-8-sig").splitlines():
+                    step = step.strip()
+                    if step and not step.startswith("#"):
+                        need(step.split()[0] in {"cmd", "wait", "expect", "expect-all", "await", "await-all",
+                             "await-cmd", "reject", "reject-log", "botstart", "botselect", "bot"},
+                             f"unsupported helper operation: {helper}")
+            elif op in ("config-file", "config-update"):
+                need(len(words) == 3, f"bad config directive: {line}")
+                dest = words[2]
+                need(re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*", dest),
+                     f"unsafe config destination: {dest}")
+                need((dest.lower() in configs) == (op == "config-update"), f"unexpected config staging: {dest}")
+                configs.add(dest.lower())
+                src = words[1].replace("\\", "/")
+                need(not PurePosixPath(src).is_absolute() and ":" not in src, f"not a relative fixture: {src}")
+                target = posixpath.normpath(posixpath.join(posixpath.dirname(path), src))
+                need(target.startswith("tests/fixtures/"), f"unreviewed config source: {src}")
+                stage(target)
+            elif op == "mods":
+                need(not booted, f"late mods declaration in {path}; use ordinary runner")
+                need(len(words) > 1, f"empty mods declaration: {line}")
+                for value in words[1:]:
+                    m = re.fullmatch(r"target/mods/([^/]+)", value.replace("\\", "/"))
+                    need(m and m[1] in packages, f"package not in immutable kit: {value}")
+                    declared.add(m[1])
+            elif op == "datapack":
+                raise ValueError("datapack directories are not portable in v1; use ordinary scenario.ps1")
+            else:
+                need(op in NO_FILES, f"unsupported capsule operation: {op}; use ordinary scenario.ps1")
+                if op in {"start", "start-crash", "recover-crash"}:
+                    booted = True
+        need(booted and declared == set(packages),
+             f"{path}: declare the exact kit before boot; use ordinary runner for implicit dependencies")
+    return seen
+
+
+def put(path, data):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def run(plan, root, shell, jobs, keep):
+    validate(plan)
+    need(type(jobs) is int and jobs >= 1, "jobs must be positive")
+    shell = shutil.which(shell)
+    need(shell, "PowerShell not found; pass --pwsh /absolute/path/to/pwsh")
+    shell = str(verify_file({"path": str(Path(shell).resolve(strict=True)), "sha256": plan["pwsh_sha256"]}, executable=True))
+    ver = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", "$PSVersionTable.PSVersion.ToString()"],
+                         capture_output=True, text=True, timeout=20)
+    version = ver.stdout.strip()
+    need(ver.returncode == 0 and re.fullmatch(r"7\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", version),
+         "expected the pinned PowerShell 7 executable")
+    server, bot, mods, jars = inputs(plan)
+    base = root / "run/native-batches"
+    need(not (root / "run").is_symlink() and not base.is_symlink(), "redirected batch root")
+    base.mkdir(parents=True, exist_ok=True)
+    # A stable plan directory is an exclusive claim, not a wildcard previous-run test.
+    ident = hashlib.sha256(json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    out = base / ident
+    out.mkdir()  # Exact resubmission must inspect the original receipts, never launch twice.
+    print(f"Batch: {out}", flush=True)
+    put(out / "plan.json", plan)
+    snap = out / "snapshot"
+    try:
+        blobs = freeze(root, plan["revision"], snap, plan["cases"], plan["packages"])
+        # Only this child environment changes. Never let source checks consult the user's launcher's assets.
+        env = os.environ.copy()
+        env["PATH"] = str(Path(shell).parent) + os.pathsep + env.get("PATH", "")
+        if jars:
+            env.pop("MODDEDMC_PACKAGED_ASSETS_ONLY", None)
+            env["MODDEDMC_ASSET_JARS"] = os.pathsep.join(map(str, jars))
+        else:
+            env.update(MODDEDMC_PACKAGED_ASSETS_ONLY="1", MODDEDMC_ASSET_JARS=os.pathsep)
+        prefix = [shell, "-NoProfile", "-NonInteractive", "-File", str(snap / RUNNER)]
+        probe = subprocess.run([*prefix, "-SelfTest"], env=env, cwd=snap, capture_output=True, timeout=45)
+        need(probe.returncode == 0 and b"bot expect self-test passed" in probe.stdout.splitlines(),
+             "PowerShell/runner self-test failed before dispatch: "
+             + (probe.stdout + probe.stderr)[-400:].decode(errors="replace"))
+        if jars:
+            for row in plan["cases"]:
+                pinned_asset_cache_preflight(snap / "run" / row["name"], jars)
+        put(out / "admitted.json", {"revision": plan["revision"], "blobs": blobs, "pwsh": shell, "pwsh_version": version,
+                                   "pwsh_sha256": plan["pwsh_sha256"], "jobs": jobs})
+    except Exception as e:
+        put(out / "result.json", {"status": "not_started", "reason": str(e)})
+        raise
+    stop = threading.Event()
+
+    def one(row):
+        name = row["name"]
+        rcpt = out / (name + ".result.json")
+        if stop.is_set():
+            put(rcpt, {"status": "not_started"})
+            return False
+        cmd = [*prefix, "-Scenario", "tests/scenarios/" + name + ".txt", "-RunDir", "run/" + name,
+               "-Exe", str(server), "-BotExe", str(bot), "-ModsDirectory", str(mods),
+               "-RequiredMmcCount", str(len(plan["packages"])), "-Port", str(row["port"]), "-Seed", str(row["seed"]),
+               "-Fresh", "-NoCache", "-FailFast"]
+        # For explicit original assets keep each owned run until its exact postflight has inspected it.
+        if keep or jars:
+            cmd.append("-Keep")
+        start = time.time()
+        try:
+            world = snap / "run" / name
+            if jars:
+                pinned_asset_cache_preflight(world, jars)
+            with (out / (name + ".log")).open("xb") as f:
+                with subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, cwd=snap, env=env,
+                                      start_new_session=(os.name == "posix")) as proc:
+                    put(out / (name + ".start.json"), {"start": start, "pid": proc.pid, "port": row["port"]})
+                    rc = proc.wait()
+            if jars:
+                pinned_asset_cache_preflight(world, jars)
+            record = {"status": "passed" if rc == 0 else "failed", "exit": rc, "start": start,
+                      "end": time.time(), "log": name + ".log"}
+            if rc == 0:
+                log = out / (name + ".log")
+                expected = {n[:-4]: digest for n, digest in plan["packages"].items()}
+                with log.open(encoding="utf-8-sig", errors="replace") as lines:
+                    boot = any(re.match(r"\s*ok: .*moddedmc: loaded [0-9]+ mods in ", line) for line in lines)
+                if not boot or played(log) != expected:
+                    record.update(status="invalidated", reason="no complete matching package boot evidence")
+            else:
+                last_step = ""
+                with (out / (name + ".log")).open(encoding="utf-8-sig", errors="replace") as f:
+                    for line in f:
+                        if line.startswith("> "):
+                            last_step = line.strip()[:300]
+                        if line.lstrip().startswith("FAIL:"):
+                            record["first"] = {"step": last_step, "error": line.strip()[:400]}
+                            break
+                record.setdefault("first", {"step": last_step, "error": "see raw runner output"})
+            if jars and not keep and record["status"] == "passed":
+                # Equivalent to scenario.ps1's normal successful cleanup, after the late cache scan.
+                need(world.resolve(strict=True) == world and world.parent == snap / "run", "redirected case run")
+                shutil.rmtree(world)
+        except (OSError, ValueError) as e:
+            record = {"status": "runner_error", "reason": str(e)}
+        put(rcpt, record)
+        print(f"{name}: {record['status']} ({rcpt.name})", flush=True)
+        return record["status"] == "passed"
+
+    # On a normal interrupt do not launch the remaining queue. Let owned children flush and exit.
+    previous = {sig: signal.signal(sig, lambda *_: stop.set()) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(jobs, len(plan["cases"]))) as ex:
+            passed = list(ex.map(one, plan["cases"]))
+        inputs(plan)  # Fail closed if a referenced binary/package/asset was replaced during the batch.
+        need(sha(Path(shell)) == plan["pwsh_sha256"], "PowerShell changed during batch")
+        if jars:
+            for row in plan["cases"]:
+                pinned_asset_cache_preflight(snap / "run" / row["name"], jars)
+        ok = all(passed) and not stop.is_set()
+        put(out / "result.json", {"status": "passed" if ok else "not_passed", "passed": sum(passed),
+                                   "cases": len(passed), "interrupted": stop.is_set()})
+        return 0 if ok else 1
+    except Exception as e:
+        put(out / "result.json", {"status": "invalidated", "reason": str(e)})
+        raise
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("plan", type=Path, help="local reviewed JSON manifest; never a shell program")
+    p.add_argument("--pwsh", default="pwsh")
+    p.add_argument("--jobs", type=int, default=1, help="measured compatible parallelism on this machine")
+    p.add_argument("--keep", action="store_true", help="retain generated worlds for paid/cold failure diagnosis")
+    args = p.parse_args()
+    try:
+        sys.exit(run(json.loads(args.plan.read_text(encoding="utf-8")), ROOT, args.pwsh, args.jobs, args.keep))
+    except (OSError, TypeError, ValueError, subprocess.SubprocessError) as exc:
+        sys.exit(f"Native batch: {exc}")
