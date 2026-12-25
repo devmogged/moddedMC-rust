@@ -2286,7 +2286,7 @@ fn wear_trial(
         if !insert_delta(
             handler,
             slot,
-            &ItemStack::EMPTY,
+            ItemStack::EMPTY,
             &worn,
             &removed,
             trial,
