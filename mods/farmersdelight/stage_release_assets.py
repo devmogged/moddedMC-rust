@@ -11,6 +11,7 @@ PORT = Path(__file__).resolve().parent
 ROOT = PORT.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import port_art
+import port_asset_notice
 
 
 PIES = ("apple_pie", "chocolate_pie", "pumpkin_pie", "sweet_berry_cheesecake")
@@ -66,7 +67,7 @@ def stage(jar):
     return files
 
 
-def verify(pack, files):
+def verify(pack, files, *, served):
     # A host can replace a missing reference even when the model and the pack both load.
     with ZipFile(pack) as archive:
         members = {}
@@ -94,6 +95,9 @@ def verify(pack, files):
         for name, expected in files.items():
             if read(name) != expected:
                 raise ValueError(f"{name}: wrong texture bytes")
+        return port_asset_notice.verify(
+            archive, "farmersdelight", (PORT / "LICENSE.md").read_bytes(), served=served
+        )
 
 
 def main():
@@ -116,8 +120,12 @@ def main():
             port_art.write_pack(args.out, files)
             print(f"Staged {len(files)} local textures in {args.out}")
         else:
-            verify(args.verify, files)
-            print(f"Verified {len(PIES) * len(SUFFIXES)} pie models and both release textures in {args.verify}")
+            suffix = args.verify.suffix.lower()
+            if suffix not in (".mmc", ".zip"):
+                raise ValueError("expected a native .mmc or a served resource .zip")
+            notice = verify(args.verify, files, served=suffix == ".zip")
+            print(f"Verified {len(PIES) * len(SUFFIXES)} pie models, both release textures "
+                  f"and the original notice at {notice} in {args.verify}")
     except (OSError, KeyError, ValueError, BadZipFile) as error:
         parser.error(str(error))
 

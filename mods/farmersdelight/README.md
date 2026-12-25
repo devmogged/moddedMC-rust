@@ -25,8 +25,12 @@ with its exact path. This remains opt-in; ordinary preview builds are unchanged.
 Choose a new ZIP name for a new run. Do not commit the local JAR, ZIP or package.
 After starting an isolated server with that package, run the same `--verify`
 command against its actual `cache/moddedmc/resource-pack-<hash>.zip`. This
-checks both the model references and texture bytes, not just the presence
-of files in the build. It does not replace a visual check with the client.
+checks the sixteen model references, both texture files and the original notice.
+The native `.mmc` must have an exact root `LICENSE.md`; the served `.zip`
+must carry those same bytes under `assets/farmersdelight/moddedmc/notices/`.
+The verifier accepts a numbered license when an earlier slot contains other
+credits, but not a notice belonging to another mod. Use the source notice
+from the checkout that built the package. This does not replace a visual check.
 
 Run `python -B mods/farmersdelight/tests/test_pie_assets.py` for the
 offline checks, including input/staging agreement and fallback rejection. The

@@ -11,7 +11,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from stage_release_assets import PIES, PREFIX, SUFFIXES, TEXTURES, preflight, stage, verify
+from stage_release_assets import PIES, PORT, PREFIX, SUFFIXES, TEXTURES, preflight, stage, verify
 
 
 class PieAssetsTest(unittest.TestCase):
@@ -100,16 +100,24 @@ class PieAssetsTest(unittest.TestCase):
 
     def test_requires_all_pie_and_slice_references(self):
         self.assertEqual(len(self.models), 16)
-        verify(self.pack(self.files), self.files)
+        name = PREFIX + "moddedmc/notices/license.txt"
+        verify(self.pack({**self.files, name: (PORT / "LICENSE.md").read_bytes()}),
+               self.files, served=True)
         self.models[PREFIX + "models/block/chocolate_pie_slice3.json"]["side"] = "moddedmc:block/placeholder"
         with self.assertRaisesRegex(ValueError, "substituted side"):
-            verify(self.pack(self.files), self.files)
+            verify(self.pack(self.files), self.files, served=True)
+
+    def test_correct_native_notice_does_not_prove_client_delivery(self):
+        native = self.pack({**self.files, "LICENSE.md": (PORT / "LICENSE.md").read_bytes()})
+        self.assertEqual(verify(native, self.files, served=False), "LICENSE.md")
+        with self.assertRaisesRegex(ValueError, "missing exact source notice"):
+            verify(native, self.files, served=True)
 
     def test_rejects_missing_and_replaced_art(self):
         with self.assertRaisesRegex(ValueError, "missing"):
-            verify(self.pack({}), self.files)
+            verify(self.pack({}), self.files, served=True)
         with self.assertRaisesRegex(ValueError, "wrong texture bytes"):
-            verify(self.pack({**self.files, TEXTURES["bottom"]: b"changed"}), self.files)
+            verify(self.pack({**self.files, TEXTURES["bottom"]: b"changed"}), self.files, served=True)
 
 
 if __name__ == "__main__":
