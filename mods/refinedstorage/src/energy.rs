@@ -301,7 +301,11 @@ impl Usage {
                     .saturating_add(if fallback { c[30] } else { 0 })
             }
             Role::Wireless => {
-                c[18].saturating_add(self.upgrade_cost(&wireless::load(world, pos)?.upgrades))
+                let transmitter = wireless::load(world, pos)?;
+                if !transmitter.enabled(world, pos) {
+                    return None;
+                }
+                c[18].saturating_add(self.upgrade_cost(&transmitter.upgrades))
             }
         })
     }
