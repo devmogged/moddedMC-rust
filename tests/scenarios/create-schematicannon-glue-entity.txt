@@ -30,7 +30,7 @@ wait 0.25
 cmd tp tester 373.5 100 373.5 0 20
 await 8 \[bot\] teleported to .*373\.5.*373\.5
 bot use 373 100 376 north
-await-cmd 10 ^Test passed$ && execute if entity @e[type=minecraft:marker,x=372.5,y=100,z=376.5,distance=..0.2] if data entity tester Inventory[{Slot:0b,id:"create:super_glue",components:{"minecraft:damage":1}}]
+await-cmd 10 CreateGlueSourceFirstTubePaid$ && execute if entity @e[type=minecraft:marker,x=372.5,y=100,z=376.5,distance=..0.2] if data entity tester Inventory[{Slot:0b,id:"create:super_glue",components:{"minecraft:damage":1}}] run say CreateGlueSourceFirstTubePaid
 cmd tp tester 374.5 100 373.5 0 20
 await 8 \[bot\] teleported to .*374\.5.*373\.5
 bot use 374 100 376 north
@@ -38,7 +38,7 @@ wait 0.25
 cmd tp tester 375.5 100 373.5 0 20
 await 8 \[bot\] teleported to .*375\.5.*373\.5
 bot use 375 100 376 north
-await-cmd 10 ^Test passed$ && execute if entity @e[type=minecraft:marker,x=375,y=100,z=376.5,distance=..0.2] if data entity tester Inventory[{Slot:0b,id:"create:super_glue",components:{"minecraft:damage":2}}]
+await-cmd 10 CreateGlueSourceSecondTubePaid$ && execute if entity @e[type=minecraft:marker,x=375,y=100,z=376.5,distance=..0.2] if data entity tester Inventory[{Slot:0b,id:"create:super_glue",components:{"minecraft:damage":2}}] run say CreateGlueSourceSecondTubePaid
 # Clip the exterior source stone at x371; keep both real glue intersections.
 cmd item replace entity tester hotbar.0 with create:schematic_and_quill
 cmd tp tester 372.5 100 373.5 0 20
@@ -57,7 +57,7 @@ cmd tp tester 376.5 100 408.5 0 25
 await 8 \[bot\] teleported to .*376\.5.*408\.5
 bot look-at 376.5 99.99 411.5
 bot use 376 99 411 up
-await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[374,100,411]}}}}]
+await-cmd 8 CreateGlueQuillDeployed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[374,100,411]}}}}] run say CreateGlueQuillDeployed
 cmd tp tester 378.5 100 380.5 0 20
 await 8 \[bot\] teleported to .*378\.5.*380\.5
 bot use 378 100 383 north
@@ -66,23 +66,23 @@ bot click-label Load Held Schematic
 await 8 \[bot\] dialog button: Play ->
 bot click-label Play
 # The absence of a tube waits at the entity phase, after four genuinely paid blocks.
-await-cmd 30 ^Test passed$ && execute if block 374 100 411 minecraft:stone if block 375 100 411 minecraft:cobblestone if block 376 100 411 minecraft:andesite if block 377 100 411 minecraft:oak_planks if data block 379 100 383 Items[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{GlueBuild:21}}}] if data block 379 100 383 Items[{Slot:2b,id:"minecraft:cobblestone",count:1}] if data block 379 100 383 Items[{Slot:3b,id:"minecraft:andesite",count:1}] if data block 379 100 383 Items[{Slot:4b,id:"minecraft:oak_planks",count:1}] if data block 378 100 383 Schematicannon{Finished:0b,EmptySchematics:0} unless entity @e[type=minecraft:marker,x=376,y=100,z=411.5,distance=..4]
+await-cmd 30 CreateGlueBlocksPaidWaitingTube$ && execute if block 374 100 411 minecraft:stone if block 375 100 411 minecraft:cobblestone if block 376 100 411 minecraft:andesite if block 377 100 411 minecraft:oak_planks if data block 379 100 383 Items[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{GlueBuild:21}}}] if data block 379 100 383 Items[{Slot:2b,id:"minecraft:cobblestone",count:1}] if data block 379 100 383 Items[{Slot:3b,id:"minecraft:andesite",count:1}] if data block 379 100 383 Items[{Slot:4b,id:"minecraft:oak_planks",count:1}] if data block 378 100 383 Schematicannon{Finished:0b,EmptySchematics:0} unless entity @e[type=minecraft:marker,x=376,y=100,z=411.5,distance=..4] run say CreateGlueBlocksPaidWaitingTube
 cmd tick freeze
 await 8 The game is frozen
 cmd item replace block 379 100 383 container.5 with create:super_glue[minecraft:damage=98,minecraft:custom_data={PaidTube:77}]
 cmd tick step 4
-await-cmd 8 ^Test passed$ && execute if data block 379 100 383 Items[{Slot:5b,id:"create:super_glue",count:1,components:{"minecraft:damage":99,"minecraft:custom_data":{PaidTube:77}}}] unless entity @e[type=minecraft:marker,x=375,y=100,z=411.5,distance=..0.2]
+await-cmd 8 CreateGlueFirstFlightPaid$ && execute if data block 379 100 383 Items[{Slot:5b,id:"create:super_glue",count:1,components:{"minecraft:damage":99,"minecraft:custom_data":{PaidTube:77}}}] unless entity @e[type=minecraft:marker,x=375,y=100,z=411.5,distance=..0.2] run say CreateGlueFirstFlightPaid
 # Pause blocks future launches, not the real already paid native Glue marker on arrival.
 bot use 378 100 383 north
 await 8 dialog button: Pause
 bot click-label Pause
-await-cmd 8 ^Test passed$ && execute if data block 378 100 383 Schematicannon{Running:0b}
+await-cmd 8 CreateGluePaused$ && execute if data block 378 100 383 Schematicannon{Running:0b} run say CreateGluePaused
 bot quit
 stop
 start
 cmd forceload add 368 371 387 417
 await-cmd 30 CreateGlueCold1ArenaReady$ && execute if loaded 368 100 371 if loaded 368 100 384 if loaded 368 100 400 if loaded 368 100 416 if loaded 387 100 371 if loaded 387 100 384 if loaded 387 100 400 if loaded 387 100 416 run say CreateGlueCold1ArenaReady
-await-cmd 35 ^Test passed$ && execute if data block 379 100 383 Items[{Slot:5b,id:"create:super_glue",count:1,components:{"minecraft:damage":99,"minecraft:custom_data":{PaidTube:77}}}] if entity @e[type=minecraft:marker,x=375,y=100,z=411.5,distance=..0.2] unless entity @e[type=minecraft:marker,x=377,y=100,z=411.5,distance=..0.2] if data block 378 100 383 Schematicannon{Running:0b,EmptySchematics:0}
+await-cmd 35 CreateGlueFirstFlightColdPaid$ && execute if data block 379 100 383 Items[{Slot:5b,id:"create:super_glue",count:1,components:{"minecraft:damage":99,"minecraft:custom_data":{PaidTube:77}}}] if entity @e[type=minecraft:marker,x=375,y=100,z=411.5,distance=..0.2] unless entity @e[type=minecraft:marker,x=377,y=100,z=411.5,distance=..0.2] if data block 378 100 383 Schematicannon{Running:0b,EmptySchematics:0} run say CreateGlueFirstFlightColdPaid
 botstart tester
 await 18 \[bot\] joined as tester
 cmd tp tester 378.5 100 380.5 0 20
@@ -90,7 +90,7 @@ await 8 \[bot\] teleported to .*378\.5.*380\.5
 bot use 378 100 383 north
 await 8 dialog button: Play
 bot click-label Play
-await-cmd 30 ^Test passed$ && execute if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} unless data block 379 100 383 Items[{Slot:5b}] if entity @e[type=minecraft:marker,x=375,y=100,z=411.5,distance=..0.2] if entity @e[type=minecraft:marker,x=377,y=100,z=411.5,distance=..0.2] if entity @e[type=minecraft:marker,x=372.5,y=100,z=376.5,distance=..0.2] if entity @e[type=minecraft:marker,x=375,y=100,z=376.5,distance=..0.2]
+await-cmd 30 CreateGlueSecondFlightPaidBothMarkers$ && execute if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} unless data block 379 100 383 Items[{Slot:5b}] if entity @e[type=minecraft:marker,x=375,y=100,z=411.5,distance=..0.2] if entity @e[type=minecraft:marker,x=377,y=100,z=411.5,distance=..0.2] if entity @e[type=minecraft:marker,x=372.5,y=100,z=376.5,distance=..0.2] if entity @e[type=minecraft:marker,x=375,y=100,z=376.5,distance=..0.2] run say CreateGlueSecondFlightPaidBothMarkers
 await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:marker,x=376,y=100,z=411.5,distance=..3]
 # The clipped first box glues exactly the two inside blocks, not the exterior neighbor
 # or the second disjoint paid box. Drive a genuine existing bearing against those blocks.
@@ -103,18 +103,18 @@ cmd kinetics 374 98 411 15
 wait 0.95
 cmd kinetics 374 98 411 0
 wait 0.6
-await-cmd 12 ^Test passed$ && execute if block 374 100 410 minecraft:cobblestone if block 375 100 411 minecraft:air if block 373 100 411 minecraft:emerald_block if block 376 100 411 minecraft:andesite if block 377 100 411 minecraft:oak_planks if block 371 100 376 minecraft:stone if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{GlueFuel:23}}}]
+await-cmd 12 CreateGlueClippedBearingAndFuel$ && execute if block 374 100 410 minecraft:cobblestone if block 375 100 411 minecraft:air if block 373 100 411 minecraft:emerald_block if block 376 100 411 minecraft:andesite if block 377 100 411 minecraft:oak_planks if block 371 100 376 minecraft:stone if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{GlueFuel:23}}}] run say CreateGlueClippedBearingAndFuel
 cmd tp tester 378.5 100 380.5 0 20
 await 8 \[bot\] teleported to .*378\.5.*380\.5
 bot use 378 100 383 north
 await 8 Take Empty Schematic
 bot click-label Take Empty Schematic
-await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"create:empty_schematic",count:1}] if data block 378 100 383 Schematicannon{EmptySchematics:0}
+await-cmd 8 CreateGlueOneBlankReturned$ && execute if data entity tester Inventory[{id:"create:empty_schematic",count:1}] if data block 378 100 383 Schematicannon{EmptySchematics:0} run say CreateGlueOneBlankReturned
 bot quit
 stop
 start
 cmd forceload add 368 371 387 417
 await-cmd 30 CreateGlueCold2ArenaReady$ && execute if loaded 368 100 371 if loaded 368 100 384 if loaded 368 100 400 if loaded 368 100 416 if loaded 387 100 371 if loaded 387 100 384 if loaded 387 100 400 if loaded 387 100 416 run say CreateGlueCold2ArenaReady
-await-cmd 35 ^Test passed$ && execute if block 374 100 410 minecraft:cobblestone if block 376 100 411 minecraft:andesite if block 377 100 411 minecraft:oak_planks if data block 378 100 383 Schematicannon{EmptySchematics:0} unless data block 379 100 383 Items[{Slot:5b}]
+await-cmd 35 CreateGlueFinalColdCustody$ && execute if block 374 100 410 minecraft:cobblestone if block 376 100 411 minecraft:andesite if block 377 100 411 minecraft:oak_planks if data block 378 100 383 Schematicannon{EmptySchematics:0} unless data block 379 100 383 Items[{Slot:5b}] run say CreateGlueFinalColdCustody
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 stop
