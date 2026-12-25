@@ -1771,6 +1771,8 @@ unsafe extern "C" fn defer_death_drops(
                 extended_lifetime: flags & f::EXTENDED_LIFETIME != 0,
                 pickup_delay,
                 experience_override: (experience != u16::MAX).then_some(experience),
+                // This version of the host exposes only deferred death XP.
+                immediate_experience: false,
             })
         })
 }
@@ -4543,6 +4545,8 @@ fn spawn_pool_entries(pool: SpawnPool, category: &'static MobCategory) -> Arc<[E
                 max_count,
                 carrier_rules: spawn.carrier_rules,
                 default_ground_placement: spawn.default_ground_placement,
+                // No pack-limit policy was registered through this host prefix.
+                pack_limits: None,
             })
         })
         .collect::<Vec<_>>();

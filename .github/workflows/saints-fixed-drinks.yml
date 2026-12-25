@@ -8,6 +8,9 @@ on:
     paths:
       - .github/workflows/saints-fixed-drinks.yml
       - engine/pumpkin
+      - engine/moddedmc-host/src/content.rs
+      - engine/moddedmc-host/src/menu_checkpoint/transfer/block.rs
+      - engine/moddedmc-host/src/mobs.rs
       - tests/scenarios/saints-dragons-fixed-drinks-*.txt
       - tests/scenarios/saints-dragons-tideguard-offhand.txt
   workflow_dispatch:

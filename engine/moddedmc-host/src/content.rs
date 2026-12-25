@@ -4437,6 +4437,7 @@ fn decode_state_predicates(
         conductor: flag(2),
         solid_render: flag(4),
         can_occlude: flag(8),
+        retained_fluid: false,
     })
 }
 

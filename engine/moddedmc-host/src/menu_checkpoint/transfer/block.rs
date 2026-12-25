@@ -2238,7 +2238,7 @@ fn settle_cells(
                         return Err(ReplayError::Unavailable);
                     }
                     checkpoint
-                        .prepare_mounted_barrel_capture(&cell.expected)
+                        .prepare_mounted_inventory_capture(&cell.expected)
                         .ok_or(ReplayError::Unavailable)?;
                 }
                 let snapshot = checkpoint.snapshot().ok_or(ReplayError::Unavailable)?;
