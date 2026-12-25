@@ -148,6 +148,20 @@ fn tool_attributes_from(tool: &Tool, root: Option<&toml::Value>) -> (f64, f64) {
     }
 }
 
+// The vanilla delivery hook is separate from the existing mod-item owner callback.
+// Do not treat another mod's item as ours just because a pack names it.
+fn worldroot_candidate(item: &str) -> bool {
+    item.starts_with("minecraft:")
+        || matches!(
+            item,
+            "saintsdragons:worldroot_sword"
+                | "saintsdragons:worldroot_pickaxe"
+                | "saintsdragons:worldroot_axe"
+                | "saintsdragons:worldroot_shovel"
+                | "saintsdragons:worldroot_hoe"
+        )
+}
+
 fn melee_damage_with(
     item: &str,
     target: &str,
@@ -169,15 +183,11 @@ fn melee_damage_with(
             ("blood_tempest", "bloodTempestRaevyxDamageMultiplier", 3.0)
         }
         (
-            "saintsdragons:worldroot_sword"
-            | "saintsdragons:worldroot_pickaxe"
-            | "saintsdragons:worldroot_axe"
-            | "saintsdragons:worldroot_shovel"
-            | "saintsdragons:worldroot_hoe",
+            tool,
             "cindervane" | "raevyx" | "stegonaut" | "varasuchus" | "ignivorus" | "volitans"
             | "nulljaw" | "atroxiia",
-        ) => {
-            if !worldroot_tagged(item) {
+        ) if worldroot_candidate(tool) => {
+            if !worldroot_tagged(tool) {
                 return damage;
             }
             ("worldroot_tools", "worldrootDragonDamageMultiplier", 1.5)
@@ -460,7 +470,7 @@ mod melee_config_tests {
     }
 
     #[test]
-    fn worldroot_bonus_obeys_membership_for_an_owned_tool_only() {
+    fn owned_worldroot_tools_respect_the_tag_and_other_mods_stay_isolated() {
         let multiplier = |section: &str, key: &str, default: f32| {
             assert_eq!(section, "worldroot_tools");
             assert_eq!(key, "worldrootDragonDamageMultiplier");
@@ -491,10 +501,10 @@ mod melee_config_tests {
         );
         assert_eq!(
             melee_damage_with(
-                "minecraft:diamond_sword",
+                "othermod:diamond_sword",
                 target,
                 8.0,
-                |_| true,
+                |_| panic!("unrelated mod reached tag lookup"),
                 |_, _, _| panic!("unowned tool reached multiplier")
             ),
             8.0
@@ -509,6 +519,27 @@ mod melee_config_tests {
             ),
             40.0
         );
+    }
+
+    #[test]
+    fn vanilla_worldroot_bonus_follows_the_live_tag_for_the_same_sword() {
+        let hit = |tagged, target, factor| {
+            melee_damage_with(
+                "minecraft:iron_sword",
+                target,
+                6.0,
+                |item| tagged && item == "minecraft:iron_sword",
+                |_, _, _| factor,
+            )
+        };
+        let dragon = "saintsdragons:ignivorus";
+        // Original 0.9.88: enable, disable and restore the same sword's tag.
+        assert_eq!(hit(true, dragon, 2.0), 12.0);
+        assert_eq!(hit(false, dragon, 2.0), 6.0);
+        assert_eq!(hit(true, dragon, 2.0), 12.0);
+        assert_eq!(hit(true, dragon, 0.0), 0.0);
+        assert_eq!(hit(true, "minecraft:cow", 2.0), 6.0);
+        assert_eq!(hit(true, "saintsdragons:ivy", 2.0), 6.0);
     }
 
     #[test]
