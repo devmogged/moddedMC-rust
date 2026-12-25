@@ -14,7 +14,7 @@ use moddedmc_api::{
 };
 
 pub(crate) const IRRADIATED: &str = "alexscaves:irradiated";
-const RADIATION: &str = "alexscaves:radiation";
+const RADIATION: &str = crate::release_damage_keys::RADIATION;
 const HAZMAT: [&str; 4] = [
     "alexscaves:hazmat_mask",
     "alexscaves:hazmat_chestplate",

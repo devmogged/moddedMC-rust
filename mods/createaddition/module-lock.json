@@ -18,6 +18,13 @@
       },
       "sha256": "920b9d36b1e613897bff202f9ee263fb8ca5ae03f509a2d1a4c0749815520144"
     },
+    "damage_keys": {
+      "path": "src/release_damage_keys.rs",
+      "rules": {
+        "damage_keys-rules.json": "91817fa0bc5de5c6aaa064b53822503215f9538f5c4e5466cf8885741e677e1b"
+      },
+      "sha256": "e2632ca0d0db3945acdf88b9301c6a44731f7b1024b0cd4146cdccfa24ad7745"
+    },
     "fluids": {
       "path": "src/release_fluids.rs",
       "resources": {

@@ -552,6 +552,7 @@ impl Mod for RefinedStorage {
         interface::automation::register(reg)?;
         early.content.on_content_block_loot(reg, disk::loot)?;
         disk::oversized_block::register(reg)?;
+        constructor::drop_output::register(reg)?;
         energy::register_controller_items(early.content, early.interaction, reg)?;
         energy::register()?;
         wireless_energy::publish(reg)?;
@@ -6932,6 +6933,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         return;
     };
     disk::oversized_block::tick(api, world, now);
+    constructor::drop_output::tick(world, now);
     storage_monitor::tick_attacks(api, world, now);
     fluid_processing::observe_requested(api, world, events);
     pattern_station::tick(api, world);
