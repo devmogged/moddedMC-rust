@@ -1,0 +1,270 @@
+# Railways primary 1.7.4: ordinary paid schedule triggers its actual linked receiver at analog power 7.
+seed 20261207
+area -15 145 -8 15 160 10
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add -15 -8 15 10
+tick 30
+cmd execute if loaded -15 150 -8 if loaded -15 150 10 if loaded 15 150 -8 if loaded 15 150 10 run say RailwaysPulseStockArenaLoaded
+expect RailwaysPulseStockArenaLoaded$
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+live 120000
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd setblock -5 151 1 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock -4 151 1 minecraft:redstone_wire
+cmd setblock 6 151 1 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock 7 151 1 minecraft:redstone_wire
+tick 6
+cmd execute if block -4 151 1 minecraft:redstone_wire[power=0] if block 7 151 1 minecraft:redstone_wire[power=0]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with create:track_station 3
+client camera {"pos":[-4.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-6.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[-5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station -6 151 1
+expect Track Station targets -7 151 0 Connected
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected
+client camera {"pos":[0.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-2.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 0 151 1
+expect Track Station targets -3 151 0 Connected
+cmd setblock 1 151 1 minecraft:comparator[facing=west,mode=compare,powered=false]
+cmd setblock 2 151 1 minecraft:redstone_wire
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[4.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 0 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":10}
+client look_at {"pos":[4.5,152.5,0.98]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[4.5,153.5,0.98]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=4.5,y=152,z=0.5,distance=..0.25]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2$
+tick 8
+cmd execute if block -4 151 1 minecraft:redstone_wire[power=0] if block 7 151 1 minecraft:redstone_wire[power=15]
+expect ^Test passed$
+# Select the first physical linked receiver with a real marked stack.
+cmd setblock 8 151 5 create:redstone_link[receiver=true,powered=false,facing=up]
+cmd setblock 9 151 5 minecraft:redstone_wire
+cmd setblock 11 151 5 create:redstone_link[receiver=true,powered=false,facing=up]
+tick 5
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={RailPulseReceiver:81}] 2
+client hotbar_select {"slot":0}
+client camera {"pos":[8.5,151,7.5],"yaw":180,"pitch":40}
+client-step 15 wait_ticks {"ticks":10}
+client look_at {"pos":[8.5,151.1875,5.65625]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,151,5]}
+client-step 8 use {"ticks":1}
+tick 10
+cmd data get block 8 151 5 FrequencyFirst.id
+expect block data: "minecraft:iron_ingot"
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{RailPulseReceiver:81}}}] run say RailPulseStockReceiverSampleRetained
+expect RailPulseStockReceiverSampleRetained$
+cmd execute if block 9 151 5 minecraft:redstone_wire[power=0] if data block 11 151 5 {Receive:0}
+expect ^Test passed$
+
+# Write the power through the actual keyboard editor; the invalid zero must not commit.
+cmd item replace entity TestClient hotbar.1 with create:schedule
+client hotbar_select {"slot":1}
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[-5.5,151,3.5],"yaw":0,"pitch":-35}
+client-step 10 wait_ticks {"ticks":6}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client type_text {"text":"0"}
+client screen_key {"key":"enter"}
+tick 6
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Invalid Redstone Link instruction or offhand sample"}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client type_text {"text":"7"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 6
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Redstone Link instruction saved"}
+# Actual offhand is copied without consumption. The empty second sample is deliberate.
+cmd item replace entity TestClient weapon.offhand with minecraft:iron_ingot[minecraft:custom_data={RailPulseEditor:82}] 3
+client-step 10 wait_ticks {"ticks":6}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client type_text {"text":"1:1"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 6
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Redstone Link instruction saved"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{RailPulseReceiver:81}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RailPulseEditor:82}}}] run say RailPulseStockSamplesAfterEditor
+expect RailPulseStockSamplesAfterEditor$
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 6
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Schedule condition saved"}
+# Separate adjacent environment source releases the genuine Station Powered wait.
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
+tick 2
+cmd station 5 151 1
+expect Waiting for redstone$
+cmd execute if data block 8 151 5 {Receive:0} if block 9 151 5 minecraft:redstone_wire[power=0] if data block 11 151 5 {Receive:0}
+expect ^Test passed$
+cmd setblock 5 151 2 minecraft:redstone_block
+tick 2
+cmd execute if data block 8 151 5 {Receive:7} if block 8 151 5 create:redstone_link[powered=true,receiver=true] if block 9 151 5 minecraft:redstone_wire[power=7] if data block 11 151 5 {Receive:0}
+expect ^Test passed$
+tick 5
+cmd execute if data block 8 151 5 {Receive:7} if block 9 151 5 minecraft:redstone_wire[power=7] if block 11 151 5 create:redstone_link[powered=false,receiver=true]
+expect ^Test passed$
+# Save actual paid instruction cursor while its transient world actor still powers.
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+tick 2
+cmd execute if block 8 151 5 create:redstone_link[powered=false,receiver=true] if data block 8 151 5 {Receive:0} if block 9 151 5 minecraft:redstone_wire[power=0] if data block 11 151 5 {Receive:0}
+expect ^Test passed$
+tick 320
+cmd station -6 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd execute if data block 8 151 5 {Receive:0} if block 9 151 5 minecraft:redstone_wire[power=0]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{RailPulseReceiver:81}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RailPulseEditor:82}}}] run say RailPulseStockSamplesCold
+expect RailPulseStockSamplesCold$
+client hotbar_select {"slot":1}
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{RailPulseReceiver:81}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RailPulseEditor:82}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] run say RailPulseStockSwapPreimage
+expect RailPulseStockSwapPreimage$
+client-step 10 key_press {"mapping":"key.swapOffhand","ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{RailPulseReceiver:81}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RailPulseEditor:82}}}] unless data entity TestClient Inventory[{Slot:-106b}] run say RailPulseStockActualSampleSwap
+expect RailPulseStockActualSampleSwap$
+client hotbar_select {"slot":2}
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{RailPulseReceiver:81}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RailPulseEditor:82}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:-106b}] run say RailPulseStockBothHandsEmpty
+expect RailPulseStockBothHandsEmpty$
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:schedule",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{RailPulseReceiver:81}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RailPulseEditor:82}}}] unless data entity TestClient Inventory[{Slot:-106b}] run say RailPulseStockReclaimedWithSamples
+expect RailPulseStockReclaimedWithSamples$
+client camera {"pos":[-5.5,151,3.5],"yaw":0,"pitch":-35}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client close_screen
+client assert_no_render_errors
+stop
