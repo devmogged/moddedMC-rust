@@ -1322,7 +1322,7 @@ pub(crate) fn deposit_monitor_container(
     if let Some(bucket) = from_bucket(item) {
         return (&bucket == resource
             && deposit_bucket(api, world, entity, slot, item, targets, actor))
-            .then_some(BUCKET as u32);
+        .then_some(BUCKET as u32);
     }
     if item.count != 1 {
         return None;
