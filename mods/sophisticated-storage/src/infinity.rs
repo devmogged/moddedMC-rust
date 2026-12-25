@@ -289,7 +289,7 @@ fn open(world: World<'_>, player: &Player<'_>, position: Pos) -> Option<()> {
     let inventory = Inventory::read_storage(&snapshot.nbt, storage)?;
     let (page, wrapper, upgrades) = active(storage, &inventory)?;
     let seq = NEXT
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
             (next < NEXT_LIMIT).then_some(next + 1)
         })
         .ok()?;
