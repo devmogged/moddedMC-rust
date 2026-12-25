@@ -138,7 +138,7 @@ def obj(value):
     return value
 
 
-def weighted(rows, field, *, maximum=150, default=1, total_limit=None):
+def weighted(rows, field, *, maximum=150, default=1, total_limit=None, total_label="structure-set"):
     total = 0
     for row in entries(rows):
         weight = obj(row).get("weight", default)
@@ -147,14 +147,14 @@ def weighted(rows, field, *, maximum=150, default=1, total_limit=None):
         if total_limit is not None:
             total += weight
             if total > total_limit:
-                raise ValueError("structure-set total weight exceeds signed 32-bit range")
+                raise ValueError(f"{total_label} total weight exceeds signed 32-bit range")
         yield row.get(field)
 
 
 def processors(value):
+    # A named processor-list resource is a definition, not another reference.
     if isinstance(value, str):
-        yield PROCESSOR, value
-        return
+        raise ValueError("processor-list definition must be an object or array")
     if isinstance(value, dict):
         value = obj(value).get("processors")
     for processor in entries(value):
@@ -177,6 +177,22 @@ def processors(value):
             processor = processor.get("delegate")
 
 
+def pool_processors(value):
+    """Raw pool elements support a named list or only an empty inline object."""
+    if isinstance(value, str):
+        yield PROCESSOR, value
+    elif isinstance(value, dict):
+        row = obj(value)
+        if set(row) != {"processors"}:
+            raise ValueError("invalid inline pool processor reference")
+        if entries(row["processors"]):
+            # RawPoolElement::single currently discards nonempty inline lists
+            # (debug-asserting they are empty). Do not stage lost behavior.
+            raise ValueError("nonempty inline pool processors require a named processor list")
+    else:
+        raise ValueError("invalid pool processor reference")
+
+
 def elements(row):
     kind = key(obj(row).get("element_type"))
     if kind == "minecraft:empty_pool_element":
@@ -188,7 +204,7 @@ def elements(row):
             yield from elements(child)
     elif kind in {"minecraft:single_pool_element", "minecraft:legacy_single_pool_element"}:
         yield TEMPLATE, row.get("location")
-        yield from processors(row.get("processors"))
+        yield from pool_processors(row.get("processors"))
     elif kind == "minecraft:feature_pool_element":
         if not key(row.get("feature")).startswith("minecraft:"):
             raise ValueError(f"custom pool feature {row['feature']}")
@@ -404,7 +420,11 @@ def children(kind, value, *, known_optional, aliases=None):
         raise ValueError(f"review {kind} definition")
     elif kind == POOL:
         yield POOL, value.get("fallback")
-        for entry in weighted(value.get("elements"), "element"):
+        # The raw runtime JSON deserializer requires an explicit weight.
+        # Keep the existing Jigsaw per-entry range, but no implicit default
+        # for staged pool definitions and a positive signed aggregate.
+        for entry in weighted(value.get("elements"), "element", default=None,
+                              total_limit=MAX_NATIVE_I32, total_label="template-pool"):
             yield from elements(entry)
     elif kind == TEMPLATE:
         for name in value.get("pool", ()):
@@ -464,6 +484,7 @@ def inspect(release, *, port=None, patterns=(), package=None):
     roots = [p for p in roots if not patterns or any(fnmatch.fnmatchcase(p, pattern) for pattern in patterns)]
     edges, issues, metadata, digests = {}, {}, {}, {}
     files, builtins, engine_edges = {}, {}, defaultdict(set)
+    start_owners = defaultdict(set)
     values = {}
     # Only pool and template traversal depends on the owning structure's
     # selected terminal alias map. Share raw parsing/hash receipts across all contexts.
@@ -509,11 +530,19 @@ def inspect(release, *, port=None, patterns=(), package=None):
                                 context_ids[aliases] = len(contexts)
                                 contexts.append(dict(aliases))
                             context_id = context_ids[aliases]
-                        for child, name in children(kind, value, known_optional=known_optional, aliases=aliases):
+                        for index, (child, name) in enumerate(children(
+                                kind, value, known_optional=known_optional, aliases=aliases)):
                             if child == POOL and context_id:
                                 name = key(name)
                                 name = contexts[context_id].get(name, name)
                             target = resource(child, name)
+                            # children(STRUCTURE) yields its start pool first;
+                            # all other pool references may be valid fallbacks.
+                            if kind == STRUCTURE and index == 0:
+                                if (key(name) == "minecraft:empty" and target not in data
+                                        and not release_defines(target)):
+                                    raise ValueError("empty start pool minecraft:empty")
+                                start_owners[target, context_id].add(node)
                             if (target.startswith("minecraft/") and target not in data
                                     and target not in source and not release_defines(target)):
                                 if child in (POOL, PROCESSOR) and key(name) == "minecraft:empty":
@@ -536,6 +565,15 @@ def inspect(release, *, port=None, patterns=(), package=None):
                             edges[node][target_node] = child
                 except (ValueError, RecursionError) as error:
                     issues[node] = str(error)
+    # Local raw start pools cannot be empty: the native start selection
+    # indexes its first element when the total is zero. Keep this issue on
+    # the owning structure, not a shared pool that another root uses only
+    # as a legal empty fallback. Opaque builtins remain hashed leaves.
+    for (pool_path, _), owners in start_owners.items():
+        pool = values.get(pool_path)
+        if isinstance(pool, dict) and pool.get("elements") == []:
+            for owner in owners:
+                issues.setdefault(owner, f"empty start pool {pool_path}")
     if package:
         for node in edges:
             path, _ = node

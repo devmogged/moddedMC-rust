@@ -728,6 +728,127 @@ class TestStructures(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "overflow-template-vectors.zip", release, report, files)
 
+    def test_raw_pool_processor_refs_distinguish_named_definitions_and_inline_shapes(self):
+        path = "demo/worldgen/template_pool/square.json"
+        rows = data()
+        element = rows["worldgen/template_pool/square.json"]["elements"][0]["element"]
+        element["processors"] = {"processors": []}
+        rows["worldgen/processor_list/processors.json"] = [dict(processor_type="minecraft:nop")]
+        release = self.jar("processor-shapes.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        output = self.root / "processor-shapes.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            staged = json.loads(archive.read("data/" + path))
+            self.assertEqual(staged["elements"][0]["element"]["processors"], {"processors": []})
+            self.assertEqual(json.loads(archive.read("data/demo/worldgen/processor_list/processors.json")),
+                             [dict(processor_type="minecraft:nop")])
+
+        for processors, message in [
+                ({"processors": [dict(processor_type="minecraft:nop")]}, "nonempty inline pool processors"),
+                ([], "invalid pool processor reference"),
+                ({"processors": [], "extra": 1}, "invalid inline pool processor reference")]:
+            with self.subTest(processors=processors):
+                rows = data()
+                rows["worldgen/template_pool/square.json"]["elements"][0]["element"]["processors"] = processors
+                release = self.jar("bad-processor-ref.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(message, row["review"][path])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "bad-processor-ref.zip", release, report, files)
+
+        rows = data()
+        entry = rows["worldgen/template_pool/square.json"]["elements"][0]
+        child = dict(entry["element"], processors={"processors": [dict(processor_type="minecraft:nop")]})
+        entry["element"] = dict(element_type="minecraft:list_pool_element", projection="rigid", elements=[child])
+        release = self.jar("nested-inline-processor.jar", rows)
+        report, _ = structures.inspect(release)
+        row, = report["sets"]
+        self.assertIn("nonempty inline pool processors", row["review"][path])
+
+        rows = data()
+        rows["worldgen/processor_list/processors.json"] = "demo:other"
+        release = self.jar("processor-definition-alias.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertIn("processor-list definition must be an object or array",
+                      row["review"]["demo/worldgen/processor_list/processors.json"])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "processor-definition-alias.zip", release, report, files)
+
+    def test_raw_template_pool_weights_are_explicit_with_existing_jigsaw_range(self):
+        path = "demo/worldgen/template_pool/square.json"
+        for weight in (None, 0, True, 151):
+            with self.subTest(weight=weight):
+                rows = data()
+                entry = rows["worldgen/template_pool/square.json"]["elements"][0]
+                if weight is None:
+                    del entry["weight"]
+                else:
+                    entry["weight"] = weight
+                release = self.jar("bad-pool-weight.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("invalid weight", row["review"][path])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "bad-pool-weight.zip", release, report, files)
+
+        rows = data()
+        rows["worldgen/template_pool/square.json"]["elements"][0]["weight"] = 150
+        release = self.jar("valid-pool-weight.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        output = self.root / "valid-pool-weight.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(json.loads(archive.read("data/" + path))["elements"][0]["weight"], 150)
+
+    def test_empty_start_pool_is_review_but_shared_empty_fallback_is_allowed(self):
+        rows = data()
+        town = "demo/worldgen/structure_set/town.json"
+        empty_root = "demo/worldgen/structure_set/empty_start.json"
+        empty_pool = "demo/worldgen/template_pool/empty_local.json"
+        empty_structure = "demo/worldgen/structure/empty_start.json"
+        rows["worldgen/template_pool/empty_local.json"] = dict(fallback="minecraft:empty", elements=[])
+        rows["worldgen/template_pool/square.json"]["fallback"] = "demo:empty_local"
+        rows["worldgen/structure/empty_start.json"] = dict(
+            rows["worldgen/structure/town.json"], start_pool="demo:empty_local")
+        rows["worldgen/structure_set/empty_start.json"] = dict(
+            rows["worldgen/structure_set/town.json"],
+            structures=[dict(structure="demo:empty_start", weight=1)])
+        release = self.jar("empty-start.jar", rows)
+        report, files = structures.inspect(release)
+        by_root = {row["root"]: row for row in report["sets"]}
+        self.assertNotIn("review", by_root[town])
+        self.assertIn(empty_pool, by_root[town]["resources"])
+        self.assertIn("empty start pool", by_root[empty_root]["review"][empty_structure])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "empty-start.zip", release, report, files)
+
+        report, files = structures.inspect(release, patterns=(town,))
+        output = self.root / "empty-fallback.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(json.loads(archive.read("data/" + empty_pool))["elements"], [])
+
+    def test_resolved_empty_engine_start_branch_is_review(self):
+        rows = data()
+        structure = rows["worldgen/structure/town.json"]
+        structure["start_pool"] = "demo:start"
+        structure["pool_aliases"] = [
+            random_alias("demo:start", ("minecraft:empty", 1), ("demo:square", 1)),
+        ]
+        release = self.jar("empty-alias-start.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertIn("empty start pool minecraft:empty", row["review"]["demo/worldgen/structure/town.json"])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "empty-alias-start.zip", release, report, files)
+
     def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
         self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])
         self.assertEqual(list(structures.weighted([dict(element="x")], "element")), ["x"])
