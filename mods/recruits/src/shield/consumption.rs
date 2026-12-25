@@ -32,9 +32,14 @@ pub(super) fn using_offhand(mob: Entity<'_>) -> bool {
 /// Preserve the old reserve policy for special offhands and for food whose
 /// components change its planned remainder or request an unsupported use.
 pub(crate) fn native_meal(state: &Recruit, stack: &[u8]) -> bool {
-    native_meal_with(state, stack, || {
-        stacks::require()
-            .is_ok_and(|stacks| stacks.component(stack, "minecraft:consumable").is_some())
+    native_meal_with(state, stack, |requested| {
+        let Some(actual) = stacks::require()
+            .ok()
+            .and_then(|stacks| stacks.component(stack, "minecraft:consumable"))
+        else {
+            return false;
+        };
+        requested.is_none_or(|value| same_sound_actions(value, &actual))
     })
 }
 
@@ -79,6 +84,44 @@ fn bounded_native_use(component: &Value) -> bool {
     })
 }
 
+// A saved reserve can contain independently encoded stacks. The host turns an
+// unknown string sound into its generic eating cue: never accept that loss of identity.
+fn same_sound_actions(requested: &Value, normalized: &[u8]) -> bool {
+    fn effects(value: &Value) -> Option<&[Value]> {
+        let Value::Compound(fields) = value else {
+            return None;
+        };
+        let Value::List(list) = fields.get("on_consume_effects")? else {
+            return None;
+        };
+        Some(list)
+    }
+    fn sound(effect: &Value) -> Option<&Value> {
+        let Value::Compound(fields) = effect else {
+            return None;
+        };
+        let Value::String(kind) = fields.get("type")? else {
+            return None;
+        };
+        matches!(kind.as_str(), "play_sound" | "minecraft:play_sound")
+            .then(|| fields.get("sound"))
+            .flatten()
+    }
+    let Some(before) = effects(requested) else {
+        return false;
+    };
+    if !before.iter().any(|effect| sound(effect).is_some()) {
+        return true;
+    }
+    let Ok(Value::Compound(wrapper)) = fastnbt::from_bytes::<Value>(normalized) else {
+        return false;
+    };
+    let Some(after) = wrapper.get("value").and_then(effects) else {
+        return false;
+    };
+    before.len() == after.len() && before.iter().zip(after).all(|(a, b)| sound(a) == sound(b))
+}
+
 /// The complete remainder is already reserved durably by `prepare_reserved_meal`.
 /// Only borrow the live hand when restart recovery also recognizes the resulting
 /// container. A different item or a count-changing template stays on the old path.
@@ -109,7 +152,11 @@ fn recoverable_container(template: &Value) -> bool {
         }
 }
 
-fn native_meal_with(state: &Recruit, stack: &[u8], has_native_use: impl Fn() -> bool) -> bool {
+fn native_meal_with(
+    state: &Recruit,
+    stack: &[u8],
+    has_native_use: impl Fn(Option<&Value>) -> bool,
+) -> bool {
     if state.equipment[1]
         .as_deref()
         .is_some_and(|item| !is_shield(item))
@@ -135,10 +182,12 @@ fn native_meal_with(state: &Recruit, stack: &[u8], has_native_use: impl Fn() -> 
                         | "minecraft:lore" => true,
                         // Nutrition changes neither the use action nor its remainder. An item
                         // made edible by FOOD alone need not have a native use to finish.
-                        "minecraft:food" => has_native_use(),
-                        "minecraft:consumable" => bounded_native_use(value) && has_native_use(),
+                        "minecraft:food" => has_native_use(None),
+                        "minecraft:consumable" => {
+                            bounded_native_use(value) && has_native_use(Some(value))
+                        }
                         "minecraft:use_remainder" => {
-                            recoverable_container(value) && has_native_use()
+                            recoverable_container(value) && has_native_use(None)
                         }
                         // This is the vanilla recipe's effect payload, not an
                         // override of its use duration or single bowl remainder.
@@ -244,12 +293,12 @@ mod tests {
         assert!(native_meal_with(
             &state,
             &make("minecraft:honey_bottle", None),
-            || true
+            |_| true
         ));
         assert!(!native_meal_with(
             &state,
             &make("minecraft:stick", None),
-            || false
+            |_| false
         ));
         for key in [
             "minecraft:consumable",
@@ -259,7 +308,7 @@ mod tests {
             assert!(!native_meal_with(
                 &state,
                 &make("minecraft:honey_bottle", Some(key)),
-                || true
+                |_| true
             ));
         }
     }
@@ -352,6 +401,36 @@ mod tests {
         ] {
             assert!(!bounded_native_use(&usage(vec![sound(invalid)])));
         }
+    }
+
+    #[test]
+    fn independently_restored_unknown_sound_cannot_become_a_generic_eat_cue() {
+        let use_sound = |id: &str| {
+            Value::Compound(HashMap::from([(
+                "on_consume_effects".into(),
+                Value::List(vec![Value::Compound(HashMap::from([
+                    ("type".into(), Value::String("play_sound".into())),
+                    ("sound".into(), Value::String(id.into())),
+                ]))]),
+            )]))
+        };
+        let requested = use_sound("minecraft:block.snow.break");
+        let effective = |value| {
+            fastnbt::to_bytes(&Value::Compound(HashMap::from([("value".into(), value)]))).unwrap()
+        };
+        assert!(same_sound_actions(
+            &requested,
+            &effective(requested.clone())
+        ));
+        assert!(!same_sound_actions(
+            &use_sound("minecraft:no_such_sound"),
+            &effective(use_sound("minecraft:entity.generic.eat"))
+        ));
+        assert!(!same_sound_actions(
+            &requested,
+            &effective(use_sound("minecraft:entity.generic.eat"))
+        ));
+        assert!(!same_sound_actions(&requested, &[]));
     }
 
     #[test]
