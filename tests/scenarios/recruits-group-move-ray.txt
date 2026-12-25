@@ -1,0 +1,54 @@
+# -Seed 1799152104185914547
+# One Survival recruit, one owner, two directions from the same spot.
+# A ray into the sky must not replace the hold order. A downward floor
+# hit must move this exact guard, not merely print a success message.
+mods target\mods\recruits.mmc
+start
+await 30 moddedmc: loaded recruits
+cmd forceload add 1016 1016 1036 1036
+await-cmd 70 ^Test passed$ && execute if loaded 1016 221 1016 if loaded 1036 221 1036
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1016 221 1016 1036 229 1036 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd fill 1016 220 1016 1036 220 1036 minecraft:stone
+await-cmd 30 ^Test passed$ && execute if block 1019 220 1023 minecraft:stone
+cmd fill 1019 222 1023 1019 319 1023 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd setblock 1025 221 1028 recruits:recruit_block
+await 20 Changed the block
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 221 1025.5
+await-cmd 30 ^Test passed && execute positioned 1026.5 221 1025.5 if entity @a[name=alice,distance=..0.5]
+cmd summon minecraft:villager 1026.5 221 1026.5 {NoAI:1b,Age:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot use 1025 221 1028
+await 25 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+await-cmd 20 ^Test passed && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add ray_guard
+await 15 Added tag 'ray_guard'
+bot cmd recruits group blue assign
+await 15 Order assign: updated 1/1
+cmd tp @e[tag=ray_guard,limit=1] 1027.5 221 1027.5
+bot cmd recruits group blue hold
+await 15 Order hold: updated 1/1
+cmd tp alice 1019.5 221 1023.5 0 -90
+await-cmd 30 ^Test passed && execute positioned 1019.5 221 1023.5 if entity @a[name=alice,distance=..0.5,x_rotation=-90..-89]
+bot cmd recruits group blue move
+await 15 Order move: updated 0/1
+await-cmd 20 ^Test passed && execute positioned 1027.5 221 1027.5 if entity @e[tag=ray_guard,distance=..1.75]
+cmd tp alice 1019.5 221 1023.5 0 90
+await-cmd 30 ^Test passed && execute positioned 1019.5 221 1023.5 if entity @a[name=alice,distance=..0.5,x_rotation=89..90]
+bot cmd recruits group blue move
+await 15 Order move: updated 1/1
+await-cmd 45 ^Test passed && execute positioned 1019.5 221 1023.5 if entity @e[tag=ray_guard,distance=..4]
+bot quit
+reject-log (?i)panicked at|duplicate.*uuid
+stop
