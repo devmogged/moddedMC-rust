@@ -88,7 +88,10 @@ impl Pending {
             && self.outlet().is_some()
             && self.item.count == 1
             && self.item.id != ROCKET
-            && self.velocity.iter().all(|v| v.is_finite() && v.abs() <= 1.0)
+            && self
+                .velocity
+                .iter()
+                .all(|v| v.is_finite() && v.abs() <= 1.0)
     }
 
     fn decode(row: &Value) -> Option<Self> {
@@ -109,7 +112,8 @@ impl Pending {
             row.get("face")?,
             row.get("item")?,
             row.get("motion")?,
-        ) else {
+        )
+        else {
             return None;
         };
         let [Value::Int(x), Value::Int(y), Value::Int(z)] = position.as_slice() else {
@@ -120,7 +124,11 @@ impl Pending {
         };
         let pending = Self {
             dimension: dimension.clone(),
-            machine: Pos { x: *x, y: *y, z: *z },
+            machine: Pos {
+                x: *x,
+                y: *y,
+                z: *z,
+            },
             incarnation: *incarnation as u64,
             face: u8::try_from(*face).ok()?,
             item: Stack::parse(&fastnbt::to_bytes(item).ok()?)?,
@@ -137,12 +145,22 @@ impl Pending {
             ("dimension".into(), Value::String(self.dimension.clone())),
             (
                 "machine".into(),
-                Value::List([self.machine.x, self.machine.y, self.machine.z].map(Value::Int).to_vec()),
+                Value::List(
+                    [self.machine.x, self.machine.y, self.machine.z]
+                        .map(Value::Int)
+                        .to_vec(),
+                ),
             ),
             ("incarnation".into(), Value::Long(self.incarnation as i64)),
             ("face".into(), Value::Byte(self.face as i8)),
-            ("item".into(), Value::Compound(fastnbt::from_bytes(&self.item.raw).ok()?)),
-            ("motion".into(), Value::List(self.velocity.map(Value::Double).to_vec())),
+            (
+                "item".into(),
+                Value::Compound(fastnbt::from_bytes(&self.item.raw).ok()?),
+            ),
+            (
+                "motion".into(),
+                Value::List(self.velocity.map(Value::Double).to_vec()),
+            ),
         ])))
     }
 }
@@ -170,7 +188,10 @@ impl Queue {
         let mut queue = Vec::<Pending>::with_capacity(entries.len());
         for row in entries {
             let pending = Pending::decode(row)?;
-            if queue.iter().any(|other| other.belongs(&pending.dimension, pending.machine)) {
+            if queue
+                .iter()
+                .any(|other| other.belongs(&pending.dimension, pending.machine))
+            {
                 return None;
             }
             queue.push(pending);
@@ -183,7 +204,12 @@ impl Queue {
             ("version".into(), Value::Int(1)),
             (
                 "drops".into(),
-                Value::List(self.0.iter().map(Pending::encode).collect::<Option<Vec<_>>>()?),
+                Value::List(
+                    self.0
+                        .iter()
+                        .map(Pending::encode)
+                        .collect::<Option<Vec<_>>>()?,
+                ),
             ),
         ]))
         .ok()?;
@@ -214,7 +240,9 @@ pub(crate) fn tick(world: World<'_>, now: u64) {
     let (Some(host), Some(dimension)) = (HOST.get(), world.dimension_id()) else {
         return;
     };
-    let requested = SOON.lock().is_ok_and(|mut dimensions| dimensions.remove(dimension));
+    let requested = SOON
+        .lock()
+        .is_ok_and(|mut dimensions| dimensions.remove(dimension));
     if !requested && !now.is_multiple_of(20) {
         return;
     }
@@ -226,10 +254,12 @@ pub(crate) fn tick(world: World<'_>, now: u64) {
         return;
     }
     let start = (now / 20 % length as u64) as usize;
-    let index = (0..length).map(|offset| (start + offset) % length).find(|&index| {
-        let pending = &queue.0[index];
-        pending.dimension == dimension && pending.outlet().is_some_and(|pos| loaded(world, pos))
-    });
+    let index = (0..length)
+        .map(|offset| (start + offset) % length)
+        .find(|&index| {
+            let pending = &queue.0[index];
+            pending.dimension == dimension && pending.outlet().is_some_and(|pos| loaded(world, pos))
+        });
     let Some(index) = index else {
         return;
     };
@@ -287,7 +317,13 @@ impl Payment {
         archive: ArchiveEdit<'_>,
     ) -> bool {
         match self {
-            Self::Native { endpoint, state, slot, expected, raw } => host.native.compare_at(
+            Self::Native {
+                endpoint,
+                state,
+                slot,
+                expected,
+                raw,
+            } => host.native.compare_at(
                 world,
                 endpoint.pos,
                 endpoint.face,
@@ -299,12 +335,29 @@ impl Payment {
                 (site, machine),
                 archive,
             ),
-            Self::Digital { site: source, before, replacement, .. } => host.digital.compare_archive(
+            Self::Digital {
+                site: source,
+                before,
+                replacement,
+                ..
+            } => host.digital.compare_archive(
                 world,
                 &[
-                    Participant { position: site, expected: machine, replacement: &machine.nbt },
-                    Participant { position: contact.site, expected: &contact.before, replacement: &contact.before.nbt },
-                    Participant { position: source, expected: &before, replacement: &replacement },
+                    Participant {
+                        position: site,
+                        expected: machine,
+                        replacement: &machine.nbt,
+                    },
+                    Participant {
+                        position: contact.site,
+                        expected: &contact.before,
+                        replacement: &contact.before.nbt,
+                    },
+                    Participant {
+                        position: source,
+                        expected: &before,
+                        replacement: &replacement,
+                    },
                 ],
                 archive,
             ),
@@ -329,16 +382,33 @@ fn quote(
                 let Some((_, change)) = slots.first_exact_debit(policy, filter)? else {
                     continue;
                 };
-                let Change::Slot { endpoint, state, slot, expected, raw, insert: false, .. } = change else {
+                let Change::Slot {
+                    endpoint,
+                    state,
+                    slot,
+                    expected,
+                    raw,
+                    insert: false,
+                    ..
+                } = change
+                else {
                     return None;
                 };
-                return Some(Some(Payment::Native { endpoint, state, slot, expected, raw }));
+                return Some(Some(Payment::Native {
+                    endpoint,
+                    state,
+                    slot,
+                    expected,
+                    raw,
+                }));
             }
             Provider::Digital(target) => {
                 if target.policy.access == Access::Insert {
                     continue;
                 }
-                let Some(row) = target.records(world)?.into_iter()
+                let Some(row) = target
+                    .records(world)?
+                    .into_iter()
                     .find(|row| row.count > 0 && row.sample.same_item(filter))
                 else {
                     continue;
@@ -348,7 +418,12 @@ fn quote(
                 if moved.accepted != 1 || moved.stored != 1 {
                     return None;
                 }
-                return Some(Some(Payment::Digital { site: target.site, before, replacement, raw: item.raw }));
+                return Some(Some(Payment::Digital {
+                    site: target.site,
+                    before,
+                    replacement,
+                    raw: item.raw,
+                }));
             }
         }
     }
@@ -374,7 +449,10 @@ fn prepare(
         || !config.drop_items
         || config.quota() != 1
         || !config.redstone.active(world.has_neighbor_signal(site))
-        || !config.resources().flatten().any(|entry| matches!(entry, Filter::Item(item) if item.same_item(filter)))
+        || !config
+            .resources()
+            .flatten()
+            .any(|entry| matches!(entry, Filter::Item(item) if item.same_item(filter)))
         || net.external.len() != 1
         || !net.bridges.is_empty()
     {
@@ -398,7 +476,10 @@ fn prepare(
     };
     let mut state = [UNLOADED_STATE];
     if !world.read(&[contact.endpoint.pos], &mut state)
-        || !api.content.describe_state(state[0]).is_some_and(|name| name.split('[').next() == Some("minecraft:barrel"))
+        || !api
+            .content
+            .describe_state(state[0])
+            .is_some_and(|name| name.split('[').next() == Some("minecraft:barrel"))
     {
         return None;
     }
