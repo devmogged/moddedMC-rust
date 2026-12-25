@@ -177,8 +177,9 @@ await-cmd 8 minecraft:iron_ingot && data get block 2441 101 2449 Items[{Slot:0b}
 await-cmd 8 block data: 3$ && data get block 2441 101 2449 Items[{Slot:0b}].count
 await-cmd 8 block data:.*Return.*count: 9.*minecraft:lapis_lazuli && data get block 2441 101 2449 Items
 cmd save-all flush
-await 30 Saved the game
+await 10 Saving the game
 stop
+expect-all \bSaved the game\b && \bCompleted save! && ^\[scenario\] normal-stop exit-code=0$
 
 # Reopening a previously primed buffer cannot restore old or duplicate cargo.
 start
