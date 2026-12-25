@@ -1,0 +1,224 @@
+# Paid Survival Infinity on an ordinary single unlinked barrel: finite real seed, exact native results, cold, and physical retirement.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-survival-infinity/storage-slots.json sophisticated-storage/storage-slots.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 \bINFINITY_ARENA_LOADED$ && execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 run say INFINITY_ARENA_LOADED
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 105 1039 minecraft:air
+cmd setworldspawn 1028 100 1025
+cmd setblock 1028 100 1028 sophisticatedstorage:diamond_barrel[facing=north]
+cmd setblock 1034 100 1028 sophisticatedstorage:iron_barrel[facing=north]
+cmd setblock 1028 100 1029 minecraft:comparator[facing=north]
+await-cmd 15 \bINFINITY_ARENA_READY$ && execute if block 1028 99 1028 minecraft:smooth_stone if block 1034 99 1028 minecraft:smooth_stone if block 1028 100 1028 sophisticatedstorage:diamond_barrel[facing=north] if block 1034 100 1028 sophisticatedstorage:iron_barrel[facing=north] if block 1028 100 1029 minecraft:comparator[facing=north] run say INFINITY_ARENA_READY
+botstart Miner
+await 25 \[bot\] joined as Miner
+cmd gamemode survival Miner
+cmd deop Miner
+cmd tp Miner 1028.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1028\.5.*1025\.5
+await-cmd 15 \bINFINITY_REAL_PROFILE$ && execute if data block 1028 100 1028 {storageInventorySlots:9,storageUpgradeSlots:2b} if data block 1034 100 1028 {storageInventorySlots:9,storageUpgradeSlots:2b} run say INFINITY_REAL_PROFILE
+# A distinct physically funded viewer keeps the pre-install ordinary menu open.
+botstart Witness
+await 25 \[bot\] joined as Witness
+cmd gamemode survival Witness
+cmd tp Witness 1029.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1029\.5.*1025\.5
+cmd item replace entity Witness hotbar.0 with minecraft:emerald[minecraft:custom_data={SeedWitness:302}]
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 15 \bINFINITY_WITNESS_EMPTY_HAND$ && execute if data entity Witness {SelectedItemSlot:8} unless data entity Witness Inventory[{Slot:8b}] if data entity Witness Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SeedWitness:302}}}] unless data entity Witness Inventory[{id:"minecraft:diamond"}] unless data entity Witness Inventory[{id:"sophisticatedstorage:survival_infinity_upgrade"}] run say INFINITY_WITNESS_EMPTY_HAND
+bot use 1028 100 1028 north
+await 12 ^\[bot\] did: use 1028 100 1028 north$
+bot expect inventory-within 10 menu 54
+await 12 ^\[bot\] did: expect inventory-within 10 menu 54$
+bot expect inventory-within 10 slot 45 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 45 minecraft:emerald 1$
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:air 0$
+botselect Miner
+cmd item replace entity Miner hotbar.0 with sophisticatedstorage:survival_infinity_upgrade[minecraft:custom_data={Seed:300}]
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 15 \bINFINITY_REAL_SURVIVAL_WRAPPER_PAYER$ && execute if entity @a[name=Miner,gamemode=survival] if data entity Miner {SelectedItemSlot:0} if data entity Miner Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[0] run say INFINITY_REAL_SURVIVAL_WRAPPER_PAYER
+# Real crouching front use pays exactly the sole marked Survival wrapper.
+bot input sneak
+await 10 ^\[bot\] did: input sneak$
+bot use 1028 100 1028 north
+await 10 ^\[bot\] did: use 1028 100 1028 north$
+bot input none
+await 10 ^\[bot\] did: input none$
+await-cmd 15 \bINFINITY_WRAPPER_PAID$ && execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] unless data entity Miner Inventory[{Slot:0b}] unless data entity Miner Inventory[{id:"sophisticatedstorage:survival_infinity_upgrade"}] unless data block 1028 100 1028 Items[0] run say INFINITY_WRAPPER_PAID
+# Actual old ordinary view must retire on the newly paid wrapper. Physical hotbar0
+# is base protocol36, which was genuinely air at that index in the preinstall menu.
+botselect Witness
+bot expect inventory-within 10 slot 36 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 1$
+await-cmd 15 \bINFINITY_OLD_VIEW_RETIRED$ && execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] if data entity Witness Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SeedWitness:302}}}] unless data entity Witness Inventory[{id:"minecraft:diamond"}] unless data entity Witness Inventory[{id:"sophisticatedstorage:survival_infinity_upgrade"}] run say INFINITY_OLD_VIEW_RETIRED
+botselect Miner
+cmd item replace entity Miner hotbar.3 with minecraft:diamond[minecraft:custom_data={Seed:301}] 2
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 15 \bINFINITY_REAL_SEED_PAYER$ && execute if data entity Miner {SelectedItemSlot:8} if data entity Miner Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data entity Miner Inventory[{Slot:8b}] unless data block 1028 100 1028 Items[0] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] run say INFINITY_REAL_SEED_PAYER
+bot use 1028 100 1028 north
+await 12 ^\[bot\] did: use 1028 100 1028 north$
+bot expect inventory-within 10 menu 54
+await 12 ^\[bot\] did: expect inventory-within 10 menu 54$
+bot expect inventory-within 10 slot 9 sophisticatedstorage:survival_infinity_upgrade 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 9 sophisticatedstorage:survival_infinity_upgrade 1$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot expect inventory-within 10 slot 48 minecraft:diamond 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 48 minecraft:diamond 2$
+bot inventory-click 48 left
+await 12 ^\[bot\] did: inventory-click 48 left$
+bot expect inventory-within 10 cursor minecraft:diamond 2
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 2$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 menu 54
+await 12 ^\[bot\] did: expect inventory-within 10 menu 54$
+bot expect inventory-within 10 slot 0 minecraft:diamond 64
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 64$
+bot expect inventory-within 10 slot 48 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 48 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+await-cmd 15 \bINFINITY_REAL_SEED_PAID$ && execute if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data block 1028 100 1028 Items[1] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] unless data entity Miner Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_REAL_SEED_PAID
+await-cmd 10 has the following block data: 2$ && data get block 1028 100 1029 OutputSignal
+# First real native number-key output; the full original seed remains saved.
+bot expect inventory-within 10 slot 46 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 46 minecraft:air 0$
+bot inventory-click 0 swap-1
+await 12 ^\[bot\] did: inventory-click 0 swap-1$
+bot expect inventory-within 10 slot 46 minecraft:diamond 64
+await 12 ^\[bot\] did: expect inventory-within 10 slot 46 minecraft:diamond 64$
+bot expect inventory-within 10 slot 0 minecraft:diamond 64
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 64$
+await-cmd 15 \bINFINITY_FIRST_PAID$ && execute if data entity Miner Inventory[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data block 1028 100 1028 Items[1] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] unless data entity Miner Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_FIRST_PAID
+# A second number-key into the same now occupied physical pocket must not pay.
+bot inventory-click 0 swap-1
+await 12 ^\[bot\] did: inventory-click 0 swap-1$
+bot expect inventory-within 10 slot 46 minecraft:diamond 64
+await 12 ^\[bot\] did: expect inventory-within 10 slot 46 minecraft:diamond 64$
+bot expect inventory-within 10 slot 0 minecraft:diamond 64
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 64$
+await-cmd 15 \bINFINITY_OCCUPIED_REFUSAL$ && execute if data entity Miner Inventory[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data block 1028 100 1028 Items[1] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] unless data entity Miner Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_OCCUPIED_REFUSAL
+await-cmd 10 Found 64 matching item && clear Miner minecraft:diamond 0
+# An actual primary result uses a real native cursor then a physical empty pocket.
+bot expect inventory-within 10 slot 50 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:diamond 64
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 64$
+bot inventory-click 50 left
+await 12 ^\[bot\] did: inventory-click 50 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 50 minecraft:diamond 64
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:diamond 64$
+bot expect inventory-within 10 slot 0 minecraft:diamond 64
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 64$
+await-cmd 15 \bINFINITY_SECOND_PAID$ && execute if data entity Miner Inventory[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity Miner Inventory[{Slot:5b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data block 1028 100 1028 Items[1] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_SECOND_PAID
+await-cmd 10 has the following block data: 2$ && data get block 1028 100 1029 OutputSignal
+await-cmd 10 Found 128 matching item && clear Miner minecraft:diamond 0
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+botselect Witness
+bot quit
+botselect Miner
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1039 1039
+botstart Miner
+await 25 \[bot\] joined as Miner
+cmd tp Miner 1028.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1028\.5.*1025\.5
+await-cmd 15 \bINFINITY_COLD_LOADED$ && execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 if block 1028 99 1028 minecraft:smooth_stone if block 1028 100 1028 sophisticatedstorage:diamond_barrel[facing=north] if block 1028 100 1029 minecraft:comparator[facing=north] run say INFINITY_COLD_LOADED
+botstart Witness
+await 25 \[bot\] joined as Witness
+await-cmd 15 \bINFINITY_WITNESS_COLD_NO_COPY$ && execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] if data entity Witness Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SeedWitness:302}}}] unless data entity Witness Inventory[{id:"minecraft:diamond"}] unless data entity Witness Inventory[{id:"sophisticatedstorage:survival_infinity_upgrade"}] run say INFINITY_WITNESS_COLD_NO_COPY
+botselect Miner
+await-cmd 15 \bINFINITY_COLD_CUSTODY$ && execute if entity @a[name=Miner,gamemode=survival] if data entity Miner Inventory[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity Miner Inventory[{Slot:5b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data block 1028 100 1028 Items[1] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] unless data entity Miner Inventory[{Slot:0b}] unless data entity Miner Inventory[{Slot:3b}] unless data entity Miner Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_COLD_CUSTODY
+await-cmd 10 has the following block data: 2$ && data get block 1028 100 1029 OutputSignal
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1028 100 1028 north
+await 12 ^\[bot\] did: use 1028 100 1028 north$
+bot expect inventory-within 10 menu 54
+await 12 ^\[bot\] did: expect inventory-within 10 menu 54$
+bot expect inventory-within 10 slot 9 sophisticatedstorage:survival_infinity_upgrade 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 9 sophisticatedstorage:survival_infinity_upgrade 1$
+bot expect inventory-within 10 slot 0 minecraft:diamond 64
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 64$
+bot expect inventory-within 10 slot 48 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 48 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:diamond 64
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 64$
+bot inventory-click 48 left
+await 12 ^\[bot\] did: inventory-click 48 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 48 minecraft:diamond 64
+await 12 ^\[bot\] did: expect inventory-within 10 slot 48 minecraft:diamond 64$
+await-cmd 15 \bINFINITY_COLD_PAID$ && execute if data entity Miner Inventory[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity Miner Inventory[{Slot:3b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity Miner Inventory[{Slot:5b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data block 1028 100 1028 Items[1] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_COLD_PAID
+await-cmd 10 Found 192 matching item && clear Miner minecraft:diamond 0
+# Retire the actual same wrapper into an empty physical pocket; normal finite mode must return.
+bot expect inventory-within 10 slot 45 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 45 minecraft:air 0$
+bot inventory-click 9 swap-0
+await 12 ^\[bot\] did: inventory-click 9 swap-0$
+bot expect inventory-within 10 menu 54
+await 12 ^\[bot\] did: expect inventory-within 10 menu 54$
+bot expect inventory-within 10 slot 45 sophisticatedstorage:survival_infinity_upgrade 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 45 sophisticatedstorage:survival_infinity_upgrade 1$
+bot expect inventory-within 10 slot 9 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 9 minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:diamond 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 2$
+await-cmd 15 \bINFINITY_WRAPPER_RETURNED$ && execute if data entity Miner Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[0] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data block 1028 100 1028 Items[1] if data entity Miner Inventory[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity Miner Inventory[{Slot:3b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity Miner Inventory[{Slot:5b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_WRAPPER_RETURNED
+await-cmd 10 has the following block data: 1$ && data get block 1028 100 1029 OutputSignal
+bot expect inventory-within 10 slot 52 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:diamond 2
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 2$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 52 minecraft:diamond 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:diamond 2$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+await-cmd 15 \bINFINITY_FINITE_SEED_RETURNED$ && execute if data entity Miner Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] if data entity Miner Inventory[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity Miner Inventory[{Slot:3b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity Miner Inventory[{Slot:5b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity Miner Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data entity Miner Inventory[{Slot:4b}] unless data entity Miner Inventory[{Slot:6b}] unless data entity Miner Inventory[{Slot:8b}] unless data block 1028 100 1028 Items[0] unless data block 1028 100 1028 UpgradeItems[0] unless data block 1034 100 1028 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_FINITE_SEED_RETURNED
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 10 has the following block data: 0$ && data get block 1028 100 1029 OutputSignal
+await-cmd 10 Found 194 matching item && clear Miner minecraft:diamond 0
+await-cmd 10 Found 1 matching item && clear Miner sophisticatedstorage:survival_infinity_upgrade 0
+await-cmd 15 \bINFINITY_WITNESS_FINAL_NO_COPY$ && execute if data entity Witness Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SeedWitness:302}}}] unless data entity Witness Inventory[{id:"minecraft:diamond"}] unless data entity Witness Inventory[{id:"sophisticatedstorage:survival_infinity_upgrade"}] run say INFINITY_WITNESS_FINAL_NO_COPY
+await-cmd 10 Found 1 matching item && clear Witness minecraft:emerald 0
+botselect Witness
+bot quit
+botselect Miner
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:|\[bot\] unknown step
+bot quit
+stop
