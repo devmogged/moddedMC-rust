@@ -45,213 +45,417 @@ cmd tp tester 1025.5 100 1022.5 0 25
 await-all 12 Teleported tester && \[bot\] teleported to
 wait 0.5
 bot hotbar 8
-bot-await 3 menu-mark
+await-cmd 10 RF_TYPED_DETECTOR_COMPAT_OPEN_1$ && execute if block 1025 100 1024 refinedstorage:grid[active=true] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_TYPED_DETECTOR_COMPAT_OPEN_1
 bot use 1025 100 1024 north
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 48 minecraft:water_bucket 1
-bot-await 3 menu-mark
+await 12 ^\[bot\] did: use 1025 100 1024 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:water_bucket 1$
+bot expect inventory-within 8 slot 49 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:air 0$
 bot inventory-click 48 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 49 minecraft:chest 1
-bot-await 10 expect inventory-within 8 slot 4 minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 48 left$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 49 minecraft:chest 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:chest 1$
+bot expect inventory-within 8 slot 48 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:air 0$
+bot expect inventory-within 8 slot 4 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 4 minecraft:air 0$
 bot inventory-click 82 left
-bot-await 10 expect inventory-within 8 cursor railways:red_paint_pitcher 1
-bot-await 10 expect inventory-within 8 slot 4 minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor railways:red_paint_pitcher 1$
+bot expect inventory-within 8 slot 4 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 4 minecraft:air 0$
 bot inventory-click 4 left
-bot-await 10 expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 12 ^\[bot\] did: inventory-click 4 left$
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor railways:empty_paint_pitcher 1$
 bot inventory-click 82 left
-bot-await 10 expect inventory-within 8 slot 82 railways:empty_paint_pitcher 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 8 slot 82 railways:empty_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 82 railways:empty_paint_pitcher 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 await-cmd 15 RF_TYPED_DETECTOR_FUND_1$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:500L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] run say RF_TYPED_DETECTOR_FUND_1
 bot inventory-click 83 left
-bot-await 10 expect inventory-within 8 cursor railways:red_paint_pitcher 1
-bot-await 10 expect inventory-within 8 slot 4 minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor railways:red_paint_pitcher 1$
+bot expect inventory-within 8 slot 4 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 4 minecraft:air 0$
 bot inventory-click 4 left
-bot-await 10 expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 12 ^\[bot\] did: inventory-click 4 left$
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor railways:empty_paint_pitcher 1$
 bot inventory-click 83 left
-bot-await 10 expect inventory-within 8 slot 83 railways:empty_paint_pitcher 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 8 slot 83 railways:empty_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 83 railways:empty_paint_pitcher 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 await-cmd 15 RF_TYPED_DETECTOR_FUND_2$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] run say RF_TYPED_DETECTOR_FUND_2
 bot inventory-click 84 left
-bot-await 10 expect inventory-within 8 cursor railways:red_paint_pitcher 1
-bot-await 10 expect inventory-within 8 slot 4 minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor railways:red_paint_pitcher 1$
+bot expect inventory-within 8 slot 4 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 4 minecraft:air 0$
 bot inventory-click 4 left
-bot-await 10 expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 12 ^\[bot\] did: inventory-click 4 left$
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor railways:empty_paint_pitcher 1$
 bot inventory-click 84 left
-bot-await 10 expect inventory-within 8 slot 84 railways:empty_paint_pitcher 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 8 slot 84 railways:empty_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 84 railways:empty_paint_pitcher 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 await-cmd 15 RF_TYPED_DETECTOR_FUND_3$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] run say RF_TYPED_DETECTOR_FUND_3
 bot inventory-click 85 left
-bot-await 10 expect inventory-within 8 cursor railways:blue_paint_pitcher 1
-bot-await 10 expect inventory-within 8 slot 4 minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 8 cursor railways:blue_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor railways:blue_paint_pitcher 1$
+bot expect inventory-within 8 slot 4 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 4 minecraft:air 0$
 bot inventory-click 4 left
-bot-await 10 expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 12 ^\[bot\] did: inventory-click 4 left$
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor railways:empty_paint_pitcher 1$
 bot inventory-click 85 left
-bot-await 10 expect inventory-within 8 slot 85 railways:empty_paint_pitcher 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 8 slot 85 railways:empty_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 85 railways:empty_paint_pitcher 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 await-cmd 15 RF_TYPED_DETECTOR_FUND_4$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[2] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] run say RF_TYPED_DETECTOR_FUND_4
 bot inventory-click 86 left
-bot-await 10 expect inventory-within 8 cursor minecraft:water_bucket 1
-bot-await 10 expect inventory-within 8 slot 4 minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 86 left$
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:water_bucket 1$
+bot expect inventory-within 8 slot 4 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 4 minecraft:air 0$
 bot inventory-click 4 left
-bot-await 10 expect inventory-within 8 cursor minecraft:bucket 1
+await 12 ^\[bot\] did: inventory-click 4 left$
+bot expect inventory-within 8 cursor minecraft:bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:bucket 1$
 bot inventory-click 86 left
-bot-await 10 expect inventory-within 8 slot 86 minecraft:bucket 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 86 left$
+bot expect inventory-within 8 slot 86 minecraft:bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 86 minecraft:bucket 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 await-cmd 15 RF_TYPED_DETECTOR_FUND_5$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] run say RF_TYPED_DETECTOR_FUND_5
 bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
 await-cmd 15 RF_TYPED_DETECTOR_REAL_PAID_BANK$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down,powered=false] if block 1023 100 1025 minecraft:redstone_lamp[lit=false] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:red_paint_pitcher"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher"}}] run say RF_TYPED_DETECTOR_REAL_PAID_BANK
 # Configure the real ordinary fluid alternative, exact one-bucket amount, and actual plain water ghost. This is the positive Detector/lamp control.
 cmd tp tester 1024.5 100 1022.5 0 25
 await-all 12 Teleported tester && \[bot\] teleported to
 wait 0.5
 bot hotbar 8
-bot-await 3 menu-mark
+await-cmd 10 RF_TYPED_DETECTOR_COMPAT_OPEN_2$ && execute if block 1024 100 1025 refinedstorage:detector[facing=down,powered=false] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_TYPED_DETECTOR_COMPAT_OPEN_2
 bot use 1024 100 1025 north
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 45 minecraft:comparator 1
-bot-await 10 expect inventory-within 8 slot 53 minecraft:bucket 1
-bot-await 10 expect inventory-within 8 slot 0 minecraft:air 0
-bot-await 3 menu-mark
+await 12 ^\[bot\] did: use 1024 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 45 minecraft:comparator 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 45 minecraft:comparator 1$
+bot expect inventory-within 8 slot 53 minecraft:bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:bucket 1$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
 bot inventory-click 53 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:bucket 1
-bot-await 10 expect inventory-within 8 slot 50 minecraft:lime_stained_glass_pane 1
-bot-await 3 menu-mark
-bot inventory-click 50 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 50 minecraft:lime_stained_glass_pane 1
-await-cmd 15 RF_TYPED_DETECTOR_WATER_AMOUNT$ && execute if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fluid_edit:1b,fuzzy:0b}} unless data block 1024 100 1025 refinedstorage_detector.filter unless data block 1024 100 1025 refinedstorage_detector.fluid if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] run say RF_TYPED_DETECTOR_WATER_AMOUNT
-bot-await 10 expect inventory-within 8 slot 81 minecraft:water_bucket 1
-bot inventory-click 81 left
-bot-await 10 expect inventory-within 8 cursor minecraft:water_bucket 1
-bot-await 3 menu-mark
-bot inventory-click 0 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 0 minecraft:water_bucket 1
-bot-await 10 expect inventory-within 8 cursor minecraft:water_bucket 1
-bot inventory-click 81 left
-bot-await 10 expect inventory-within 8 slot 81 minecraft:water_bucket 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 53 left$
+await-cmd 15 RF_TYPED_DETECTOR_COMPAT_FLUID_MODE$ && execute if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:0L,fluid_edit:1b,fuzzy:0b}} unless data block 1024 100 1025 refinedstorage_detector.filter unless data block 1024 100 1025 refinedstorage_detector.fluid if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] unless data block 1024 100 1025 refinedstorage_detector.fraction if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] run say RF_TYPED_DETECTOR_COMPAT_FLUID_MODE
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot use 1024 100 1025 north
+await 12 ^\[bot\] did: use 1024 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 45 minecraft:comparator 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 45 minecraft:comparator 1$
+bot expect inventory-within 8 slot 53 minecraft:bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 53 minecraft:bucket 1$
+bot expect inventory-within 8 slot 50 minecraft:lime_stained_glass_pane 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 50 minecraft:lime_stained_glass_pane 1$
+bot inventory-click 50 left
+await 12 ^\[bot\] did: inventory-click 50 left$
+await-cmd 15 RF_TYPED_DETECTOR_WATER_AMOUNT$ && execute if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fluid_edit:1b,fuzzy:0b}} unless data block 1024 100 1025 refinedstorage_detector.filter unless data block 1024 100 1025 refinedstorage_detector.fluid if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] run say RF_TYPED_DETECTOR_WATER_AMOUNT
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot use 1024 100 1025 north
+await 12 ^\[bot\] did: use 1024 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 45 minecraft:comparator 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 45 minecraft:comparator 1$
+bot expect inventory-within 8 slot 50 minecraft:lime_stained_glass_pane 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 50 minecraft:lime_stained_glass_pane 1$
+bot expect inventory-within 8 slot 81 minecraft:water_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 81 minecraft:water_bucket 1$
+bot inventory-click 81 left
+await 12 ^\[bot\] did: inventory-click 81 left$
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:water_bucket 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+await-cmd 20 RF_TYPED_DETECTOR_COMPAT_WATER_GHOST$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fluid_edit:1b,fuzzy:0b,fluid:{id:"minecraft:water",amount:1000L}}} unless data block 1024 100 1025 refinedstorage_detector.filter if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:0b}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:red_paint_pitcher"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher"}}] run say RF_TYPED_DETECTOR_COMPAT_WATER_GHOST
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:water_bucket 1$
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:water_bucket 1$
+bot inventory-click 81 left
+await 12 ^\[bot\] did: inventory-click 81 left$
+bot expect inventory-within 8 slot 81 minecraft:water_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 81 minecraft:water_bucket 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
 await-cmd 20 RF_TYPED_DETECTOR_WATER_REAL_LAMP$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down,powered=true] if block 1023 100 1025 minecraft:redstone_lamp[lit=true] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fluid_edit:1b,fuzzy:0b,fluid:{id:"minecraft:water",amount:1000L}}} unless data block 1024 100 1025 refinedstorage_detector.filter if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:red_paint_pitcher"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher"}}] run say RF_TYPED_DETECTOR_WATER_REAL_LAMP
 # The same actual GUI raises the independent amount by +0.1 five times. No command writes Detector configuration.
 bot hotbar 8
-bot-await 3 menu-mark
+await-cmd 10 RF_TYPED_DETECTOR_COMPAT_OPEN_3$ && execute if block 1024 100 1025 refinedstorage:detector[facing=down,powered=true] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_TYPED_DETECTOR_COMPAT_OPEN_3
 bot use 1024 100 1025 north
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1
-bot-await 3 menu-mark
+await 12 ^\[bot\] did: use 1024 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1$
 bot inventory-click 39 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1
+await 12 ^\[bot\] did: inventory-click 39 left$
 await-cmd 20 RF_TYPED_DETECTOR_FIRST_FRACTION_SETTLED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down,powered=false] if block 1023 100 1025 minecraft:redstone_lamp[lit=false] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fraction:100s,fluid_edit:1b,fuzzy:0b,fluid:{id:"minecraft:water",amount:1000L}}} if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] run say RF_TYPED_DETECTOR_FIRST_FRACTION_SETTLED
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
 bot hotbar 8
-bot-await 3 menu-mark
+await-cmd 10 RF_TYPED_DETECTOR_COMPAT_OPEN_4$ && execute if block 1024 100 1025 refinedstorage:detector[facing=down,powered=false] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_TYPED_DETECTOR_COMPAT_OPEN_4
 bot use 1024 100 1025 north
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1
-bot-await 3 menu-mark
+await 12 ^\[bot\] did: use 1024 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1$
+bot expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1$
 bot inventory-click 39 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1
-bot-await 3 menu-mark
-bot inventory-click 39 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1
-bot-await 3 menu-mark
-bot inventory-click 39 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1
-bot-await 3 menu-mark
-bot inventory-click 39 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1
-await-cmd 20 RF_TYPED_DETECTOR_FRACTION_ACTUAL$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down,powered=false] if block 1023 100 1025 minecraft:redstone_lamp[lit=false] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fraction:500s,fluid_edit:1b,fuzzy:0b,fluid:{id:"minecraft:water",amount:1000L}}} if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] run say RF_TYPED_DETECTOR_FRACTION_ACTUAL
-# The same physical red sample is now the first actual extractable fluid variant, not an item ghost.
-bot-await 10 expect inventory-within 8 slot 87 railways:red_paint_pitcher 1
-bot inventory-click 87 left
-bot-await 10 expect inventory-within 8 cursor railways:red_paint_pitcher 1
-bot-await 3 menu-mark
-bot inventory-click 0 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 0 minecraft:bucket 1
-bot-await 10 expect inventory-within 8 cursor railways:red_paint_pitcher 1
-bot inventory-click 87 left
-bot-await 10 expect inventory-within 8 slot 87 railways:red_paint_pitcher 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 39 left$
+await-cmd 20 RF_TYPED_DETECTOR_COMPAT_FRACTION_200$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down,powered=false] if block 1023 100 1025 minecraft:redstone_lamp[lit=false] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fraction:200s,fluid_edit:1b,fuzzy:0b,fluid:{id:"minecraft:water",amount:1000L}}} if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] run say RF_TYPED_DETECTOR_COMPAT_FRACTION_200
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot use 1024 100 1025 north
+await 12 ^\[bot\] did: use 1024 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 45 minecraft:comparator 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 45 minecraft:comparator 1$
+bot expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1$
+bot inventory-click 39 left
+await 12 ^\[bot\] did: inventory-click 39 left$
+await-cmd 20 RF_TYPED_DETECTOR_COMPAT_FRACTION_300$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down,powered=false] if block 1023 100 1025 minecraft:redstone_lamp[lit=false] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fraction:300s,fluid_edit:1b,fuzzy:0b,fluid:{id:"minecraft:water",amount:1000L}}} if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] run say RF_TYPED_DETECTOR_COMPAT_FRACTION_300
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot use 1024 100 1025 north
+await 12 ^\[bot\] did: use 1024 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 45 minecraft:comparator 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 45 minecraft:comparator 1$
+bot expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1$
+bot inventory-click 39 left
+await 12 ^\[bot\] did: inventory-click 39 left$
+await-cmd 20 RF_TYPED_DETECTOR_COMPAT_FRACTION_400$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down,powered=false] if block 1023 100 1025 minecraft:redstone_lamp[lit=false] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fraction:400s,fluid_edit:1b,fuzzy:0b,fluid:{id:"minecraft:water",amount:1000L}}} if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] run say RF_TYPED_DETECTOR_COMPAT_FRACTION_400
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot use 1024 100 1025 north
+await 12 ^\[bot\] did: use 1024 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 45 minecraft:comparator 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 45 minecraft:comparator 1$
+bot expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1$
+bot inventory-click 39 left
+await 12 ^\[bot\] did: inventory-click 39 left$
+await-cmd 20 RF_TYPED_DETECTOR_FRACTION_ACTUAL$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down,powered=false] if block 1023 100 1025 minecraft:redstone_lamp[lit=false] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fraction:500s,fluid_edit:1b,fuzzy:0b,fluid:{id:"minecraft:water",amount:1000L}}} if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] run say RF_TYPED_DETECTOR_FRACTION_ACTUAL
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot use 1024 100 1025 north
+await 12 ^\[bot\] did: use 1024 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 45 minecraft:comparator 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 45 minecraft:comparator 1$
+bot expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 39 minecraft:lime_stained_glass_pane 1$
+# The same physical red sample is now the first actual extractable fluid variant, not an item ghost.
+bot expect inventory-within 8 slot 87 railways:red_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 87 railways:red_paint_pitcher 1$
+bot inventory-click 87 left
+await 12 ^\[bot\] did: inventory-click 87 left$
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor railways:red_paint_pitcher 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+await-cmd 20 RF_TYPED_DETECTOR_COMPAT_TYPED_GHOST$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fraction:500s,fluid_edit:1b,fuzzy:0b,fluid:{id:"railways:paint",components:{Color:"red"},amount:1000L}}} unless data block 1024 100 1025 refinedstorage_detector.filter if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:red_paint_pitcher"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher"}}] run say RF_TYPED_DETECTOR_COMPAT_TYPED_GHOST
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:bucket 1$
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor railways:red_paint_pitcher 1$
+bot inventory-click 87 left
+await 12 ^\[bot\] did: inventory-click 87 left$
+bot expect inventory-within 8 slot 87 railways:red_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 87 railways:red_paint_pitcher 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
 await-cmd 20 RF_TYPED_DETECTOR_TYPED_EXACT_SIGNAL$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down,powered=true] if block 1023 100 1025 minecraft:redstone_lamp[lit=true] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fraction:500s,fluid_edit:1b,fuzzy:0b,fluid:{id:"railways:paint",components:{Color:"red"},amount:1000L}}} unless data block 1024 100 1025 refinedstorage_detector.filter if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:red_paint_pitcher"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher"}}] run say RF_TYPED_DETECTOR_TYPED_EXACT_SIGNAL
 # Fuzzy includes the physically paid blue250; the same Equal 1.500B is now false. Each powered transition is observed before reopening (existing stale-view fence is not changed).
 bot hotbar 8
-bot-await 3 menu-mark
+await-cmd 10 RF_TYPED_DETECTOR_COMPAT_OPEN_5$ && execute if block 1024 100 1025 refinedstorage:detector[facing=down,powered=true] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_TYPED_DETECTOR_COMPAT_OPEN_5
 bot use 1024 100 1025 north
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 46 minecraft:gray_dye 1
-bot-await 3 menu-mark
+await 12 ^\[bot\] did: use 1024 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 46 minecraft:gray_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:gray_dye 1$
 bot inventory-click 46 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 46 minecraft:lime_dye 1
+await 12 ^\[bot\] did: inventory-click 46 left$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 46 minecraft:lime_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:lime_dye 1$
 bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
 await-cmd 20 RF_TYPED_DETECTOR_FUZZY_WRONG_VARIANT$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down,powered=false] if block 1023 100 1025 minecraft:redstone_lamp[lit=false] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fraction:500s,fluid_edit:1b,fuzzy:1b,fluid:{id:"railways:paint",components:{Color:"red"},amount:1000L}}} unless data block 1024 100 1025 refinedstorage_detector.filter if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:red_paint_pitcher"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher"}}] run say RF_TYPED_DETECTOR_FUZZY_WRONG_VARIANT
 bot hotbar 8
-bot-await 3 menu-mark
+await-cmd 10 RF_TYPED_DETECTOR_COMPAT_OPEN_6$ && execute if block 1024 100 1025 refinedstorage:detector[facing=down,powered=false] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_TYPED_DETECTOR_COMPAT_OPEN_6
 bot use 1024 100 1025 north
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 46 minecraft:lime_dye 1
-bot-await 3 menu-mark
+await 12 ^\[bot\] did: use 1024 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 46 minecraft:lime_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:lime_dye 1$
 bot inventory-click 46 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 46 minecraft:gray_dye 1
+await 12 ^\[bot\] did: inventory-click 46 left$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 46 minecraft:gray_dye 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:gray_dye 1$
 bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
 await-cmd 20 RF_TYPED_DETECTOR_EXACT_RESTORED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down,powered=true] if block 1023 100 1025 minecraft:redstone_lamp[lit=true] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fraction:500s,fluid_edit:1b,fuzzy:0b,fluid:{id:"railways:paint",components:{Color:"red"},amount:1000L}}} unless data block 1024 100 1025 refinedstorage_detector.filter if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:red_paint_pitcher"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher"}}] run say RF_TYPED_DETECTOR_EXACT_RESTORED
 # The actual first funding Pitcher pays a cold-stable full 1,500 mB withdrawal from red1500. Blue and water remain separate; real output signal turns off.
 cmd tp tester 1025.5 100 1022.5 0 25
 await-all 12 Teleported tester && \[bot\] teleported to
 wait 0.5
 bot hotbar 8
-bot-await 3 menu-mark
+await-cmd 10 RF_TYPED_DETECTOR_COMPAT_OPEN_7$ && execute if block 1025 100 1024 refinedstorage:grid[active=true] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_TYPED_DETECTOR_COMPAT_OPEN_7
 bot use 1025 100 1024 north
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 48 minecraft:water_bucket 1
-bot-await 3 menu-mark
+await 12 ^\[bot\] did: use 1025 100 1024 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:water_bucket 1$
+bot expect inventory-within 8 slot 49 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:air 0$
 bot inventory-click 48 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 49 minecraft:chest 1
-bot-await 10 expect inventory-within 8 slot 0 minecraft:bucket 1
-bot-await 10 expect inventory-within 8 slot 1 minecraft:water_bucket 1
-bot-await 10 expect inventory-within 8 slot 2 minecraft:bucket 1
-bot-await 10 expect inventory-within 8 slot 82 railways:empty_paint_pitcher 1
+await 12 ^\[bot\] did: inventory-click 48 left$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 49 minecraft:chest 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:chest 1$
+bot expect inventory-within 8 slot 48 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:air 0$
+bot expect inventory-within 8 slot 0 minecraft:bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:bucket 1$
+bot expect inventory-within 8 slot 1 minecraft:water_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:water_bucket 1$
+bot expect inventory-within 8 slot 2 minecraft:bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:bucket 1$
+bot expect inventory-within 8 slot 82 railways:empty_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 82 railways:empty_paint_pitcher 1$
 bot inventory-click 82 left
-bot-await 10 expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor railways:empty_paint_pitcher 1$
 bot inventory-click 2 left
-bot-await 10 expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 12 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor railways:red_paint_pitcher 1$
 bot inventory-click 82 left
-bot-await 10 expect inventory-within 8 slot 82 railways:red_paint_pitcher 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 8 slot 82 railways:red_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 82 railways:red_paint_pitcher 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
 await-cmd 20 RF_TYPED_DETECTOR_PAID_RED_WITHDRAWAL$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down,powered=false] if block 1023 100 1025 minecraft:redstone_lamp[lit=false] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fraction:500s,fluid_edit:1b,fuzzy:0b,fluid:{id:"railways:paint",components:{Color:"red"},amount:1000L}}} unless data block 1024 100 1025 refinedstorage_detector.filter unless data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"}}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[2] if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:12,DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:red_paint_pitcher"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher"}}] run say RF_TYPED_DETECTOR_PAID_RED_WITHDRAWAL
 # Return that same marked actual 1,500 mB, restoring the exact measured threshold and the physical payer to an empty Pitcher.
 bot hotbar 8
-bot-await 3 menu-mark
+await-cmd 10 RF_TYPED_DETECTOR_COMPAT_OPEN_8$ && execute if block 1025 100 1024 refinedstorage:grid[active=true] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_TYPED_DETECTOR_COMPAT_OPEN_8
 bot use 1025 100 1024 north
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 48 minecraft:water_bucket 1
-bot-await 3 menu-mark
+await 12 ^\[bot\] did: use 1025 100 1024 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:water_bucket 1$
+bot expect inventory-within 8 slot 49 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:air 0$
 bot inventory-click 48 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 49 minecraft:chest 1
-bot-await 10 expect inventory-within 8 slot 82 railways:red_paint_pitcher 1
+await 12 ^\[bot\] did: inventory-click 48 left$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 49 minecraft:chest 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:chest 1$
+bot expect inventory-within 8 slot 48 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:air 0$
+bot expect inventory-within 8 slot 82 railways:red_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 82 railways:red_paint_pitcher 1$
 bot inventory-click 82 left
-bot-await 10 expect inventory-within 8 cursor railways:red_paint_pitcher 1
-bot-await 10 expect inventory-within 8 slot 4 minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor railways:red_paint_pitcher 1$
+bot expect inventory-within 8 slot 4 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 4 minecraft:air 0$
 bot inventory-click 4 left
-bot-await 10 expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 12 ^\[bot\] did: inventory-click 4 left$
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor railways:empty_paint_pitcher 1$
 bot inventory-click 82 left
-bot-await 10 expect inventory-within 8 slot 82 railways:empty_paint_pitcher 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 8 slot 82 railways:empty_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 82 railways:empty_paint_pitcher 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
 await-cmd 20 RF_TYPED_DETECTOR_PAID_RED_RETURN$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down,powered=true] if block 1023 100 1025 minecraft:redstone_lamp[lit=true] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fraction:500s,fluid_edit:1b,fuzzy:0b,fluid:{id:"railways:paint",components:{Color:"red"},amount:1000L}}} unless data block 1024 100 1025 refinedstorage_detector.filter if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:red_paint_pitcher"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher"}}] run say RF_TYPED_DETECTOR_PAID_RED_RETURN
 bot quit
 stop
@@ -265,13 +469,19 @@ cmd tp tester 1024.5 100 1022.5 0 25
 await-all 12 Teleported tester && \[bot\] teleported to
 wait 0.5
 bot hotbar 8
-bot-await 3 menu-mark
+await-cmd 10 RF_TYPED_DETECTOR_COMPAT_OPEN_9$ && execute if block 1024 100 1025 refinedstorage:detector[facing=down,powered=true] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_TYPED_DETECTOR_COMPAT_OPEN_9
 bot use 1024 100 1025 north
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 0 minecraft:bucket 1
-bot-await 10 expect inventory-within 8 slot 87 railways:red_paint_pitcher 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: use 1024 100 1025 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:bucket 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:bucket 1$
+bot expect inventory-within 8 slot 87 railways:red_paint_pitcher 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 87 railways:red_paint_pitcher 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
 wait 2
 await-cmd 20 RF_TYPED_DETECTOR_COLD_EXACT_GHOST$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1026 100 1025 refinedstorage:64b_fluid_storage_block if block 1024 100 1025 refinedstorage:detector[facing=down,powered=true] if block 1023 100 1025 minecraft:redstone_lamp[lit=true] if data block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:1L,fraction:500s,fluid_edit:1b,fuzzy:0b,fluid:{id:"railways:paint",components:{Color:"red"},amount:1000L}}} unless data block 1024 100 1025 refinedstorage_detector.filter if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1500L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[3] if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2011}}}] if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2012}}}] if data entity tester Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2013}}}] if data entity tester Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{DetectorFunding:2014}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,DetectorGhost:2016}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:red_paint_pitcher"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher"}}] run say RF_TYPED_DETECTOR_COLD_EXACT_GHOST
 cmd clear tester railways:red_paint_pitcher 0
