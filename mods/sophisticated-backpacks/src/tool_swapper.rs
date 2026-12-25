@@ -283,9 +283,10 @@ fn run(
     // Duplicate detection still covers every actual physical slot, including
     // slots that are not eligible Backpack handlers. Only selection is ordered.
     let carriers = || worn.iter().map(|bag| &bag.raw).chain(&snapshot.slots);
-    let roots = worn.iter().map(|bag| &bag.raw).chain(
-        worn::inventory_order().filter_map(|slot| snapshot.slots.get(slot as usize)),
-    );
+    let roots = worn
+        .iter()
+        .map(|bag| &bag.raw)
+        .chain(worn::inventory_order().filter_map(|slot| snapshot.slots.get(slot as usize)));
     for raw in roots {
         let Some((id, tier)) = single_bag(raw) else {
             continue;

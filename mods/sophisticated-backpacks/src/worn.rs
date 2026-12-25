@@ -103,7 +103,8 @@ pub(super) fn find(
     let worn = carried(world, player)
         .into_iter()
         .map(|bag| (Location::Accessory(bag.slot, bag.index), bag.raw));
-    let inventory = inventory_order().filter_map(|slot| Some((Location::Inventory(slot), at(slot)?)));
+    let inventory =
+        inventory_order().filter_map(|slot| Some((Location::Inventory(slot), at(slot)?)));
     worn.chain(inventory).find_map(|(location, raw)| {
         let (tier, identity) = carrier(&raw)?;
         let selected = Selected {
