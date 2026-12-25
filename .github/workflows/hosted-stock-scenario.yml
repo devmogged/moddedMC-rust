@@ -162,6 +162,16 @@ jobs:
             -Scenario "$SCENARIO" -RunDir "$root" -Port "$port" -Seed 12345 \
             -ViewDistance 4 -SimulationDistance 4 -Exe "$host" -BotExe "$bot" \
             -Keep -NoCache -FailFast > "$root/runner.log" 2>&1 || status=$?
+          # Only read ordinary result files in the original disposable directory.
+          # Bound the receipts before hashing or printing any candidate output.
+          if test -L run || test -L "$root" || ! test -d "$root" ||
+            test "$(realpath "$root")" != "$(realpath "$PWD")/$root" ||
+            ! test -f "$root/runner.log" || test -L "$root/runner.log" ||
+            test "$(stat -c %h "$root/runner.log")" != 1 ||
+            test "$(stat -c %s "$root/runner.log")" -gt 67108864; then
+            echo "Unsafe or oversized runner receipt" >&2
+            exit 1
+          fi
           # Stock hosts may omit the zero-mod summary. No staged packages or positive
           # module receipts are accepted instead of requiring a non-existent zero log.
           if test -L "$root/mods" ||
@@ -170,7 +180,9 @@ jobs:
             echo "Non-stock module evidence in the stock scenario" >&2
             status=1
           fi
-          if test -f "$root/scenario.log" && ! test -L "$root/scenario.log"; then
+          if test -f "$root/scenario.log" && ! test -L "$root/scenario.log" &&
+            test "$(stat -c %h "$root/scenario.log")" = 1 &&
+            test "$(stat -c %s "$root/scenario.log")" -le 67108864; then
             sha256sum "$root/scenario.log" >> "$GITHUB_STEP_SUMMARY"
             if grep -Eq '\[mods\] SHA256|moddedmc: loaded [1-9][0-9]* mods in ' "$root/scenario.log"; then
               status=1
@@ -179,7 +191,7 @@ jobs:
             status=1
           fi
           sha256sum "$root/runner.log" >> "$GITHUB_STEP_SUMMARY"
-          tail -n 60 "$root/runner.log"
+          tail -n 60 "$root/runner.log" | cut -c1-500
           printf '\nScenario exit: %s\n' "$status" >> "$GITHUB_STEP_SUMMARY"
           # No artifacts, world uploads, publication, retries or cache saves.
           exit "$status"
