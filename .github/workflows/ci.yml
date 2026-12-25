@@ -189,7 +189,7 @@ jobs:
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
-      - name: Test Alex fish movement and Hawk sting on the exact draft host
+      - name: Test Alex fish movement, Lobster claws, and Hawk sting on the exact draft host
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 3778 && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 24
         shell: bash
@@ -221,6 +221,33 @@ jobs:
           failed=0
           for case in lobster-health-order lobster-ground-flop-{cod,pupfish,restart,bucket} hawk-sting-{cod,lobster} sting-creature-type; do
             pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/alexs-mobs-$case.txt" -RunDir "run/ci-alex-$case" -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods" || failed=1
+            port=$((port + 2))
+          done
+          repo="$PWD"
+          # Capture at the actual joining clients, not just the server console. Each
+          # case has its own packet directory and pair of server/pack ports.
+          for claw_case in ordinary removed noai restart reenable late-after; do
+            packet_dir=$(mktemp -d "$RUNNER_TEMP/alex-claws-$claw_case.XXXXXX")
+            if ! (
+              set -e
+              cd "$packet_dir"
+              export MODDEDMC_BOT_CAPTURE=1
+              pwsh -NoProfile -File "$repo/scripts/scenario.ps1" -Scenario "$repo/tests/scenarios/alexs-mobs-lobster-pinch-$claw_case.txt" -RunDir "run/ci-alex-pinch-$claw_case" -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods" || exit 1
+              check="$repo/scripts/check_alex_lobster_pinch_packets.py"
+              if [[ "$claw_case" == restart ]]; then
+                python3 -B "$check" interrupted bot-pinchwitness.packets --snap silent || exit 1
+                python3 -B "$check" restored bot-rewatch.packets --snap silent || exit 1
+              else
+                python3 -B "$check" ordinary bot-pinchwitness.packets --snap timed || exit 1
+                if [[ "$claw_case" != ordinary ]]; then
+                  snap=nearby
+                  if [[ "$claw_case" == late-after ]]; then snap=silent; fi
+                  python3 -B "$check" late bot-latepinch.packets --snap "$snap" || exit 1
+                fi
+              fi
+            ); then
+              failed=1
+            fi
             port=$((port + 2))
           done
           # A foreign registered species must continue using its ordinary host classification.

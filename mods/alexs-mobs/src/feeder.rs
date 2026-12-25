@@ -272,6 +272,7 @@ fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
     super::skunk_spray::tick(world);
     super::sea_bear::tick_spawner(world);
     super::pupfish_colony::tick(world, now);
+    super::pack6a_combat::tick_pinch_pulses(world);
     super::pack6_weapons::tick(world);
     super::cachalot_whale::tick_beached_spawner(world, now);
     if let Ok(es) = moddedmc_api::entities::require() {
