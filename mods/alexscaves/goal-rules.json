@@ -49,6 +49,7 @@
     "carrier": "minecraft:polar_bear",
     "goals": [
       "FloatGoal",
+      "BreedGoal",
       "FollowParentGoal",
       "WaterAvoidingRandomStrollGoal",
       "TemptGoal"

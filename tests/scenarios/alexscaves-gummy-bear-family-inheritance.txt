@@ -1,0 +1,360 @@
+# Alex's Caves 2.0.2 actual distinct-color Gummy Bear family inheritance.
+# One real initiating egg and six real candidate mate eggs, all genuine paid
+# fresh colors. Select one genuinely different observed mate, never set color.
+# Each actual own-color fish pays normal native love. Both real parents cold
+# before only initiating AI is enabled; actual new child and colors cold.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1103 1039
+await-cmd 45 gummy-family-pair-all-five-chunks-loaded$ && execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1056 150 1024 if loaded 1072 150 1024 if loaded 1088 150 1024 run say gummy-family-pair-all-five-chunks-loaded
+cmd fill 1025 149 1026 1044 155 1039 minecraft:stone
+cmd fill 1026 150 1027 1043 154 1038 minecraft:air
+cmd fill 1071 149 1026 1102 155 1039 minecraft:stone
+cmd fill 1072 150 1027 1101 154 1038 minecraft:air
+await-cmd 10 gummy-family-pair-real-two-room-floor$ && execute if block 1032 149 1032 minecraft:stone if block 1032 150 1032 minecraft:air if block 1034 149 1032 minecraft:stone if block 1034 150 1032 minecraft:air if block 1074 149 1032 minecraft:stone if block 1074 150 1032 minecraft:air if block 1099 149 1032 minecraft:stone if block 1099 150 1032 minecraft:air unless entity @e[type=alexscaves:gummy_bear,x=1026,y=150,z=1027,dx=17,dy=4,dz=11] run say gummy-family-pair-real-two-room-floor
+cmd setblock 1032 150 1031 minecraft:dispenser[facing=south]
+cmd item replace block 1032 150 1031 container.0 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={GummyPairEgg:901}]
+await-cmd 12 gummy-family-pair-marked-egg-before-0$ && execute if block 1032 150 1031 minecraft:dispenser[facing=south] if data block 1032 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{GummyPairEgg:901}}}] unless entity @e[type=alexscaves:gummy_bear,x=1032,y=150,z=1032,distance=..2] run say gummy-family-pair-marked-egg-before-0
+cmd setblock 1032 151 1031 minecraft:redstone_block
+await-cmd 15 gummy-family-pair-real-paid-egg-0$ && execute if entity @e[type=alexscaves:gummy_bear,x=1032,y=150,z=1032,distance=..2,limit=1] unless data block 1032 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear"}] run say gummy-family-pair-real-paid-egg-0
+cmd tag @e[type=alexscaves:gummy_bear,x=1032,y=150,z=1032,distance=..2,limit=1] add gummy_family_breed_parent
+cmd setblock 1032 151 1031 minecraft:air
+cmd setblock 1032 150 1031 minecraft:air
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] {NoAI:1b,PersistenceRequired:1b,Age:0,Pos:[1032.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+await-cmd 10 gummy-family-pair-real-observed-color-0$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={Age:0,NoAI:1b,InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] data."alexscaves:gummy_color".Variant run say gummy-family-pair-real-observed-color-0
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd setblock 1074 150 1031 minecraft:dispenser[facing=south]
+cmd item replace block 1074 150 1031 container.0 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={GummyPairEgg:902}]
+await-cmd 12 gummy-family-pair-marked-egg-before-1$ && execute if block 1074 150 1031 minecraft:dispenser[facing=south] if data block 1074 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{GummyPairEgg:902}}}] unless entity @e[type=alexscaves:gummy_bear,x=1074,y=150,z=1032,distance=..2] run say gummy-family-pair-marked-egg-before-1
+cmd setblock 1074 151 1031 minecraft:redstone_block
+await-cmd 15 gummy-family-pair-real-paid-egg-1$ && execute if entity @e[type=alexscaves:gummy_bear,x=1074,y=150,z=1032,distance=..2,limit=1] unless data block 1074 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear"}] run say gummy-family-pair-real-paid-egg-1
+cmd tag @e[type=alexscaves:gummy_bear,x=1074,y=150,z=1032,distance=..2,limit=1] add gummy_family_pair_candidate_1
+cmd setblock 1074 151 1031 minecraft:air
+cmd setblock 1074 150 1031 minecraft:air
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_1,limit=1] {NoAI:1b,PersistenceRequired:1b,Age:0,Pos:[1074.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+cmd tag @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_1,limit=1] add gummy_family_pair_pool
+await-cmd 10 gummy-family-pair-real-observed-color-1$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_1,nbt={Age:0,NoAI:1b,InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_1,limit=1] data."alexscaves:gummy_color".Variant run say gummy-family-pair-real-observed-color-1
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_1,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_1,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd setblock 1079 150 1031 minecraft:dispenser[facing=south]
+cmd item replace block 1079 150 1031 container.0 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={GummyPairEgg:903}]
+await-cmd 12 gummy-family-pair-marked-egg-before-2$ && execute if block 1079 150 1031 minecraft:dispenser[facing=south] if data block 1079 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{GummyPairEgg:903}}}] unless entity @e[type=alexscaves:gummy_bear,x=1079,y=150,z=1032,distance=..2] run say gummy-family-pair-marked-egg-before-2
+cmd setblock 1079 151 1031 minecraft:redstone_block
+await-cmd 15 gummy-family-pair-real-paid-egg-2$ && execute if entity @e[type=alexscaves:gummy_bear,x=1079,y=150,z=1032,distance=..2,limit=1] unless data block 1079 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear"}] run say gummy-family-pair-real-paid-egg-2
+cmd tag @e[type=alexscaves:gummy_bear,x=1079,y=150,z=1032,distance=..2,limit=1] add gummy_family_pair_candidate_2
+cmd setblock 1079 151 1031 minecraft:air
+cmd setblock 1079 150 1031 minecraft:air
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_2,limit=1] {NoAI:1b,PersistenceRequired:1b,Age:0,Pos:[1079.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+cmd tag @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_2,limit=1] add gummy_family_pair_pool
+await-cmd 10 gummy-family-pair-real-observed-color-2$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_2,nbt={Age:0,NoAI:1b,InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_2,limit=1] data."alexscaves:gummy_color".Variant run say gummy-family-pair-real-observed-color-2
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_2,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_2,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd setblock 1084 150 1031 minecraft:dispenser[facing=south]
+cmd item replace block 1084 150 1031 container.0 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={GummyPairEgg:904}]
+await-cmd 12 gummy-family-pair-marked-egg-before-3$ && execute if block 1084 150 1031 minecraft:dispenser[facing=south] if data block 1084 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{GummyPairEgg:904}}}] unless entity @e[type=alexscaves:gummy_bear,x=1084,y=150,z=1032,distance=..2] run say gummy-family-pair-marked-egg-before-3
+cmd setblock 1084 151 1031 minecraft:redstone_block
+await-cmd 15 gummy-family-pair-real-paid-egg-3$ && execute if entity @e[type=alexscaves:gummy_bear,x=1084,y=150,z=1032,distance=..2,limit=1] unless data block 1084 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear"}] run say gummy-family-pair-real-paid-egg-3
+cmd tag @e[type=alexscaves:gummy_bear,x=1084,y=150,z=1032,distance=..2,limit=1] add gummy_family_pair_candidate_3
+cmd setblock 1084 151 1031 minecraft:air
+cmd setblock 1084 150 1031 minecraft:air
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_3,limit=1] {NoAI:1b,PersistenceRequired:1b,Age:0,Pos:[1084.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+cmd tag @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_3,limit=1] add gummy_family_pair_pool
+await-cmd 10 gummy-family-pair-real-observed-color-3$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_3,nbt={Age:0,NoAI:1b,InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_3,limit=1] data."alexscaves:gummy_color".Variant run say gummy-family-pair-real-observed-color-3
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_3,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_3,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd setblock 1089 150 1031 minecraft:dispenser[facing=south]
+cmd item replace block 1089 150 1031 container.0 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={GummyPairEgg:905}]
+await-cmd 12 gummy-family-pair-marked-egg-before-4$ && execute if block 1089 150 1031 minecraft:dispenser[facing=south] if data block 1089 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{GummyPairEgg:905}}}] unless entity @e[type=alexscaves:gummy_bear,x=1089,y=150,z=1032,distance=..2] run say gummy-family-pair-marked-egg-before-4
+cmd setblock 1089 151 1031 minecraft:redstone_block
+await-cmd 15 gummy-family-pair-real-paid-egg-4$ && execute if entity @e[type=alexscaves:gummy_bear,x=1089,y=150,z=1032,distance=..2,limit=1] unless data block 1089 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear"}] run say gummy-family-pair-real-paid-egg-4
+cmd tag @e[type=alexscaves:gummy_bear,x=1089,y=150,z=1032,distance=..2,limit=1] add gummy_family_pair_candidate_4
+cmd setblock 1089 151 1031 minecraft:air
+cmd setblock 1089 150 1031 minecraft:air
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_4,limit=1] {NoAI:1b,PersistenceRequired:1b,Age:0,Pos:[1089.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+cmd tag @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_4,limit=1] add gummy_family_pair_pool
+await-cmd 10 gummy-family-pair-real-observed-color-4$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_4,nbt={Age:0,NoAI:1b,InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_4,limit=1] data."alexscaves:gummy_color".Variant run say gummy-family-pair-real-observed-color-4
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_4,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_4,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd setblock 1094 150 1031 minecraft:dispenser[facing=south]
+cmd item replace block 1094 150 1031 container.0 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={GummyPairEgg:906}]
+await-cmd 12 gummy-family-pair-marked-egg-before-5$ && execute if block 1094 150 1031 minecraft:dispenser[facing=south] if data block 1094 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{GummyPairEgg:906}}}] unless entity @e[type=alexscaves:gummy_bear,x=1094,y=150,z=1032,distance=..2] run say gummy-family-pair-marked-egg-before-5
+cmd setblock 1094 151 1031 minecraft:redstone_block
+await-cmd 15 gummy-family-pair-real-paid-egg-5$ && execute if entity @e[type=alexscaves:gummy_bear,x=1094,y=150,z=1032,distance=..2,limit=1] unless data block 1094 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear"}] run say gummy-family-pair-real-paid-egg-5
+cmd tag @e[type=alexscaves:gummy_bear,x=1094,y=150,z=1032,distance=..2,limit=1] add gummy_family_pair_candidate_5
+cmd setblock 1094 151 1031 minecraft:air
+cmd setblock 1094 150 1031 minecraft:air
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_5,limit=1] {NoAI:1b,PersistenceRequired:1b,Age:0,Pos:[1094.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+cmd tag @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_5,limit=1] add gummy_family_pair_pool
+await-cmd 10 gummy-family-pair-real-observed-color-5$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_5,nbt={Age:0,NoAI:1b,InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_5,limit=1] data."alexscaves:gummy_color".Variant run say gummy-family-pair-real-observed-color-5
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_5,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_5,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd setblock 1099 150 1031 minecraft:dispenser[facing=south]
+cmd item replace block 1099 150 1031 container.0 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={GummyPairEgg:907}]
+await-cmd 12 gummy-family-pair-marked-egg-before-6$ && execute if block 1099 150 1031 minecraft:dispenser[facing=south] if data block 1099 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{GummyPairEgg:907}}}] unless entity @e[type=alexscaves:gummy_bear,x=1099,y=150,z=1032,distance=..2] run say gummy-family-pair-marked-egg-before-6
+cmd setblock 1099 151 1031 minecraft:redstone_block
+await-cmd 15 gummy-family-pair-real-paid-egg-6$ && execute if entity @e[type=alexscaves:gummy_bear,x=1099,y=150,z=1032,distance=..2,limit=1] unless data block 1099 150 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear"}] run say gummy-family-pair-real-paid-egg-6
+cmd tag @e[type=alexscaves:gummy_bear,x=1099,y=150,z=1032,distance=..2,limit=1] add gummy_family_pair_candidate_6
+cmd setblock 1099 151 1031 minecraft:air
+cmd setblock 1099 150 1031 minecraft:air
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_6,limit=1] {NoAI:1b,PersistenceRequired:1b,Age:0,Pos:[1099.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+cmd tag @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_6,limit=1] add gummy_family_pair_pool
+await-cmd 10 gummy-family-pair-real-observed-color-6$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_6,nbt={Age:0,NoAI:1b,InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_6,limit=1] data."alexscaves:gummy_color".Variant run say gummy-family-pair-real-observed-color-6
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_6,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_candidate_6,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+await-cmd 12 ^Test passed\. Count: 6$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_pool]
+# The actual old/release color is observed, not commanded. Select one
+# already funded real candidate from the different-color native records.
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] run tag @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_pool,nbt=!{data:{"alexscaves:gummy_color":{Variant:0}}},limit=1,sort=nearest] add gummy_family_breed_mate
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] run tag @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_pool,nbt=!{data:{"alexscaves:gummy_color":{Variant:1}}},limit=1,sort=nearest] add gummy_family_breed_mate
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] run tag @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_pool,nbt=!{data:{"alexscaves:gummy_color":{Variant:2}}},limit=1,sort=nearest] add gummy_family_breed_mate
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] run tag @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_pool,nbt=!{data:{"alexscaves:gummy_color":{Variant:3}}},limit=1,sort=nearest] add gummy_family_breed_mate
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] run tag @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_pool,nbt=!{data:{"alexscaves:gummy_color":{Variant:4}}},limit=1,sort=nearest] add gummy_family_breed_mate
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate]
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] run say gummy-family-pair-real-distinct-selected-parent-0
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] run say gummy-family-pair-real-distinct-selected-parent-1
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] run say gummy-family-pair-real-distinct-selected-parent-2
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] run say gummy-family-pair-real-distinct-selected-parent-3
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] run say gummy-family-pair-real-distinct-selected-parent-4
+await 12 gummy-family-pair-real-distinct-selected-parent-[0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd tag @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] remove gummy_family_pair_pool
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] {NoAI:1b,Pos:[1034.9d,150d,1032.5d],Motion:[0d,0d,0d]}
+await-cmd 10 gummy-family-pair-two-real-ready-actors$ && execute positioned 1032.5 150 1032.5 if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,distance=..0.2,nbt={Age:0,NoAI:1b,InLove:0},limit=1] positioned 1034.9 150 1032.5 if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,distance=..0.2,nbt={Age:0,NoAI:1b,InLove:0},limit=1] unless entity @e[type=alexscaves:gummy_bear,x=1026,y=150,z=1027,dx=17,dy=4,dz=11,tag=!gummy_family_breed_parent,tag=!gummy_family_breed_mate] run say gummy-family-pair-two-real-ready-actors
+await-cmd 12 ^Test passed\. Count: 5$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_pool]
+botstart pairkeeper
+await 30 \[bot\] joined as pairkeeper
+bot physics manual
+cmd gamemode survival pairkeeper
+cmd tp pairkeeper 1032.5 150 1030.25 0 0
+await 20 \[bot\] teleported to .*1032\.5.*150\.0.*1030\.25
+bot expect entity-within 15 minecraft:polar_bear near 1032.5 150 1032.5 within 1 count 1
+await 20 \[bot\] expect entity ok minecraft:polar_bear near 1032\.5 150 1032\.5 within 1 count 1 \(1 visible\)$
+cmd data get entity pairkeeper UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] run item replace entity pairkeeper hotbar.0 with alexscaves:sweetish_fish_red[minecraft:custom_data={GummyPairFood:908}]
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] run item replace entity pairkeeper hotbar.0 with alexscaves:sweetish_fish_green[minecraft:custom_data={GummyPairFood:908}]
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] run item replace entity pairkeeper hotbar.0 with alexscaves:sweetish_fish_yellow[minecraft:custom_data={GummyPairFood:908}]
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] run item replace entity pairkeeper hotbar.0 with alexscaves:sweetish_fish_blue[minecraft:custom_data={GummyPairFood:908}]
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] run item replace entity pairkeeper hotbar.0 with alexscaves:sweetish_fish_pink[minecraft:custom_data={GummyPairFood:908}]
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] if data entity pairkeeper Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{GummyPairFood:908}}}] run say gummy-family-pair-parent-actual-own-color-payer-0
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] if data entity pairkeeper Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_green",count:1,components:{"minecraft:custom_data":{GummyPairFood:908}}}] run say gummy-family-pair-parent-actual-own-color-payer-1
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] if data entity pairkeeper Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_yellow",count:1,components:{"minecraft:custom_data":{GummyPairFood:908}}}] run say gummy-family-pair-parent-actual-own-color-payer-2
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] if data entity pairkeeper Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_blue",count:1,components:{"minecraft:custom_data":{GummyPairFood:908}}}] run say gummy-family-pair-parent-actual-own-color-payer-3
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] if data entity pairkeeper Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_pink",count:1,components:{"minecraft:custom_data":{GummyPairFood:908}}}] run say gummy-family-pair-parent-actual-own-color-payer-4
+await 12 gummy-family-pair-parent-actual-own-color-payer-[0-4]$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] run item replace entity pairkeeper hotbar.1 with alexscaves:sweetish_fish_red[minecraft:custom_data={GummyPairFood:909}]
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] run item replace entity pairkeeper hotbar.1 with alexscaves:sweetish_fish_green[minecraft:custom_data={GummyPairFood:909}]
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] run item replace entity pairkeeper hotbar.1 with alexscaves:sweetish_fish_yellow[minecraft:custom_data={GummyPairFood:909}]
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] run item replace entity pairkeeper hotbar.1 with alexscaves:sweetish_fish_blue[minecraft:custom_data={GummyPairFood:909}]
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] run item replace entity pairkeeper hotbar.1 with alexscaves:sweetish_fish_pink[minecraft:custom_data={GummyPairFood:909}]
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] if data entity pairkeeper Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{GummyPairFood:909}}}] run say gummy-family-pair-mate-actual-own-color-payer-0
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] if data entity pairkeeper Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:1,components:{"minecraft:custom_data":{GummyPairFood:909}}}] run say gummy-family-pair-mate-actual-own-color-payer-1
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] if data entity pairkeeper Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_yellow",count:1,components:{"minecraft:custom_data":{GummyPairFood:909}}}] run say gummy-family-pair-mate-actual-own-color-payer-2
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] if data entity pairkeeper Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_blue",count:1,components:{"minecraft:custom_data":{GummyPairFood:909}}}] run say gummy-family-pair-mate-actual-own-color-payer-3
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] if data entity pairkeeper Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_pink",count:1,components:{"minecraft:custom_data":{GummyPairFood:909}}}] run say gummy-family-pair-mate-actual-own-color-payer-4
+await 12 gummy-family-pair-mate-actual-own-color-payer-[0-4]$
+bot expect inventory-within 12 slot 36 minecraft:paper 1
+await 20 \[bot\] expect inventory ok slot 36 (?:minecraft:)?paper 1$
+bot expect inventory-within 12 slot 37 minecraft:paper 1
+await 20 \[bot\] expect inventory ok slot 37 (?:minecraft:)?paper 1$
+await-cmd 10 gummy-family-pair-real-two-marked-food-before$ && execute if entity @a[name=pairkeeper,gamemode=survival] if data entity pairkeeper Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{GummyPairFood:908}}}] if data entity pairkeeper Inventory[{Slot:1b,count:1,components:{"minecraft:custom_data":{GummyPairFood:909}}}] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={Age:0,NoAI:1b,InLove:0},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={Age:0,NoAI:1b,InLove:0},limit=1] unless entity @e[type=alexscaves:gummy_bear,x=1026,y=150,z=1027,dx=17,dy=4,dz=11,tag=!gummy_family_breed_parent,tag=!gummy_family_breed_mate] run say gummy-family-pair-real-two-marked-food-before
+bot hotbar 0
+await 8 \[bot\] did: hotbar 0$
+await-cmd 8 The game time is [0-9]+ tick(?:\(s\))?$ && time query gametime
+bot use-entity minecraft:polar_bear 1032.5 150 1032.5 main
+await 8 \[bot\] did: use-entity (minecraft:)?polar_bear 1032\.5 150 1032\.5 main$
+wait 0.35
+await-cmd 8 The game time is [0-9]+ tick(?:\(s\))?$ && time query gametime
+await-cmd 10 gummy-family-pair-parent-own-food-actual-paid$ && execute if entity @a[name=pairkeeper,gamemode=survival] if data entity pairkeeper {SelectedItemSlot:0} unless data entity pairkeeper Inventory[{Slot:0b}] unless data entity pairkeeper Inventory[{components:{"minecraft:custom_data":{GummyPairFood:908}}}] if data entity pairkeeper Inventory[{Slot:1b,count:1,components:{"minecraft:custom_data":{GummyPairFood:909}}}] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={Age:0,NoAI:1b},limit=1] unless entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] LoveCause if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={Age:0,NoAI:1b,InLove:0},limit=1] unless entity @e[type=minecraft:item,x=1025,y=149,z=1026,dx=19,dy=6,dz=13,nbt={Item:{components:{"minecraft:custom_data":{GummyPairFood:908}}}}] unless entity @e[type=alexscaves:gummy_bear,x=1026,y=150,z=1027,dx=17,dy=4,dz=11,tag=!gummy_family_breed_parent,tag=!gummy_family_breed_mate] run say gummy-family-pair-parent-own-food-actual-paid
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] InLove
+await 8 following entity data: (?:[1-9]|[1-9][0-9]|[1-5][0-9]{2}|600)$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] LoveCause
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+bot expect inventory-within 12 slot 36 minecraft:air 0
+await 20 \[bot\] expect inventory ok slot 36 (?:minecraft:)?air 0$
+cmd tp pairkeeper 1034.9 150 1030.25 0 0
+await 20 \[bot\] teleported to .*1034\.9.*150\.0.*1030\.25
+bot expect entity-within 15 minecraft:polar_bear near 1034.9 150 1032.5 within 1 count 1
+await 20 \[bot\] expect entity ok minecraft:polar_bear near 1034\.9 150 1032\.5 within 1 count 1 \(1 visible\)$
+bot hotbar 1
+await 8 \[bot\] did: hotbar 1$
+await-cmd 8 The game time is [0-9]+ tick(?:\(s\))?$ && time query gametime
+bot use-entity minecraft:polar_bear 1034.9 150 1032.5 main
+await 8 \[bot\] did: use-entity (minecraft:)?polar_bear 1034\.9 150 1032\.5 main$
+wait 0.35
+await-cmd 8 The game time is [0-9]+ tick(?:\(s\))?$ && time query gametime
+await-cmd 10 gummy-family-pair-both-own-food-actual-paid$ && execute if entity @a[name=pairkeeper,gamemode=survival] if data entity pairkeeper {SelectedItemSlot:1} unless data entity pairkeeper Inventory[{Slot:1b}] unless data entity pairkeeper Inventory[{components:{"minecraft:custom_data":{GummyPairFood:908}}}] unless data entity pairkeeper Inventory[{components:{"minecraft:custom_data":{GummyPairFood:909}}}] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={Age:0,NoAI:1b},limit=1] unless entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] LoveCause if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={Age:0,NoAI:1b},limit=1] unless entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] LoveCause unless entity @e[type=minecraft:item,x=1025,y=149,z=1026,dx=19,dy=6,dz=13,nbt={Item:{components:{"minecraft:custom_data":{GummyPairFood:908}}}}] unless entity @e[type=minecraft:item,x=1025,y=149,z=1026,dx=19,dy=6,dz=13,nbt={Item:{components:{"minecraft:custom_data":{GummyPairFood:909}}}}] unless entity @e[type=alexscaves:gummy_bear,x=1026,y=150,z=1027,dx=17,dy=4,dz=11,tag=!gummy_family_breed_parent,tag=!gummy_family_breed_mate] run say gummy-family-pair-both-own-food-actual-paid
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] InLove
+await 8 following entity data: (?:[1-9]|[1-9][0-9]|[1-5][0-9]{2}|600)$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] LoveCause
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] InLove
+await 8 following entity data: (?:[1-9]|[1-9][0-9]|[1-5][0-9]{2}|600)$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] LoveCause
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 20 \[bot\] expect inventory ok slot 37 (?:minecraft:)?air 0$
+# Preserve both actual paid love causes cold before any enabled parent AI.
+cmd tick freeze
+await 8 (?:The game is frozen|commands\.tick\.status\.frozen)$
+await-cmd 10 gummy-family-pair-frozen-real-parents-no-child$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={Age:0,NoAI:1b},limit=1] unless entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] LoveCause if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={Age:0,NoAI:1b},limit=1] unless entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] LoveCause unless entity @e[type=alexscaves:gummy_bear,x=1026,y=150,z=1027,dx=17,dy=4,dz=11,tag=!gummy_family_breed_parent,tag=!gummy_family_breed_mate] run say gummy-family-pair-frozen-real-parents-no-child
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+bot quit
+stop
+start
+cmd tick unfreeze
+await 8 (?:The game is running normally|commands\.tick\.status\.running)$
+cmd forceload add 1024 1024 1103 1039
+await-cmd 40 gummy-family-pair-cold-both-real-love-still-paid$ && execute if loaded 1032 150 1032 if loaded 1034 150 1032 if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={Age:0,NoAI:1b},limit=1] unless entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] LoveCause if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={Age:0,NoAI:1b},limit=1] unless entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] LoveCause unless entity @e[type=alexscaves:gummy_bear,x=1026,y=150,z=1027,dx=17,dy=4,dz=11,tag=!gummy_family_breed_parent,tag=!gummy_family_breed_mate] run say gummy-family-pair-cold-both-real-love-still-paid
+cmd tick freeze
+await 8 (?:The game is frozen|commands\.tick\.status\.frozen)$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] InLove
+await 8 following entity data: (?:[1-9]|[1-9][0-9]|[1-5][0-9]{2}|600)$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] LoveCause
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] InLove
+await 8 following entity data: (?:[1-9]|[1-9][0-9]|[1-5][0-9]{2}|600)$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] LoveCause
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] run say gummy-family-pair-cold-real-distinct-parent-color-0
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] run say gummy-family-pair-cold-real-distinct-parent-color-1
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] run say gummy-family-pair-cold-real-distinct-parent-color-2
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] run say gummy-family-pair-cold-real-distinct-parent-color-3
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] run say gummy-family-pair-cold-real-distinct-parent-color-4
+await 12 gummy-family-pair-cold-real-distinct-parent-color-[0-4]$
+botstart pairkeeper
+await 30 \[bot\] joined as pairkeeper
+bot physics manual
+cmd data get entity pairkeeper UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+await-cmd 10 gummy-family-pair-cold-real-two-food-payers-spent$ && execute unless data entity pairkeeper Inventory[{components:{"minecraft:custom_data":{GummyPairFood:908}}}] unless data entity pairkeeper Inventory[{components:{"minecraft:custom_data":{GummyPairFood:909}}}] unless entity @e[type=minecraft:item,x=1025,y=149,z=1026,dx=19,dy=6,dz=13,nbt={Item:{components:{"minecraft:custom_data":{GummyPairFood:908}}}}] unless entity @e[type=minecraft:item,x=1025,y=149,z=1026,dx=19,dy=6,dz=13,nbt={Item:{components:{"minecraft:custom_data":{GummyPairFood:909}}}}] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={Age:0,NoAI:1b},limit=1] unless entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] LoveCause if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={Age:0,NoAI:1b},limit=1] unless entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] LoveCause unless entity @e[type=alexscaves:gummy_bear,x=1026,y=150,z=1027,dx=17,dy=4,dz=11,tag=!gummy_family_breed_parent,tag=!gummy_family_breed_mate] run say gummy-family-pair-cold-real-two-food-payers-spent
+bot expect inventory-within 12 slot 36 minecraft:air 0
+await 20 \[bot\] expect inventory ok slot 36 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 20 \[bot\] expect inventory ok slot 37 (?:minecraft:)?air 0$
+# Only the known initiating parent now runs its real released BreedGoal.
+# The different-color mate is real, living, loved/ready, and stays NoAI.
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] {NoAI:0b}
+await-cmd 10 gummy-family-pair-only-initiating-parent-real-ai$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={Age:0,NoAI:0b},limit=1] unless entity @e[tag=gummy_family_breed_parent,nbt={InLove:0}] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={Age:0,NoAI:1b},limit=1] unless entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={InLove:0},limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] LoveCause unless entity @e[type=alexscaves:gummy_bear,x=1026,y=150,z=1027,dx=17,dy=4,dz=11,tag=!gummy_family_breed_parent,tag=!gummy_family_breed_mate] run say gummy-family-pair-only-initiating-parent-real-ai
+cmd tick unfreeze
+await 8 (?:The game is running normally|commands\.tick\.status\.running)$
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gummy_bear,x=1026,y=150,z=1027,dx=17,dy=4,dz=11,tag=!gummy_family_breed_parent,tag=!gummy_family_breed_mate]
+cmd tag @e[type=alexscaves:gummy_bear,x=1026,y=150,z=1027,dx=17,dy=4,dz=11,tag=!gummy_family_breed_parent,tag=!gummy_family_breed_mate,limit=1] add gummy_family_real_child
+await-cmd 10 gummy-family-pair-one-actual-child-parents-real-cooldown$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,limit=1] data."alexscaves:gummy_color".Variant if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={Age:0,InLove:0},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={Age:0,NoAI:1b,InLove:0},limit=1] run say gummy-family-pair-one-actual-child-parents-real-cooldown
+cmd tick freeze
+await 8 (?:The game is frozen|commands\.tick\.status\.frozen)$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,limit=1] Age
+await 8 following entity data: -2[0-4][0-9]{3}$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] BreedingCooldown
+await 8 following entity data: (?:5[0-9]{3}|6000)$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] BreedingCooldown
+await 8 following entity data: (?:5[0-9]{3}|6000)$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,nbt={data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] run say gummy-family-pair-actual-child-inherited-initiator-not-mate-0
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,nbt={data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] run say gummy-family-pair-actual-child-inherited-initiator-not-mate-1
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,nbt={data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] run say gummy-family-pair-actual-child-inherited-initiator-not-mate-2
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,nbt={data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] run say gummy-family-pair-actual-child-inherited-initiator-not-mate-3
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,nbt={data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] run say gummy-family-pair-actual-child-inherited-initiator-not-mate-4
+await 12 gummy-family-pair-actual-child-inherited-initiator-not-mate-[0-4]$
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:gummy_bear,x=1026,y=150,z=1027,dx=17,dy=4,dz=11]
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] {NoAI:1b,Motion:[0d,0d,0d]}
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,limit=1] {NoAI:1b,PersistenceRequired:1b,Motion:[0d,0d,0d]}
+await-cmd 10 gummy-family-pair-frozen-real-child-no-copy$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={Age:0,NoAI:1b,InLove:0},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={Age:0,NoAI:1b,InLove:0},limit=1] unless entity @e[type=minecraft:item,x=1025,y=149,z=1026,dx=19,dy=6,dz=13,nbt={Item:{components:{"minecraft:custom_data":{GummyPairFood:908}}}}] unless entity @e[type=minecraft:item,x=1025,y=149,z=1026,dx=19,dy=6,dz=13,nbt={Item:{components:{"minecraft:custom_data":{GummyPairFood:909}}}}] run say gummy-family-pair-frozen-real-child-no-copy
+bot quit
+stop
+start
+cmd tick unfreeze
+await 8 (?:The game is running normally|commands\.tick\.status\.running)$
+cmd forceload add 1024 1024 1103 1039
+await-cmd 40 gummy-family-pair-cold-real-all-three$ && execute if loaded 1032 150 1032 if loaded 1034 150 1032 if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={Age:0,NoAI:1b,InLove:0},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt={Age:0,NoAI:1b,InLove:0},limit=1] run say gummy-family-pair-cold-real-all-three
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:gummy_bear,x=1026,y=150,z=1027,dx=17,dy=4,dz=11]
+await-cmd 8 ^Test passed\. Count: 5$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_pair_pool]
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,limit=1] UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,limit=1] data."alexscaves:gummy_color".Variant
+await 8 following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,limit=1] Age
+await 8 following entity data: -2[0-4][0-9]{3}$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] BreedingCooldown
+await 8 following entity data: (?:5[0-9]{3}|6000)$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] BreedingCooldown
+await 8 following entity data: (?:5[0-9]{3}|6000)$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,nbt={data:{"alexscaves:gummy_color":{Variant:0}}},limit=1] run say gummy-family-pair-cold-child-inherited-initiator-0
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,nbt={data:{"alexscaves:gummy_color":{Variant:1}}},limit=1] run say gummy-family-pair-cold-child-inherited-initiator-1
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,nbt={data:{"alexscaves:gummy_color":{Variant:2}}},limit=1] run say gummy-family-pair-cold-child-inherited-initiator-2
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,nbt={data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] run say gummy-family-pair-cold-child-inherited-initiator-3
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,nbt={data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,nbt=!{data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,nbt={data:{"alexscaves:gummy_color":{Variant:4}}},limit=1] run say gummy-family-pair-cold-child-inherited-initiator-4
+await 12 gummy-family-pair-cold-child-inherited-initiator-[0-4]$
+botstart pairkeeper
+await 30 \[bot\] joined as pairkeeper
+bot physics manual
+cmd data get entity pairkeeper UUID
+await 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+await-cmd 10 gummy-family-pair-final-cold-two-food-payers-spent-no-copy$ && execute unless data entity pairkeeper Inventory[{components:{"minecraft:custom_data":{GummyPairFood:908}}}] unless data entity pairkeeper Inventory[{components:{"minecraft:custom_data":{GummyPairFood:909}}}] unless data entity pairkeeper Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] unless entity @e[type=minecraft:item,x=1025,y=149,z=1026,dx=19,dy=6,dz=13,nbt={Item:{components:{"minecraft:custom_data":{GummyPairFood:908}}}}] unless entity @e[type=minecraft:item,x=1025,y=149,z=1026,dx=19,dy=6,dz=13,nbt={Item:{components:{"minecraft:custom_data":{GummyPairFood:909}}}}] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_real_child,limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_parent,limit=1] if entity @e[type=alexscaves:gummy_bear,tag=gummy_family_breed_mate,limit=1] run say gummy-family-pair-final-cold-two-food-payers-spent-no-copy
+bot expect inventory-within 12 slot 36 minecraft:air 0
+await 20 \[bot\] expect inventory ok slot 36 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 20 \[bot\] expect inventory ok slot 37 (?:minecraft:)?air 0$
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

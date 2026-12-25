@@ -257,7 +257,7 @@ pub(crate) fn interact(
         Some(crate::atlatitan::ID) => crate::atlatitan::interact(ctx),
         Some(crate::nucleeper::ID) => crate::nucleeper::ignite(ctx),
         Some(crate::gumbeeper::ID) => crate::gumbeeper::ignite(ctx),
-        Some(crate::gummy_bear::ID) => crate::gummy_bear::feed(ctx),
+        Some(crate::gummy_bear::ID) => crate::gummy_bear::interact(ctx),
         Some(crate::sea_pig::ID) => crate::sea_pig::feed(ctx),
         Some(crate::tremorsaurus_taming::ID) => {
             crate::tremorsaurus_taming::meal(ctx).unwrap_or_else(|| crate::pet_commands::feed(ctx))
