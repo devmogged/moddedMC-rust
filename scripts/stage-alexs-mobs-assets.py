@@ -46,7 +46,8 @@ BANNER_TEXTURES = tuple(
     for surface in ("banner", "shield")
     for pattern in ("australia_0", "australia_1", "bear", "brazil", "new_mexico")
 )
-DESERT_MODELS = {
+SOURCE_RIGS = {
+    "moose": ("Moose", ("moose", "moose_antlered", "moose_snowy", "moose_snowy_antlered")),
     "gazelle": ("Gazelle", ("gazelle",)),
     "roadrunner": ("Roadrunner", ("roadrunner", "roadrunner_meep")),
     "rattlesnake": ("Rattlesnake", ("rattlesnake",)),
@@ -302,10 +303,16 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
                             raise ValueError(f"Duplicate staged asset: {name}")
                         output.writestr(name, data)
                 if source_root is not None:
-                    for kind, (class_name, textures) in DESERT_MODELS.items():
+                    for kind, (class_name, textures) in SOURCE_RIGS.items():
                         model = source_root / SOURCE_MODELS / f"Model{class_name}.java"
                         data = model_data(model.read_text(encoding="utf-8"), class_name, textures)
-                        if kind == "gazelle":
+                        if kind == "moose":
+                            # RenderMoose 1.22.9 draws snow over the selected base texture.
+                            data["shadow_radius"] = 0.8
+                            data["variant_textures"] = {"antlered": data["textures"][1]}
+                            data["overlay_textures"] = dict(zip(("snowy", "snowy_antlered"),
+                                                                data["textures"][2:], strict=True))
+                        elif kind == "gazelle":
                             data["scale"] = 0.8
                         elif kind == "roadrunner":
                             data["variant_textures"] = {"meep": f"{NAMESPACE}:textures/entity/roadrunner_meep.png"}
@@ -314,9 +321,13 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
                             data["hidden"] = ["tongue"]
                         output.writestr(PREFIX + f"moddedmc/mob_models/{kind}.json",
                                         json.dumps(data, separators=(",", ":")))
-                        for texture in (() if all_assets else textures):
+                        for texture in textures:
                             path = PREFIX + f"textures/entity/{texture}.png"
-                            output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
+                            if all_assets:
+                                # Never emit a rig whose base or optional layer wasn't packed.
+                                output.getinfo(path)
+                            else:
+                                output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
                 # Keep only the subtitle translations referenced by these events.
                 for path in ([] if all_assets else sorted(names)):
                     if not re.fullmatch(PREFIX + r"lang/[a-z0-9_]+\.json", path):

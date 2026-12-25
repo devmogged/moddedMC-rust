@@ -10,6 +10,8 @@ import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -107,6 +109,9 @@ public final class EntityPresentationProbe {
         result.addProperty("custom", true);
         result.addProperty("renderer", value(frame, "kind").toString());
         result.addProperty("texture", value(frame, "texture").toString());
+        var selectedOverlay = (Identifier) value(frame, "overlay");
+        result.addProperty("selected_overlay_texture", selectedOverlay == null ? null : selectedOverlay.toString());
+        result.addProperty("selected_overlay_submissions", 0);
         result.addProperty("model", model.getClass().getName());
         result.addProperty("pose", pose);
         result.addProperty("elapsed_ticks", (Number) value(frame, "age"));
@@ -170,6 +175,14 @@ public final class EntityPresentationProbe {
         try {
             String material = (String) value(frame, "material");
             if (frame != targetFrame && value(frame, "baseFrame") != targetFrame) return;
+            // Same actor, same frame and the actual render type; a selected texture alone
+            // does not prove the overlay was submitted by the renderer.
+            if (frame == targetFrame && material.isEmpty()
+                    && value(frame, "overlay") instanceof Identifier overlay
+                    && submit.renderType().equals(RenderTypes.entityTranslucent(overlay))) {
+                pending.addProperty("selected_overlay_submissions",
+                        pending.get("selected_overlay_submissions").getAsInt() + 1);
+            }
             var field = submit.model().getClass().getDeclaredField("parts");
             field.setAccessible(true);
             Map<String, ModelPart> parts = (Map<String, ModelPart>) field.get(submit.model());

@@ -1,0 +1,47 @@
+# Requires the locally staged 1.22.9 source-backed Moose rig, not just the default cow carrier.
+# TestClient never hears a fake state update: real held items place/remove permanent snow.
+seed 3778
+area -8 145 -8 8 160 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 157 7 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2],"yaw":0,"pitch":5}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:moose 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3778]}
+client-step 12 entity_presentation {"entity":"00000000-0000-0000-0000-000000000ec2","expected":{"custom":true,"renderer":"alexsmobs:moose","visible":true,"texture":"alexsmobs:textures/entity/moose_antlered.png","selected_overlay_submissions":0},"ranges":{"shadow_radius":[0.799,0.801]}}
+cmd item replace entity TestClient hotbar.0 with minecraft:snow 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,151.1,0.5]}
+live 20000
+client assert_pick {"expected":{"type":"entity"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":6}
+cmd clear TestClient minecraft:snow 0
+expect Found 1 matching
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ec2","expected":{"custom":true,"texture":"alexsmobs:textures/entity/moose_antlered.png","selected_overlay_texture":"alexsmobs:textures/entity/moose_snowy_antlered.png"},"ranges":{"selected_overlay_submissions":[1,4]}}
+freeze
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2],"yaw":0,"pitch":5}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-000000000ec2","expected":{"custom":true,"texture":"alexsmobs:textures/entity/moose_antlered.png","selected_overlay_texture":"alexsmobs:textures/entity/moose_snowy_antlered.png"},"ranges":{"selected_overlay_submissions":[1,4]}}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_shovel
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,151.1,0.5]}
+live 20000
+client assert_pick {"expected":{"type":"entity"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":6}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ec2","expected":{"custom":true,"texture":"alexsmobs:textures/entity/moose_antlered.png","selected_overlay_texture":null,"selected_overlay_submissions":0}}
+freeze
+client assert_no_render_errors
+stop
