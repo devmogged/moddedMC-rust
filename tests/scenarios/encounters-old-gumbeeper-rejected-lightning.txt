@@ -1,0 +1,105 @@
+# Alex's Caves 2.0.2 rejected genuine Lightning contact and charged gameplay.
+# Real marked dispenser eggs, actual native LightningBolts, no charge command.
+# A separate actual paid unstruck control receives neither LightningBolt nor damage.
+# Actual paid Survival flint ignition after cold; charged scatter 30–34.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1056 1056 1087 1087
+await-cmd 45 gumb-real-yard-loaded$ && execute if loaded 1058 100 1058 if loaded 1085 109 1080 if loaded 1063 101 1067 if loaded 1082 101 1077 if loaded 1082 101 1063 run say gumb-real-yard-loaded
+cmd fill 1058 100 1058 1085 100 1080 minecraft:stone
+cmd fill 1058 101 1058 1085 109 1080 minecraft:air
+cmd setblock 1062 101 1067 minecraft:dispenser[facing=east]
+cmd item replace block 1062 101 1067 container.0 with alexscaves:spawn_egg_gumbeeper[minecraft:custom_data={GumbStrikeEgg:811}]
+await-cmd 15 gumb-rejected-real-egg-payer$ && execute if data block 1062 101 1067 Items[{Slot:0b,id:"alexscaves:spawn_egg_gumbeeper",count:1,components:{"minecraft:custom_data":{GumbStrikeEgg:811}}}] run say gumb-rejected-real-egg-payer
+cmd setblock 1062 102 1067 minecraft:redstone_block
+await-cmd 15 gumb-rejected-real-egg-paid$ && execute if entity @e[type=alexscaves:gumbeeper,x=1063,y=101,z=1067,distance=..2,limit=1] unless data block 1062 101 1067 Items[{Slot:0b,id:"alexscaves:spawn_egg_gumbeeper"}] run say gumb-rejected-real-egg-paid
+cmd tag @e[type=alexscaves:gumbeeper,x=1063,y=101,z=1067,distance=..2,limit=1] add gumb_rejected
+cmd setblock 1062 102 1067 minecraft:air
+cmd setblock 1062 101 1067 minecraft:air
+cmd data merge entity @e[type=alexscaves:gumbeeper,tag=gumb_rejected,limit=1] {NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,Health:14f,Fire:0s,Pos:[1063.5d,101d,1067.5d],Motion:[0d,0d,0d]}
+cmd effect give @e[tag=gumb_rejected,limit=1] minecraft:fire_resistance 120 0 true
+await-cmd 10 gumb-rejected-uncharged-before$ && execute if entity @e[type=alexscaves:gumbeeper,tag=gumb_rejected,nbt={Health:14f,NoAI:1b,Invulnerable:1b},limit=1] unless entity @e[tag=gumb_rejected,nbt={powered:1b}] unless data entity @e[tag=gumb_rejected,limit=1] data."alexscaves:gumbeeper_charged" run say gumb-rejected-uncharged-before
+cmd setblock 1081 101 1077 minecraft:dispenser[facing=east]
+cmd item replace block 1081 101 1077 container.0 with alexscaves:spawn_egg_gumbeeper[minecraft:custom_data={GumbStrikeEgg:812}]
+await-cmd 15 gumb-accepted-real-egg-payer$ && execute if data block 1081 101 1077 Items[{Slot:0b,id:"alexscaves:spawn_egg_gumbeeper",count:1,components:{"minecraft:custom_data":{GumbStrikeEgg:812}}}] run say gumb-accepted-real-egg-payer
+cmd setblock 1081 102 1077 minecraft:redstone_block
+await-cmd 15 gumb-accepted-real-egg-paid$ && execute if entity @e[type=alexscaves:gumbeeper,x=1082,y=101,z=1077,distance=..2,limit=1] unless data block 1081 101 1077 Items[{Slot:0b,id:"alexscaves:spawn_egg_gumbeeper"}] run say gumb-accepted-real-egg-paid
+cmd tag @e[type=alexscaves:gumbeeper,x=1082,y=101,z=1077,distance=..2,limit=1] add gumb_accepted
+cmd setblock 1081 102 1077 minecraft:air
+cmd setblock 1081 101 1077 minecraft:air
+cmd data merge entity @e[type=alexscaves:gumbeeper,tag=gumb_accepted,limit=1] {NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,Health:14f,Fire:0s,Pos:[1082.5d,101d,1077.5d],Motion:[0d,0d,0d]}
+cmd effect give @e[tag=gumb_accepted,limit=1] minecraft:fire_resistance 120 0 true
+await-cmd 10 gumb-accepted-uncharged-before$ && execute if entity @e[type=alexscaves:gumbeeper,tag=gumb_accepted,nbt={Health:14f,NoAI:1b},limit=1] unless entity @e[tag=gumb_accepted,nbt={Invulnerable:1b}] unless entity @e[tag=gumb_accepted,nbt={powered:1b}] unless data entity @e[tag=gumb_accepted,limit=1] data."alexscaves:gumbeeper_charged" run say gumb-accepted-uncharged-before
+cmd setblock 1081 101 1063 minecraft:dispenser[facing=east]
+cmd item replace block 1081 101 1063 container.0 with alexscaves:spawn_egg_gumbeeper[minecraft:custom_data={GumbStrikeEgg:813}]
+await-cmd 15 gumb-unstruck-real-egg-payer$ && execute if data block 1081 101 1063 Items[{Slot:0b,id:"alexscaves:spawn_egg_gumbeeper",count:1,components:{"minecraft:custom_data":{GumbStrikeEgg:813}}}] run say gumb-unstruck-real-egg-payer
+cmd setblock 1081 102 1063 minecraft:redstone_block
+await-cmd 15 gumb-unstruck-real-egg-paid$ && execute if entity @e[type=alexscaves:gumbeeper,x=1082,y=101,z=1063,distance=..2,limit=1] unless data block 1081 101 1063 Items[{Slot:0b,id:"alexscaves:spawn_egg_gumbeeper"}] run say gumb-unstruck-real-egg-paid
+cmd tag @e[type=alexscaves:gumbeeper,x=1082,y=101,z=1063,distance=..2,limit=1] add gumb_unstruck
+cmd setblock 1081 102 1063 minecraft:air
+cmd setblock 1081 101 1063 minecraft:air
+cmd data merge entity @e[type=alexscaves:gumbeeper,tag=gumb_unstruck,limit=1] {NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,Health:14f,Fire:0s,Pos:[1082.5d,101d,1063.5d],Motion:[0d,0d,0d]}
+cmd effect give @e[tag=gumb_unstruck,limit=1] minecraft:fire_resistance 120 0 true
+await-cmd 10 gumb-unstruck-uncharged-before$ && execute if entity @e[type=alexscaves:gumbeeper,tag=gumb_unstruck,nbt={Health:14f,NoAI:1b},limit=1] unless entity @e[tag=gumb_unstruck,nbt={Invulnerable:1b}] unless entity @e[tag=gumb_unstruck,nbt={powered:1b}] unless data entity @e[tag=gumb_unstruck,limit=1] data."alexscaves:gumbeeper_charged" run say gumb-unstruck-uncharged-before
+# Two actual native LightningBolts contact two physically separate logical mobs.
+# The native Creeper carrier powered bit is an independent real strike receipt;
+# damage immunity preserves the rejected actor's exact real 14 health.
+cmd summon minecraft:lightning_bolt 1063.5 101 1067.5
+await-cmd 10 gumb-rejected-actual-lightning-contact$ && execute if entity @e[type=alexscaves:gumbeeper,tag=gumb_rejected,nbt={powered:1b,Invulnerable:1b,Health:14f}] run say gumb-rejected-actual-lightning-contact
+cmd summon minecraft:lightning_bolt 1082.5 101 1077.5
+await-cmd 10 gumb-accepted-actual-lightning-contact$ && execute if entity @e[type=alexscaves:gumbeeper,tag=gumb_accepted,nbt={powered:1b}] unless entity @e[tag=gumb_accepted,nbt={Health:14f}] run say gumb-accepted-actual-lightning-contact
+await-cmd 8 following entity data: 1b$ && data get entity @e[tag=gumb_accepted,limit=1] data."alexscaves:gumbeeper_charged"[0]
+await-cmd 15 gumb-real-bolts-retired$ && execute unless entity @e[type=minecraft:lightning_bolt] unless entity @e[tag=gumb_unstruck,nbt={powered:1b}] run say gumb-real-bolts-retired
+# The separate actual paid actor is deliberately untouched by lightning or
+# any synthetic damage. Its same full health and unpowered state are controls.
+await-cmd 10 gumb-unstruck-no-bolt-untouched$ && execute if entity @e[type=alexscaves:gumbeeper,tag=gumb_unstruck,nbt={Health:14f}] unless entity @e[tag=gumb_unstruck,nbt={powered:1b}] unless entity @e[type=minecraft:lightning_bolt] run say gumb-unstruck-no-bolt-untouched
+cmd execute if data entity @e[tag=gumb_rejected,limit=1] data."alexscaves:gumbeeper_charged" run say gumb-rejected-mod-charge-present
+cmd execute if data entity @e[tag=gumb_unstruck,limit=1] data."alexscaves:gumbeeper_charged" run say gumb-unstruck-mod-charge-present
+cmd data get entity @e[tag=gumb_rejected,limit=1] data."alexscaves:gumbeeper_charged"
+cmd data get entity @e[tag=gumb_unstruck,limit=1] data."alexscaves:gumbeeper_charged"
+# Preserve the actual charged-contact actor and its physical health into cold.
+cmd data merge entity @e[tag=gumb_rejected,limit=1] {Fire:0s}
+cmd data merge entity @e[tag=gumb_accepted,limit=1] {Fire:0s}
+cmd fill 1060 101 1064 1066 106 1070 minecraft:air replace minecraft:fire
+cmd fill 1079 101 1074 1085 106 1080 minecraft:air replace minecraft:fire
+stop
+start
+cmd forceload add 1056 1056 1087 1087
+await-cmd 40 gumb-cold-paid-actors$ && execute if loaded 1063 101 1067 if loaded 1082 101 1077 if entity @e[type=alexscaves:gumbeeper,tag=gumb_rejected,nbt={powered:1b,Invulnerable:1b,Health:14f}] if entity @e[type=alexscaves:gumbeeper,tag=gumb_accepted,nbt={powered:1b}] if entity @e[type=alexscaves:gumbeeper,tag=gumb_unstruck,limit=1] unless entity @e[tag=gumb_unstruck,nbt={powered:1b}] run say gumb-cold-paid-actors
+cmd data get entity @e[tag=gumb_rejected,limit=1] data."alexscaves:gumbeeper_charged"
+cmd data get entity @e[tag=gumb_unstruck,limit=1] data."alexscaves:gumbeeper_charged"
+botstart taster
+await 30 \[bot\] joined as taster
+bot physics manual
+cmd gamemode survival taster
+cmd tp taster 1065.5 101 1067.5 90 0
+await 20 \[bot\] teleported to .*1065\.5.*101\.0.*1067\.5
+bot-await 20 expect entity-within 15 minecraft:creeper near 1063.5 101 1067.5 within 1 count 1
+cmd item replace entity taster hotbar.0 with minecraft:flint_and_steel[minecraft:damage=21,minecraft:custom_data={GumbIgnition:814}]
+bot hotbar 0
+await 8 \[bot\] did: hotbar 0$
+await-cmd 10 gumb-real-marked-igniter-before$ && execute if entity @a[name=taster,gamemode=survival] if data entity taster Inventory[{Slot:0b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":21,"minecraft:custom_data":{GumbIgnition:814}}}] if entity @e[tag=gumb_rejected,nbt={powered:1b,Health:14f}] run say gumb-real-marked-igniter-before
+cmd tick freeze
+await 8 The game is frozen
+bot use-entity minecraft:creeper 1063.5 101 1067.5 main
+await 8 \[bot\] did: use-entity (minecraft:)?creeper 1063\.5 101 1067\.5 main$
+await-cmd 10 gumb-real-marked-ignition-paid$ && execute if data entity taster Inventory[{Slot:0b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":22,"minecraft:custom_data":{GumbIgnition:814}}}] if entity @e[tag=gumb_rejected,limit=1] run say gumb-real-marked-ignition-paid
+# Leave paid actual blast's clear native physical scene; no artificial projectile.
+cmd gamemode spectator taster
+cmd tp taster 1058.5 107 1058.5
+await 15 \[bot\] teleported to .*1058\.5.*107\.0.*1058\.5
+cmd tick step 19
+await-cmd 10 gumb-before-real-scatter$ && execute if entity @e[tag=gumb_rejected,limit=1] unless entity @e[type=alexscaves:gumball] run say gumb-before-real-scatter
+cmd tick step 2
+await-cmd 10 gumb-actual-paid-scatter$ && execute unless entity @e[tag=gumb_rejected] if entity @e[type=alexscaves:gumball,x=1063,y=101,z=1067,distance=..10] if entity @e[tag=gumb_accepted] if entity @e[tag=gumb_unstruck] run say gumb-actual-paid-scatter
+cmd execute if entity @e[type=alexscaves:gumball,x=1063,y=101,z=1067,distance=..10]
+await 8 ^Test passed\. Count: 3[0-4]$
+await-cmd 8 gumb-unstruck-no-false-charge$ && execute if entity @e[type=alexscaves:gumbeeper,tag=gumb_unstruck,limit=1] unless data entity @e[tag=gumb_unstruck,limit=1] data."alexscaves:gumbeeper_charged" run say gumb-unstruck-no-false-charge
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+cmd tick unfreeze
+bot quit
+stop
