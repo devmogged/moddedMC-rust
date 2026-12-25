@@ -165,7 +165,7 @@ recover-crash host_before_transfer_retirement
 await-crash
 expect injected process termination at host_before_transfer_retirement
 # Second durable transfer can only be the archived paid single item: the source now has solely an unrelated mark. Recovery consumes the receipt and queues the output UUID.
-start-crash host_after_transfer_commit
+recover-crash host_after_transfer_commit
 await-crash
 expect injected process termination at host_after_transfer_commit
 recover-crash host_before_transfer_retirement
