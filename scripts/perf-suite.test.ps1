@@ -275,6 +275,27 @@ if ($PackagedAssetsOnly -and $Port -ne 35004) {
         $env:MODDEDMC_ASSET_JARS = $oldJars
     }
     Write-Host 'Packaged-only performance receipt wrapper passed'
+    # The actor-scale receipt design is data only; its missing state observer
+    # must not silently become an enabled workload or lose a mode-zero case.
+    $plan = Get-Content -LiteralPath (Join-Path $root 'docs/perf/saints-dragon-scale-plan.json') -Raw | ConvertFrom-Json
+    if ($plan.schema -ne 1 -or $plan.issue -ne 2512 -or $plan.status -cne 'inert-unqualified' -or
+        $plan.benchmark_enabled -ne $false -or $plan.scope -cne 'noncombat' -or
+        $plan.full_window_state_observer.status -cne 'missing' -or
+        $plan.proposed_settings.debug_overlay_during_measurement -ne $false) {
+        throw 'Unqualified actor-scale plan incorrectly admits a benchmark'
+    }
+    $expectedCases = @(foreach ($mode in 'idle', 'flying') {
+        foreach ($count in 0, 1, 10, 50, 100) { "$mode-$count" }
+    })
+    if (($plan.cases.id -join ',') -cne ($expectedCases -join ',') -or
+        @($plan.cases | Where-Object mode_baseline).Count -ne 2 -or
+        @($plan.cases | Where-Object { $_.actors -eq 0 -and $_.mode_baseline }).Count -ne 2 -or
+        'flight_active' -cnotin $plan.full_window_state_observer.required_fields -or
+        'actual_actor_state_samples_digest' -cnotin $plan.required_receipt.actor_and_view -or
+        'debug_overlay_frames_zero' -cnotin $plan.required_receipt.measurement) {
+        throw 'Incomplete actor-scale case or full-window receipt design'
+    }
+    Write-Host 'Inert Saints Dragons scale receipt plan passed'
     Write-Host 'Performance comparison runner passed'
 } finally {
     if ((Split-Path $dir -Parent) -eq $fixture -and (Split-Path $fixture -Leaf) -like 'perf-test-*') {
