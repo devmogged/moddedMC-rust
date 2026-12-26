@@ -74,10 +74,18 @@ bot expect inventory-within 8 cursor minecraft:oak_log 2
 await 12 \[bot\] did: expect inventory-within 8 cursor minecraft:oak_log 2$
 bot inventory-click 36 left
 await 10 \[bot\] did: inventory-click 36 left$
+bot expect inventory-within 8 slot 36 minecraft:oak_log 1
+await 12 \[bot\] did: expect inventory-within 8 slot 36 minecraft:oak_log 1$
+bot expect inventory-within 8 slot 49 minecraft:oak_planks 4
+await 12 \[bot\] did: expect inventory-within 8 slot 49 minecraft:oak_planks 4$
+bot expect inventory-within 8 cursor minecraft:oak_log 2
+await 12 \[bot\] did: expect inventory-within 8 cursor minecraft:oak_log 2$
 bot inventory-click 83 left
 await 10 \[bot\] did: inventory-click 83 left$
 bot expect inventory-within 8 cursor minecraft:air 0
 await 12 \[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 83 minecraft:oak_log 2
+await 12 \[bot\] did: expect inventory-within 8 slot 83 minecraft:oak_log 2$
 bot expect inventory-within 8 slot 49 minecraft:oak_planks 4
 await 12 \[bot\] did: expect inventory-within 8 slot 49 minecraft:oak_planks 4$
 bot inventory-close
