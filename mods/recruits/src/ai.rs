@@ -607,7 +607,7 @@ fn formation_position(owner: [f64; 3], uuid: [u8; 16], group: Option<[u8; 16]>) 
 }
 
 pub(crate) fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
-    owner_pose(world, owner).map(|(position, _)| position)
+    owner_pose(world, owner).map(|(position, _, _)| position)
 }
 
 pub(crate) fn mounted_destination(world: World<'_>, state: &Recruit) -> Option<[f64; 3]> {
@@ -628,14 +628,14 @@ pub(crate) fn mounted_destination(world: World<'_>, state: &Recruit) -> Option<[
         })
 }
 
-fn owner_pose(world: World<'_>, owner: [u8; 16]) -> Option<([f64; 3], f32)> {
+fn owner_pose(world: World<'_>, owner: [u8; 16]) -> Option<([f64; 3], f32, i32)> {
     let mobs = MOBS.get()?;
     let entities = ENTITIES.get()?;
     entities.with_entity(world, mobs.by_uuid(world, &owner)?, |e| {
         if e.flags() & ENTITY_ALIVE == 0 || mobs.game_mode(e) == Some(3) {
             return None;
         }
-        e.view().map(|view| (view.position, view.yaw))
+        e.view().map(|view| (view.position, view.yaw, e.id()))
     })?
 }
 
@@ -1744,7 +1744,7 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     } else {
         None
     };
-    let Some((owner_pos, yaw)) = owner_pose(world, follow_target) else {
+    let Some((owner_pos, yaw, observed_owner)) = owner_pose(world, follow_target) else {
         return false;
     };
     let patrol_slot = companion.as_ref().and_then(|leader| {
@@ -1863,7 +1863,26 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                 mounted,
             );
             if due {
-                ai.look_at(mob, owner_pos);
+                // FollowOwnerGoal looks at the living owner but navigates to their feet.
+                // Query the current eye only on a scheduled path update. Failing to read
+                // the eye does not cancel the existing Follow navigation.
+                if let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get())
+                    && let Some(eyes) = entities
+                        .with_entity(world, observed_owner, |player| {
+                            if player.flags() & ENTITY_ALIVE == 0
+                                || mobs.game_mode(player).is_none_or(|mode| mode == 3)
+                                || mobs.uuid(player) != Some(owner)
+                            {
+                                return None;
+                            }
+                            let mut at = player.view()?.position;
+                            at[1] += player.eye_height()?;
+                            Some(at)
+                        })
+                        .flatten()
+                {
+                    ai.look_at(mob, eyes);
+                }
                 let _ = ai.walk_to(mob, target, 1.05);
             }
             false

@@ -1,0 +1,67 @@
+# -Seed 1799152104185914547
+# Use the paid guard on an isolated flat runway.
+mods target\mods\recruits.mmc
+start
+await 30 moddedmc: loaded recruits
+cmd forceload add 1016 1016 1100 1036
+await-cmd 70 ^Test passed$ && execute if loaded 1016 221 1016 if loaded 1100 221 1036
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1016 221 1016 1100 229 1036 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd fill 1016 220 1016 1100 220 1036 minecraft:stone
+await-cmd 30 ^Test passed$ && execute if block 1019 220 1023 minecraft:stone
+cmd fill 1019 222 1023 1019 319 1023 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd setblock 1025 221 1028 recruits:recruit_block
+await 20 Changed the block
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 221 1025.5
+await-cmd 30 ^Test passed && execute positioned 1026.5 221 1025.5 if entity @a[name=alice,distance=..0.5]
+cmd summon minecraft:villager 1026.5 221 1026.5 {NoAI:1b,Age:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot use 1025 221 1028
+await 25 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+await-cmd 20 ^Test passed && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add follow_guard
+await 15 Added tag 'follow_guard'
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+cmd tp @e[tag=follow_guard,limit=1] 1027.5 221 1027.5
+# Stand the owner exactly one block higher. The initial observation zone is far
+# outside the separate eight-block idle-watch radius in both directions.
+cmd setblock 1061 221 1027 minecraft:stone
+cmd tp alice 1061.5 222 1027.5
+await-cmd 15 ^Test passed && execute positioned 1061.5 222 1027.5 if entity @a[name=alice,distance=..0.15]
+cmd tick freeze
+await 15 The game is frozen
+cmd tp @e[tag=follow_guard,limit=1] 1027.5 221 1027.5
+bot cmd recruits follow
+await 20 Order follow: updated 1/1
+cmd tick unfreeze
+await-cmd 35 The game is frozen && execute as @e[tag=follow_guard,x=1032,y=220.9,z=1026,dx=10,dy=0.4,dz=3,x_rotation=-8..-0.75,limit=1] at @s if entity @a[name=alice,distance=17..32] run tick freeze
+cmd execute as @e[tag=follow_guard,limit=1] at @s anchored eyes positioned ^ ^ ^0 run summon minecraft:marker ~ ~ ~ {Tags:["guard_eyes"]}
+cmd execute as @a[name=alice] at @s anchored eyes positioned ^ ^ ^0 run summon minecraft:marker ~ ~ ~ {Tags:["owner_eyes"]}
+cmd data get entity @e[tag=guard_eyes,limit=1] Pos[1]
+await 10 entity data: 222\.[1-9][0-9]*d
+cmd data get entity @e[tag=owner_eyes,limit=1] Pos[1]
+await 10 entity data: 223\.[1-9][0-9]*d
+cmd data get entity @a[name=alice] Pos[1]
+await 10 entity data: 222(?:\.0+)?d
+await-cmd 15 ^Test passed && execute as @e[tag=follow_guard,limit=1] at @s if entity @a[name=alice,distance=17..32] if block ~ ~-1 ~ minecraft:stone
+cmd data get entity @e[tag=follow_guard,limit=1] Pos
+await 10 Villager has the following entity data: \[
+cmd data get entity @e[tag=follow_guard,limit=1] Rotation
+await 10 Villager has the following entity data: \[
+cmd tick unfreeze
+await-cmd 40 ^Test passed && execute positioned 1061.5 222 1027.5 if entity @e[tag=follow_guard,distance=..4]
+bot quit
+reject-log (?i)panicked|duplicate.*uuid|\[bot\] error
+stop
