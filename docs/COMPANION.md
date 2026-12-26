@@ -1284,6 +1284,50 @@ cloud face shading, cloud particles and rain drips. The projection is discarded
 when the cell changes, the chunk unloads or the snapshot is cleared. The host
 owns the countdown and the underlying block collision and selection shape.
 
+A block entity snapshot may opt in to a **positional sound-event lease** with
+`positional_loop`. This is separate from the legacy grouped `ambient_loop`
+and from player-scoped music. The exact version-1 object fields are:
+
+```json
+{"positional_loop":{"version":1,"incarnation":"example-1","renewal":0,"active":true,"sound":"example:ambient_motor","gain":0.5,"pitch":1.0,"fade_in_ticks":10,"fade_out_ticks":10,"lease_ticks":40}}
+```
+
+The producer supplies a public alphanumeric/underscore/hyphen incarnation
+(1–64 characters, unique to this live block entity), an integer renewal
+counter/token (0–4294967295), a boolean `active`, a canonical fully namespaced
+sound-event ID (at most 128 characters), finite gain in (0, 1], pitch in
+[0.5, 2], integer fade durations in 0–1200 client ticks, and an integer lease
+duration in 1–1200 client ticks. The existing host sends only changed
+snapshots to an already watching client; change `renewal` before expiration
+even when the sound, power and all other properties stay the same.
+Renewal resets only the remaining lease, not the voice or progress of a
+fade. The counter is a dirty-snapshot token, not a transport sequence number.
+
+One voice belongs to each loaded position, with the snapshot's block kind,
+exact observed stock carrier state and producer incarnation. The optional
+effect has a separate 64-cell admission limit. Additional cells are ignored
+until room is available. The normal client sound manager receives a looping
+block-category event at the actual cell center with non-relative, linear
+distance attenuation. The client ticks each admitted gain independently from
+zero to its declared gain. A valid `active:false` update with the same
+identity and sound profile fades from the current gain to zero and stops
+that voice; reversal during a fade starts from the current gain. Zero
+duration is immediate. A changed sound profile replaces the old voice, and
+missing or malformed descriptors, expired leases, unloaded chunks, carrier
+mismatch, snapshot clear, disconnect and level changes stop only the
+positional effect immediately. A paused client does not advance fades or
+expiry, but still checks source validity.
+
+The producer must change its incarnation on replacement even if the new
+block has an indistinguishable stock carrier. No stale voice transfers to
+a different observed carrier, even for a valid subsequent snapshot; therefore
+smooth power-state changes across different carriers are not established by
+this seam. Power selection and the duration of the renewal are mod-owned.
+The snapshot field and heartbeat are excluded from ordinary display and
+grouped-audio comparisons. This is only the generic #2168 code path:
+actual client event availability, audible attenuation/fades, a native
+mod producer, and in-game reload/reconnect remain separate acceptance.
+
 A block entity snapshot can also contain a `range_outline` for client-local
 held-item visibility, independently of the normal block model. Its version 1
 fields are `incarnation` (a public 1–64 character alphanumeric/underscore/hyphen
