@@ -25,6 +25,10 @@ Optional `apply(emitter, expansion, names, count, duration, amplifier, ambient, 
 
 The native query snapshots the area in the emitter’s original world at admission; each actor is considered once, in ascending native ID order. The emitter must not be removed at admission, but its later motion does not redirect the admitted pulse. Removed actors or actors moved to another world before an effect executes are skipped. `true` reports an admitted pulse, not the number receiving effects; native immunity and individual effects' replacement semantics remain authoritative. This is not a guarantee of positive target health. Older hosts do not provide this table.
 
+## Vanilla target melee (`moddedmc:vanilla_target_melee` v1)
+
+The optional `moddedmc:vanilla_target_melee` v1 table stages one pre-defense damage modifier for a mob owned by the registering package. Only direct primary attacks with a nonempty vanilla main-hand item enter this callback. The item ID, target kind and computed damage are passed synchronously. Missing subscribers and invalid results leave damage unchanged; intentional zero is permitted. Registered mod items still use their own exclusive item-owner path. Projectiles, spin and secondary sweep damage are not forwarded; a zeroed primary can prevent the ordinary subsequent sweep when the engine rejects that primary hit.
+
 ## For server owners
 
 Put compatible `.mmc` files in your server folder's `mods/` and start the server.
@@ -385,6 +389,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:text_localization](#text-localization-moddedmctext_localization-v1) | v1 | `resolve` |
 | `moddedmc:vanilla_item_overrides` | v1 | `compost`, `fuel`, `remainder` |
 | [moddedmc:vanilla_mob_advancements](#native-mob-advancement-membership-moddedmcvanilla_mob_advancements-v1) | v1 | `set_membership` |
+| [moddedmc:vanilla_target_melee](#vanilla-target-melee-moddedmcvanilla_target_melee-v1) | v1 | `on_hit` |
 | `moddedmc:villager_reputation` | v1 | `reputation` |
 | `moddedmc:villager_trades` | v1 | `register` |
 | `moddedmc:volume_contacts` | v1 | `blocks`, `entities` |

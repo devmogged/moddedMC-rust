@@ -1972,7 +1972,7 @@ class TestStructures(unittest.TestCase):
                 release = self.jar("trial-reward-review.jar", rows)
                 report, files = structures.inspect(release)
                 row, = report["sets"]
-                self.assertIn("malformed or ambiguous trial spawner inline reward configuration",
+                self.assertIn("malformed or ambiguous trial spawner loot configuration",
                               row["review"]["demo/structure/square.nbt"])
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "trial-reward-review.zip", release, report, files)
@@ -1986,6 +1986,134 @@ class TestStructures(unittest.TestCase):
         self.assertEqual(row["review"]["demo/loot_table/reward.json"], "missing definition")
         with self.assertRaisesRegex(ValueError, "unresolved"):
             structures.stage(self.root / "missing-trial-reward.zip", release, report, files)
+
+    def test_trial_spawner_selected_saved_state_and_spawn_equipment_follow_loot_tables(self):
+        def weight(value):
+            return b"\x03" + name("weight") + struct.pack(">i", value)
+
+        def spawn(table=None, entity_payload=b"", equipment_extra=b""):
+            body = compound_field("entity", string("id", "minecraft:zombie") + entity_payload)
+            if table is not None or equipment_extra:
+                field = string("loot_table", table) if table is not None else b""
+                body += compound_field("equipment", field + equipment_extra)
+            return body
+
+        def entry(table=None, value=None):
+            return compound_field("data", spawn(table)) + (weight(value) if value is not None else b"")
+
+        def mode(field, *entries):
+            return compound_field(field, compounds("spawn_potentials", *entries))
+
+        direct = (string("ejecting_loot_table", "demo:eject_direct")
+                  + compound_field("spawn_data", spawn("demo:equipment_direct")))
+        nested = compound_field("spawner_data",
+                                string("ejecting_loot_table", "demo:eject_nested")
+                                + compound_field("spawn_data", spawn("demo:equipment_nested")))
+        ignored = (string("ejecting_loot_table", "demo:missing_ignored")
+                   + string("spawn_data", "invalid ignored top-level state"))
+        normal = mode("normal_config", entry("demo:equipment_a", (1 << 31) - 3),
+                      entry("demo:equipment_b"), entry())
+        ominous = mode("ominous_config", entry("demo:equipment_c", 2))
+        entity_only = compound_field("spawn_data",
+                                     spawn(entity_payload=compound_field(
+                                         "equipment", string("loot_table", "demo:ignored_entity_data"))))
+        palettes = [
+            ["minecraft:jigsaw", "minecraft:stone", "minecraft:trial_spawner", "minecraft:stone"],
+            ["minecraft:jigsaw", "trial_spawner", "minecraft:trial_spawner", "minecraft:stone"],
+        ]
+        block_fields = [
+            (0, string("pool", "demo:inn")),
+            (1, normal + ominous + direct),
+            (3, nested + ignored + string("id", "minecraft:trial_spawner")),
+            (2, ignored + compound_field("spawner_data", b"")),
+            (2, entity_only),
+            (2, string("key", "minecraft:trial_chamber/breeze") + direct),
+            (2, string("spawner_data", "malformed") + string("id", "minecraft:barrel")),
+            (3, string("spawn_data", "unrelated malformed payload")),
+        ]
+        expected_keys = ("eject_direct", "equipment_direct", "eject_nested", "equipment_nested",
+                         "equipment_a", "equipment_b", "equipment_c")
+        for palette_last in (False, True):
+            with self.subTest(palette_last=palette_last):
+                rows = data()
+                raw = template_block_data(palettes, block_fields,
+                                          palette_last=palette_last, nbt_first=palette_last)
+                rows["structures/square.nbt"] = raw
+                for key in expected_keys:
+                    rows[f"loot_tables/{key}.json"] = dict(type="minecraft:chest", pools=[])
+                release = self.jar("trial-spawn-loot.jar", rows)
+                report, files = structures.inspect(release)
+                root, = report["sets"]
+                self.assertNotIn("review", root)
+                self.assertEqual(report["templates"]["demo/structure/square.nbt"]["loot"],
+                                 sorted("demo:" + key for key in expected_keys))
+                expected = {"demo/loot_table/" + key + ".json" for key in expected_keys}
+                self.assertTrue(expected <= set(root["resources"]))
+                output = self.root / f"trial-spawn-loot-{palette_last}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+                    for path in expected:
+                        self.assertEqual(archive.read("data/" + path), files[path])
+
+    def test_trial_spawner_selected_state_and_equipment_refuse_malformed_or_missing_data(self):
+        def weight(value):
+            return b"\x03" + name("weight") + struct.pack(">i", value)
+
+        def equipped(fields):
+            return compound_field("equipment", fields) + compound_field(
+                "entity", string("id", "minecraft:zombie"))
+
+        def mode(*entries):
+            return compound_field("normal_config", compounds("spawn_potentials", *entries))
+
+        table = string("loot_table", "demo:equipment")
+        spawn = compound_field("data", equipped(table))
+        invalid = [
+            mode(spawn + weight(0)),
+            mode(spawn + weight(-1)),
+            mode(spawn + weight((1 << 31) - 1), spawn),
+            mode(spawn + string("weight", "invalid")),
+            mode(weight(1)),
+            mode(string("data", "wrong tag")),
+            mode(compound_field("data", equipped(table + table))),
+            mode(compound_field("data", string("equipment", "not a compound"))),
+            mode(compound_field("data", equipped(string("loot_table", "")))),
+            string("ejecting_loot_table", ""),
+            string("ejecting_loot_table", "demo:table") * 2,
+            string("spawn_data", "wrong tag"),
+            compound_field("spawn_data", equipped(table + table)),
+            compound_field("spawner_data", string("ejecting_loot_table", "")),
+            compound_field("spawner_data", b"") * 2,
+            string("spawner_data", "not a compound"),
+        ]
+        for index, fields in enumerate(invalid):
+            with self.subTest(index=index):
+                rows = data()
+                rows["structures/square.nbt"] = template_block_data(
+                    [["minecraft:jigsaw", "minecraft:trial_spawner"]],
+                    [(0, string("pool", "demo:inn")), (1, fields)],
+                    palette_last=True, nbt_first=True)
+                release = self.jar("trial-spawn-review.jar", rows)
+                report, files = structures.inspect(release)
+                root, = report["sets"]
+                self.assertIn("malformed or ambiguous trial spawner loot configuration",
+                              root["review"]["demo/structure/square.nbt"])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "trial-spawn-review.zip", release, report, files)
+        rows = data()
+        rows["structures/square.nbt"] = template_block_data(
+            [["minecraft:jigsaw", "minecraft:trial_spawner"]],
+            [(0, string("pool", "demo:inn")),
+             (1, compound_field("spawner_data", string("ejecting_loot_table", "demo:missing_eject")
+                                + compound_field("spawn_data", equipped(string("loot_table", "demo:missing_equipment")))))])
+        release = self.jar("missing-trial-state-loot.jar", rows)
+        report, files = structures.inspect(release)
+        root, = report["sets"]
+        self.assertEqual(root["review"]["demo/loot_table/missing_eject.json"], "missing definition")
+        self.assertEqual(root["review"]["demo/loot_table/missing_equipment.json"], "missing definition")
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "missing-trial-state-loot.zip", release, report, files)
 
     def test_template_block_geometry_is_bounded_by_declared_size_in_either_field_order(self):
         for size_last in (False, True):
