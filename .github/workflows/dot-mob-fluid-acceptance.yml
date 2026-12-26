@@ -50,7 +50,7 @@ jobs:
           tests/fixtures/abi-mob-fluid/Cargo.lock 51577c350032a9394208cb1bfac2fa8060c68cb1
           tests/fixtures/abi-mob-fluid/src/lib.rs fc7ed329638b691576bcf89f810881adef5b1930
           tests/fixtures/abi-mob-fluid/README.md 403e53a035f3442d1beedfc8d0e81c68f1e7cdde
-          tests/scenarios/abi-mob-fluid.txt ce2a80bbafd46fe01cb99aefae6bc894f8d2ceb5
+          tests/scenarios/abi-mob-fluid.txt 1ffaa07df226d545f18a1d95620d79aeb52e77dc
           INPUTS
           work=$(mktemp -d "$RUNNER_TEMP/mob-fluid-standing.XXXXXX")
           trap 'rm -rf -- "$work"' EXIT

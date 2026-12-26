@@ -48,11 +48,13 @@ await 20 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd tp tester 3035.5 160 3018.5
 # Actual logical kinds and vanilla controls, spawned above the water and dry floor.
-cmd summon abi_mob_fluid:stand 3002.5 162.5 3002.5 {Tags:["surface"],CustomName:"Surface",NoAI:1b,PersistenceRequired:1b}
-cmd summon abi_mob_fluid:no_push 3002.5 162.5 3007.5 {Tags:["surface_no_push"],CustomName:"NoPushFloor",NoAI:1b,PersistenceRequired:1b}
-cmd summon minecraft:iron_golem 3002.5 162.5 3012.5 {Tags:["surface_vanilla"],CustomName:"VanillaFloor",NoAI:1b,PersistenceRequired:1b}
-cmd summon abi_mob_fluid:stand 3022.5 162.5 3002.5 {Tags:["dry"],CustomName:"DryStand",NoAI:1b,PersistenceRequired:1b}
-cmd summon minecraft:iron_golem 3022.5 162.5 3006.5 {Tags:["dry_vanilla"],CustomName:"DryVanilla",NoAI:1b,PersistenceRequired:1b}
+# Keep travel active (NoAI disables all native travel). Set the same zero base
+# movement speed to suppress voluntary navigation, not gravity or velocity.
+cmd summon abi_mob_fluid:stand 3002.5 162.5 3002.5 {Tags:["surface"],CustomName:"Surface",attributes:[{id:"minecraft:movement_speed",base:0.0d}],PersistenceRequired:1b}
+cmd summon abi_mob_fluid:no_push 3002.5 162.5 3007.5 {Tags:["surface_no_push"],CustomName:"NoPushFloor",attributes:[{id:"minecraft:movement_speed",base:0.0d}],PersistenceRequired:1b}
+cmd summon minecraft:iron_golem 3002.5 162.5 3012.5 {Tags:["surface_vanilla"],CustomName:"VanillaFloor",attributes:[{id:"minecraft:movement_speed",base:0.0d}],PersistenceRequired:1b}
+cmd summon abi_mob_fluid:stand 3022.5 162.5 3002.5 {Tags:["dry"],CustomName:"DryStand",attributes:[{id:"minecraft:movement_speed",base:0.0d}],PersistenceRequired:1b}
+cmd summon minecraft:iron_golem 3022.5 162.5 3006.5 {Tags:["dry_vanilla"],CustomName:"DryVanilla",attributes:[{id:"minecraft:movement_speed",base:0.0d}],PersistenceRequired:1b}
 wait 4
 # Inspect actual settled geometry before applying the same native eastward velocity.
 bot cmd fluid_surface_start
@@ -62,14 +64,14 @@ bot cmd fluid_surface_moved
 await 10 mob fluid tag=1 passed=true
 # Source standing and current immunity are independently configured: a no-push
 # mob without the standing policy sees ordinary water contact on the floor.
-cmd summon abi_mob_fluid:no_push 3042.5 160 3001.5 {Tags:["flow_no_push"],CustomName:"FlowImmune",NoAI:1b,PersistenceRequired:1b}
-cmd summon minecraft:iron_golem 3042.5 160 3009.5 {Tags:["flow_vanilla"],CustomName:"FlowVanilla",NoAI:1b,PersistenceRequired:1b}
+cmd summon abi_mob_fluid:no_push 3042.5 160 3001.5 {Tags:["flow_no_push"],CustomName:"FlowImmune",attributes:[{id:"minecraft:movement_speed",base:0.0d}],PersistenceRequired:1b}
+cmd summon minecraft:iron_golem 3042.5 160 3009.5 {Tags:["flow_vanilla"],CustomName:"FlowVanilla",attributes:[{id:"minecraft:movement_speed",base:0.0d}],PersistenceRequired:1b}
 wait 6
 bot cmd fluid_flow_check
 await 10 mob fluid tag=2 passed=true
 # Normal submerged movement is unchanged; arm an explicit synthetic lifecycle
 # buoyancy policy and watch native movement rise from the bottom of the pool.
-cmd summon abi_mob_fluid:lift 3022.5 159.1 3012.5 {Tags:["submerged"],CustomName:"SubmergedLift",NoAI:1b,PersistenceRequired:1b}
+cmd summon abi_mob_fluid:lift 3022.5 159.1 3012.5 {Tags:["submerged"],CustomName:"SubmergedLift",attributes:[{id:"minecraft:movement_speed",base:0.0d}],PersistenceRequired:1b}
 wait 2
 bot cmd fluid_lift_start
 await 10 mob fluid tag=3 passed=true
