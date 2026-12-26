@@ -79,7 +79,9 @@ completed its matching `pack-dev` and `moddedmc-bot` build and saved
 That earlier owner pair is exact only for its immutable source revision.
 Later main `62bbfdd28d1f402d6b4b0ea24f8242c9cda45c2d` adds menu and nested
 container observations to the bot (not used by this fixture); its natural
-baseline cache may provide a more recent matched pair. A future explicitly
+[baseline cache job](https://github.com/devmogged/moddedMC-rust/actions/runs/51994105388/job/160759104709)
+completed matching builds and saved the exact newer pair. The twelve native
+build-input paths are byte-identical on the fixture base `272f011c`. A future explicitly
 approved proof must use one already published exact owner cache with no
 restore prefix/fallback, require a true hit and exact `commit.txt`, verify
 the regular ELF pair and hash both before use. No artifact substitution or
@@ -155,7 +157,8 @@ is asserted.
 
 Set `MATCHED_BOT` to the absolute verified cached bot path and
 `REGISTRY_PROBE_PORT` to the same selected port. Run the existing
-`scripts/scenario.ps1` with the exact cached host, the executable
+`scripts/scenario.ps1` by absolute checkout path from the private capture cwd
+with the exact cached host, the executable
 `mode-bot.sh`, `-NoCache -Keep -FailFast -Compression -ViewDistance 4
 -DefaultSimulationDistance 4 -Seed 23410`, explicit port and repo-relative
 RunDir. Do not use `-Fresh`, open any public tunnel, dispatch an unrelated

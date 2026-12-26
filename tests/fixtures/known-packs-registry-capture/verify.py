@@ -50,9 +50,13 @@ PLAYERS = tuple(name for group in GROUPS.values() for name in group)
 PREFIX = b"K622_"
 
 
+class ReceiptError(ValueError):
+    pass
+
+
 def require(value, message):
     if not value:
-        raise ValueError(message)
+        raise ReceiptError(message)
 
 
 def canonical_id(value):
@@ -130,7 +134,7 @@ class Reader:
             if byte < 128:
                 require(index == 0 or byte != 0, "noncanonical VarInt")
                 return value
-        raise ValueError("unterminated VarInt")
+        raise ReceiptError("unterminated VarInt")
 
     def count(self, maximum):
         value = self.varint()
@@ -308,7 +312,7 @@ def configuration(data, ids):
         elif packet_id == ids["finish_configuration"] and state == 2 and not payload:
             state = 3
         else:
-            raise ValueError("unexpected/malformed configuration frame")
+            raise ReceiptError("unexpected/malformed configuration frame")
     require(state == 3, "missing configuration finish")
     # Guard against a consistently tiny/partial receipt, not an independent
     # inventory of every extracted vanilla dynamic registry entry.
@@ -512,8 +516,10 @@ def main():
         ids = holders(metadata("blocks.json"), metadata("items.json"), metadata("effect.json"))
         log = regular_bytes(args.raw_log, MAX_LOG)
         result = verify(args.capture_dir, metadata("packets.json"), ids, log)
+    except ReceiptError as exc:
+        # Only our constant diagnostic, never source values or raw NBT.
+        parser.exit(1, f"registry receipt refused: {exc}\n")
     except (ValueError, OSError, KeyError, TypeError) as exc:
-        # Refusal messages do not expose raw packet data, asset paths or any NBT body.
         parser.exit(1, f"registry receipt refused: {type(exc).__name__}\n")
     print(f"stock #622: ten config peers, two live revised effect-tag updates, two normal boots; log_sha256={hashlib.sha256(log).hexdigest()}")
     for name, digest in sorted(result.items()):
