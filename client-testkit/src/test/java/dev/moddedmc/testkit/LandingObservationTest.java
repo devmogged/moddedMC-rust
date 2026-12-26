@@ -80,6 +80,19 @@ class LandingObservationTest {
         assertTrue(trace.samples().getLast().grounded());
     }
 
+    @Test void samePadPrestartJumpCannotMasqueradeAsAnAirborneStart() {
+        var observation = new LandingObservation(2.5, FLOOR, 0.5, false);
+        next(observation, 0, 0, true, false);
+        next(observation, 3, 1, false, false);
+        var trace = observation.snapshot();
+        assertTrue(trace.finished());
+        assertEquals("Discontinuous movement before drop", trace.error());
+        assertNull(trace.startTick());
+        // Both finite actual observations remain in the diagnostic prefix.
+        assertEquals(2, trace.samples().size());
+        assertEquals(FLOOR + 3, trace.samples().getLast().y());
+    }
+
     @Test void rejectsLateSneakReleasedKeyWrongLaneAndTeleport() {
         var late = new LandingObservation(2.5, FLOOR, 0.5, true);
         late.sample(sample(100, 2.5, 6, 0.5, -0.1, false, false, false, false));

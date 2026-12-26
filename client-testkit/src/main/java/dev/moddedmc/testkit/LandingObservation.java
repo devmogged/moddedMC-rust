@@ -67,10 +67,17 @@ final class LandingObservation {
         }
         // Keep every actual tick from arming, including the preceding pad. Invalid values
         // are refused before serialization; the bounded valid prefix remains available.
+        Sample prior = samples.isEmpty() ? null : samples.getLast();
         samples.add(sample);
         double y = sample.y();
-        boolean inside = Math.abs(sample.x() - x) <= 0.35 && Math.abs(sample.z() - z) <= 0.35;
+        boolean inside = insidePad(sample);
         if (start == null) {
+            // A separately positioned preceding pad can be the explicit setup teleport.
+            // A discontinuous rise/drop while already inside this pad cannot qualify.
+            if (inside && prior != null && insidePad(prior) && Math.abs(y - prior.y()) > 2) {
+                abort("Discontinuous movement before drop");
+                return;
+            }
             // A preceding pad or first observation on the ground is not a drop.
             if (!inside || y < floor + 2.0 || sample.grounded()) return;
             start = sample;
@@ -102,6 +109,10 @@ final class LandingObservation {
         peak = Math.max(peak, y);
         upwardVelocity = Math.max(upwardVelocity, sample.velocityY());
         observed++;
+    }
+
+    private boolean insidePad(Sample sample) {
+        return Math.abs(sample.x() - x) <= 0.35 && Math.abs(sample.z() - z) <= 0.35;
     }
 
     void abort(String reason) {

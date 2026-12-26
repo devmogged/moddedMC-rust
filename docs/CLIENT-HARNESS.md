@@ -601,15 +601,18 @@ records at most 180 consecutive client ticks. Each sample includes the actual
 `tick`, `x`, `feet_y`, `z`, `velocity_y`, `grounded`, `sneak_held`, `sneaking`
 and `crouching` (actual pose). The summary `crouching` is the required held
 Sneak for the active drop; the samples distinguish key, player status and pose.
-The preceding pad is retained but never qualifies the fall. The observer
-requires an airborne start at least 2 blocks above the specified floor, descent
+The separate preceding pad is retained but never qualifies the fall; the
+controlled teleport from that outside pad into the target column is allowed.
+A discontinuity between consecutive observations already inside the target
+pad cannot qualify the start. The observer requires an airborne start at least 2 blocks above the specified floor, descent
 and a near-floor position witness, followed by 28 observed ticks; it does not
 infer the grounded flag from the surface witness. A skipped/repeated tick,
 nonfinite value, changed player/level, leaving the pad, late Sneak, discontinuity,
 falling below the floor or timeout rejects the observation.
 
 Use `landing_trace` after the controlled drop to retain the bounded raw samples
-before `assert_landing` checks the range and consumes the observation; an
+before `assert_landing` checks the range and consumes the observation. An
+unmet landing predicate at its command deadline is an assertion failure; an
 incomplete snapshot explicitly has null start/contact/peak values until they
 are observed. Another arm is refused while the previous observation is active
 or awaiting consumption. Explicit disconnect clears it. Server health and

@@ -1963,7 +1963,12 @@ public final class Testkit implements FabricClientGameTest {
                     throw new IllegalStateException("No landing observation armed");
                 try {
                     LandingObservation.Snapshot trace;
-                    while ((trace = Observations.finishedLanding()) == null) { check(r); tick(); }
+                    while ((trace = Observations.finishedLanding()) == null) {
+                        checkActive(r);
+                        if (System.nanoTime() >= r.deadline())
+                            throw fail("ASSERTION", "Landing observation did not finish");
+                        tick();
+                    }
                     if (trace.error() != null) throw fail("ASSERTION", trace.error());
                     double rise = trace.peakRise();
                     if (rise < min || rise > max)
