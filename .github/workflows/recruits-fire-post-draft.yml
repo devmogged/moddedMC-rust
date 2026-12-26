@@ -1,4 +1,7 @@
 name: Recruits held-post fire proof (draft only)
+
+# This temporary read-only job measures the unchanged paid guard after the
+# candidate's separate two-boot test, using the existing official Linux host.
 on:
   pull_request:
 
@@ -57,13 +60,9 @@ jobs:
           CARGO_TARGET_DIR="$root/before-build" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$root/before"
           git -c submodule.recurse=false checkout --quiet --detach "$product"
           test "$(git rev-parse HEAD^{tree})" = 781a4d12bb2359692fd04ed53322fea858f35b8d
-          CARGO_TARGET_DIR="$root/after-build" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$root/after"
           oldlib=$(unzip -p "$root/before/recruits.mmc" linux-x86_64.so | sha256sum | cut -d' ' -f1)
-          newlib=$(unzip -p "$root/after/recruits.mmc" linux-x86_64.so | sha256sum | cut -d' ' -f1)
-          test "$oldlib" != "$newlib"
-          sha256sum "$host" "$bot" "$root/before/recruits.mmc" "$root/after/recruits.mmc"
-          echo "Paid-guard fire avoidance: unchanged=$oldlib candidate=$newlib engine=$(git rev-parse HEAD:engine/pumpkin)"
-          CARGO_TARGET_DIR="$root/after-build" cargo test --locked -p recruits --lib ai::fire::tests
+          test "$oldlib" = 2d9699f2c3fb86c0215a80a524b13dcb3eaf7fc60a4d4b57da63c54a341542fa
+          sha256sum "$host" "$bot" "$root/before/recruits.mmc"
           cat >"$root/before.txt" <<'SCENARIO'
           # -Seed 1799152104185914547
           # Recruits 1.15.2 FleeFire: leave a held post for exposed fire or lava, then
@@ -105,14 +104,9 @@ jobs:
           # A solid cap hides the lava. The guard should stay at the post.
           cmd fill 1025 99 1023 1025 99 1026 minecraft:lava
           await 15 ^Successfully filled 4 block\(s\)$
-          cmd tick freeze
-          await 15 The game is frozen
           cmd summon minecraft:item 1020.5 101.1 1033.5 {Item:{id:"minecraft:stick",count:1},Age:0s,PickupDelay:32767s,Tags:["fire_clock"]}
-          await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=fire_clock,limit=1] Age
-          cmd tick step 50
-          await-cmd 20 has the following entity data: 50s$ && data get entity @e[tag=fire_clock,limit=1] Age
+          await-cmd 18 has the following entity data: (?:[5-9][0-9]|[1-9][0-9]{2,3})s$ && data get entity @e[tag=fire_clock,limit=1] Age
           cmd kill @e[tag=fire_clock]
-          cmd tick unfreeze
           cmd execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1]
           await 10 ^Test passed\. Count: 1$
           # The strip is west of the post. Require actual movement to the east.
@@ -120,14 +114,9 @@ jobs:
           await 15 ^Successfully filled 4 block\(s\)$
           cmd fill 1025 101 1023 1025 101 1026 minecraft:fire[age=7]
           await 15 ^Successfully filled 4 block\(s\)$
-          cmd tick freeze
-          await 15 The game is frozen
           cmd summon minecraft:item 1020.5 101.1 1033.5 {Item:{id:"minecraft:stick",count:1},Age:0s,PickupDelay:32767s,Tags:["fire_clock"]}
-          await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=fire_clock,limit=1] Age
-          cmd tick step 80
-          await-cmd 20 has the following entity data: 80s$ && data get entity @e[tag=fire_clock,limit=1] Age
+          await-cmd 18 has the following entity data: (?:[89][0-9]|[1-9][0-9]{2,3})s$ && data get entity @e[tag=fire_clock,limit=1] Age
           cmd kill @e[tag=fire_clock]
-          cmd tick unfreeze
           cmd execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1] unless entity @e[tag=fire_guard,x=1028,y=100,z=1020,dx=7,dy=3,dz=15]
           await 10 ^Test passed
           cmd fill 1025 101 1023 1025 101 1026 minecraft:air
@@ -150,14 +139,9 @@ jobs:
           # A lava trench one block below the recruit's feet is exposed from above.
           cmd fill 1025 100 1023 1025 100 1026 minecraft:lava
           await 15 ^Successfully filled 4 block\(s\)$
-          cmd tick freeze
-          await 15 The game is frozen
           cmd summon minecraft:item 1020.5 101.1 1033.5 {Item:{id:"minecraft:stick",count:1},Age:0s,PickupDelay:32767s,Tags:["fire_clock"]}
-          await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=fire_clock,limit=1] Age
-          cmd tick step 80
-          await-cmd 20 has the following entity data: 80s$ && data get entity @e[tag=fire_clock,limit=1] Age
+          await-cmd 18 has the following entity data: (?:[89][0-9]|[1-9][0-9]{2,3})s$ && data get entity @e[tag=fire_clock,limit=1] Age
           cmd kill @e[tag=fire_clock]
-          cmd tick unfreeze
           cmd execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1] unless entity @e[tag=fire_guard,x=1028,y=100,z=1020,dx=7,dy=3,dz=15]
           await 10 ^Test passed
           cmd fill 1025 100 1023 1025 100 1026 minecraft:stone
@@ -175,8 +159,7 @@ jobs:
           common=(-Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot")
           result=0
           pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$root/before.txt" -RunDir run/ci-recruits-fire-post-before -Port 30543 "${common[@]}" -ModsDirectory "$root/before" | tee "$root/before.log" || result=1
-          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/recruits-flee-fire.txt -RunDir run/ci-recruits-fire-post-after -Port 30545 "${common[@]}" -ModsDirectory "$root/after" | tee "$root/after.log" || result=1
-          python - "$root/before.log" "$root/after.log" <<'PY' || result=1
+          python - "$root/before.log" <<'PY' || result=1
           import re
           import sys
           from pathlib import Path
