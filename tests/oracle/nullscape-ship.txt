@@ -1,0 +1,41 @@
+# Nullscape 2.0.1+26.3, Java 26.3 or native Anvil with ZLib; use a fresh -Seed 12345 run.
+# Five independently chosen random-spread candidates. Never use /place or insert loot.
+# A zero probe is a measurement, not a success. Check the saved hulls and loot as well.
+datapack cache/nullscape/pack-26-3 nullscape
+start
+cmd datapack enable "file/nullscape" last
+await 30 Loaded datapack 'nullscape'|Pack 'file/nullscape' is already enabled|Enabl(?:ing|ed) data pack.*nullscape
+stop
+start
+cmd datapack list enabled
+await 30 data pack\(s\) enabled: .*\[file/nullscape(?: \(world\))?\]
+cmd execute in minecraft:the_end run forceload add 2543 133 2560 160
+cmd execute in minecraft:the_end run forceload add 2564 872 2576 896
+cmd execute in minecraft:the_end run forceload add -2315 -2288 -2288 -2271
+cmd execute in minecraft:the_end run forceload add 3349 -1392 3376 -1375
+cmd execute in minecraft:the_end run forceload add 1733 -624 1760 -607
+await-cmd 120 Test passed && execute in minecraft:the_end if loaded 2543 80 133 if loaded 2560 80 160 if loaded 2564 80 872 if loaded 2576 80 896 if loaded -2315 80 -2288 if loaded -2288 80 -2271 if loaded 3349 80 -1392 if loaded 3376 80 -1375 if loaded 1733 80 -624 if loaded 1760 80 -607
+wait 1
+probe east_frame execute in minecraft:the_end positioned 2556 192 153 if entity @e[type=minecraft:item_frame,distance=..193,nbt={Item:{id:"minecraft:elytra"}}]
+probe nose_frame execute in minecraft:the_end positioned 2571 192 885 if entity @e[type=minecraft:item_frame,distance=..193,nbt={Item:{id:"minecraft:elytra"}}]
+probe southwest_frame execute in minecraft:the_end positioned -2295 192 -2284 if entity @e[type=minecraft:item_frame,distance=..193,nbt={Item:{id:"minecraft:elytra"}}]
+probe far_frame execute in minecraft:the_end positioned 3369 192 -1388 if entity @e[type=minecraft:item_frame,distance=..193,nbt={Item:{id:"minecraft:elytra"}}]
+probe north_frame execute in minecraft:the_end positioned 1753 192 -620 if entity @e[type=minecraft:item_frame,distance=..193,nbt={Item:{id:"minecraft:elytra"}}]
+stop
+start
+cmd datapack list enabled
+await 30 data pack\(s\) enabled: .*\[file/nullscape(?: \(world\))?\]
+cmd execute in minecraft:the_end run forceload add 2543 133 2560 160
+cmd execute in minecraft:the_end run forceload add 2564 872 2576 896
+cmd execute in minecraft:the_end run forceload add -2315 -2288 -2288 -2271
+cmd execute in minecraft:the_end run forceload add 3349 -1392 3376 -1375
+cmd execute in minecraft:the_end run forceload add 1733 -624 1760 -607
+await-cmd 120 Test passed && execute in minecraft:the_end if loaded 2543 80 133 if loaded 2560 80 160 if loaded 2564 80 872 if loaded 2576 80 896 if loaded -2315 80 -2288 if loaded -2288 80 -2271 if loaded 3349 80 -1392 if loaded 3376 80 -1375 if loaded 1733 80 -624 if loaded 1760 80 -607
+wait 1
+probe east_restart_frame execute in minecraft:the_end positioned 2556 192 153 if entity @e[type=minecraft:item_frame,distance=..193,nbt={Item:{id:"minecraft:elytra"}}]
+probe nose_restart_frame execute in minecraft:the_end positioned 2571 192 885 if entity @e[type=minecraft:item_frame,distance=..193,nbt={Item:{id:"minecraft:elytra"}}]
+probe southwest_restart_frame execute in minecraft:the_end positioned -2295 192 -2284 if entity @e[type=minecraft:item_frame,distance=..193,nbt={Item:{id:"minecraft:elytra"}}]
+probe far_restart_frame execute in minecraft:the_end positioned 3369 192 -1388 if entity @e[type=minecraft:item_frame,distance=..193,nbt={Item:{id:"minecraft:elytra"}}]
+probe north_restart_frame execute in minecraft:the_end positioned 1753 192 -620 if entity @e[type=minecraft:item_frame,distance=..193,nbt={Item:{id:"minecraft:elytra"}}]
+reject-log (?i)panicked|failed to load datapacks|failed to load registries|error in currently selected data ?packs
+stop

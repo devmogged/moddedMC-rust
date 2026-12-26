@@ -1,0 +1,109 @@
+# Nullscape 2.0.1+26.3 (Modrinth BJjbILcf), -Seed 12345 on both servers.
+# See nullscape_terrain.py for intake, staging and validation commands.
+# Use a new directory per side. A successful command alone is not a parity result.
+datapack cache/nullscape/pack-26-3 nullscape
+start
+cmd datapack enable "file/nullscape" last
+await 30 Loaded datapack 'nullscape'|Pack 'file/nullscape' is already enabled|Enabl(?:ing|ed) data pack.*nullscape
+stop
+start
+cmd datapack list enabled
+await 30 data pack\(s\) enabled: .*\[file/nullscape(?: \(world\))?\]
+cmd execute in minecraft:the_end run forceload add 8 8
+cmd execute in minecraft:the_end run forceload add 1952 -272
+cmd execute in minecraft:the_end run forceload add -4096 2304
+cmd execute in minecraft:the_end run forceload add -6384 -1232
+await-cmd 180 Test passed && execute in minecraft:the_end if loaded 8 64 8 if loaded 1952 64 -272 if loaded -4096 64 2304 if loaded -6384 64 -1232
+
+# central (8, 8). Every biome named by the pack's multi-noise source.
+probe central_biome_the_end execute in minecraft:the_end if biome 8 64 8 minecraft:the_end
+probe central_biome_end_highlands execute in minecraft:the_end if biome 8 64 8 minecraft:end_highlands
+probe central_biome_small_end_islands execute in minecraft:the_end if biome 8 64 8 minecraft:small_end_islands
+probe central_biome_shadowlands execute in minecraft:the_end if biome 8 64 8 nullscape:shadowlands
+probe central_biome_infestation execute in minecraft:the_end if biome 8 64 8 nullscape:infestation
+probe central_biome_crystal_peaks execute in minecraft:the_end if biome 8 64 8 nullscape:crystal_peaks
+probe central_biome_void_barrens execute in minecraft:the_end if biome 8 64 8 nullscape:void_barrens
+probe central_air_32 execute in minecraft:the_end if block 8 32 8 minecraft:air
+probe central_air_64 execute in minecraft:the_end if block 8 64 8 minecraft:air
+probe central_air_96 execute in minecraft:the_end if block 8 96 8 minecraft:air
+probe central_air_128 execute in minecraft:the_end if block 8 128 8 minecraft:air
+probe central_air_160 execute in minecraft:the_end if block 8 160 8 minecraft:air
+probe central_air_224 execute in minecraft:the_end if block 8 224 8 minecraft:air
+probe central_air_288 execute in minecraft:the_end if block 8 288 8 minecraft:air
+probe central_air_320 execute in minecraft:the_end if block 8 320 8 minecraft:air
+probe central_stone_64 execute in minecraft:the_end if block 8 64 8 minecraft:end_stone
+probe central_stone_96 execute in minecraft:the_end if block 8 96 8 minecraft:end_stone
+
+# east (1952, -272). Every biome named by the pack's multi-noise source.
+probe east_biome_the_end execute in minecraft:the_end if biome 1952 64 -272 minecraft:the_end
+probe east_biome_end_highlands execute in minecraft:the_end if biome 1952 64 -272 minecraft:end_highlands
+probe east_biome_small_end_islands execute in minecraft:the_end if biome 1952 64 -272 minecraft:small_end_islands
+probe east_biome_shadowlands execute in minecraft:the_end if biome 1952 64 -272 nullscape:shadowlands
+probe east_biome_infestation execute in minecraft:the_end if biome 1952 64 -272 nullscape:infestation
+probe east_biome_crystal_peaks execute in minecraft:the_end if biome 1952 64 -272 nullscape:crystal_peaks
+probe east_biome_void_barrens execute in minecraft:the_end if biome 1952 64 -272 nullscape:void_barrens
+probe east_air_32 execute in minecraft:the_end if block 1952 32 -272 minecraft:air
+probe east_air_64 execute in minecraft:the_end if block 1952 64 -272 minecraft:air
+probe east_air_96 execute in minecraft:the_end if block 1952 96 -272 minecraft:air
+probe east_air_128 execute in minecraft:the_end if block 1952 128 -272 minecraft:air
+probe east_air_160 execute in minecraft:the_end if block 1952 160 -272 minecraft:air
+probe east_air_224 execute in minecraft:the_end if block 1952 224 -272 minecraft:air
+probe east_air_288 execute in minecraft:the_end if block 1952 288 -272 minecraft:air
+probe east_air_320 execute in minecraft:the_end if block 1952 320 -272 minecraft:air
+probe east_stone_64 execute in minecraft:the_end if block 1952 64 -272 minecraft:end_stone
+probe east_stone_96 execute in minecraft:the_end if block 1952 96 -272 minecraft:end_stone
+
+# west (-4096, 2304). Every biome named by the pack's multi-noise source.
+probe west_biome_the_end execute in minecraft:the_end if biome -4096 64 2304 minecraft:the_end
+probe west_biome_end_highlands execute in minecraft:the_end if biome -4096 64 2304 minecraft:end_highlands
+probe west_biome_small_end_islands execute in minecraft:the_end if biome -4096 64 2304 minecraft:small_end_islands
+probe west_biome_shadowlands execute in minecraft:the_end if biome -4096 64 2304 nullscape:shadowlands
+probe west_biome_infestation execute in minecraft:the_end if biome -4096 64 2304 nullscape:infestation
+probe west_biome_crystal_peaks execute in minecraft:the_end if biome -4096 64 2304 nullscape:crystal_peaks
+probe west_biome_void_barrens execute in minecraft:the_end if biome -4096 64 2304 nullscape:void_barrens
+probe west_air_32 execute in minecraft:the_end if block -4096 32 2304 minecraft:air
+probe west_air_64 execute in minecraft:the_end if block -4096 64 2304 minecraft:air
+probe west_air_96 execute in minecraft:the_end if block -4096 96 2304 minecraft:air
+probe west_air_128 execute in minecraft:the_end if block -4096 128 2304 minecraft:air
+probe west_air_160 execute in minecraft:the_end if block -4096 160 2304 minecraft:air
+probe west_air_224 execute in minecraft:the_end if block -4096 224 2304 minecraft:air
+probe west_air_288 execute in minecraft:the_end if block -4096 288 2304 minecraft:air
+probe west_air_320 execute in minecraft:the_end if block -4096 320 2304 minecraft:air
+probe west_stone_64 execute in minecraft:the_end if block -4096 64 2304 minecraft:end_stone
+probe west_stone_96 execute in minecraft:the_end if block -4096 96 2304 minecraft:end_stone
+
+# north (-6384, -1232). Every biome named by the pack's multi-noise source.
+probe north_biome_the_end execute in minecraft:the_end if biome -6384 64 -1232 minecraft:the_end
+probe north_biome_end_highlands execute in minecraft:the_end if biome -6384 64 -1232 minecraft:end_highlands
+probe north_biome_small_end_islands execute in minecraft:the_end if biome -6384 64 -1232 minecraft:small_end_islands
+probe north_biome_shadowlands execute in minecraft:the_end if biome -6384 64 -1232 nullscape:shadowlands
+probe north_biome_infestation execute in minecraft:the_end if biome -6384 64 -1232 nullscape:infestation
+probe north_biome_crystal_peaks execute in minecraft:the_end if biome -6384 64 -1232 nullscape:crystal_peaks
+probe north_biome_void_barrens execute in minecraft:the_end if biome -6384 64 -1232 nullscape:void_barrens
+probe north_air_32 execute in minecraft:the_end if block -6384 32 -1232 minecraft:air
+probe north_air_64 execute in minecraft:the_end if block -6384 64 -1232 minecraft:air
+probe north_air_96 execute in minecraft:the_end if block -6384 96 -1232 minecraft:air
+probe north_air_128 execute in minecraft:the_end if block -6384 128 -1232 minecraft:air
+probe north_air_160 execute in minecraft:the_end if block -6384 160 -1232 minecraft:air
+probe north_air_224 execute in minecraft:the_end if block -6384 224 -1232 minecraft:air
+probe north_air_288 execute in minecraft:the_end if block -6384 288 -1232 minecraft:air
+probe north_air_320 execute in minecraft:the_end if block -6384 320 -1232 minecraft:air
+probe north_stone_64 execute in minecraft:the_end if block -6384 64 -1232 minecraft:end_stone
+probe north_stone_96 execute in minecraft:the_end if block -6384 96 -1232 minecraft:end_stone
+
+# Repeat the y=64 block check after a clean save and restart.
+stop
+start
+cmd datapack list enabled
+await 30 data pack\(s\) enabled: .*\[file/nullscape(?: \(world\))?\]
+cmd execute in minecraft:the_end run forceload add 8 8
+cmd execute in minecraft:the_end run forceload add 1952 -272
+cmd execute in minecraft:the_end run forceload add -4096 2304
+cmd execute in minecraft:the_end run forceload add -6384 -1232
+await-cmd 180 Test passed && execute in minecraft:the_end if loaded 8 64 8 if loaded 1952 64 -272 if loaded -4096 64 2304 if loaded -6384 64 -1232
+probe central_restart_air_64 execute in minecraft:the_end if block 8 64 8 minecraft:air
+probe east_restart_air_64 execute in minecraft:the_end if block 1952 64 -272 minecraft:air
+probe west_restart_air_64 execute in minecraft:the_end if block -4096 64 2304 minecraft:air
+probe north_restart_air_64 execute in minecraft:the_end if block -6384 64 -1232 minecraft:air
+reject-log (?i)panicked|failed to load datapacks|failed to load registries|error in currently selected data ?packs
+stop

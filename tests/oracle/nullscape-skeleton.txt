@@ -1,0 +1,32 @@
+# Nullscape 2.0.1+26.3, fresh -Seed 12345 world in Anvil format.
+# The prior nullscape-terrain.txt Java capture records starts only.
+# Use --java-final only with an independently authorized, stopped Java capture of this fixture.
+# Check both retained saves with nullscape_skeleton.py; a zero probe is not a pass.
+datapack cache/nullscape/pack-26-3 nullscape
+start
+cmd datapack enable "file/nullscape" last
+await 30 Loaded datapack 'nullscape'|Pack 'file/nullscape' is already enabled|Enabl(?:ing|ed) data pack.*nullscape
+stop
+start
+cmd datapack list enabled
+await 30 data pack\(s\) enabled: .*\[file/nullscape(?: \(world\))?\]
+cmd execute in minecraft:the_end run forceload add -6235 -1355 -6192 -1312
+cmd execute in minecraft:the_end run forceload add 1808 -331 1851 -288
+await-cmd 180 Test passed && execute in minecraft:the_end if loaded -6235 119 -1355 if loaded -6192 165 -1312 if loaded 1808 116 -331 if loaded 1851 162 -288
+probe west_bone execute in minecraft:the_end if block -6230 128 -1316 minecraft:bone_block
+probe west_air execute in minecraft:the_end if block -6234 138 -1319 minecraft:air
+probe east_bone execute in minecraft:the_end if block 1810 131 -301 minecraft:bone_block
+probe east_air execute in minecraft:the_end if block 1810 125 -300 minecraft:air
+stop
+start
+cmd datapack list enabled
+await 30 data pack\(s\) enabled: .*\[file/nullscape(?: \(world\))?\]
+cmd execute in minecraft:the_end run forceload add -6235 -1355 -6192 -1312
+cmd execute in minecraft:the_end run forceload add 1808 -331 1851 -288
+await-cmd 180 Test passed && execute in minecraft:the_end if loaded -6235 119 -1355 if loaded -6192 165 -1312 if loaded 1808 116 -331 if loaded 1851 162 -288
+probe west_restart_bone execute in minecraft:the_end if block -6230 128 -1316 minecraft:bone_block
+probe west_restart_air execute in minecraft:the_end if block -6234 138 -1319 minecraft:air
+probe east_restart_bone execute in minecraft:the_end if block 1810 131 -301 minecraft:bone_block
+probe east_restart_air execute in minecraft:the_end if block 1810 125 -300 minecraft:air
+reject-log (?i)panicked|failed to load datapacks|failed to load registries|error in currently selected data ?packs
+stop
