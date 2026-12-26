@@ -253,6 +253,7 @@ def run_scenario(
     simulation_distance: int | None = None, max_players: int | None = None,
     compression: bool = False, keep_run_dir: bool = False,
     fail_fast: bool = False, quiet: bool = False, probe_interval_s: float = 0.10,
+    required_mmc_count: int | None = None,
 ) -> ScenarioResult:
     t0 = time.monotonic()
     allocated_port = port is None
@@ -285,11 +286,18 @@ def run_scenario(
     def start_server(crash_boundary: str = "", during_recovery: bool = False, frozen: bool = False) -> None:
         nonlocal server_proc, cursor
         mods_dir = run_dir / "mods"
+        mmc_count = 0
         if mods_dir.is_dir():
             for m in sorted(mods_dir.glob("*")):
                 if m.is_file():
+                    if m.suffix.lower() == ".mmc":
+                        mmc_count += 1
                     digest = hashlib.sha256(m.read_bytes()).hexdigest().upper()
-                    stream.append(f"[mods] SHA256 {digest} {m.name}")
+                    line = f"[mods] SHA256 {digest} {m.name}"
+                    stream.append(line)
+                    emit(line)
+        if required_mmc_count is not None and mmc_count != required_mmc_count:
+            raise RuntimeError(f"expected {required_mmc_count} .mmc packages in {mods_dir}, found {mmc_count}")
         env = os.environ.copy()
         if frozen:
             env["MODDEDMC_HARNESS_START_FROZEN"] = "1"
@@ -316,12 +324,24 @@ def run_scenario(
             if lines:
                 for line in lines:
                     if READY_RE.search(line):
+                        if required_mmc_count is not None:
+                            boot_rx = re.compile(rf"moddedmc: loaded {required_mmc_count} mods in ")
+                            boot_line = next((l for l in stream.slice_from(first) if boot_rx.search(l)), None)
+                            if boot_line is None:
+                                raise RuntimeError(f"server did not load required {required_mmc_count} mods")
+                            emit(f"  ok: {boot_line}")
                         cursor = first
                         return
                 scanned += len(lines)
             if server_proc.poll() is not None:
                 for line in stream.slice_from(scanned):
                     if READY_RE.search(line):
+                        if required_mmc_count is not None:
+                            boot_rx = re.compile(rf"moddedmc: loaded {required_mmc_count} mods in ")
+                            boot_line = next((l for l in stream.slice_from(first) if boot_rx.search(l)), None)
+                            if boot_line is None:
+                                raise RuntimeError(f"server did not load required {required_mmc_count} mods")
+                            emit(f"  ok: {boot_line}")
                         cursor = first
                         return
                 break
@@ -595,9 +615,10 @@ def run_scenario(
                 c_parts = arg.split(None, 1)
                 if len(c_parts) != 2:
                     raise RuntimeError(f"{verb} requires source and destination")
-                src_p = Path(c_parts[0])
+                src_p = Path(c_parts[0].replace("\\", "/"))
                 if not src_p.is_absolute():
-                    src_p = ROOT / src_p
+                    rel_to_scenario = (scenario_path.parent / src_p).resolve()
+                    src_p = rel_to_scenario if rel_to_scenario.is_file() else (ROOT / src_p)
                 dst_p = run_dir / "config" / c_parts[1].lstrip("/\\")
                 dst_p.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src_p, dst_p)
@@ -627,7 +648,7 @@ def run_scenario(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Fast native Python runner for tests/scenarios/*.txt")
-    parser.add_argument("scenarios", nargs="+")
+    parser.add_argument("scenarios", nargs="*")
     parser.add_argument("--mod", action="append", default=[])
     parser.add_argument("--mods-dir", default=None)
     parser.add_argument("--exe", default=None)
@@ -638,12 +659,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--view-distance", type=int, default=4)
     parser.add_argument("--simulation-distance", type=int, default=None)
     parser.add_argument("--max-players", type=int, default=None)
+    parser.add_argument("--required-mmc-count", type=int, default=None)
     parser.add_argument("--compression", action="store_true")
     parser.add_argument("--fail-fast", action="store_true")
     parser.add_argument("--keep-run-dir", action="store_true")
+    parser.add_argument("--self-test", action="store_true")
     parser.add_argument("-j", "--jobs", type=int, default=1)
     parser.add_argument("-q", "--quiet", action="store_true")
     args = parser.parse_args(argv)
+    if args.self_test:
+        assert BOT_EXPECT_RE.match("expect ok") and not BOT_EXPECT_RE.match("expected")
+        print("bot expect self-test passed")
+        return 0
+    if not args.scenarios:
+        parser.error("the following arguments are required: scenarios")
 
     server_exe = resolve_binary("pack-dev", args.exe)
     bot_exe = resolve_binary("moddedmc-bot", args.bot_exe)
@@ -659,6 +688,7 @@ def main(argv: list[str] | None = None) -> int:
         view_distance=args.view_distance, simulation_distance=args.simulation_distance,
         max_players=args.max_players, compression=args.compression,
         keep_run_dir=args.keep_run_dir, fail_fast=args.fail_fast, quiet=quiet,
+        required_mmc_count=args.required_mmc_count,
     )
     if jobs == 1:
         results = [run_scenario(sp, **kwargs) for sp in scenario_paths]

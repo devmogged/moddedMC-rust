@@ -157,3 +157,61 @@ for line in sys.stdin:
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NativeBatchFastRunnerTest(unittest.TestCase):
+    def test_v3_fast_runner_executes_without_pwsh_and_verifies_boot_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            def write(path, data):
+                p = root / path
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(data, encoding="utf-8")
+                return p
+            git = lambda *args: subprocess.check_output(["git", "-C", str(root), *args])
+            git("init", "-q")
+            write(batch.FAST_RUNNER, (batch.ROOT / batch.FAST_RUNNER).read_text(encoding="utf-8"))
+            scenario = "mods target/mods/sample.mmc\nconfig-file ../fixtures/batch.conf game.conf\nstart\nsteps check\nstop\n"
+            write("tests/scenarios/good.txt", scenario)
+            write("tests/scenarios/bad.txt", scenario.replace("steps check", "expect NEVER-SEEN"))
+            write("tests/fixtures/batch.conf", "original\n")
+            write("tests/fixtures/scenario-steps/check.txt", "expect moddedmc: loaded sample\n")
+            git("add", "scripts", "tests")
+            git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "fixture")
+            rev = git("rev-parse", "HEAD").decode().strip()
+
+            stub = Path(tmp) / "transcript-server"
+            stub.write_text("#!" + sys.executable + "\n" + """
+import sys
+print('INFO moddedmc: loaded sample 1.0 from mods/sample.mmc')
+print('INFO moddedmc: loaded 1 mods in 1ms')
+print('Started server; took 0s', flush=True)
+for line in sys.stdin:
+    if line.strip() == 'stop':
+        break
+""", encoding="utf-8")
+            stub.chmod(0o755)
+            mods = Path(tmp) / "mods"
+            mods.mkdir()
+            (mods / "sample.mmc").write_bytes(b"sample")
+            py_exe = Path(sys.executable).resolve()
+            plan = {
+                "version": 3, "profile": "importer", "revision": rev,
+                "python_sha256": batch.sha(py_exe),
+                "server": {"path": str(stub), "sha256": batch.sha(stub)},
+                "bot": {"path": str(py_exe), "sha256": batch.sha(py_exe)},
+                "mods_directory": str(mods),
+                "packages": {"sample.mmc": hashlib.sha256(b"sample").hexdigest()},
+                "asset_jars": [],
+                "cases": [
+                    {"name": "good", "seed": 12345, "port": 29700},
+                    {"name": "bad", "seed": 12345, "port": 29710},
+                ],
+            }
+            self.assertEqual(batch.run(plan, root, str(py_exe), 2, False), 1)
+            out, = (root / "run/native-batches").iterdir()
+            self.assertEqual(json.loads((out / "good.result.json").read_text())["status"], "passed")
+            self.assertEqual(json.loads((out / "bad.result.json").read_text())["status"], "failed")
+            res = json.loads((out / "result.json").read_text())
+            self.assertEqual((res["status"], res["passed"]), ("not_passed", 1))
