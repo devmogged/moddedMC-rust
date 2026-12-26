@@ -1216,11 +1216,21 @@ def position_rule_test(value):
     predicate = obj(value)
     kind = key(predicate.get("predicate_type"))
     if kind == "minecraft:always_true":
-        return
-    if kind not in ("minecraft:linear_pos", "minecraft:axis_aligned_linear_pos"):
+        allowed = {"predicate_type"}
+    elif kind in ("minecraft:linear_pos", "minecraft:axis_aligned_linear_pos"):
+        allowed = {"predicate_type", "min_dist", "max_dist", "min_chance", "max_chance"}
+        if kind == "minecraft:axis_aligned_linear_pos":
+            allowed.add("axis")
+    else:
         # The native lenient deserializer treats invalid input as an absent
         # predicate (AlwaysTrue). Report the loss rather than certifying it.
         raise ValueError(f"unsupported position rule predicate {kind}")
+    # RawPosRuleTest also ignores unknown fields, including misspelled optional
+    # bounds/chances. Do not accept a silently defaulted predicate as reviewed.
+    if predicate.keys() - allowed:
+        raise ValueError("unsupported position rule fields")
+    if kind == "minecraft:always_true":
+        return
     lower, upper = (predicate.get(field, 0) for field in ("min_dist", "max_dist"))
     if any(type(distance) is not int or not -MAX_NATIVE_I32 - 1 <= distance <= MAX_NATIVE_I32
            for distance in (lower, upper)) or upper - lower > MAX_NATIVE_I32:
