@@ -1,4 +1,6 @@
-# Seed 12345. Restart an active fight after removing one of its crystals.
+# -Seed 12345 -ViewDistance 4 -SimulationDistance 4
+# Stock 26.3, fresh disposable world; no mods. Exercise periodic entity
+# cleanup from the End arrival platform, then restart the active fight.
 start
 cmd gamerule minecraft:spawn_mobs false
 botstart survivor
@@ -16,6 +18,27 @@ await-cmd 90 ^Test passed\. Count: 1$ && execute in minecraft:the_end if entity 
 cmd execute in minecraft:the_end run tag @e[type=minecraft:ender_dragon,limit=1] add before_restart
 await 10 Added tag 'before_restart'
 await-cmd 30 ^Test passed\. Count: 10$ && execute in minecraft:the_end if entity @e[type=minecraft:end_crystal]
+# The arena ticket originates at the island center, not the arrival platform.
+# Wait past two periodic cleanups before removing a crystal. Query once after
+# the sprint so a later reload cannot hide a missing tagged dragon.
+cmd tick sprint 240t
+await 90 commands\.tick\.sprint\.report
+cmd execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon,tag=before_restart]
+await 10 ^Test passed\. Count: 1$
+cmd execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon]
+await 10 ^Test passed\. Count: 1$
+cmd execute in minecraft:the_end if entity @e[type=minecraft:end_crystal]
+await 10 ^Test passed\. Count: 10$
+# The cleanup is dispatched asynchronously. Require the same live state after
+# the original ten-second observation window as well, without refreshing
+# chunks or retrying any failed assertion.
+wait 10
+cmd execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon,tag=before_restart]
+await 10 ^Test passed\. Count: 1$
+cmd execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon]
+await 10 ^Test passed\. Count: 1$
+cmd execute in minecraft:the_end if entity @e[type=minecraft:end_crystal]
+await 10 ^Test passed\. Count: 10$
 cmd execute in minecraft:the_end run kill @e[type=minecraft:end_crystal,limit=1]
 await-cmd 30 ^Test passed\. Count: 9$ && execute in minecraft:the_end if entity @e[type=minecraft:end_crystal]
 cmd save-all flush
@@ -25,11 +48,33 @@ stop
 start
 botstart survivor
 await 30 \[bot\] joined as survivor
+bot physics manual
 await-cmd 45 Test passed && execute in minecraft:the_end if entity @a[name=survivor,distance=0..]
 await-cmd 90 ^Test passed\. Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon,tag=before_restart]
 cmd execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon]
 await 10 ^Test passed\. Count: 1$
 cmd execute in minecraft:the_end if entity @e[type=minecraft:end_crystal]
 await 10 ^Test passed\. Count: 9$
+# A live dragon with its original tag and exactly nine crystals must survive
+# the same periodic cleanup after restart. Do not replace the natural dragon.
+cmd tick sprint 240t
+await 90 commands\.tick\.sprint\.report
+cmd execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon,tag=before_restart]
+await 10 ^Test passed\. Count: 1$
+cmd execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon]
+await 10 ^Test passed\. Count: 1$
+cmd execute in minecraft:the_end if entity @e[type=minecraft:end_crystal]
+await 10 ^Test passed\. Count: 9$
+# The cleanup is dispatched asynchronously. Require the same live state after
+# the original ten-second observation window as well, without refreshing
+# chunks or retrying any failed assertion.
+wait 10
+cmd execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon,tag=before_restart]
+await 10 ^Test passed\. Count: 1$
+cmd execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon]
+await 10 ^Test passed\. Count: 1$
+cmd execute in minecraft:the_end if entity @e[type=minecraft:end_crystal]
+await 10 ^Test passed\. Count: 9$
+reject-log (?i)panicked|\[bot\] error:
 bot quit
 stop
