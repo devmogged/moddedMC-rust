@@ -1,0 +1,401 @@
+# Measured pulse lock with four physically paid speed upgrades, three actual fluid work iterations and returned marked outputs. Same raw paid/cold checks as the Native case.
+seed 47
+area -7 145 -7 7 158 7
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -7 -7 7 7
+tick 40
+cmd execute if loaded -7 150 -7 if loaded 7 150 -7 if loaded -7 150 7 if loaded 7 150 7 run say RF_PULSE_LOADED
+expect RF_PULSE_LOADED$
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setworldspawn 0 150 4
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd setblock 0 150 -1 refinedstorage:1k_storage_block
+cmd setblock 0 150 -2 refinedstorage:grid[facing=north]
+cmd setblock 0 150 1 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock 2 150 0 refinedstorage:interface
+cmd data merge block 2 150 0 {refinedstorage_interface:{redstone:1b}}
+cmd setblock -2 150 0 refinedstorage:cable
+cmd setblock -3 150 0 refinedstorage:importer[facing=west]
+cmd data merge block -3 150 0 {refinedstorage_port:{allow:0b,signal:1b,rate:1,filters:[]}}
+cmd setblock -4 150 0 minecraft:barrel[facing=north]
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 -1 refinedstorage_storage_block.items[0] unless data block 2 150 0 refinedstorage_interface.stock."0" unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -4 150 0 Items[0] if data block -3 150 0 refinedstorage_port{signal:1b} run say RF_PULSE_EMPTY
+expect RF_PULSE_EMPTY$
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern[minecraft:custom_data={PulsePattern:881}]
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_data={PulseReturn:883}] 3
+cmd item replace entity TestClient hotbar.5 with refinedstorage:speed_upgrade[minecraft:custom_data={PulseUpgrade:882}] 4
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PulseReturn:883}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{PulsePattern:881}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:speed_upgrade",count:4,components:{"minecraft:custom_data":{PulseUpgrade:882}}}] unless data entity TestClient Inventory[6] run say RF_PULSE_REAL_FUNDS
+expect RF_PULSE_REAL_FUNDS$
+client camera {"pos":[-0.5,150,2.5],"yaw":180,"pitch":25}
+client hotbar_select {"slot":1}
+client look_at {"pos":[-0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,0]}
+client-step 12 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Stored 1000 mB in fluid storage"}
+client hotbar_select {"slot":2}
+client look_at {"pos":[-0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,0]}
+client-step 12 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Stored 1000 mB in fluid storage"}
+client hotbar_select {"slot":3}
+client look_at {"pos":[-0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,0]}
+client-step 12 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Stored 1000 mB in fluid storage"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[1] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PulseReturn:883}}}] run say RF_PULSE_WATER_PAID
+expect RF_PULSE_WATER_PAID$
+# Ghost recipe configuration only. The encoded Pattern and all four marked upgrades are physically paid; no task or output is directly written.
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PulseReturn:883}}},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":25}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 12 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Refined Storage processing Pattern encoded"}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":25}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 12 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Autocrafter Pattern installed"}
+client hotbar_select {"slot":5}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 12 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Upgrade installed"}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 12 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Upgrade installed"}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 12 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Upgrade installed"}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 12 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Upgrade installed"}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} unless data entity TestClient Inventory[{id:"refinedstorage:pattern"}] unless data entity TestClient Inventory[{id:"refinedstorage:speed_upgrade"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PulseReturn:883}}}] run say RF_PULSE_PATTERN_UPGRADES_PAID
+expect RF_PULSE_PATTERN_UPGRADES_PAID$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:tripwire_hook"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:repeater"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:0b,wp:0b} if block 1 151 0 minecraft:air if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} run say RF_PULSE_MODE_UNPOWERED
+expect RF_PULSE_MODE_UNPOWERED$
+client close_screen
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":25}
+client look_at {"pos":[0.5,150.5,-1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-2]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client-step 12 slot_click {"slot":50,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:crafting_table"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 12 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/4/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] unless data block 2 150 0 refinedstorage_interface.stock."0" unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PulseReturn:883}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:0b,wp:0b} run say RF_PULSE_PREVIEW_UNPAID
+expect RF_PULSE_PREVIEW_UNPAID$
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Autocrafting task started"}
+client close_screen
+tick 20
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if block 1 151 0 minecraft:air if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:1000L}] unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 -1 refinedstorage_storage_block.items[0] unless data block -4 150 0 Items[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:2L,received:0L,original:3L} unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:2000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:3L}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PulseReturn:883}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:speed_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:pattern"}}] run say RF_PULSE_FIRST_ONLY
+expect RF_PULSE_FIRST_ONLY$
+# The external receipt is a real pre-funded marked player item, not an authored output. Importer stays off until the physical payer is observed.
+client camera {"pos":[-3.5,150,-2.5],"yaw":0,"pitch":25}
+client hotbar_select {"slot":8}
+cmd execute if block -3 151 0 minecraft:air if data block -3 150 0 refinedstorage_port{signal:1b} unless data block -4 150 0 Items[0] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PulseReturn:883}}}] run say RF_PULSE_GATE_1_OFF
+expect RF_PULSE_GATE_1_OFF$
+client look_at {"pos":[-3.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-4,150,0]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/58/count","equals":3}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/58/count","equals":2}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block -4 150 0 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PulseReturn:883}}}] unless data block -4 150 0 Items[1] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PulseReturn:883}}}] if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:1000L}] run say RF_PULSE_REAL_RECEIPT_1
+expect RF_PULSE_REAL_RECEIPT_1$
+client close_screen
+cmd setblock -3 151 0 minecraft:redstone_block
+tick 20
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if block 1 151 0 minecraft:air if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:1000L}] unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:1L}] unless data block 0 150 -1 refinedstorage_storage_block.items[1] unless data block -4 150 0 Items[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:2L,received:1L,original:3L} unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:2000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:2L}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PulseReturn:883}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:speed_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:pattern"}}] run say RF_PULSE_RECEIVED_1
+expect RF_PULSE_RECEIVED_1$
+cmd setblock -3 151 0 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if block 1 151 0 minecraft:air if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:1000L}] unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:1L}] unless data block 0 150 -1 refinedstorage_storage_block.items[1] unless data block -4 150 0 Items[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:2L,received:1L,original:3L} unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:2000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:2L}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PulseReturn:883}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:speed_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:pattern"}}] run say RF_PULSE_RECEIPT_NOT_REARM
+expect RF_PULSE_RECEIPT_NOT_REARM$
+cmd setblock 1 151 0 minecraft:redstone_block
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:1b} if block 1 151 0 minecraft:redstone_block if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:1000L}] unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:1L}] unless data block 0 150 -1 refinedstorage_storage_block.items[1] unless data block -4 150 0 Items[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:2L,received:1L,original:3L} unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:2000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:2L}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PulseReturn:883}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:speed_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:pattern"}}] run say RF_PULSE_HIGH_LOCKED
+expect RF_PULSE_HIGH_LOCKED$
+cmd save-all flush
+expect Saved the game
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add -7 -7 7 7
+tick 40
+cmd execute if loaded -7 150 -7 if loaded 7 150 -7 if loaded -7 150 7 if loaded 7 150 7 run say RF_PULSE_COLD_LOADED
+expect RF_PULSE_COLD_LOADED$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:1b} if block 1 151 0 minecraft:redstone_block if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:1000L}] unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:1L}] unless data block 0 150 -1 refinedstorage_storage_block.items[1] unless data block -4 150 0 Items[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:2L,received:1L,original:3L} unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:2000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:2L}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PulseReturn:883}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:speed_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:pattern"}}] run say RF_PULSE_COLD_HIGH_STILL_LOCKED
+expect RF_PULSE_COLD_HIGH_STILL_LOCKED$
+cmd setblock 1 151 0 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if block 1 151 0 minecraft:air if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:2000L}] unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:1L}] unless data block 0 150 -1 refinedstorage_storage_block.items[1] unless data block -4 150 0 Items[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:1L,received:1L,original:3L} unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:2L}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PulseReturn:883}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:speed_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:pattern"}}] run say RF_PULSE_FIRST_FALL_EXACT
+expect RF_PULSE_FIRST_FALL_EXACT$
+# The external receipt is a real pre-funded marked player item, not an authored output. Importer stays off until the physical payer is observed.
+client camera {"pos":[-3.5,150,-2.5],"yaw":0,"pitch":25}
+client hotbar_select {"slot":8}
+cmd execute if block -3 151 0 minecraft:air if data block -3 150 0 refinedstorage_port{signal:1b} unless data block -4 150 0 Items[0] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PulseReturn:883}}}] run say RF_PULSE_GATE_2_OFF
+expect RF_PULSE_GATE_2_OFF$
+client look_at {"pos":[-3.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-4,150,0]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/58/count","equals":2}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/58/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block -4 150 0 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PulseReturn:883}}}] unless data block -4 150 0 Items[1] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PulseReturn:883}}}] if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:2000L}] run say RF_PULSE_REAL_RECEIPT_2
+expect RF_PULSE_REAL_RECEIPT_2$
+client close_screen
+cmd setblock -3 151 0 minecraft:redstone_block
+tick 20
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if block 1 151 0 minecraft:air if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:2000L}] unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:2L}] unless data block 0 150 -1 refinedstorage_storage_block.items[1] unless data block -4 150 0 Items[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:1L,received:2L,original:3L} unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:1L}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PulseReturn:883}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:speed_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:pattern"}}] run say RF_PULSE_RECEIVED_2
+expect RF_PULSE_RECEIVED_2$
+cmd setblock -3 151 0 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if block 1 151 0 minecraft:air if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:2000L}] unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:2L}] unless data block 0 150 -1 refinedstorage_storage_block.items[1] unless data block -4 150 0 Items[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:1L,received:2L,original:3L} unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:1L}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PulseReturn:883}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:speed_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:pattern"}}] run say RF_PULSE_SECOND_RECEIPT_NOT_REARM
+expect RF_PULSE_SECOND_RECEIPT_NOT_REARM$
+cmd setblock 1 151 0 minecraft:redstone_block
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:1b} if block 1 151 0 minecraft:redstone_block if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:2000L}] unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:2L}] unless data block 0 150 -1 refinedstorage_storage_block.items[1] unless data block -4 150 0 Items[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:1L,received:2L,original:3L} unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:1L}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PulseReturn:883}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:speed_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:pattern"}}] run say RF_PULSE_SECOND_HIGH_STILL_LOCKED
+expect RF_PULSE_SECOND_HIGH_STILL_LOCKED$
+cmd setblock 1 151 0 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if block 1 151 0 minecraft:air if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:3000L}] unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:2L}] unless data block 0 150 -1 refinedstorage_storage_block.items[1] unless data block -4 150 0 Items[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:0L,received:2L,original:3L} unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:1L}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PulseReturn:883}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:speed_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:pattern"}}] run say RF_PULSE_SECOND_FALL_EXACT
+expect RF_PULSE_SECOND_FALL_EXACT$
+# The external receipt is a real pre-funded marked player item, not an authored output. Importer stays off until the physical payer is observed.
+client camera {"pos":[-3.5,150,-2.5],"yaw":0,"pitch":25}
+client hotbar_select {"slot":8}
+cmd execute if block -3 151 0 minecraft:air if data block -3 150 0 refinedstorage_port{signal:1b} unless data block -4 150 0 Items[0] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PulseReturn:883}}}] run say RF_PULSE_GATE_3_OFF
+expect RF_PULSE_GATE_3_OFF$
+client look_at {"pos":[-3.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-4,150,0]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/58/count","equals":1}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/58/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block -4 150 0 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PulseReturn:883}}}] unless data block -4 150 0 Items[1] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:3000L}] run say RF_PULSE_REAL_RECEIPT_3
+expect RF_PULSE_REAL_RECEIPT_3$
+client close_screen
+cmd setblock -3 151 0 minecraft:redstone_block
+tick 20
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if block 1 151 0 minecraft:air if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:3000L}] unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:3L}] unless data block 0 150 -1 refinedstorage_storage_block.items[1] unless data block -4 150 0 Items[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:speed_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:pattern"}}] run say RF_PULSE_RECEIVED_3
+expect RF_PULSE_RECEIVED_3$
+cmd setblock -3 151 0 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if block 1 151 0 minecraft:air if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:3000L}] unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:3L}] unless data block 0 150 -1 refinedstorage_storage_block.items[1] unless data block -4 150 0 Items[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:speed_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:pattern"}}] run say RF_PULSE_FINISHED_STAYS_LOCKED
+expect RF_PULSE_FINISHED_STAYS_LOCKED$
+cmd save-all flush
+expect Saved the game
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add -7 -7 7 7
+tick 40
+cmd execute if loaded -7 150 -7 if loaded 7 150 -7 if loaded -7 150 7 if loaded 7 150 7 run say RF_PULSE_FINAL_LOADED
+expect RF_PULSE_FINAL_LOADED$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if block 1 151 0 minecraft:air if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:3000L}] unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PulseReturn:883}}},amount:3L}] unless data block 0 150 -1 refinedstorage_storage_block.items[1] unless data block -4 150 0 Items[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:speed_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:pattern"}}] run say RF_PULSE_FINAL_COLD_PAID
+expect RF_PULSE_FINAL_COLD_PAID$
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":25}
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,-1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-2]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+# The prior player's Autocraftable view was saved. Traverse Non-autocraftable then All before withdrawing the real stock.
+client read_screen
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:crafting_table"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client-step 12 slot_click {"slot":50,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client-step 12 slot_click {"slot":50,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/85/count","equals":3}
+client close_screen
+cmd execute if block 0 150 0 refinedstorage:creative_controller if block 1 150 0 refinedstorage:autocrafter[facing=east] if block 2 150 0 refinedstorage:interface if block -3 150 0 refinedstorage:importer[facing=west] if block -4 150 0 minecraft:barrel if data block 2 150 0 refinedstorage_interface{redstone:1b} if data block 1 150 0 refinedstorage_autocrafting.upgrades[0]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[1]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[2]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} if data block 1 150 0 refinedstorage_autocrafting.upgrades[3]{id:"refinedstorage:speed_upgrade",count:1,components:{"minecraft:custom_data":{PulseUpgrade:882}}} unless data block 1 150 0 refinedstorage_autocrafting.upgrades[4] if data block 1 150 0 refinedstorage_autocrafting{speedUpgrades:4b} if data block 1 150 0 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{PulsePattern:881}}} if data block 1 150 0 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if block 1 151 0 minecraft:air if data block 2 150 0 refinedstorage_interface.stock."0"[{id:"minecraft:water",amount:3000L}] unless data block 2 150 0 refinedstorage_interface.stock."1" unless data block 2 150 0 refinedstorage_interface.stock."2" unless data block 2 150 0 refinedstorage_interface.stock."3" unless data block 2 150 0 refinedstorage_interface.stock."4" unless data block 2 150 0 refinedstorage_interface.stock."5" unless data block 2 150 0 refinedstorage_interface.stock."6" unless data block 2 150 0 refinedstorage_interface.stock."7" unless data block 2 150 0 refinedstorage_interface.stock."8" unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block -4 150 0 Items[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:speed_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:pattern"}}] unless data block 0 150 -1 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PulseReturn:883}}}] unless data entity TestClient Inventory[4] run say RF_PULSE_PHYSICAL_RETURN_NO_COPY
+expect RF_PULSE_PHYSICAL_RETURN_NO_COPY$
+cmd save-all flush
+expect Saved the game
+client assert_no_render_errors
+client disconnect
+stop
