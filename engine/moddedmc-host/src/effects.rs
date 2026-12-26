@@ -2528,7 +2528,8 @@ unsafe extern "C" fn mob_explosion(
         Some(source) => blast.with_source(source),
         None => blast,
     };
-    world.run_explosion(&blast);
+    // This legacy entry accepts attribution IDs, not a separate proven direct actor.
+    world.run_attributed_explosion(&blast);
     true
 }
 

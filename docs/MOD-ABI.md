@@ -1806,7 +1806,8 @@ Use `interaction::require_explosion_start` to register one read-only policy per 
 After the ordinary plugin event allows the operation, the host asks each active
 policy for permission. Policies see the borrowed world, exact center and whether
 the direct source is a creative operator. An indirect owner is not the direct
-source. A missing direct source is not privileged. Do not modify the world or
+source. Legacy credit-only calls and durable queued requests do not prove a
+direct actor and cannot confer that exception. Do not modify the world or
 reenter the explosion queue from a policy.
 
 An immediate explosion needs permission before native effects or presentation.
