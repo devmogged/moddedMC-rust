@@ -9,6 +9,9 @@ const release = JSON.parse(execFileSync("python", ["-c",
 const steps = release.jobs.windows.steps;
 const appRelease = steps.findIndex(step => step.uses?.startsWith("tauri-apps/tauri-action@"));
 const assetUpload = steps.findIndex(step => step.run?.includes("gh release upload "));
+const guard = steps.findIndex(step => step.name === "Refuse an existing published release or moved tag");
+const verify = steps.findIndex(step => step.name === "Verify the complete remote draft against the tagged build");
+const promote = steps.findIndex(step => step.name === "Publish the verified draft");
 
 test("the Companion staging work does not change the tag-gated release or payload destination", () => {
   assert.deepEqual(Object.keys(release.on).sort(), ["push", "workflow_dispatch"]);
@@ -16,10 +19,30 @@ test("the Companion staging work does not change the tag-gated release or payloa
   assert.equal(release.on.workflow_dispatch.inputs.tag.required, "true");
   assert.equal(release.permissions.contents, "read");
   assert.equal(release.jobs.windows.permissions.contents, "write");
-  assert.ok(appRelease >= 0 && assetUpload > appRelease);
-  assert.equal(steps[appRelease].with.releaseDraft, "false");
+  assert.ok(guard >= 0 && guard < appRelease && appRelease < assetUpload);
+  assert.ok(assetUpload < verify && verify < promote && promote === steps.length - 1);
+  assert.equal(steps[appRelease].with.releaseDraft, "true");
+  assert.equal(steps[appRelease].with.releaseCommitish, "${{ env.RELEASE_COMMIT }}");
+  assert.equal(steps[appRelease].env.GITHUB_TOKEN, "${{ github.token }}");
   assert.ok(steps[assetUpload].run.includes("Get-ChildItem out -File"));
-  assert.ok(steps[assetUpload].run.includes('gh release upload $env:TAG @assets --clobber'));
+  assert.ok(steps[assetUpload].run.includes('gh release upload $env:TAG @assets --repo $env:GITHUB_REPOSITORY --clobber'));
+});
+
+test("only a successful exact-draft verification can publish", () => {
+  assert.equal(steps[appRelease].id, "app");
+  assert.match(steps[guard].run, /release_candidate\.py guard/);
+  assert.match(steps[assetUpload].run, /guard --release-id \$env:RELEASE_ID/);
+  assert.match(steps[assetUpload].run, /if \(\$LASTEXITCODE -ne 0\) \{ throw 'Could not stage the full runtime candidate'/);
+  assert.match(steps[verify].run, /release_candidate\.py verify --release-id \$env:RELEASE_ID --receipt/);
+  assert.match(steps[promote].run, /release_candidate\.py promote --release-id \$env:RELEASE_ID --receipt/);
+  assert.equal(steps[verify].env.APP_ARTIFACTS, "${{ steps.app.outputs.artifactPaths }}");
+  for (const index of [assetUpload, verify, promote]) {
+    assert.equal(steps[index].env.RELEASE_ID, "${{ steps.app.outputs.releaseId }}");
+  }
+  for (const index of [guard, appRelease, assetUpload, verify, promote]) {
+    assert.equal(steps[index].if, undefined);
+    assert.equal(steps[index]["continue-on-error"], undefined);
+  }
 });
 
 test("the production Companion is staged before the release can publish", () => {

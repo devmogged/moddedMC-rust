@@ -44,6 +44,14 @@ class CandidateTest(unittest.TestCase):
         self.manifest = {"version": TAG, "files": entries}
         self.write_manifest()
         self.companion = self.out / "moddedmc-companion.jar"
+        self.companion_source = root / "fabric.mod.json"
+        self.companion_properties = root / "gradle.properties"
+        self.companion_source.write_text(json.dumps({"id": "moddedmc-companion", "version": "${version}",
+                                              "environment": "client", "depends": {
+                                                  "minecraft": "26.3", "java": ">=25",
+                                                  "fabricloader": ">=0.20.1"}}), encoding="utf-8")
+        self.companion_properties.write_text("version=0.1.0\n", encoding="utf-8")
+        self.expected_companion = candidate.companion_metadata(self.companion_source, self.companion_properties)
         self.write_companion("moddedmc-companion")
         self.setup = f"moddedMC_{TAG[1:]}_x64-setup.exe"
         self.write(self.setup, b"test installer", root)
@@ -68,11 +76,9 @@ class CandidateTest(unittest.TestCase):
     def write_updater(self):
         self.latest.write_text(json.dumps(self.updater), encoding="utf-8")
 
-    def write_companion(self, mod_id):
+    def write_companion(self, mod_id, **changes):
         with zipfile.ZipFile(self.companion, "w") as jar:
-            jar.writestr("fabric.mod.json", json.dumps({
-                "id": mod_id, "environment": "client", "depends": {
-                    "minecraft": "26.3", "java": ">=25", "fabricloader": ">=0.20.1"}}))
+            jar.writestr("fabric.mod.json", json.dumps({**self.expected_companion, "id": mod_id, **changes}))
         self.paths[self.companion.name] = self.companion
 
     def assets(self):
@@ -82,7 +88,7 @@ class CandidateTest(unittest.TestCase):
 
     def verify(self, assets=None):
         return candidate.verify_assets(self.assets() if assets is None else assets, self.artifacts,
-                                       self.latest, self.out, REPO, TAG)
+                                       self.latest, self.out, REPO, TAG, self.expected_companion)
 
     def test_complete_candidate(self):
         self.assertEqual(set(self.verify()), set(self.paths))
@@ -125,6 +131,16 @@ class CandidateTest(unittest.TestCase):
         self.write_companion("not-the-companion")
         with self.assertRaisesRegex(ValueError, "Not the production"):
             self.verify()
+
+    def test_companion_version_dependency_match(self):
+        self.write_companion("moddedmc-companion", version="0.0.1")
+        with self.assertRaisesRegex(ValueError, "differs from the tagged source"):
+            self.verify()
+        self.write_companion("moddedmc-companion", depends={"minecraft": "26.4.1"})
+        with self.assertRaisesRegex(ValueError, "differs from the tagged source"):
+            self.verify()
+        self.write_companion("moddedmc-companion", jars=[{"file": "META-INF/jars/fixture.jar"}])
+        self.assertIn(self.companion.name, self.verify())
 
     def test_unexpected_local_asset(self):
         (self.out / "stale.exe").write_bytes(b"old")
@@ -186,7 +202,7 @@ class CandidateTest(unittest.TestCase):
     def test_verify_then_promote_only_exact_draft(self, api):
         api.side_effect = [{"object": {"type": "commit", "sha": COMMIT}}, [draft()], self.assets()]
         receipt = candidate.verify_candidate(REPO, TAG, COMMIT, RELEASE_ID,
-                                             self.artifacts, self.latest, self.out)
+                                             self.artifacts, self.latest, self.out, self.expected_companion)
         published = {**draft(), "draft": False}
         api.side_effect = [{"object": {"type": "commit", "sha": COMMIT}}, [draft()], self.assets(), published]
         candidate.promote_candidate(REPO, TAG, COMMIT, RELEASE_ID, receipt)

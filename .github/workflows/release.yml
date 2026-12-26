@@ -7,7 +7,8 @@ name: Release
 #   - moddedmc-companion.jar for Fabric players.
 # Tags with a dash are pre-releases; releases/latest ignores them, so installed apps
 # never update to a pre-release.
-# Check the tagged app version and main ancestry, then boot the built server before publishing.
+# Check the tagged app version and main ancestry and boot the built server.
+# Keep all payloads in a draft until the exact uploaded bytes and manifests match this build.
 # The engine build downloads Mojang's server.jar from Mojang itself (pumpkin-data/build.rs), the
 # same way upstream Pumpkin builds; the jar is never stored or re-shared.
 on:
@@ -83,6 +84,7 @@ jobs:
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ github.token }}
+      RELEASE_COMMIT: ${{ needs.preflight.outputs.commit }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -109,7 +111,7 @@ jobs:
         working-directory: companion
         run: .\gradlew.bat build
 
-      # Validate and stage the Companion before tauri-action can publish the installer.
+      # Validate and stage the Companion before the installer upload.
       - name: Stage the production Companion JAR
         shell: pwsh
         run: |
@@ -189,9 +191,14 @@ jobs:
         working-directory: app
         run: npm ci
 
-      - name: Build the app
+      - name: Refuse an existing published release or moved tag
+        run: python scripts/release_candidate.py guard
+
+      - name: Build the app and stage the signed installer in a draft
+        id: app
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0 (tag action-v1.0.0)
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
@@ -199,11 +206,14 @@ jobs:
           tagName: ${{ env.TAG }}
           releaseName: moddedMC ${{ env.TAG }}
           releaseBody: Run the moddedMC setup .exe below. The app downloads the server files on first launch and keeps everything up to date.
-          releaseDraft: false
+          releaseDraft: true
+          releaseCommitish: ${{ env.RELEASE_COMMIT }}
           prerelease: ${{ contains(env.TAG, '-') }}
           uploadUpdaterJson: true
 
-      - name: Publish the server files and companion
+      - name: Stage the server files and Companion in the draft
+        env:
+          RELEASE_ID: ${{ steps.app.outputs.releaseId }}
         shell: pwsh
         run: |
           Copy-Item engine/target/release/pack-dev.exe out/moddedmc-server-windows-x86_64.exe
@@ -261,4 +271,24 @@ jobs:
           [ordered]@{ version = $env:TAG; files = @($files) } | ConvertTo-Json -Depth 5 |
             Set-Content -Encoding utf8NoBOM out/runtime.json
           $assets = @(Get-ChildItem out -File | Select-Object -ExpandProperty FullName)
-          gh release upload $env:TAG @assets --clobber
+          python scripts/release_candidate.py guard --release-id $env:RELEASE_ID
+          if ($LASTEXITCODE -ne 0) { throw 'Release draft identity check failed' }
+          gh release upload $env:TAG @assets --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Could not stage the full runtime candidate' }
+
+      - name: Verify the complete remote draft against the tagged build
+        env:
+          RELEASE_ID: ${{ steps.app.outputs.releaseId }}
+          APP_ARTIFACTS: ${{ steps.app.outputs.artifactPaths }}
+        shell: pwsh
+        run: |
+          python scripts/release_candidate.py verify --release-id $env:RELEASE_ID --receipt "$env:RUNNER_TEMP/release-candidate.json"
+          if ($LASTEXITCODE -ne 0) { throw 'The release candidate is incomplete or does not match this build' }
+
+      - name: Publish the verified draft
+        env:
+          RELEASE_ID: ${{ steps.app.outputs.releaseId }}
+        shell: pwsh
+        run: |
+          python scripts/release_candidate.py promote --release-id $env:RELEASE_ID --receipt "$env:RUNNER_TEMP/release-candidate.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not publish the verified release draft' }

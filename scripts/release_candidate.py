@@ -89,7 +89,19 @@ def guard(repo, tag, commit, release_id=None):
     return selected_draft(releases, tag, release_id)
 
 
-def runtime_files(out, repo, tag):
+def companion_metadata(source, properties):
+    expected = load_json(source)
+    text = properties.read_text(encoding="utf-8")
+    versions = re.findall(r"(?m)^version=([^\r\n]+)$", text)
+    require(len(versions) == 1, "Missing or ambiguous Companion version")
+    require(expected["version"] == "${version}", "Unexpected Companion version template")
+    expected["version"] = versions[0].strip()
+    require(expected["id"] == "moddedmc-companion" and expected["environment"] == "client",
+            "Source is not the production Companion metadata")
+    return expected
+
+
+def runtime_files(out, repo, tag, expected_companion):
     base = f"https://github.com/{repo}/releases/download/{tag}"
     manifest = load_json(out / "runtime.json")
     require(manifest["version"] == tag, "runtime.json version does not match tag")
@@ -132,9 +144,9 @@ def runtime_files(out, repo, tag):
         metadata = json.loads(jar.read(info))
         require(metadata["id"] == "moddedmc-companion" and metadata["environment"] == "client",
                 "Not the production client Companion")
-        require(metadata["depends"]["minecraft"] == "26.3", "Wrong Minecraft version in Companion")
-        require(metadata["depends"]["java"] == ">=25" and metadata["depends"]["fabricloader"] == ">=0.20.1",
-                "Wrong Java or Fabric version in Companion")
+        # Loom can append nested-JAR declarations; every source field must still match.
+        require(all(metadata.get(key) == value for key, value in expected_companion.items()),
+                "Packaged Companion metadata differs from the tagged source")
     require({path.name for path in out.iterdir() if path.is_file()} == set(paths),
             "Unexpected or missing staged runtime file")
     return paths
@@ -190,9 +202,9 @@ def verify_updater(latest, paths, snapshot, repo, tag):
         require(match, f"{platform} updater does not match a signed installer in the draft")
 
 
-def verify_assets(assets, artifacts, latest, out, repo, tag):
+def verify_assets(assets, artifacts, latest, out, repo, tag, expected_companion):
     paths = installer_files(artifacts, latest, tag)
-    paths.update(runtime_files(out, repo, tag))
+    paths.update(runtime_files(out, repo, tag, expected_companion))
     snapshot = remote_snapshot(assets)
     require(set(snapshot) == set(paths), "Uploaded asset set differs from verified local build")
     for name, path in paths.items():
@@ -207,9 +219,9 @@ def list_assets(repo, release_id):
     return api(f"repos/{repo}/releases/{release_id}/assets?per_page=100", pages=True)
 
 
-def verify_candidate(repo, tag, commit, release_id, artifacts, latest, out):
+def verify_candidate(repo, tag, commit, release_id, artifacts, latest, out, expected_companion):
     guard(repo, tag, commit, release_id)
-    snapshot = verify_assets(list_assets(repo, release_id), artifacts, latest, out, repo, tag)
+    snapshot = verify_assets(list_assets(repo, release_id), artifacts, latest, out, repo, tag, expected_companion)
     return {"repo": repo, "tag": tag, "commit": commit, "id": release_id, "assets": snapshot}
 
 
@@ -239,6 +251,9 @@ def main():
     parser.add_argument("--artifacts", default=os.environ.get("APP_ARTIFACTS"))
     parser.add_argument("--latest", type=Path, default=Path("latest.json"))
     parser.add_argument("--out", type=Path, default=Path("out"))
+    parser.add_argument("--companion-source", type=Path,
+                        default=Path("companion/src/main/resources/fabric.mod.json"))
+    parser.add_argument("--companion-properties", type=Path, default=Path("companion/gradle.properties"))
     parser.add_argument("--receipt", type=Path)
     args = parser.parse_args()
     try:
@@ -249,7 +264,8 @@ def main():
                     "A positive release ID and verification receipt path are required")
             if args.phase == "verify":
                 receipt = verify_candidate(args.repo, args.tag, args.commit, args.release_id,
-                                           json.loads(args.artifacts), args.latest, args.out)
+                                           json.loads(args.artifacts), args.latest, args.out,
+                                           companion_metadata(args.companion_source, args.companion_properties))
                 args.receipt.write_text(json.dumps(receipt, sort_keys=True), encoding="utf-8")
             else:
                 promote_candidate(args.repo, args.tag, args.commit, args.release_id, load_json(args.receipt))
