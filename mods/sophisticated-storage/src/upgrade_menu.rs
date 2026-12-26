@@ -395,8 +395,10 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
             &inventory,
             &before,
             &after,
-            xp_on_take.is_some(),
-            manual_output,
+            CookingTake {
+                xp_on_take: xp_on_take.is_some(),
+                manual_output,
+            },
         ),
         Kind::Jukebox(tier) => editor
             .anchor(tier)
@@ -442,6 +444,12 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
     }
 }
 
+#[derive(Clone, Copy)]
+struct CookingTake {
+    xp_on_take: bool,
+    manual_output: bool,
+}
+
 fn replace_cooking(
     world: World<'_>,
     kind: CookingKind,
@@ -449,8 +457,7 @@ fn replace_cooking(
     inventory: &Inventory,
     before: &[Option<&[u8]>],
     after: &[Option<&[u8]>],
-    xp_on_take: bool,
-    manual_output: bool,
+    take: CookingTake,
 ) -> Option<(u32, Option<Vec<String>>)> {
     if before.len() != SLOTS || after.len() != SLOTS {
         return None;
@@ -486,10 +493,10 @@ fn replace_cooking(
         if index == 2
             && old.as_ref().and_then(cooking::count) > next.as_ref().and_then(cooking::count)
         {
-            if xp_on_take {
+            if take.xp_on_take {
                 points = crafting::take_cooking_experience(&mut state.xp);
             }
-            if manual_output {
+            if take.manual_output {
                 used = Some(state.take_used_recipe_ids());
             }
         }
