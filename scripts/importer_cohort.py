@@ -915,6 +915,9 @@ def prepare_native(argv):
     parser.add_argument("--mods-directory", required=True, type=Path, help="exact immutable .mmc kit")
     parser.add_argument("--asset-jar", action="append", type=Path, default=[])
     parser.add_argument("--pwsh", type=Path, help="use the PowerShell v2 profile instead of Python v3")
+    parser.add_argument("--run", action="store_true", help="immediately execute the prepared cohort after hashing")
+    parser.add_argument("--native-slots", type=port_capacity.jobs, default="auto",
+                        help="Native width or auto when --run is set")
     args = parser.parse_args(argv)
     if bool(args.jar) != bool(args.port_dir) or (not args.jar and (args.against or args.select)):
         parser.error("use --jar with --port-dir for --against or --select")
@@ -987,9 +990,19 @@ def prepare_native(argv):
         task = dict(id="native", kind="native", after=[], jobs=len(cases),
                     manifest=file_pin(out / "native.json"), **{kind: str(interpreter)})
         plan = dict(version=1, revision=revision, tasks=[task])
-        nb.put(out / "cohort.json", plan)
-        print(json.dumps(dict(selection, plan=str(out / "cohort.json"), sha256=nb.sha(out / "cohort.json"),
-                              revision=revision, cases=cases, packages=sorted(manifest["packages"]))))
+        plan_path = out / "cohort.json"
+        nb.put(plan_path, plan)
+        plan_sha = nb.sha(plan_path)
+        summary = dict(selection, plan=str(plan_path), sha256=plan_sha,
+                       revision=revision, cases=cases, packages=sorted(manifest["packages"]))
+        if args.run:
+            verified = read_json(plan_path, plan_sha)
+            rc = dispatch(verified, args.native_slots, root, False)
+            summary["exit"] = rc
+            summary["result"] = status(verified, root)
+            print(json.dumps(summary))
+            return rc
+        print(json.dumps(summary))
         return 0
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         parser.exit(1, f"prepare-native: {error}\n")
@@ -1018,6 +1031,9 @@ def prepare_stock(argv):
     parser.add_argument("--asset-jar", action="append", type=Path, default=[])
     parser.add_argument("--batch-size", type=int, default=6,
                         help="max scenarios per warm client-batch task (default: 6; pass 1 for cold per-scenario)")
+    parser.add_argument("--run", action="store_true", help="immediately execute the prepared stock cohort after hashing")
+    parser.add_argument("--stock-slots", type=port_capacity.jobs, default="auto",
+                        help="concurrent stock-client Xvfb slots (1..=16 or auto) when --run is set")
     args = parser.parse_args(argv)
 
     def file_pin(path, *, executable=False):
@@ -1085,8 +1101,9 @@ def prepare_stock(argv):
         plan_path = out / "cohort.json"
         nb.put(plan_path, plan)
         plan_sha = nb.sha(plan_path)
-        slots = min(3, len(tasks))
-        print(json.dumps(dict(
+        auto_slots = min(16, max(1, port_capacity.width("client", port_capacity.snapshot(root))))
+        slots = min(auto_slots, len(tasks))
+        summary = dict(
             plan=str(plan_path),
             sha256=plan_sha,
             revision=revision,
@@ -1097,7 +1114,17 @@ def prepare_stock(argv):
             packages=sorted(kit["packages"]),
             run_command=f"python -B scripts/port_batch.py --run-cohort {plan_path} --sha256 {plan_sha}"
                         + (f" --stock-slots {slots}" if slots > 1 else ""),
-        )))
+        )
+        if args.run:
+            resolved_slots = auto_slots if args.stock_slots == "auto" else args.stock_slots
+            verified = read_json(plan_path, plan_sha)
+            rc = dispatch(verified, "auto", root, False, stock_slots=resolved_slots)
+            summary["exit"] = rc
+            summary["stock_slots"] = resolved_slots
+            summary["result"] = status(verified, root)
+            print(json.dumps(summary))
+            return rc
+        print(json.dumps(summary))
         return 0
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         parser.exit(1, f"prepare-stock: {error}\n")
@@ -1110,13 +1137,16 @@ def main(argv):
     parser.add_argument("--status", action="store_true", help="show prior results, waits and failures without launching")
     parser.add_argument("--native-slots", type=port_capacity.jobs, default="auto", help="Native width or auto")
     parser.add_argument("--overlap-modules", action="store_true", help="allow one measured light read-only codegen check beside gameplay")
-    parser.add_argument("--stock-slots", type=int, default=1, help="concurrent stock-client Xvfb slots (1..=16; sets MMC_CLIENT_SLOTS)")
+    parser.add_argument("--stock-slots", type=port_capacity.jobs, default=1,
+                        help="concurrent stock-client Xvfb slots (1..=16 or auto; sets MMC_CLIENT_SLOTS)")
     args = parser.parse_args(argv)
     try:
         plan = read_json(args.plan, args.sha256)
         if args.status:
             print(json.dumps(status(plan, nb.ROOT), sort_keys=True))
             return 0
-        return dispatch(plan, args.native_slots, nb.ROOT, args.overlap_modules, stock_slots=args.stock_slots)
+        slots = (min(16, max(1, port_capacity.width("client", port_capacity.snapshot(nb.ROOT))))
+                 if args.stock_slots == "auto" else args.stock_slots)
+        return dispatch(plan, args.native_slots, nb.ROOT, args.overlap_modules, stock_slots=slots)
     except (OSError, ValueError, KeyError, RuntimeError, TypeError, subprocess.SubprocessError) as e:
         parser.exit(1, f"cohort: {e}\n")

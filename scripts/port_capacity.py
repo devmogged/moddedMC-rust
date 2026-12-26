@@ -215,6 +215,40 @@ def run_on_ports(items, jobs, base, stride, run):
         list(pool.map(one, items))
 
 
+LOW_DISK_MIB = 4096
+
+
+def server_thread_budget(capacity=None):
+    cap = snapshot() if capacity is None else capacity
+    return 1 if cap["cpus"] <= 2 else 2
+
+
+def cargo_jobs(capacity=None):
+    cap = snapshot() if capacity is None else capacity
+    cpus = max(1, cap["cpus"])
+    if cap["ram_mib"] is None:
+        return cpus
+    return max(1, min(cpus, cap["ram_mib"] // 1024))
+
+
+def stock_batch_size(capacity=None):
+    cap = snapshot() if capacity is None else capacity
+    if cap["ram_mib"] is not None and cap["ram_mib"] < 4096:
+        return 4
+    return 6
+
+
+def profile(root=ROOT):
+    cap = snapshot(root)
+    return dict(
+        **cap,
+        low_disk=cap["disk_mib"] < LOW_DISK_MIB,
+        auto={kind: width(kind, cap) for kind in COST},
+        server_threads=server_thread_budget(cap),
+        cargo_jobs=cargo_jobs(cap),
+        stock_batch_size=stock_batch_size(cap),
+    )
+
+
 def describe():
-    capacity = snapshot()
-    print(json.dumps(dict(**capacity, auto={kind: width(kind, capacity) for kind in COST}), sort_keys=True))
+    print(json.dumps(profile(), sort_keys=True))
