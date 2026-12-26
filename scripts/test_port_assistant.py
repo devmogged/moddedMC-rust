@@ -337,6 +337,41 @@ impl Items {
         self.assertFalse(info(step, reply.replace("36", "35")))
         self.assertFalse(info(step.replace("minecraft:", "demo:"), reply))
 
+    def test_compare_worker_claims_by_exact_case_without_trusting_recorded_paths(self):
+        def pin(char):
+            return dict(path="/private/inaccessible", sha256=char * 64)
+
+        def receipt(worker, package, *, warm=False, case="mill"):
+            kit = dict(server=pin("a"), bot=pin("b"), packages={"mod.mmc": package * 64}, asset_jars=[])
+            spec = dict(id=worker, after=[], kind="stock", harness=pin("c"), port=21001, rigs=False, kit=kit,
+                        rig=dict(java=pin("d"), pwsh=pin("e"), companion=pin(package)),
+                        **(dict(scenarios=["other", case]) if warm else dict(scenario=case)))
+            plan = dict(version=1, revision=package * 40, tasks=[spec])
+            digest = importer_cohort.digest_obj(plan)
+            folder = Path(worker) / "run/importer-cohorts" / digest
+            self.write(folder / "plan.json", json.dumps(plan))
+            first = dict(case=case, step="client join", reason="assertion: inventory", replies=[package])
+            state = dict(status="failed", first=first)
+            if warm:
+                state["fixture_sha256"] = {case: "f" * 64}
+            self.write(folder / worker / "state.json", json.dumps(state))
+            return digest
+
+        prior, now = receipt("prior", "1"), receipt("current", "2", warm=True)
+        args = ["diagnose", now, "--root", str(self.root / "current")]
+        report = self.run_cli(*args, "--compare-with", prior, "--compare-root", str(self.root / "prior"))
+        comparison = report["details"][0]["comparison"]
+        self.assertEqual(comparison["package_changes"], ["mod.mmc"])
+        self.assertEqual(comparison["changed"], ["companion", "packages", "preceding_cases", "recorded_replies", "revision"])
+        self.assertIn("fixture", comparison["unknown"])
+        self.assertIn("recorded_step", comparison["same"])
+        self.assertNotIn("/private", str(report))
+        other = receipt("other", "3", case="similar-mill")
+        mismatch = self.run_cli(*args, "--compare-root", str(self.root / "other"), "--compare-with", other)
+        self.assertIn("unavailable", mismatch["details"][0]["comparison"])
+        self.run_cli(*args, "--compare-with", now, error="different claim")
+        self.run_cli(*args, "--compare-task", "missing", error="require --compare-with")
+
     def test_cell_evidence_uses_floor_and_refuses_incomplete_or_nonfinite_samples(self):
         def inspect(**changes):
             sample = dict(cell="0, 0, 0", matches=0, chunk_loaded=True, nearest_of_type=[-0.01, -2.3, 0])

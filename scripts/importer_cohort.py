@@ -844,6 +844,8 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
         checked = prep(row, root, revision)
         if kind == "stock":
             harness, scenes, server, bot, mods, home, pwsh, verified_path = checked
+            fixture_digests = {name: nb.sha(path) for name, path in zip(
+                row.get("scenarios") or [row["scenario"]], scenes, strict=True)}
             verify_pwsh7(pwsh, row["rig"]["pwsh"]["sha256"])
             # client.ps1 admits only cache/ children. Harness owns Xvfb and its authenticated display.
             cache = safe_path(root / "cache", directory=True)
@@ -902,6 +904,7 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
         clean(root, revision)
         if kind == "stock":
             prep(row, root, revision)  # Re-pin actual binaries, assets, package set and fixture.
+            result["fixture_sha256"] = fixture_digests
             try:
                 raw = harness_report(log, err, code)
             except ValueError as error:
@@ -976,7 +979,8 @@ def status(plan, root):
                     if claimed_native(safe_path(path.with_name("stdout.log")), receipt):
                         # Work on observed failures while other servers finish. No interim passes.
                         record_failures(row, list(native_failures(receipt.parent, manifest["cases"], running=True)))
-        for field in ("first", "other_failures", "unresolved", "reason", "jobs", "peak_jobs", "exit", "receipt"):
+        for field in ("first", "other_failures", "unresolved", "reason", "jobs", "peak_jobs", "exit", "receipt",
+                      "fixture_sha256"):
             if field in state:
                 row[field] = state[field]
         reports = state.get("reports", [state.get("report", {})])

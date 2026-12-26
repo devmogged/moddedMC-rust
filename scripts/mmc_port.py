@@ -355,19 +355,45 @@ def prior_stock(root, digest, spec, case, first):
     return port_clients.prior_context(trial, report.get("run"), scene, first)
 
 
-def diagnose(args):
+def claim(root, name, task, sha256=None):
     import importer_cohort as cohort
-    root = context.ROOT
-    identity = re.fullmatch("[a-f0-9]{64}", args.plan)
-    path = (root / "run/importer-cohorts" / args.plan / "plan.json" if identity
-            else Path(os.path.abspath(args.plan)))
-    plan = cohort.read_json(safe_path(path), args.sha256)
+    identity = re.fullmatch("[a-f0-9]{64}", name)
+    path = (root / "run/importer-cohorts" / name / "plan.json" if identity else Path(os.path.abspath(name)))
+    plan = cohort.read_json(safe_path(path), sha256)
     digest = cohort.digest_obj(plan)
-    if identity and digest != args.plan:
+    if identity and digest != name:
         raise ValueError("cohort directory does not match its recorded plan")
     status = cohort.status(plan, root)
-    if args.task and args.task not in status["tasks"]:
+    if task and task not in status["tasks"]:
         raise ValueError("unknown task in this cohort")
+    return plan, digest, status
+
+
+def diagnose(args):
+    def checkout(folder, default):
+        return safe_path(Path(os.path.abspath(folder)), directory=True) if folder else default
+
+    root = checkout(getattr(args, "root", None), context.ROOT)
+    plan, digest, status = claim(root, args.plan, args.task, args.sha256)
+    prior = defaultdict(list)
+    comparison = {}
+    if getattr(args, "compare_with", None):
+        other = checkout(args.compare_root, root)
+        previous, key, recorded = claim(other, args.compare_with, args.compare_task)
+        if key == digest and other == root:
+            raise ValueError("choose a different claim for comparison")
+        comparison = dict(compare_with=key, prior_revision=previous["revision"], prior_status=recorded["status"])
+        for spec in previous["tasks"]:
+            if args.compare_task and spec["id"] != args.compare_task:
+                continue
+            task = recorded["tasks"][spec["id"]]
+            if task["status"] != "failed" or task["kind"] not in ("native", "stock"):
+                continue
+            for first in [task.get("first") or {}, *task.get("other_failures", [])]:
+                if case := first.get("case") or spec.get("scenario"):
+                    prior[task["kind"], case].append((other, key, previous["revision"], spec, task, first))
+    elif getattr(args, "compare_root", None) or getattr(args, "compare_task", None):
+        raise ValueError("--compare-root and --compare-task require --compare-with")
     findings, count = [], 0
     specs = {task["id"]: task for task in plan["tasks"]}
     for name, task in status["tasks"].items():
@@ -387,6 +413,7 @@ def diagnose(args):
             entry["receipt"] = f"run/importer-cohorts/{digest}/{name}/state.json"
             reason = first.get("reason") or task.get("reason")
             case = first.get("case") or specs[name].get("scenario")
+            captured = first
             if reason or first:
                 if task["kind"] == "stock" and first and "console" not in first and "launcher_signal" not in first:
                     first = {**prior_stock(root, digest, specs[name], case, first), **first}
@@ -403,6 +430,15 @@ def diagnose(args):
                         entry["advice"] = "Check spawn, motion and tracking. The nearest carrier may be a different entity."
             if case:
                 entry["case"] = str(case)[:160]
+            if comparison and task["status"] == "failed" and task["kind"] in ("native", "stock"):
+                import port_failure
+                matches = prior[task["kind"], case]
+                if len(matches) == 1:
+                    current = (root, digest, plan["revision"], specs[name], task, captured)
+                    entry["comparison"] = port_failure.compare(current, matches[0], case)
+                else:
+                    entry["comparison"] = dict(unavailable="No matching failed case." if not matches else
+                                               "Multiple matching failed cases. Supply --compare-task.")
             for key in ("source", "line", "previous", "step"):
                 if key in first:
                     entry[key] = str(first[key])[:300]
@@ -417,7 +453,7 @@ def diagnose(args):
             if task.get("unresolved"):
                 entry["unresolved_cases"] = len(task["unresolved"])
             findings.append(entry)
-    return dict(plan=digest, revision=plan["revision"], status=status["status"],
+    return dict(**comparison, plan=digest, revision=plan["revision"], status=status["status"],
                 findings=count, details=findings,
                 scope="Recorded evidence only. Check the original claim and revision before any retry.")
 
@@ -480,6 +516,10 @@ def main(argv=None):
             sub.add_argument("plan", help="path to a cohort JSON file or 64-character claim ID")
             sub.add_argument("--sha256", help="expected digest of the supplied plan file")
             sub.add_argument("--task", help="one recorded task ID")
+            sub.add_argument("--root", type=Path, help="checkout containing the current claim")
+            sub.add_argument("--compare-with", help="prior claim ID or plan for comparison by case")
+            sub.add_argument("--compare-root", type=Path, help="other checkout containing the prior claim")
+            sub.add_argument("--compare-task", help="restrict the prior claim to one task")
         elif name == "guide":
             sub.add_argument("topic", help="heading keywords")
     args = parser.parse_args(argv)

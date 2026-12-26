@@ -37,6 +37,19 @@ def conditions(step):
     return (marker[1], guards) if marker and guards else None
 
 
+def native_receipt(root, digest, spec, revision, name):
+    pin = spec["manifest"]["sha256"]
+    if not native_batch.STAMP.fullmatch(pin):
+        raise ValueError("invalid manifest pin")
+    path = root / "run/importer-cohorts" / digest / spec["id"] / "native.json"
+    manifest = cohort.read_json(safe_path(path), pin)
+    native_batch.validate(manifest)
+    if manifest["revision"] != revision or not any(c["name"] == name for c in manifest["cases"]):
+        raise ValueError("wrong case or revision")
+    batch = root / "run/native-batches" / cohort.digest_obj(manifest)
+    return manifest, batch
+
+
 def frozen_source(root, digest, spec, revision, first):
     """Avoid mixing in a newer worktree or trusting absolute paths in a copied receipt."""
     name, source = first["case"], first["source"]
@@ -46,15 +59,7 @@ def frozen_source(root, digest, spec, revision, first):
     fragment = FRAGMENT.fullmatch(source)
     if source != scene and not fragment:
         return None
-    pin = spec["manifest"]["sha256"]
-    if not native_batch.STAMP.fullmatch(pin):
-        return None
-    path = root / "run/importer-cohorts" / digest / spec["id"] / "native.json"
-    manifest = cohort.read_json(safe_path(path), pin)
-    native_batch.validate(manifest)
-    if manifest["revision"] != revision or not any(c["name"] == name for c in manifest["cases"]):
-        return None
-    batch = root / "run/native-batches" / cohort.digest_obj(manifest)
+    _, batch = native_receipt(root, digest, spec, revision, name)
     admitted = cohort.read_json(safe_path(batch / "admitted.json"))
     if admitted["revision"] != revision:
         return None
@@ -78,6 +83,82 @@ def frozen_source(root, digest, spec, revision, first):
     if number > len(content) or content[number - 1].strip()[:240] != first["step"]:
         return None
     return content[:number]
+
+
+def input_pins(root, digest, spec, revision, case, task):
+    """Read recorded identities only. Absolute paths in the original plan may belong to another worker."""
+    def stamp(value):
+        return value if isinstance(value, str) and native_batch.STAMP.fullmatch(value) else None
+
+    def file(record):
+        return stamp(record.get("sha256")) if isinstance(record, dict) else None
+
+    if spec["kind"] == "native":
+        manifest, batch = native_receipt(root, digest, spec, revision, case)
+        row, = (c for c in manifest["cases"] if c["name"] == case)
+        runner = "python" if manifest["version"] == 3 else "pwsh"
+        fields = dict(seed=row["seed"], runner=manifest["version"], interpreter=stamp(manifest[runner + "_sha256"]),
+                      fixture=None, runner_script=None)
+        try:
+            admitted = cohort.read_json(safe_path(batch / "admitted.json"))
+            if admitted["revision"] == revision:
+                for key, path in (("fixture", f"tests/scenarios/{case}.txt"),
+                                  ("runner_script", native_batch.FAST_RUNNER if runner == "python" else native_batch.RUNNER)):
+                    value = admitted["blobs"].get(path)
+                    if isinstance(value, str) and re.fullmatch("[a-f0-9]{40}", value):
+                        fields[key] = value
+        except (ValueError, OSError, TypeError, KeyError, AttributeError, RuntimeError):
+            pass
+        kit = manifest
+    else:
+        names = spec.get("scenarios") or [spec["scenario"]]
+        if case not in names:
+            raise ValueError("case absent from stock task")
+        rig, kit = spec["rig"], spec["kit"]
+        fields = dict(harness=file(spec["harness"]), companion=file(rig.get("companion")),
+                      java=file(rig.get("java")), pwsh=file(rig.get("pwsh")), rigs=spec["rigs"],
+                      fixture=stamp(task.get("fixture_sha256", {}).get(case)), preceding_cases=names[:names.index(case)])
+    packages = kit.get("packages")
+    if (not isinstance(packages, dict) or not packages
+            or not all(native_batch.MOD.fullmatch(name) and stamp(value) for name, value in packages.items())):
+        packages = None
+    assets = kit.get("asset_jars")
+    return dict(fields, server=file(kit.get("server")), bot=file(kit.get("bot")), packages=packages,
+                asset_jars=list(map(file, assets)) if isinstance(assets, list) and all(map(file, assets)) else None)
+
+
+def compare(left, right, case):
+    """Compare the same case in two failed claims. A matching prefix is not a complete command."""
+    result = dict(changed=[], same=[], unknown=[])
+    observations = []
+    for root, digest, revision, spec, task, first in (left, right):
+        fields = dict(revision=revision)
+        for key in ("line", "step", "reason", "previous", "replies", "launcher_signal"):
+            if key in first:
+                fields["recorded_" + key] = first[key]
+        try:
+            fields.update(input_pins(root, digest, spec, revision, case, task))
+        except (ValueError, OSError, TypeError, KeyError, AttributeError, RuntimeError, OverflowError):
+            result["unknown"].append("current_inputs" if not observations else "prior_inputs")
+        observations.append(fields)
+    now, before = observations
+    for key in sorted(now.keys() | before.keys()):
+        if now.get(key) is None or before.get(key) is None:
+            result["unknown"].append(key)
+        elif now[key] == before[key]:
+            result["same"].append(key)
+        else:
+            result["changed"].append(key)
+            if key == "packages":
+                a, b = now[key], before[key]
+                delta = sorted(k for k in a.keys() | b.keys() if a.get(k) != b.get(k))
+                result["package_changes"] = delta[:12]
+                result["omitted_packages"] = max(0, len(delta) - 12)
+            elif key == "seed":
+                result["seed"] = dict(current=now[key], prior=before[key])
+    result["prior_task"] = right[3]["id"]
+    result["scope"] = "Recorded fields only. Steps can be truncated. Fixture covers only the main script."
+    return result
 
 
 def explain(root, digest, spec, revision, first):

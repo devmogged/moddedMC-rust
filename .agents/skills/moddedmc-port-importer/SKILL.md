@@ -33,6 +33,6 @@ Review work.json and plan.json. For updates use `--against` with the old intake 
 - Warm `--profile pack`, package and [run a cohort](../../../docs/PORT-IMPORT.md#dispatch-an-admitted-cohort) from a clean commit. Pass each group's `selection_args` to `--prepare-native OUT` or `--prepare-stock OUT` with exact inputs. Add `--run` to execute. Inspect `--capacity` and `--prune --dry-run`.
 - Reconnect with `--run-cohort PLAN --sha256 DIGEST --status`. Run `python -B scripts/mmc_port.py diagnose PLAN` on failure. Inspect `--results` before `--retry-from`. Change an input or observation before retrying. Isolate stock with `--batch-size 1`, then fully qualify.
 - Test success, refusal, conservation and persistence. Use an [isolated client](../../../docs/PORT-IMPORT.md#run-a-batch-on-the-real-client) for visible behavior. Distinguish packaged and staged art. Report exact release, artifact, checks and gaps.
-- [Audit](../../../docs/PORT-IMPORT.md#audit-importer-work) via `python -B scripts/port_batch.py --audit --hours 6` with repeated `--root CHECKOUT`. Diagnose `latest` and `compare_with` on repeats. Check case logs if replies are missing.
+- [Audit](../../../docs/PORT-IMPORT.md#audit-importer-work) via `python -B scripts/port_batch.py --audit --hours 6` with repeated `--root CHECKOUT`. For repeats use `diagnose LATEST --compare-with PRIOR`. Check case logs if replies are missing.
 
 Adapted from [devmogged/moddedmc-port-skill](https://github.com/devmogged/moddedmc-port-skill/tree/0d7122bb2ca29559efbcfc4b8a43ae7aaa8fbc4c) ([Apache-2.0](LICENSE)).
