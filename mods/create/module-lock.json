@@ -4,6 +4,13 @@
     "create"
   ],
   "modules": {
+    "block_defaults": {
+      "path": "src/release_block_defaults.rs",
+      "rules": {
+        "block_defaults-rules.json": "da9c878983335011cdfd716922da5a8ad814fa7e2d3f09a3012fca7b4f1cf56c"
+      },
+      "sha256": "1f03ee239ad0e0472fccdbe637f665d32e78fc928c61bc2ac7cddc0368d8dfe5"
+    },
     "comparator": {
       "path": "src/release_comparators.rs",
       "rules": {

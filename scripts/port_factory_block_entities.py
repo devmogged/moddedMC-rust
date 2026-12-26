@@ -1078,6 +1078,9 @@ def fabric_callback(index, namespace, common, rule, *, selected_block=None):
     if (boot.count(invoke) != 1 or boot[boot.index(invoke)-1] != ("LOAD", "0")
             or not before_route(boot, boot.index(invoke)-1, "0", converges=True) or not ancestry(index, loader, common)):
         raise ValueError("unverified Fabric register-content entrypoint")
+    # ancestry proves the edge to the reviewed common owner, but stops on
+    # that goal before loading its class. Callers need not pre-seed it.
+    index.require({common})
     methods = index.tables["--tables"]
     route = methods.get(invoke[1:], [])
     capabilities = None

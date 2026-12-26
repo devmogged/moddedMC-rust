@@ -4,6 +4,13 @@
     "alexscaves"
   ],
   "modules": {
+    "block_defaults": {
+      "path": "src/release_block_defaults.rs",
+      "rules": {
+        "block_defaults-rules.json": "45c79d0b53301c01cf0a78fa8c89eb5cda13ceb1483386f493f957bc2beb503f"
+      },
+      "sha256": "3b216dee89ec8576875eca43ec9f6c999d38dc997ff82be3d6ab7fb19f72799d"
+    },
     "book": {
       "path": "src/release_book.rs",
       "rules": {

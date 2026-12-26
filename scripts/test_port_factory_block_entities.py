@@ -1,10 +1,12 @@
 """Real Java factory topology and negative controls; no classes are loaded at runtime."""
 
+import json
 import zipfile
 from unittest import TestCase
 
 import port_factories
 import port_factory_block_entities as entities
+from port_jar import Release
 from port_test_fixture import JavaFixture
 
 
@@ -492,6 +494,34 @@ class RegistrateCapabilitySites(JavaFixture):
 
 
 class FabricMachineOwners(JavaFixture):
+    def test_callback_loads_the_proven_common_goal_without_caller_preseeding(self):
+        self.compile_fixture({
+            "trial/Common": "public class Common { public void registerBlocks() {} }",
+            "trial/Entry": """public class Entry extends Common {
+                public void onInitialize() { registerContent(); }
+                public void registerContent() {}
+            }""",
+        })
+        jar = self.root / "owner.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", json.dumps({
+                "id": "trial", "version": "1", "entrypoints": {"main": ["trial.Entry"]},
+            }))
+            for owner in ("trial/Common", "trial/Entry"):
+                archive.write(self.root / (owner + ".class"), owner + ".class")
+        release = Release.members(jar)
+        with zipfile.ZipFile(jar) as archive:
+            index = entities.ClassIndex(archive, release.hashes, {"--typed-tables": "<type>"})
+            index.tables["--tables"] = index.tables["--typed-tables"]
+            self.assertNotIn("trial/Common", index.loaded)
+            # The synthetic entry has the actual inherited class edge but
+            # deliberately has no real registry route; never accept it.
+            with self.assertRaisesRegex(ValueError, "unverified Fabric callback registration method"):
+                entities.fabric_callback(index, "trial", "trial/Common", {
+                    "load": "registerContent", "blocks": "registerBlocks", "entities": "registerEntities",
+                })
+            self.assertIn(("trial/Common", "registerBlocks", "()V"), index.tables["--tables"])
+
     def test_builder_keeps_both_physical_block_getters_and_the_original_constructor(self):
         make = "net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder"
         creator = f"L{make}$Factory;"
