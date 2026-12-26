@@ -17,9 +17,13 @@ import org.lwjgl.system.linux.X11;
 /** Bounded test-only observations. Hooks record client effects, not network packets. */
 public final class Observations {
     public record MenuLabel(String text, int x, int y, int color) {}
+    public record GaugeFill(int x, int y, int width, int height, int color) {}
+    public record GaugeTile(String atlas, int x, int y, int width, int height, int color, boolean opaque) {}
     public interface MenuText {
         List<MenuLabel> testkitLabels();
         String testkitSlotHint();
+        default List<GaugeFill> testkitGaugeFills() { return List.of(); }
+        default List<GaugeTile> testkitGaugeTiles() { return List.of(); }
     }
 
     public interface CustomParticle {

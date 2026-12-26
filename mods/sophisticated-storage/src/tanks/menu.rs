@@ -34,13 +34,15 @@ fn queue_access() -> [Access; SLOTS] {
 
 fn stacks(column: &Column, view: View) -> Option<Vec<Option<Vec<u8>>>> {
     let (_, _, tank) = column.root();
-    display_slots(tank, view, column.total()?)
+    let plain = column.components().is_none_or(Compound::is_empty);
+    display_slots(tank, view, column.total()?, Some(plain))
 }
 
 fn display_slots(
     tank: &Tank,
     view: View,
     fluid_total: (&str, u32, u32),
+    ordinary_plain: Option<bool>,
 ) -> Option<Vec<Option<Vec<u8>>>> {
     let mut stacks = vec![None; SLOTS];
     stack_upgrades::menu_stacks(&tank.data, stacks.get_mut(view.upgrade_range())?)?;
@@ -53,8 +55,12 @@ fn display_slots(
         }
     }
     let (fluid, amount, capacity) = fluid_total;
-    stacks[FLUID_SLOT] = Some(gauge_stack(fluid, amount, capacity)?);
-    if stack_upgrades::has_installed(&tank.data) {
+    let installed = stack_upgrades::has_installed(&tank.data);
+    let presentation = ordinary_plain.and_then(|plain| {
+        gauge_visual_state(fluid, amount, capacity, view.upgrade_slots, installed, plain)
+    });
+    stacks[FLUID_SLOT] = Some(gauge_stack(fluid, amount, capacity, presentation)?);
+    if installed {
         stacks[SETTINGS_SLOT] = Some(pages::control_stack(
             "minecraft:comparator",
             "Upgrade Settings",
@@ -63,14 +69,67 @@ fn display_slots(
     Some(stacks)
 }
 
-fn gauge_stack(fluid: &str, amount: u32, capacity: u32) -> Option<Vec<u8>> {
+fn gauge_stack(fluid: &str, amount: u32, capacity: u32, presentation: Option<Compound>) -> Option<Vec<u8>> {
     let icon = if amount == 0 {
         EMPTY_BUCKET.to_owned()
     } else {
         filled_bucket(fluid_world::require_registration().ok()?, fluid)
             .unwrap_or_else(|| "minecraft:glass_bottle".to_owned())
     };
-    pages::control_stack(&icon, &format!("{amount} / {capacity} mB {fluid}"))
+    let original = pages::control_stack(&icon, &format!("{amount} / {capacity} mB {fluid}"))?;
+    let Some(presentation) = presentation else {
+        return Some(original);
+    };
+    let attach = || {
+        let mut marker: Compound = fastnbt::from_bytes(&original).ok()?;
+        let Value::Compound(components) = marker.get_mut("components")? else {
+            return None;
+        };
+        let custom = components
+            .entry("minecraft:custom_data".into())
+            .or_insert_with(|| Value::Compound(Compound::new()));
+        let Value::Compound(custom) = custom else {
+            return None;
+        };
+        if custom.contains_key("moddedmc:screen_state") {
+            return None;
+        }
+        custom.insert("moddedmc:screen_state".into(), Value::Compound(presentation));
+        fastnbt::to_bytes(&marker).ok()
+    };
+    Some(attach().unwrap_or(original))
+}
+
+// The marker is the existing read-only gauge, never a real item or fluid
+// account. Keep the actual amount even when an older tank is over capacity.
+fn gauge_visual_state(
+    fluid: &str,
+    amount: u32,
+    capacity: u32,
+    upgrade_slots: u8,
+    installed: bool,
+    plain: bool,
+) -> Option<Compound> {
+    let amount = i32::try_from(amount).ok()?;
+    let capacity = i32::try_from(capacity).ok().filter(|&count| count > 0)?;
+    if upgrade_slots > 10 || (amount == 0) != fluid.is_empty() {
+        return None;
+    }
+    let mut state = Compound::from([
+        ("fluid_gauge_version".into(), Value::Int(1)),
+        ("fluid_id".into(), Value::String(fluid.to_owned())),
+        ("plain_fluid".into(), Value::Int(i32::from(plain))),
+        ("amount".into(), Value::Int(amount)),
+        ("capacity".into(), Value::Int(capacity)),
+        ("settings_hidden".into(), Value::Int(i32::from(!installed))),
+    ]);
+    for index in 0..10 {
+        state.insert(
+            format!("upgrade_{index}_hidden"),
+            Value::Int(i32::from(index >= upgrade_slots)),
+        );
+    }
+    Some(state)
 }
 
 const READ_ONLY: [Access; SLOTS] = [Access {
@@ -102,7 +161,7 @@ pub(crate) fn visible_view(world: World<'_>, pos: Pos) -> Option<View> {
 }
 
 fn linked_slots(tank: &Tank, view: View) -> Option<Vec<Option<Vec<u8>>>> {
-    display_slots(tank, view, (&tank.fluid, tank.amount, tank.capacity(1)))
+    display_slots(tank, view, (&tank.fluid, tank.amount, tank.capacity(1)), None)
 }
 
 pub(crate) fn open_linked(world: World<'_>, player: &Player<'_>, pos: Pos) -> Option<()> {
@@ -161,12 +220,13 @@ pub(crate) fn open(world: World<'_>, player: &Player<'_>, pos: Pos) -> Option<()
     }
     let api = API.get()?;
     let menu = *MENU.get()?;
+    let title = inventory_menu::layout_title("sophisticatedstorage:tank", tank.tier.name);
     api.menus
         .open_limited(
             player,
             menu,
             view.menu_id(),
-            tank.tier.name,
+            &title,
             ManagedSlots {
                 world,
                 access: &access(view),
@@ -556,6 +616,42 @@ pub(crate) fn change(mut event: ManagedChange<'_>, view: View) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gauge_visual_state_keeps_legacy_amount_and_exact_layout_slots() -> Result<(), &'static str> {
+        let state = gauge_visual_state("minecraft:water", 9250, 6000, 3, true, true)
+            .ok_or("ordinary visual marker")?;
+        assert_eq!(state.get("plain_fluid"), Some(&Value::Int(1)));
+        let typed = gauge_visual_state("minecraft:water", 1000, 8000, 1, false, false)
+            .ok_or("typed fallback marker")?;
+        assert_eq!(typed.get("plain_fluid"), Some(&Value::Int(0)));
+        assert_eq!(state.get("amount"), Some(&Value::Int(9250)));
+        assert_eq!(state.get("capacity"), Some(&Value::Int(6000)));
+        assert_eq!(state.get("upgrade_2_hidden"), Some(&Value::Int(0)));
+        assert_eq!(state.get("upgrade_3_hidden"), Some(&Value::Int(1)));
+        assert_eq!(state.get("settings_hidden"), Some(&Value::Int(0)));
+        let empty = gauge_visual_state("", 0, 8000, 1, false, true).ok_or("empty visual marker")?;
+        assert_eq!(empty.get("settings_hidden"), Some(&Value::Int(1)));
+        let original: Compound = fastnbt::from_bytes(
+            &gauge_stack("", 0, 8000, None).ok_or("original gauge")?,
+        )
+        .map_err(|_| "original gauge NBT")?;
+        let mut shown: Compound = fastnbt::from_bytes(
+            &gauge_stack("", 0, 8000, Some(empty)).ok_or("shown gauge")?,
+        )
+        .map_err(|_| "shown gauge NBT")?;
+        let Some(Value::Compound(components)) = shown.get_mut("components") else {
+            return Err("shown components");
+        };
+        let Some(Value::Compound(custom)) = components.remove("minecraft:custom_data") else {
+            return Err("shown custom data");
+        };
+        assert!(matches!(custom.get("moddedmc:screen_state"), Some(Value::Compound(_))));
+        assert_eq!(shown, original);
+        assert!(gauge_visual_state("minecraft:water", 0, 8000, 1, false, true).is_none());
+        assert!(gauge_visual_state("", 0, 0, 1, false, true).is_none());
+        Ok(())
+    }
 
     #[test]
     fn gauge_refuses_stacked_or_component_bearing_buckets() {

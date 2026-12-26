@@ -24,9 +24,27 @@ cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket
 client hotbar_select {"slot":8}
 client look_at {"pos":[0.5,150.5,0.063]}
 client-step 16 use {"ticks":1}
-client read_screen {"include_item_properties":true}
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_item_properties":true,"include_layout":true,"include_gauge":true}
 client assert_result {"pointer":"/title","equals":"Tank"}
 client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/gauge_fills","equals":[]}
+client assert_result {"pointer":"/gauge_fill_count","equals":0}
+client assert_result {"pointer":"/gauge_tiles/0/x","equals":29}
+client assert_result {"pointer":"/gauge_tiles/0/y","equals":62}
+client assert_result {"pointer":"/gauge_tiles/0/width","equals":16}
+client assert_result {"pointer":"/gauge_tiles/0/height","equals":16}
+client assert_result {"pointer":"/gauge_tiles/0/opaque","equals":true}
+client assert_result {"pointer":"/gauge_tiles/1/x","equals":29}
+client assert_result {"pointer":"/gauge_tiles/1/y","equals":78}
+client assert_result {"pointer":"/gauge_tiles/1/width","equals":16}
+client assert_result {"pointer":"/gauge_tiles/1/height","equals":16}
+client assert_result {"pointer":"/gauge_tiles/1/opaque","equals":true}
+client assert_result {"pointer":"/gauge_tiles/2/x","equals":29}
+client assert_result {"pointer":"/gauge_tiles/2/y","equals":94}
+client assert_result {"pointer":"/gauge_tiles/2/width","equals":16}
+client assert_result {"pointer":"/gauge_tiles/2/height","equals":12}
+client assert_result {"pointer":"/gauge_tiles/2/opaque","equals":true}
+client assert_result {"pointer":"/gauge_tile_count","equals":3}
 client-step 16 slot_click {"slot":45,"button":0}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
@@ -59,10 +77,33 @@ client-step 16 slot_click {"slot":48,"button":0}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
 client-step 16 slot_click {"slot":16,"button":0}
-client read_screen {"include_item_properties":true}
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_item_properties":true,"include_layout":true,"include_gauge":true}
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
 client assert_result {"pointer":"/cursor/count","equals":1}
 client assert_result {"pointer":"/slots/16/properties/name","equals":"9000 / 16000 mB minecraft:water"}
+client assert_result {"pointer":"/gauge_fills","equals":[]}
+client assert_result {"pointer":"/gauge_fill_count","equals":0}
+client assert_result {"pointer":"/gauge_tiles/0/x","equals":29}
+client assert_result {"pointer":"/gauge_tiles/0/y","equals":57}
+client assert_result {"pointer":"/gauge_tiles/0/width","equals":16}
+client assert_result {"pointer":"/gauge_tiles/0/height","equals":16}
+client assert_result {"pointer":"/gauge_tiles/0/opaque","equals":true}
+client assert_result {"pointer":"/gauge_tiles/1/x","equals":29}
+client assert_result {"pointer":"/gauge_tiles/1/y","equals":73}
+client assert_result {"pointer":"/gauge_tiles/1/width","equals":16}
+client assert_result {"pointer":"/gauge_tiles/1/height","equals":16}
+client assert_result {"pointer":"/gauge_tiles/1/opaque","equals":true}
+client assert_result {"pointer":"/gauge_tiles/2/x","equals":29}
+client assert_result {"pointer":"/gauge_tiles/2/y","equals":89}
+client assert_result {"pointer":"/gauge_tiles/2/width","equals":16}
+client assert_result {"pointer":"/gauge_tiles/2/height","equals":16}
+client assert_result {"pointer":"/gauge_tiles/2/opaque","equals":true}
+client assert_result {"pointer":"/gauge_tiles/3/x","equals":29}
+client assert_result {"pointer":"/gauge_tiles/3/y","equals":105}
+client assert_result {"pointer":"/gauge_tiles/3/width","equals":16}
+client assert_result {"pointer":"/gauge_tiles/3/height","equals":1}
+client assert_result {"pointer":"/gauge_tiles/3/opaque","equals":true}
+client assert_result {"pointer":"/gauge_tile_count","equals":4}
 client screenshot {"name":"tank-gauge-filled-column"}
 client-step 16 slot_click {"slot":48,"button":0}
 client close_screen
@@ -77,16 +118,57 @@ client wait_chunks
 client hotbar_select {"slot":8}
 client look_at {"pos":[0.5,150.5,0.063]}
 client-step 16 use {"ticks":1}
-client read_screen {"include_item_properties":true}
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_item_properties":true,"include_layout":true,"include_gauge":true}
 client assert_result {"pointer":"/slots/16/properties/name","equals":"9000 / 16000 mB minecraft:water"}
+client assert_result {"pointer":"/gauge_fills","equals":[]}
+client assert_result {"pointer":"/gauge_fill_count","equals":0}
+client assert_result {"pointer":"/gauge_tiles/0/x","equals":29}
+client assert_result {"pointer":"/gauge_tiles/0/y","equals":57}
+client assert_result {"pointer":"/gauge_tiles/0/width","equals":16}
+client assert_result {"pointer":"/gauge_tiles/0/height","equals":16}
+client assert_result {"pointer":"/gauge_tiles/0/opaque","equals":true}
+client assert_result {"pointer":"/gauge_tiles/1/x","equals":29}
+client assert_result {"pointer":"/gauge_tiles/1/y","equals":73}
+client assert_result {"pointer":"/gauge_tiles/1/width","equals":16}
+client assert_result {"pointer":"/gauge_tiles/1/height","equals":16}
+client assert_result {"pointer":"/gauge_tiles/1/opaque","equals":true}
+client assert_result {"pointer":"/gauge_tiles/2/x","equals":29}
+client assert_result {"pointer":"/gauge_tiles/2/y","equals":89}
+client assert_result {"pointer":"/gauge_tiles/2/width","equals":16}
+client assert_result {"pointer":"/gauge_tiles/2/height","equals":16}
+client assert_result {"pointer":"/gauge_tiles/2/opaque","equals":true}
+client assert_result {"pointer":"/gauge_tiles/3/x","equals":29}
+client assert_result {"pointer":"/gauge_tiles/3/y","equals":105}
+client assert_result {"pointer":"/gauge_tiles/3/width","equals":16}
+client assert_result {"pointer":"/gauge_tiles/3/height","equals":1}
+client assert_result {"pointer":"/gauge_tiles/3/opaque","equals":true}
+client assert_result {"pointer":"/gauge_tile_count","equals":4}
 client-step 16 slot_click {"slot":48,"button":0}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
 client-step 16 slot_click {"slot":16,"button":0}
-client read_screen {"include_item_properties":true}
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_item_properties":true,"include_layout":true,"include_gauge":true}
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/cursor/count","equals":1}
 client assert_result {"pointer":"/slots/16/properties/name","equals":"8000 / 16000 mB minecraft:water"}
+client assert_result {"pointer":"/gauge_fills","equals":[]}
+client assert_result {"pointer":"/gauge_fill_count","equals":0}
+client assert_result {"pointer":"/gauge_tiles/0/x","equals":29}
+client assert_result {"pointer":"/gauge_tiles/0/y","equals":62}
+client assert_result {"pointer":"/gauge_tiles/0/width","equals":16}
+client assert_result {"pointer":"/gauge_tiles/0/height","equals":16}
+client assert_result {"pointer":"/gauge_tiles/0/opaque","equals":true}
+client assert_result {"pointer":"/gauge_tiles/1/x","equals":29}
+client assert_result {"pointer":"/gauge_tiles/1/y","equals":78}
+client assert_result {"pointer":"/gauge_tiles/1/width","equals":16}
+client assert_result {"pointer":"/gauge_tiles/1/height","equals":16}
+client assert_result {"pointer":"/gauge_tiles/1/opaque","equals":true}
+client assert_result {"pointer":"/gauge_tiles/2/x","equals":29}
+client assert_result {"pointer":"/gauge_tiles/2/y","equals":94}
+client assert_result {"pointer":"/gauge_tiles/2/width","equals":16}
+client assert_result {"pointer":"/gauge_tiles/2/height","equals":12}
+client assert_result {"pointer":"/gauge_tiles/2/opaque","equals":true}
+client assert_result {"pointer":"/gauge_tile_count","equals":3}
 client screenshot {"name":"tank-gauge-collected-after-restart"}
 client-step 16 slot_click {"slot":48,"button":0}
 client close_screen

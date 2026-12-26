@@ -35,6 +35,15 @@ client-step 20 slot_click {"slot":16,"button":0}
 client-step 16 slot_click {"slot":45,"button":0}
 cmd execute if data block 5 150 4 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{TypedGauge:981}}}]
 expect ^Test passed$
+# This is the actual typed, component-bearing paid tank. Keep the original physical gauge marker and skip the plain water/lava gauge.
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_item_properties":true,"include_layout":true,"include_gauge":true}
+client assert_result {"pointer":"/slots/16/active","equals":true}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"500 / 16000 mB railways:paint"}
+client assert_result {"pointer":"/gauge_fills","equals":[]}
+client assert_result {"pointer":"/gauge_fill_count","equals":0}
+client assert_result {"pointer":"/gauge_tiles","equals":[]}
+client assert_result {"pointer":"/gauge_tile_count","equals":0}
 # Different paint remains with its owner. A vanilla bucket cannot become a plain
 # representation of this internally owned fluid, even with a real gauge click.
 client-step 16 slot_click {"slot":46,"button":0}

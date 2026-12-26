@@ -1,0 +1,143 @@
+{
+  "tank": {
+    "version": 1,
+    "title": "Tank",
+    "width": 214,
+    "height": 204,
+    "containerSlots": 18,
+    "stateSlot": 16,
+    "slots": [
+      {
+        "index": 0,
+        "x": 6,
+        "y": 6,
+        "hideWhen": "upgrade_0_hidden"
+      },
+      {
+        "index": 1,
+        "x": 6,
+        "y": 22,
+        "hideWhen": "upgrade_1_hidden"
+      },
+      {
+        "index": 2,
+        "x": 6,
+        "y": 38,
+        "hideWhen": "upgrade_2_hidden"
+      },
+      {
+        "index": 3,
+        "x": 6,
+        "y": 54,
+        "hideWhen": "upgrade_3_hidden"
+      },
+      {
+        "index": 4,
+        "x": 6,
+        "y": 70,
+        "hideWhen": "upgrade_4_hidden"
+      },
+      {
+        "index": 5,
+        "x": 6,
+        "y": 86,
+        "hideWhen": "upgrade_5_hidden"
+      },
+      {
+        "index": 6,
+        "x": 6,
+        "y": 102,
+        "hideWhen": "upgrade_6_hidden"
+      },
+      {
+        "index": 7,
+        "x": 6,
+        "y": 118,
+        "hideWhen": "upgrade_7_hidden"
+      },
+      {
+        "index": 8,
+        "x": 6,
+        "y": 134,
+        "hideWhen": "upgrade_8_hidden"
+      },
+      {
+        "index": 9,
+        "x": 6,
+        "y": 150,
+        "hideWhen": "upgrade_9_hidden"
+      },
+      {
+        "index": 12,
+        "x": 53,
+        "y": 58
+      },
+      {
+        "index": 13,
+        "x": 74,
+        "y": 58
+      },
+      {
+        "index": 14,
+        "x": 53,
+        "y": 90
+      },
+      {
+        "index": 15,
+        "x": 74,
+        "y": 90
+      },
+      {
+        "index": 16,
+        "x": 29,
+        "y": 55
+      },
+      {
+        "index": 17,
+        "x": 197,
+        "y": 4,
+        "hideWhen": "settings_hidden"
+      }
+    ],
+    "inventory": {
+      "x": 29,
+      "y": 122,
+      "hotbarY": 180
+    },
+    "layers": [],
+    "buttons": [],
+    "labels": [
+      {
+        "x": 60,
+        "y": 78,
+        "color": -12566464,
+        "text": "↓",
+        "centered": true
+      },
+      {
+        "x": 81,
+        "y": 78,
+        "color": -12566464,
+        "text": "↓",
+        "centered": true
+      }
+    ],
+    "titleStyle": {
+      "x": 29,
+      "y": 6,
+      "color": -12566464
+    },
+    "plainPanel": {
+      "x": 21,
+      "y": 0,
+      "width": 176,
+      "height": 204
+    },
+    "fluidGauge": {
+      "slot": 16,
+      "x": 28,
+      "y": 17,
+      "height": 90
+    }
+  }
+}

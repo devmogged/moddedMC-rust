@@ -15,7 +15,7 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                            Map<String, Atlas> atlases, TitleStyle titleStyle,
                            List<StateLabel> stateLabels, List<ColorBar> colorBars,
                            RotatingPreview rotatingPreview, String menuId, ManagedRecipeBook.Layout recipeBook,
-                           NumberField numberField) {
+                           NumberField numberField, PlainPanel plainPanel, FluidGauge fluidGauge) {
     public record Position(int index, int x, int y, String hideWhen, String frame, boolean scrollCount,
                            String emptyHint) {}
     public record Inventory(int x, int y, int hotbarY) {}
@@ -31,6 +31,24 @@ public record ScreenLayout(int version, String title, int width, int height, Str
     }
     public record Icon(int u, int v, String when, int activeU, int activeV) {}
     public record NumberField(int x, int y, int width, int height) {}
+    public record PlainPanel(int x, int y, int width, int height) {}
+    public record FluidGauge(int slot, int x, int y, int height) {
+        static final int WIDTH = 18;
+
+        boolean overlaps(int otherX, int otherY, int otherWidth, int otherHeight) {
+            return x < otherX + otherWidth && x + WIDTH > otherX
+                    && y < otherY + otherHeight && y + height > otherY;
+        }
+
+        boolean contains(double mouseX, double mouseY) {
+            return mouseX >= x && mouseX < x + WIDTH && mouseY >= y && mouseY < y + height;
+        }
+
+        boolean containsSlot(Position position) {
+            return position.x >= x && position.x + 16 <= x + WIDTH
+                    && position.y >= y && position.y + 16 <= y + height;
+        }
+    }
     public record Label(int x, int y, int color, String text, boolean centered) {}
     public record Atlas(String texture, int width, int height) {}
     public record TitleStyle(int x, int y, int color, boolean hidden) {}
@@ -63,12 +81,26 @@ public record ScreenLayout(int version, String title, int width, int height, Str
         if (version != 1 || title == null || title.length() > 256
                 || (menuId != null && !identifier(menuId))
                 || width < 1 || width > 512 || height < 1 || height > 512
-                || textureWidth < width || textureWidth > 4096
-                || textureHeight < height || textureHeight > 4096
-                || !texturePath(texture) || containerSlots < 9 || containerSlots > 54
+                || containerSlots < 9 || containerSlots > 54
                 || containerSlots % 9 != 0 || stateSlot < -1 || stateSlot >= containerSlots
                 || slots == null || inventory == null || layers == null || buttons == null || labels == null
                 || slots.size() > 54 || layers.size() > 64 || buttons.size() > 54 || labels.size() > 64) return false;
+        if (plainPanel == null) {
+            if (fluidGauge != null || !texturePath(texture) || textureWidth < width || textureWidth > 4096
+                    || textureHeight < height || textureHeight > 4096) return false;
+        } else if (fluidGauge == null || texture != null || textureWidth != 0 || textureHeight != 0
+                || !fits(plainPanel.x, plainPanel.y, plainPanel.width, plainPanel.height, width, height)
+                || !layers.isEmpty() || (atlases != null && !atlases.isEmpty())
+                || preview != null || vitals != null || rotatingPreview != null
+                || (stateLabels != null && !stateLabels.isEmpty()) || (colorBars != null && !colorBars.isEmpty())
+                || recipeBook != null || numberField != null || !buttons.isEmpty()) return false;
+        if (fluidGauge != null && (stateSlot < 0 || fluidGauge.slot != stateSlot
+                || recipeBook != null || numberField != null
+                || fluidGauge.height < 18 || fluidGauge.height > 256
+                || !fits(fluidGauge.x, fluidGauge.y, FluidGauge.WIDTH, fluidGauge.height, width, height)
+                || plainPanel == null || fluidGauge.x < plainPanel.x || fluidGauge.y < plainPanel.y
+                || fluidGauge.x + 24 + 16 > plainPanel.x + plainPanel.width
+                || fluidGauge.y + Math.max(fluidGauge.height, 22) > plainPanel.y + plainPanel.height)) return false;
         if (recipeBook != null && (stateSlot < 0 || !recipeBook.valid(width, height, containerSlots))) return false;
         if (numberField != null && (recipeBook != null || numberField.width < 12 || numberField.height < 10
                 || !fits(numberField.x, numberField.y, numberField.width, numberField.height, width, height))) return false;
@@ -79,9 +111,12 @@ public record ScreenLayout(int version, String title, int width, int height, Str
         }))) return false;
         Set<Integer> used = new HashSet<>();
         for (var slot : slots) {
-            if (slot.index < 0 || slot.index >= containerSlots || slot.index == stateSlot
-                    || !used.add(slot.index) || !fits(slot.x, slot.y, 16, 16, width, height)
-                    || !key(slot.hideWhen)) return false;
+            if (slot == null || slot.index < 0 || slot.index >= containerSlots
+                    || !fits(slot.x, slot.y, 16, 16, width, height)
+                    || (slot.index == stateSlot && (fluidGauge == null || !fluidGauge.containsSlot(slot)
+                            || slot.hideWhen != null || slot.frame != null || slot.scrollCount || slot.emptyHint != null))
+                    || (fluidGauge != null && slot.index != stateSlot && fluidGauge.overlaps(slot.x, slot.y, 16, 16))
+                    || !used.add(slot.index) || !key(slot.hideWhen)) return false;
             if (slot.emptyHint != null && (slot.emptyHint.isBlank() || slot.emptyHint.length() > 256)) return false;
             if (slot.frame != null) {
                 var frame = atlases == null ? null : atlases.get(slot.frame);
@@ -90,7 +125,10 @@ public record ScreenLayout(int version, String title, int width, int height, Str
             }
         }
         if (!fits(inventory.x, inventory.y, 160, 52, width, height)
-                || !fits(inventory.x, inventory.hotbarY, 160, 16, width, height)) return false;
+                || !fits(inventory.x, inventory.hotbarY, 160, 16, width, height)
+                || (fluidGauge != null && (!used.contains(stateSlot)
+                    || fluidGauge.overlaps(inventory.x, inventory.y, 160, 52)
+                    || fluidGauge.overlaps(inventory.x, inventory.hotbarY, 160, 16)))) return false;
         for (var layer : layers) {
             if (!fits(layer.x, layer.y, layer.width, layer.height, width, height)
                     || !fits(layer.u, layer.v, layer.width, layer.height, textureWidth, textureHeight)
@@ -102,6 +140,7 @@ public record ScreenLayout(int version, String title, int width, int height, Str
             var atlas = buttonAtlas(button);
             if (button.slot < 0 || button.slot >= containerSlots || !used.add(button.slot)
                     || !fits(button.x, button.y, button.width, button.height, width, height)
+                    || (fluidGauge != null && fluidGauge.overlaps(button.x, button.y, button.width, button.height))
                     || (!button.vanilla && (atlas == null
                     || !fits(button.u, button.v, button.width, button.height, atlas.width(), atlas.height())
                     || !fits(button.hoverU == null ? button.u : button.hoverU, button.hoverV,
