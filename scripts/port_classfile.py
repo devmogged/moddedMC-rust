@@ -472,9 +472,8 @@ def _reader_cache_root():
 
 def _resolve_jdk_tool(name, *, repo_root=None):
     """Locate javac/java on PATH, JAVA_HOME, or the repo's cached JDK 25+."""
-    found = shutil.which(name)
-    if found:
-        return found
+    if shutil.which(name):
+        return name
     suffix = ".exe" if os.name == "nt" else ""
     leaf = name + suffix
     java_home = os.environ.get("JAVA_HOME")
@@ -493,9 +492,12 @@ def _resolve_jdk_tool(name, *, repo_root=None):
 
 
 def _javac_fingerprint():
-    javac = _resolve_jdk_tool("javac")
-    if javac == "javac" and not shutil.which("javac"):
-        return "javac:missing"
+    javac = shutil.which("javac")
+    if not javac:
+        resolved = _resolve_jdk_tool("javac")
+        if resolved == "javac":
+            return "javac:missing"
+        javac = resolved
     try:
         resolved = Path(javac).resolve()
         st = resolved.stat()
