@@ -1,0 +1,117 @@
+name: Draft mob daylight acceptance
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  daylight:
+    name: Exact mob daylight and lava
+    if: github.head_ref == 'dot/mob-daylight-midnight-lava' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+      PR_HEAD: ${{ github.event.pull_request.head.sha }}
+      BASE: 'dc431a1911d6c47831efc9fb7974a02cf61bb315'
+      OFFICIAL: '99c3f6f3b68c5c50b986c4533664215d5dbf9d9c'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          submodules: false
+      - name: Match the earlier immutable host and test daylight and ordinary lava
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse 'HEAD:engine/pumpkin')" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          printf 'Earlier audited base: %s\nExact scenario head: %s\nOfficial host source: %s\n' "$BASE" "$PR_HEAD" "$OFFICIAL"
+          while read -r path expected; do
+            test "$(git rev-parse "HEAD:$path")" = "$expected"
+            printf 'Matching input %s %s\n' "$path" "$expected"
+          done <<'INPUTS'
+          .cargo a3f2ba4a5e11a6f4edea1a97206c60812ecfc355
+          Cargo.lock 617575d96ddec6602c31620527d18809617652ef
+          Cargo.toml 92380d011e8b660044f22f27c79396e671557b59
+          api 588721492b5b3ca0c1475eeb77c248bd21b27589
+          engine 74b6e40890f8fc2039abf6d5c0760fc52b1283e6
+          host 202bf0b188d9141224e128643741e2cdd4cca903
+          packer 68aa3e9934619b476515d933af99390dbc5a4034
+          recompiler 8fe87d87edc27ae55a0e0ab1d65edb148aa6bc87
+          rust-toolchain.toml c2f94870caf5132c46427436baddfead9d9ad32a
+          shared 6da032c6cc3dd188339aea2229006d3eed134405
+          tests/fixtures/abi-mob-policies/Cargo.toml 53d41a4b97a1ce1f088a5dae6258f8e2dc8f0cec
+          tests/fixtures/abi-mob-policies/Cargo.lock fe8f8f3d6d107c3a85ca933915a65fc200b25b04
+          tests/fixtures/abi-mob-policies/src/lib.rs 21073fe887779fb17796102040d3e168acc60a39
+          tests/scenarios/abi-mob-policies.txt 30d444744e6d12964ec14b82ba23dfd88c937681
+          scripts/scenario.ps1 f06c85b6fb6c7fc6a00d4edef73462db9a43c3ef
+          tests/scenarios/abi-mob-daylight-policy.txt 2272915309d63240d1d17375a3a34415ecf3ea14
+          INPUTS
+          work=$(mktemp -d "$RUNNER_TEMP/daylight-policy.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          mkdir -p "$work/host" "$work/mods"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+            --proto '=https' --proto-redir '=https' \
+            "https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-$OFFICIAL.tar.gz" \
+            -o "$work/host.tar.gz"
+          printf '%s  %s\n' '559bc3eab07f029e1d3905c8574c0ffd8c9b7bb1929c603236bac5fc0406b329' "$work/host.tar.gz" | sha256sum --check
+          python3 - "$work/host.tar.gz" "$work/host" "$OFFICIAL" <<'PY'
+          import hashlib, pathlib, shutil, sys, tarfile
+          archive, directory = map(pathlib.Path, sys.argv[1:3])
+          wanted = {"pack-dev": 250 << 20, "moddedmc-bot": 100 << 20, "commit.txt": 128}
+          with tarfile.open(archive, "r:gz") as source:
+              members = source.getmembers()
+              assert len(members) <= 100
+              for name, limit in wanted.items():
+                  selected = [row for row in members if row.name == name]
+                  assert len(selected) == 1 and selected[0].isfile() and 0 < selected[0].size <= limit, name
+                  with source.extractfile(selected[0]) as reader, (directory / name).open("xb") as output:
+                      shutil.copyfileobj(reader, output)
+                  actual = directory / name
+                  assert actual.stat().st_size == selected[0].size
+                  if name != "commit.txt":
+                      actual.chmod(0o755)
+                  with actual.open("rb") as file:
+                      print(name, hashlib.file_digest(file, "sha256").hexdigest())
+          assert (directory / "commit.txt").read_bytes().rstrip(b"\n") == sys.argv[3].encode("ascii")
+          PY
+          test -x "$work/host/pack-dev"
+          test -x "$work/host/moddedmc-bot"
+          export CARGO_TARGET_DIR="$work/target"
+          rustc --version
+          cargo build --locked --manifest-path tests/fixtures/abi-mob-policies/Cargo.toml
+          git diff --exit-code -- tests/fixtures/abi-mob-policies/Cargo.lock
+          python3 - "$CARGO_TARGET_DIR/debug/libabi_mob_policies.so" "$work/mods" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+          import zipfile
+          library, mods = (Path(arg) for arg in sys.argv[1:])
+          with zipfile.ZipFile(mods / "abi_mob_policies.mmc", "x") as archive:
+              archive.writestr("mod.json", json.dumps({
+                  "id": "abi_mob_policies", "version": "0.1.0", "abi": 1
+              }))
+              archive.write(library, "linux-x86_64.so")
+          PY
+          sha256sum "$CARGO_TARGET_DIR/debug/libabi_mob_policies.so" "$work/mods/abi_mob_policies.mmc" 'tests/scenarios/abi-mob-daylight-policy.txt'
+          run="run/ci-daylight-policy-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          test ! -e "$run"
+          status=0
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario 'tests/scenarios/abi-mob-daylight-policy.txt' \
+            -RunDir "$run" -Port 31093 -Seed 602 -ViewDistance 4 -DefaultSimulationDistance 4 \
+            -Compression -RequiredMmcCount 1 -NoCache -FailFast -Keep \
+            -Exe "$work/host/pack-dev" -BotExe "$work/host/moddedmc-bot" -ModsDirectory "$work/mods" || status=$?
+          cmp "$work/mods/abi_mob_policies.mmc" "$run/mods/abi_mob_policies.mmc" || status=1
+          if [[ -f "$run/scenario.log" ]]; then
+            grep -E 'Timeline minecraft:day|following entity data:|Test passed|Found no elements' "$run/scenario.log" | tail -80 || true
+            if [[ "$status" != 0 ]]; then tail -60 "$run/scenario.log"; fi
+          else
+            echo "Missing exact scenario transcript"
+            status=1
+          fi
+          test "$status" = 0
+          rm -rf -- "$run"
+          echo "Exact earlier immutable host and fixture passed all added daylight policy controls."
