@@ -1547,6 +1547,55 @@ pub(crate) fn quote_transfer_offer(
     quote_input(world, inventory, base_limit, incoming, false)
 }
 
+/// An established compression family contributes intrinsic item filters even
+/// when an accessible denomination has a zero calculated amount. Quote only
+/// that exact anchored rung, never an unrelated empty range or ordinary slot.
+pub(crate) fn quote_intrinsic_offer(
+    world: World<'_>,
+    inventory: &Inventory,
+    base_limit: u32,
+    incoming: &[u8],
+) -> Option<(Inventory, usize, Vec<u8>)> {
+    let (wanted, amount) = plain(incoming)?;
+    let recipes = crafting::require().ok()?;
+    for part in live_layout(inventory)?.0 {
+        let bank = inventory.page_stacks(part.range())?;
+        let Some(anchor) = bank_anchor(inventory, part.start, &bank)? else {
+            continue;
+        };
+        let Some(chain) = resolve(recipes, world, anchor).map(|chain| chain.within(part.len))
+        else {
+            continue;
+        };
+        let Some(rung) = chain.items.iter().position(|item| item == &wanted) else {
+            continue;
+        };
+        validate_memory(inventory, &chain, part.start, part.len)?;
+        let (counts, _) = projected(&chain, &bank, base_limit)?;
+        // Positive stock already belongs to the earlier Controller ranks.
+        if counts[rung] != 0 {
+            continue;
+        }
+        let mut trial = inventory.clone();
+        let Some(paid) = apply_chain(
+            &mut trial,
+            part.start,
+            &chain,
+            &bank,
+            base_limit,
+            (rung, incoming),
+            Direction::Insert,
+        ) else {
+            continue;
+        };
+        let (_, stored) = plain(&paid)?;
+        let remainder =
+            crate::limited::remainder(incoming, i32::try_from(amount.checked_sub(stored)?).ok()?)?;
+        return Some((trial, part.start + rung, remainder));
+    }
+    None
+}
+
 pub(crate) fn has_projected_stock(
     world: World<'_>,
     inventory: &Inventory,
