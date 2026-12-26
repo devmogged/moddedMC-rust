@@ -1,13 +1,14 @@
 # Mixed world datapack uses the same three recipe kinds as the separate graphical JEI fixture.
 # A distinct two-ingredient craft avoids a vanilla stone-button/Polymorph result conflict.
 # Receive real incremental display IDs and send actual native SPlaceRecipe; never predict order or inventory.
+# Requires MODDEDMC_BOT_CAPTURE=1 for observed initial full/grant receipts before arming.
 mods target/mods/legendary-monsters.mmc
 datapack tests/fixtures/legendary-mixed-recipe-book/datapack mixed-book
 start
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
 botstart crafter
-await 40 \[bot\] joined as crafter
+await-all 40 \[bot\] joined as crafter && \[bot\] captured full recipe-book replacement: [0-9]+ entries && \[bot\] captured incremental recipe-book receipt: display 228 type 1
 cmd op crafter
 bot physics manual
 await 5 ^\[bot\] did: physics manual$
