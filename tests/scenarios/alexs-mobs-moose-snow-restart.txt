@@ -52,7 +52,9 @@ cmd tp ranger 1030.5 260 1028.5
 await-cmd 30 ^Test passed && execute if entity @e[tag=NaturalCoat,type=alexsmobs:moose] if entity @e[tag=NeighborCoat,type=alexsmobs:moose]
 await-cmd 6 34b, 115b, 110b, 111b, 119b, 121b, 34b, 58b, 116b, 114b, 117b, 101b && data get entity @e[tag=NaturalCoat,limit=1] data.moddedmc.state
 await-cmd 6 34b, 112b, 101b, 114b, 109b, 97b, 110b, 101b, 110b, 116b, 95b, 115b, 110b, 111b, 119b, 34b, 58b, 116b, 114b, 117b, 101b && data get entity @e[tag=PlayerCoat,limit=1] data.moddedmc.state
-cmd tick step 1
+# A visible entity may not tick on the first world step after loading the chunk.
+# Give the native lifecycle twelve ticks, far below the saved timer (at least 198).
+cmd tick step 12
 wait 1
 await-cmd 6 34b, 115b, 110b, 111b, 119b, 121b, 34b, 58b, 116b, 114b, 117b, 101b && data get entity @e[tag=PlayerCoat,limit=1] data.moddedmc.state
 await-cmd 6 34b, 112b, 101b, 114b, 109b, 97b, 110b, 101b, 110b, 116b, 95b, 115b, 110b, 111b, 119b, 34b, 58b, 116b, 114b, 117b, 101b && data get entity @e[tag=PlayerCoat,limit=1] data.moddedmc.state
