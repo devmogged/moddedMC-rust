@@ -110,13 +110,24 @@ def collect_resource_files(crate_root: Path) -> list[tuple[Path, str]]:
         base = resources_root / sub
         if not base.is_dir():
             continue
-        for dirpath, dirnames, filenames in os.walk(base):
-            dirnames.sort()
-            filenames.sort()
-            for fname in filenames:
-                full = Path(dirpath) / fname
-                rel = full.relative_to(resources_root).as_posix()
-                entries.append((full, rel))
+        stack = [(str(base), sub)]
+        while stack:
+            dirpath, rel_prefix = stack.pop()
+            dirs: list[tuple[str, str]] = []
+            files: list[tuple[str, str]] = []
+            with os.scandir(dirpath) as it:
+                for entry in it:
+                    name = entry.name
+                    rel = f"{rel_prefix}/{name}"
+                    if entry.is_dir(follow_symlinks=False):
+                        dirs.append((entry.path, rel))
+                    elif entry.is_file(follow_symlinks=True):
+                        files.append((entry.path, rel))
+            files.sort(key=lambda item: item[1])
+            for full_str, rel in files:
+                entries.append((Path(full_str), rel))
+            dirs.sort(key=lambda item: item[1], reverse=True)
+            stack.extend(dirs)
     return entries
 
 
