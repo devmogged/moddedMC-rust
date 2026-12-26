@@ -412,7 +412,10 @@ def original(jar, ns):
     keys = set()
     for n in z.namelist():
         if n == f"assets/{ns}/lang/en_us.json":
-            for k in json.loads(z.read(n).decode("utf-8-sig")):
+            labels = json.loads(z.read(n).decode("utf-8-sig"))
+            if not isinstance(labels, dict):
+                raise ValueError("language metadata must be an object")
+            for k in labels:
                 if m := re.fullmatch(rf"(block|item|entity)\.{ns}\.([a-z0-9_/]+)", k):
                     keys.add((m[1], m[2]))
     # The 10.18 item registry includes this hidden decoration without an English name.

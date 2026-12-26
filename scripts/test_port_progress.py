@@ -264,23 +264,27 @@ class RegistryCatalogChecks(unittest.TestCase):
     def test_exact_cached_archive_with_unreadable_language_entry_is_unavailable(self):
         raw = self.fake_archive("assets/demo/lang/en_us.json", {"item.demo.neutral": "Neutral"}).getvalue()
         local, central = raw.index(b"PK\x03\x04"), raw.index(b"PK\x01\x02")
-        variants = {
+        variants = {}
+        for label, fields in {
             "encrypted": [(local + 6, 1), (central + 8, 1)],
             "unsupported compression": [(local + 8, 99), (central + 10, 99)],
-        }
+        }.items():
+            damaged = bytearray(raw)
+            for offset, value in fields:
+                struct.pack_into("<H", damaged, offset, value)
+            variants[label] = (bytes(damaged), RuntimeError)
+        for label, invalid in [("null language", None), ("array of labels", ["item.demo.fabricated"])]:
+            variants[label] = (self.fake_archive("assets/demo/lang/en_us.json", invalid).getvalue(), ValueError)
         with TemporaryDirectory() as root:
             root = Path(root)
             self.fixture(root)
             cache = root / "cache"
             cache.mkdir()
             path = cache / "exact.jar"
-            for label, fields in variants.items():
+            for label, (damaged, error) in variants.items():
                 with self.subTest(label=label):
-                    damaged = bytearray(raw)
-                    for offset, value in fields:
-                        struct.pack_into("<H", damaged, offset, value)
-                    # Actual ZIP-reader errors, not a mocked parser. The published hash still matches.
-                    with self.assertRaises(RuntimeError):
+                    # Actual reader/metadata errors, not a mocked parser. The published hash still matches.
+                    with self.assertRaises(error):
                         progress.original(io.BytesIO(damaged), "demo")
                     path.write_bytes(damaged)
                     version = release("BuildTwo", "2", 2)
