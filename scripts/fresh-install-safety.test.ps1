@@ -4,9 +4,9 @@ $ErrorActionPreference = 'Stop'
 $profile = Join-Path ([IO.Path]::GetTempPath()) 'WDAGUtilityAccount'
 $local = Join-Path (Join-Path $profile 'AppData') 'Local'
 $baseline = @{
-    Windows = $true; UserName = 'WDAGUtilityAccount'; GitHubActions = $false; RunnerEnvironment = ''
+    Windows = $true; VirtualMachine = $true; UserName = 'WDAGUtilityAccount'; GitHubActions = $false; RunnerEnvironment = ''
     Profile = $profile; ExpectedProfile = $profile; LocalData = $local; EnvironmentLocalData = $local
-    HasDefaultRoute = $false; ExistingAppData = $false; ExistingBackup = $false; ExistingInstall = $false
+    HasDefaultRoute = $false; HasActiveAdapter = $false; ExistingAppData = $false; ExistingBackup = $false; ExistingInstall = $false
 }
 Assert-FreshInstallProfile @baseline
 
@@ -22,10 +22,12 @@ function Test-Denied([hashtable] $changes, [string] $message) {
 }
 
 Test-Denied @{ Windows = $false } 'Windows environment'
+Test-Denied @{ VirtualMachine = $false } 'Only a disposable'
 Test-Denied @{ UserName = 'ordinary' } 'Only a disposable'
 Test-Denied @{ UserName = 'runneradmin'; GitHubActions = $true; RunnerEnvironment = 'self-hosted' } 'Only a disposable'
 Test-Denied @{ GitHubActions = $true; RunnerEnvironment = 'github-hosted'; UserName = 'ordinary' } 'Only a disposable'
 Test-Denied @{ HasDefaultRoute = $true } 'Disconnect'
+Test-Denied @{ HasActiveAdapter = $true } 'Disconnect'
 Test-Denied @{ ExpectedProfile = (Join-Path ([IO.Path]::GetTempPath()) 'someone-else') } 'does not match'
 Test-Denied @{ ExpectedProfile = 'relative' } 'absolute'
 Test-Denied @{ LocalData = (Join-Path ([IO.Path]::GetTempPath()) 'redirected') } 'Redirected'
@@ -41,8 +43,8 @@ $opts.UserName = 'runneradmin'; $opts.GitHubActions = $true; $opts.RunnerEnviron
 $opts.Profile = $runner; $opts.ExpectedProfile = $runner; $opts.LocalData = $runnerLocal; $opts.EnvironmentLocalData = $runnerLocal
 Assert-FreshInstallProfile @opts
 
-Assert-FreshInstallPorts -Ports @(25570, 25599, 25601)
-foreach ($ports in @(@(25599, 25599, 25601), @(0, 25599, 25601), @(65536, 25599, 25601))) {
+Assert-FreshInstallPorts -Ports @(25570, 25571, 25599, 25601)
+foreach ($ports in @(@(25598, 25599, 25599, 25601), @(25599, 25600, 25599, 25601), @(0, 1, 25599, 25601), @(65535, 65536, 25599, 25601))) {
     $refused = $false
     try { Assert-FreshInstallPorts -Ports $ports } catch { $refused = $true }
     if (-not $refused) { throw "Unsafe test port set accepted" }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const pwsh = spawnSync("pwsh", ["-NoProfile", "--version"], { encoding: "utf8" });
@@ -12,4 +13,33 @@ test("fresh-install admission rejects normal profiles, active networks and previ
   assert.equal(pwsh.status, 0, "PowerShell is required for the hosted fixture test");
   assert.match(execFileSync("pwsh", ["-NoProfile", "-File", fixture], { encoding: "utf8" }),
     /Disposable profile and test port admission fixtures passed/);
+});
+
+const source = readFileSync(new URL("../../scripts/fresh-install-test.ps1", import.meta.url), "utf8");
+
+test("fresh-install smoke gates all writes and keeps user app data intact", () => {
+  const firstGuard = source.indexOf("Assert-FreshInstallProfile @admission");
+  const lastGuard = source.lastIndexOf("Assert-FreshInstallProfile @admission");
+  assert.ok(firstGuard >= 0 && firstGuard < source.indexOf("Get-ItemProperty -LiteralPath"));
+  assert.ok(lastGuard < source.indexOf("New-Item -ItemType Directory -Path $root"));
+  assert.match(source, /Parameter\(Mandatory\)\] \[string\] \$DisposableProfileRoot/);
+  assert.match(source, /Get-CimInstance Win32_ComputerSystem/);
+  assert.match(source, /Get-NetAdapter \| Where-Object Status -eq 'Up'/);
+  assert.match(source, /Get-NetRoute \| Where-Object DestinationPrefix -in/);
+  assert.doesNotMatch(source, /Rename-Item|Remove-Item[^\n]*\$appData/);
+  assert.deepEqual([...source.matchAll(/Remove-Item[^\n]*/g)].map(m => m[0]),
+    ["Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue"]);
+  assert.ok(source.indexOf("$script:installAttempted = $true") < source.indexOf("Start-Process $Installer"));
+});
+
+test("fresh-install smoke only sends local requests and stops its identified processes", () => {
+  assert.doesNotMatch(source, /playit\/claim|https?:\/\/(?!127\.0\.0\.1)/i);
+  assert.match(source, /if \(-not \(Test-AgentOwnsPort\)\) \{ throw/);
+  assert.match(source, /Get-OwnedProcess 'moddedmc-agent' \$agentExe/);
+  assert.match(source, /Test-OwnedPort 'moddedmc-server' \$exe \$Port/);
+  assert.match(source, /if \(-not \$NonBlocking\) \{ throw \}/);
+  assert.match(source, /if \(\$installAttempted\) \{\s*Check 'Uninstaller runs silently'/);
+  assert.match(source, /-InputObject \$process -Force/);
+  assert.match(source, /if \(\$name -cin \$allowed\)/);
+  assert.match(source, /not an actual Minecraft gameplay join|Not an actual Minecraft gameplay join/);
 });

@@ -2,6 +2,7 @@
 function Assert-FreshInstallProfile {
     param(
         [bool] $Windows,
+        [bool] $VirtualMachine,
         [string] $UserName,
         [bool] $GitHubActions,
         [string] $RunnerEnvironment,
@@ -10,6 +11,7 @@ function Assert-FreshInstallProfile {
         [string] $LocalData,
         [string] $EnvironmentLocalData,
         [bool] $HasDefaultRoute,
+        [bool] $HasActiveAdapter,
         [bool] $ExistingAppData,
         [bool] $ExistingBackup,
         [bool] $ExistingInstall
@@ -17,10 +19,10 @@ function Assert-FreshInstallProfile {
     if (-not $Windows) { throw 'Fresh-install testing needs a disposable Windows environment.' }
     $sandbox = $UserName -ieq 'WDAGUtilityAccount'
     $hosted = $GitHubActions -and $RunnerEnvironment -ceq 'github-hosted' -and $UserName -ieq 'runneradmin'
-    if (-not ($sandbox -or $hosted)) {
+    if (-not $VirtualMachine -or -not ($sandbox -or $hosted)) {
         throw 'Only a disposable Windows Sandbox or GitHub-hosted Windows runner may run this installer smoke test.'
     }
-    if ($HasDefaultRoute) { throw 'Disconnect the disposable environment from external networks before testing.' }
+    if ($HasDefaultRoute -or $HasActiveAdapter) { throw 'Disconnect the disposable environment from external networks before testing.' }
     foreach ($path in @($Profile, $ExpectedProfile, $LocalData, $EnvironmentLocalData)) {
         if (-not $path -or -not [IO.Path]::IsPathRooted($path)) { throw 'Expected absolute disposable profile paths.' }
     }

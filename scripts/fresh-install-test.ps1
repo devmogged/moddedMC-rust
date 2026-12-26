@@ -1,44 +1,126 @@
-# Pre-release check: what a new user's PC goes through. Installs the setup .exe into a temp
-# folder, serves a local copy of the release's server files, launches the app with empty app data
-# and checks that it downloads and verifies the server files, starts the agent, and that a server
-# can be made, configured, started, joined, stopped and shut down. Then uninstalls and restores.
-#   scripts\fresh-install-test.ps1 -Installer <setup.exe> -Server <server.exe> -Agent <agent.exe> [-Mod <x.mmc>]
-# Run it with no moddedMC app or agent running: it refuses to touch ones it didn't start.
+# Fresh-install smoke only. Run in a fresh disposable Windows Sandbox with networking
+# disabled (or a disposable, offline GitHub-hosted Windows runner), never a normal user profile.
+# Installs the supplied setup into new scratch storage, serves the supplied runtime files on
+# loopback, checks the agent and server-list response, then uninstalls.
+# This script never deletes the profile's app data; destroy the disposable environment after use.
+# Not an actual Minecraft gameplay join, update/restore rehearsal, or promotion receipt.
+#   scripts\fresh-install-test.ps1 -Installer <setup.exe> -Server <server.exe> -Agent <agent.exe>
+#       -DisposableProfileRoot <current sandbox user profile> [-Mod <x.mmc>]
 param(
     [Parameter(Mandatory)] [string] $Installer,
     [Parameter(Mandatory)] [string] $Server,
     [Parameter(Mandatory)] [string] $Agent,
+    [Parameter(Mandatory)] [string] $DisposableProfileRoot,
     [string] $Mod,
     [int] $Port = 25570
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'fresh-install-safety.ps1')
 $results = [Collections.Generic.List[object]]::new()
-function Check($name, [scriptblock] $test) {
+function Check($name, [scriptblock] $test, [switch] $NonBlocking) {
     try { $detail = & $test; $results.Add([pscustomobject]@{ Check = $name; Result = 'PASS'; Detail = "$detail" }) }
-    catch { $results.Add([pscustomobject]@{ Check = $name; Result = 'FAIL'; Detail = $_.Exception.Message }) }
+    catch {
+        $results.Add([pscustomobject]@{ Check = $name; Result = 'FAIL'; Detail = $_.Exception.Message })
+        if (-not $NonBlocking) { throw }
+    }
 }
 function Wait-Until([scriptblock] $condition, [int] $seconds, [string] $what) {
     $deadline = (Get-Date).AddSeconds($seconds)
     while ((Get-Date) -lt $deadline) { if (& $condition) { return }; Start-Sleep -Milliseconds 500 }
     throw "timed out waiting for $what"
 }
-$api = 'http://127.0.0.1:25599'
 
-if (Get-Process moddedmc-app, moddedMC, moddedmc-agent -ErrorAction SilentlyContinue) {
-    throw 'Close moddedMC (tray: Quit) first; this test needs a clean start.'
+# No registry/data inspection or writes before actual identity and known-folder admission.
+$profile = [Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
+$localData = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
+$admission = @{
+    Windows = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
+    VirtualMachine = $true # identity-only precheck; validated below before any registry or file writes
+    UserName = [Environment]::UserName
+    GitHubActions = $env:GITHUB_ACTIONS -ceq 'true'
+    RunnerEnvironment = $env:RUNNER_ENVIRONMENT
+    Profile = $profile; ExpectedProfile = $DisposableProfileRoot
+    LocalData = $localData; EnvironmentLocalData = $env:LOCALAPPDATA
+    HasDefaultRoute = $false; HasActiveAdapter = $false; ExistingAppData = $false; ExistingBackup = $false; ExistingInstall = $false
+}
+Assert-FreshInstallProfile @admission
+$admission.VirtualMachine = (Get-CimInstance Win32_ComputerSystem).Model -match 'Virtual Machine'
+# The app may automatically check for app updates. Do not allow a public installer to
+# silently supersede the exact candidate in a fresh-install fixture.
+$admission.HasDefaultRoute = @(Get-NetRoute | Where-Object DestinationPrefix -in @('0.0.0.0/0', '::/0')).Count -gt 0
+$admission.HasActiveAdapter = @(Get-NetAdapter | Where-Object Status -eq 'Up').Count -gt 0
+Assert-FreshInstallProfile @admission
+foreach ($folder in @($profile, (Split-Path $localData -Parent), $localData)) {
+    $item = Get-Item -LiteralPath $folder -Force
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Profile data paths may not be reparse points.' }
+}
+$appData = Join-Path $localData 'gg.devmogged.moddedmc'
+# Inspect directory entries rather than following even a dangling data-directory link.
+$entries = @(Get-ChildItem -LiteralPath $localData -Force)
+$admission.ExistingAppData = @($entries | Where-Object Name -ieq 'gg.devmogged.moddedmc').Count -gt 0
+$admission.ExistingBackup = @($entries | Where-Object Name -ieq 'gg.devmogged.moddedmc.before-fresh-test').Count -gt 0
+foreach ($key in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+                   'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+                   'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
+    if (Test-Path -LiteralPath $key) {
+        foreach ($entry in (Get-ChildItem -LiteralPath $key)) {
+            if ((Get-ItemProperty -LiteralPath $entry.PSPath).DisplayName -ieq 'moddedMC') {
+                $admission.ExistingInstall = $true
+            }
+        }
+    }
+}
+Assert-FreshInstallProfile @admission
+
+if (Get-Process moddedmc-app, moddedMC, moddedmc-agent, moddedmc-server, pack-dev -ErrorAction SilentlyContinue) {
+    throw 'Existing server, agent or app process found; use a new disposable environment.'
+}
+Assert-FreshInstallPorts -Ports @($Port, ($Port + 1), 25599, 25601)
+foreach ($portToCheck in @($Port, ($Port + 1), 25599, 25601)) {
+    $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $portToCheck)
+    try { $probe.Start() } catch { throw "Test port $portToCheck is already occupied." } finally { $probe.Stop() }
+}
+foreach ($inputFile in @($Installer, $Server, $Agent) + @($Mod | Where-Object { $_ })) {
+    if (-not (Test-Path -LiteralPath $inputFile -PathType Leaf)) { throw "Missing supplied candidate file: $inputFile" }
+}
+$root = Join-Path $localData "moddedmc-fresh-$([Guid]::NewGuid().ToString('N'))"
+$api = 'http://127.0.0.1:25599'
+$exe = "$appData\runtime\moddedmc-server.exe"
+$agentExe = "$appData\runtime\moddedmc-agent.exe"
+$listener = $null; $app = $null; $installAttempted = $false
+$previousManifest = [Environment]::GetEnvironmentVariable('MODDEDMC_RUNTIME_MANIFEST', 'Process')
+$previousHome = [Environment]::GetEnvironmentVariable('MODDEDMC_HOME', 'Process')
+
+function Get-OwnedProcess([string] $Name, [string] $Path) {
+    Get-Process -Name $Name -ErrorAction SilentlyContinue | Where-Object {
+        try { $_.Path -ieq $Path } catch { $false }
+    }
+}
+function Test-OwnedPort([string] $Name, [string] $Path, [int] $LocalPort) {
+    $processes = @(Get-OwnedProcess $Name $Path)
+    if ($processes.Count -ne 1) { return $false }
+    $listeners = @(Get-NetTCPConnection | Where-Object { $_.State -eq 'Listen' -and $_.LocalPort -eq $LocalPort })
+    return $listeners.Count -gt 0 -and @($listeners | Where-Object OwningProcess -ne $processes[0].Id).Count -eq 0
+}
+function Test-AgentOwnsPort { Test-OwnedPort 'moddedmc-agent' $agentExe 25599 }
+function Invoke-FreshApi {
+    param([Parameter(Mandatory)] [string] $Path, [string] $Method = 'Get', [string] $ContentType,
+          [string] $Body, [string] $InFile, [int] $TimeoutSec = 10)
+    if (-not (Test-AgentOwnsPort)) { throw 'The expected test agent does not own the local API port.' }
+    $arguments = @{ Uri = "$api$Path"; Method = $Method; TimeoutSec = $TimeoutSec }
+    if ($ContentType) { $arguments.ContentType = $ContentType }
+    if ($PSBoundParameters.ContainsKey('Body')) { $arguments.Body = $Body }
+    if ($InFile) { $arguments.InFile = $InFile }
+    Invoke-RestMethod @arguments
 }
 
-$root = Join-Path ([IO.Path]::GetTempPath()) "moddedmc-fresh-$(Get-Random)"
-$appData = Join-Path $env:LOCALAPPDATA 'gg.devmogged.moddedmc'
-$backup = "$appData.before-fresh-test"
-if (Test-Path $backup) { throw "$backup exists from an earlier run; restore or delete it first." }
-New-Item -ItemType Directory -Force "$root\release", "$root\home" | Out-Null
-if (Test-Path $appData) { Rename-Item $appData $backup }
-$listener = $null; $app = $null
+# Create a new directory, never reuse or rename an existing app data directory.
+New-Item -ItemType Directory -Path $root | Out-Null
 try {
+    New-Item -ItemType Directory "$root\release", "$root\home" | Out-Null
     # A local copy of the release, laid out like the GitHub one.
-    Copy-Item $Server "$root\release\moddedmc-server-windows-x86_64.exe"
-    Copy-Item $Agent "$root\release\moddedmc-agent-windows-x86_64.exe"
+    Copy-Item -LiteralPath $Server "$root\release\moddedmc-server-windows-x86_64.exe"
+    Copy-Item -LiteralPath $Agent "$root\release\moddedmc-agent-windows-x86_64.exe"
     $base = 'http://127.0.0.1:25601/'
     $files = foreach ($role in 'server', 'agent') {
         $path = "$root\release\moddedmc-$role-windows-x86_64.exe"
@@ -53,17 +135,32 @@ try {
         $http = [Net.HttpListener]::new(); $http.Prefixes.Add($prefix); $http.Start()
         while ($true) {
             $context = $http.GetContext()
-            $file = Join-Path $dir ($context.Request.Url.AbsolutePath.TrimStart('/'))
-            if (Test-Path -LiteralPath $file -PathType Leaf) {
-                $bytes = [IO.File]::ReadAllBytes($file)
-                $context.Response.ContentLength64 = $bytes.Length
-                $context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+            $name = $context.Request.Url.AbsolutePath.TrimStart('/')
+            $allowed = @('runtime.json', 'moddedmc-server-windows-x86_64.exe', 'moddedmc-agent-windows-x86_64.exe')
+            if ($name -cin $allowed) {
+                $file = Join-Path $dir $name
+                $stream = [IO.File]::OpenRead($file)
+                try {
+                    $context.Response.ContentLength64 = $stream.Length
+                    $stream.CopyTo($context.Response.OutputStream)
+                } finally { $stream.Dispose() }
             } else { $context.Response.StatusCode = 404 }
             $context.Response.Close()
         }
     }
 
+    Check 'Local runtime fixture is ready' {
+        Wait-Until {
+            try { (Invoke-RestMethod ($base + 'runtime.json') -TimeoutSec 2).version -eq 'v0.0.0-fresh' }
+            catch { $false }
+        } 30 'isolated runtime manifest'
+        'loopback runtime manifest available'
+    }
+
+    $env:MODDEDMC_RUNTIME_MANIFEST = ($base + 'runtime.json')
+    $env:MODDEDMC_HOME = "$root\home"
     Check 'Installer runs silently' {
+        $script:installAttempted = $true
         $p = Start-Process $Installer -ArgumentList '/S', "/D=$root\app" -PassThru -Wait
         if ($p.ExitCode) { throw "exit code $($p.ExitCode)" }
         if (-not (Test-Path "$root\app\moddedMC.exe")) { throw 'moddedMC.exe not installed' }
@@ -71,8 +168,6 @@ try {
     }
 
     Check 'First launch installs the server files' {
-        $env:MODDEDMC_RUNTIME_MANIFEST = "${base}runtime.json"
-        $env:MODDEDMC_HOME = "$root\home"
         $script:app = Start-Process "$root\app\moddedMC.exe" -PassThru
         Wait-Until { (Get-Content "$appData\runtime\version.txt" -ErrorAction SilentlyContinue) -eq 'v0.0.0-fresh' } 120 'version.txt'
         foreach ($role in 'server', 'agent') {
@@ -84,25 +179,28 @@ try {
     }
 
     Check 'The app starts the agent' {
-        Wait-Until { try { Invoke-RestMethod "$api/v1/device" -TimeoutSec 2 | Out-Null; $true } catch { $false } } 60 'the agent'
-        $agentProc = Get-Process moddedmc-agent
-        if ($agentProc.Path -notlike "$appData*") { throw "agent runs from $($agentProc.Path)" }
+        Wait-Until {
+            if (-not (Test-AgentOwnsPort)) { return $false }
+            try { Invoke-FreshApi '/v1/device' -TimeoutSec 2 | Out-Null; $true } catch { $false }
+        } 60 'the test agent'
+        $agentProc = @(Get-OwnedProcess 'moddedmc-agent' $agentExe)[0]
         if (-not (Test-Path "$root\home\agent.toml")) { throw 'agent did not use the fresh home' }
         "pid $($agentProc.Id)"
     }
 
-    $exe = "$appData\runtime\moddedmc-server.exe"
     Check 'Make a server' {
-        Invoke-RestMethod -Method Post "$api/v1/servers" -ContentType application/json `
+        Invoke-FreshApi -Method Post "/v1/servers" -ContentType application/json `
             -Body (@{ name = 'fresh'; exe = $exe; port = $Port } | ConvertTo-Json) | Out-Null
-        ((Invoke-RestMethod "$api/v1/servers") | Where-Object name -eq fresh).state
+        $created = @(Invoke-FreshApi "/v1/servers" | Where-Object name -eq fresh)
+        if ($created.Count -ne 1) { throw 'Fresh server was not created exactly once' }
+        $created[0].state
     }
 
     Check 'Change its settings' {
-        $config = Invoke-RestMethod "$api/v1/servers/fresh/config"
+        $config = Invoke-FreshApi "/v1/servers/fresh/config"
         $config.motd = 'fresh install test'; $config.max_players = 7
-        Invoke-RestMethod -Method Put "$api/v1/servers/fresh/config" -ContentType application/json -Body ($config | ConvertTo-Json -Depth 5) | Out-Null
-        $after = Invoke-RestMethod "$api/v1/servers/fresh/config"
+        Invoke-FreshApi -Method Put "/v1/servers/fresh/config" -ContentType application/json -Body ($config | ConvertTo-Json -Depth 5) | Out-Null
+        $after = Invoke-FreshApi "/v1/servers/fresh/config"
         if ($after.motd -ne 'fresh install test' -or $after.max_players -ne 7) { throw 'settings did not stick' }
         "motd and max players saved"
     }
@@ -110,16 +208,20 @@ try {
     if ($Mod) {
         Check 'Add a drop-in mod' {
             $name = Split-Path $Mod -Leaf
-            Invoke-RestMethod -Method Put "$api/v1/servers/fresh/mods/$name" -InFile $Mod -ContentType application/octet-stream | Out-Null
-            ((Invoke-RestMethod "$api/v1/servers/fresh/mods") | ConvertTo-Json -Compress -Depth 3)
+            Invoke-FreshApi -Method Put "/v1/servers/fresh/mods/$name" -InFile $Mod -ContentType application/octet-stream | Out-Null
+            $staged = @(Invoke-FreshApi "/v1/servers/fresh/mods" | Where-Object file -ceq $name)
+            if ($staged.Count -ne 1 -or $staged[0].bytes -ne (Get-Item -LiteralPath $Mod).Length) { throw 'Drop-in mod was not staged exactly once' }
+            $staged[0] | ConvertTo-Json -Compress -Depth 3
         }
     }
 
-    Check 'Start it and join (server list ping)' {
-        Invoke-RestMethod -Method Post "$api/v1/servers/fresh/start" | Out-Null
-        Wait-Until { ((Invoke-RestMethod "$api/v1/servers") | Where-Object name -eq fresh).state -eq 'running' } 120 'running'
+    Check 'Start it and check the server list response' {
+        Invoke-FreshApi -Method Post "/v1/servers/fresh/start" | Out-Null
+        Wait-Until { ((Invoke-FreshApi "/v1/servers") | Where-Object name -eq fresh).state -eq 'running' } 120 'running'
         $reply = $null
         Wait-Until {
+            if (-not (Test-OwnedPort 'moddedmc-server' $exe $Port)) { return $false }
+            $c = $null
             try {
                 $c = [Net.Sockets.TcpClient]::new('127.0.0.1', $Port); $s = $c.GetStream(); $s.ReadTimeout = 5000
                 $host_ = [Text.Encoding]::ASCII.GetBytes('127.0.0.1')
@@ -127,56 +229,53 @@ try {
                 $s.Write([byte[]]($body.Length) + $body, 0, $body.Length + 1); $s.Write([byte[]](0x01, 0x00), 0, 2)
                 $buf = New-Object byte[] 4096; $n = 0
                 do { $k = $s.Read($buf, $n, $buf.Length - $n); $n += $k } while ($k -gt 0 -and $n -lt 200)
-                $c.Close(); $script:reply = [Text.Encoding]::UTF8.GetString($buf, 0, $n); $true
-            } catch { $false }
+                $script:reply = [Text.Encoding]::UTF8.GetString($buf, 0, $n); $true
+            } catch { $false } finally { if ($c) { $c.Dispose() } }
         } 60 'a ping reply'
         if ($script:reply -notmatch 'fresh install test') { throw "ping reply lacks the motd: $($script:reply)" }
         'answers with the new motd'
     }
 
-    Check 'Uses the C runtime it ships with' {
-        # A fresh PC may lack the VC++ redistributable; nothing we ship may import it.
+    Check 'C-runtime marker smoke' {
+        # Fast string smoke only; not a complete PE dependency analysis.
         $missing = foreach ($p in $exe, "$appData\runtime\moddedmc-agent.exe", "$root\app\moddedMC.exe") {
             $bytes = [IO.File]::ReadAllBytes($p); $text = [Text.Encoding]::ASCII.GetString($bytes)
             if ($text -match 'VCRUNTIME140\.dll') { Split-Path $p -Leaf }
         }
         if ($missing) { throw "needs VCRUNTIME140.dll: $($missing -join ', ')" }
-        'none needs VCRUNTIME140.dll'
+        'no literal VCRUNTIME140.dll marker found'
     }
 
-    Check 'Join addresses' {
-        $a = Invoke-RestMethod "$api/v1/servers/fresh/addresses"
-        "$(($a.addresses | ForEach-Object { "$($_.kind)=$($_.address)" }) -join ', '); playit: $($a.playit)"
-    }
-
-    Check 'playit sign-in link' {
-        $s = Invoke-RestMethod "$api/v1/playit"
-        if ($s.signed_in) { return 'already signed in (an existing playit sign-in on this PC was reused)' }
-        $c = Invoke-RestMethod -Method Post "$api/v1/playit/claim"
-        if ($c.url -notmatch '^https://playit\.gg/claim/[0-9a-f]{10}$') { throw "bad link $($c.url)" }
-        "link $($c.url) (not opened)"
-    }
-
-    Check 'Quit stops everything' {
-        Invoke-RestMethod -Method Post "$api/v1/shutdown" | Out-Null
-        Wait-Until { -not (Get-Process moddedmc-agent, moddedmc-server -ErrorAction SilentlyContinue) } 60 'the agent and server to exit'
+    Check 'Quit stops the test processes' {
+        Invoke-FreshApi -Method Post "/v1/shutdown" | Out-Null
+        Wait-Until { -not (Get-OwnedProcess 'moddedmc-agent' $agentExe) -and -not (Get-OwnedProcess 'moddedmc-server' $exe) } 60 'the test agent and server to exit'
         'agent and server exited'
     }
-} finally {
-    if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }
-    Remove-Item Env:MODDEDMC_RUNTIME_MANIFEST, Env:MODDEDMC_HOME -ErrorAction SilentlyContinue
-    if ($listener) { Stop-Job $listener; Remove-Job $listener -Force }
-    Check 'Uninstaller runs silently' {
-        $uninstaller = "$root\app\uninstall.exe"
-        if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw 'uninstall.exe not installed' }
-        $p = Start-Process $uninstaller -ArgumentList '/S' -PassThru -Wait
-        if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
-        Wait-Until { -not (Test-Path "$root\app\moddedMC.exe") } 30 'files to go'
-        "exit code $($p.ExitCode)"
+} catch {
+    if ($results.Result -notcontains 'FAIL') {
+        $results.Add([pscustomobject]@{ Check = 'Rehearsal setup'; Result = 'FAIL'; Detail = $_.Exception.Message })
     }
-    Remove-Item -Recurse -Force $appData -ErrorAction SilentlyContinue
-    if (Test-Path $backup) { Rename-Item $backup $appData }
-    Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
+    Write-Warning 'Stopped at the first failure; remaining smoke checks did not run.'
+} finally {
+    if ($app -and -not $app.HasExited) { Stop-Process -InputObject $app -Force -ErrorAction SilentlyContinue }
+    foreach ($process in @(Get-OwnedProcess 'moddedmc-agent' $agentExe) + @(Get-OwnedProcess 'moddedmc-server' $exe)) {
+        Stop-Process -InputObject $process -Force -ErrorAction SilentlyContinue
+    }
+    [Environment]::SetEnvironmentVariable('MODDEDMC_RUNTIME_MANIFEST', $previousManifest, 'Process')
+    [Environment]::SetEnvironmentVariable('MODDEDMC_HOME', $previousHome, 'Process')
+    if ($listener) { Stop-Job $listener; Remove-Job $listener -Force }
+    if ($installAttempted) {
+        Check 'Uninstaller runs silently' {
+            $uninstaller = "$root\app\uninstall.exe"
+            if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw 'uninstall.exe not installed' }
+            $p = Start-Process $uninstaller -ArgumentList '/S' -PassThru -Wait
+            if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
+            Wait-Until { -not (Test-Path "$root\app\moddedMC.exe") } 30 'files to go'
+            "exit code $($p.ExitCode)"
+        } -NonBlocking
+    }
+    # The GUID scratch directory is ours. Never remove or rename the Windows app data folder.
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
 $results | Format-Table -AutoSize -Wrap
 if ($results.Result -contains 'FAIL') { exit 1 }
