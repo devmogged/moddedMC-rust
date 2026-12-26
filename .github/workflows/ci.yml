@@ -279,33 +279,6 @@ jobs:
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-combat-target"
           bash scripts/qualify-alex-combat.sh "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
-      - name: Verify native biome acceptance on the exact host
-        if: github.event_name == 'pull_request' && github.event.pull_request.number == 4994 && github.event.pull_request.draft == true && github.head_ref == 'dot/native-biomes-acceptance-matrix' && github.event.pull_request.head.repo.full_name == github.repository
-        timeout-minutes: 25
-        shell: bash
-        env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          product=88f447b7ff980194877b370b248addda5f8040b3
-          engine=876ed03cefe10107e595fd8aafaf137ba7d39b6f
-          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
-          git fetch --no-tags --depth=2 origin "$PR_HEAD"
-          merged=$(git rev-parse HEAD)
-          mapfile -t parents < <(git cat-file -p "$merged" | awk '/^parent /{print $2} /^$/{exit}')
-          [[ ${#parents[@]} == 2 && "${parents[1]}" == "$PR_HEAD" ]]
-          test "$(git rev-parse "$PR_HEAD^")" = "$product"
-          test "$(git diff --name-only "$product" "$PR_HEAD")" = ".github/workflows/ci.yml"
-          git diff --exit-code
-          trap 'git checkout --quiet --detach "$merged"' EXIT
-          git checkout --quiet --detach "$product"
-          test "$(git rev-parse HEAD)" = "$product"
-          test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$engine"
-          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$engine"
-          printf 'Exact app %s engine %s\n' "$product" "$engine"
-          (cd engine && cargo build --locked -p pack-dev)
-          python3 scripts/qualify_native_biomes.py --server "$PWD/engine/target/debug/pack-dev" --run-name "ci-native-biomes-${product:0:12}"
-          git diff --exit-code -- Cargo.lock engine/Cargo.lock tests/fixtures/host-native-biomes/Cargo.lock
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
         working-directory: engine
