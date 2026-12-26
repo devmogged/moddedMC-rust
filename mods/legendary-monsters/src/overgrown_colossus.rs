@@ -4,7 +4,9 @@ use std::collections::HashMap;
 
 use fastnbt::Value;
 use moddedmc_api::{
-    RegistrationError, Registry, content::World, entities::Entity,
+    RegistrationError, Registry,
+    content::World,
+    entities::Entity,
     mob_ai::{Goal, goal_control, goal_phase},
     mobs, tags,
 };
