@@ -261,9 +261,8 @@ expect \bRFHELD_WARM_REFUSALS_RETAINED$
 client-step 8 close_screen
 client assert_no_render_errors
 client disconnect
-stop
+restart
 
-start
 cmd forceload add 1024 1024 1055 1039
 tick 30
 cmd execute if loaded 1024 100 1024 if loaded 1055 100 1039 if loaded 1028 100 1028 run say RFHELD_COLD_LOADED
