@@ -20,20 +20,23 @@ def age(child, remaining=23996):
             + f"  ok: Ravager has the following entity data: {remaining}\n")
 
 
+def marker(name):
+    return f"> await-cmd 15 {name}$ && execute if entity @e[tag=check] run say {name}\n  ok: [Server] {name}\n"
+
+
 def complete(cold=None):
     if cold is None:
         cold = IDS
-    text = f"> start\n  ok: [Server] {MARKERS[0]}\n> stop\n"
-    text += f"> start\n  ok: [Server] {MARKERS[1]}\n"
+    text = "> start\n" + marker(MARKERS[0]) + "> stop\n"
+    text += "> start\n" + marker(MARKERS[1])
     for child in CHILDREN:
         text += age(child) + uuid(child)
-    text += f"  ok: [Server] {MARKERS[2]}\n> stop\n> start\n"
+    text += marker(MARKERS[2]) + "> stop\n> start\n"
     for child in CHILDREN:
         text += uuid(child, cold[child])
-    text += f"  ok: [Server] {MARKERS[3]}\n> stop\n"
+    text += marker(MARKERS[3]) + "> stop\n"
     text += f"[scenario] packaged-assets-only: 3 complete normal boots, 0 local asset JAR admission/failure lines, log SHA256={DIGEST}\n"
     return text + "all checks passed; log: own/scenario.log\n"
-
 
 class FamilyReceiptTests(unittest.TestCase):
     def test_actual_identity_and_age_shape(self):
@@ -47,7 +50,8 @@ class FamilyReceiptTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify(complete(changed), LOG)
         duplicate = complete().replace(uuid(CHILDREN[-1]), uuid(CHILDREN[-1], IDS[CHILDREN[0]]))
-        for bad in (duplicate, complete().replace(uuid(CHILDREN[0]), "", 1)):
+        zero = complete().replace(uuid(CHILDREN[0]), uuid(CHILDREN[0], (0, 0, 0, 0)))
+        for bad in (duplicate, zero, complete().replace(uuid(CHILDREN[0]), "", 1)):
             with self.assertRaises(ValueError):
                 verify(bad, LOG)
 
@@ -58,6 +62,22 @@ class FamilyReceiptTests(unittest.TestCase):
                     complete().replace("  ok: Ravager has the following entity data: [I;", "not-ok [I;", 1)):
             with self.assertRaises(ValueError):
                 verify(bad, LOG)
+
+    def test_markers_and_child_reads_must_be_in_real_boot(self):
+        base = complete()
+        # Every marker, UUID and hash can be intact and ordered but in a
+        # different boot. Such a transcript is not cold-before/after proof.
+        bad = base.replace("> stop\n> start\n" + marker(MARKERS[1]),
+                           marker(MARKERS[1]) + "> stop\n> start\n", 1)
+        with self.assertRaises(ValueError):
+            verify(bad, LOG)
+        bad = base.replace(marker(MARKERS[2]) + "> stop\n> start\n",
+                           marker(MARKERS[2]), 1).replace(marker(MARKERS[3]), "> stop\n> start\n" + marker(MARKERS[3]), 1)
+        with self.assertRaises(ValueError):
+            verify(bad, LOG)
+        bad = base.replace(marker(MARKERS[1]), "  ok: [Server] " + MARKERS[1] + "\n", 1)
+        with self.assertRaises(ValueError):
+            verify(bad, LOG)
 
     def test_packaged_only_exact_normal_receipts(self):
         for bad in (complete().replace(DIGEST, "0" * 64),

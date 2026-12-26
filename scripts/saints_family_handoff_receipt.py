@@ -19,6 +19,7 @@ UUID_COMMAND = re.compile(r"^>\s*await-cmd\b.*&& data get entity @e\[tag=(" + NA
 AGE_COMMAND = re.compile(r'^>\s*await-cmd\b.*&& data get entity @e\[tag=(' + NAME + r'),limit=1\] data\."saintsdragons:growth"\.remaining$')
 UUID_REPLY = re.compile(r"following entity data: \[I;\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\]$")
 AGE_REPLY = re.compile(r"following entity data: (\d+)$")
+MARKER_COMMAND = re.compile(r"^>\s*await-cmd\b.*&& execute .* run say (" + "|".join(MARKERS) + r")$")
 PACKAGED = re.compile(r"\[scenario\] packaged-assets-only: 3 complete normal boots, 0 local asset JAR admission/failure lines, log SHA256=([a-fA-F0-9]{64})$")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 LIMIT = 64 << 20
@@ -29,6 +30,8 @@ def verify(transcript, log):
     ages = {}
     markers = []
     boots = []
+    boot_number = 0
+    active_boot = None
     packaged = []
     success = 0
     pending = None
@@ -36,44 +39,67 @@ def verify(transcript, log):
         line = ANSI.sub("", raw).strip()
         if line.startswith(">"):
             if pending is not None:
-                raise ValueError("missing actual child data receipt")
-            if line in ("> start", "> stop"):
-                boots.append(line[2:])
-            match = UUID_COMMAND.fullmatch(line)
-            if match:
+                raise ValueError("missing actual family command receipt")
+            if line == "> start":
+                if active_boot is not None:
+                    raise ValueError("overlapping boots")
+                boot_number += 1
+                active_boot = boot_number
+                boots.append("start")
+            elif line == "> stop":
+                if active_boot is None:
+                    raise ValueError("stop without active boot")
+                active_boot = None
+                boots.append("stop")
+            elif match := MARKER_COMMAND.fullmatch(line):
+                marker = match[1]
+                if (len(markers) >= len(MARKERS) or marker != MARKERS[len(markers)]
+                        or active_boot != (1, 2, 2, 3)[len(markers)]):
+                    raise ValueError("family marker not in its declared boot/order")
+                pending = ("marker", marker)
+            elif match := UUID_COMMAND.fullmatch(line):
+                if active_boot not in (2, 3) or len(markers) != active_boot:
+                    raise ValueError("child identity read not in its declared boot")
                 pending = ("uuid", match[1])
             elif match := AGE_COMMAND.fullmatch(line):
+                if active_boot != 2 or len(markers) != 2:
+                    raise ValueError("child age read not in birth boot")
                 pending = ("age", match[1])
             continue
         if line.startswith("ok:"):
-            if pending is not None:
-                kind, child = pending
-                pending = None
-                if kind == "uuid":
-                    match = UUID_REPLY.search(line)
-                    if match is None or len(markers) not in (2, 3):
-                        raise ValueError("invalid or misplaced actual child UUID receipt")
-                    uuid = tuple(int(part) for part in match.groups())
-                    if any(part < -(1 << 31) or part >= (1 << 31) for part in uuid):
-                        raise ValueError("child UUID component outside signed int range")
-                    identity[child].append((len(markers), uuid))
-                else:
-                    match = AGE_REPLY.search(line)
-                    if match is None or len(markers) != 2 or child in ages:
-                        raise ValueError("invalid or misplaced actual birth age")
-                    remaining = int(match[1])
-                    if not 23900 <= remaining <= 24000:
-                        raise ValueError("unexpected newborn age")
-                    ages[child] = remaining
-            for marker in MARKERS:
-                if line.endswith(marker):
-                    markers.append(marker)
-                    break
+            if pending is None:
+                continue
+            kind, child = pending
+            pending = None
+            if kind == "marker":
+                if not line.endswith(child):
+                    raise ValueError("actual family marker reply does not match its command")
+                markers.append(child)
+            elif kind == "uuid":
+                match = UUID_REPLY.search(line)
+                if match is None:
+                    raise ValueError("invalid actual child UUID receipt")
+                uuid = tuple(int(part) for part in match.groups())
+                if not any(uuid) or any(part < -(1 << 31) or part >= (1 << 31) for part in uuid):
+                    raise ValueError("invalid child UUID")
+                identity[child].append((active_boot, uuid))
+            else:
+                match = AGE_REPLY.search(line)
+                if match is None or child in ages:
+                    raise ValueError("invalid actual birth age")
+                remaining = int(match[1])
+                if not 23900 <= remaining <= 24000:
+                    raise ValueError("unexpected newborn age")
+                ages[child] = remaining
         elif match := PACKAGED.fullmatch(line):
+            if active_boot is not None:
+                raise ValueError("packaged-only receipt before stop")
             packaged.append(match[1].lower())
         elif line.startswith("all checks passed; log:"):
+            if active_boot is not None:
+                raise ValueError("scenario success before stop")
             success += 1
-    if (pending is not None or boots != ["start", "stop"] * 3
+    if (pending is not None or active_boot is not None or boots != ["start", "stop"] * 3
             or markers != list(MARKERS) or success != 1):
         raise ValueError("missing, repeated or out-of-order actual family/boot witness")
     if packaged != [hashlib.sha256(log).hexdigest()]:
@@ -87,7 +113,6 @@ def verify(transcript, log):
     if len(set(actual.values())) != 5 or set(actual.values()) & PARENTS:
         raise ValueError("children did not have five distinct new UUIDs")
     return actual, ages
-
 
 def read(path):
     if not 0 < path.stat().st_size <= LIMIT:

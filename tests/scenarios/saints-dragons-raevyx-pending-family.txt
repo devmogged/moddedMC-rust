@@ -81,23 +81,23 @@ await 10 Added tag
 cmd tag @e[tag=ra_three_child,tag=!ra_child_3a,tag=!ra_child_3b,sort=nearest,limit=1] add ra_child_3c
 await 10 Added tag
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_2a] if data entity @e[tag=ra_child_2a,limit=1] {Health:60.0f,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18971,18972,18973,18974]}}} if data entity @e[tag=ra_child_2a,limit=1] data."saintsdragons:growth".remaining
-await-cmd 15 60(?:\.0)?$ && attribute @e[tag=ra_child_2a,limit=1] minecraft:max_health get
+await-cmd 15 (?:^|\s)60(?:\.0+)?$ && attribute @e[tag=ra_child_2a,limit=1] minecraft:max_health get
 await-cmd 15 following entity data: (?:239[0-9]{2}|24000)$ && data get entity @e[tag=ra_child_2a,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_2a,limit=1] UUID
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_2b] if data entity @e[tag=ra_child_2b,limit=1] {Health:60.0f,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18971,18972,18973,18974]}}} if data entity @e[tag=ra_child_2b,limit=1] data."saintsdragons:growth".remaining
-await-cmd 15 60(?:\.0)?$ && attribute @e[tag=ra_child_2b,limit=1] minecraft:max_health get
+await-cmd 15 (?:^|\s)60(?:\.0+)?$ && attribute @e[tag=ra_child_2b,limit=1] minecraft:max_health get
 await-cmd 15 following entity data: (?:239[0-9]{2}|24000)$ && data get entity @e[tag=ra_child_2b,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_2b,limit=1] UUID
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_3a] if data entity @e[tag=ra_child_3a,limit=1] {Health:60.0f,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18981,18982,18983,18984]}}} if data entity @e[tag=ra_child_3a,limit=1] data."saintsdragons:growth".remaining
-await-cmd 15 60(?:\.0)?$ && attribute @e[tag=ra_child_3a,limit=1] minecraft:max_health get
+await-cmd 15 (?:^|\s)60(?:\.0+)?$ && attribute @e[tag=ra_child_3a,limit=1] minecraft:max_health get
 await-cmd 15 following entity data: (?:239[0-9]{2}|24000)$ && data get entity @e[tag=ra_child_3a,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_3a,limit=1] UUID
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_3b] if data entity @e[tag=ra_child_3b,limit=1] {Health:60.0f,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18981,18982,18983,18984]}}} if data entity @e[tag=ra_child_3b,limit=1] data."saintsdragons:growth".remaining
-await-cmd 15 60(?:\.0)?$ && attribute @e[tag=ra_child_3b,limit=1] minecraft:max_health get
+await-cmd 15 (?:^|\s)60(?:\.0+)?$ && attribute @e[tag=ra_child_3b,limit=1] minecraft:max_health get
 await-cmd 15 following entity data: (?:239[0-9]{2}|24000)$ && data get entity @e[tag=ra_child_3b,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_3b,limit=1] UUID
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_3c] if data entity @e[tag=ra_child_3c,limit=1] {Health:60.0f,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18981,18982,18983,18984]}}} if data entity @e[tag=ra_child_3c,limit=1] data."saintsdragons:growth".remaining
-await-cmd 15 60(?:\.0)?$ && attribute @e[tag=ra_child_3c,limit=1] minecraft:max_health get
+await-cmd 15 (?:^|\s)60(?:\.0+)?$ && attribute @e[tag=ra_child_3c,limit=1] minecraft:max_health get
 await-cmd 15 following entity data: (?:239[0-9]{2}|24000)$ && data get entity @e[tag=ra_child_3c,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_3c,limit=1] UUID
 await-cmd 15 RA_FAMILY_BORN_SAVED$ && execute if entity @e[tag=ra_two_child] if entity @e[tag=ra_three_child] run say RA_FAMILY_BORN_SAVED
