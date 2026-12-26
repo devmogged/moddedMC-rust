@@ -409,12 +409,8 @@ fn spawned(_: World<'_>, e: Entity<'_>, _: u8, group: u64, claimed: bool) -> boo
     s.save(e);
     true
 }
-fn surface_depth(y: i32) -> bool {
-    (50..=63).contains(&y)
-}
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    // Vanilla overworld sea level is 63; the ABI does not expose custom sea levels.
-    surface_depth(check.position.y)
+    super::semi_aquatic::surface_spawn_height(check.position.y, world.sea_level())
         && water(world, check.position)
         && water(
             world,
@@ -439,6 +435,7 @@ fn death(_: World<'_>, e: Entity<'_>) {
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Raycast)?;
+    content::require()?.require_extension(WorldExtension::MobWorldQueries)?;
     moddedmc_api::worldgen_lookup::require()?;
     mobs::require_fish_buckets()?.require_preserved_data()?;
     mobs::require_loot()?.require_select_default()?;
