@@ -2,7 +2,7 @@
   "version": 1,
   "coordinates": "citadel_model_pixels_radians",
   "texture_size": [64,32],
-  "textures": ["minecraft:textures/entity/pig/pig_temperate.png"],
+  "textures": ["neutral_rig_scene:textures/entity/checker.png"],
   "scale": 1.5,
   "parts": [
     {"name":"stem","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[0,0],"origin":[-1,-12,-1],"size":[2,10,2],"inflate":0,"mirror":false}]},
