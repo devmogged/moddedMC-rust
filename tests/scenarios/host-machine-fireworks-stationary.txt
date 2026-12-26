@@ -1,0 +1,124 @@
+# Exact game-only stationary native rocket payment. Build the native fixture
+# in tests/fixtures/host-machine-fireworks and supply only its ordinary MMC.
+start
+await 20 abi_machine_fireworks ready
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 2992 2992 3071 3023
+await-cmd 30 ^Test passed$ && execute if loaded 3004 160 3004 if loaded 3020 160 3004
+cmd fill 2998 159 2998 3056 159 3009 minecraft:stone
+cmd fill 2998 160 2998 3056 170 3009 minecraft:air
+cmd setblock 3004 160 3004 abi_machine_fireworks:site[facing=east]
+cmd setblock 3003 160 3004 abi_machine_fireworks:ledger
+cmd data merge block 3004 160 3004 {Witness:41}
+cmd data merge block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2}}
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2}}
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}]
+cmd abi_rocket_stationary_refuse
+await 20 abi rocket action=3 passed=true
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2}}
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}]
+
+# Actual default rocket from a paid owned-cell decision, not a player-use control.
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3008.5 160 3008.5
+await 12 \[bot\] teleported to .*3008\.5.*3008\.5
+cmd tick rate 5
+cmd abi_rocket_stationary_fire
+await 20 abi rocket action=4 passed=true
+await 12 \[bot\] sound: entity.firework_rocket.launch
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1}},x=3005.1,y=160.4,z=3004.1,dx=0.8,dy=1.7,dz=0.8]
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1}}
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1}},x=3003.5,y=162,z=3002.5,dx=4,dy=30,dz=4]
+cmd tick rate 20
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket]
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1}}
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}]
+bot quit
+
+# New synthetic marked inventory for the interrupted payment sequence.
+cmd data merge block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}}
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}}
+cmd abi_rocket_stationary_refuse
+await 20 abi rocket action=3 passed=true
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}}
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}]
+cmd save-all flush
+await 30 Saved the game
+stop
+
+# Kill the exact game host before any durable decision; the source must survive.
+start-crash host_before_transfer_commit
+await 20 abi_machine_fireworks ready
+await-cmd 30 ^Test passed$ && execute if loaded 3004 160 3004 if loaded 3020 160 3004
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}}
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}]
+cmd abi_rocket_stationary_fire
+await-crash 45
+expect injected process termination at host_before_transfer_commit
+
+# The committed decision must be recovered, even if retirement is interrupted twice.
+start-crash host_after_transfer_commit
+await 20 abi_machine_fireworks ready
+await-cmd 30 ^Test passed$ && execute if loaded 3004 160 3004 if loaded 3020 160 3004
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}}
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}]
+cmd abi_rocket_stationary_fire
+await-crash 45
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash 45
+expect injected process termination at host_before_transfer_retirement
+recover-crash host_before_transfer_retirement
+await-crash 45
+expect injected process termination at host_before_transfer_retirement
+
+# The output record has reached disk, but publication acknowledgement is not yet durable.
+start-crash host_after_drop_entity_persist
+await-crash 45
+expect injected process termination at host_after_drop_entity_persist
+start-crash host_after_drop_entity_persist
+await-crash 45
+expect injected process termination at host_after_drop_entity_persist
+
+# Freeze native travel before the first game tick so the exact published record
+# and its UUID/lifetime can be inspected without spending the rocket's short life.
+start frozen
+await 20 abi_machine_fireworks ready
+await-cmd 30 ^Test passed$ && execute if loaded 3004 160 3004 if loaded 3020 160 3004
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},x=3005.5,y=160.5,z=3004.5,distance=..2]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:firework_rocket]
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}]
+await-cmd 10 ^Test passed$ && execute if data entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},limit=1] {Life:0,ShotAtAngle:0b,Pos:[3005.5d,160.5d,3004.5d]}
+await-cmd 10 Firework Rocket has the following entity data: (4[0-9]|5[01])$ && data get entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},limit=1] LifeTime
+await-cmd 10 Firework Rocket has the following entity data: \[I; && data get entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},limit=1] UUID
+stop
+
+# A second cold, frozen boot sees the same exact UUID, not a second launch.
+start frozen
+await 20 abi_machine_fireworks ready
+await-cmd 30 ^Test passed$ && execute if loaded 3004 160 3004 if loaded 3020 160 3004
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},x=3005.5,y=160.5,z=3004.5,distance=..2]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:firework_rocket]
+await-cmd 10 Firework Rocket has the following entity data: (4[0-9]|5[01])$ && data get entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},limit=1] LifeTime
+await-cmd 10 Firework Rocket has the following entity data: \[I; && data get entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},limit=1] UUID
+cmd tick unfreeze
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket]
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}}
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}]
+stop
+
+# Expiry must not make a retired publication reappear on a later cold start.
+start
+await 20 abi_machine_fireworks ready
+await-cmd 30 ^Test passed$ && execute if loaded 3004 160 3004 if loaded 3020 160 3004
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}}
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}]
+stop
+reject-log (?i)panicked at|\btrapped\b|failed to register|transfer recovery failed|\[bot\].*(error|failed)|abi rocket action=\d+ passed=false
