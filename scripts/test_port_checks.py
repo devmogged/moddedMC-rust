@@ -60,17 +60,17 @@ class CohortChecks(unittest.TestCase):
         data.write_bytes(b"fixture\n")
         scene = self.repo / "tests" / "client" / "demo.txt"
         scene.parent.mkdir(parents=True)
-        scene.write_text("config-file ../owned.toml demo.toml\n", encoding="utf-8")
+        scene.write_text("# packages: demo\nconfig-file ../owned.toml demo.toml\n", encoding="utf-8")
         dep = self.repo / "tests" / "owned.toml"
         dep.write_bytes(b"owner\n")
         git("add", "check.txt", "tests")
         git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "tracked")
         oid = git("rev-parse", "HEAD")
         self.assertEqual(q.tracked(self.repo, oid, "check.txt"), data)
-        q.stock_fixture_inputs(self.repo, oid, scene)
+        q.stock_fixture_inputs(self.repo, oid, scene, ["demo"])
         dep.write_text("changed\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "regular file"):
-            q.stock_fixture_inputs(self.repo, oid, scene)
+            q.stock_fixture_inputs(self.repo, oid, scene, ["demo"])
         data.write_bytes(b"new bytes\n")
         with self.assertRaisesRegex(ValueError, "regular file"):
             q.tracked(self.repo, oid, "check.txt")
