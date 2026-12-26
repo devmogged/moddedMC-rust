@@ -119,8 +119,7 @@ class ClientTrials(unittest.TestCase):
                                             + " files=34\n", encoding="utf-8")
         self.assertEqual([item["verified_linux_native_mirror"] for item in verify(linux_natives=mirror)], [pin, pin])
         self.assertFalse((trial / "case-1/launcher.log").exists())
-        (first / "client/ready.json").write_text(json.dumps({"protocol": 1, "host": "127.0.0.1", "pid": 123}),
-                                                 encoding="utf-8")
+        self.assertFalse((first / "client/ready.json").exists())
         with self.assertRaisesRegex(ValueError, "actual JVM software audio stream"):
             verify(headless_audio="pulse")
         with (first / "launcher.log").open("a", encoding="utf-8") as log:
@@ -128,6 +127,12 @@ class ClientTrials(unittest.TestCase):
                       "mixer=unmuted-uncorked capture=none\n")
         self.assertEqual([item["verified_headless_audio"] for item in verify(headless_audio="pulse")],
                          ["pulse", "pulse"])
+        origin_log = first / "launcher.log"
+        valid_log = origin_log.read_text(encoding="utf-8")
+        origin_log.write_text(valid_log.replace("game-pid=123", "game-pid=124"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "actual JVM software audio stream"):
+            verify(headless_audio="pulse")
+        origin_log.write_text(valid_log, encoding="utf-8")
         self.assertFalse((trial / "case-1/launcher.log").exists())
         with self.assertRaisesRegex(ValueError, "aggregate exit"):
             verify(code=1)
@@ -189,16 +194,19 @@ class ClientTrials(unittest.TestCase):
                     importer_cohort.stock_headless_audio({"headless_audio": "pulse"})
         origin = self.root / "audio-origin"
         (origin / "client").mkdir(parents=True)
-        (origin / "client/ready.json").write_text(json.dumps({"protocol": 1, "host": "127.0.0.1", "pid": 123}),
-                                                   encoding="utf-8")
+        self.assertFalse((origin / "client/ready.json").exists())
         log = origin / "launcher.log"
         marker = "[stock-audio] backend=pulse sink=mmc_stock stream=1 game-pid=123 mixer=unmuted-uncorked capture=none\n"
-        for raw in ("", marker.replace("pid=123", "pid=124"), marker.replace("unmuted", "muted"), marker + marker):
+        for raw in ("", marker.replace("pid=123", "pid=0"), marker.replace("unmuted", "muted"), marker + marker):
             log.write_text(raw, encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "actual JVM software audio stream"):
                 port_clients.stock_headless_audio_receipt(origin, "pulse")
         log.write_text("normal startup\n" + marker, encoding="utf-8")
         port_clients.stock_headless_audio_receipt(origin, "pulse")
+        port_clients.stock_headless_audio_receipt(origin, "pulse", 123)
+        with self.assertRaisesRegex(ValueError, "actual JVM software audio stream"):
+            port_clients.stock_headless_audio_receipt(origin, "pulse", 124)
+        self.assertFalse((origin / "client/ready.json").exists())
         port_clients.stock_headless_audio_receipt(origin, None)
 
     def test_explicit_linux_native_mirror_pin_and_actual_launcher_receipt(self):

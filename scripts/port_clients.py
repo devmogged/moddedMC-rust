@@ -295,25 +295,22 @@ def stock_native_mirror_receipt(log, spec):
     _stock_require(marks and all(line == marker for line in marks), "stock launcher did not verify the planned Linux native mirror")
 
 
-def stock_headless_audio_receipt(origin, mode):
+def stock_headless_audio_receipt(origin, mode, expected_pid=None):
     if mode is None:
         return
     _stock_require(mode == "pulse", "unreviewed software audio mode")
-    ready = port_jar.safe_path(origin / "client/ready.json")
-    with ready.open("rb") as stream:
-        raw = stream.read(4097)
-    _stock_require(len(raw) <= 4096, "oversized actual audio readiness receipt")
-    data = json.loads(raw)
-    _stock_require(isinstance(data, dict) and data.get("protocol") == 1
-                   and data.get("host") == "127.0.0.1" and type(data.get("pid")) is int
-                   and data["pid"] > 0, "invalid actual audio readiness receipt")
+    # The reviewed launcher checks the live, fresh readiness protocol and
+    # exact JVM PID before emitting this marker. The testkit removes that
+    # transient readiness file on normal exit; do not require it afterwards.
+    # Batch callers additionally have the authenticated retained launch PID.
     with port_jar.safe_path(origin / "launcher.log").open("rb") as stream:
         marks = [line.strip() for line in stream if line.strip().startswith(b"[stock-audio]")]
     match = re.fullmatch(
         rb"\[stock-audio\] backend=pulse sink=mmc_stock stream=[0-9]+ game-pid=([0-9]+) "
         rb"mixer=unmuted-uncorked capture=none", marks[0],
     ) if len(marks) == 1 else None
-    _stock_require(match is not None and int(match[1]) == data["pid"],
+    _stock_require(match is not None and int(match[1]) > 0
+                   and (expected_pid is None or (type(expected_pid) is int and int(match[1]) == expected_pid)),
                    "stock launcher did not verify the actual JVM software audio stream")
 
 
@@ -326,7 +323,20 @@ def stock_boots(report, trial, kit, scene, *, launcher_origin=None, companion_sh
     origin = run if launcher_origin is None else launcher_origin
     _stock_require(port_jar.safe_path(origin / "launcher.log").is_file(), "actual stock launcher log missing")
     stock_native_mirror_receipt(origin / "launcher.log", linux_natives)
-    stock_headless_audio_receipt(origin, headless_audio)
+    if headless_audio is not None:
+        launch = report.get("client_launch")
+        if launch is None:
+            # Ordinary fresh reports intentionally omit the batch-only launch
+            # field. Only their own reviewed launcher log has live authority.
+            _stock_require(origin == run, "missing authenticated reused audio launch")
+            audio_pid = None
+        else:
+            _stock_require(isinstance(launch, dict) and type(launch.get("pid")) is int
+                           and launch["pid"] > 0 and isinstance(launch.get("origin"), str)
+                           and port_jar.safe_path(Path(launch["origin"]), directory=True).resolve(strict=True) == origin,
+                           "invalid authenticated audio launch origin")
+            audio_pid = launch["pid"]
+        stock_headless_audio_receipt(origin, headless_audio, audio_pid)
     if origin == run:
         _stock_require("launcher.log" in report["artifacts"], "actual launcher log not in this report")
     else:
