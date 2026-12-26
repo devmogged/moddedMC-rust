@@ -47,20 +47,38 @@ public final class SpatialProbes {
     static JsonObject cellDiagnostic(Minecraft mc, BlockPos pos, String type) {
         if (mc.level == null) return Wire.object("level", false);
         int matches = 0;
+        int trackedOfType = 0;
         Entity nearest = null;
         double distance = Double.POSITIVE_INFINITY;
+        // Failure-only, bounded identities from the same live render iteration.
+        var nearestEight = new java.util.ArrayList<Entity>(8);
+        var center = Vec3.atCenterOf(pos);
         for (Entity entity : mc.level.entitiesForRendering()) {
             if (entity.isRemoved() || !type.equals(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString()))
                 continue;
+            trackedOfType++;
             if (entity.blockPosition().equals(pos)) matches++;
-            double d = entity.position().distanceToSqr(Vec3.atCenterOf(pos));
+            double d = entity.position().distanceToSqr(center);
             if (d < distance) {
                 distance = d;
                 nearest = entity;
             }
+            int i = 0;
+            while (i < nearestEight.size()
+                    && nearestEight.get(i).position().distanceToSqr(center) <= d) i++;
+            if (i < 8) {
+                nearestEight.add(i, entity);
+                if (nearestEight.size() > 8) nearestEight.remove(8);
+            }
         }
         return Wire.object("cell", pos.toShortString(), "chunk_loaded", mc.level.hasChunkAt(pos),
             "matches", matches, "nearest_of_type", nearest == null ? null : vector(nearest.position()),
+            "nearest_of_type_uuid", nearest == null ? null : nearest.getUUID().toString(),
+            "tracked_of_type_count", trackedOfType,
+            "nearby_of_type", nearestEight.stream()
+                .map(entity -> Wire.object("entity", entity.getUUID().toString(),
+                    "pos", vector(entity.position())))
+                .toList(),
             "player", mc.player == null ? null : vector(mc.player.position()));
     }
 

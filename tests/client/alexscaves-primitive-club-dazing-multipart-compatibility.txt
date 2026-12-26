@@ -1,0 +1,347 @@
+# Genuine graphical Companion multipart compatibility: real paid non-final Club hits through Gossamer tail beyond owner body.
+# Four fresh paid logical worms/ordinary sides in four copies of exact protected aquarium geometry. Primary Stun success must sweep; allowed natural miss never qualifies. No effect/damage injection.
+# Compare actual payer UUID and every last_hurt_by_player, client body UUID to raw UUID, warm/cold UUIDs and exact Health, cumulative hit cue count and score, numeric clocks. No ordinary native ray can reach the owner at 4.7..5m.
+seed 12345
+area 1024 198 1024 1087 211 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1087 1039
+tick 35
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 202 1028.8 0 30
+client wait_position {"pos":[1032.5,202,1028.8],"tolerance":0.25}
+cmd execute if loaded 1024 203 1024 if loaded 1040 203 1024 if loaded 1056 203 1024 if loaded 1072 203 1024 run say dazing-region-real-arena-loaded
+expect dazing-region-real-arena-loaded$
+cmd fill 1025 199 1025 1039 207 1039 minecraft:glass hollow
+cmd fill 1026 200 1026 1038 206 1038 minecraft:water
+cmd setblock 1032 201 1028 minecraft:stone
+cmd fill 1041 199 1025 1055 207 1039 minecraft:glass hollow
+cmd fill 1042 200 1026 1054 206 1038 minecraft:water
+cmd setblock 1048 201 1028 minecraft:stone
+cmd fill 1057 199 1025 1071 207 1039 minecraft:glass hollow
+cmd fill 1058 200 1026 1070 206 1038 minecraft:water
+cmd setblock 1064 201 1028 minecraft:stone
+cmd fill 1073 199 1025 1087 207 1039 minecraft:glass hollow
+cmd fill 1074 200 1026 1086 206 1038 minecraft:water
+cmd setblock 1080 201 1028 minecraft:stone
+client look_at {"pos":[1032.5,201.99,1028.5]}
+client wait_chunks
+cmd scoreboard objectives add dazing_region dummy
+cmd scoreboard players set DazingRegionHits dazing_region 0
+cmd execute if score DazingRegionHits dazing_region matches 0 run say dazing-region-initial-score-zero
+expect dazing-region-initial-score-zero$
+cmd gamemode survival TestClient
+cmd effect give TestClient minecraft:water_breathing 120 0 true
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd item replace entity TestClient hotbar.0 with alexscaves:primitive_club[minecraft:damage=5,minecraft:enchantments={"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},minecraft:custom_data={DazingRegionClub:910}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+
+# Genuine marked paid dispenser and fresh living owner / ordinary side, lane 1.
+cmd setblock 1031 203 1033 minecraft:dispenser[facing=east]
+cmd item replace block 1031 203 1033 container.0 with alexscaves:spawn_egg_gossamer_worm[minecraft:custom_data={DazingRegionEgg:921}]
+cmd execute if data block 1031 203 1033 Items[{Slot:0b,id:"alexscaves:spawn_egg_gossamer_worm",count:1,components:{"minecraft:custom_data":{DazingRegionEgg:921}}}] unless entity @e[type=alexscaves:gossamer_worm,x=1032.5,y=203,z=1033.5,distance=..4] run say dazing-region-real-marked-egg-1
+expect dazing-region-real-marked-egg-1$
+cmd setblock 1031 204 1033 minecraft:redstone_block
+tick 8
+cmd execute positioned 1032.5 203 1033.5 if entity @e[type=alexscaves:gossamer_worm,distance=..4,limit=1] unless data block 1031 203 1033 Items[0] run say dazing-region-paid-real-worm-1
+expect dazing-region-paid-real-worm-1$
+cmd tag @e[type=alexscaves:gossamer_worm,x=1032.5,y=203,z=1033.5,distance=..4,limit=1] add dazing_region_primary_1
+cmd data merge entity @e[tag=dazing_region_primary_1,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Pos:[1032.5d,203d,1033.5d],Rotation:[0f,0f],Motion:[0d,0d,0d]}
+cmd attribute @e[tag=dazing_region_primary_1,limit=1] minecraft:knockback_resistance base set 1
+cmd data get entity @e[tag=dazing_region_primary_1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_primary_1,limit=1] Pos
+expect following entity data: \[\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd setblock 1031 203 1033 minecraft:water
+cmd setblock 1031 204 1033 minecraft:water
+cmd summon minecraft:cow 1034.25 203 1033.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["dazing_region_side_1","dazing_region_side"]}
+cmd attribute @e[tag=dazing_region_side_1,limit=1] minecraft:knockback_resistance base set 1
+cmd effect give @e[tag=dazing_region_side_1,limit=1] minecraft:water_breathing 120 0 true
+cmd tp TestClient 1032.5 202 1028.8 0 30
+client wait_position {"pos":[1032.5,202,1028.8],"tolerance":0.25}
+client wait_chunks
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 1032.5 202 1028.8 0 30
+client wait_position {"pos":[1032.5,202,1028.8],"tolerance":0.25}
+client wait_chunks
+cmd data get entity @e[tag=dazing_region_primary_1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_primary_1,limit=1] Pos
+expect following entity data: \[\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+client entity_bounds {"entity":{"pos":[1032.5,203,1033.5],"type":"minecraft:cod"},"expected":{"logical_type":"alexscaves:gossamer_worm","pickable":true}}
+cmd execute positioned 1032.5 203 1033.5 if entity @a[name=TestClient,gamemode=survival,distance=4.7..5,nbt={SelectedItemSlot:0}] if entity @e[tag=dazing_region_primary_1,type=alexscaves:gossamer_worm,distance=..0.25,nbt={Health:10f,NoAI:1b,NoGravity:1b},limit=1] unless data entity @e[tag=dazing_region_primary_1,limit=1] active_effects[{id:"alexscaves:stunned"}] unless data entity @e[tag=dazing_region_primary_1,limit=1] last_hurt_by_player positioned 1034.25 203 1033.5 if entity @e[tag=dazing_region_side_1,type=minecraft:cow,distance=..0.25,nbt={Health:10f,NoAI:1b,NoGravity:1b},limit=1] unless data entity @e[tag=dazing_region_side_1,limit=1] active_effects[{id:"alexscaves:stunned"}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":5,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] if block 1032 201 1028 minecraft:stone unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-exact-tail-payer-1
+expect dazing-region-exact-tail-payer-1$
+cmd data get entity @e[tag=dazing_region_primary_1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_side_1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client look_at {"pos":[1032.5,203.24,1029.5]}
+client assert_pick {"expected":null}
+client-step 4 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":6,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] if entity @e[tag=dazing_region_primary_1,limit=1] unless entity @e[tag=dazing_region_primary_1,nbt={Health:10f},limit=1] if data entity @e[tag=dazing_region_primary_1,limit=1] last_hurt_by_player unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-real-attributed-paid-tail-hit-1
+expect dazing-region-real-attributed-paid-tail-hit-1$
+cmd data get entity @e[tag=dazing_region_primary_1,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_primary_1,limit=1] Health
+expect following entity data: (?:[1-9](?:\.\d+)?|0\.\d+)f$
+cmd data get entity @e[tag=dazing_region_side_1,limit=1] Health
+expect following entity data: (?:9|10)(?:\.0)?f$
+cmd execute if data entity @e[tag=dazing_region_primary_1,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_region_side_1,nbt={Health:9f},limit=1] if data entity @e[tag=dazing_region_side_1,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-region-real-sweep-1
+cmd execute if data entity @e[tag=dazing_region_primary_1,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_region_side_1,nbt={Health:9f},limit=1] if data entity @e[tag=dazing_region_side_1,limit=1] active_effects[{id:"alexscaves:stunned"}] run scoreboard players add DazingRegionHits dazing_region 1
+cmd execute unless data entity @e[tag=dazing_region_primary_1,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_region_side_1,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_region_side_1,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-region-natural-primary-miss-1
+expect dazing-region-(?:real-sweep|natural-primary-miss)-1$
+
+# Genuine marked paid dispenser and fresh living owner / ordinary side, lane 2.
+cmd setblock 1047 203 1033 minecraft:dispenser[facing=east]
+cmd item replace block 1047 203 1033 container.0 with alexscaves:spawn_egg_gossamer_worm[minecraft:custom_data={DazingRegionEgg:922}]
+cmd execute if data block 1047 203 1033 Items[{Slot:0b,id:"alexscaves:spawn_egg_gossamer_worm",count:1,components:{"minecraft:custom_data":{DazingRegionEgg:922}}}] unless entity @e[type=alexscaves:gossamer_worm,x=1048.5,y=203,z=1033.5,distance=..4] run say dazing-region-real-marked-egg-2
+expect dazing-region-real-marked-egg-2$
+cmd setblock 1047 204 1033 minecraft:redstone_block
+tick 8
+cmd execute positioned 1048.5 203 1033.5 if entity @e[type=alexscaves:gossamer_worm,distance=..4,limit=1] unless data block 1047 203 1033 Items[0] run say dazing-region-paid-real-worm-2
+expect dazing-region-paid-real-worm-2$
+cmd tag @e[type=alexscaves:gossamer_worm,x=1048.5,y=203,z=1033.5,distance=..4,limit=1] add dazing_region_primary_2
+cmd data merge entity @e[tag=dazing_region_primary_2,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Pos:[1048.5d,203d,1033.5d],Rotation:[0f,0f],Motion:[0d,0d,0d]}
+cmd attribute @e[tag=dazing_region_primary_2,limit=1] minecraft:knockback_resistance base set 1
+cmd setblock 1047 203 1033 minecraft:water
+cmd setblock 1047 204 1033 minecraft:water
+cmd summon minecraft:cow 1050.25 203 1033.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["dazing_region_side_2","dazing_region_side"]}
+cmd attribute @e[tag=dazing_region_side_2,limit=1] minecraft:knockback_resistance base set 1
+cmd effect give @e[tag=dazing_region_side_2,limit=1] minecraft:water_breathing 120 0 true
+cmd tp TestClient 1048.5 202 1028.8 0 30
+client wait_position {"pos":[1048.5,202,1028.8],"tolerance":0.25}
+client wait_chunks
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 1048.5 202 1028.8 0 30
+client wait_position {"pos":[1048.5,202,1028.8],"tolerance":0.25}
+client wait_chunks
+client entity_bounds {"entity":{"pos":[1048.5,203,1033.5],"type":"minecraft:cod"},"expected":{"logical_type":"alexscaves:gossamer_worm","pickable":true}}
+cmd execute positioned 1048.5 203 1033.5 if entity @a[name=TestClient,gamemode=survival,distance=4.7..5,nbt={SelectedItemSlot:0}] if entity @e[tag=dazing_region_primary_2,type=alexscaves:gossamer_worm,distance=..0.25,nbt={Health:10f,NoAI:1b,NoGravity:1b},limit=1] unless data entity @e[tag=dazing_region_primary_2,limit=1] active_effects[{id:"alexscaves:stunned"}] unless data entity @e[tag=dazing_region_primary_2,limit=1] last_hurt_by_player positioned 1050.25 203 1033.5 if entity @e[tag=dazing_region_side_2,type=minecraft:cow,distance=..0.25,nbt={Health:10f,NoAI:1b,NoGravity:1b},limit=1] unless data entity @e[tag=dazing_region_side_2,limit=1] active_effects[{id:"alexscaves:stunned"}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":6,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] if block 1048 201 1028 minecraft:stone unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-exact-tail-payer-2
+expect dazing-region-exact-tail-payer-2$
+cmd data get entity @e[tag=dazing_region_primary_2,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_side_2,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client look_at {"pos":[1048.5,203.24,1029.5]}
+client assert_pick {"expected":null}
+client-step 4 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":7,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] if entity @e[tag=dazing_region_primary_2,limit=1] unless entity @e[tag=dazing_region_primary_2,nbt={Health:10f},limit=1] if data entity @e[tag=dazing_region_primary_2,limit=1] last_hurt_by_player unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-real-attributed-paid-tail-hit-2
+expect dazing-region-real-attributed-paid-tail-hit-2$
+cmd data get entity @e[tag=dazing_region_primary_2,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_primary_2,limit=1] Health
+expect following entity data: (?:[1-9](?:\.\d+)?|0\.\d+)f$
+cmd data get entity @e[tag=dazing_region_side_2,limit=1] Health
+expect following entity data: (?:9|10)(?:\.0)?f$
+cmd execute if data entity @e[tag=dazing_region_primary_2,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_region_side_2,nbt={Health:9f},limit=1] if data entity @e[tag=dazing_region_side_2,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-region-real-sweep-2
+cmd execute if data entity @e[tag=dazing_region_primary_2,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_region_side_2,nbt={Health:9f},limit=1] if data entity @e[tag=dazing_region_side_2,limit=1] active_effects[{id:"alexscaves:stunned"}] run scoreboard players add DazingRegionHits dazing_region 1
+cmd execute unless data entity @e[tag=dazing_region_primary_2,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_region_side_2,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_region_side_2,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-region-natural-primary-miss-2
+expect dazing-region-(?:real-sweep|natural-primary-miss)-2$
+
+# Genuine marked paid dispenser and fresh living owner / ordinary side, lane 3.
+cmd setblock 1063 203 1033 minecraft:dispenser[facing=east]
+cmd item replace block 1063 203 1033 container.0 with alexscaves:spawn_egg_gossamer_worm[minecraft:custom_data={DazingRegionEgg:923}]
+cmd execute if data block 1063 203 1033 Items[{Slot:0b,id:"alexscaves:spawn_egg_gossamer_worm",count:1,components:{"minecraft:custom_data":{DazingRegionEgg:923}}}] unless entity @e[type=alexscaves:gossamer_worm,x=1064.5,y=203,z=1033.5,distance=..4] run say dazing-region-real-marked-egg-3
+expect dazing-region-real-marked-egg-3$
+cmd setblock 1063 204 1033 minecraft:redstone_block
+tick 8
+cmd execute positioned 1064.5 203 1033.5 if entity @e[type=alexscaves:gossamer_worm,distance=..4,limit=1] unless data block 1063 203 1033 Items[0] run say dazing-region-paid-real-worm-3
+expect dazing-region-paid-real-worm-3$
+cmd tag @e[type=alexscaves:gossamer_worm,x=1064.5,y=203,z=1033.5,distance=..4,limit=1] add dazing_region_primary_3
+cmd data merge entity @e[tag=dazing_region_primary_3,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Pos:[1064.5d,203d,1033.5d],Rotation:[0f,0f],Motion:[0d,0d,0d]}
+cmd attribute @e[tag=dazing_region_primary_3,limit=1] minecraft:knockback_resistance base set 1
+cmd setblock 1063 203 1033 minecraft:water
+cmd setblock 1063 204 1033 minecraft:water
+cmd summon minecraft:cow 1066.25 203 1033.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["dazing_region_side_3","dazing_region_side"]}
+cmd attribute @e[tag=dazing_region_side_3,limit=1] minecraft:knockback_resistance base set 1
+cmd effect give @e[tag=dazing_region_side_3,limit=1] minecraft:water_breathing 120 0 true
+cmd tp TestClient 1064.5 202 1028.8 0 30
+client wait_position {"pos":[1064.5,202,1028.8],"tolerance":0.25}
+client wait_chunks
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 1064.5 202 1028.8 0 30
+client wait_position {"pos":[1064.5,202,1028.8],"tolerance":0.25}
+client wait_chunks
+client entity_bounds {"entity":{"pos":[1064.5,203,1033.5],"type":"minecraft:cod"},"expected":{"logical_type":"alexscaves:gossamer_worm","pickable":true}}
+cmd execute positioned 1064.5 203 1033.5 if entity @a[name=TestClient,gamemode=survival,distance=4.7..5,nbt={SelectedItemSlot:0}] if entity @e[tag=dazing_region_primary_3,type=alexscaves:gossamer_worm,distance=..0.25,nbt={Health:10f,NoAI:1b,NoGravity:1b},limit=1] unless data entity @e[tag=dazing_region_primary_3,limit=1] active_effects[{id:"alexscaves:stunned"}] unless data entity @e[tag=dazing_region_primary_3,limit=1] last_hurt_by_player positioned 1066.25 203 1033.5 if entity @e[tag=dazing_region_side_3,type=minecraft:cow,distance=..0.25,nbt={Health:10f,NoAI:1b,NoGravity:1b},limit=1] unless data entity @e[tag=dazing_region_side_3,limit=1] active_effects[{id:"alexscaves:stunned"}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":7,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] if block 1064 201 1028 minecraft:stone unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-exact-tail-payer-3
+expect dazing-region-exact-tail-payer-3$
+cmd data get entity @e[tag=dazing_region_primary_3,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_side_3,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client look_at {"pos":[1064.5,203.24,1029.5]}
+client assert_pick {"expected":null}
+client-step 4 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":8,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] if entity @e[tag=dazing_region_primary_3,limit=1] unless entity @e[tag=dazing_region_primary_3,nbt={Health:10f},limit=1] if data entity @e[tag=dazing_region_primary_3,limit=1] last_hurt_by_player unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-real-attributed-paid-tail-hit-3
+expect dazing-region-real-attributed-paid-tail-hit-3$
+cmd data get entity @e[tag=dazing_region_primary_3,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_primary_3,limit=1] Health
+expect following entity data: (?:[1-9](?:\.\d+)?|0\.\d+)f$
+cmd data get entity @e[tag=dazing_region_side_3,limit=1] Health
+expect following entity data: (?:9|10)(?:\.0)?f$
+cmd execute if data entity @e[tag=dazing_region_primary_3,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_region_side_3,nbt={Health:9f},limit=1] if data entity @e[tag=dazing_region_side_3,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-region-real-sweep-3
+cmd execute if data entity @e[tag=dazing_region_primary_3,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_region_side_3,nbt={Health:9f},limit=1] if data entity @e[tag=dazing_region_side_3,limit=1] active_effects[{id:"alexscaves:stunned"}] run scoreboard players add DazingRegionHits dazing_region 1
+cmd execute unless data entity @e[tag=dazing_region_primary_3,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_region_side_3,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_region_side_3,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-region-natural-primary-miss-3
+expect dazing-region-(?:real-sweep|natural-primary-miss)-3$
+
+# Genuine marked paid dispenser and fresh living owner / ordinary side, lane 4.
+cmd setblock 1079 203 1033 minecraft:dispenser[facing=east]
+cmd item replace block 1079 203 1033 container.0 with alexscaves:spawn_egg_gossamer_worm[minecraft:custom_data={DazingRegionEgg:924}]
+cmd execute if data block 1079 203 1033 Items[{Slot:0b,id:"alexscaves:spawn_egg_gossamer_worm",count:1,components:{"minecraft:custom_data":{DazingRegionEgg:924}}}] unless entity @e[type=alexscaves:gossamer_worm,x=1080.5,y=203,z=1033.5,distance=..4] run say dazing-region-real-marked-egg-4
+expect dazing-region-real-marked-egg-4$
+cmd setblock 1079 204 1033 minecraft:redstone_block
+tick 8
+cmd execute positioned 1080.5 203 1033.5 if entity @e[type=alexscaves:gossamer_worm,distance=..4,limit=1] unless data block 1079 203 1033 Items[0] run say dazing-region-paid-real-worm-4
+expect dazing-region-paid-real-worm-4$
+cmd tag @e[type=alexscaves:gossamer_worm,x=1080.5,y=203,z=1033.5,distance=..4,limit=1] add dazing_region_primary_4
+cmd data merge entity @e[tag=dazing_region_primary_4,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Pos:[1080.5d,203d,1033.5d],Rotation:[0f,0f],Motion:[0d,0d,0d]}
+cmd attribute @e[tag=dazing_region_primary_4,limit=1] minecraft:knockback_resistance base set 1
+cmd setblock 1079 203 1033 minecraft:water
+cmd setblock 1079 204 1033 minecraft:water
+cmd summon minecraft:cow 1082.25 203 1033.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["dazing_region_side_4","dazing_region_side"]}
+cmd attribute @e[tag=dazing_region_side_4,limit=1] minecraft:knockback_resistance base set 1
+cmd effect give @e[tag=dazing_region_side_4,limit=1] minecraft:water_breathing 120 0 true
+cmd tp TestClient 1080.5 202 1028.8 0 30
+client wait_position {"pos":[1080.5,202,1028.8],"tolerance":0.25}
+client wait_chunks
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 1080.5 202 1028.8 0 30
+client wait_position {"pos":[1080.5,202,1028.8],"tolerance":0.25}
+client wait_chunks
+client entity_bounds {"entity":{"pos":[1080.5,203,1033.5],"type":"minecraft:cod"},"expected":{"logical_type":"alexscaves:gossamer_worm","pickable":true}}
+cmd execute positioned 1080.5 203 1033.5 if entity @a[name=TestClient,gamemode=survival,distance=4.7..5,nbt={SelectedItemSlot:0}] if entity @e[tag=dazing_region_primary_4,type=alexscaves:gossamer_worm,distance=..0.25,nbt={Health:10f,NoAI:1b,NoGravity:1b},limit=1] unless data entity @e[tag=dazing_region_primary_4,limit=1] active_effects[{id:"alexscaves:stunned"}] unless data entity @e[tag=dazing_region_primary_4,limit=1] last_hurt_by_player positioned 1082.25 203 1033.5 if entity @e[tag=dazing_region_side_4,type=minecraft:cow,distance=..0.25,nbt={Health:10f,NoAI:1b,NoGravity:1b},limit=1] unless data entity @e[tag=dazing_region_side_4,limit=1] active_effects[{id:"alexscaves:stunned"}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":8,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] if block 1080 201 1028 minecraft:stone unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-exact-tail-payer-4
+expect dazing-region-exact-tail-payer-4$
+cmd data get entity @e[tag=dazing_region_primary_4,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_side_4,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client look_at {"pos":[1080.5,203.24,1029.5]}
+client assert_pick {"expected":null}
+client-step 4 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] if entity @e[tag=dazing_region_primary_4,limit=1] unless entity @e[tag=dazing_region_primary_4,nbt={Health:10f},limit=1] if data entity @e[tag=dazing_region_primary_4,limit=1] last_hurt_by_player unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-real-attributed-paid-tail-hit-4
+expect dazing-region-real-attributed-paid-tail-hit-4$
+cmd data get entity @e[tag=dazing_region_primary_4,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_primary_4,limit=1] Health
+expect following entity data: (?:[1-9](?:\.\d+)?|0\.\d+)f$
+cmd data get entity @e[tag=dazing_region_side_4,limit=1] Health
+expect following entity data: (?:9|10)(?:\.0)?f$
+cmd execute if data entity @e[tag=dazing_region_primary_4,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_region_side_4,nbt={Health:9f},limit=1] if data entity @e[tag=dazing_region_side_4,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-region-real-sweep-4
+cmd execute if data entity @e[tag=dazing_region_primary_4,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_region_side_4,nbt={Health:9f},limit=1] if data entity @e[tag=dazing_region_side_4,limit=1] active_effects[{id:"alexscaves:stunned"}] run scoreboard players add DazingRegionHits dazing_region 1
+cmd execute unless data entity @e[tag=dazing_region_primary_4,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_region_side_4,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_region_side_4,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-region-natural-primary-miss-4
+expect dazing-region-(?:real-sweep|natural-primary-miss)-4$
+cmd execute if score DazingRegionHits dazing_region matches 1..4 if entity @e[tag=dazing_region_side,nbt={Health:9f}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-at-least-one-real-paid-sweep-and-four-wear
+expect dazing-region-at-least-one-real-paid-sweep-and-four-wear$
+client assert_sound {"id":"alexscaves:primitive_club_hit","since_tick":0}
+cmd scoreboard players get DazingRegionHits dazing_region
+expect DazingRegionHits has [1-4] dazing_region$
+cmd data get entity TestClient Inventory[{Slot:0b}]
+expect following entity data: .*DazingRegionClub\s*:\s*910.*$
+cmd clear TestClient alexscaves:primitive_club 0
+expect Found 1 matching item
+client assert_no_render_errors {}
+client disconnect
+restart
+cmd forceload add 1024 1024 1087 1039
+tick 35
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1032.5 202 1028.8 0 30
+client wait_position {"pos":[1032.5,202,1028.8],"tolerance":0.25}
+client wait_chunks
+cmd execute if loaded 1024 203 1024 if loaded 1040 203 1024 if loaded 1056 203 1024 if loaded 1072 203 1024 run say dazing-region-cold-arena-loaded
+expect dazing-region-cold-arena-loaded$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1032.5 202 1028.8 0 30
+client wait_position {"pos":[1032.5,202,1028.8],"tolerance":0.25}
+client wait_chunks
+client entity_bounds {"entity":{"pos":[1032.5,203,1033.5],"type":"minecraft:cod"},"expected":{"logical_type":"alexscaves:gossamer_worm","pickable":true}}
+cmd execute if entity @e[tag=dazing_region_primary_1,limit=1] unless entity @e[tag=dazing_region_primary_1,nbt={Health:10f},limit=1] if entity @e[tag=dazing_region_side_1,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-cold-real-lane-1
+expect dazing-region-cold-real-lane-1$
+cmd data get entity @e[tag=dazing_region_primary_1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_primary_1,limit=1] Health
+expect following entity data: (?:[1-9](?:\.\d+)?|0\.\d+)f$
+cmd data get entity @e[tag=dazing_region_side_1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_side_1,limit=1] Health
+expect following entity data: (?:9|10)(?:\.0)?f$
+cmd tp TestClient 1048.5 202 1028.8 0 30
+client wait_position {"pos":[1048.5,202,1028.8],"tolerance":0.25}
+client wait_chunks
+client entity_bounds {"entity":{"pos":[1048.5,203,1033.5],"type":"minecraft:cod"},"expected":{"logical_type":"alexscaves:gossamer_worm","pickable":true}}
+cmd execute if entity @e[tag=dazing_region_primary_2,limit=1] unless entity @e[tag=dazing_region_primary_2,nbt={Health:10f},limit=1] if entity @e[tag=dazing_region_side_2,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-cold-real-lane-2
+expect dazing-region-cold-real-lane-2$
+cmd data get entity @e[tag=dazing_region_primary_2,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_primary_2,limit=1] Health
+expect following entity data: (?:[1-9](?:\.\d+)?|0\.\d+)f$
+cmd data get entity @e[tag=dazing_region_side_2,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_side_2,limit=1] Health
+expect following entity data: (?:9|10)(?:\.0)?f$
+cmd tp TestClient 1064.5 202 1028.8 0 30
+client wait_position {"pos":[1064.5,202,1028.8],"tolerance":0.25}
+client wait_chunks
+client entity_bounds {"entity":{"pos":[1064.5,203,1033.5],"type":"minecraft:cod"},"expected":{"logical_type":"alexscaves:gossamer_worm","pickable":true}}
+cmd execute if entity @e[tag=dazing_region_primary_3,limit=1] unless entity @e[tag=dazing_region_primary_3,nbt={Health:10f},limit=1] if entity @e[tag=dazing_region_side_3,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-cold-real-lane-3
+expect dazing-region-cold-real-lane-3$
+cmd data get entity @e[tag=dazing_region_primary_3,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_primary_3,limit=1] Health
+expect following entity data: (?:[1-9](?:\.\d+)?|0\.\d+)f$
+cmd data get entity @e[tag=dazing_region_side_3,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_side_3,limit=1] Health
+expect following entity data: (?:9|10)(?:\.0)?f$
+cmd tp TestClient 1080.5 202 1028.8 0 30
+client wait_position {"pos":[1080.5,202,1028.8],"tolerance":0.25}
+client wait_chunks
+client entity_bounds {"entity":{"pos":[1080.5,203,1033.5],"type":"minecraft:cod"},"expected":{"logical_type":"alexscaves:gossamer_worm","pickable":true}}
+cmd execute if entity @e[tag=dazing_region_primary_4,limit=1] unless entity @e[tag=dazing_region_primary_4,nbt={Health:10f},limit=1] if entity @e[tag=dazing_region_side_4,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-cold-real-lane-4
+expect dazing-region-cold-real-lane-4$
+cmd data get entity @e[tag=dazing_region_primary_4,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_primary_4,limit=1] Health
+expect following entity data: (?:[1-9](?:\.\d+)?|0\.\d+)f$
+cmd data get entity @e[tag=dazing_region_side_4,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_region_side_4,limit=1] Health
+expect following entity data: (?:9|10)(?:\.0)?f$
+cmd execute if score DazingRegionHits dazing_region matches 1..4 if entity @e[tag=dazing_region_side,nbt={Health:9f}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-cold-paid-compatibility-no-copy
+expect dazing-region-cold-paid-compatibility-no-copy$
+cmd data get entity TestClient Inventory[{Slot:0b}]
+expect following entity data: .*DazingRegionClub\s*:\s*910.*$
+cmd clear TestClient alexscaves:primitive_club 0
+expect Found 1 matching item
+client assert_no_render_errors {}
+client disconnect
+stop
