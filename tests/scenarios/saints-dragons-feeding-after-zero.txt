@@ -1,0 +1,191 @@
+# Actual second meal after a saved feeding clock reaches zero.
+# Reuse the proven stock care geometry; two physical hands and the same
+# persisted UUIDs, not a replacement animal or a synthetic debit.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd tp tester 1031.5 100 1028.5
+cmd forceload add 1013 1013 1037 1037
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1013 100 1013 if loaded 1013 100 1037 if loaded 1037 100 1013 if loaded 1037 100 1037
+cmd fill 1013 99 1013 1037 99 1037 minecraft:bedrock
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+# Establish the exact adult ignivorus and its first paid hand.
+cmd gamemode creative tester
+cmd summon minecraft:ravager 1026.5 100 1025.5 {UUID:[I;11701,11702,11703,11704],Tags:["feedagain_ignivorus"],PersistenceRequired:1b,NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ignivorus"},"saintsdragons:hunger":{Hunger:40}}}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_ignivorus,limit=1] {UUID:[I;11701,11702,11703,11704],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ignivorus"}}}
+cmd item replace entity tester hotbar.8 with saintsdragons:creative_dragon_tame_meal
+bot hotbar 8
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester {SelectedItemSlot:8}
+cmd tp tester 1026.5 100 1028.5 180 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1026\.5, y: 100\.0, z: 1028\.5 \}
+bot expect entity-within 20 minecraft:ravager near 1026.5 100 1025.5 within 1 count 1
+await 22 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1026.5 100 1025.5 main
+await 15 Dragon tamed
+cmd item replace entity tester hotbar.8 with minecraft:air
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:beef 3
+bot hotbar 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=survival]
+await-cmd 15 Found 3 matching item && clear tester minecraft:beef 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:3}]
+await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:hunger".Hunger
+bot use-entity ravager 1026.5 100 1025.5 main
+await-cmd 15 Found 2 matching item && clear tester minecraft:beef 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:2}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_ignivorus,limit=1] {UUID:[I;11701,11702,11703,11704],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ignivorus"}}}
+await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 15 has the following entity data: 23$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:ignivorus_feeding".remaining
+# Establish the exact adult atroxiia and its first paid hand.
+cmd gamemode creative tester
+cmd summon minecraft:ravager 1031.5 100 1025.5 {UUID:[I;11801,11802,11803,11804],Tags:["feedagain_atroxiia"],PersistenceRequired:1b,NoAI:1b,data:{moddedmc:{mob:"saintsdragons:atroxiia"},"saintsdragons:hunger":{Hunger:40}}}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_atroxiia,limit=1] {UUID:[I;11801,11802,11803,11804],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:atroxiia"}}}
+cmd item replace entity tester hotbar.8 with saintsdragons:creative_dragon_tame_meal
+bot hotbar 8
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester {SelectedItemSlot:8}
+cmd tp tester 1031.5 100 1028.5 180 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1031\.5, y: 100\.0, z: 1028\.5 \}
+bot expect entity-within 20 minecraft:ravager near 1031.5 100 1025.5 within 1 count 1
+await 22 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1031.5 100 1025.5 main
+await 15 Dragon tamed
+cmd item replace entity tester hotbar.8 with minecraft:air
+cmd gamemode survival tester
+cmd item replace entity tester weapon.offhand with minecraft:salmon 3
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=survival]
+await-cmd 15 Found 3 matching item && clear tester minecraft:salmon 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:salmon",count:3}]
+await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:hunger".Hunger
+bot use-entity ravager 1031.5 100 1025.5 off
+await-cmd 15 Found 2 matching item && clear tester minecraft:salmon 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:salmon",count:2}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_atroxiia,limit=1] {UUID:[I;11801,11802,11803,11804],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:atroxiia"}}}
+await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:atroxiia_feeding".remaining
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1026 100 1025 if loaded 1031 100 1025
+# Same saved actor and same unspent hand; busy immediately after reload.
+cmd tp tester 1026.5 100 1028.5 180 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1026\.5, y: 100\.0, z: 1028\.5 \}
+bot expect entity-within 20 minecraft:ravager near 1026.5 100 1025.5 within 1 count 1
+await 22 \[bot\] expect entity ok minecraft:ravager
+bot hotbar 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 15 Found 2 matching item && clear tester minecraft:beef 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:2}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_ignivorus,limit=1] {UUID:[I;11701,11702,11703,11704],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ignivorus"}}}
+await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 15 has the following entity data: 23$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:ignivorus_feeding".remaining
+bot use-entity ravager 1026.5 100 1025.5 main
+await 15 Ignivorus is still chewing
+await-cmd 15 Found 2 matching item && clear tester minecraft:beef 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:2}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_ignivorus,limit=1] {UUID:[I;11701,11702,11703,11704],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ignivorus"}}}
+await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 15 has the following entity data: 23$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:ignivorus_feeding".remaining
+# Same saved actor and same unspent hand; busy immediately after reload.
+cmd tp tester 1031.5 100 1028.5 180 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1031\.5, y: 100\.0, z: 1028\.5 \}
+bot expect entity-within 20 minecraft:ravager near 1031.5 100 1025.5 within 1 count 1
+await 22 \[bot\] expect entity ok minecraft:ravager
+await-cmd 15 Found 2 matching item && clear tester minecraft:salmon 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:salmon",count:2}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_atroxiia,limit=1] {UUID:[I;11801,11802,11803,11804],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:atroxiia"}}}
+await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:atroxiia_feeding".remaining
+bot use-entity ravager 1031.5 100 1025.5 off
+await 15 Atroxiia is still eating
+await-cmd 15 Found 2 matching item && clear tester minecraft:salmon 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:salmon",count:2}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_atroxiia,limit=1] {UUID:[I;11801,11802,11803,11804],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:atroxiia"}}}
+await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:atroxiia_feeding".remaining
+# Prior matched-clock proof allows one goal-selection warmup tick.
+# Request a reported 41-tick sprint; read actual zero independently below.
+cmd tick freeze
+await 10 The game is frozen
+cmd data merge entity @e[tag=feedagain_ignivorus,limit=1] {NoAI:0b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute unless data entity @e[tag=feedagain_ignivorus,limit=1] NoAI
+cmd data merge entity @e[tag=feedagain_atroxiia,limit=1] {NoAI:0b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute unless data entity @e[tag=feedagain_atroxiia,limit=1] NoAI
+cmd tick sprint 41t
+await 90 commands\.tick\.sprint\.report
+cmd data merge entity @e[tag=feedagain_ignivorus,limit=1] {NoAI:1b,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_ignivorus,limit=1] {UUID:[I;11701,11702,11703,11704],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ignivorus"}}}
+await-cmd 15 has the following entity data: 0$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:ignivorus_feeding".remaining
+cmd tp @e[tag=feedagain_ignivorus,limit=1] 1026.5 100 1025.5
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=feedagain_ignivorus,x=1026.5,y=100,z=1025.5,distance=..0.2,limit=1]
+cmd data merge entity @e[tag=feedagain_atroxiia,limit=1] {NoAI:1b,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_atroxiia,limit=1] {UUID:[I;11801,11802,11803,11804],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:atroxiia"}}}
+await-cmd 15 has the following entity data: 0$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:atroxiia_feeding".remaining
+cmd tp @e[tag=feedagain_atroxiia,limit=1] 1031.5 100 1025.5
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=feedagain_atroxiia,x=1031.5,y=100,z=1025.5,distance=..0.2,limit=1]
+cmd tick unfreeze
+await 10 The game is running normally
+# Actual second payment after the observed zero, same UUID, same physical hand.
+cmd tp tester 1026.5 100 1028.5 180 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1026\.5, y: 100\.0, z: 1028\.5 \}
+bot expect entity-within 20 minecraft:ravager near 1026.5 100 1025.5 within 1 count 1
+await 22 \[bot\] expect entity ok minecraft:ravager
+bot hotbar 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 15 Found 2 matching item && clear tester minecraft:beef 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:2}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_ignivorus,limit=1] {UUID:[I;11701,11702,11703,11704],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ignivorus"}}}
+await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 15 has the following entity data: 0$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:ignivorus_feeding".remaining
+bot use-entity ravager 1026.5 100 1025.5 main
+await-cmd 15 Found 1 matching item && clear tester minecraft:beef 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:1}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_ignivorus,limit=1] {UUID:[I;11701,11702,11703,11704],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ignivorus"}}}
+await-cmd 15 has the following entity data: 60$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 15 has the following entity data: 23$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:ignivorus_feeding".remaining
+bot use-entity ravager 1026.5 100 1025.5 main
+await 15 Ignivorus is still chewing
+await-cmd 15 Found 1 matching item && clear tester minecraft:beef 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:1}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_ignivorus,limit=1] {UUID:[I;11701,11702,11703,11704],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ignivorus"}}}
+await-cmd 15 has the following entity data: 60$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 15 has the following entity data: 23$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:ignivorus_feeding".remaining
+# Actual second payment after the observed zero, same UUID, same physical hand.
+cmd tp tester 1031.5 100 1028.5 180 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1031\.5, y: 100\.0, z: 1028\.5 \}
+bot expect entity-within 20 minecraft:ravager near 1031.5 100 1025.5 within 1 count 1
+await 22 \[bot\] expect entity ok minecraft:ravager
+await-cmd 15 Found 2 matching item && clear tester minecraft:salmon 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:salmon",count:2}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_atroxiia,limit=1] {UUID:[I;11801,11802,11803,11804],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:atroxiia"}}}
+await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 15 has the following entity data: 0$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:atroxiia_feeding".remaining
+bot use-entity ravager 1031.5 100 1025.5 off
+await-cmd 15 Found 1 matching item && clear tester minecraft:salmon 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:salmon",count:1}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_atroxiia,limit=1] {UUID:[I;11801,11802,11803,11804],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:atroxiia"}}}
+await-cmd 15 has the following entity data: 60$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:atroxiia_feeding".remaining
+bot use-entity ravager 1031.5 100 1025.5 off
+await 15 Atroxiia is still eating
+await-cmd 15 Found 1 matching item && clear tester minecraft:salmon 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:salmon",count:1}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_atroxiia,limit=1] {UUID:[I;11801,11802,11803,11804],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:atroxiia"}}}
+await-cmd 15 has the following entity data: 60$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:hunger".Hunger
+await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:atroxiia_feeding".remaining
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error
