@@ -4,7 +4,7 @@ start
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1024 1024 1040 1040
-await-cmd 30 ^Test passed$ && execute if loaded 1024 120 1024 if loaded 1040 120 1040
+await-cmd 30 ^Test passed$ && execute if loaded 1024 120 1024 if loaded 1040 120 1024 if loaded 1024 120 1040 if loaded 1040 120 1040
 cmd fill 1024 119 1024 1040 119 1040 minecraft:stone
 cmd fill 1024 120 1024 1040 125 1040 minecraft:air
 cmd setblock 1028 120 1028 minecraft:stone
@@ -24,32 +24,32 @@ bot hotbar 0
 await 10 \[bot\] did: hotbar
 
 # Every horizontal face is a distinct actual attached placement.
-cmd tp tester 1028.5 120 1025.5
+cmd tp tester 1028.5 120 1025.5 0 24
 await 10 \[bot\] teleported to .*1028\.5.*1025\.5
 bot place 1028 120 1028 north
 await-cmd 10 \bplough_north_paid$ && execute if block 1028 120 1027 create:mechanical_plough[facing=north,waterlogged=false] if data entity tester Inventory[{Slot:0b,id:"create:mechanical_plough",count:6}] run say plough_north_paid
-cmd tp tester 1035.5 120 1028.5
+cmd tp tester 1035.5 120 1028.5 90 24
 await 10 \[bot\] teleported to .*1035\.5.*1028\.5
 bot place 1032 120 1028 east
 await-cmd 10 \bplough_east_paid$ && execute if block 1033 120 1028 create:mechanical_plough[facing=east,waterlogged=false] if data entity tester Inventory[{Slot:0b,id:"create:mechanical_plough",count:5}] run say plough_east_paid
-cmd tp tester 1032.5 120 1035.5
+cmd tp tester 1032.5 120 1035.5 180 24
 await 10 \[bot\] teleported to .*1032\.5.*1035\.5
 bot place 1032 120 1032 south
 await-cmd 10 \bplough_south_paid$ && execute if block 1032 120 1033 create:mechanical_plough[facing=south,waterlogged=false] if data entity tester Inventory[{Slot:0b,id:"create:mechanical_plough",count:4}] run say plough_south_paid
-cmd tp tester 1025.5 120 1032.5
+cmd tp tester 1025.5 120 1032.5 -90 24
 await 10 \[bot\] teleported to .*1025\.5.*1032\.5
 bot place 1028 120 1032 west
 await-cmd 10 \bplough_west_paid$ && execute if block 1027 120 1032 create:mechanical_plough[facing=west,waterlogged=false] if data entity tester Inventory[{Slot:0b,id:"create:mechanical_plough",count:3}] run say plough_west_paid
 await-cmd 5 Found 3 matching item && clear tester create:mechanical_plough 0
 
 # Full-looking leaves and a half-height side are not admitted supports.
-cmd tp tester 1036.5 120 1031.5
+cmd tp tester 1036.5 120 1031.5 180 24
 await 10 \[bot\] teleported to .*1036\.5.*1031\.5
 bot place 1036 120 1028 south
 await 10 \[bot\] did: place
 wait 1
 await-cmd 8 \bplough_leaf_refusal$ && execute if block 1036 120 1028 minecraft:oak_leaves[persistent=true] if block 1036 120 1029 minecraft:air if data entity tester Inventory[{Slot:0b,id:"create:mechanical_plough",count:3}] run say plough_leaf_refusal
-cmd tp tester 1039.5 120 1032.5
+cmd tp tester 1039.5 120 1032.5 90 29
 await 10 \[bot\] teleported to .*1039\.5.*1032\.5
 bot place 1036 120 1032 east main 1 0.25 0.5
 await 10 \[bot\] did: place
@@ -58,7 +58,7 @@ await-cmd 8 \bplough_partial_refusal$ && execute if block 1036 120 1032 minecraf
 await-cmd 5 Found 3 matching item && clear tester create:mechanical_plough 0
 
 # A water-filled target with a genuine full support accepts one additional paid actor.
-cmd tp tester 1033.5 120 1036.5
+cmd tp tester 1033.5 120 1036.5 -90 24
 await 10 \[bot\] teleported to .*1033\.5.*1036\.5
 await-cmd 8 \bplough_water_source$ && execute if block 1035 120 1036 minecraft:water[level=0] run say plough_water_source
 bot place 1036 120 1036 west
