@@ -39,6 +39,8 @@ BIOME_TAG = "tags/worldgen/biome"
 BIOME = "worldgen/biome"
 FEATURE = "worldgen/placed_feature"
 LOOT = "loot_table"
+PREDICATE = "predicate"
+MAX_LOOT_CONDITION_DEPTH = 128  # native Parser::condition recursion guard
 TEMPLATE = "structure"
 
 
@@ -453,6 +455,88 @@ def nested_loot(value):
             yield from nested_loot(child)
 
 
+def loot_kind(value):
+    # The native dynamic loot parser admits the short spelling too.
+    kind = value.get("type", value.get("condition", value.get("function")))
+    return kind.removeprefix("minecraft:") if isinstance(kind, str) else ""
+
+
+def predicate_dependencies(value, depth=0):
+    """Trace the named condition forms the dynamic loot parser resolves."""
+    if depth >= MAX_LOOT_CONDITION_DEPTH:
+        raise ValueError("loot predicate nesting exceeds native condition limit")
+    if isinstance(value, str):
+        yield PREDICATE, value
+        return
+    if isinstance(value, list):
+        for child in value:
+            yield from predicate_dependencies(child, depth + 1)
+        return
+    if not isinstance(value, dict):
+        raise ValueError("invalid loot condition")
+    if value.keys() & (CONDITIONS - {"conditions"}):
+        raise ValueError("conditional loot predicate data")
+    kind = loot_kind(value)
+    if kind == "reference":
+        yield PREDICATE, value.get("name")
+    elif kind in ("all_of", "any_of"):
+        for term in entries(value.get("terms")):
+            yield from predicate_dependencies(term, depth + 1)
+    elif kind == "inverted":
+        yield from predicate_dependencies(value.get("term"), depth + 1)
+    # Other native condition types have their own leaf payloads. This is
+    # dependency tracing, not full condition or registry semantic validation.
+
+
+def loot_predicate_sites(table):
+    """Walk actual pool, entry and function condition positions, not item data."""
+    def conditions(node):
+        fields = [field for field in ("condition", "conditions") if field in node]
+        if len(fields) > 1:
+            raise ValueError("ambiguous loot condition fields")
+        if fields:
+            yield from predicate_dependencies(node[fields[0]])
+
+    def functions(node):
+        fields = [field for field in ("modifier", "functions") if field in node]
+        if len(fields) > 1:
+            raise ValueError("ambiguous loot function fields")
+        if fields:
+            value = node[fields[0]]
+            rows = value if isinstance(value, list) else [value]
+            for function in rows:
+                if isinstance(function, dict):
+                    yield from conditions(function)
+
+    def visit_entry(entry):
+        if not isinstance(entry, dict):
+            raise ValueError("invalid loot entry")
+        yield from conditions(entry)
+        yield from functions(entry)
+        kind = loot_kind(entry)
+        if kind in ("alternatives", "group", "sequence"):
+            for child in entries(entry.get("children", [])):
+                yield from visit_entry(child)
+        elif kind == "loot_table":
+            inline = entry.get("value", entry.get("name"))
+            if isinstance(inline, dict):
+                yield from visit_table(inline)
+
+    def visit_table(value):
+        if not isinstance(value, dict):
+            raise ValueError("invalid loot table")
+        yield from functions(value)
+        for pool in entries(value.get("pools", [])):
+            if not isinstance(pool, dict):
+                raise ValueError("invalid loot pool")
+            yield from conditions(pool)
+            yield from functions(pool)
+            for entry in entries(pool.get("entries", [])):
+                yield from visit_entry(entry)
+
+    yield from visit_table(table)
+
+
 def alias_id(value):
     try:
         return key(value)
@@ -757,6 +841,9 @@ def children(kind, value, *, known_optional, aliases=None):
     if kind == PROCESSOR:
         yield from processors(value)
         return
+    if kind == PREDICATE:
+        yield from predicate_dependencies(value)
+        return
     obj(value)
     if kind == SET:
         placement = obj(value.get("placement"))
@@ -840,18 +927,15 @@ def children(kind, value, *, known_optional, aliases=None):
         if not isinstance(value.get("pools", []), list):
             raise ValueError("invalid loot pools")
         yield from nested_loot(value)
+        yield from loot_predicate_sites(value)
 
 
-def cyclic_exclusions(edges):
-    """Find local sets whose exclusion dependencies cannot terminate.
-
-    Follow only local SET -> SET edges: Jigsaw pool/template cycles are valid,
-    and engine resources remain hashed leaves. Remove terminal nodes from this
-    dependency graph until only a cycle or a path to one remains.
-    """
-    sets = {path for path in edges if path.split("/", 1)[1].startswith(SET + "/")}
-    outgoing = {path: {child for child, kind in edges[path].items() if kind == SET and child in sets}
-                for path in sets}
+def cyclic_kind_dependencies(edges, kind):
+    """Remove terminal local nodes until a same-kind cycle or its ancestor remains."""
+    local = {path for path in edges if path.split("/", 1)[1].startswith(kind + "/")}
+    outgoing = {path: {child for child, target_kind in edges[path].items()
+                       if target_kind == kind and child in local}
+                for path in local}
     parents = defaultdict(set)
     for path, dependencies in outgoing.items():
         for child in dependencies:
@@ -864,6 +948,12 @@ def cyclic_exclusions(edges):
             if not outgoing[parent]:
                 ready.append(parent)
     return {path for path, dependencies in outgoing.items() if dependencies}
+
+
+def cyclic_exclusions(edges):
+    # Only structure-set exclusion dependencies must terminate; Jigsaw
+    # pool/template cycles are ordinary and hashed engine leaves are opaque.
+    return cyclic_kind_dependencies(edges, SET)
 
 
 def inspect(release, *, port=None, patterns=(), package=None):
@@ -995,11 +1085,15 @@ def inspect(release, *, port=None, patterns=(), package=None):
     # SET-only exclusion edges are context-independent. Do not treat a valid
     # jigsaw pool/template cycle, including one in an alias context, as a
     # recursive structure-set placement check.
-    set_edges = {path: {child[0]: kind for child, kind in targets.items()}
-                 for (path, context), targets in edges.items()
-                 if context == 0 and path.split("/", 1)[1].startswith(SET + "/")}
-    for path in cyclic_exclusions(set_edges):
+    plain_edges = {path: {child[0]: kind for child, kind in targets.items()}
+                   for (path, context), targets in edges.items()
+                   if context == 0 and path.split("/", 1)[1].startswith((SET + "/", PREDICATE + "/"))}
+    for path in cyclic_exclusions(plain_edges):
         issues.setdefault((path, 0), "cyclic local structure-set exclusion dependency")
+    # Named loot predicates are recursively resolved at runtime. Do not
+    # certify a hard local reference cycle (or a root that reaches one).
+    for path in cyclic_kind_dependencies(plain_edges, PREDICATE):
+        issues.setdefault((path, 0), "cyclic local loot predicate dependency")
 
     graph = []
     for root in roots:
