@@ -2608,6 +2608,81 @@ class TestStructures(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid pinned engine trial spawner loot fields"):
                 structures.native_trial_registry()
 
+    def test_jigsaw_final_state_tracks_actual_palette_blocks_and_preserves_bytes(self):
+        palettes = [
+            ["minecraft:jigsaw", "minecraft:stone", "minecraft:chest"],
+            ["minecraft:jigsaw", "minecraft:jigsaw", "minecraft:chest"],
+        ]
+        fields = [
+            (0, string("pool", "demo:inn") + string("final_state", "minecraft:air")),
+            (1, string("final_state", "minecraft:stone_brick_stairs[facing=west, half=top]")),
+            (0, string("final_state", "minecraft:structure_void")),
+            (0, string("final_state", "demo:registered_block[mode=active]")),
+            (0, string("final_state", "stone[]")),
+            (0, string("final_state", "minecraft:oak_fence[north=true,south=false]")),
+            (2, string("final_state", "bad][") * 2),
+            (0, compound_field("custom_data", string("final_state", "ignored]["))),
+            (0, None),
+        ]
+        expected = {"minecraft:air", "minecraft:stone_brick_stairs", "minecraft:structure_void",
+                    "demo:registered_block", "stone", "minecraft:oak_fence"}
+        for palette_last in (False, True):
+            with self.subTest(palette_last=palette_last):
+                rows = data()
+                raw = template_block_data(palettes, fields,
+                                          palette_last=palette_last, nbt_first=palette_last)
+                rows["structures/square.nbt"] = raw
+                release = self.jar(f"jigsaw-final-state-{palette_last}.jar", rows)
+                report, files = structures.inspect(release)
+                root, = report["sets"]
+                self.assertNotIn("review", root)
+                observed = set(report["templates"]["demo/structure/square.nbt"]["block"])
+                self.assertTrue(expected <= observed)
+                self.assertNotIn("bad][", observed)
+                output = self.root / f"jigsaw-final-state-{palette_last}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+    def test_jigsaw_final_state_malformed_bracket_or_lossy_fields_require_review(self):
+        state = string("final_state", "minecraft:stone")
+        values = [
+            "", "minecraft:stone][facing=up", "minecraft:stone[facing=up",
+            "minecraft:stone[facing=up]trailing", "minecraft:stone[facing=up][axis=y]",
+            "minecraft:stone[facing=up,facing=west]", "minecraft:stone[facing=up=west]",
+            "minecraft:stone[facing]", "minecraft:stone[facing=]", "minecraft:stone[,]",
+            "minecraft:stone[facing=up,]", "minecraft:stone[=up]",
+            "minecraft:stone[a=\x01b]", "minecraft::stone", "minecraft:stone{bad}",
+        ]
+        invalid = [string("final_state", value) for value in values]
+        invalid += [state * 2, b"\x03" + name("final_state") + struct.pack(">i", 4)]
+        rows = data()
+        for index, fields in enumerate(invalid):
+            member = f"final_state_case_{index}"
+            rows[f"worldgen/structure_set/{member}.json"] = dict(
+                rows["worldgen/structure_set/town.json"],
+                structures=[dict(weight=1, structure="demo:" + member)])
+            rows[f"worldgen/structure/{member}.json"] = dict(
+                rows["worldgen/structure/town.json"], start_pool="demo:" + member)
+            rows[f"worldgen/template_pool/{member}.json"] = pool("demo:" + member)
+            rows[f"structures/{member}.nbt"] = template_block_data(
+                [["minecraft:jigsaw"]], [(0, fields)], palette_last=True, nbt_first=True)
+        release = self.jar("jigsaw-final-state-review.jar", rows)
+        report, files = structures.inspect(
+            release, patterns=("demo/worldgen/structure_set/final_state_case_*.json",))
+        roots = {row["root"]: row for row in report["sets"]}
+        self.assertEqual(len(roots), len(invalid))
+        for index in range(len(invalid)):
+            with self.subTest(index=index):
+                member = f"final_state_case_{index}"
+                root = roots[f"demo/worldgen/structure_set/{member}.json"]
+                self.assertIn("malformed or duplicate jigsaw final_state",
+                              root["review"][f"demo/structure/{member}.nbt"])
+        output = self.root / "jigsaw-final-state-review.zip"
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(output, release, report, files)
+        self.assertFalse(output.exists())
+
     def test_authored_hive_occupant_death_loot_tracks_only_actual_hive_shapes(self):
         def seed(value):
             return b"\x04" + name("DeathLootTableSeed") + struct.pack(">q", value)
