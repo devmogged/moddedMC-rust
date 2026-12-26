@@ -97,6 +97,47 @@ def state_ids(feature, namespace, release):
         yield block
 
 
+def absolute_height(anchor):
+    fields(anchor, "absolute")
+    y = anchor["absolute"]
+    # YOffset::Absolute is an i16. Save the height verbatim, including negative Y.
+    if type(y) is not int or not -(2**15) <= y < 2**15:
+        raise ValueError("invalid absolute height")
+    return y
+
+
+def height_bounds(interval):
+    if not isinstance(interval, dict):
+        raise ValueError("review ore height distribution")
+    kind = interval.get("type")
+    if "type" not in interval or kind == "minecraft:constant":
+        # Native height_range accepts both a bare vertical anchor and an
+        # explicit constant provider. Neither draws a random height.
+        if "type" not in interval:
+            y = absolute_height(interval)
+        else:
+            fields(interval, "type", "value")
+            y = absolute_height(interval["value"])
+        return [y, y]
+    if kind not in ("minecraft:uniform", "minecraft:trapezoid"):
+        raise ValueError("review ore height distribution")
+    if kind == "minecraft:trapezoid" and "plateau" in interval:
+        fields(interval, "type", "min_inclusive", "max_inclusive", "plateau")
+        plateau = interval["plateau"]
+        # Native height_range parses an optional i32 plateau. For nonnegative
+        # values the sampler either draws uniformly or splits the bounded width.
+        if type(plateau) is not int or not 0 <= plateau <= 2**31 - 1:
+            raise ValueError("invalid ore trapezoid plateau")
+    else:
+        fields(interval, "type", "min_inclusive", "max_inclusive")
+    bounds = [absolute_height(interval[key]) for key in ("min_inclusive", "max_inclusive")]
+    if bounds[0] > bounds[1]:
+        raise ValueError("inverted ore height range")
+    # Ordered absolute i16 endpoints bound the native signed width to 65535.
+    # Keep the actual authored provider and optional plateau in the staged JSON.
+    return bounds
+
+
 def placement(value, filters):
     fields(value, "feature", "placement")
     steps = value["placement"]
@@ -128,31 +169,9 @@ def placement(value, filters):
     if square != {"type": "minecraft:in_square"}:
         raise ValueError("review ore spread")
     fields(height, "type", "height")
-    interval = height["height"]
-    if (height["type"] != "minecraft:height_range" or not isinstance(interval, dict)
-            or interval.get("type") not in ("minecraft:uniform", "minecraft:trapezoid")):
+    if height["type"] != "minecraft:height_range":
         raise ValueError("review ore height distribution")
-    if interval["type"] == "minecraft:trapezoid" and "plateau" in interval:
-        fields(interval, "type", "min_inclusive", "max_inclusive", "plateau")
-        plateau = interval["plateau"]
-        # Native height_range parses an optional i32 plateau. For nonnegative
-        # values the sampler either draws uniformly or splits the bounded width.
-        if type(plateau) is not int or not 0 <= plateau <= 2**31 - 1:
-            raise ValueError("invalid ore trapezoid plateau")
-    else:
-        fields(interval, "type", "min_inclusive", "max_inclusive")
-    bounds = []
-    for key in ("min_inclusive", "max_inclusive"):
-        fields(interval[key], "absolute")
-        y = interval[key]["absolute"]
-        # YOffset::Absolute is an i16. Save the height verbatim, including negative Y.
-        if type(y) is not int or not -(2**15) <= y < 2**15:
-            raise ValueError("invalid absolute height")
-        bounds.append(y)
-    if bounds[0] > bounds[1]:
-        raise ValueError("inverted ore height range")
-    # Ordered absolute i16 endpoints bound the native signed width to 65535.
-    # Keep the actual authored provider and optional plateau in the staged JSON.
+    bounds = height_bounds(height["height"])
     fields(last, "type")
     if last["type"] != "minecraft:biome" and item(last["type"]) not in filters:
         raise ValueError(f"review placement filter {last['type']}")
