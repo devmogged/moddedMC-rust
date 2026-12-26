@@ -519,6 +519,55 @@ fn compare_linked_native(
     }
 }
 
+/// Explicitly consume a whole source authorized by the caller's saved storage policy.
+#[derive(Clone, Copy)]
+pub struct GuardedFluidSourceDebit(&'static abi::GuardedFluidSourceDebitV1);
+
+pub fn require_guarded_source_debit() -> Result<GuardedFluidSourceDebit, InterfaceUnavailable> {
+    // SAFETY: the named v1 interface exposes this complete table.
+    unsafe { require_interface(abi::GUARDED_FLUID_SOURCE_DEBIT, 1) }.map(GuardedFluidSourceDebit)
+}
+
+impl GuardedFluidSourceDebit {
+    /// The caller must have deliberately admitted a full bucket for disposal. The host checks
+    /// the literal source and every unchanged policy preimage under one same-world checkpoint.
+    /// A refusal is final. Never fall back from this call to a normal transfer or a world edit.
+    pub fn drain(
+        self,
+        world: World<'_>,
+        source: (Pos, u32),
+        fluid: &str,
+        guards: &[(Pos, &crate::content::EntitySnapshot)],
+    ) -> bool {
+        if fluid.is_empty()
+            || fluid.len() > 1024
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&guards.len())
+        {
+            return false;
+        }
+        let raw: Vec<_> = guards
+            .iter()
+            .map(|&(position, snapshot)| abi::OutputCellGuard {
+                position,
+                state: snapshot.state,
+                incarnation: snapshot.incarnation,
+                expected: abi::Str::new(&snapshot.nbt),
+            })
+            .collect();
+        // SAFETY: the world, id, descriptors and snapshot images are borrowed for this call.
+        unsafe {
+            (self.0.drain)(
+                world.raw(),
+                source.0,
+                source.1,
+                fluid.into(),
+                raw.as_ptr(),
+                raw.len(),
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct MixedFluidTransfer(&'static abi::MixedFluidTransferV1);
 

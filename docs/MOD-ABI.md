@@ -258,6 +258,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:ground_item_cells](#ground-item-pickup-across-cells-moddedmcground_item_cells-v1) | v1, v2, v3 | `debit_archive`, `debit_contact_archive` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
 | [moddedmc:guarded_archive_transfer](#guarded-native-archive-transfers-moddedmcguarded_archive_transfer-v1--v2) | v1, v2 | `compare_pair` |
+| [moddedmc:guarded_fluid_source_debit](#guarded-whole-source-consumption-moddedmcguarded_fluid_source_debit-v1) | v1 | `drain` |
 | [moddedmc:guarded_item_debit](#guarded-native-item-consumption-moddedmcguarded_item_debit-v1) | v1, v2 | `compare_archive` |
 | [moddedmc:held_face_pattern](#held-face-patterns-moddedmcheld_face_pattern-v1) | v1 | `replace` |
 | [moddedmc:held_map_waypoint](#held-native-map-waypoints-moddedmcheld_map_waypoint-v1) | v1 | `toggle` |
@@ -1835,6 +1836,12 @@ Use `containers::require_guarded_archive_transfer()` for a placed inventory whos
 Use the journaled hopper callback for hopper and dropper requests. A successful call settles both ends. Stale, unavailable or duplicate participants, invalid stacks, unchanged archives and nested external checkpoints reject before either end changes. Recovery replays the slot and archive together.
 
 The optional v2 `compare_carrier_at` additionally accepts a reciprocal right/left pair of the same registered content block. Supply its canonical right half first and the physical left second, including each full before-image and incarnation. Both cells must still be loaded, have the same profile and facing, and belong to the module holding the existing archive key. Their waterlogged properties may differ. The native inventory still accounts for one ordinary stack delta, the archive changes once, and neither guard is written. A v1 Host refuses the two-guard case; it remains valid for ordinary one-cell transfers. This is not a generic write to two blocks or an item-destruction operation.
+
+### Guarded whole-source consumption (`moddedmc:guarded_fluid_source_debit` v1)
+
+Use `fluid_world::require_guarded_source_debit()?.drain(world, (position, state), fluid, guards)` only when the caller's policy explicitly accepts one full bucket for disposal without storing it. Each guard is a loaded, distinct content block entity in this world: its position, state, incarnation and full snapshot are compared. The interface accepts no replacement for a guard. The caller must include **all** cells that authorize its decision, not an unrelated sample.
+
+One exact standalone water, lava or supported plain registered source becomes air. Drift, missing or duplicate guards, stale source, mismatched fluid, flowing cells, waterlogged blocks and cauldrons refuse. Ordinary mixed transfers still require a changed digital participant. No cross-world operation, return bucket, arbitrary provider callback or automatic disposal is provided.
 
 ### Guarded native item consumption (`moddedmc:guarded_item_debit` v1)
 

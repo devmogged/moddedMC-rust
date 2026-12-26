@@ -1,0 +1,116 @@
+# Disposable one-shot probe; no machine automatically retries a drain after a restart.
+mods target/fixtures/host-2000/mods/mixed_resource_probe.mmc target/fixtures/native-fluids/native_fluid_fixture.mmc
+start
+cmd forceload add 0 0
+await-cmd 30 ^Test passed && execute if loaded 1 150 1 if loaded 6 150 6
+cmd fill 0 149 0 10 149 10 minecraft:stone
+cmd fill 0 150 0 10 152 10 minecraft:air
+cmd fill 5 150 5 7 150 7 minecraft:stone
+cmd setblock 1 150 1 mixed_resource_probe:ledger
+cmd data merge block 1 150 1 {AllowVoid:1b,AllowedFluid:"minecraft:water",Stored:64000,OwnerProof:"exact policy"}
+cmd setblock 1 150 2 mixed_resource_probe:ledger
+cmd data merge block 1 150 2 {Version:7,Marker:"unchanged witness"}
+cmd setblock 6 150 6 minecraft:water[level=0]
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:water[level=0]
+await-cmd 8 ^Test passed && execute if data block 1 150 1 {AllowVoid:1b,AllowedFluid:"minecraft:water",Stored:64000,OwnerProof:"exact policy"}
+await-cmd 8 ^Test passed && execute if data block 1 150 2 {Version:7,Marker:"unchanged witness"}
+cmd guarded_void_refusals
+await 20 mixed resource probe tag=14 passed=true
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:water[level=0]
+cmd guarded_void_stale_policy
+await 20 mixed resource probe tag=15 passed=true
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:water[level=0]
+await-cmd 8 ^Test passed && execute if data block 1 150 1 {AllowVoid:0b,AllowedFluid:"minecraft:water",Stored:64000,OwnerProof:"exact policy"}
+await-cmd 8 ^Test passed && execute if data block 1 150 2 {Version:7,Marker:"unchanged witness"}
+cmd guarded_void_disabled
+await 20 mixed resource probe tag=16 passed=true
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:water[level=0]
+cmd data merge block 1 150 1 {AllowVoid:1b}
+# Sustain one real flowing cell from a neighboring source; the flowing cell is not a debit.
+cmd setblock 4 150 6 minecraft:stone
+cmd setblock 6 150 6 minecraft:air
+cmd setblock 5 150 6 minecraft:water[level=0]
+await-cmd 15 ^Test passed && execute if block 5 150 6 minecraft:water[level=0] if block 6 150 6 minecraft:water[level=1]
+cmd guarded_void_non_source
+await 20 mixed resource probe tag=18 passed=true
+await-cmd 8 ^Test passed && execute if block 5 150 6 minecraft:water[level=0] if block 6 150 6 minecraft:water[level=1]
+cmd setblock 5 150 6 minecraft:stone
+# The correct fluid id and two exact guards don't authorize cauldrons or a waterlogged slab.
+cmd setblock 6 150 6 minecraft:water_cauldron[level=3]
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:water_cauldron[level=3]
+cmd guarded_void_non_source
+await 20 mixed resource probe tag=18 passed=true
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:water_cauldron[level=3]
+cmd setblock 6 150 6 minecraft:oak_slab[type=bottom,waterlogged=true]
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:oak_slab[type=bottom,waterlogged=true]
+cmd guarded_void_non_source
+await 20 mixed resource probe tag=18 passed=true
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:oak_slab[type=bottom,waterlogged=true]
+cmd setblock 6 150 6 minecraft:water[level=0]
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:water[level=0]
+await-cmd 8 ^Test passed && execute if data block 1 150 1 {AllowVoid:1b,AllowedFluid:"minecraft:water",Stored:64000,OwnerProof:"exact policy"}
+await-cmd 8 ^Test passed && execute if data block 1 150 2 {Version:7,Marker:"unchanged witness"}
+stop
+
+start-crash host_before_transfer_commit
+cmd forceload add 0 0
+await-cmd 30 ^Test passed && execute if loaded 1 150 1 if loaded 6 150 6
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:water[level=0]
+cmd guarded_void_water
+await-crash
+expect injected process termination at host_before_transfer_commit
+
+# No operator command after reboot: prove precommit retained the source, not a successful retry.
+start-crash host_after_transfer_commit
+cmd forceload add 0 0
+await-cmd 30 ^Test passed && execute if loaded 1 150 1 if loaded 6 150 6
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:water[level=0]
+await-cmd 8 ^Test passed && execute if data block 1 150 1 {AllowVoid:1b,AllowedFluid:"minecraft:water",Stored:64000,OwnerProof:"exact policy"}
+await-cmd 8 ^Test passed && execute if data block 1 150 2 {Version:7,Marker:"unchanged witness"}
+cmd guarded_void_water
+await-crash
+expect injected process termination at host_after_transfer_commit
+
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+
+start
+cmd forceload add 0 0
+await-cmd 30 ^Test passed && execute if loaded 1 150 1 if loaded 6 150 6
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:air
+await-cmd 8 ^Test passed && execute if data block 1 150 1 {AllowVoid:1b,AllowedFluid:"minecraft:water",Stored:64000,OwnerProof:"exact policy"}
+await-cmd 8 ^Test passed && execute if data block 1 150 2 {Version:7,Marker:"unchanged witness"}
+stop
+start
+cmd forceload add 0 0
+await-cmd 30 ^Test passed && execute if loaded 1 150 1 if loaded 6 150 6
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:air
+await-cmd 8 ^Test passed && execute if data block 1 150 1 {AllowVoid:1b,AllowedFluid:"minecraft:water",Stored:64000,OwnerProof:"exact policy"}
+await-cmd 8 ^Test passed && execute if data block 1 150 2 {Version:7,Marker:"unchanged witness"}
+cmd data merge block 1 150 1 {AllowedFluid:"minecraft:lava"}
+cmd setblock 6 150 6 minecraft:lava[level=0]
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:lava[level=0]
+cmd guarded_void_lava
+await 20 mixed resource probe tag=13 passed=true
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:air
+await-cmd 8 ^Test passed && execute if data block 1 150 1 {AllowVoid:1b,AllowedFluid:"minecraft:lava",Stored:64000,OwnerProof:"exact policy"}
+await-cmd 8 ^Test passed && execute if data block 1 150 2 {Version:7,Marker:"unchanged witness"}
+cmd data merge block 1 150 1 {AllowedFluid:"native_fluid_fixture:oil"}
+cmd setblock 6 150 6 native_fluid_fixture:oil_block
+await-cmd 8 ^Test passed && execute if block 6 150 6 native_fluid_fixture:oil_block[level=0]
+cmd guarded_void_oil
+await 20 mixed resource probe tag=17 passed=true
+await-cmd 8 ^Test passed && execute if block 6 150 6 minecraft:air
+await-cmd 8 ^Test passed && execute if data block 1 150 1 {AllowVoid:1b,AllowedFluid:"native_fluid_fixture:oil",Stored:64000,OwnerProof:"exact policy"}
+await-cmd 8 ^Test passed && execute if data block 1 150 2 {Version:7,Marker:"unchanged witness"}
+# A separately registered source with its own placement callback is outside this contract.
+cmd data merge block 1 150 1 {AllowedFluid:"native_fluid_fixture:experience"}
+cmd setblock 6 150 6 native_fluid_fixture:experience_block
+await-cmd 8 ^Test passed && execute if block 6 150 6 native_fluid_fixture:experience_block[level=0]
+cmd guarded_void_callback_refusal
+await 20 mixed resource probe tag=19 passed=true
+await-cmd 8 ^Test passed && execute if block 6 150 6 native_fluid_fixture:experience_block[level=0]
+await-cmd 8 ^Test passed && execute if data block 1 150 1 {AllowVoid:1b,AllowedFluid:"native_fluid_fixture:experience",Stored:64000,OwnerProof:"exact policy"}
+stop
+reject-log (?i)panicked at|failed to register|mixed resource probe tag=[0-9]+ passed=false

@@ -2068,6 +2068,43 @@ pub fn settle_placement(
     )
 }
 
+/// The caller derived one literal, complete source. The policy cells are exact read
+/// witnesses, not invented writes. Only this explicit operation admits the empty digital edit set.
+pub(crate) fn settle_guarded_source_debit(
+    world: &World,
+    guards: &[ContentEntitySettlement],
+    position: BlockPos,
+    source: BlockStateId,
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let mut edits = settlement_edits(&dimension, guards)?;
+    if !edits.is_empty() {
+        return Err(ReplayError::Stale);
+    }
+    let mut cells = content_cells(guards);
+    append_placement(
+        &dimension,
+        &mut cells,
+        &mut edits,
+        &[pumpkin_core::block::registry::JournaledPlacementCell {
+            position,
+            before: source,
+            after: BlockStateId::AIR,
+            entity: None,
+        }],
+    )?;
+    settle_cells(
+        world,
+        &dimension,
+        &cells,
+        edits,
+        false,
+        None,
+        Settlement::Normal,
+        || {},
+    )
+}
+
 pub(super) fn valid_archive_bucket(edits: &[Edit]) -> bool {
     let [funds, cell, outputs @ ..] = edits else {
         return false;

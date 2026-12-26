@@ -1,3 +1,5 @@
+mod guarded_source;
+
 use fastnbt::Value;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, abi,
@@ -118,6 +120,9 @@ static PLAN: PlanTable = PlanTable {
 };
 
 fn run(world: World<'_>, operation: u64) -> Option<bool> {
+    if (12..=19).contains(&operation) {
+        return guarded_source::run(world, operation);
+    }
     let before = world.entity_snapshot(SOURCE)?;
     let mut nbt: Tag = fastnbt::from_bytes(&before.nbt).ok()?;
     let (key, delta) = match operation {
@@ -603,6 +608,14 @@ impl Mod for Fixture {
             ("mixed_source_drain", 9),
             ("mixed_partial_fill", 10),
             ("mixed_partial_drain", 11),
+            ("guarded_void_water", 12),
+            ("guarded_void_lava", 13),
+            ("guarded_void_refusals", 14),
+            ("guarded_void_stale_policy", 15),
+            ("guarded_void_disabled", 16),
+            ("guarded_void_oil", 17),
+            ("guarded_void_non_source", 18),
+            ("guarded_void_callback_refusal", 19),
         ] {
             reg.add_command(name, "Mixed resource transaction probe", tag)?;
         }

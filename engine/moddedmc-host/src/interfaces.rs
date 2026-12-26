@@ -422,6 +422,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::GUARDED_ARCHIVE_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::mixed::GUARDED_ARCHIVE_TRANSFER).cast()
         }
+        (abi::GUARDED_FLUID_SOURCE_DEBIT, 1) => {
+            ptr::from_ref(&crate::fluid_world::guarded_debit::TABLE).cast()
+        }
         (abi::GUARDED_ITEM_DEBIT, 2) => {
             ptr::from_ref(&crate::containers::mixed::GUARDED_ARCHIVE_DEBIT).cast()
         }

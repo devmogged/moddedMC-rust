@@ -8374,6 +8374,21 @@ const _: () = {
     assert!(size_of::<GuardedArchiveTransferV2>() == 3 * size_of::<usize>());
 };
 
+pub const GUARDED_FLUID_SOURCE_DEBIT: &str = "moddedmc:guarded_fluid_source_debit";
+
+/// Consume exactly one literal source, under unchanged content-entity witnesses.
+#[repr(C)]
+pub struct GuardedFluidSourceDebitV1 {
+    pub size: usize,
+    pub drain: unsafe extern "C" fn(WorldRef, Pos, u32, Str, *const OutputCellGuard, usize) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(GuardedFluidSourceDebitV1, size) == 0);
+    assert!(std::mem::offset_of!(GuardedFluidSourceDebitV1, drain) == size_of::<usize>());
+    assert!(size_of::<GuardedFluidSourceDebitV1>() == 2 * size_of::<usize>());
+};
+
 pub const GUARDED_ITEM_DEBIT: &str = "moddedmc:guarded_item_debit";
 
 /// Present canonical archive image used only to authorize a native debit.
