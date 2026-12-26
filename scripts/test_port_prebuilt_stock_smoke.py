@@ -2,6 +2,8 @@
 import copy
 import hashlib
 import json
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,6 +17,28 @@ ZIP_SHA = "f" * 40
 PREFIX = "[12:30:11] [Render thread/INFO] (moddedmc-companion) "
 ALT_PREFIX = "[12:30:12] [Download worker/INFO]: "
 RUN = "run-synthetic-only"
+
+# Ordinary Scripts uses sparse checkout without tests/client. Keep this
+# synthetic scene's exact tracked source bytes and independently check the
+# current tree's blob identity without fetching or reading an omitted blob.
+SPARSE_SMOKE = '''seed 12345
+area -1 -64 -3 1 319 1
+properties save-player-data=true
+start
+cmd setblock 0 149 0 minecraft:diamond_block
+cmd setblock 0 149 -3 minecraft:stone
+client join
+client assert_model {"pos":[0,149,0],"expected":"minecraft:block/diamond_block"}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+client screenshot {"name":"diamond","hide_hud":true}
+cmd item replace entity TestClient armor.chest with minecraft:leather_chestplate
+client disconnect
+restart
+client reconnect
+cmd data get entity TestClient equipment.chest.id
+expect entity data: "minecraft:leather_chestplate"$
+stop
+'''
 
 
 def bundle_receipts():
@@ -68,7 +92,20 @@ def synthetic_report(scenario):
 class PrebuiltStockSmokeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.scenario = checker.SMOKE.read_text(encoding="utf-8")
+        cls.scenario = SPARSE_SMOKE
+        if checker.SMOKE.is_file():
+            if checker.SMOKE.read_text(encoding="utf-8") != cls.scenario:
+                raise AssertionError("Synthetic receipt scene no longer matches the stock smoke")
+        else:
+            scene = cls.scenario.encode("utf-8")
+            blob = hashlib.sha1(b"blob " + str(len(scene)).encode("ascii") + b"\0" + scene).hexdigest()
+            tracked = subprocess.run(
+                ["git", "rev-parse", "HEAD:tests/client/harness-smoke.txt"],
+                cwd=checker.SMOKE.parents[2], check=True, text=True, capture_output=True,
+                env=dict(os.environ, GIT_NO_LAZY_FETCH="1"), timeout=5,
+            ).stdout.strip()
+            if tracked != blob:
+                raise AssertionError("Sparse synthetic receipt scene differs from the tracked stock smoke")
 
     def test_exact_positive_synthetic_httpor_game_epochs(self):
         checker.verify_bundle(*bundle_receipts(), PINS)

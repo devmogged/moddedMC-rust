@@ -62,7 +62,11 @@ classpath-only old receipt or synthetic PASS is not a real game result. The ordi
 synthetic tests use invented logs and receipt metadata to check wrong
 origins, stale/missing/reordered epochs, fallback, hash/pack mismatch,
 missing smoke steps and artifact path guards. They are not a game result
-or a cryptographic proof of log authenticity. Independent artifact
+or a cryptographic proof of log authenticity. The existing ordinary Scripts
+sparse checkout omits `tests/client`; its synthetic scene is exact stock
+source with a local Git tree identity check (no omitted blob retrieval).
+Full checkout tests compare directly with the actual file, and normal
+receipt validation always reads the checked-in scenario. Independent artifact
 provenance and the actual graphical/harness run remain prerequisites;
 missing/incomplete evidence is unqualified, not a reason to bypass them.
 Keep #3115 open until that actual acceptance.
