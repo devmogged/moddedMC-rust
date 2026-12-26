@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rank port work and verify modules. See --capacity, --prepare-native --help, --prepare-stock --help and --run-cohort --help."""
+"""Rank port work and verify modules. See --audit, --capacity, --prepare-native --help, --prepare-stock --help and --run-cohort --help."""
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
@@ -393,6 +393,9 @@ def parse_args(argv):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["--audit"]:
+        import port_audit
+        return port_audit.main(argv[1:])
     if argv == ["--capacity"]:
         port_capacity.describe()
         return 0
@@ -578,4 +581,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import port_audit
+    sys.exit(port_audit.run(main, "batch"))

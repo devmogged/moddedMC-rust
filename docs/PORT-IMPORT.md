@@ -2,6 +2,21 @@
 
 Use Python 3.11 or newer. Point the importer at a local release you have verified. It never loads Java classes, copies art or writes to the port by default. Check redistribution rights before committing any data. Keep the JAR and reports under ignored `cache/`.
 
+## Audit importer work
+
+`port_batch.py` and `port_suite.py` automatically append small events to the checkout's ignored `run/importer-audit/YYYY-MM-DD.jsonl` (UTC). No daemon or upload is required. Inspect one checkout or combine all participating checkouts from a single machine.
+
+```sh
+python -B scripts/port_batch.py --audit --hours 2
+python -B scripts/port_batch.py --audit --hours 2 --root ../wt-create --root ../wt-encounters --root ../wt-host --root ../wt-importer --root ../wt-pack --root ../wt-stateful
+```
+
+Start with `rejections` for setup problems and `group_run_s` for expensive first failures. `repeats` groups the same case, step, kind and failure category across attempts even when observations change. Follow the latest plan and task to `run/importer-cohorts/PLAN/TASK/state.json` in that worker's checkout. Compare the observed reply with the fixture and change the input or add a discriminating observation before retrying. Groups and advice are heuristics. Only the original receipts and required qualification establish a pass.
+
+Commands and tasks are counted by completion in the selected window. `recorded_wall_s` counts overlapping completed commands once and clips them at the window start. Mode durations, task runtimes and queue times are sums and can overlap. Queue time starts after prerequisites clear. A nonzero module preview can mean pending changes. Check unconfirmed starts, unmatched ends and invalid rows before drawing conclusions. Inspection commands, standalone builds, editing and reasoning are outside these timings. Missing time says nothing about idleness or CPU use. Track qualified mechanics and discoveries separately.
+
+Events include mode, CPU and available memory/disk at launch, exit, timing, cohort revision, plan digest, task ID, observed peak jobs when available, and a fingerprint for a failed step. Keep task IDs descriptive and non-sensitive. Raw arguments, paths, fixture text, replies and environment dumps stay out of the audit log. An unavailable log warns on stderr without changing the command result. Daily files stay local until archived or removed.
+
 ## Dispatch an admitted cohort
 
 For handwritten behavior, find the affected tests before building. Use a verified JAR and the local Rust bindings. For an update, replace the selector with `--against cache/old.jar` to select handlers affected by the release diff.

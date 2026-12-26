@@ -518,4 +518,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import port_audit
+    sys.exit(port_audit.run(main, "suite"))

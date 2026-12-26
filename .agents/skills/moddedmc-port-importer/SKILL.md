@@ -14,6 +14,7 @@ Use the [guide](../../../docs/PORT-IMPORT.md) from repo root with a verified JAR
 - **Before a build:** Run `python -B scripts/fast_scenario.py --validate-only tests/scenarios/NAME.txt ...` on edited v3 fixtures, including uncommitted ones. Use `--pwsh` for supported crash cases. Datapack directories need ordinary `scenario.ps1`. Keep drafts in `cache/` and prepare from clean, committed inputs. Check the local CLI help on older pins.
 - **On failure:** Use `--run-cohort PLAN --sha256 DIGEST --status` to read the original claim. Native failures appear as cases finish. Check `first`, `other_failures`, `unresolved` and the observed replies before rerunning. Change the faulty input or add a discriminating observation. Isolate a stock failure with `--batch-size 1`. Keep the full qualification and report newly discovered mechanics.
 - **Shared hosts:** Check `--capacity`. Leave job sizing automatic. An inherited `MMC_PORT_JOBS` is a ceiling, explicit numeric `-j` bypasses sharing. Inspect `--prune --dry-run` before reclaiming space.
+- **Audit:** Run `python -B scripts/port_batch.py --audit --hours 2` and repeat `--root CHECKOUT` to combine workers. Check rejections, recurring fixture steps, queue time and time by failure group. Read the latest plan's task receipt before changing inputs. Counts include previews and overlapping jobs. Track gameplay evidence and newly discovered mechanics separately.
 
 ## Start with the smallest relevant input
 

@@ -17,6 +17,7 @@ import tomllib
 import zipfile
 
 import native_batch as nb
+import port_audit
 import port_capacity
 import port_checks
 from port_clients import harness_report, outcome
@@ -858,6 +859,7 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
             record["dispatched"] = event["at"]
         record.update(event)
         nb.put(out / n / "state.json", record)
+        port_audit.task(out.name, plan["revision"], tasks[n], record)
         detail = event.get("first") or event.get("reason") or event.get("report", {}).get("first")
         if not detail:
             detail = next((r["first"] for r in event.get("reports", []) if "first" in r), None)
@@ -1031,6 +1033,7 @@ def prepare_native(argv):
         print(json.dumps(summary))
         return 0
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
+        port_audit.emit("rejected", group=port_audit.failure_group(error, "blocked"))
         parser.exit(1, f"prepare-native: {error}\n")
 
 
@@ -1153,6 +1156,7 @@ def prepare_stock(argv):
         print(json.dumps(summary))
         return 0
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
+        port_audit.emit("rejected", group=port_audit.failure_group(error, "blocked"))
         parser.exit(1, f"prepare-stock: {error}\n")
 
 
@@ -1175,4 +1179,5 @@ def main(argv):
                  if args.stock_slots == "auto" else args.stock_slots)
         return dispatch(plan, args.native_slots, nb.ROOT, args.overlap_modules, stock_slots=slots)
     except (OSError, ValueError, KeyError, RuntimeError, TypeError, subprocess.SubprocessError) as e:
+        port_audit.emit("rejected", group=port_audit.failure_group(e, "blocked"))
         parser.exit(1, f"cohort: {e}\n")
