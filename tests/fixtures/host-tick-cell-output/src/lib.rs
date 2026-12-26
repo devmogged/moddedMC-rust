@@ -105,7 +105,7 @@ impl Mod for Fixture {
                 &Block {
                     id,
                     display_name: name,
-                    entity: id,
+                    entity: "",
                     item_model: "minecraft:block/stone",
                     states: &[State {
                         properties: "",
