@@ -382,8 +382,10 @@ pub(crate) fn accepts_workstation(view: crate::View, stack: &Compound) -> bool {
 // reconstruct a portable or linked bank. Inventory carries that separate live
 // authority only while operating on the actual, unpaired holder.
 pub(crate) fn ordinary_workstation_data(data: &Compound) -> bool {
-    matches!(data.get(crate::packing::PACKED), None | Some(Value::Byte(0)))
-        && !crate::infinity::has(data)
+    matches!(
+        data.get(crate::packing::PACKED),
+        None | Some(Value::Byte(0))
+    ) && !crate::infinity::has(data)
         && !crate::linked_storage::is_marked(data)
         && !crate::linked_storage::is_pair_primary(data)
         && !crate::linked_storage::belongs_to_pair(data)
@@ -407,7 +409,10 @@ pub(crate) fn ordinary_workstation_slot_bound(
         .then_some(bound)
 }
 
-pub(crate) fn ordinary_workstation_holder(storage: &crate::blocks::Storage, data: &Compound) -> bool {
+pub(crate) fn ordinary_workstation_holder(
+    storage: &crate::blocks::Storage,
+    data: &Compound,
+) -> bool {
     ordinary_workstation_slot_bound(storage, data).is_some()
 }
 
@@ -2538,9 +2543,8 @@ mod tests {
                 ),
             ]);
             if wide {
-                let range = |owner, first| {
-                    fastnbt::nbt!({"Upgrade":owner,"FirstSlot":first,"Size":3i32})
-                };
+                let range =
+                    |owner, first| fastnbt::nbt!({"Upgrade":owner,"FirstSlot":first,"Size":3i32});
                 data.insert(
                     floor::PARTS.into(),
                     Value::List(vec![range(0i32, 0i32), range(2i32, 3i32)]),
@@ -2559,9 +2563,11 @@ mod tests {
             assert!(live_layout(&live).is_none());
             assert!(!active_inventory(storage, &live));
             assert!(!active_for_capacity(storage, &data, live.capacity()));
-            assert!(!Inventory::read_bank(&bytes, storage)
-                .unwrap()
-                .ordinary_workstation_layout());
+            assert!(
+                !Inventory::read_bank(&bytes, storage)
+                    .unwrap()
+                    .ordinary_workstation_layout()
+            );
             assert_eq!(page_mask(&data, 0..9), u64::MAX);
 
             // An actual ordinary holder grants the same authority used by
@@ -2572,19 +2578,30 @@ mod tests {
             assert!(active_inventory(storage, &live));
             let ranges = live_layout(&live).unwrap().0;
             assert_eq!(ranges.len(), if wide { 2 } else { 1 });
-            assert_eq!(ranges[0], partitions::Part { owner: 0, start: 0, len: 3 });
+            assert_eq!(
+                ranges[0],
+                partitions::Part {
+                    owner: 0,
+                    start: 0,
+                    len: 3
+                }
+            );
             if wide {
-                assert_eq!(ranges[1], partitions::Part { owner: 2, start: 3, len: 3 });
+                assert_eq!(
+                    ranges[1],
+                    partitions::Part {
+                        owner: 2,
+                        start: 3,
+                        len: 3
+                    }
+                );
                 assert_eq!(
                     floor::access_for_capacity(storage, &data, live.capacity()),
                     floor::Access::Invalid
                 );
             }
             let width = if wide { 6 } else { 3 };
-            assert_eq!(
-                page_mask_for_view(&data, 0..9, true),
-                (1u64 << width) - 1
-            );
+            assert_eq!(page_mask_for_view(&data, 0..9, true), (1u64 << width) - 1);
             assert!(protected(&live, 0));
             assert!(!protected(&live, width));
             // Structural authority is non-persistent and cannot migrate to a
@@ -2602,7 +2619,9 @@ mod tests {
                 PAIRED_CAPACITY,
             ] {
                 let mut marked = live.clone();
-                marked.entity_data_mut().insert(marker.into(), Value::Byte(1));
+                marked
+                    .entity_data_mut()
+                    .insert(marker.into(), Value::Byte(1));
                 assert!(!marked.ordinary_workstation_layout());
                 assert!(live_layout(&marked).is_none());
             }
@@ -2644,7 +2663,8 @@ mod tests {
                         workstation.insert("Slot".into(), Value::Byte(9));
                     }
                     "packed" => {
-                        malformed.insert(crate::packing::PACKED.into(), Value::String("bad".into()));
+                        malformed
+                            .insert(crate::packing::PACKED.into(), Value::String("bad".into()));
                     }
                     "declared" => {
                         malformed.insert("storageUpgradeSlots".into(), Value::Int(10));

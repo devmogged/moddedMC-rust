@@ -1,10 +1,16 @@
 //! Same-owner finite Storage-to-Storage item capability, paid in one cell journal.
 
-use moddedmc_api::{Pos, multi_entity_cas};
 use fastnbt::Value;
+use moddedmc_api::{Pos, multi_entity_cas};
 
-use super::{API, Compound, Container, Inventory, UpgradeTick, World, filters, installed, limited, shulkers, stack_limit, stack_upgrades};
-use crate::{blocks::Family, compression, double_chests, infinity, inventory::decode_stack, linked_storage, locking, packing, pages, upgrade_slots};
+use super::{
+    API, Compound, Container, Inventory, UpgradeTick, World, filters, installed, limited, shulkers,
+    stack_limit, stack_upgrades,
+};
+use crate::{
+    blocks::Family, compression, double_chests, infinity, inventory::decode_stack, linked_storage,
+    locking, packing, pages, upgrade_slots,
+};
 
 /// These endpoint inventories have no hidden processing, projection, or
 /// archive state. Ordinary pair upgrades live on the canonical right cell.
@@ -18,16 +24,17 @@ fn ordinary_data(data: &Compound, container: &Container, secondary: bool) -> boo
         || infinity::has(data)
         || !matches!(data.get("locked"), None | Some(Value::Byte(0 | 1)))
         || data.contains_key("lockedSlots")
-        || !matches!(data.get("sophisticatedstorage:memorySlots"), None | Some(Value::Compound(_)))
+        || !matches!(
+            data.get("sophisticatedstorage:memorySlots"),
+            None | Some(Value::Compound(_))
+        )
     {
         return false;
     }
 
     // A pair can be independently locked on either physical shell. Its
     // combined inventory does not merge both lock maps, so hold that case.
-    if container.other.is_some()
-        && locking::is_locked(data)
-    {
+    if container.other.is_some() && locking::is_locked(data) {
         return false;
     }
 
@@ -105,7 +112,10 @@ fn ordinary(container: &Container) -> bool {
 
 fn disjoint(left: &Container, right: &Container) -> bool {
     left.cell_at(right.position).is_none()
-        && right.other.as_ref().is_none_or(|(pos, _)| left.cell_at(*pos).is_none())
+        && right
+            .other
+            .as_ref()
+            .is_none_or(|(pos, _)| left.cell_at(*pos).is_none())
 }
 
 fn matches(
@@ -125,7 +135,11 @@ fn matches(
             peer.any_stack(|sample| filters::matches_sample(config, stack, id, sample))
         } else {
             policy.matches_filter(
-                hopper.effective_filter_slots(push, config), config, owner, stack, id,
+                hopper.effective_filter_slots(push, config),
+                config,
+                owner,
+                stack,
+                id,
             )
         }
     })
@@ -184,8 +198,15 @@ pub(super) fn transfer(
         let Some(id) = filters::item_id(&stack) else {
             return false;
         };
-        if !matches(owner_inventory, &peer_inventory, upgrade.hopper, config, push, &stack, id)
-            || (push && !filters::allows(target_inventory, &template, filters::Transfer::Input))
+        if !matches(
+            owner_inventory,
+            &peer_inventory,
+            upgrade.hopper,
+            config,
+            push,
+            &stack,
+            id,
+        ) || (push && !filters::allows(target_inventory, &template, filters::Transfer::Input))
             || (!push && !filters::allows(source_inventory, &template, filters::Transfer::Output))
             || !shulkers::accepts(target.storage, &template)
         {
@@ -223,13 +244,15 @@ pub(super) fn transfer(
         // screen lock is nested across two independent inventories.
         let committed = source.commit_with(source_after, |source_cells| {
             target.commit_with(target_after, |target_cells| {
-                let cells: Vec<_> = source_cells.iter().chain(target_cells).map(|cell| {
-                    multi_entity_cas::Participant {
+                let cells: Vec<_> = source_cells
+                    .iter()
+                    .chain(target_cells)
+                    .map(|cell| multi_entity_cas::Participant {
                         position: cell.position,
                         expected: cell.expected,
                         replacement: cell.replacement,
-                    }
-                }).collect();
+                    })
+                    .collect();
                 multi_entity_cas::require().is_ok_and(|cas| cas.compare(world, &cells))
             })
         });

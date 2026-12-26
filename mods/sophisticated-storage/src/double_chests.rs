@@ -646,15 +646,14 @@ impl Container {
             secondary_slots: self.secondary_slots as u8,
             compression,
             compression_mask: if compression {
-                data.as_ref()
-                    .map_or(u64::MAX, |d| {
-                        crate::compression::page_mask_for_view(
-                            d,
-                            page.range(),
-                            crate::compression::ordinary_workstations(self)
-                                && crate::compression::ordinary_workstation_holder(self.storage, d),
-                        )
-                    })
+                data.as_ref().map_or(u64::MAX, |d| {
+                    crate::compression::page_mask_for_view(
+                        d,
+                        page.range(),
+                        crate::compression::ordinary_workstations(self)
+                            && crate::compression::ordinary_workstation_holder(self.storage, d),
+                    )
+                })
             } else {
                 0
             },

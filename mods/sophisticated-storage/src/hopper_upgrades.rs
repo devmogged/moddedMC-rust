@@ -485,7 +485,13 @@ fn transfer(
     // handler. It also must never fall through to an intersecting vehicle.
     if crate::blocks::storage(state[0]).is_some() {
         return peer_storage::transfer(
-            world, &container, &inventory, (vanilla, state[0]), owner, push, config,
+            world,
+            &container,
+            &inventory,
+            (vanilla, state[0]),
+            owner,
+            push,
+            config,
         );
     }
     if push
@@ -747,9 +753,7 @@ fn plan_push(
             };
             if (1..=offered).contains(&accepted) {
                 let mut shadow = inventory.clone();
-                let moved = if projected.is_some()
-                    && compression::protected(inventory, source)
-                {
+                let moved = if projected.is_some() && compression::protected(inventory, source) {
                     let accepted = limited::remainder(&bytes, accepted as i32)?;
                     let Some(paid) = compression::quote_transfer_take(
                         world,

@@ -451,7 +451,10 @@ impl Inventory {
     /// several physical slots. This is only used on a private transaction
     /// image after the caller excludes inventory-processing upgrades.
     pub(crate) fn offer_ranked_peer(
-        &mut self, bytes: &[u8], limit: u32, external: bool,
+        &mut self,
+        bytes: &[u8],
+        limit: u32,
+        external: bool,
     ) -> Option<u32> {
         let mut offered = decode_stack(bytes)?;
         let Value::Int(total) = *offered.get("count")? else {
@@ -464,7 +467,8 @@ impl Inventory {
         // Ordinary Storage locks filter the external handler by actual
         // item type or Memory. Its own upgrade-processing handler still
         // accesses the ordinary inventory directly.
-        if external && locking::is_locked(&self.entity)
+        if external
+            && locking::is_locked(&self.entity)
             && !self.has_item(id)
             && !crate::memory::matches_contents(&self.entity, &offered)
         {
@@ -478,7 +482,12 @@ impl Inventory {
             Empty,
         }
         let mut remaining = total;
-        for rank in [Rank::Partial, Rank::ItemMemory, Rank::ExactMemory, Rank::Empty] {
+        for rank in [
+            Rank::Partial,
+            Rank::ItemMemory,
+            Rank::ExactMemory,
+            Rank::Empty,
+        ] {
             for index in 0..self.capacity() {
                 if !offer_allows(&self.entity, index, &offered, false) {
                     continue;
@@ -490,16 +499,16 @@ impl Inventory {
                         .is_some_and(|count| count < limit),
                     Rank::ItemMemory => crate::memory::route_slot(self, index, &offered, false),
                     Rank::ExactMemory => crate::memory::route_slot(self, index, &offered, true),
-                    Rank::Empty => self.empty_slot(index)
-                        && !crate::memory::reserved(&self.entity, index),
+                    Rank::Empty => {
+                        self.empty_slot(index) && !crate::memory::reserved(&self.entity, index)
+                    }
                 };
                 if !eligible {
                     continue;
                 }
                 offered.insert("count".into(), Value::Int(remaining));
-                remaining = self.insert_slot(
-                    index, &fastnbt::to_bytes(&offered).ok()?, limit, false,
-                )?;
+                remaining =
+                    self.insert_slot(index, &fastnbt::to_bytes(&offered).ok()?, limit, false)?;
                 if remaining == 0 {
                     return Some(total.cast_unsigned());
                 }
@@ -1003,23 +1012,41 @@ mod atomic_pages {
             Compound::from([
                 ("id".into(), Value::String("minecraft:gold_ingot".into())),
                 ("count".into(), Value::Int(count)),
-                ("components".into(), fastnbt::nbt!({"minecraft:custom_data":{"Mark":mark}})),
+                (
+                    "components".into(),
+                    fastnbt::nbt!({"minecraft:custom_data":{"Mark":mark}}),
+                ),
             ])
         };
         let encode = |count, mark| fastnbt::to_bytes(&item(count, mark)).map_err(|_| "offer");
-        let data: Compound = fastnbt::from_bytes(&fastnbt::to_bytes(&fastnbt::nbt!({
-            "sophisticatedstorage:memorySlots":{
-                "1":{"id":"minecraft:gold_ingot", "count":1,
-                     "components":{"minecraft:custom_data":{"Mark":1}}},
-                "2":"minecraft:gold_ingot"
-            }
-        })).map_err(|_| "memory bytes")?).map_err(|_| "memory")?;
+        let data: Compound = fastnbt::from_bytes(
+            &fastnbt::to_bytes(&fastnbt::nbt!({
+                "sophisticatedstorage:memorySlots":{
+                    "1":{"id":"minecraft:gold_ingot", "count":1,
+                         "components":{"minecraft:custom_data":{"Mark":1}}},
+                    "2":"minecraft:gold_ingot"
+                }
+            }))
+            .map_err(|_| "memory bytes")?,
+        )
+        .map_err(|_| "memory")?;
         let mut inv = Inventory::from_entity(data, 4).ok_or("inventory")?;
         inv.slots[0] = Some(item(1, 1));
         assert_eq!(inv.offer_ranked_peer(&encode(3, 1)?, 2, true), Some(3));
-        assert_eq!(inv.slots, vec![Some(item(2, 1)), None, Some(item(2, 1)), None]);
+        assert_eq!(
+            inv.slots,
+            vec![Some(item(2, 1)), None, Some(item(2, 1)), None]
+        );
         assert_eq!(inv.offer_ranked_peer(&encode(3, 1)?, 2, true), Some(3));
-        assert_eq!(inv.slots, vec![Some(item(2, 1)), Some(item(2, 1)), Some(item(2, 1)), Some(item(1, 1))]);
+        assert_eq!(
+            inv.slots,
+            vec![
+                Some(item(2, 1)),
+                Some(item(2, 1)),
+                Some(item(2, 1)),
+                Some(item(1, 1))
+            ]
+        );
         assert_eq!(inv.offer_ranked_peer(&encode(5, 2)?, 2, true), Some(0));
         Ok(())
     }
@@ -1030,15 +1057,19 @@ mod atomic_pages {
             Compound::from([
                 ("id".into(), Value::String("minecraft:gold_ingot".into())),
                 ("count".into(), Value::Int(count)),
-                ("components".into(), fastnbt::nbt!({"minecraft:custom_data":{"Mark":mark}})),
+                (
+                    "components".into(),
+                    fastnbt::nbt!({"minecraft:custom_data":{"Mark":mark}}),
+                ),
             ])
         };
         let sample = item(1, 7);
         let data = Compound::from([
             ("locked".into(), Value::Byte(1)),
-            ("sophisticatedstorage:memorySlots".into(), Value::Compound(Compound::from([
-                ("1".into(), Value::Compound(sample)),
-            ]))),
+            (
+                "sophisticatedstorage:memorySlots".into(),
+                Value::Compound(Compound::from([("1".into(), Value::Compound(sample))])),
+            ),
         ]);
         let encode = |count, mark| fastnbt::to_bytes(&item(count, mark)).map_err(|_| "offer");
         let mut inv = Inventory::from_entity(data, 3).ok_or("inventory")?;
@@ -1048,10 +1079,13 @@ mod atomic_pages {
         // Matching exact Memory comes first, then the ordinary locked
         // handler can fill other free slots of this admitted resource.
         assert_eq!(inv.offer_ranked_peer(&encode(5, 7)?, 2, true), Some(5));
-        assert_eq!(inv.slots, vec![Some(item(2, 7)), Some(item(2, 7)), Some(item(1, 7))]);
-        let mut inner = Inventory::from_entity(Compound::from([
-            ("locked".into(), Value::Byte(1)),
-        ]), 2).ok_or("inner")?;
+        assert_eq!(
+            inv.slots,
+            vec![Some(item(2, 7)), Some(item(2, 7)), Some(item(1, 7))]
+        );
+        let mut inner =
+            Inventory::from_entity(Compound::from([("locked".into(), Value::Byte(1))]), 2)
+                .ok_or("inner")?;
         assert_eq!(inner.offer_ranked_peer(&encode(1, 8)?, 2, true), Some(0));
         assert_eq!(inner.offer_ranked_peer(&encode(1, 8)?, 2, false), Some(1));
         let mut ordinary = Inventory::from_entity(Compound::new(), 3).ok_or("ordinary")?;

@@ -73,19 +73,21 @@ pub(crate) fn blocks_break(
         return false;
     };
     let classify = |nbt: &[u8]| {
-        fastnbt::from_bytes::<Compound>(nbt).ok().map_or(Access::Ordinary, |d| {
-            // This natural break owns the actual ordinary holder's saved
-            // physical wrappers, including an admitted workstation.
-            let ordinary = ordinary_workstation_holder(storage, &d);
-            let capacity = historical_capacity(storage, &d);
-            if super::has_mode(&d)
-                && super::has_workstation_upgrades(&d)
-                && (!ordinary || !super::active_for_capacity_in(storage, &d, capacity, true))
-            {
-                return Access::Invalid;
-            }
-            access_for_capacity_in(storage, &d, capacity, ordinary)
-        })
+        fastnbt::from_bytes::<Compound>(nbt)
+            .ok()
+            .map_or(Access::Ordinary, |d| {
+                // This natural break owns the actual ordinary holder's saved
+                // physical wrappers, including an admitted workstation.
+                let ordinary = ordinary_workstation_holder(storage, &d);
+                let capacity = historical_capacity(storage, &d);
+                if super::has_mode(&d)
+                    && super::has_workstation_upgrades(&d)
+                    && (!ordinary || !super::active_for_capacity_in(storage, &d, capacity, true))
+                {
+                    return Access::Invalid;
+                }
+                access_for_capacity_in(storage, &d, capacity, ordinary)
+            })
     };
     let here = classify(&snapshot.nbt);
     if storage.family != crate::blocks::Family::Chest
