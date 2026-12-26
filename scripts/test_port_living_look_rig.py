@@ -114,6 +114,7 @@ class LivingLookRigTests(unittest.TestCase):
             (witnesses["negative", "rigged"] + 3, "part_pose.look_joint", [0,-8,0,math.radians(-12),math.radians(12),0,1,1,1]),
             (witnesses["positive", "rigged"] + 4, "head_yaw", 8),
             (witnesses["positive", "rigged"] + 3, "runtime_id", 15),
+            (witnesses["positive", "plain"] + 3, "client_tick", report["steps"][witnesses["positive", "rigged"] + 3]["result"]["client_tick"]),
             (witnesses["positive", "plain"] + 3, "part_pose.look_joint", [0,-8,0,.2,.2,0,1,1,1]),
             (witnesses["negative", "rigged"] + 3, "visible", False),
             (witnesses["steady", "rigged"] + 2, "head_yaw", 5),
@@ -130,6 +131,7 @@ class LivingLookRigTests(unittest.TestCase):
             (witnesses["positive", "rigged"], "output", []),
             (witnesses["negative", "rigged"], "output", ["Pig has the following entity data: 40.0f"]),
             (clips["walk_later"], "part_pose.motion_flag", report["steps"][clips["walk_first"]]["result"]["part_pose.motion_flag"]),
+            (clips["finite_end"], "client_tick", report["steps"][clips["walk_later"]]["result"]["client_tick"]),
         ]
         for row, field, value in mutations:
             bad = copy.deepcopy(report)

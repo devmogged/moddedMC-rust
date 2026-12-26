@@ -192,8 +192,8 @@ def verify(report, scene):
         require(previous == entry["runtime_id"], "different actor across look phases")
     require(ids["rigged"] != ids["plain"], "look controls alias the same native actor")
     idle = [entry for entry in looks if entry["kind"] == "rigged"]
-    require(all(b["client_tick"] > a["client_tick"] for a, b in zip(idle, idle[1:])),
-            "same prepared frame reused across look phases")
+    require(all(b["client_tick"] > a["client_tick"] for a, b in zip(looks, looks[1:])),
+            "same prepared frame reused across ordered look witnesses")
     require(max(e["loop_flag_yaw"] for e in idle) - min(e["loop_flag_yaw"] for e in idle) > .05,
             "idle loop has no separated prepared transform samples")
 
@@ -206,6 +206,8 @@ def verify(report, scene):
         prepared(sample, "rigged", pose, ids["rigged"])
         clip_samples[label] = sample
     first, last, finite = map(clip_samples.get, ("walk_first", "walk_later", "finite_end"))
+    require(looks[-1]["client_tick"] < first["client_tick"] < last["client_tick"] < finite["client_tick"],
+            "same prepared frame reused across ordered clip witnesses")
     for sample in (first, last):
         require(number(sample.get("elapsed_ticks")) >= 8 and sample.get("duration_ticks") == 8
                 and sample.get("keyframe_index") in (0, 1), "walk clip did not keep looping")

@@ -65,8 +65,8 @@ source contract without claiming exact sub-tick interpolation.
 
 The checker refuses missing or reordered exact report steps, wrong
 identity, stale/different input basis, untranslated local pose or wrong
-sign, a failed native command, absent prepared geometry, repeated/flat
-loop samples, uncompleted finite clip, and invalid evidence. If the
+sign, a failed native command, absent prepared geometry, non-increasing
+client observation ticks across all look/clip witnesses, repeated/flat loop samples, uncompleted finite clip, and invalid evidence. If the
 target carrier's real native/client interpolation cannot produce the
 required independent orientation phases on the matched build, mark the
 qualification BLOCKED with the exact observations; do not replace the

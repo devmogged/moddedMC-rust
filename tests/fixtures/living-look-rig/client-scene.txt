@@ -30,7 +30,8 @@ cmd living_look_probe idle
 expect living look probe ready$
 tick 9
 client wait_ticks {"ticks":8}
-client camera {"pos":[-3.5,149.8,-4.5],"yaw":0,"pitch":6}
+client camera {"pos":[-3.5,150.05,-4.5],"yaw":0,"pitch":12}
+client wait_ticks {"ticks":2}
 # LOOK_WITNESS baseline rigged
 cmd data get entity @e[type=living_look_rig:rigged,tag=rigged,limit=1] Rotation[1]
 expect following entity data: -?0(?:\.0+)?f$
@@ -38,7 +39,8 @@ client entity_bounds {"entity":"00000000-0000-0000-0000-00000000613b","expected"
 client entity_presentation {"entity":"00000000-0000-0000-0000-00000000613b","expected":{"custom":true,"renderer":"living_look_rig:rigged","texture":"living_look_rig:textures/entity/checker.png","pose":"idle","animation":"idle","visible":true,"model_pass.base.parts":["body","look_joint","main_mark","motion_flag","off_mark"],"model_pass.accent.parts":["accent"],"model_pass.accent.mode":"EMISSIVE","model_pass.accent.correct_type":true},"ranges":{"elapsed_ticks":[8,100000],"keyframe_index":[0,1],"duration_ticks":[8,8]}}
 client entity_bounds {"entity":"00000000-0000-0000-0000-00000000613b","expected":{"carrier_type":"minecraft:pig","logical_type":"living_look_rig:rigged","baby":false},"ranges":{"position_x":[-3.53,-3.47],"position_y":[149.97,150.03],"position_z":[0.47,0.53],"body_yaw":[-3,3],"head_yaw":[-3,3]}}
 client screenshot {"name":"look_baseline_rigged","hide_hud":true}
-client camera {"pos":[3.5,149.8,-4.5],"yaw":0,"pitch":6}
+client camera {"pos":[3.5,150.05,-4.5],"yaw":0,"pitch":12}
+client wait_ticks {"ticks":2}
 # LOOK_WITNESS baseline plain
 cmd data get entity @e[type=living_look_rig:plain,tag=plain,limit=1] Rotation[1]
 expect following entity data: -?0(?:\.0+)?f$
@@ -51,7 +53,8 @@ cmd living_look_probe positive
 expect living look probe ready$
 tick 2
 client wait_ticks {"ticks":8}
-client camera {"pos":[-3.5,149.8,-4.5],"yaw":0,"pitch":6}
+client camera {"pos":[-3.5,150.05,-4.5],"yaw":0,"pitch":12}
+client wait_ticks {"ticks":2}
 # LOOK_WITNESS positive rigged
 cmd data get entity @e[type=living_look_rig:rigged,tag=rigged,limit=1] Rotation[1]
 expect following entity data: [1-8][0-9](?:\.[0-9]+)?f$
@@ -59,7 +62,8 @@ client entity_bounds {"entity":"00000000-0000-0000-0000-00000000613b","expected"
 client entity_presentation {"entity":"00000000-0000-0000-0000-00000000613b","expected":{"custom":true,"renderer":"living_look_rig:rigged","texture":"living_look_rig:textures/entity/checker.png","pose":"idle","animation":"idle","visible":true,"model_pass.base.parts":["body","look_joint","main_mark","motion_flag","off_mark"],"model_pass.accent.parts":["accent"],"model_pass.accent.mode":"EMISSIVE","model_pass.accent.correct_type":true},"ranges":{"elapsed_ticks":[8,100000],"keyframe_index":[0,1],"duration_ticks":[8,8]}}
 client entity_bounds {"entity":"00000000-0000-0000-0000-00000000613b","expected":{"carrier_type":"minecraft:pig","logical_type":"living_look_rig:rigged","baby":false},"ranges":{"position_x":[-3.53,-3.47],"position_y":[149.97,150.03],"position_z":[0.47,0.53],"body_yaw":[-10,10],"head_yaw":[14,35]}}
 client screenshot {"name":"look_positive_rigged","hide_hud":true}
-client camera {"pos":[3.5,149.8,-4.5],"yaw":0,"pitch":6}
+client camera {"pos":[3.5,150.05,-4.5],"yaw":0,"pitch":12}
+client wait_ticks {"ticks":2}
 # LOOK_WITNESS positive plain
 cmd data get entity @e[type=living_look_rig:plain,tag=plain,limit=1] Rotation[1]
 expect following entity data: [1-8][0-9](?:\.[0-9]+)?f$
@@ -113,7 +117,8 @@ cmd living_look_probe positive
 expect living look probe ready$
 tick 2
 client wait_ticks {"ticks":8}
-client camera {"pos":[-3.5,149.8,-4.5],"yaw":0,"pitch":6}
+client camera {"pos":[-3.5,150.05,-4.5],"yaw":0,"pitch":12}
+client wait_ticks {"ticks":2}
 # LOOK_WITNESS steady rigged
 cmd data get entity @e[type=living_look_rig:rigged,tag=rigged,limit=1] Rotation[1]
 expect following entity data: [1-8][0-9](?:\.[0-9]+)?f$
@@ -121,7 +126,8 @@ client entity_bounds {"entity":"00000000-0000-0000-0000-00000000613b","expected"
 client entity_presentation {"entity":"00000000-0000-0000-0000-00000000613b","expected":{"custom":true,"renderer":"living_look_rig:rigged","texture":"living_look_rig:textures/entity/checker.png","pose":"idle","animation":"idle","visible":true,"model_pass.base.parts":["body","look_joint","main_mark","motion_flag","off_mark"],"model_pass.accent.parts":["accent"],"model_pass.accent.mode":"EMISSIVE","model_pass.accent.correct_type":true},"ranges":{"elapsed_ticks":[8,100000],"keyframe_index":[0,1],"duration_ticks":[8,8]}}
 client entity_bounds {"entity":"00000000-0000-0000-0000-00000000613b","expected":{"carrier_type":"minecraft:pig","logical_type":"living_look_rig:rigged","baby":false},"ranges":{"position_x":[-3.53,-3.47],"position_y":[149.97,150.03],"position_z":[0.47,0.53],"body_yaw":[25,65],"head_yaw":[25,65]}}
 client screenshot {"name":"look_steady_rigged","hide_hud":true}
-client camera {"pos":[3.5,149.8,-4.5],"yaw":0,"pitch":6}
+client camera {"pos":[3.5,150.05,-4.5],"yaw":0,"pitch":12}
+client wait_ticks {"ticks":2}
 # LOOK_WITNESS steady plain
 cmd data get entity @e[type=living_look_rig:plain,tag=plain,limit=1] Rotation[1]
 expect following entity data: [1-8][0-9](?:\.[0-9]+)?f$
@@ -133,7 +139,8 @@ cmd living_look_probe negative
 expect living look probe ready$
 tick 2
 client wait_ticks {"ticks":8}
-client camera {"pos":[-3.5,149.8,-4.5],"yaw":0,"pitch":6}
+client camera {"pos":[-3.5,150.05,-4.5],"yaw":0,"pitch":12}
+client wait_ticks {"ticks":2}
 # LOOK_WITNESS negative rigged
 cmd data get entity @e[type=living_look_rig:rigged,tag=rigged,limit=1] Rotation[1]
 expect following entity data: -[1-8][0-9](?:\.[0-9]+)?f$
@@ -141,7 +148,8 @@ client entity_bounds {"entity":"00000000-0000-0000-0000-00000000613b","expected"
 client entity_presentation {"entity":"00000000-0000-0000-0000-00000000613b","expected":{"custom":true,"renderer":"living_look_rig:rigged","texture":"living_look_rig:textures/entity/checker.png","pose":"idle","animation":"idle","visible":true,"model_pass.base.parts":["body","look_joint","main_mark","motion_flag","off_mark"],"model_pass.accent.parts":["accent"],"model_pass.accent.mode":"EMISSIVE","model_pass.accent.correct_type":true},"ranges":{"elapsed_ticks":[8,100000],"keyframe_index":[0,1],"duration_ticks":[8,8]}}
 client entity_bounds {"entity":"00000000-0000-0000-0000-00000000613b","expected":{"carrier_type":"minecraft:pig","logical_type":"living_look_rig:rigged","baby":false},"ranges":{"position_x":[-3.53,-3.47],"position_y":[149.97,150.03],"position_z":[0.47,0.53],"body_yaw":[25,65],"head_yaw":[0,45]}}
 client screenshot {"name":"look_negative_rigged","hide_hud":true}
-client camera {"pos":[3.5,149.8,-4.5],"yaw":0,"pitch":6}
+client camera {"pos":[3.5,150.05,-4.5],"yaw":0,"pitch":12}
+client wait_ticks {"ticks":2}
 # LOOK_WITNESS negative plain
 cmd data get entity @e[type=living_look_rig:plain,tag=plain,limit=1] Rotation[1]
 expect following entity data: -[1-8][0-9](?:\.[0-9]+)?f$
@@ -149,7 +157,7 @@ client entity_bounds {"entity":"00000000-0000-0000-0000-00000000613c","expected"
 client entity_presentation {"entity":"00000000-0000-0000-0000-00000000613c","expected":{"custom":true,"renderer":"living_look_rig:plain","texture":"living_look_rig:textures/entity/checker.png","pose":"idle","animation":"idle","visible":true,"model_pass.base.parts":["body","look_joint","main_mark","motion_flag","off_mark"],"model_pass.accent.parts":["accent"],"model_pass.accent.mode":"EMISSIVE","model_pass.accent.correct_type":true,"part_pose.look_joint":[0,-8,0,0,0,0,1,1,1]},"ranges":{"elapsed_ticks":[8,100000],"keyframe_index":[0,1],"duration_ticks":[8,8]}}
 client entity_bounds {"entity":"00000000-0000-0000-0000-00000000613c","expected":{"carrier_type":"minecraft:pig","logical_type":"living_look_rig:plain","baby":false},"ranges":{"position_x":[3.47,3.53],"position_y":[149.97,150.03],"position_z":[0.47,0.53],"body_yaw":[25,65],"head_yaw":[0,45]}}
 # Authored visual walk loop (not an assertion of actual walking), then finite clip.
-client camera {"pos":[-3.5,149.8,-4.5],"yaw":0,"pitch":6}
+client camera {"pos":[-3.5,150.05,-4.5],"yaw":0,"pitch":12}
 cmd living_look_probe walk
 expect living look probe ready$
 tick 9
@@ -198,7 +206,7 @@ client wait_ticks {"ticks":8}
 client entity_presentation {"entity":"00000000-0000-0000-0000-00000000613b","expected":{"custom":true,"renderer":"living_look_rig:rigged","texture":"living_look_rig:textures/entity/checker.png","pose":"still","animation":"still","visible":true,"model_pass.base.parts":["body","look_joint","main_mark","motion_flag","off_mark"],"model_pass.accent.parts":["accent"],"model_pass.accent.mode":"EMISSIVE","model_pass.accent.correct_type":true,"animation_progress":1}}
 client screenshot {"name":"hands_off_only","hide_hud":true}
 cmd item replace entity @e[type=living_look_rig:rigged,tag=rigged,limit=1] weapon.offhand with minecraft:air
-cmd execute unless data entity @e[type=living_look_rig:rigged,tag=rigged,limit=1] equipment.mainhand unless data entity @e[type=living_look_rig:rigged,tag=rigged,limit=1] equipment.offhand run say LOOK_EMPTY
+cmd execute if entity @e[type=living_look_rig:rigged,tag=rigged,nbt={UUID:[I;0,0,0,24891]}] unless data entity @e[type=living_look_rig:rigged,tag=rigged,limit=1] equipment.mainhand unless data entity @e[type=living_look_rig:rigged,tag=rigged,limit=1] equipment.offhand run say LOOK_EMPTY
 expect LOOK_EMPTY$
 tick 2
 client wait_ticks {"ticks":8}
@@ -213,7 +221,7 @@ client wait_ticks {"ticks":8}
 client reload_resources {"timeout_ms":90000}
 client entity_presentation {"entity":"00000000-0000-0000-0000-00000000613b","expected":{"custom":true,"renderer":"living_look_rig:rigged","texture":"living_look_rig:textures/entity/checker.png","pose":"still","animation":"still","visible":true,"model_pass.base.parts":["body","look_joint","main_mark","motion_flag","off_mark"],"model_pass.accent.parts":["accent"],"model_pass.accent.mode":"EMISSIVE","model_pass.accent.correct_type":true,"animation_progress":1}}
 client screenshot {"name":"hands_both_reload","hide_hud":true}
-client camera {"pos":[3.5,149.8,-4.5],"yaw":0,"pitch":6}
+client camera {"pos":[3.5,150.05,-4.5],"yaw":0,"pitch":12}
 cmd execute if entity @e[type=living_look_rig:plain,tag=plain,nbt={equipment:{mainhand:{id:"minecraft:apple",count:1},offhand:{id:"minecraft:blue_orchid",count:1}}}] run say LOOK_PLAIN_CONTROL
 expect LOOK_PLAIN_CONTROL$
 client entity_presentation {"entity":"00000000-0000-0000-0000-00000000613c","expected":{"custom":true,"renderer":"living_look_rig:plain","texture":"living_look_rig:textures/entity/checker.png","pose":"still","animation":"still","visible":true,"model_pass.base.parts":["body","look_joint","main_mark","motion_flag","off_mark"],"model_pass.accent.parts":["accent"],"model_pass.accent.mode":"EMISSIVE","model_pass.accent.correct_type":true}}
