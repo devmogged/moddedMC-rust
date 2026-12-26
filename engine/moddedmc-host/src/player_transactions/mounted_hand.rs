@@ -253,12 +253,16 @@ mod tests {
     use super::*;
     use uuid::Uuid;
 
-    fn leaf(id: u128, marker: &str) -> NbtCompound {
+    fn payload(marker: &str) -> NbtCompound {
         let mut data = NbtCompound::new();
         data.put_string("marker", marker.to_owned());
+        data
+    }
+
+    fn leaf(id: u128, marker: &str) -> NbtCompound {
         let mut node = NbtCompound::new();
         node.put_uuid("UUID", Uuid::from_u128(id));
-        node.put_compound("data", data);
+        node.put_compound("data", payload(marker));
         node
     }
 
@@ -315,8 +319,8 @@ mod tests {
             root
         };
         let before = nested("original");
-        let current = leaf(3, "original").get_compound("data").unwrap().clone();
-        let next = leaf(3, "changed").get_compound("data").unwrap().clone();
+        let current = payload("original");
+        let next = payload("changed");
         let subject = Uuid::from_u128(3);
         assert_eq!(
             edit_record(&before, &[0, 1], subject, &current, &next),
