@@ -309,8 +309,11 @@ function New-ClientBundleArchive([string]$OutputPath, [string]$CompanionJar, [st
                 }
             } finally { $archive.Dispose() }
         } finally { $destination.Dispose() }
-        if ((Get-Item -LiteralPath $temporary).Length -gt 132MB) { throw 'Client bundle archive is too large.' }
-        $hash = (Get-FileHash -LiteralPath $temporary -Algorithm SHA256).Hash.ToLowerInvariant()
+        $reader = [IO.File]::Open($temporary, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+        try {
+            if ($reader.Length -le 0 -or $reader.Length -gt 132MB) { throw 'Client bundle archive is too large.' }
+            $hash = Get-ClientBundleStreamHash $reader
+        } finally { $reader.Dispose() }
         [IO.File]::Move($temporary, $output)
         return [pscustomobject]@{
             path = $output
@@ -319,6 +322,6 @@ function New-ClientBundleArchive([string]$OutputPath, [string]$CompanionJar, [st
             testkit_commit = $Manifest.testkit_commit
         }
     } finally {
-        if (Test-Path -LiteralPath $temporary -PathType Leaf) { [IO.File]::Delete($temporary) }
+        if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
     }
 }

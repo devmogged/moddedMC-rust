@@ -398,7 +398,8 @@ impl RunArtifacts {
             let source = client_directory.join(relative);
             if matches!(relative, "companion-build.json" | BUNDLE_RECEIPT) {
                 let metadata = fs::symlink_metadata(&source).map_err(|error| error.to_string())?;
-                if !metadata.is_file() || is_link(&metadata) || metadata.len() > MAX_CLIENT_RECEIPT {
+                if !metadata.is_file() || is_link(&metadata) || metadata.len() > MAX_CLIENT_RECEIPT
+                {
                     return Err("invalid client build receipt in the client run".into());
                 }
             }
@@ -899,5 +900,4 @@ mod tests {
         assert!(!report.join("client/client-bundle").exists());
         Ok(())
     }
-
 }
