@@ -2992,8 +2992,39 @@ fn move_retry_due_at(next: &mut u64, now: u64, starting: bool, interval: u64) ->
     true
 }
 
-// RecruitMoveToPosGoal.java:23-48: retry navigation every ten ticks and
-// switch to holding the actual arrival position within squared XZ distance 10.
+// The original MoveTo goal uses reduced selector updates (3 mounted or 5
+// on foot). Native MOVE_TO runs each game tick, so refresh at 6 or 10.
+fn explicit_move_retry_due(next: &mut u64, now: u64, starting: bool, mounted: bool) -> bool {
+    move_retry_due_at(next, now, starting, if mounted { 6 } else { 10 })
+}
+
+// Only a due, unfinished MoveTo step requests navigation and checks collision.
+// At arrival return the actual updated Hold state for the existing save path.
+fn move_to_retry_step(
+    due: bool,
+    state: &Recruit,
+    position: impl FnOnce() -> Option<[f64; 3]>,
+    walk: impl FnOnce(),
+    horizontal_collision: impl FnOnce() -> Option<bool>,
+    jump: impl FnOnce(),
+) -> Option<Recruit> {
+    if !due {
+        return None;
+    }
+    let current = position()?;
+    let mut next = state.clone();
+    if next.finish_move(current) {
+        return Some(next);
+    }
+    walk();
+    if horizontal_collision() == Some(true) {
+        jump();
+    }
+    None
+}
+
+// RecruitMoveToPosGoal.java:23-48: refresh navigation and jump only on a
+// due path retry, then hold the actual arrival within squared XZ distance 10.
 fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -3017,31 +3048,31 @@ fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bo
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::START | goal_phase::TICK => {
-            let due = move_retry_due_at(
+            let due = explicit_move_retry_due(
                 &mut runtime().entry(mob.id()).or_default().move_retry,
                 tick_count(),
                 phase == goal_phase::START,
-                if mob.vehicle().is_some() { 5 } else { 10 },
+                mob.vehicle().is_some(),
             );
-            if mob.horizontal_collision() == Some(true) {
-                ai.request_jump(mob);
-            }
-            if due {
-                let Some(current) = navigation_position(world, mob) else {
-                    return false;
-                };
-                let mut next = state.clone();
-                if next.finish_move(current) {
-                    if MOBS
-                        .get()
-                        .is_some_and(|mobs| mobs.set_state(mob, &next.encode()))
-                    {
-                        clear_move_retry(mob.id());
-                        ai.stop(mob);
-                    }
-                } else {
+            let arrived = move_to_retry_step(
+                due,
+                state,
+                || navigation_position(world, mob),
+                || {
                     let _ = ai.walk_to(mob, target.map(f64::from), 1.05);
-                }
+                },
+                || mob.horizontal_collision(),
+                || {
+                    ai.request_jump(mob);
+                },
+            );
+            if let Some(next) = arrived
+                && MOBS
+                    .get()
+                    .is_some_and(|mobs| mobs.set_state(mob, &next.encode()))
+            {
+                clear_move_retry(mob.id());
+                ai.stop(mob);
             }
             false
         }
@@ -3309,5 +3340,93 @@ mod shared_escort_tests {
         second.order = Order::Wander;
         second.target_order = None;
         assert!(can_attack_recruit(&first, &second, &factions, 0, true));
+    }
+}
+
+#[cfg(test)]
+mod move_retry_tests {
+    use super::{Class, Order, Recruit, explicit_move_retry_due, move_to_retry_step};
+    use std::cell::RefCell;
+
+    #[test]
+    fn explicit_move_retry_uses_six_mounted_and_ten_on_foot_ticks() {
+        let mut next = 0;
+        assert!(explicit_move_retry_due(&mut next, 91, true, false));
+        assert_eq!(next, 101);
+        assert!(!explicit_move_retry_due(&mut next, 100, false, true));
+        assert!(explicit_move_retry_due(&mut next, 101, false, true));
+        assert_eq!(next, 107);
+        assert!(!explicit_move_retry_due(&mut next, 106, false, true));
+        assert!(explicit_move_retry_due(&mut next, 107, false, false));
+        assert_eq!(next, 117);
+        assert!(explicit_move_retry_due(&mut next, 110, true, true));
+        assert_eq!(next, 116);
+    }
+
+    #[test]
+    fn explicit_move_only_jumps_during_due_unfinished_navigation() {
+        let mut recruit = Recruit::new(Class::Shieldman, [0.; 3]);
+        recruit.owner = Some([1; 16]);
+        recruit.move_to([10, 64, 10]);
+        // The live arrival test uses horizontal distance only: 3^2 + 1^2
+        // exactly 10 still moves, 3^2 is already within the post radius.
+        let far = Some([13., 80., 11.]);
+        let arrived = Some([13., 80., 10.]);
+        for (due, position, touch, expected, steps) in [
+            (false, far, Some(true), false, &[][..]),
+            (false, arrived, Some(true), false, &[][..]),
+            (true, None, Some(true), false, &["position"][..]),
+            (
+                true,
+                far,
+                Some(true),
+                false,
+                &["position", "walk", "collision", "jump"][..],
+            ),
+            (
+                true,
+                far,
+                Some(false),
+                false,
+                &["position", "walk", "collision"][..],
+            ),
+            (
+                true,
+                far,
+                None,
+                false,
+                &["position", "walk", "collision"][..],
+            ),
+            (true, arrived, Some(true), true, &["position"][..]),
+        ] {
+            let calls = RefCell::new(Vec::new());
+            let result = move_to_retry_step(
+                due,
+                &recruit,
+                || {
+                    calls.borrow_mut().push("position");
+                    position
+                },
+                || calls.borrow_mut().push("walk"),
+                || {
+                    calls.borrow_mut().push("collision");
+                    touch
+                },
+                || calls.borrow_mut().push("jump"),
+            );
+            assert_eq!(calls.into_inner(), steps);
+            assert_eq!(result.is_some(), expected);
+            if let Some(result) = result {
+                assert_eq!(result.order, Order::Hold);
+                assert_eq!(result.move_target, None);
+                assert_eq!(
+                    result.anchor.map(f64::to_bits),
+                    [13., 80., 10.].map(f64::to_bits)
+                );
+                assert_eq!(result.owner, recruit.owner);
+            }
+            assert_eq!(recruit.move_target, Some([10, 64, 10]));
+            assert_eq!(recruit.order, Order::Wander);
+        }
     }
 }
