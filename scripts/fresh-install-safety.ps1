@@ -50,13 +50,16 @@ function Assert-FreshInstallPorts {
 }
 
 function Assert-FreshRuntimeDownloads {
-    param([string[]] $Requests)
+    param([string[]] $Completed, [string[]] $Attempted)
+    $observed = @($Completed) + @($Attempted)
     foreach ($role in @('server', 'agent')) {
         $name = "moddedmc-$role-windows-x86_64.exe"
-        if ($Requests -cnotcontains "$name.gz") { throw "Missing candidate gzip download: $name.gz" }
-        if ($Requests -ccontains $name) { throw "Unexpected uncompressed fallback: $name" }
+        if ($Completed -cnotcontains "$name.gz" -or $Attempted -cnotcontains "$name.gz") {
+            throw "Missing candidate gzip download: $name.gz"
+        }
+        if ($observed -ccontains $name) { throw "Unexpected uncompressed fallback: $name" }
     }
-    if (@($Requests | Where-Object { $_ -clike '*.zst' }).Count) {
+    if (@($observed | Where-Object { $_ -clike '*.zst' }).Count) {
         throw 'Fresh install unexpectedly requested a delta.'
     }
 }

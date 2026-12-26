@@ -98,7 +98,7 @@ $root = Join-Path $localData "moddedmc-fresh-$([Guid]::NewGuid().ToString('N'))"
 $api = 'http://127.0.0.1:25599'
 $exe = "$appData\runtime\moddedmc-server.exe"
 $agentExe = "$appData\runtime\moddedmc-agent.exe"
-$listener = $null; $app = $null; $installAttempted = $false; $runtimeReceipt = $null; $requestLog = $null
+$listener = $null; $app = $null; $installAttempted = $false; $runtimeReceipt = $null; $requestLog = $null; $attemptLog = $null
 $previousManifest = [Environment]::GetEnvironmentVariable('MODDEDMC_RUNTIME_MANIFEST', 'Process')
 $previousHome = [Environment]::GetEnvironmentVariable('MODDEDMC_HOME', 'Process')
 
@@ -151,6 +151,7 @@ try {
     $base = 'http://127.0.0.1:25601/'
     $runtimeReceipt = Join-Path $root 'runtime-fixture-receipt.json'
     $requestLog = Join-Path $root 'runtime-requests.txt'
+    $attemptLog = Join-Path $root 'runtime-attempts.txt'
     Check 'Stage exact candidate runtime payload' {
         & $Python -E -s -B (Join-Path $PSScriptRoot 'rehearsal_candidate.py') --source $CandidateDirectory --destination "$root\release" --tag $ReleaseTag --port 25601 --receipt $runtimeReceipt
         if ($LASTEXITCODE -ne 0) { throw 'The supplied runtime candidate did not verify' }
@@ -158,14 +159,15 @@ try {
         if ($evidence.tag -cne $ReleaseTag) { throw 'Staged runtime receipt does not match requested tag' }
         "exact $ReleaseTag runtime manifest and verified local asset copies"
     }
-    $listener = Start-Job -ArgumentList "$root\release", $base, $runtimeReceipt, $requestLog {
-        param($dir, $prefix, $receipt, $log)
+    $listener = Start-Job -ArgumentList "$root\release", $base, $runtimeReceipt, $requestLog, $attemptLog {
+        param($dir, $prefix, $receipt, $log, $attempts)
         $allowed = @("runtime.json") + @((Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json).assets | ForEach-Object file)
         $http = [Net.HttpListener]::new(); $http.Prefixes.Add($prefix); $http.Start()
         while ($true) {
             $context = $http.GetContext()
             $name = $context.Request.Url.AbsolutePath.TrimStart('/')
             if ($name -cin $allowed -and $context.Request.HttpMethod -ceq 'GET') {
+                [IO.File]::AppendAllText($attempts, "$name`n")
                 $file = Join-Path $dir $name
                 $stream = [IO.File]::OpenRead($file)
                 try {
@@ -210,7 +212,7 @@ try {
                 ($requests -ccontains 'moddedmc-agent-windows-x86_64.exe.gz')
         } 5 'both exact gzip downloads'
         $requests = @(Get-Content -LiteralPath $requestLog)
-        Assert-FreshRuntimeDownloads -Requests $requests
+        Assert-FreshRuntimeDownloads -Completed $requests -Attempted @(Get-Content -LiteralPath $attemptLog)
         'both candidate gzip files downloaded and installed executable SHA-256 verified'
     }
 
@@ -300,6 +302,12 @@ try {
     [Environment]::SetEnvironmentVariable('MODDEDMC_RUNTIME_MANIFEST', $previousManifest, 'Process')
     [Environment]::SetEnvironmentVariable('MODDEDMC_HOME', $previousHome, 'Process')
     if ($listener) { Stop-Job $listener; Remove-Job $listener -Force }
+    if (@($results | Where-Object { $_.Check -eq 'First launch installs the server files' -and $_.Result -eq 'PASS' }).Count) {
+        Check 'No raw or delta fallback anywhere in the smoke' {
+            Assert-FreshRuntimeDownloads -Completed @(Get-Content -LiteralPath $requestLog) -Attempted @(Get-Content -LiteralPath $attemptLog)
+            'both gzip transfers completed; no fallback attempted'
+        } -NonBlocking
+    }
     if ($installAttempted) {
         Check 'Uninstaller runs silently' {
             $uninstaller = "$root\app\uninstall.exe"
@@ -313,6 +321,9 @@ try {
     # Preserve the local candidate and GET receipts in the smoke log before scratch cleanup.
     if ($runtimeReceipt -and (Test-Path -LiteralPath $runtimeReceipt -PathType Leaf)) {
         Write-Output ('Runtime fixture receipt: ' + (Get-Content -LiteralPath $runtimeReceipt -Raw))
+    }
+    if ($attemptLog -and (Test-Path -LiteralPath $attemptLog -PathType Leaf)) {
+        Write-Output ('Attempted loopback GETs: ' + ((Get-Content -LiteralPath $attemptLog) -join ', '))
     }
     if ($requestLog -and (Test-Path -LiteralPath $requestLog -PathType Leaf)) {
         Write-Output ('Completed loopback GETs: ' + ((Get-Content -LiteralPath $requestLog) -join ', '))

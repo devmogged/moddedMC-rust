@@ -60,7 +60,10 @@ test("fresh-install smoke stages the named candidate and requires its actual gzi
   assert.match(source, /version\.txt" -ErrorAction SilentlyContinue\) -ceq \$ReleaseTag/);
   assert.match(source, /-ccontains 'moddedmc-server-windows-x86_64\.exe\.gz'/);
   assert.match(source, /-ccontains 'moddedmc-agent-windows-x86_64\.exe\.gz'/);
-  assert.match(source, /Assert-FreshRuntimeDownloads -Requests \$requests/);
+  assert.match(source, /Assert-FreshRuntimeDownloads -Completed \$requests -Attempted/);
+  assert.match(source, /AppendAllText\(\$attempts, "\$name`n"\)/);
+  assert.ok(source.lastIndexOf("Assert-FreshRuntimeDownloads -Completed") > source.indexOf("Stop-Job $listener"));
+  assert.match(source, /Attempted loopback GETs: /);
   assert.match(source, /Runtime fixture receipt: /);
   assert.match(source, /Completed loopback GETs: /);
 });
