@@ -262,11 +262,16 @@ impl State {
         choices.iter().find(|choice| *choice == selected)
     }
 
-    fn consume(&mut self, inventory: &mut Inventory) -> Option<()> {
+    fn consume(
+        &mut self,
+        world: World<'_>,
+        storage: &crate::blocks::Storage,
+        inventory: &mut Inventory,
+    ) -> Option<()> {
         let input = self.inputs[0].as_ref()?;
         let current = count(input)?;
-        if self.refill && inventory.count_matching(input) != 0 {
-            return inventory.debit_matching(input, 1).then_some(());
+        if self.refill && refill_storage(world, storage, inventory, input)? {
+            return Some(());
         }
         self.inputs[0] = if current == 1 {
             None
@@ -275,6 +280,42 @@ impl State {
         };
         Some(())
     }
+}
+
+// Refill the real recipe input from one logical storage slot. A projected
+// denomination is never an extra physical stack; only its exact bank quote
+// may debit it. Unpartitioned inventories keep their existing exact matcher.
+fn refill_storage(
+    world: World<'_>,
+    storage: &crate::blocks::Storage,
+    inventory: &mut Inventory,
+    input: &Compound,
+) -> Option<bool> {
+    if !crate::compression::has_mode(inventory.entity_data()) {
+        return if inventory.count_matching(input) > 0 {
+            inventory.debit_matching(input, 1).then_some(true)
+        } else {
+            Some(false)
+        };
+    }
+    let base = stack_upgrades::base_limit(storage, inventory.entity_data());
+    let requested = amount(input, 1)?;
+    let raw = bytes(&requested)?;
+    let slots =
+        crate::compression::projection(world, inventory, base, 0..inventory.capacity(), false)?;
+    for (index, item) in slots.iter().enumerate() {
+        let Some(item) = item else { continue };
+        if !same_item(&decode_stack(item)?, input) {
+            continue;
+        }
+        let paid = if crate::compression::protected(inventory, index) {
+            crate::compression::quote_take(world, inventory, base, index, &raw)?
+        } else {
+            inventory.take_one(index, Some(&raw))?
+        };
+        return (decode_stack(&paid)? == requested).then_some(true);
+    }
+    Some(false)
 }
 
 // Core keeps four recent stonecutter results per player and ingredient.
@@ -408,6 +449,12 @@ fn load(
         return None;
     }
     let inventory = container.inventory()?;
+    if editor.view.compression
+        && (!crate::compression::ordinary_workstations(&container)
+            || !crate::compression::admits_view(&container, &inventory))
+    {
+        return None;
+    }
     let upgrades = stack_upgrades::read_slots(
         inventory.entity_data(),
         crate::upgrade_slots::count(container.storage, inventory.entity_data()),
@@ -720,12 +767,26 @@ fn storage_insert(
     inventory: &mut Inventory,
     result: &[u8],
     native: u32,
-) -> Option<()> {
+) -> Option<u32> {
     if !crate::shulkers::accepts(container.storage, result) {
         return None;
     }
     if crate::voiding::gui(inventory, container.storage, result) {
-        return Some(());
+        return Some(0);
+    }
+    if crate::compression::has_mode(inventory.entity_data()) {
+        if !crate::compression::ordinary_workstations(container)
+            || !crate::compression::admits_view(container, inventory)
+        {
+            return None;
+        }
+        return crate::compression::insert_workstation_result(
+            world,
+            container.storage,
+            inventory,
+            result,
+            native,
+        );
     }
     let limit = stack_limit(
         stack_upgrades::base_limit(container.storage, inventory.entity_data()),
@@ -734,7 +795,7 @@ fn storage_insert(
     );
     inventory.insert(result, limit)?;
     crate::compacting::on_insert(world, container.storage, inventory, result, true);
-    Some(())
+    Some(0)
 }
 
 fn take(
@@ -786,13 +847,13 @@ fn take(
         let mut next_player = player_after.clone();
         let mut next_drops = drops.clone();
         let consumed = match s.editor.kind {
-            Kind::Stonecutter => next_state.consume(&mut candidate),
+            Kind::Stonecutter => next_state.consume(world, container.storage, &mut candidate),
             Kind::Crafting => s.recipes.consume(
                 world,
+                container.storage,
                 &mut next_state,
                 &mut candidate,
-                &mut next_player,
-                snapshot.selected,
+                (&mut next_player, snapshot.selected),
                 &mut next_drops,
             ),
         };
@@ -805,8 +866,23 @@ fn take(
                 .any(|to_storage| {
                     if to_storage {
                         let mut trial = candidate.clone();
-                        if storage_insert(world, container, &mut trial, &raw, native).is_none() {
+                        let Some(left) = storage_insert(world, container, &mut trial, &raw, native)
+                        else {
                             return false;
+                        };
+                        if left != 0 {
+                            // CraftingUpgradeContainer.ResultSlot drops its
+                            // remaining output after the real recipe payment.
+                            // Keep the split and its item publication in this
+                            // same existing private menu result transaction.
+                            if s.editor.kind != Kind::Crafting {
+                                return false;
+                            }
+                            let mut spill = next_drops.clone();
+                            if grid::overflow(&mut spill, &result, left, native).is_none() {
+                                return false;
+                            }
+                            next_drops = spill;
                         }
                         candidate = trial;
                     } else {

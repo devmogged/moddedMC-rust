@@ -101,8 +101,11 @@ public final class NativeMapCanvas {
         return true;
     }
 
-    private static Identifier upload(CustomData data, boolean frame) {
-        var root = data.copyTag().getCompound(KEY).orElse(null);
+    // Pure admission of the existing stack canvas before any texture work.
+    record Raster(CompoundTag root, int[] colors, byte[] indices) {}
+
+    static Raster readRaster(CompoundTag data) {
+        var root = data.getCompound(KEY).orElse(null);
         if (root == null || root.getIntOr("version", 0) != 1) return null;
         var colors = root.getIntArray("palette").orElse(null);
         var indices = root.getByteArray("indices").orElse(null);
@@ -111,6 +114,15 @@ public final class NativeMapCanvas {
         for (byte index : indices) {
             if (Byte.toUnsignedInt(index) >= colors.length) return null;
         }
+        return new Raster(root, colors, indices);
+    }
+
+    private static Identifier upload(CustomData data, boolean frame) {
+        var raster = readRaster(data.copyTag());
+        if (raster == null) return null;
+        var root = raster.root();
+        var colors = raster.colors();
+        var indices = raster.indices();
         var client = Minecraft.getInstance();
         var resources = client.getResourceManager();
         var tiles = tiles(root, colors.length, resources);

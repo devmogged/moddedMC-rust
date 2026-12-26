@@ -2138,6 +2138,29 @@ impl ItemBehaviour for ItemUse {
         crate::equipment::successful_weapon_hit(item.registry_key, attacker, target, damage);
     }
 
+    fn observes_successful_melee_wear(&self, item: &Item) -> bool {
+        crate::equipment::observes_successful_weapon_wear(item.registry_key)
+    }
+
+    fn on_successful_melee_wear(
+        &self,
+        item: &Item,
+        attacker: &Player,
+        target: &dyn EntityBase,
+        damage: f32,
+        outcome: &pumpkin_core::item::MeleeWearOutcome,
+        accepted_world: &Arc<pumpkin_core::world::World>,
+    ) {
+        crate::equipment::successful_weapon_wear(
+            item.registry_key,
+            attacker,
+            target,
+            damage,
+            outcome,
+            accepted_world,
+        );
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }

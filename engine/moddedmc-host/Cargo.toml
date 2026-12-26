@@ -39,5 +39,9 @@ rayon = { version = "1.12", default-features = false }
 arc-swap = { version = "1.9", default-features = false }
 rustc-hash = "2.1"
 
+[dev-dependencies]
+# The isolated archive fixture needs a deterministic periodic writer boundary.
+pumpkin-world = { workspace = true, features = ["checkpoint-test-control"] }
+
 [lints]
 workspace = true

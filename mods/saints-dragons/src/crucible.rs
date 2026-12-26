@@ -5,7 +5,7 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, Player, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Player, Pos, RegistrationError, Registry, block_physics,
     content::{self, Block, Content, ContentEvent, EntitySnapshot, Placement, State, World},
     interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
     inventory_menu::{
@@ -127,6 +127,7 @@ pub(crate) fn managed_menu() -> Option<(Managed, MenuKind)> {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    block_physics::require()?;
     let menus = inventory_menu::require_managed()?;
     menus.require_limits()?;
     let _ = MENUS.set(menus);
@@ -864,35 +865,43 @@ fn recipes() -> Arc<[Recipe]> {
     recipes
 }
 
-pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let menus = MENUS.get().ok_or(RegistrationError::InvalidDefinition)?;
-    let kind = menus.register(registry, changed, action, valid, accepts, route)?;
-    let _ = KIND.set(kind);
-    let model = if cfg!(feature = "original-assets") {
+// ModBlocks.DRACONIC_CRUCIBLE: strength(5, 6), correct tool and METAL.
+// Gold block provides the stock METAL sound type; iron block uses IRON.
+// This overrides only physics on the logical block, not its eight physical
+// state templates or their lit light levels.
+fn register_physics(
+    set: impl FnOnce(&str, f32, f32, bool, &str) -> Result<(), RegistrationError>,
+) -> Result<(), RegistrationError> {
+    set(ID, 5.0, 6.0, true, "minecraft:gold_block")
+}
+
+// ModBlocks.DRACONIC_CRUCIBLE uses COLOR_BLACK independent of facing/lit.
+fn register_map_color(
+    states: &[State<'_>],
+    set: impl FnMut(&str, &str) -> Result<(), RegistrationError>,
+) -> Result<(), RegistrationError> {
+    crate::blocks::register_state_map_colors(ID, states, "color_black", set)
+}
+
+fn block_state_properties() -> [String; 8] {
+    std::array::from_fn(|index| format!("facing={},lit={}", FACINGS[index % 4], index >= 4))
+}
+
+fn block_states(properties: &[String; 8], original: bool) -> [State<'_>; 8] {
+    let model = if original {
         "saintsdragons:block/draconic_crucible"
     } else {
         "minecraft:block/blast_furnace"
     };
-    let properties = std::array::from_fn::<_, 8, _>(|index| {
-        format!("facing={},lit={}", FACINGS[index % 4], index >= 4)
-    });
-    let states = std::array::from_fn::<_, 8, _>(|index| State {
+    std::array::from_fn(|index| State {
         properties: &properties[index],
         physical: if index >= 4 {
             "minecraft:blast_furnace[lit=true]"
         } else {
             "minecraft:blast_furnace[lit=false]"
         },
-        model: if cfg!(feature = "original-assets") {
-            ""
-        } else {
-            model
-        },
-        rotating_model: if cfg!(feature = "original-assets") {
-            model
-        } else {
-            ""
-        },
+        model: if original { "" } else { model },
+        rotating_model: if original { model } else { "" },
         x: 0,
         y: [0, 90, 180, 270][index % 4],
         orientation: {
@@ -900,7 +909,15 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             [0.0, sin, 0.0, cos]
         },
         shape: &[],
-    });
+    })
+}
+
+pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let menus = MENUS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let kind = menus.register(registry, changed, action, valid, accepts, route)?;
+    let _ = KIND.set(kind);
+    let properties = block_state_properties();
+    let states = block_states(&properties, cfg!(feature = "original-assets"));
     content.add_block(
         registry,
         &Block {
@@ -916,6 +933,13 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         },
         Some(crate::place_block),
     )?;
+    let physics = block_physics::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    register_physics(|block, hardness, resistance, tool, sound| {
+        physics.set(registry, block, hardness, resistance, tool, sound)
+    })?;
+    register_map_color(&states, |selector, color| {
+        content.set_state_map_color(registry, selector, color)
+    })?;
     let automation = AUTOMATION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
@@ -1526,5 +1550,91 @@ pub fn break_block(context: &PlayerWillDestroy<'_>) {
             }
         }
         return;
+    }
+}
+
+#[cfg(test)]
+mod physical_profile_tests {
+    use super::*;
+
+    #[test]
+    fn every_actual_crucible_state_registers_black_without_changing_lit_carrier() {
+        let properties = block_state_properties();
+        for original in [false, true] {
+            let states = block_states(&properties, original);
+            let mut calls = Vec::new();
+            assert_eq!(
+                register_map_color(&states, |selector, color| {
+                    calls.push((selector.to_owned(), color.to_owned()));
+                    Ok(())
+                }),
+                Ok(())
+            );
+            let expected = [
+                "facing=north,lit=false",
+                "facing=east,lit=false",
+                "facing=south,lit=false",
+                "facing=west,lit=false",
+                "facing=north,lit=true",
+                "facing=east,lit=true",
+                "facing=south,lit=true",
+                "facing=west,lit=true",
+            ];
+            assert_eq!(calls.len(), expected.len());
+            for (index, (call, properties)) in calls.iter().zip(expected).enumerate() {
+                assert_eq!(
+                    call.0,
+                    format!("saintsdragons:draconic_crucible[{properties}]")
+                );
+                assert_eq!(call.1, "color_black");
+                assert_eq!(
+                    states[index].physical,
+                    if index < 4 {
+                        "minecraft:blast_furnace[lit=false]"
+                    } else {
+                        "minecraft:blast_furnace[lit=true]"
+                    }
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn state_map_color_refusal_stops_registration_before_later_selectors() {
+        let properties = block_state_properties();
+        let states = block_states(&properties, false);
+        let mut calls = 0;
+        assert_eq!(
+            register_map_color(&states, |_, _| {
+                calls += 1;
+                if calls == 3 {
+                    Err(RegistrationError::InvalidDefinition)
+                } else {
+                    Ok(())
+                }
+            }),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn registration_uses_exact_crucible_properties_and_propagates_refusal() {
+        let mut calls = 0;
+        assert_eq!(
+            register_physics(|block, hardness, resistance, tool, sound| {
+                calls += 1;
+                assert_eq!(block, "saintsdragons:draconic_crucible");
+                assert_eq!((hardness, resistance, tool), (5.0, 6.0, true));
+                assert_eq!(sound, "minecraft:gold_block");
+                Ok(())
+            }),
+            Ok(())
+        );
+        assert_eq!(calls, 1);
+        assert_eq!(
+            register_physics(|_, _, _, _, _| Err(RegistrationError::InvalidDefinition)),
+            Err(RegistrationError::InvalidDefinition)
+        );
     }
 }

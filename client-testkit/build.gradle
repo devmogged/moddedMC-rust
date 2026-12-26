@@ -125,6 +125,59 @@ if (prebuiltKit.present) {
     tasks.named('runClientGameTest') {
         doFirst { verifyRuntime() }
     }
+} else {
+    // Restored worktrees can have different bytes with identical file sizes and
+    // timestamps. A mixed testkit can link at startup and crash much later.
+    def sources = sourceSets.main.java
+    def classes = tasks.named('compileJava', JavaCompile).flatMap { it.destinationDirectory }
+    def receipt = layout.buildDirectory.file('testkit-classes.sha256').get().asFile
+    def fingerprint = { files ->
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        files.files.sort { it.path }.each { entry ->
+            digest.update(relativePath(entry).getBytes('UTF-8'))
+            digest.update((byte) 0)
+            def content = java.security.MessageDigest.getInstance('SHA-256')
+            entry.eachByte(65536) { bytes, size -> content.update(bytes, 0, size) }
+            digest.update(content.digest())
+        }
+        digest.digest().encodeHex().toString()
+    }
+    def compiled = { classes.get().asFileTree.matching { include '**/*.class' } }
+    def current = {
+        receipt.isFile() && receipt.length() == 129 &&
+            receipt.getText('US-ASCII') == fingerprint(sources) + ':' + fingerprint(compiled())
+    }
+    tasks.named('compileJava', JavaCompile) {
+        // Reuse the complete verified set, or compile the small testkit together.
+        options.incremental = false
+        outputs.file(receipt)
+        outputs.upToDateWhen { current() }
+        def before
+        doFirst {
+            before = fingerprint(sources)
+            // Gradle only removes its recorded outputs. A restored nested class
+            // can otherwise survive even a non-incremental compile.
+            def destination = new File(projectDir, 'build/classes/java/main').toPath()
+            compiled().each { output ->
+                def path = output.toPath()
+                if (!path.startsWith(destination) || path.toRealPath() != path) {
+                    throw new GradleException('Unexpected testkit class output path')
+                }
+                java.nio.file.Files.delete(path)
+            }
+        }
+        doLast {
+            if (before != fingerprint(sources)) {
+                throw new GradleException('Testkit sources changed during compilation')
+            }
+            receipt.setText(before + ':' + fingerprint(compiled()), 'US-ASCII')
+        }
+    }
+    tasks.named('runClientGameTest') {
+        doFirst {
+            if (!current()) throw new GradleException('Testkit sources or classes changed before client launch')
+        }
+    }
 }
 tasks.withType(JavaCompile).configureEach { options.release = 25 }
 test { useJUnitPlatform() }

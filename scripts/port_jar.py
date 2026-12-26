@@ -8,6 +8,7 @@ import json
 import os
 import pickle
 import re
+import stat
 import sys
 import tempfile
 import zipfile
@@ -1125,22 +1126,41 @@ def reason(name, value, recipe_types, maps=None, *, inventory_progression=False)
     return None
 
 
+def linked_data_entry(entry, *, windows):
+    # Windows junctions are reparse points, not necessarily ordinary symlinks.
+    # Inspect the directory entry itself, never ask for its target's metadata.
+    return entry.is_symlink() or (windows and bool(
+        entry.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT))
+
+
 def local_data(port):
-    root = port / "resources/data"
+    root = safe_path(port / "resources/data", directory=True)
     if not root.is_dir():
         return {}
     files = {}
     sep = os.sep
+    windows = os.name == "nt"
     root_str = str(root)
     prefix_len = len(root_str) + 1
     stack = [root_str]
     while stack:
         cur = stack.pop()
+        directory = Path(cur)
+        # Preserve the scandir inventory, but apply the existing no-link
+        # policy *before* enumerating every directory, including the root.
+        if cur != root_str:
+            safe_path(directory, directory=True)
+        if windows and directory.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError(f"linked or indirect data directory {directory}")
         with os.scandir(cur) as it:
             for entry in it:
-                if entry.is_dir(follow_symlinks=True):
+                if linked_data_entry(entry, windows=windows):
+                    raise ValueError(f"linked or indirect data path {entry.path}")
+                if entry.is_dir(follow_symlinks=False):
                     stack.append(entry.path)
                 elif entry.name.endswith(".json"):
+                    if not entry.is_file(follow_symlinks=False):
+                        raise ValueError(f"not a regular data file {entry.path}")
                     rel = entry.path[prefix_len:]
                     if sep != "/":
                         rel = rel.replace(sep, "/")
