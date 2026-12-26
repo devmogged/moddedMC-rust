@@ -182,6 +182,8 @@ class TrackerReceiptTests(unittest.TestCase):
                                                   probe("watch_a", "a_east", overlay=1), 1))
         self.rejected("watch_a", original.replace(probe("watch_a", "a_east"),
                                                   probe("watch_a", "a_east", extra=b"\0"), 1))
+        self.rejected("watch_a", original + probe("watch_a", "swap", overlay=1))
+        self.rejected("watch_a", original + probe("watch_a", "swap", extra=b"\0"))
         self.rejected("watch_a", original + frame(RESPAWN, b""))
         self.rejected("watch_a", original + frame(RADIUS, vi(4)))
         self.rejected("watch_a", original + remove(12))

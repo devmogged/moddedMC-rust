@@ -200,16 +200,18 @@ def center(payload):
 def marker(payload):
     # Exact plain unnamed NBT String plus the false overlay flag, not a
     # substring in an arbitrary chat component or client command echo.
-    if len(payload) < 4 or payload[0] != 8 or payload[-1] != 0:
+    raw = payload.tobytes()
+    if b"tracker618_probe_" not in raw:
         return None
-    size = struct.unpack(">H", payload[1:3])[0]
-    if size != len(payload) - 4:
-        return None
-    try:
-        value = payload[3:-1].tobytes().decode("ascii")
-    except UnicodeError:
-        return None
-    return value if MARKER.fullmatch(value) else None
+    if len(raw) < 4 or raw[0] != 8 or raw[-1] != 0:
+        raise ValueError("malformed phase-marker component")
+    size = struct.unpack(">H", raw[1:3])[0]
+    if size != len(raw) - 4:
+        raise ValueError("malformed phase-marker length")
+    value = raw[3:-1].decode("ascii")
+    if not MARKER.fullmatch(value):
+        raise ValueError("malformed phase-marker identity")
+    return value
 
 
 def identities_at(region):
