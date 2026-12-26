@@ -4,6 +4,13 @@
     "sophisticatedstorage"
   ],
   "modules": {
+    "block_defaults": {
+      "path": "src/release_block_defaults.rs",
+      "rules": {
+        "block_defaults-rules.json": "42935f13f1b0d54697e92fe24fc9317afa2e1bc27620d7fbe12c3716ee91bf76"
+      },
+      "sha256": "a8724979ae1888884f0cee95c45c5cf8be943e3b35f436aae4af8ede930fa232"
+    },
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {

@@ -13,7 +13,7 @@
     "create:cardboard_chestplate",
     "create:cardboard_leggings"
   ],
-  "held_above_u16": [
+  "admitted_above_u16": [
     "create:creative_blaze_cake"
   ]
 }

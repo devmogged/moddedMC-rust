@@ -315,7 +315,7 @@ impl Movement {
         self.throttle = Throttle::default();
         if wet {
             mob.set_air_supply(300);
-            let speed = crate::dragon_config::extra("volitans", "rider_swim_speed", 1.42).max(0.0)
+            let speed = crate::dragon_config::volitans_rider_swim_speed()
                 * if c.sprint { 1.6 } else { 1.0 };
             let next = swim(v.motion, &c, speed);
             self.clip = Some(if swimming_moving(c.input, next) {

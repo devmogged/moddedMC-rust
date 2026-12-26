@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -221,6 +222,250 @@ class FillTest(unittest.TestCase):
                 fill(package, [jar])
             self.assertEqual(package.read_bytes(), before)
 
+    def test_selected_visual_copy_is_typed_immutable_and_owner_pinned(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            native, result = root / "demo.mmc", root / "visual.mmc"
+            demo, other, create = root / "demo.jar", root / "other.jar", root / packer.CREATE
+            client = root / "stock-client.jar"
+            own = {
+                "linux-x86_64.so": b"unused:models/block/unwanted\0unused:sounds/other",
+                "data/marker.json": b"native data",
+                "assets/demo/models/block/native.json": b'{"textures":{"all":"demo:block/native_own"}}',
+                "assets/demo/textures/block/native_own.png": b"native visual",
+                "assets/demo/sounds/existing.ogg": b"synthetic existing payload",
+            }
+            notice, credit = packer.CREATE_NOTICE
+            demo_assets = {
+                "assets/demo/blockstates/machine.json": b'{"variants":{"":{"model":"demo:block/machine"}}}',
+                "assets/demo/models/block/machine.json": (
+                    b'{"parent":"block/cube_all","textures":{"all":"demo:block/machine","particle":"#all"},'
+                    b'"elements":[{"faces":{"north":{"texture":"other:block/lit"}}}],'
+                    b'"overrides":[{"model":"create:item/shaft"}],"ignored":"demo:sounds/unwanted"}'
+                ),
+                "assets/demo/textures/block/machine.png": b"machine",
+                "assets/demo/textures/block/machine.png.mcmeta": b"{}",
+                "assets/demo/models/block/native.json": b'{"textures":{"all":"demo:block/unused"}}',
+                "assets/demo/textures/block/native_own.png": b"not the native override",
+                "assets/demo/textures/block/native_own.png.mcmeta": b"must not animate native override",
+                "assets/demo/textures/block/unused.png": b"must not follow overridden model",
+                "assets/demo/moddedmc/full_outline_materials.txt": b"not visual authority",
+                "assets/demo/sounds/unwanted.ogg": b"synthetic unselected payload",
+                "assets/demo/models/block/unused.json": b"unused invalid JSON",
+            }
+            other_assets = {
+                "assets/other/blockstates/connector.json": (
+                    b'{"multipart":[{"apply":[{"model":"other:block/lamp"},{"model":"demo:block/native"}]}]}'
+                ),
+                "assets/other/models/block/lamp.json": b'{"parent":"demo:block/machine"}',
+                "assets/other/textures/block/lit.png": b"lit",
+            }
+            create_assets = {
+                "assets/create/models/item/shaft.json": (
+                    b'{"parent":"minecraft:builtin/generated","textures":{"layer0":"create:item/shaft"}}'
+                ),
+                "assets/create/textures/item/shaft.png": b"shaft",
+                notice: b"synthetic exact owner notice",
+            }
+            for path, entries in ((native, own), (demo, demo_assets), (other, other_assets),
+                                  (create, create_assets)):
+                with ZipFile(path, "w") as archive:
+                    if path == native:
+                        archive.comment = b"keep native comment"
+                    for name, raw in entries.items():
+                        archive.writestr(name, raw)
+            vanilla_parent = "assets/minecraft/models/block/cube_all.json"
+            with ZipFile(client, "w") as archive:
+                archive.writestr(vanilla_parent, b"names only; not a JSON object")
+                archive.writestr("assets/other/textures/block/lit.png", b"not a vanilla path")
+
+            def pin(path):
+                return {"path": str(path), "sha256": packer.visual_sha(path)}
+
+            before = native.read_bytes()
+            plan = {"package": pin(native), "output": str(result), "sources": [pin(demo), pin(other), pin(create)],
+                    "vanilla": [pin(client)], "seeds": ["assets/demo/blockstates/machine.json",
+                                                       "assets/other/blockstates/connector.json"]}
+            plan_file = root / "visual.json"
+            plan_file.write_text(json.dumps(plan), encoding="utf-8")
+            args = [sys.executable, str(ROOT / "scripts" / "pack_original_art.py"),
+                    "--visual-seed-plan", str(plan_file)]
+            rejected = subprocess.run([*args, "--plan-sha256", "0" * 64], capture_output=True, text=True)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertFalse(result.exists())
+            run = subprocess.run([*args, "--plan-sha256", packer.visual_sha(plan_file)],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            report = json.loads(run.stdout)
+            added = {name: demo_assets[name] for name in ("assets/demo/blockstates/machine.json",
+                                                            "assets/demo/models/block/machine.json",
+                                                            "assets/demo/textures/block/machine.png",
+                                                            "assets/demo/textures/block/machine.png.mcmeta")}
+            added.update(other_assets)
+            added.update({name: raw for name, raw in create_assets.items() if name != notice})
+            added[credit] = create_assets[notice]
+            self.assertEqual(set(report["added"]), set(added))
+            self.assertEqual(report["selected"][vanilla_parent], "vanilla")
+            self.assertEqual(report["selected"]["assets/demo/models/block/native.json"], "native")
+            self.assertEqual(report["prior_entries"], len(own))
+            self.assertEqual(report["input_sha256"], plan["package"]["sha256"])
+            self.assertEqual(report["output_sha256"], packer.visual_sha(result))
+            self.assertEqual(native.read_bytes(), before)
+            with ZipFile(result) as archive:
+                self.assertEqual(archive.comment, b"keep native comment")
+                self.assertEqual(len(archive.namelist()), len(own) + len(added))
+                self.assertEqual({name: archive.read(name) for name in archive.namelist()}, {**own, **added})
+            for path, records in ((demo, demo_assets), (other, other_assets), (create, create_assets)):
+                for name in set(added) & records.keys():
+                    self.assertEqual(report["added"][name]["source_sha256"], packer.visual_sha(path))
+            self.assertEqual(report["added"][credit]["source_sha256"], packer.visual_sha(create))
+
+    def test_selected_visual_copy_rejects_unsafe_or_unproved_inputs_without_publication(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            package, donor, conflicting = root / "native.mmc", root / "demo.jar", root / "conflict.jar"
+            result = root / "selected.mmc"
+            with ZipFile(package, "w") as archive:
+                archive.writestr("linux-x86_64.so", b"unchanged input")
+            model = "assets/demo/models/block/ok.json"
+            with ZipFile(donor, "w") as archive:
+                archive.writestr(model, "{}")
+                archive.writestr("assets/demo/models/block/missing.json", '{"parent":"demo:block/not_here"}')
+                archive.writestr("assets/demo/models/block/custom.json", '{"loader":"neoforge:obj"}')
+                archive.writestr("assets/demo/models/block/cyclic.json", '{"parent":"demo:block/cyclic"}')
+                archive.writestr("assets/demo/models/block/duplicate.json", '{"parent":"demo:block/ok","parent":"demo:block/ok"}')
+                archive.writestr("assets/demo/models/block/nonfinite.json", '{"elements":NaN}')
+                archive.writestr("assets/demo/models/block/nonfinite-exponent.json", '{"unused":1e9999}')
+                archive.writestr("assets/demo/models/block/escape.json", '{"parent":"demo:../ok"}')
+                archive.writestr("assets/demo/moddedmc/full_outline_materials.txt", "not visual")
+                archive.writestr("assets/demo/sounds/unsupported.ogg", b"synthetic bytes")
+            with ZipFile(conflicting, "w") as archive:
+                archive.writestr(model, "{}")
+
+            def pin(path):
+                return {"path": str(path), "sha256": packer.visual_sha(path)}
+
+            good = {"package": pin(package), "output": str(result), "sources": [pin(donor)],
+                    "vanilla": [], "seeds": [model]}
+            before = package.read_bytes()
+            cases = [
+                (dict(good, seeds=["assets/demo/models/block/missing.json"]), "missing or ambiguous"),
+                (dict(good, seeds=["assets/demo/models/block/custom.json"]), "unsupported custom"),
+                (dict(good, seeds=["assets/demo/models/block/cyclic.json"]), "cyclic"),
+                (dict(good, seeds=["assets/demo/models/block/duplicate.json"]), "duplicate JSON"),
+                (dict(good, seeds=["assets/demo/models/block/nonfinite.json"]), "nonfinite JSON"),
+                (dict(good, seeds=["assets/demo/models/block/nonfinite-exponent.json"]), "nonfinite JSON"),
+                (dict(good, seeds=["assets/demo/models/block/escape.json"]), "noncanonical"),
+                (dict(good, seeds=["assets/demo/textures/block/ok.png.mcmeta"]), "metadata is selected"),
+                (dict(good, seeds=["assets/demo/moddedmc/full_outline_materials.txt"]), "not a selected visual"),
+                (dict(good, seeds=["assets/demo/sounds/unsupported.ogg"]), "not a selected visual"),
+                (dict(good, sources=[pin(donor), pin(conflicting)]), "missing or ambiguous"),
+                (dict(good, sources=[dict(pin(donor), sha256="0" * 64)]), "hash mismatch"),
+            ]
+            for plan, reason in cases:
+                with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                    packer.fill_visual_seeds(plan)
+                self.assertFalse(result.exists())
+                self.assertEqual(package.read_bytes(), before)
+            duplicate = root / "duplicate.jar"
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                with ZipFile(duplicate, "w") as archive:
+                    archive.writestr(model, "{}")
+                    archive.writestr(model, "{}")
+            with self.assertRaisesRegex(ValueError, "missing or ambiguous"):
+                packer.fill_visual_seeds(dict(good, sources=[pin(duplicate)]))
+            self.assertFalse(result.exists())
+            for name in (packer.CREATE, "renamed-original.jar"):
+                create = root / name
+                with ZipFile(create, "w") as archive:
+                    archive.writestr("assets/create/models/item/shaft.json", "{}")
+                with self.assertRaisesRegex(ValueError, "Create asset license"):
+                    packer.fill_visual_seeds(dict(good, sources=[pin(create)], seeds=["assets/create/models/item/shaft.json"]))
+                self.assertFalse(result.exists())
+            renamed = root / "cross-namespace-create.jar"
+            origin, credit = packer.CREATE_NOTICE
+            with ZipFile(renamed, "w") as archive:
+                archive.writestr(model, "{}")
+                archive.writestr(origin, b"known exact owner notice in renamed archive")
+            notice_result = root / "notice.mmc"
+            report = packer.fill_visual_seeds(dict(good, sources=[pin(renamed)], output=str(notice_result)))
+            self.assertIn(credit, report["added"])
+            with ZipFile(notice_result) as archive:
+                self.assertEqual(archive.read(credit), b"known exact owner notice in renamed archive")
+            duplicated_notice = root / "duplicate-notice.jar"
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                with ZipFile(duplicated_notice, "w") as archive:
+                    archive.writestr(model, "{}")
+                    archive.writestr(origin, b"first")
+                    archive.writestr(origin, b"second")
+            with self.assertRaisesRegex(ValueError, "Create asset license"):
+                packer.fill_visual_seeds(dict(good, sources=[pin(duplicated_notice)]))
+            self.assertFalse(result.exists())
+            result.write_bytes(b"existing destination")
+            with self.assertRaisesRegex(ValueError, "new canonical"):
+                packer.fill_visual_seeds(good)
+            self.assertEqual(result.read_bytes(), b"existing destination")
+            self.assertEqual(package.read_bytes(), before)
+
+    def test_static_item_wrapper_seed_follows_only_its_model_and_texture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            package, donor, result = root / "base.mmc", root / "owner.jar", root / "copy.mmc"
+            wrapper = "assets/demo/items/upgrade.json"
+            model = "assets/demo/models/item/upgrade.json"
+            texture = "assets/demo/textures/item/upgrade.png"
+            raw = {
+                wrapper: b'{"model":{"type":"minecraft:model","model":"demo:item/upgrade"}}',
+                model: b'{"textures":{"layer0":"demo:item/upgrade"}}',
+                texture: b"fixture texture",
+            }
+            with ZipFile(package, "w") as archive:
+                archive.comment = b"native package"
+                archive.writestr("linux-x86_64.so", b"fixture binary")
+                archive.writestr("assets/demo/items/backpack.json", b'{"generated":"native"}')
+            original = package.read_bytes()
+            rejected = {
+                "custom": {"model": {"type": "demo:backpack", "base": "demo:block/backpack"}},
+                "tints": {"model": {"type": "minecraft:model", "model": "demo:item/upgrade", "tints": []}},
+                "condition": {"model": {"type": "minecraft:condition", "on_true": {"model": "demo:item/upgrade"}}},
+                "extra": {"model": {"type": "minecraft:model", "model": "demo:item/upgrade"}, "hand_animation_on_swap": False},
+                "builtin": {"model": {"type": "minecraft:model", "model": "builtin/generated"}},
+                "named-builtin": {"model": {"type": "minecraft:model", "model": "minecraft:builtin/generated"}},
+            }
+            with ZipFile(donor, "w") as archive:
+                for name, data in raw.items():
+                    archive.writestr(name, data)
+                for name, obj in rejected.items():
+                    archive.writestr(f"assets/demo/items/{name}.json", json.dumps(obj))
+                archive.writestr("assets/demo/models/item/unselected.json", "{}")
+                archive.writestr("assets/minecraft/models/builtin/generated.json", "{}")
+            def pin(path):
+                return {"path": str(path), "sha256": packer.visual_sha(path)}
+            plan = {"package": pin(package), "output": str(result), "sources": [pin(donor)],
+                    "vanilla": [], "seeds": [wrapper]}
+            # The same visual path helper used by reproduced stage mode still
+            # refuses items. Only the explicitly typed seed route admits it.
+            with self.assertRaisesRegex(ValueError, "not a selected visual asset path"):
+                packer.visual_path(wrapper)
+            for name in rejected:
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, "unsupported selected static item"):
+                    packer.fill_visual_seeds(dict(plan, seeds=[f"assets/demo/items/{name}.json"]))
+                self.assertFalse(result.exists())
+                self.assertEqual(package.read_bytes(), original)
+            report = packer.fill_visual_seeds(plan)
+            self.assertEqual(set(report["added"]), set(raw))
+            self.assertEqual(package.read_bytes(), original)
+            with ZipFile(result) as archive:
+                self.assertEqual(archive.comment, b"native package")
+                self.assertEqual(archive.read("linux-x86_64.so"), b"fixture binary")
+                self.assertEqual(archive.read("assets/demo/items/backpack.json"), b'{"generated":"native"}')
+                for name, data in raw.items():
+                    self.assertEqual(archive.read(name), data)
+                    self.assertEqual(report["added"][name]["source_sha256"], plan["sources"][0]["sha256"])
+                self.assertNotIn("assets/demo/models/item/unselected.json", archive.namelist())
+
     def test_every_listed_crate_exists(self):
         paths = [f"mods/{crate}/Cargo.toml" for crate in JARS]
         if (ROOT / ".git").exists():
@@ -237,6 +482,182 @@ class FillTest(unittest.TestCase):
                 self.assertEqual([path for path in paths if path not in tracked], [])
                 return
         self.assertEqual([path for path in paths if not (ROOT / path).is_file()], [])
+
+
+class VisualStageTest(unittest.TestCase):
+    def fixture(self, folder):
+        import port_art
+        from PIL import Image
+        from zipfile import ZipInfo
+
+        root = Path(folder).resolve()
+        port = root / "mods" / "demo"
+        screen = port / "resources" / "assets" / "demo" / "moddedmc" / "screens.json"
+        screen.parent.mkdir(parents=True)
+        target = "assets/demo/textures/gui/expanded.png"
+        screen.write_text(json.dumps({"demo": {"texture": "textures/gui/expanded.png"}}),
+                          encoding="utf-8")
+        rules = port / "screen-art.json"
+        rules.write_text(json.dumps({target: {"size": [2, 2],
+                          "layers": [{"source": "textures/gui/base.png", "size": [2, 1],
+                                      "at": [0, 0], "rows": 2}]}}), encoding="utf-8")
+        git = ["git", "-C", str(root)]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "add", "mods/demo"], check=True)
+        subprocess.run([*git, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                        "commit", "-qm", "tracked stage inputs"], check=True)
+        revision = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+        native, source = root / "base.mmc", root / "owner.jar"
+        static = "assets/demo/models/block/press.json"
+        image = "assets/demo/textures/block/press.png"
+        layer = "assets/demo/textures/gui/base.png"
+        def png(size):
+            out = io.BytesIO()
+            Image.new("RGBA", size, (40, 80, 120, 255)).save(out, "PNG")
+            return out.getvalue()
+        with ZipFile(native, "w") as archive:
+            archive.comment = b"carried package"
+            binary = ZipInfo("linux-x86_64.so", (2020, 2, 3, 4, 5, 6))
+            binary.comment = b"native entry"
+            binary.external_attr = 0o100640 << 16
+            archive.writestr(binary, b"exact fixture native bytes")
+            archive.writestr("mod.json", b'{"id":"demo"}')
+            archive.writestr(screen.relative_to(port / "resources").as_posix(), screen.read_bytes())
+        with ZipFile(source, "w") as archive:
+            archive.writestr(static, '{"textures":{"all":"demo:block/press"}}')
+            archive.writestr(image, png((2, 2)))
+            archive.writestr(layer, png((2, 1)))
+        models = ["demo:block/press"]
+        report, files = port_art.stage(port, [source], models, screens=True, packaged=native)
+        self.assertEqual(set(files), {static, image, target})
+        self.assertEqual(report["composed"], 1)
+        staged, receipt = root / "stage.zip", root / "receipt.json"
+        port_art.write_pack(staged, files)
+        report["pack_sha256"] = packer.visual_sha(staged)
+        receipt.write_text(json.dumps(report), encoding="utf-8")
+        def pin(path):
+            return {"path": str(path), "sha256": packer.visual_sha(path)}
+        plan = {"package": pin(native), "output": str(root / "copy.mmc"), "stage": pin(staged),
+                "receipt": pin(receipt), "sources": [pin(source)], "vanilla": [], "port": str(port),
+                "revision": revision, "models": models, "screens": True}
+        return plan, files, rules, layer
+
+    def test_reproduced_visual_stage_keeps_original_metadata_and_composed_texture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            plan, files, _, layer = self.fixture(folder)
+            native = Path(plan["package"]["path"])
+            original = native.read_bytes()
+            with ZipFile(native) as archive:
+                baseline = packer.visual_entry_hashes(archive, packer.visual_zip_entries(archive))
+                metadata = packer.visual_entry_metadata(packer.visual_zip_entries(archive))
+            plan_path = Path(folder).resolve() / "plan.json"
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            report = packer.run_visual_stage_plan(plan_path, packer.visual_sha(plan_path))
+            self.assertEqual(report["stage_sha256"], plan["stage"]["sha256"])
+            self.assertEqual(report["producer_receipt_sha256"], plan["receipt"]["sha256"])
+            self.assertEqual(report["producer"]["composed"], 1)
+            self.assertEqual(set(report["added"]), set(files))
+            self.assertEqual(native.read_bytes(), original)
+            with ZipFile(plan["output"]) as archive:
+                rows = packer.visual_zip_entries(archive)
+                self.assertEqual(archive.comment, b"carried package")
+                self.assertEqual(packer.visual_entry_metadata({n: rows[n] for n in baseline}), metadata)
+                self.assertEqual(packer.visual_entry_hashes(archive, {n: rows[n] for n in baseline}), baseline)
+                self.assertNotIn(layer, rows)
+                for name, data in files.items():
+                    self.assertEqual(archive.read(name), data)
+                    source = report["added"][name]
+                    if name.endswith("expanded.png"):
+                        self.assertEqual(source["kind"], "composed")
+                    else:
+                        self.assertEqual(source["kind"], "original")
+                        self.assertEqual(source["source_sha256"], plan["sources"][0]["sha256"])
+            with self.assertRaisesRegex(ValueError, "new canonical"):
+                packer.fill_visual_stage(plan)
+
+    def test_stage_cannot_add_unproved_members_or_changed_static_bytes(self):
+        import port_art
+
+        with tempfile.TemporaryDirectory() as folder:
+            plan, files, _, _ = self.fixture(folder)
+            stage, receipt = Path(plan["stage"]["path"]), Path(plan["receipt"]["path"])
+            native = Path(plan["package"]["path"])
+            original = native.read_bytes()
+            report = json.loads(receipt.read_text(encoding="utf-8"))
+            model = "assets/demo/models/block/press.json"
+            changed_model = files[model].replace(b"demo:block/press", b"demo:block/other")
+            self.assertNotEqual(changed_model, files[model])
+            self.assertEqual(len(changed_model), len(files[model]))
+            outputs = [
+                (dict(files, **{"assets/demo/sounds/synthetic.ogg": b"fixture only"}), "member set"),
+                (dict(files, **{model: b"{}"}), "invalid selected visual stage member"),
+                (dict(files, **{model: changed_model}), "bytes do not reproduce"),
+            ]
+            for changed, reason in outputs:
+                with self.subTest(reason=reason):
+                    stage.unlink()
+                    port_art.write_pack(stage, changed)
+                    report["pack_sha256"] = packer.visual_sha(stage)
+                    receipt.write_text(json.dumps(report), encoding="utf-8")
+                    plan["stage"]["sha256"] = report["pack_sha256"]
+                    plan["receipt"]["sha256"] = packer.visual_sha(receipt)
+                    with self.assertRaisesRegex(ValueError, reason):
+                        packer.fill_visual_stage(plan)
+                    self.assertFalse(Path(plan["output"]).exists())
+                    self.assertEqual(native.read_bytes(), original)
+
+    def test_visual_stage_requires_exact_clean_producer_source_and_report(self):
+        with tempfile.TemporaryDirectory() as folder:
+            plan, _, rules, _ = self.fixture(folder)
+            original_rules = rules.read_bytes()
+            receipt = Path(plan["receipt"]["path"])
+            original_receipt = receipt.read_bytes()
+            report = json.loads(original_receipt)
+            report["roots"] += 1
+            receipt.write_text(json.dumps(report), encoding="utf-8")
+            plan["receipt"]["sha256"] = packer.visual_sha(receipt)
+            with self.assertRaisesRegex(ValueError, "receipt does not reproduce"):
+                packer.fill_visual_stage(plan)
+            receipt.write_bytes(original_receipt)
+            plan["receipt"]["sha256"] = packer.visual_sha(receipt)
+            rules.write_bytes(original_rules + b"\n")
+            with self.assertRaisesRegex(ValueError, "exact clean tracked"):
+                packer.fill_visual_stage(plan)
+            rules.write_bytes(original_rules)
+            ambient = rules.parent / "resources" / "assets" / "demo" / "models" / "ambient.json"
+            ambient.parent.mkdir()
+            ambient.write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "exact clean tracked"):
+                packer.fill_visual_stage(plan)
+            self.assertFalse(Path(plan["output"]).exists())
+
+    def test_visual_stage_refuses_clean_tracked_nonregular_discovery(self):
+        with tempfile.TemporaryDirectory() as folder:
+            plan, _, rules, _ = self.fixture(folder)
+            root = Path(folder).resolve()
+            link = rules.parent / "resources" / "assets" / "demo" / "moddedmc" / "other.json"
+            git = ["git", "-C", str(root)]
+            relative = link.relative_to(root).as_posix()
+            try:
+                link.symlink_to("screens.json")
+            except OSError:
+                # Git's own non-symlink checkout representation (e.g. Windows
+                # without symlink capability) still has a tracked 120000 mode.
+                subprocess.run([*git, "config", "core.symlinks", "false"], check=True)
+                link.write_bytes(b"screens.json")
+                blob = subprocess.check_output([*git, "hash-object", "-w", relative], text=True).strip()
+                subprocess.run([*git, "update-index", "--add", "--cacheinfo",
+                                f"120000,{blob},{relative}"], check=True)
+            else:
+                subprocess.run([*git, "add", relative], check=True)
+            subprocess.run([*git, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                            "commit", "-qm", "tracked visual discovery link"], check=True)
+            plan["revision"] = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+            self.assertEqual(subprocess.check_output([*git, "status", "--porcelain", "--", "mods/demo"]), b"")
+            self.assertTrue(subprocess.check_output([*git, "ls-tree", "HEAD", relative]).startswith(b"120000 blob "))
+            with self.assertRaisesRegex(ValueError, "nonregular tracked"):
+                packer.fill_visual_stage(plan)
+            self.assertFalse(Path(plan["output"]).exists())
 
 
 if __name__ == "__main__":

@@ -40,6 +40,7 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.Slot;
 import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
+import dev.moddedmc.testkit.mixin.GameModeAccess;
 import dev.moddedmc.companion.ManagedRecipeProbe;
 import dev.moddedmc.testkit.mixin.ChatComponentAccess;
 import dev.moddedmc.testkit.mixin.HudOverlayAccess;
@@ -435,7 +436,7 @@ public final class Testkit implements FabricClientGameTest {
         while (stable < 3) {
             checkActive(r);
             if (System.nanoTime() >= r.deadline())
-                throw fail("TIMEOUT", "Terrain did not become ready: " + observed);
+                throw fail("TIMEOUT", "Terrain did not become ready: " + observed + ", camera=" + camera());
             observed = ctx.computeOnClient(CaptureState::terrain);
             stable = observed.get("ready").getAsBoolean() ? stable + 1 : 0;
             if (stable < 3) tick();
@@ -658,7 +659,9 @@ public final class Testkit implements FabricClientGameTest {
         if (index < 0 || index >= screen.getMenu().slots.size())
             throw new IllegalArgumentException("Slot index out of range");
         Slot slot = screen.getMenu().slots.get(index);
-        if (!slot.isActive()) throw blocked("PREREQUISITE", "Slot is not active");
+        if (!slot.isActive()) throw blocked("PREREQUISITE", "Slot is not active: " + Wire.object(
+            "index", index, "container_id", screen.getMenu().containerId, "screen", screen.getClass().getSimpleName(),
+            "slots", screen.getMenu().slots.size(), "stack", stack(slot.getItem())));
         return slot;
     }
     private static SlotWidget widget(net.minecraft.client.gui.screens.Screen screen, Slot slot) {
@@ -1912,7 +1915,11 @@ public final class Testkit implements FabricClientGameTest {
             }
             tick();
         }
-        if (observed == null) throw blocked("PREREQUISITE", "Requested entity is not tracked by the client");
+        if (observed == null) {
+            if (pos != null) throw blocked("PREREQUISITE", "No unique tracked " + type + " in requested cell: "
+                + ctx.computeOnClient(mc -> SpatialProbes.cellDiagnostic(mc, pos, type)));
+            throw blocked("PREREQUISITE", "Requested entity is not tracked by the client: " + key);
+        }
         throw fail("ASSERTION", "Entity bounds did not match " + expected + " / " + ranges + "; observed " + observed);
     }
 
@@ -2035,7 +2042,8 @@ public final class Testkit implements FabricClientGameTest {
                 if (tolerance < 0) throw new IllegalArgumentException("Invalid tolerance");
                 while (!ctx.computeOnClient(mc -> mc.player != null && mc.player.position().distanceTo(target) <= tolerance)) {
                     checkActive(r);
-                    if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Position did not match");
+                    if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION",
+                        "Position did not match " + target + " within " + tolerance + ", observed " + playerPosition());
                     tick();
                 }
                 yield playerPosition();
@@ -2142,8 +2150,18 @@ public final class Testkit implements FabricClientGameTest {
                 requireConnected();
                 int slot = Wire.integer(a, "slot", 0, 8);
                 hold(r, ctx.computeOnClient(mc -> mc.options.keyHotbarSlots[slot]), 1);
-                int selected = ctx.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot());
-                if (selected != slot) throw fail("ASSERTION", "Hotbar selection did not change");
+                int selected = ctx.computeOnClient(mc -> {
+                    if (mc.player == null || mc.gameMode == null || mc.getConnection() == null) {
+                        throw blocked("NOT_CONNECTED", "No play connection");
+                    }
+                    int actual = mc.player.getInventory().getSelectedSlot();
+                    if (actual != slot) throw fail("ASSERTION", "Hotbar selection did not change");
+                    // The key can be reflected locally before the ordinary carried sync. Flush
+                    // only vanilla's own method, not another game tick or synthetic slot packet.
+                    // This is an outbound, not server, receipt.
+                    ((GameModeAccess) (Object) mc.gameMode).testkitSyncCarriedItem();
+                    return actual;
+                });
                 yield Wire.object("slot", selected);
             }
             case "open_screen" -> {

@@ -37,6 +37,27 @@ pub(super) fn open(
     {
         return false;
     }
+    let redraw = if let OpenRequest::From {
+        context,
+        destination,
+    } = request
+    {
+        let image = pending_upgrade_redraw(context);
+        if image.is_some() {
+            // Read the actual same native menu's cursor before STORE_LOCK.
+            // A retired screen must never be reopened by an old request.
+            let Some(cursor) = host.cursor.get(&player, kind, context.menu) else {
+                return false;
+            };
+            if !cursor.is_empty() || !matches!(destination, Destination::Page(UPGRADES)) {
+                queue_upgrade_redraw(world, context);
+                return false;
+            }
+        }
+        image
+    } else {
+        None
+    };
     let placed = match request {
         OpenRequest::Placed { cell, .. } => Some(cell),
         OpenRequest::From { context, .. } => context.placed,
@@ -80,6 +101,15 @@ pub(super) fn open(
         .is_some_and(|cell| !placed_transfer::live_session(world, &store, root_id, root_tier, cell))
     {
         return false;
+    }
+    if let OpenRequest::From { context, .. } = request {
+        let live_redraw = pending_upgrade_redraw(context);
+        if live_redraw != redraw {
+            if live_redraw.is_some() {
+                queue_upgrade_redraw(world, context);
+            }
+            return false;
+        }
     }
     // A nested view occupies the physical parent's menu and may also
     // occupy a different linked bank. A competing viewer cannot replace
@@ -2075,6 +2105,7 @@ pub(super) fn open(
     }
     let mut next = ActiveView {
         context: ctx,
+        pending_upgrade_redraw: false,
         screen: None,
         processing_slots: (page == processing::PAGE || choice_page).then(|| contents.to_vec()),
         choices: choices

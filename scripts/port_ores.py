@@ -4,6 +4,7 @@
 import argparse
 import fnmatch
 import json
+import re
 import sys
 import zipfile
 from pathlib import Path
@@ -18,6 +19,27 @@ BIOMES = {"#minecraft:is_overworld", "#minecraft:is_nether", "#minecraft:is_end"
 def fields(value, *names):
     if not isinstance(value, dict) or value.keys() != set(names):
         raise ValueError(f"expected only {', '.join(names)}")
+
+
+def block_state_parts(state, *, allow_properties=True):
+    """Decode exact legacy or 26.3 authored state forms without rewriting them."""
+    if isinstance(state, str):
+        return item(state), {}
+    if isinstance(state, dict):
+        for name_key, props_key in (("Name", "Properties"), ("id", "properties")):
+            if name_key not in state:
+                continue
+            allowed = {name_key, props_key} if allow_properties else {name_key}
+            if state.keys() - allowed:
+                break
+            name = item(state[name_key])
+            props = state.get(props_key, {})
+            if not isinstance(props, dict) or not all(
+                    isinstance(x, str) and re.fullmatch("[a-z0-9_]+", x)
+                    for pair in props.items() for x in pair):
+                raise ValueError(f"invalid state properties on {name}")
+            return name, props
+    raise ValueError("expected one unambiguous block state")
 
 
 def path_for(namespace, registry, key):
@@ -52,18 +74,68 @@ def state_ids(feature, namespace, release):
         fields(row, "target", "state")
         test = row["target"]
         kind = test.get("predicate_type") if isinstance(test, dict) else None
-        if kind not in ("minecraft:block_match", "minecraft:tag_match"):
+        if kind not in ("minecraft:block_match", "minecraft:tag_match", "minecraft:random_block_match"):
             raise ValueError("unsupported ore target")
-        key = "block" if kind == "minecraft:block_match" else "tag"
-        fields(test, "predicate_type", key)
+        key = "tag" if kind == "minecraft:tag_match" else "block"
+        if kind == "minecraft:random_block_match":
+            fields(test, "predicate_type", key, "probability")
+            probability = test["probability"]
+            # Native reads f32. Every literal in this finite interval remains
+            # finite and in range on conversion, including native rounding.
+            if type(probability) not in (int, float) or not 0 <= probability <= 1:
+                raise ValueError("invalid ore target probability")
+        else:
+            fields(test, "predicate_type", key)
         if not item(test[key]).startswith("minecraft:"):
             raise ValueError("review non-vanilla ore substrate")
-        fields(row["state"], "Name")
-        block = item(row["state"]["Name"])
+        # Ores remain default-state-only; admit the equivalent 26.3 names
+        # without accepting any unreviewed property-bearing output.
+        block, _ = block_state_parts(row["state"], allow_properties=False)
         owner, path = block.split(":")
         if owner != namespace or ("assets", f"assets/{owner}/blockstates/{path}.json") not in release.hashes:
             raise ValueError(f"review ore output {block} without local block states")
         yield block
+
+
+def absolute_height(anchor):
+    fields(anchor, "absolute")
+    y = anchor["absolute"]
+    # YOffset::Absolute is an i16. Save the height verbatim, including negative Y.
+    if type(y) is not int or not -(2**15) <= y < 2**15:
+        raise ValueError("invalid absolute height")
+    return y
+
+
+def height_bounds(interval):
+    if not isinstance(interval, dict):
+        raise ValueError("review ore height distribution")
+    kind = interval.get("type")
+    if "type" not in interval or kind == "minecraft:constant":
+        # Native height_range accepts both a bare vertical anchor and an
+        # explicit constant provider. Neither draws a random height.
+        if "type" not in interval:
+            y = absolute_height(interval)
+        else:
+            fields(interval, "type", "value")
+            y = absolute_height(interval["value"])
+        return [y, y]
+    if kind not in ("minecraft:uniform", "minecraft:trapezoid"):
+        raise ValueError("review ore height distribution")
+    if kind == "minecraft:trapezoid" and "plateau" in interval:
+        fields(interval, "type", "min_inclusive", "max_inclusive", "plateau")
+        plateau = interval["plateau"]
+        # Native height_range parses an optional i32 plateau. For nonnegative
+        # values the sampler either draws uniformly or splits the bounded width.
+        if type(plateau) is not int or not 0 <= plateau <= 2**31 - 1:
+            raise ValueError("invalid ore trapezoid plateau")
+    else:
+        fields(interval, "type", "min_inclusive", "max_inclusive")
+    bounds = [absolute_height(interval[key]) for key in ("min_inclusive", "max_inclusive")]
+    if bounds[0] > bounds[1]:
+        raise ValueError("inverted ore height range")
+    # Ordered absolute i16 endpoints bound the native signed width to 65535.
+    # Keep the actual authored provider and optional plateau in the staged JSON.
+    return bounds
 
 
 def placement(value, filters):
@@ -76,27 +148,30 @@ def placement(value, filters):
         raise ValueError("review ore placement frequency")
     key = "count" if count["type"] == "minecraft:count" else "chance"
     fields(count, "type", key)
-    # The engine bounds count at 4096. Rarity takes a positive integer.
+    # Native count accepts an IntProvider bounded at 4096. Keep only literal
+    # positive constants and ordered uniform ranges; rarity is still a scalar.
+    frequency = count[key]
     maximum = 4096 if key == "count" else 2**31 - 1
-    if type(count[key]) is not int or not 1 <= count[key] <= maximum:
+    bounds = [frequency]
+    if key == "count" and isinstance(frequency, dict):
+        kind = frequency.get("type")
+        if kind == "minecraft:constant":
+            fields(frequency, "type", "value")
+            bounds = [frequency["value"]]
+        elif kind == "minecraft:uniform":
+            fields(frequency, "type", "min_inclusive", "max_inclusive")
+            bounds = [frequency["min_inclusive"], frequency["max_inclusive"]]
+        else:
+            raise ValueError("review ore count provider")
+    if (any(type(n) is not int or not 1 <= n <= maximum for n in bounds)
+            or bounds[0] > bounds[-1]):
         raise ValueError("invalid ore frequency")
     if square != {"type": "minecraft:in_square"}:
         raise ValueError("review ore spread")
     fields(height, "type", "height")
-    interval = height["height"]
-    fields(interval, "type", "min_inclusive", "max_inclusive")
-    if height["type"] != "minecraft:height_range" or interval["type"] != "minecraft:uniform":
+    if height["type"] != "minecraft:height_range":
         raise ValueError("review ore height distribution")
-    bounds = []
-    for key in ("min_inclusive", "max_inclusive"):
-        fields(interval[key], "absolute")
-        y = interval[key]["absolute"]
-        # YOffset::Absolute is an i16. Save the height verbatim, including negative Y.
-        if type(y) is not int or not -(2**15) <= y < 2**15:
-            raise ValueError("invalid absolute height")
-        bounds.append(y)
-    if bounds[0] > bounds[1]:
-        raise ValueError("inverted ore height range")
+    bounds = height_bounds(height["height"])
     fields(last, "type")
     if last["type"] != "minecraft:biome" and item(last["type"]) not in filters:
         raise ValueError(f"review placement filter {last['type']}")

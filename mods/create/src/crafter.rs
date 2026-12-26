@@ -574,8 +574,9 @@ pub(crate) fn match_automation_recipe(
         .match_sourced_placement(world, width, height, grid)
 }
 
-pub(crate) fn automation_catalog() -> Option<Vec<moddedmc_api::crafting::RecipeCatalogEntry>> {
-    CRAFTING.get()?.recipe_catalog_with_outputs()
+pub(crate) fn automation_catalog() -> Option<Vec<moddedmc_api::crafting::SourcedRecipeCatalogEntry>>
+{
+    CRAFTING.get()?.recipe_catalog_with_ordered_sources()
 }
 
 fn result(world: World<'_>, items: &[GridItem]) -> Option<Vec<Value>> {

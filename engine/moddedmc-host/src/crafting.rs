@@ -1596,7 +1596,7 @@ unsafe extern "C" fn cooking_fuel(kind: u8, input: Str, out: Sink) -> u32 {
     let (Some(_), Some(stack)) = (cooking_kind(kind), read_stack(input)) else {
         return 0;
     };
-    let ticks = u32::from(stack.cooking_fuel_ticks(kind != 0).unwrap_or(0));
+    let ticks = stack.cooking_fuel_ticks(kind != 0).unwrap_or(0);
     if ticks == 0 {
         return 0;
     }

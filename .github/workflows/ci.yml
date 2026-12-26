@@ -400,7 +400,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      - run: python3 -m unittest discover -s scripts -p 'test_port_*.py'
+      - name: Test importer scripts with the pinned screen compositor dependency
+        run: |
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/mmc-importer-python"
+          "$RUNNER_TEMP/mmc-importer-python/bin/python" -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps "Pillow==13.0.0"
+          PATH="$RUNNER_TEMP/mmc-importer-python/bin:$PATH" python3 -m unittest discover -s scripts -p 'test_port_*.py'
       - run: pwsh -NoProfile -File scripts/pack-mod-dependencies.test.ps1
       - run: pwsh -NoProfile -File scripts/scenario-mod-staging.test.ps1
       - run: pwsh -NoProfile -File scripts/perf-suite.test.ps1

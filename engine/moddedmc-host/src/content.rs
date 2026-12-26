@@ -5353,6 +5353,15 @@ unsafe extern "C" fn set_potted_plant(reg: Reg, id: Str, plant: Str) -> i32 {
     set_block_item_alias(&mut staging.content, id, plant, true)
 }
 
+fn flower_pot_eligible(block: &Registration) -> bool {
+    block.default_entity
+        && !block.states.is_empty()
+        && block
+            .states
+            .iter()
+            .all(|state| state.physical.id.to_block() == &Block::POTTED_POPPY)
+}
+
 fn set_block_item_alias(
     blocks: &mut [Registration],
     id: &str,
@@ -5384,9 +5393,7 @@ fn set_block_item_alias(
         return code::INVALID_DEFINITION;
     }
     if flower_pot {
-        if !matches!(block.states.as_slice(), [state] if state.physical.id.to_block() == &Block::POTTED_POPPY)
-            || !block.default_entity
-        {
+        if !flower_pot_eligible(block) {
             return code::INVALID_DEFINITION;
         }
         block.potted_plant = true;
@@ -15172,6 +15179,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     try_start_player_glide: crate::entities::try_start_player_glide,
     incoming_hit_region: crate::mob_ai::incoming_hit_region,
     hurt_by_disabling_shield: crate::entities::hurt_by_disabling_shield,
+    on_incoming_damage: crate::mob_ai::on_incoming_damage,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

@@ -18,7 +18,7 @@ cmd item replace block 2 150 0 container.0 with minecraft:iron_ingot 3
 cmd setblock 4 150 0 storagenetwork:master
 cmd setblock 5 150 0 storagenetwork:storage_kabel[east=inventory]
 cmd setblock 6 150 0 minecraft:barrel
-cmd item replace block 6 150 0 container.0 with minecraft:gold_ingot 7
+cmd item replace block 6 150 0 container.0 with minecraft:gold_ingot[minecraft:custom_data={RemoteMigrationStock:607}] 7
 cmd setblock 3 150 -1 minecraft:oak_planks
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
@@ -26,9 +26,9 @@ client wait_chunks
 client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
 client look_at {"pos":[0.5,150.5,0.05]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
-cmd item replace entity TestClient hotbar.0 with storagenetwork:inventory_remote[minecraft:lore=["Keepsake"]]
-cmd item replace entity TestClient hotbar.1 with storagenetwork:builder_remote
-cmd item replace entity TestClient hotbar.2 with storagenetwork:collector_remote
+cmd item replace entity TestClient hotbar.0 with storagenetwork:inventory_remote[minecraft:custom_data={RemoteMigration:601},minecraft:lore=["Keepsake"]]
+cmd item replace entity TestClient hotbar.1 with storagenetwork:builder_remote[minecraft:custom_data={RemoteMigration:602}]
+cmd item replace entity TestClient hotbar.2 with storagenetwork:collector_remote[minecraft:custom_data={RemoteMigration:603}]
 client hotbar_select {"slot":0}
 client-step 10 wait_ticks {"ticks":10}
 client open_screen {"screen":"inventory"}
@@ -102,6 +102,335 @@ client read_screen {"tooltip_slot":37}
 client assert_result {"pointer":"/slots/37/tooltip/2","equals":"Selected block: Oak Planks"}
 client read_screen {"tooltip_slot":38}
 client assert_result {"pointer":"/slots/38/tooltip/3","equals":"Collecting: Off"}
+# Passive migration: preserve six actual bound tools and the original selection, state, and user lore.
 client close_screen
+client camera {"pos":[0.5,150,-2],"yaw":0,"pitch":26}
+client look_at {"pos":[0.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client hotbar_select {"slot":1}
+client-step 10 wait_ticks {"ticks":5}
+client-step 8 use {"ticks":1}
+client-step 8 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,components:{"minecraft:custom_data":{blockstate:{Name:"minecraft:oak_planks"}}}}] run say SSN_LEGACY_BUILDER_BOUND
+expect SSN_LEGACY_BUILDER_BOUND$
+cmd item replace entity TestClient hotbar.3 with storagenetwork:crafting_remote[minecraft:custom_data={RemoteMigration:604}]
+client hotbar_select {"slot":3}
+client-step 8 wait_ticks {"ticks":5}
+client-step 8 use {"ticks":1}
+client-step 8 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_BOUND_3
+expect SSN_LEGACY_BOUND_3$
+cmd item replace entity TestClient hotbar.4 with storagenetwork:expanded_remote[minecraft:custom_data={RemoteMigration:605}]
+client hotbar_select {"slot":4}
+client-step 8 wait_ticks {"ticks":5}
+client-step 8 use {"ticks":1}
+client-step 8 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_BOUND_4
+expect SSN_LEGACY_BOUND_4$
+cmd item replace entity TestClient hotbar.5 with storagenetwork:picker_remote[minecraft:custom_data={RemoteMigration:606}]
+client hotbar_select {"slot":5}
+client-step 8 wait_ticks {"ticks":5}
+client-step 8 use {"ticks":1}
+client-step 8 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_BOUND_5
+expect SSN_LEGACY_BOUND_5$
+cmd setblock -3 150 -3 minecraft:barrel[facing=north,open=false]
+cmd item replace block -3 150 -3 container.6 with minecraft:paper[minecraft:custom_data={RemoteMigrationWitness:610}]
+cmd data modify block -3 150 -3 Items[{Slot:6b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"
+expect Modified block data
+cmd item replace block -3 150 -3 container.7 with minecraft:paper[minecraft:custom_data={RemoteMigrationWitness:611}]
+cmd data modify block -3 150 -3 Items[{Slot:7b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"
+expect Modified block data
+cmd item replace block -3 150 -3 container.8 with minecraft:paper[minecraft:custom_data={RemoteMigrationWitness:612}]
+cmd data modify block -3 150 -3 Items[{Slot:8b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"
+expect Modified block data
+cmd item replace block -3 150 -3 container.9 with minecraft:paper[minecraft:custom_data={RemoteMigrationWitness:613}]
+cmd data modify block -3 150 -3 Items[{Slot:9b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"
+expect Modified block data
+cmd item replace block -3 150 -3 container.10 with minecraft:paper[minecraft:custom_data={RemoteMigrationWitness:614}]
+cmd data modify block -3 150 -3 Items[{Slot:10b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"
+expect Modified block data
+cmd item replace block -3 150 -3 container.11 with minecraft:paper[minecraft:custom_data={RemoteMigrationWitness:615}]
+cmd data modify block -3 150 -3 Items[{Slot:11b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"
+expect Modified block data
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}].components."minecraft:custom_data"."moddedmc:data" if data block -3 150 -3 Items[{Slot:6b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:610}}}].components."minecraft:custom_data".Original."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}].components."minecraft:custom_data"."moddedmc:data" if data block -3 150 -3 Items[{Slot:7b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:611}}}].components."minecraft:custom_data".Original."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}].components."minecraft:custom_data"."moddedmc:data" if data block -3 150 -3 Items[{Slot:8b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:612}}}].components."minecraft:custom_data".Original."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}].components."minecraft:custom_data"."moddedmc:data" if data block -3 150 -3 Items[{Slot:9b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:613}}}].components."minecraft:custom_data".Original."moddedmc:data" if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}].components."minecraft:custom_data"."moddedmc:data" if data block -3 150 -3 Items[{Slot:10b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:614}}}].components."minecraft:custom_data".Original."moddedmc:data" if data entity TestClient Inventory[{Slot:5b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}].components."minecraft:custom_data"."moddedmc:data" if data block -3 150 -3 Items[{Slot:11b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:615}}}].components."minecraft:custom_data".Original."moddedmc:data" run say SSN_LEGACY_SIX_ORIGINALS
+expect SSN_LEGACY_SIX_ORIGINALS$
+client hotbar_select {"slot":8}
+client camera {"pos":[-2.5,150,-5.5],"yaw":0,"pitch":26}
+client look_at {"pos":[-2.5,150.5,-2.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,150,-3]}
+client-step 8 use {"ticks":1}
+client-step 8 wait_ticks {"ticks":8}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/54/properties/model","equals":"storagenetwork:inventory_remote"}
+client-step 4 slot_click {"slot":54,"button":0}
+client-step 4 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"storagenetwork:inventory_remote"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/55/properties/model","equals":"storagenetwork:builder_remote"}
+client-step 4 slot_click {"slot":55,"button":0}
+client-step 4 slot_click {"slot":1,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"storagenetwork:builder_remote"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/56/properties/model","equals":"storagenetwork:collector_remote"}
+client-step 4 slot_click {"slot":56,"button":0}
+client-step 4 slot_click {"slot":2,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/57/properties/model","equals":"storagenetwork:crafting_remote"}
+client-step 4 slot_click {"slot":57,"button":0}
+client-step 4 slot_click {"slot":3,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/3/properties/model","equals":"storagenetwork:crafting_remote"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/58/properties/model","equals":"storagenetwork:expanded_remote"}
+client-step 4 slot_click {"slot":58,"button":0}
+client-step 4 slot_click {"slot":4,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/4/properties/model","equals":"storagenetwork:expanded_remote"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/59/properties/model","equals":"storagenetwork:picker_remote"}
+client-step 4 slot_click {"slot":59,"button":0}
+client-step 4 slot_click {"slot":5,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/5/properties/model","equals":"storagenetwork:picker_remote"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute if data block -3 150 -3 Items[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}] unless data entity TestClient Inventory[{id:"storagenetwork:inventory_remote"}] if data block -3 150 -3 Items[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}] unless data entity TestClient Inventory[{id:"storagenetwork:builder_remote"}] if data block -3 150 -3 Items[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}] unless data entity TestClient Inventory[{id:"storagenetwork:collector_remote"}] if data block -3 150 -3 Items[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}] unless data entity TestClient Inventory[{id:"storagenetwork:crafting_remote"}] if data block -3 150 -3 Items[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}] unless data entity TestClient Inventory[{id:"storagenetwork:expanded_remote"}] if data block -3 150 -3 Items[{Slot:5b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] unless data entity TestClient Inventory[{id:"storagenetwork:picker_remote"}] run say SSN_LEGACY_STORED_PHYSICAL
+expect SSN_LEGACY_STORED_PHYSICAL$
+# Simulate the old save format only by removing the generated display lines from the exact stored tools.
+cmd data remove block -3 150 -3 Items[{Slot:0b}].components."minecraft:lore"[0]
+expect Modified block data
+cmd data remove block -3 150 -3 Items[{Slot:0b}].components."minecraft:lore"[0]
+expect Modified block data
+cmd data modify block -3 150 -3 Items[{Slot:1b}].components."minecraft:lore" set value []
+expect Modified block data
+cmd data modify block -3 150 -3 Items[{Slot:2b}].components."minecraft:lore" set value []
+expect Modified block data
+cmd data modify block -3 150 -3 Items[{Slot:3b}].components."minecraft:lore" set value []
+expect Modified block data
+cmd data modify block -3 150 -3 Items[{Slot:4b}].components."minecraft:lore" set value []
+expect Modified block data
+cmd data modify block -3 150 -3 Items[{Slot:5b}].components."minecraft:lore" set value []
+expect Modified block data
+cmd execute if data block -3 150 -3 Items[{Slot:6b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:610}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:7b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:611}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:8b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:612}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:9b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:613}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:10b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:614}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:11b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:615}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}].components."minecraft:custom_data"."moddedmc:data" if data block -3 150 -3 Items[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}].components."minecraft:custom_data"."moddedmc:data" if data block -3 150 -3 Items[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}].components."minecraft:custom_data"."moddedmc:data" if data block -3 150 -3 Items[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}].components."minecraft:custom_data"."moddedmc:data" if data block -3 150 -3 Items[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}].components."minecraft:custom_data"."moddedmc:data" if data block -3 150 -3 Items[{Slot:5b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_WITNESSES_1_PRESENT
+expect SSN_LEGACY_WITNESSES_1_PRESENT$
+cmd data modify block -3 150 -3 Items[{Slot:6b}].components."minecraft:custom_data".Original set from block -3 150 -3 Items[{Slot:0b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:7b}].components."minecraft:custom_data".Original set from block -3 150 -3 Items[{Slot:1b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:8b}].components."minecraft:custom_data".Original set from block -3 150 -3 Items[{Slot:2b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:9b}].components."minecraft:custom_data".Original set from block -3 150 -3 Items[{Slot:3b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:10b}].components."minecraft:custom_data".Original set from block -3 150 -3 Items[{Slot:4b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:11b}].components."minecraft:custom_data".Original set from block -3 150 -3 Items[{Slot:5b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd execute if data block -3 150 -3 Items[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}] if data block -3 150 -3 Items[{Slot:0b}].components."minecraft:lore"[0] unless data block -3 150 -3 Items[{Slot:0b}].components."minecraft:lore"[1] unless data entity TestClient Inventory[{id:"storagenetwork:inventory_remote"}] if data block -3 150 -3 Items[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}] unless data block -3 150 -3 Items[{Slot:1b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:builder_remote"}] if data block -3 150 -3 Items[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}] unless data block -3 150 -3 Items[{Slot:2b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:collector_remote"}] if data block -3 150 -3 Items[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}] unless data block -3 150 -3 Items[{Slot:3b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:crafting_remote"}] if data block -3 150 -3 Items[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}] unless data block -3 150 -3 Items[{Slot:4b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:expanded_remote"}] if data block -3 150 -3 Items[{Slot:5b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] unless data block -3 150 -3 Items[{Slot:5b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:picker_remote"}] run say SSN_LEGACY_NO_GENERATED_LORE
+expect SSN_LEGACY_NO_GENERATED_LORE$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if data block -3 150 -3 Items[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}] if data block -3 150 -3 Items[{Slot:0b}].components."minecraft:lore"[0] unless data block -3 150 -3 Items[{Slot:0b}].components."minecraft:lore"[1] unless data entity TestClient Inventory[{id:"storagenetwork:inventory_remote"}] if data block -3 150 -3 Items[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}] unless data block -3 150 -3 Items[{Slot:1b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:builder_remote"}] if data block -3 150 -3 Items[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}] unless data block -3 150 -3 Items[{Slot:2b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:collector_remote"}] if data block -3 150 -3 Items[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}] unless data block -3 150 -3 Items[{Slot:3b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:crafting_remote"}] if data block -3 150 -3 Items[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}] unless data block -3 150 -3 Items[{Slot:4b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:expanded_remote"}] if data block -3 150 -3 Items[{Slot:5b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] unless data block -3 150 -3 Items[{Slot:5b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:picker_remote"}] run say SSN_LEGACY_COLD_UNTOUCHED
+expect SSN_LEGACY_COLD_UNTOUCHED$
+client hotbar_select {"slot":8}
+client camera {"pos":[-2.5,150,-5.5],"yaw":0,"pitch":26}
+client look_at {"pos":[-2.5,150.5,-2.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,150,-3]}
+client-step 8 use {"ticks":1}
+client-step 8 wait_ticks {"ticks":8}
+client read_screen {"include_item_properties":true,"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip","equals":["Storage Remote","Use on a Storage Network Root to link this remote.","[4, 150, 0, minecraft:overworld]","Keepsake"]}
+cmd execute if data block -3 150 -3 Items[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}] if data block -3 150 -3 Items[{Slot:0b}].components."minecraft:lore"[0] unless data block -3 150 -3 Items[{Slot:0b}].components."minecraft:lore"[1] unless data entity TestClient Inventory[{id:"storagenetwork:inventory_remote"}] run say SSN_LEGACY_UNCARRIED_READONLY_601
+expect SSN_LEGACY_UNCARRIED_READONLY_601$
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"storagenetwork:inventory_remote"}
+client-step 4 slot_click {"slot":0,"button":0}
+client-step 4 slot_click {"slot":54,"button":0}
+client read_screen {"include_item_properties":true,"tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip","equals":["Builder Remote","Use on a Root to link, then tap a block to select it.","[0, 150, 0, minecraft:overworld]","Selected block: Oak Planks"]}
+cmd execute if data block -3 150 -3 Items[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}] unless data block -3 150 -3 Items[{Slot:1b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:builder_remote"}] run say SSN_LEGACY_UNCARRIED_READONLY_602
+expect SSN_LEGACY_UNCARRIED_READONLY_602$
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/54/properties/model","equals":"storagenetwork:inventory_remote"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"storagenetwork:builder_remote"}
+client-step 4 slot_click {"slot":1,"button":0}
+client-step 4 slot_click {"slot":55,"button":0}
+client read_screen {"include_item_properties":true,"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/tooltip","equals":["Collector Remote","Send picked-up items to the linked network.","[0, 150, 0, minecraft:overworld]","Collecting: Off"]}
+cmd execute if data block -3 150 -3 Items[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}] unless data block -3 150 -3 Items[{Slot:2b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:collector_remote"}] run say SSN_LEGACY_UNCARRIED_READONLY_603
+expect SSN_LEGACY_UNCARRIED_READONLY_603$
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/55/properties/model","equals":"storagenetwork:builder_remote"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"storagenetwork:collector_remote"}
+client-step 4 slot_click {"slot":2,"button":0}
+client-step 4 slot_click {"slot":56,"button":0}
+client read_screen {"include_item_properties":true,"tooltip_slot":3}
+client assert_result {"pointer":"/slots/3/tooltip","equals":["Crafting Remote","Use on a Storage Network Root to link this remote.","[0, 150, 0, minecraft:overworld]"]}
+cmd execute if data block -3 150 -3 Items[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}] unless data block -3 150 -3 Items[{Slot:3b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:crafting_remote"}] run say SSN_LEGACY_UNCARRIED_READONLY_604
+expect SSN_LEGACY_UNCARRIED_READONLY_604$
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/56/properties/model","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/3/properties/model","equals":"storagenetwork:crafting_remote"}
+client-step 4 slot_click {"slot":3,"button":0}
+client-step 4 slot_click {"slot":57,"button":0}
+client read_screen {"include_item_properties":true,"tooltip_slot":4}
+client assert_result {"pointer":"/slots/4/tooltip","equals":["Expanded Remote","Large inventory view. Use a low GUI scale if it does not fit.","[0, 150, 0, minecraft:overworld]"]}
+cmd execute if data block -3 150 -3 Items[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}] unless data block -3 150 -3 Items[{Slot:4b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:expanded_remote"}] run say SSN_LEGACY_UNCARRIED_READONLY_605
+expect SSN_LEGACY_UNCARRIED_READONLY_605$
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/57/properties/model","equals":"storagenetwork:crafting_remote"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/4/properties/model","equals":"storagenetwork:expanded_remote"}
+client-step 4 slot_click {"slot":4,"button":0}
+client-step 4 slot_click {"slot":58,"button":0}
+client read_screen {"include_item_properties":true,"tooltip_slot":5}
+client assert_result {"pointer":"/slots/5/tooltip","equals":["Picker Remote","Use on a block to request matching items.","[0, 150, 0, minecraft:overworld]"]}
+cmd execute if data block -3 150 -3 Items[{Slot:5b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] unless data block -3 150 -3 Items[{Slot:5b}].components."minecraft:lore"[0] unless data entity TestClient Inventory[{id:"storagenetwork:picker_remote"}] run say SSN_LEGACY_UNCARRIED_READONLY_606
+expect SSN_LEGACY_UNCARRIED_READONLY_606$
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/58/properties/model","equals":"storagenetwork:expanded_remote"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+# The sixth never occupies main inventory: the real screen swap puts the untouched Picker directly in offhand.
+client screen_key {"key":"key.keyboard.f","slot":5}
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] unless data entity TestClient Inventory[{Slot:5b}] unless data block -3 150 -3 Items[{Slot:5b}] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:lore"[0] run say SSN_LEGACY_OFFHAND_RAW
+expect SSN_LEGACY_OFFHAND_RAW$
+client close_screen
+tick 40
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:lore"[1] unless data block -3 150 -3 Items[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}] if data entity TestClient Inventory[{Slot:1b}].components."minecraft:lore"[2] unless data block -3 150 -3 Items[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}] if data entity TestClient Inventory[{Slot:2b}].components."minecraft:lore"[2] unless data block -3 150 -3 Items[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}] if data entity TestClient Inventory[{Slot:3b}].components."minecraft:lore"[1] unless data block -3 150 -3 Items[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}] if data entity TestClient Inventory[{Slot:4b}].components."minecraft:lore"[1] unless data block -3 150 -3 Items[{Slot:4b}] if data entity TestClient Inventory[{Slot:-106b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] if data entity TestClient Inventory[{Slot:-106b}].components."minecraft:lore"[1] unless data block -3 150 -3 Items[{Slot:5b}] run say SSN_LEGACY_PASSIVE_READY
+expect SSN_LEGACY_PASSIVE_READY$
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Storage Remote","Use on a Storage Network Root to link this remote.","[4, 150, 0, minecraft:overworld]","Keepsake"]}
+client assert_result {"pointer":"/slots/36/tooltip/2","equals":"[4, 150, 0, minecraft:overworld]"}
+client assert_result {"pointer":"/slots/36/tooltip/3","equals":"Keepsake"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Builder Remote","Use on a Root to link, then tap a block to select it.","[0, 150, 0, minecraft:overworld]","Selected block: Oak Planks"]}
+client assert_result {"pointer":"/slots/37/tooltip/2","equals":"[0, 150, 0, minecraft:overworld]"}
+client assert_result {"pointer":"/slots/37/tooltip/3","equals":"Selected block: Oak Planks"}
+client read_screen {"tooltip_slot":38}
+client assert_result {"pointer":"/slots/38/tooltip","equals":["Collector Remote","Send picked-up items to the linked network.","[0, 150, 0, minecraft:overworld]","Collecting: Off"]}
+client assert_result {"pointer":"/slots/38/tooltip/2","equals":"[0, 150, 0, minecraft:overworld]"}
+client assert_result {"pointer":"/slots/38/tooltip/3","equals":"Collecting: Off"}
+client read_screen {"tooltip_slot":39}
+client assert_result {"pointer":"/slots/39/tooltip","equals":["Crafting Remote","Use on a Storage Network Root to link this remote.","[0, 150, 0, minecraft:overworld]"]}
+client assert_result {"pointer":"/slots/39/tooltip/2","equals":"[0, 150, 0, minecraft:overworld]"}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/slots/40/tooltip","equals":["Expanded Remote","Large inventory view. Use a low GUI scale if it does not fit.","[0, 150, 0, minecraft:overworld]"]}
+client assert_result {"pointer":"/slots/40/tooltip/2","equals":"[0, 150, 0, minecraft:overworld]"}
+client read_screen {"tooltip_slot":45}
+client assert_result {"pointer":"/slots/45/tooltip","equals":["Picker Remote","Use on a block to request matching items.","[0, 150, 0, minecraft:overworld]"]}
+client assert_result {"pointer":"/slots/45/tooltip/2","equals":"[0, 150, 0, minecraft:overworld]"}
+client close_screen
+cmd execute if data block -3 150 -3 Items[{Slot:6b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:610}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:7b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:611}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:8b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:612}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:9b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:613}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:10b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:614}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:11b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:615}}}].components."minecraft:custom_data".Original."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:-106b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_WITNESSES_2_PRESENT
+expect SSN_LEGACY_WITNESSES_2_PRESENT$
+cmd data modify block -3 150 -3 Items[{Slot:6b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:7b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:8b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:9b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:10b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:11b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:inventory_remote"}}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:builder_remote"}}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:collector_remote"}}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:crafting_remote"}}] if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:expanded_remote"}}] if data entity TestClient Inventory[{Slot:-106b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:picker_remote"}}] if data block 6 150 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{RemoteMigrationStock:607}}}] run say SSN_LEGACY_NO_MUTATION_OR_COPY
+expect SSN_LEGACY_NO_MUTATION_OR_COPY$
+client hotbar_select {"slot":0}
+client look_at {"yaw":0,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 10 screen_click {"dx":-72,"dy":-110,"shift":true}
+cmd execute unless data block 6 150 0 Items[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{RemoteMigrationStock:607}}}] run say SSN_LEGACY_PAID_ACCESS
+expect SSN_LEGACY_PAID_ACCESS$
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Storage Remote","Use on a Storage Network Root to link this remote.","[4, 150, 0, minecraft:overworld]","Keepsake"]}
+client assert_result {"pointer":"/slots/36/tooltip/2","equals":"[4, 150, 0, minecraft:overworld]"}
+client assert_result {"pointer":"/slots/36/tooltip/3","equals":"Keepsake"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Builder Remote","Use on a Root to link, then tap a block to select it.","[0, 150, 0, minecraft:overworld]","Selected block: Oak Planks"]}
+client assert_result {"pointer":"/slots/37/tooltip/2","equals":"[0, 150, 0, minecraft:overworld]"}
+client assert_result {"pointer":"/slots/37/tooltip/3","equals":"Selected block: Oak Planks"}
+client read_screen {"tooltip_slot":38}
+client assert_result {"pointer":"/slots/38/tooltip","equals":["Collector Remote","Send picked-up items to the linked network.","[0, 150, 0, minecraft:overworld]","Collecting: Off"]}
+client assert_result {"pointer":"/slots/38/tooltip/2","equals":"[0, 150, 0, minecraft:overworld]"}
+client assert_result {"pointer":"/slots/38/tooltip/3","equals":"Collecting: Off"}
+client read_screen {"tooltip_slot":39}
+client assert_result {"pointer":"/slots/39/tooltip","equals":["Crafting Remote","Use on a Storage Network Root to link this remote.","[0, 150, 0, minecraft:overworld]"]}
+client assert_result {"pointer":"/slots/39/tooltip/2","equals":"[0, 150, 0, minecraft:overworld]"}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/slots/40/tooltip","equals":["Expanded Remote","Large inventory view. Use a low GUI scale if it does not fit.","[0, 150, 0, minecraft:overworld]"]}
+client assert_result {"pointer":"/slots/40/tooltip/2","equals":"[0, 150, 0, minecraft:overworld]"}
+client read_screen {"tooltip_slot":45}
+client assert_result {"pointer":"/slots/45/tooltip","equals":["Picker Remote","Use on a block to request matching items.","[0, 150, 0, minecraft:overworld]"]}
+client assert_result {"pointer":"/slots/45/tooltip/2","equals":"[0, 150, 0, minecraft:overworld]"}
+client close_screen
+cmd execute if data block -3 150 -3 Items[{Slot:6b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:610}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:7b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:611}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:8b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:612}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:9b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:613}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:10b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:614}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block -3 150 -3 Items[{Slot:11b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:615}}}].components."minecraft:custom_data".Original."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:-106b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_WITNESSES_3_PRESENT
+expect SSN_LEGACY_WITNESSES_3_PRESENT$
+cmd data modify block -3 150 -3 Items[{Slot:6b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:7b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:8b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:9b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:10b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd data modify block -3 150 -3 Items[{Slot:11b}].components."minecraft:custom_data".Original set from entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data"
+expect Nothing changed\. The specified properties already have these values$
+cmd clear TestClient storagenetwork:inventory_remote 0
+expect Found 1 matching item
+cmd clear TestClient storagenetwork:builder_remote 0
+expect Found 1 matching item
+cmd clear TestClient storagenetwork:collector_remote 0
+expect Found 1 matching item
+cmd clear TestClient storagenetwork:crafting_remote 0
+expect Found 1 matching item
+cmd clear TestClient storagenetwork:expanded_remote 0
+expect Found 1 matching item
+cmd clear TestClient storagenetwork:picker_remote 0
+expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}] unless data block -3 150 -3 Items[{Slot:0b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:inventory_remote"}}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}] unless data block -3 150 -3 Items[{Slot:1b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:builder_remote"}}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}] unless data block -3 150 -3 Items[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:collector_remote"}}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}] unless data block -3 150 -3 Items[{Slot:3b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:crafting_remote"}}] if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}] unless data block -3 150 -3 Items[{Slot:4b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:expanded_remote"}}] if data entity TestClient Inventory[{Slot:-106b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] unless data block -3 150 -3 Items[{Slot:5b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:picker_remote"}}] unless data block 6 150 0 Items[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{RemoteMigrationStock:607}}}] run say SSN_LEGACY_FINAL_COLD
+expect SSN_LEGACY_FINAL_COLD$
+client assert_no_render_errors {}
 client disconnect
 stop

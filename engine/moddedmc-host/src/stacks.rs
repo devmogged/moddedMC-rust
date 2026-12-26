@@ -618,7 +618,7 @@ unsafe extern "C" fn fuel(stack: Str, remainder: Sink) -> u32 {
         // SAFETY: the crafting remainder is borrowed until the synchronous sink returns.
         unsafe { (remainder.put)(remainder.ctx, 0, Str::new(&data)) };
     }
-    u32::from(ticks)
+    ticks
 }
 
 unsafe extern "C" fn crafting_remainder(stack: Str, out: Sink) -> bool {

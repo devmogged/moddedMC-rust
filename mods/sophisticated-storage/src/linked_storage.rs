@@ -2099,7 +2099,7 @@ fn establish(
             && !match gesture {
                 Gesture::Linker => container
                     .inventory()
-                    .is_some_and(|i| crate::compression::admits_view(&container, &i)),
+                    .is_some_and(|i| crate::compression::admits_transfer(&container, &i)),
                 // grow validates the paid ranges before it edits the archive.
                 Gesture::Tier => true,
                 _ => false,

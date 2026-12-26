@@ -257,7 +257,7 @@ def fluid_sprite_roots(assets, resources, read, served, client):
 
 
 def stage(port, sources, models=(), *, served=False, screens=False, registered=None, select=(), available=False,
-          packaged=None, signs=None, client=None, only_registered=False):
+          packaged=None, signs=None, client=None, only_registered=False, observe=None):
     """Stage missing files, or verify what the server actually sends for each native definition."""
     if served and len(sources) != 1:
         raise ValueError("specify one server resource pack")
@@ -320,6 +320,8 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
             if length > ASSET_LIMIT or size > MAX_TOTAL:
                 raise ValueError(f"asset exceeds import limits: {name}")
             data = path.read_bytes() if local else archive.read(name)
+            if observe is not None:
+                observe(path if local else Path(archive.filename), None if local else name, data)
             if stage and not local and not served and not shipped:
                 files[name] = data
             return data
@@ -421,7 +423,7 @@ def stage(port, sources, models=(), *, served=False, screens=False, registered=N
                           if assets is not None and not only_registered else {})
         roots.update(virtual_fluids)
         if screens:
-            screen_roots, recipes = port_screen_art.roots(resources, read)
+            screen_roots, recipes = port_screen_art.roots(resources, read, observe=observe)
             if not screen_roots:
                 raise ValueError(f"no native screen textures under {assets}")
             roots.update(screen_roots)

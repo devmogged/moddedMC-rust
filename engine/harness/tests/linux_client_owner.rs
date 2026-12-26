@@ -43,6 +43,67 @@ fn closing_the_owner_pipe_reaps_a_detached_daemon() -> io::Result<()> {
     Ok(())
 }
 
+#[test]
+fn nonzero_launcher_exit_reaps_detached_daemon_with_parent_pipe_open() -> io::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let pid_file = directory.path().join("daemon.pid");
+    let release = directory.path().join("exit-request");
+    let mut owner = Command::new(env!("CARGO_BIN_EXE_moddedmc-harness"))
+        .args([
+            "__owned-linux-client",
+            "sh",
+            "-c",
+            r#"setsid -f sh -c 'printf %s "$$" > "$1"; exec sleep 30' sh "$1"
+i=0
+while [ "$i" -lt 200 ]; do
+    if [ -f "$2" ]; then exit 23; fi
+    i=$((i+1))
+    sleep 0.05
+done
+exit 24"#,
+            "client",
+        ])
+        .arg(&pid_file)
+        .arg(&release)
+        .stdin(Stdio::piped())
+        .spawn()?;
+
+    // Let the launcher report a failure only after observing its actual
+    // detached child alive. Keep the owner pipe open through the wait so
+    // parent loss cannot masquerade as detection of the launcher failure.
+    let result = (|| -> io::Result<_> {
+        let detached = wait_for_pid(&pid_file)?;
+        if !detached.exists() {
+            return Err(io::Error::other("detached JVM stand-in was not alive"));
+        }
+        std::fs::write(&release, b"exit")?;
+        let status = wait_for_owner(&mut owner)?;
+        Ok((detached, status, owner.stdin.is_some()))
+    })();
+    drop(owner.stdin.take());
+    if result.is_err() {
+        // On a failed observation, still give our own guard a bounded chance
+        // to perform its existing parent-loss cleanup. The synthetic shell
+        // and detached sleep also have their own finite lifetimes.
+        let _ = wait_for_owner(&mut owner);
+    }
+    let (detached, status, pipe_was_open) = result?;
+    assert!(
+        pipe_was_open,
+        "the parent pipe closed before the launcher exited"
+    );
+    assert_eq!(
+        status.code(),
+        Some(23),
+        "the exact launcher failure was lost"
+    );
+    assert!(
+        !detached.exists(),
+        "the live detached JVM stand-in survived launcher failure"
+    );
+    Ok(())
+}
+
 fn wait_for_pid(file: &Path) -> io::Result<PathBuf> {
     let deadline = Instant::now() + LIMIT;
     loop {

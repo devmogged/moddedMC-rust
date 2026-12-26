@@ -34,6 +34,13 @@ uses Gradle's `--offline` for both tasks. It does not provision missing files.
 Do not point this mode at a personal Gradle home or assume the game profile
 alone prevents dependency resolution.
 
+In a source checkout, Gradle verifies the testkit Java sources and compiled
+classes by content before reusing them. Missing or mismatched build evidence
+triggers a full testkit compile. The launcher checks again before the game
+starts. If it reports a change during compilation or before launch, check
+for a concurrent edit or a restored build directory in that checkout.
+Keep the failed run. A client crash cannot qualify a fixture.
+
 For the provisioned 26.3 x86_64 Linux code-only native mirror, explicitly set
 `MMC_CLIENT_LINUX_NATIVES_REPO` to its canonical local directory and
 `MMC_CLIENT_LINUX_NATIVES_SHA256` to the reviewed 34-file manifest digest.
@@ -294,7 +301,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `wait_chunks` | none | ready, terrain_complete, compile_queue, active_compiles, visible_sections, pending_sections, missing_nearby_chunks, unlit_nearby_chunks, light_work, overlay; stable terrain readiness |
 | `move` | `direction` (forward/back/left/right), `ticks` | actual pos; hold then release real mapping |
 | `jump`, `sneak`, `use`, `attack` | optional `ticks` (default 1), `phase` (`tap` default, `hold`, `release`), and `sneaking` (boolean, for `use` and `attack` taps) | Uses normal client input. Hold preserves the mapping across steps until release or disconnect. A sneaking tap lets the player's sneak state settle for two client ticks, then presses the action with Sneak still down and releases both mappings on completion or cancellation. For server-observed effects, use `client-step` or a live window. |
-| `hotbar_select` | `slot` (0–8) | selected slot |
+| `hotbar_select` | `slot` (0–8) | selected slot; native stock also waits for the authenticated player's exact server-selected slot within the action budget (read-only, no game step) |
 | `key_press` | `mapping` (translation key), optional `ticks` (default 1), `phase` as above | resolved mapping; real input |
 | `bind_key` | `mapping` (translation key), `key` (vanilla key ID), optional `expected` (previous key ID) | changes and saves the mapping in the isolated client. With `expected`, asserts the previous binding before changing it. Release held mappings first. |
 | `open_screen` | `screen` (inventory/chat/pause/advancements), optional advancement root `tab` | class and title |

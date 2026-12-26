@@ -138,7 +138,9 @@ def relative_path(root, raw):
     return path / parts[-1]
 
 
-def verify_file(root, value, cap, seen):
+def verify_file(root, value, cap, seen, *, prefix_size=0):
+    """Verify the whole file; optionally return a bounded prefix from that read."""
+    integer(prefix_size, 0, MIB, "evidence prefix size")
     fields(value, ("path", "bytes", "sha256"), "file")
     identifier(value["sha256"], 64, "file SHA-256")
     wanted = integer(value["bytes"], 1, cap, "file bytes")
@@ -156,11 +158,14 @@ def verify_file(root, value, cap, seen):
         raise ValueError("evidence file size mismatch")
     digest = hashlib.sha256()
     total = 0
+    prefix = b""
     # Inputs are stopped, trusted local files; no concurrent-writer sandbox.
     with path.open("rb") as source:
         if stamp(os.fstat(source.fileno())) != stamp(before):
             raise ValueError("evidence file changed before hashing")
         while data := source.read(MIB):
+            if total == 0:
+                prefix = data[:prefix_size]
             total += len(data)
             if total > wanted:
                 raise ValueError("evidence file grew while hashing")
@@ -171,6 +176,7 @@ def verify_file(root, value, cap, seen):
         raise ValueError("evidence file changed after hashing")
     if total != wanted or digest.hexdigest() != value["sha256"]:
         raise ValueError("evidence file SHA-256 mismatch")
+    return prefix if prefix_size else None
 
 
 def run_fields(value, role, planned, expected, hardware):

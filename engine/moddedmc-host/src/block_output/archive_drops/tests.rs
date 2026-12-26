@@ -88,31 +88,6 @@ struct Source<'a> {
 }
 
 impl Source<'_> {
-    // A periodic region flush can own the gate between two fixture calls. Only
-    // wait for admission if the call stopped before reading or editing anything.
-    async fn call_when_idle(
-        &self,
-        incarnation: u64,
-        expected: &[u8],
-        stacks: &[Str],
-        origin: [f64; 3],
-        edit: &abi::OutputArchiveEdit,
-    ) -> bool {
-        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
-        loop {
-            let accepted = self.call(incarnation, expected, stacks, origin, edit);
-            if accepted || last_phase() != "entity checkpoint" {
-                return accepted;
-            }
-            let ready = self.world.level.lock_entity_checkpoint();
-            assert!(
-                tokio::time::Instant::now() < deadline
-                    && tokio::time::timeout_at(deadline, ready).await.is_ok(),
-                "fixture timed out waiting for the entity checkpoint"
-            );
-        }
-    }
-
     fn call(
         &self,
         incarnation: u64,
@@ -150,7 +125,7 @@ impl Source<'_> {
     clippy::unwrap_used,
     reason = "checks the actual registered source and publication"
 )]
-async fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
+fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
     let path = saved_data::world_save_path(source.world);
     let archive = abi::OutputArchiveEdit {
         key: 1,
@@ -172,36 +147,27 @@ async fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
     stale.put_int("seed", 43);
     let stale = Nbt::from(stale).write_canonical();
     let origin = [1.5, 64.5, 2.5];
-    let wrong_id = source
-        .call_when_idle(incarnation + 1, &bytes, &offer, origin, &archive)
-        .await;
-    assert!(!wrong_id);
+    assert!(!source.call(incarnation + 1, &bytes, &offer, origin, &archive));
     assert_eq!(last_phase(), "live source snapshot");
-    let wrong_data = source
-        .call_when_idle(incarnation, &stale, &offer, origin, &archive)
-        .await;
-    assert!(!wrong_data);
+    assert!(!source.call(incarnation, &stale, &offer, origin, &archive));
     assert_eq!(last_phase(), "live source snapshot");
-    let unloaded = [160_001.5, 64.5, 2.5];
-    let missing_origin = source
-        .call_when_idle(incarnation, &bytes, &offer, unloaded, &archive)
-        .await;
-    assert!(!missing_origin);
+    assert!(!source.call(
+        incarnation,
+        &bytes,
+        &offer,
+        [160_001.5, 64.5, 2.5],
+        &archive
+    ));
     assert_eq!(last_phase(), "loaded origin");
     assert!(!path.exists());
     assert!(
-        source
-            .call_when_idle(incarnation, &bytes, &[], origin, &archive)
-            .await,
+        source.call(incarnation, &bytes, &[], origin, &archive),
         "initial archive decision stopped at {}",
         last_phase()
     );
     let image = || saved_data::pickup_archive_image(&path, "fixture:drop_claim");
     assert_eq!(image().as_deref(), Some(b"claimed".as_slice()));
-    let duplicate = source
-        .call_when_idle(incarnation, &bytes, &offer, origin, &archive)
-        .await;
-    assert!(!duplicate);
+    assert!(!source.call(incarnation, &bytes, &offer, origin, &archive));
     assert!(
         last_phase().starts_with("durable archive decision:"),
         "repeated archive claim stopped at {}",
@@ -209,23 +175,18 @@ async fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
     );
     // An occupied nonblocking checkpoint is a legitimate refusal, not a reason
     // to weaken the source check or retry a partially applied decision.
-    let held = source.world.level.lock_entity_checkpoint().await;
+    let held = source.world.try_entity_checkpoint().unwrap();
     assert!(!source.call(incarnation, &bytes, &offer, origin, &next));
     assert_eq!(last_phase(), "entity checkpoint");
     assert_eq!(image().as_deref(), Some(b"claimed".as_slice()));
     drop(held);
     assert!(
-        source
-            .call_when_idle(incarnation, &bytes, &offer, origin, &next)
-            .await,
+        source.call(incarnation, &bytes, &offer, origin, &next),
         "valid nonempty drop stopped at {}",
         last_phase()
     );
     assert_eq!(image().as_deref(), Some(b"published".as_slice()));
-    let replay = source
-        .call_when_idle(incarnation, &bytes, &offer, origin, &next)
-        .await;
-    assert!(!replay);
+    assert!(!source.call(incarnation, &bytes, &offer, origin, &next));
     assert!(
         last_phase().starts_with("durable archive decision:"),
         "duplicate publication stopped at {}",
@@ -249,6 +210,8 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
     let state = register(&root, "fixture:drop_source")?;
     let mut advanced = AdvancedConfiguration::default();
     advanced.networking.bedrock.online_mode = false;
+    advanced.update_checker.enabled = false;
+    advanced.update_checker.notify_ops_on_join = false;
     let server = Server::new(
         BasicConfiguration {
             default_level_name: root.join("world").to_string_lossy().into_owned(),
@@ -259,11 +222,17 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
             ..BasicConfiguration::default()
         },
         advanced,
-        TelemetryConfig::default(),
+        TelemetryConfig {
+            enabled: false,
+            ..TelemetryConfig::default()
+        },
         VanillaData::default(),
         vec![],
     )
     .await?;
+    assert!(!server.telemetry_config.enabled);
+    assert!(!server.advanced_config.update_checker.enabled);
+    assert!(!server.advanced_config.update_checker.notify_ops_on_join);
     assert!(crate::native::SERVER.set(Arc::clone(&server)).is_ok());
     let world = server.worlds.load().first().cloned().unwrap();
     let pos = BlockPos::new(1, 64, 2);
@@ -272,14 +241,23 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
     // injecting a live map entry that no ticket owns.
     let terrain = pumpkin_world::chunk::ChunkData::empty_sync(chunk.x, chunk.y);
     world.level.write_chunk_durable(chunk, terrain).await?;
+    assert!(!world.level.is_chunk_loaded(&chunk));
+    // Subscribe before activation; a vanished listener is a test failure,
+    // never an empty-chunk fallback injected into the public map.
+    let listener = world.level.chunk_listener.add_single_chunk_listener(chunk);
     world.level.ensure_chunk_system_started();
     let ticket = world.chunk_load_ticket(chunk, false);
-    // Wait for a real loaded chunk before setting the actual custom block.
-    tokio::time::timeout(
-        std::time::Duration::from_secs(90),
-        world.level.get_or_fetch_chunk(chunk, |_| ()),
-    )
-    .await?;
+    let response = tokio::time::timeout(std::time::Duration::from_secs(90), listener).await?;
+    let loaded = response??;
+    let assert_loaded = || {
+        assert_eq!(
+            world
+                .level
+                .read_chunk_sync(&chunk, |actual| Arc::ptr_eq(actual, &loaded)),
+            Some(true)
+        );
+    };
+    assert_loaded();
     world.set_block_state(&pos, state, BlockFlags::empty());
     let mut data = NbtCompound::new();
     data.put_int("seed", 42);
@@ -288,6 +266,19 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
     assert_eq!(actual, state);
     assert_eq!(nbt.get_int("seed"), Some(42));
     saved_data::register("fixture", vec![(1, "drop_claim".into())]);
+    // The real ticket and loaded source stay live. Drain any admitted periodic
+    // entity flush, then keep later ones outside the nonblocking archive calls.
+    // This guard does not own the actual entity checkpoint; the exercise's
+    // intentional busy refusal still takes that gate itself.
+    let periodic_flush = tokio::time::timeout(
+        std::time::Duration::from_secs(90),
+        world.level.pause_periodic_entity_flush_for_test(),
+    )
+    .await?;
+    assert!(
+        world.try_entity_checkpoint().is_some(),
+        "unrelated entity checkpoint occupied after periodic admission paused"
+    );
     exercise(
         &Source {
             world: &world,
@@ -296,8 +287,8 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
         },
         incarnation,
         &nbt,
-    )
-    .await;
+    );
+    drop(periodic_flush);
     for _ in 0..2 {
         saved_data::publish_drops(&server).await;
     }
@@ -309,6 +300,10 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
         records[0].get_compound("Item"),
         ItemStack::new(3, &Item::DIAMOND).to_nbt().as_ref()
     );
+    // Retain the actual scheduler-owned chunk and its real ticket through both
+    // sweeps; a stale Arc that is no longer published must not count as live.
+    assert_loaded();
+    drop(loaded);
     drop(ticket);
     server.shutdown().await;
     Ok(())

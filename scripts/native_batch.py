@@ -172,7 +172,7 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
         configs, declared = {}, set()
         booted = running = False
         authored_seed = None
-        for line in lines(path):
+        for number, line in enumerate(lines(path), 1):
             # Match the first literal seed directive the underlying runner would otherwise honor.
             if authored_seed is None and line.lstrip().startswith("#"):
                 if m := re.search(r"\s-Seed\s+(-?\d+)\b", line, re.I):
@@ -223,7 +223,7 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
             elif op == "datapack":
                 raise ValueError("datapack directories are not portable in v1; use ordinary scenario.ps1")
             else:
-                need(op in NO_FILES, f"unsupported capsule operation: {op}; use ordinary scenario.ps1")
+                need(op in NO_FILES, f"{path}:{number}: unsupported capsule operation: {op}")
                 if op in {"start", "start-crash", "recover-crash"}:
                     booted = running = True
                 elif op in {"stop", "crash", "await-crash"}:
@@ -379,15 +379,15 @@ def run(plan, root, shell, jobs, keep, *, automatic=False):
                 if not boot or played(log) != expected:
                     record.update(status="invalidated", reason="no complete matching package boot evidence")
             else:
-                last_step = ""
-                with (out / (name + ".log")).open(encoding="utf-8-sig", errors="replace") as f:
-                    for line in f:
-                        if line.startswith("> "):
-                            last_step = line.strip()[:300]
-                        if line.lstrip().startswith("FAIL:"):
-                            record["first"] = {"step": last_step, "error": line.strip()[:400]}
-                            break
-                record.setdefault("first", {"step": last_step, "error": "see raw runner output"})
+                import port_checks
+                tests = snap / "tests"
+                _, steps = port_checks.fixture_input(tests / "scenarios" / (name + ".txt"), tests)
+                first = port_checks.first_failure(out / (name + ".log"), "see raw runner output", steps=steps)
+                # Keep the standalone receipt's original step and error fields.
+                if first["step"]:
+                    first["step"] = "> " + first["step"]
+                first["error"] = first.pop("reason")
+                record["first"] = first
             if jars and not keep and record["status"] == "passed":
                 # Equivalent to scenario.ps1's normal successful cleanup, after the late cache scan.
                 need(world.resolve(strict=True) == world and world.parent == snap / "run", "redirected case run")

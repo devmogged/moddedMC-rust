@@ -534,12 +534,12 @@ impl Device {
                 for face in [2, 0, 1, 3, 4, 5] {
                     let (facing, _, _, _) = FACES[face];
                     let (x, y) = [(90, 0), (270, 0), (0, 0), (0, 180), (0, 270), (0, 90)][face];
-                    for cookstate in 0..=2 {
+                    for cookstate in crate::release_block_defaults::CONFECTION_OVEN_COOKSTATE {
                         let model = [
                             "confection_oven",
                             "confection_oven_spawning",
                             "confection_oven_cooling",
-                        ][cookstate];
+                        ][usize::from(cookstate)];
                         for powered in [false, true] {
                             add(
                                 model,
@@ -818,6 +818,34 @@ pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
 #[cfg(test)]
 mod released_default_tests {
     use super::*;
+
+    #[test]
+    fn released_confection_oven_domain_keeps_existing_state_order() {
+        let oven = DEVICES
+            .iter()
+            .find(|device| device.path == "confection_oven")
+            .unwrap();
+        let expected: Vec<_> = [2, 0, 1, 3, 4, 5]
+            .into_iter()
+            .flat_map(|face| {
+                (0..=2).flat_map(move |cookstate| {
+                    [false, true].map(move |powered| {
+                        format!(
+                            "cookstate={cookstate},facing={},powered={powered}",
+                            FACES[face].0
+                        )
+                    })
+                })
+            })
+            .collect();
+        let actual: Vec<_> = oven
+            .variants()
+            .into_iter()
+            .map(|variant| variant.properties)
+            .collect();
+        assert_eq!(actual, expected);
+        assert_eq!(actual.len(), 36);
+    }
 
     #[test]
     fn released_devices_keep_existing_state_order() {

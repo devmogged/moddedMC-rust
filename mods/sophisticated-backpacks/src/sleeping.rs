@@ -440,6 +440,14 @@ fn plan_carried(
         facing,
         waterlogged: false,
         stack: snapshot.slots[slot].clone(),
+        pickup_return: if creative {
+            None
+        } else {
+            Some(PickupReturn {
+                owner: Owner::capture(actor)?.uuid,
+                slot: u8::try_from(slot).ok()?,
+            })
+        },
     };
     let (id, inventory) =
         store.plan_placement_mode(placed, &snapshot.slots, slot, &snapshot.cursor, creative)?;
@@ -482,7 +490,7 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
     if ctx.page != UPGRADES
         || ctx.parent.is_some()
         || !ctx.owner.matches(actor)
-        || !active(ctx)
+        || !controls_active(ctx)
         || !authorized_context(world, actor, ctx)
         || !actor.may_build()
         || ctx
@@ -496,7 +504,10 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
-    if !store.live_context(world, ctx) || !active(ctx) || store.canonical(ctx.bag) != ctx.bag {
+    if !store.live_context(world, ctx)
+        || !controls_active(ctx)
+        || store.canonical(ctx.bag) != ctx.bag
+    {
         return None;
     }
     if store.sleeping.contains_key(&ctx.bag) {

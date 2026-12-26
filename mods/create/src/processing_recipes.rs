@@ -644,16 +644,16 @@ pub(crate) fn load(
     let mut conversions = Vec::new();
     let mut crushing_tags = Vec::new();
     let mut explicit_ids = HashSet::new();
+    let mut unresolved_order = HashMap::new();
     let tag_api = *TAGS.get()?;
     let mut values = moddedmc_api::resources::item_recipe_tags(tag_api);
     let mut order =
         moddedmc_processing_ingredients::pack_item_tag_order(resources, tag_api, *STACKS.get()?);
     for (path, bytes) in resources.recipe_files(include)? {
-        if let Some(path) = path
-            .strip_prefix("minecraft:recipe/")
-            .and_then(|path| path.strip_suffix(".json"))
-        {
-            explicit_ids.insert(format!("minecraft:{path}"));
+        if let Some(id) = guide_recipe_id(&path) {
+            // Explicit resource definitions remain the sole authority for
+            // their recipe ID, including non-vanilla namespaces.
+            explicit_ids.insert(id);
         }
         conversions.extend(crate::addon_recipe_conversion::recipes(&path, &bytes));
         let Ok(raw) = serde_json::from_slice::<RawRecipe>(&bytes) else {
@@ -672,12 +672,15 @@ pub(crate) fn load(
                         "create:automation_ignore",
                         &recipe.serializer,
                     )
-                    && let Some(route) = automatic_craft_route(&recipe)
                 {
-                    book.basin.push(RoutedBasinRecipe {
-                        process: route,
-                        recipe: BoundBasinRow::Ordinary(Arc::new(recipe)),
-                    });
+                    if let Some(route) = automatic_craft_route(&recipe) {
+                        book.basin.push(RoutedBasinRecipe {
+                            process: route,
+                            recipe: BoundBasinRow::Ordinary(Arc::new(recipe)),
+                        });
+                    } else if recipe.square_compression.is_none() {
+                        unresolved_order.insert(recipe.id.clone(), recipe);
+                    }
                 }
             }
             "create:mixing" => {
@@ -711,15 +714,31 @@ pub(crate) fn load(
         }
     }
     for entry in crate::crafter::automation_catalog().into_iter().flatten() {
-        if !explicit_ids.contains(&entry.recipe.id)
-            && let Some(recipe) = AutomaticCraft::vanilla_catalog(entry)
-            && !tag_api.contains(
-                "recipe_serializer",
-                "create:automation_ignore",
-                &recipe.serializer,
-            )
-            && let Some(route) = automatic_craft_route(&recipe)
+        let dynamic = entry.source.as_ref().is_some_and(|source| {
+            source.origin == moddedmc_api::crafting::NativeCraftingCatalogSource::Dynamic
+        });
+        let Some(recipe) = AutomaticCraft::native_catalog(entry) else {
+            continue;
+        };
+        if dynamic {
+            // Only resolve an existing admitted raw ordinary resource with
+            // unknown order; do not broaden native dynamic recipe admission.
+            if !unresolved_order
+                .get(&recipe.id)
+                .is_some_and(|raw| raw.accepts_native_order(&recipe))
+            {
+                continue;
+            }
+        } else if explicit_ids.contains(&recipe.id) {
+            continue;
+        }
+        if !tag_api.contains(
+            "recipe_serializer",
+            "create:automation_ignore",
+            &recipe.serializer,
+        ) && let Some(route) = automatic_craft_route(&recipe)
         {
+            unresolved_order.remove(&recipe.id);
             book.basin.push(RoutedBasinRecipe {
                 process: route,
                 recipe: BoundBasinRow::Ordinary(Arc::new(recipe)),

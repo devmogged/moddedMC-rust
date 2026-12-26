@@ -9,6 +9,7 @@ pub fn item_fuel(id: &str) -> Option<i32> {
         "create:cardboard_helmet" => Some(1000),
         "create:cardboard_leggings" => Some(1000),
         "create:cardboard_sword" => Some(1000),
+        "create:creative_blaze_cake" => Some(2147483647),
         _ => None,
     }
 }

@@ -14,7 +14,7 @@ def texture(namespace, path):
     return f"assets/{namespace}/{path}"
 
 
-def roots(resources, read):
+def roots(resources, read, *, observe=None):
     targets = {}
     for path in sorted((resources / "assets").glob("*/moddedmc/*.json")):
         if path.name not in {"screens.json", "local_client_assets.json"}:
@@ -42,7 +42,10 @@ def roots(resources, read):
                     raise ValueError(f"invalid atlas in {name} {key}")
                 targets[texture(ns, atlas["texture"])] = f"{name} {key}"
     rules = safe_path(resources.parent / "screen-art.json")
-    recipes = decode(rules.read_bytes(), rules)[0] if rules.exists() else {}
+    raw = rules.read_bytes() if rules.exists() else None
+    if observe is not None:
+        observe(rules, None, raw)
+    recipes = decode(raw, rules)[0] if raw is not None else {}
     if not isinstance(recipes, dict) or not recipes.keys() <= targets.keys() or len(recipes) > 32:
         raise ValueError(f"{rules}: expected declared screen texture targets")
     return targets, recipes

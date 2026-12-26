@@ -108,7 +108,9 @@ pub(super) fn toggle(event: &Action<'_>, ctx: Context) {
     let Ok(_lock) = STORE_LOCK.lock() else { return };
     let Some(snapshot) = ACTIVE.lock().ok().and_then(|views| {
         let view = views.get(&ctx.bag)?;
-        (view.context == ctx).then(|| view.bag.clone()).flatten()
+        (view.context == ctx && !view.pending_upgrade_redraw)
+            .then(|| view.bag.clone())
+            .flatten()
     }) else {
         return;
     };
