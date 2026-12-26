@@ -132,7 +132,10 @@ mod tests {
 
     #[test]
     fn incremental_receipt_reports_only_actual_single_display_with_replace_false() {
-        assert_eq!(single_recipe_book_add(&[1, 228, 1, 1, 0, 2, 0]), Some((228, 1)));
+        assert_eq!(
+            single_recipe_book_add(&[1, 228, 1, 1, 0, 2, 0]),
+            Some((228, 1))
+        );
         assert!(single_recipe_book_add(&[2, 1, 0, 0, 2, 0]).is_none());
         assert!(single_recipe_book_add(&[1, 1, 0, 0, 2, 1]).is_none());
         assert!(single_recipe_book_add(&[1, 1, 0]).is_none());
