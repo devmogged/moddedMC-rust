@@ -690,7 +690,11 @@ fn player_place_feeder(ctx: placement::Context<'_>) -> Option<u32> {
     }
     feeder_placement(
         hit.position,
-        prefer_hanging(hit.clicked_position == hit.position, hit.clicked_face, hit.pitch),
+        prefer_hanging(
+            hit.clicked_position == hit.position,
+            hit.clicked_face,
+            hit.pitch,
+        ),
         hit.water_source,
         |pos, face| ctx.world.can_support_center(pos, face),
     )?
@@ -804,7 +808,10 @@ mod placement_tests {
             checked.push((support, face));
             Some(face == 1)
         });
-        assert_eq!(checked, [(pos.offset(0, 1, 0), 0), (pos.offset(0, -1, 0), 1)]);
+        assert_eq!(
+            checked,
+            [(pos.offset(0, 1, 0), 0), (pos.offset(0, -1, 0), 1)]
+        );
         assert_eq!(
             feeder,
             Some(Feeder {
@@ -824,7 +831,10 @@ mod placement_tests {
                 waterlogged: false,
             })
         );
-        assert_eq!(feeder_placement(pos, false, false, |_, _| Some(false)), None);
+        assert_eq!(
+            feeder_placement(pos, false, false, |_, _| Some(false)),
+            None
+        );
         let mut queried = 0;
         assert_eq!(
             feeder_placement(pos, false, true, |_, _| {
