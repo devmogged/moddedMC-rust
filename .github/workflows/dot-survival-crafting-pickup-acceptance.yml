@@ -1,0 +1,88 @@
+name: Draft stock crafting pickup acceptance
+# Temporary read-only proof in the owning draft, using exact published native binaries.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  custody:
+    name: Exact ordinary crafting pickup custody
+    if: github.event.pull_request.draft == true && github.head_ref == 'dot/survival-crafting-full-pickup' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      PR_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          submodules: false
+          fetch-depth: 8
+      - name: Compare clean and actual pickup cases on the matching host
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          product=537cfddbe4a23d457accd1c5eaf6b0ae67d557a5
+          base=999930b5bee4be52e3006e4c19aa416473904367
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(git show -s --format=%P "$PR_HEAD")" = "$product"
+          test "$(git rev-parse "$product^{tree}")" = f4d5c1477d3b88b5f11e2e00636bc013c06ec17d
+          test "$(git diff --name-only "$product" "$PR_HEAD")" = ".github/workflows/dot-survival-crafting-pickup-acceptance.yml"
+          test "$(git diff --name-only "$base" "$product")" = "tests/scenarios/survival-crafting-full-pickup.txt"
+          test "$(git show -s --format=%P "$product")" = "$base"
+          test "$(git rev-parse "$product:engine/pumpkin")" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          git checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD:tests/scenarios/survival-crafting-full-pickup.txt)" = 93465984ff81baca4237fe1b7286d365497f7422
+          echo "Exact stock native source $base; fixture $product"
+          work=$(mktemp -d "$RUNNER_TEMP/crafting-pickup.XXXXXX")
+          mkdir "$work/host"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+            --proto '=https' --proto-redir '=https' \
+            "https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-$base.tar.gz" \
+            -o "$work/host.tar.gz"
+          printf '%s  %s\n' 'd8e4805fe4919e0e8a2e772ec08eeaeebd51c17e10739fcbbcd6053b00470e56' "$work/host.tar.gz" | sha256sum --check
+          python3 - "$work/host.tar.gz" "$work/host" "$base" <<'PY'
+          import hashlib, pathlib, shutil, sys, tarfile
+          archive, directory = map(pathlib.Path, sys.argv[1:3])
+          wanted = {"pack-dev": 250 << 20, "moddedmc-bot": 100 << 20, "commit.txt": 128}
+          with tarfile.open(archive, "r:gz") as source:
+              members = source.getmembers()
+              assert len(members) <= 100
+              for name, limit in wanted.items():
+                  selected = [row for row in members if row.name == name]
+                  assert len(selected) == 1 and selected[0].isfile() and 0 < selected[0].size <= limit, name
+                  with source.extractfile(selected[0]) as reader, (directory / name).open("xb") as output:
+                      shutil.copyfileobj(reader, output)
+                  actual = directory / name
+                  assert actual.stat().st_size == selected[0].size
+                  if name != "commit.txt":
+                      actual.chmod(0o755)
+                  with actual.open("rb") as file:
+                      print(name, hashlib.file_digest(file, "sha256").hexdigest())
+          assert (directory / "commit.txt").read_bytes().rstrip(b"\n") == sys.argv[3].encode("ascii")
+          PY
+          sha256sum "tests/scenarios/survival-crafting-full-pickup.txt"
+          run="run/ci-crafting-pickup-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          [[ ! -e "$run" && ! -L "$run" ]]
+          status=0
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/survival-crafting-full-pickup.txt" \
+            -RunDir "$run" -Port 31091 -Seed 20261226 -ViewDistance 4 -DefaultSimulationDistance 4 \
+            -Compression -NoCache -Keep \
+            -Exe "$work/host/pack-dev" -BotExe "$work/host/moddedmc-bot" || status=1
+          # No mod directive, library, bulk directory, or inherited package is allowed.
+          if [[ -d "$run/mods" ]]; then
+            test -z "$(find "$run/mods" -mindepth 1 -print -quit)" || status=1
+          fi
+          if [[ -f "$run/scenario.log" ]]; then
+            sha256sum "$run/scenario.log" || status=1
+            grep -E 'clean_[a-z_]+|crowded_[a-z_]+|Found [0-9]+ matching item|\[bot\] expect inventory ok (cursor|slot [0-9]+)|\[bot\] error' "$run/scenario.log" | tail -150 || true
+            if [[ "$status" != 0 ]]; then tail -60 "$run/scenario.log"; fi
+          else
+            echo 'Missing exact scenario transcript'
+            status=1
+          fi
+          test "$status" = 0
+          echo 'Both isolated stock crafting inventories and actual pickup custody verified across cold restart.'
