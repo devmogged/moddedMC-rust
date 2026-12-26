@@ -489,9 +489,10 @@ The [synthetic Nether portal override](../tests/fixtures/ruined-portal-override/
 keeps the stock setup's values except `replace_with_blackstone: false`.
 It uses seed 20261120, requests the portal nearest (80, 48), checks the actual seed and that the
 authored pack is enabled and force-loads a bounded Nether region.
-It is deliberately outside `tests/harness/` run-all discovery: the source,
-parser and byte-staging tests do not constitute a successful generation
-comparison. Refs #7; custom setup block parity remains unverified.
+It is deliberately outside `tests/harness/` run-all discovery. The
+source/parser/staging controls are ordinary tests; the separate measured
+generation comparison below has a matching material witness but remains
+red over the full sampled box. Refs #7.
 
 With an already provisioned verified stock 26.3 server JAR and matching
 native host, the manual procedure is:
@@ -529,3 +530,30 @@ proof. The broader block comparison includes surrounding Nether terrain
 and uses the existing sparse air convention; a difference outside the
 portal is not by itself a setup or processor defect. No actual custom
 portal placement or block-match claim follows from source staging.
+
+
+### Actual bounded portal comparison
+
+The [single matched-stock run](https://github.com/devmogged/moddedMC-rust/actions/runs/51939221975/job/160586081017)
+used product `e865b9cd`, engine `876ed03c`, the existing stock Java 26.3
+server cache (SHA-256
+`d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64`),
+and already installed Temurin 25.0.5.1. Both isolated worlds had exact
+copies of the authored pack metadata and structure JSON; neither had a
+staged mod archive. Actual seed queries returned 20261120, both enabled
+`file/portal-probe`, and both located the ruined portal at `[80, ~, 48]`.
+The native enabled list also reported its embedded `pumpkin-unit-test`
+pack. The harness reported no execution error, differences or allowances
+at the console-assertion stage.
+
+The saved material witness passed: each side had 12 observed
+obsidian/crying-obsidian frame cells and three unconverted stone-brick
+masonry cells, with **zero differences across all 15 observed positions**.
+The wider saved block comparison remained red: **386 differences across
+524,288 blocks**. The reported differences include lava/netherrack,
+blackstone, gravel, magma, fire and ores. This wider box includes the
+portal and surrounding terrain; those differences cannot all be attributed
+to either the custom setup or neighboring terrain from this receipt.
+Only the specific observed material projection matched. Full portal
+geometry, processor behavior and terrain parity remain unverified.
+The temporary qualification workflow was removed; no second pair was run.
