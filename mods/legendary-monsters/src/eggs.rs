@@ -8,7 +8,7 @@ use moddedmc_api::{
 use crate::{ENTITIES, MOBS, entity_catalog, release_eggs};
 
 // Leave these unbound until their encounter behavior is available.
-const PENDING: [(&str, &str); 9] = [
+const PENDING: [(&str, &str); 8] = [
     (
         "annihilation_pursuer_spawn_egg",
         "Annihilation Pursuer Spawn Egg",
@@ -18,7 +18,6 @@ const PENDING: [(&str, &str); 9] = [
         "cloud_golem_spawn_egg",
         "Cumulonimbus, The Cloud Golem Spawn Egg",
     ),
-    ("flame_drifter_spawn_egg", "Flame Drifter Spawn Egg"),
     (
         "overgrown_colossus_spawn_egg",
         "Overgrown Colossus Spawn Egg",
