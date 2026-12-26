@@ -212,12 +212,7 @@ fn witness_player(
 }
 
 #[expect(clippy::print_stdout, reason = "retain each actual admission result")]
-fn check(
-    goal: &mut DefendVillageTargetGoal,
-    golem: &IronGolemEntity,
-    expected: bool,
-    label: &str,
-) {
+fn check(goal: &mut DefendVillageTargetGoal, golem: &IronGolemEntity, expected: bool, label: &str) {
     // Observe admission only. Never start this goal or advance any AI/world tick.
     assert_eq!(goal.can_start(golem), expected, "{label}");
     assert!(golem.mob_entity.get_target().is_none());
@@ -300,6 +295,11 @@ fn exercise_player(
     check(previous.as_mut(), golem, false, "retained creative refusal");
     player.set_gamemode(GameMode::Spectator)?;
     witness_player(world, golem, player, GameMode::Spectator, far, false);
-    check(previous.as_mut(), golem, false, "retained spectator refusal");
+    check(
+        previous.as_mut(),
+        golem,
+        false,
+        "retained spectator refusal",
+    );
     Ok(())
 }
