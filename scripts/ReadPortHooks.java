@@ -149,8 +149,9 @@ class ReadPortHooks {
     }
 
     static Map<String, Object> method(MethodModel method, List<String> parents, Set<String> contracts,
-                                      boolean module, Set<String> privateHelpers, Map<String, Object> access,
-                                      Map<String, Object> effectAccess, int[] effectBudget) {
+                                      boolean module, Set<String> privateHelpers, Map<String, String> finalHelpers,
+                                      Map<String, Object> access, Map<String, Object> effectAccess,
+                                      Map<String, Object> effectVirtualAccess, int[] effectBudget) {
         var signature = method.methodName().stringValue() + method.methodType().stringValue();
         var overrides = new ArrayList<String>();
         if (method.code().isPresent() && !method.flags().has(AccessFlag.PRIVATE)
@@ -171,7 +172,9 @@ class ReadPortHooks {
         boolean hooked = !annotations.isEmpty() || !overrides.isEmpty();
         var reads = new LinkedHashSet<String>();
         var effectRefs = new LinkedHashSet<String>();
-        boolean exactEffectBody = hooked || (!signature.startsWith("<")
+        var effectVirtual = new LinkedHashSet<String>();
+        boolean finalEffectBody = finalHelpers.containsKey(signature);
+        boolean exactEffectBody = hooked || finalEffectBody || (!signature.startsWith("<")
                 && (method.flags().has(AccessFlag.STATIC) || method.flags().has(AccessFlag.PRIVATE)));
         if (method.code().isPresent()) {
             String event = "", handle = "", parameter = "", fieldArg = "";
@@ -245,17 +248,22 @@ class ReadPortHooks {
                             || (opcode.equals("INVOKEVIRTUAL") || opcode.equals("INVOKESPECIAL"))
                                 && privateHelpers.contains(ref)))
                         reads.add(ref);
-                    // Static/same-class private references have an exact target.
-                    // General virtual or interface dispatch, and lambda handles,
-                    // are deliberately not evidence of calling a helper.
+                    // Static and same-class private calls have an exact target.
+                    // Record virtual calls separately; archive-level final declaration
+                    // proof is required before treating one as an exact local edge.
                     if (contracts.contains("helper-effects") && exactEffectBody
-                            && effectBudget[0] >= 0 && effectRefs.size() <= 64
-                            && (contracts.contains("effect:" + ref)
+                            && effectBudget[0] >= 0 && effectRefs.size() + effectVirtual.size() <= 64) {
+                        if (contracts.contains("effect:" + ref)
                                 || (!owner.startsWith("java/") && !owner.startsWith("jdk/")
                                     && (opcode.equals("INVOKESTATIC")
                                         || (opcode.equals("INVOKEVIRTUAL") || opcode.equals("INVOKESPECIAL"))
-                                            && privateHelpers.contains(ref)))))
-                        effectRefs.add(ref);
+                                            && privateHelpers.contains(ref)))) {
+                            effectRefs.add(ref);
+                        } else if (opcode.equals("INVOKEVIRTUAL")
+                                && !owner.startsWith("java/") && !owner.startsWith("jdk/")) {
+                            effectVirtual.add(ref);
+                        }
+                    }
                     if (hooked && calls.size() < 129) calls.add(ref);
                     if (hooked && (name.equals("getPlayerPOVHitResult") || name.equals("is"))
                             && (operands.size() < 16 || operands.containsKey(ref)))
@@ -302,11 +310,17 @@ class ReadPortHooks {
             }
         }
         if (!reads.isEmpty()) access.put(signature, reads);
-        if (!effectRefs.isEmpty()) {
-            // Extra graph data must not crowd out the existing declaration row.
-            effectBudget[0] -= signature.length() * 6 + 32;
+        if (!effectRefs.isEmpty() || !effectVirtual.isEmpty()) {
+            // Separate virtual symbols can never alias a raw static symbol. All
+            // extra keys and edges share the existing bounded declaration budget.
+            effectBudget[0] -= signature.length() * 6 * ((effectRefs.isEmpty() ? 0 : 1)
+                    + (effectVirtual.isEmpty() ? 0 : 1) + (finalEffectBody ? 1 : 0)) + 64;
             for (var ref : effectRefs) effectBudget[0] -= ref.length() * 6 + 8;
-            if (effectBudget[0] >= 0) effectAccess.put(signature, effectRefs);
+            for (var ref : effectVirtual) effectBudget[0] -= ref.length() * 6 + 8;
+            if (effectBudget[0] >= 0) {
+                if (!effectRefs.isEmpty()) effectAccess.put(signature, effectRefs);
+                if (!effectVirtual.isEmpty()) effectVirtualAccess.put(signature, effectVirtual);
+            }
         }
         if (!hooked && registrations.isEmpty() && listeners.isEmpty()) return null;
         var row = new LinkedHashMap<String, Object>();
@@ -349,22 +363,33 @@ class ReadPortHooks {
                 .anyMatch(a -> a.className().equalsString(ZETA + "module/ZetaLoadModule;"));
         String owner = model.thisClass().asInternalName();
         var privateHelpers = new LinkedHashSet<String>();
+        var finalHelpers = new LinkedHashMap<String, String>();
+        boolean finalClass = model.flags().has(AccessFlag.FINAL);
+        var declarations = new LinkedHashSet<String>();
         for (var method : model.methods()) {
             String name = method.methodName().stringValue();
+            String signature = name + method.methodType().stringValue();
+            if (!declarations.add(signature)) throw new IllegalArgumentException("duplicate method signature");
             if (method.code().isPresent() && method.flags().has(AccessFlag.PRIVATE)
                     && !method.flags().has(AccessFlag.STATIC) && !method.flags().has(AccessFlag.BRIDGE)
                     && !name.startsWith("<")) {
                 privateHelpers.add(owner + "." + name + method.methodType().stringValue());
             }
+            if (method.code().isPresent() && (finalClass || method.flags().has(AccessFlag.FINAL))
+                    && !method.flags().has(AccessFlag.STATIC) && !method.flags().has(AccessFlag.PRIVATE)
+                    && !method.flags().has(AccessFlag.BRIDGE) && !name.startsWith("<")) {
+                finalHelpers.put(signature, finalClass ? "final_class" : "final_method");
+            }
         }
         var access = new LinkedHashMap<String, Object>();
         var effectAccess = new LinkedHashMap<String, Object>();
+        var effectVirtualAccess = new LinkedHashMap<String, Object>();
         int[] effectBudget = {64 << 10};
         var methods = new ArrayList<Map<String, Object>>();
         var links = new LinkedHashMap<String, Object>();
         for (var method : model.methods()) {
             if (contracts.contains("trace") && method.code().isPresent()) dependencies(method, links);
-            var row = method(method, parents, contracts, module, privateHelpers, access, effectAccess, effectBudget);
+            var row = method(method, parents, contracts, module, privateHelpers, finalHelpers, access, effectAccess, effectVirtualAccess, effectBudget);
             if (row != null) methods.add(row);
         }
         var result = new LinkedHashMap<String, Object>();
@@ -374,6 +399,13 @@ class ReadPortHooks {
         if (!links.isEmpty()) result.put("links", links);
         if (!access.isEmpty()) result.put("access", access);
         if (!effectAccess.isEmpty()) result.put("effect_access", effectAccess);
+        if (!effectVirtualAccess.isEmpty()) result.put("effect_virtual", effectVirtualAccess);
+        var effectFinal = new LinkedHashMap<String, String>();
+        for (var entry : finalHelpers.entrySet()) {
+            if (effectAccess.containsKey(entry.getKey()) || effectVirtualAccess.containsKey(entry.getKey()))
+                effectFinal.put(entry.getKey(), entry.getValue());
+        }
+        if (!effectFinal.isEmpty()) result.put("effect_final", effectFinal);
         if (effectBudget[0] < 0) result.put("effect_truncated", true);
         result.put("methods", methods);
         var line = new StringBuilder();
@@ -381,6 +413,8 @@ class ReadPortHooks {
             json(line, result, 0);
         } catch (IllegalArgumentException tooLarge) {
             boolean removed = result.remove("effect_access") != null;
+            removed |= result.remove("effect_virtual") != null;
+            removed |= result.remove("effect_final") != null;
             for (var method : methods) removed |= method.remove("listener_effects") != null;
             if (!removed) throw tooLarge;
             result.put("effect_truncated", true);
