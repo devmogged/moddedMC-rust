@@ -427,7 +427,7 @@ public final class Testkit implements FabricClientGameTest {
         while (stable < 3) {
             checkActive(r);
             if (System.nanoTime() >= r.deadline())
-                throw fail("TIMEOUT", "Terrain did not become ready: " + observed);
+                throw fail("TIMEOUT", "Terrain did not become ready: " + observed + ", camera=" + camera());
             observed = ctx.computeOnClient(CaptureState::terrain);
             stable = observed.get("ready").getAsBoolean() ? stable + 1 : 0;
             if (stable < 3) tick();
@@ -650,7 +650,9 @@ public final class Testkit implements FabricClientGameTest {
         if (index < 0 || index >= screen.getMenu().slots.size())
             throw new IllegalArgumentException("Slot index out of range");
         Slot slot = screen.getMenu().slots.get(index);
-        if (!slot.isActive()) throw blocked("PREREQUISITE", "Slot is not active");
+        if (!slot.isActive()) throw blocked("PREREQUISITE", "Slot is not active: " + Wire.object(
+            "index", index, "container_id", screen.getMenu().containerId, "screen", screen.getClass().getSimpleName(),
+            "slots", screen.getMenu().slots.size(), "stack", stack(slot.getItem())));
         return slot;
     }
     private JsonObject slotClick(Wire.Request r) {
@@ -1864,7 +1866,11 @@ public final class Testkit implements FabricClientGameTest {
             }
             tick();
         }
-        if (observed == null) throw blocked("PREREQUISITE", "Requested entity is not tracked by the client");
+        if (observed == null) {
+            if (pos != null) throw blocked("PREREQUISITE", "No unique tracked " + type + " in requested cell: "
+                + ctx.computeOnClient(mc -> SpatialProbes.cellDiagnostic(mc, pos, type)));
+            throw blocked("PREREQUISITE", "Requested entity is not tracked by the client: " + key);
+        }
         throw fail("ASSERTION", "Entity bounds did not match " + expected + " / " + ranges + "; observed " + observed);
     }
 
@@ -1987,7 +1993,8 @@ public final class Testkit implements FabricClientGameTest {
                 if (tolerance < 0) throw new IllegalArgumentException("Invalid tolerance");
                 while (!ctx.computeOnClient(mc -> mc.player != null && mc.player.position().distanceTo(target) <= tolerance)) {
                     checkActive(r);
-                    if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Position did not match");
+                    if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION",
+                        "Position did not match " + target + " within " + tolerance + ", observed " + playerPosition());
                     tick();
                 }
                 yield playerPosition();

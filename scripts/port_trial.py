@@ -254,8 +254,18 @@ def build_workspace_mods(directory, names):
             for name, _ in ports:
                 batch_cmd.extend(["-p", name])
             batch_log = directory / "_batch_cargo_build.log"
+            from pack_mod import _fast_linker_env, guard_shared_sdk_cache
+
+            env = os.environ.copy()
+            effective_env = _fast_linker_env(env) if profile == "pack" and env.get("CARGO_TARGET_DIR") else env
+            receipt = guard_shared_sdk_cache(ROOT, profile, effective_env)
+            if receipt is not None:
+                env = effective_env
             with batch_log.open("wb") as out:
-                res = subprocess.run(batch_cmd, cwd=ROOT, env=os.environ.copy(), stdout=out, stderr=subprocess.STDOUT)
+                if receipt is not None:
+                    out.write((json.dumps(receipt, sort_keys=True) + "\n").encode())
+                    out.flush()
+                res = subprocess.run(batch_cmd, cwd=ROOT, env=env, stdout=out, stderr=subprocess.STDOUT)
             prebuilt = res.returncode == 0
         failures = {}
         for name, port in ports:

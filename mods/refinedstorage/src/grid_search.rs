@@ -21,7 +21,8 @@ pub(super) enum StockScope {
     Local,
     Source,
     Receiver(crate::bridge::WiredGrid),
-    PaidWireless(crate::bridge::WiredGrid),
+    // The flag is true only for an ordinary (not Creative or Monitor) handheld.
+    PaidWireless(crate::bridge::WiredGrid, bool),
     Relayed(crate::bridge::relayed::Route),
 }
 
@@ -35,7 +36,7 @@ impl StockScope {
     ) -> Option<crate::bridge::OutboundStock> {
         match self {
             Self::Local | Self::Relayed(_) => Some(crate::bridge::OutboundStock::default()),
-            Self::PaidWireless(link) => {
+            Self::PaidWireless(link, _) => {
                 // Older hosts can only debit Controller-side owned cells.
                 let digital =
                     if moddedmc_api::containers::require_linked_catalogue_device_split().is_ok() {
@@ -179,7 +180,7 @@ pub(super) fn resources(
     input: &str,
     scope: StockScope,
 ) -> Option<(Vec<Request>, bool)> {
-    let owned_only = matches!(scope, StockScope::PaidWireless(_) | StockScope::Relayed(_));
+    let owned_only = matches!(scope, StockScope::PaidWireless(..) | StockScope::Relayed(_));
     let mut stacks = if owned_only {
         // These guarded catalogue routes advertise only their own digital stock.
         // Do not borrow a foreign handler even to advertise a stock row.
@@ -252,10 +253,19 @@ pub(super) fn resources(
     }
     let mut requests = stack::aggregate_counts(stacks);
     // The Grid also lists what the network's patterns make, stored or not.
-    let craftable = if owned_only {
-        Vec::new()
-    } else {
+    let craftable = if !owned_only {
         craftable(api, world, net)
+    } else if let StockScope::PaidWireless(link, true) = scope {
+        link.observe_receiver(|local| {
+            link.ordinary_wireless_orders(api, local, world, net)
+                .map(|orders| {
+                    super::craftable_patterns(super::patterns_admitted(api, world, &orders, true))
+                })
+        })
+        .flatten()
+        .unwrap_or_default()
+    } else {
+        Vec::new()
     };
     for output in &craftable {
         if !requests

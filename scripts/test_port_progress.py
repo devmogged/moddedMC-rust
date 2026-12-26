@@ -1,10 +1,14 @@
 """Run with python scripts/test_port_progress.py. No network or game files needed."""
+import hashlib
 import importlib
 import io
 import json
+import struct
 import unittest
 import zipfile
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import chdir, nullcontext, redirect_stderr, redirect_stdout
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 progress = importlib.import_module("port-progress")
@@ -72,6 +76,329 @@ class ReleaseChecks(unittest.TestCase):
         with patch.object(progress, "get") as get, redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             progress.check_releases(["unknown-crate"])
         get.assert_not_called()
+
+
+
+class RegistryCatalogChecks(unittest.TestCase):
+    @staticmethod
+    def fixture(root, registries=None, **overrides):
+        root = Path(root)
+        file = root / "scripts/registry-catalogs/demo-1.json"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        registries = registries if registries is not None else {
+            "block": ["machine"], "item": ["machine"], "entity": ["unlocalized_creature"],
+        }
+        raw = json.dumps(registries).encode("utf-8")
+        file.write_bytes(raw)
+        source = {"kind": "public-literal-registry-source", "repository": "example/source",
+                  "revision": "a" * 40, "version_blob": "b" * 40,
+                  "registry_blobs": {"block": "c" * 40, "item": "d" * 40, "entity": "e" * 40}}
+        spec = {"namespace": "demo", "slug": "demo-mod", "release": "1", "release_id": "AbCd1234",
+                "file": "scripts/registry-catalogs/demo-1.json",
+                "sha256": hashlib.sha256(raw).hexdigest(), "source": source, **overrides}
+        index = root / progress.REGISTRY_INDEX
+        index.write_text(json.dumps({"version": 1, "catalogs": {"demo": spec}}), encoding="utf-8")
+        return spec
+
+    @staticmethod
+    def fake_archive(path, values):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as jar:
+            jar.writestr(path, json.dumps(values))
+        return archive
+
+    def test_verified_registry_catalog_never_opens_release_archive(self):
+        with TemporaryDirectory() as root:
+            spec = self.fixture(root)
+            with patch.object(progress, "jar_for", side_effect=AssertionError("unexpected archive")) as jar:
+                for pin in ("1", "AbCd1234"):
+                    keys, basis = progress.release_content("demo-mod", pin, "demo", root=Path(root), cached_only=True)
+                    self.assertEqual(keys, {("block", "machine"), ("item", "machine"),
+                                            ("entity", "unlocalized_creature")})
+                    self.assertEqual(basis["content_basis"], "registry-catalog")
+                    self.assertEqual(basis["release_id"], "AbCd1234")
+                    self.assertEqual(basis["catalog_sha256"], spec["sha256"])
+                    self.assertEqual(basis["catalog_source"], spec["source"])
+                    result = progress.coverage(keys, lambda kind, name: kind != "entity")
+                    self.assertEqual((result["done"], result["total"]), (2, 3))
+                    self.assertEqual(result["missing"], [["entity", "unlocalized_creature"]])
+                jar.assert_not_called()
+
+    def test_different_release_is_explicit_label_estimate_and_cannot_auto_complete(self):
+        with TemporaryDirectory() as root:
+            self.fixture(root)
+            archive = self.fake_archive("assets/demo/lang/en_us.json", {
+                "item.demo.machine": "machine", "item.demo.tooltip": "description",
+            })
+            with patch.object(progress, "jar_for", return_value=nullcontext((archive, "AbCd1234", "a" * 128))) as jar:
+                keys, basis = progress.release_content("demo-mod", "2", "demo", root=Path(root))
+            jar.assert_called_once_with("demo-mod", "2", cached_only=False)
+            self.assertEqual(keys, {("item", "machine"), ("item", "tooltip")})
+            self.assertEqual(basis, {"content_basis": "language-label-estimate", "release_pin": "2",
+                                     "release_id": "AbCd1234", "release_sha512": "a" * 128})
+            self.assertFalse(progress.measured_complete({"done": 2, "total": 2, **basis}))
+            self.assertTrue(progress.measured_complete({"done": 3, "total": 3, "content_basis": "registry-catalog"}))
+
+            recipe_archive = self.fake_archive("data/demo/recipe/example.json", {})
+            with patch.object(progress, "jar_for", return_value=nullcontext((recipe_archive, "AbCd1234", "a" * 128))) as jar:
+                keys, basis = progress.release_content("demo-mod", "2", "demo", root=Path(root))
+            jar.assert_called_once()
+            self.assertEqual(keys, {("recipe", "example")})
+            self.assertEqual(basis["content_basis"], "recipe-files")
+
+    def test_matching_catalog_fails_closed_on_digest_schema_identity_or_path_mismatch(self):
+        for overrides, error in [
+            ({"sha256": "0" * 64}, "digest mismatch"),
+            ({"namespace": "foreign"}, "specification"),
+            ({"slug": "other-project"}, "project mismatch"),
+            ({"file": "../not-a-repository-catalog.json"}, "specification"),
+            ({"file": "scripts/registry-catalogs/missing.json"}, "not a regular"),
+            ({"source": {"revision": "unpinned"}}, "specification"),
+        ]:
+            with self.subTest(overrides=overrides), TemporaryDirectory() as root:
+                self.fixture(root, **overrides)
+                with patch.object(progress, "jar_for") as jar, self.assertRaisesRegex(ValueError, error):
+                    progress.release_content("demo-mod", "1", "demo", root=Path(root))
+                jar.assert_not_called()
+        for incorrect in [
+            {"block": ["duplicate", "duplicate"], "item": [], "entity": []},
+            {"block": ["foreign:item"], "item": [], "entity": []},
+            {"block": ["has space"], "item": [], "entity": []},
+            {"block": [7], "item": [], "entity": []},
+            {"block": ["machine"], "item": []},
+            {"block": [], "item": [], "entity": []},
+        ]:
+            with self.subTest(registries=incorrect), TemporaryDirectory() as root:
+                self.fixture(root, incorrect)
+                with patch.object(progress, "jar_for") as jar, self.assertRaises(ValueError):
+                    progress.release_content("demo-mod", "1", "demo", root=Path(root))
+                jar.assert_not_called()
+
+    def test_duplicate_json_catalog_keys_refuse(self):
+        with TemporaryDirectory() as root:
+            root = Path(root)
+            self.fixture(root)
+            index = root / progress.REGISTRY_INDEX
+            index.write_text('{"version":1,"catalogs":{"demo":null,"demo":null}}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate JSON"):
+                progress.catalog_spec("demo-mod", "1", "demo", root=root)
+            spec = self.fixture(root)
+            raw = b'{"block":["first"],"block":["second"],"item":[],"entity":[]}'
+            (root / spec["file"]).write_bytes(raw)
+            index.write_text(json.dumps({"version": 1, "catalogs": {"demo": {
+                **spec, "sha256": hashlib.sha256(raw).hexdigest(),
+            }}}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate JSON"):
+                progress.release_content("demo-mod", "1", "demo", root=root)
+
+    def test_catalog_symlink_refuses_even_with_matching_bytes(self):
+        with TemporaryDirectory() as root:
+            root = Path(root)
+            spec = self.fixture(root)
+            target = root / spec["file"]
+            other = root / "original.json"
+            target.rename(other)
+            try:
+                target.symlink_to(other)
+            except (OSError, NotImplementedError):
+                self.skipTest("platform does not permit test symlinks")
+            with self.assertRaisesRegex(ValueError, "not a regular"):
+                progress.release_content("demo-mod", "1", "demo", root=root)
+
+    def test_catalog_linked_ancestor_refuses(self):
+        with TemporaryDirectory() as root:
+            root = Path(root)
+            self.fixture(root)
+            target = root / "scripts/registry-catalogs"
+            alternate = root / "another-catalog-directory"
+            target.rename(alternate)
+            try:
+                target.symlink_to(alternate, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("platform does not permit test symlinks")
+            with self.assertRaisesRegex(ValueError, "not a regular"):
+                progress.release_content("demo-mod", "1", "demo", root=root, cached_only=True)
+
+    def test_cache_only_uses_verified_release_not_download(self):
+        with TemporaryDirectory() as root:
+            root = Path(root)
+            self.fixture(root)
+            cache = root / "cache"
+            raw = self.fake_archive("data/demo/recipe/example.json", {}).getvalue()
+            version = release("BuildTwo", "2", 2)
+            version["files"] = [{"primary": True, "filename": "exact.jar",
+                                 "hashes": {"sha512": hashlib.sha512(raw).hexdigest()},
+                                 "url": "https://example.invalid/must-not-fetch.jar"}]
+            with patch.object(progress, "JARS", cache), patch.object(
+                    progress, "project_versions", return_value=[version]) as metadata, patch.object(
+                    progress, "get", side_effect=AssertionError("archive acquisition")) as get:
+                keys, basis = progress.release_content("demo-mod", "2", "demo", root=root, cached_only=True)
+                self.assertIsNone(keys)
+                self.assertEqual(basis["content_basis"], "unavailable")
+                self.assertIn("no preexisting", basis["content_reason"])
+                metadata.assert_not_called()
+                self.assertFalse(cache.exists())
+
+                cache.mkdir()
+                (cache / "unrelated.jar").write_bytes(b"unrelated")
+                keys, basis = progress.release_content("demo-mod", "2", "demo", root=root, cached_only=True)
+                self.assertIsNone(keys)
+                self.assertIn("not cached", basis["content_reason"])
+                self.assertFalse((cache / "exact.jar").exists())
+
+                (cache / "exact.jar").write_bytes(b"wrong bytes")
+                keys, basis = progress.release_content("demo-mod", "2", "demo", root=root, cached_only=True)
+                self.assertIsNone(keys)
+                self.assertIn("digest mismatch", basis["content_reason"])
+                self.assertEqual((cache / "exact.jar").read_bytes(), b"wrong bytes")
+
+                (cache / "exact.jar").write_bytes(raw)
+                keys, basis = progress.release_content("demo-mod", "2", "demo", root=root, cached_only=True)
+                self.assertEqual(keys, {("recipe", "example")})
+                self.assertEqual(basis["content_basis"], "recipe-files")
+                self.assertEqual(basis["release_id"], "BuildTwo")
+                self.assertEqual(basis["release_sha512"], hashlib.sha512(raw).hexdigest())
+                self.assertEqual((cache / "exact.jar").read_bytes(), raw)
+                get.assert_not_called()
+
+    def test_exact_cached_archive_with_unreadable_language_entry_is_unavailable(self):
+        raw = self.fake_archive("assets/demo/lang/en_us.json", {"item.demo.neutral": "Neutral"}).getvalue()
+        local, central = raw.index(b"PK\x03\x04"), raw.index(b"PK\x01\x02")
+        variants = {}
+        for label, fields in {
+            "encrypted": [(local + 6, 1), (central + 8, 1)],
+            "unsupported compression": [(local + 8, 99), (central + 10, 99)],
+        }.items():
+            damaged = bytearray(raw)
+            for offset, value in fields:
+                struct.pack_into("<H", damaged, offset, value)
+            variants[label] = (bytes(damaged), RuntimeError)
+        for label, invalid in [("null language", None), ("array of labels", ["item.demo.fabricated"])]:
+            variants[label] = (self.fake_archive("assets/demo/lang/en_us.json", invalid).getvalue(), ValueError)
+        with TemporaryDirectory() as root:
+            root = Path(root)
+            self.fixture(root)
+            cache = root / "cache"
+            cache.mkdir()
+            path = cache / "exact.jar"
+            for label, (damaged, error) in variants.items():
+                with self.subTest(label=label):
+                    # Actual reader/metadata errors, not a mocked parser. The published hash still matches.
+                    with self.assertRaises(error):
+                        progress.original(io.BytesIO(damaged), "demo")
+                    path.write_bytes(damaged)
+                    version = release("BuildTwo", "2", 2)
+                    version["files"] = [{"primary": True, "filename": path.name,
+                                         "hashes": {"sha512": hashlib.sha512(damaged).hexdigest()}}]
+                    with patch.object(progress, "JARS", cache), patch.object(
+                            progress, "project_versions", return_value=[version]), patch.object(
+                            progress, "get", side_effect=AssertionError("archive acquisition")) as get:
+                        keys, basis = progress.release_content("demo-mod", "2", "demo", root=root, cached_only=True)
+                    get.assert_not_called()
+                    self.assertIsNone(keys)
+                    self.assertEqual(basis["content_basis"], "unavailable")
+                    self.assertIn("could not be read", basis["content_reason"])
+                    self.assertEqual(path.read_bytes(), damaged)
+                    self.assertFalse(progress.measured_complete({**basis, "state": "done"}))
+
+    def test_missing_or_ambiguous_release_never_falls_back_to_another_build(self):
+        with TemporaryDirectory() as root:
+            root = Path(root)
+            self.fixture(root)
+            cache = root / "cache"
+            cache.mkdir()
+            (cache / "mod.jar").write_bytes(b"must not open")
+            versions = [release("BuildTwo", "2", 2), release("OtherTwo", "2", 3)]
+            with patch.object(progress, "JARS", cache), patch.object(
+                    progress, "project_versions", return_value=versions), patch.object(
+                    progress, "original", side_effect=AssertionError("wrong archive")) as original, patch.object(
+                    progress, "get", side_effect=AssertionError("unexpected archive acquisition")) as get:
+                for pin in ("2", "removed", None):
+                    for cached_only in (False, True):
+                        with self.subTest(pin=pin, cached_only=cached_only):
+                            keys, basis = progress.release_content("demo-mod", pin, "demo", root=root,
+                                                                   cached_only=cached_only)
+                            self.assertIsNone(keys)
+                            self.assertEqual(basis["content_basis"], "unavailable")
+                            self.assertIn("missing or ambiguous", basis["content_reason"])
+                original.assert_not_called()
+                get.assert_not_called()
+            self.assertEqual(progress.pinned_release("BuildTwo", versions)["id"], "BuildTwo")
+            self.assertEqual(progress.pinned_release("2", versions[:1])["id"], "BuildTwo")
+
+    def test_unavailable_denominator_stays_unmeasured_and_mechanics_cannot_promote(self):
+        with TemporaryDirectory() as directory, chdir(directory):
+            root = Path(directory)
+            self.fixture(root)
+            (root / "mods/demo").mkdir(parents=True)
+            ports = [("Demo", "demo-mod", "2", "demo", "demo")]
+            checklist = {"Demo": {"done": 1, "total": 1}}
+            with patch.object(progress, "PORTS", ports), patch.object(progress, "statuses", return_value={
+                    "Demo": "doing"}), patch.object(progress, "mechanics", return_value=checklist), patch.object(
+                    progress, "scenario_counts", return_value={}), patch.object(
+                    progress, "project_versions", side_effect=AssertionError("empty cache must not lookup")), patch.object(
+                    progress, "get", side_effect=AssertionError("unexpected archive acquisition")), patch.object(
+                    progress, "port_has", side_effect=AssertionError("unavailable source must not count")):
+                measured = progress.measure(cached_only=True)[0]
+            self.assertEqual(measured["state"], "doing")
+            self.assertEqual(measured["content_basis"], "unavailable")
+            self.assertNotIn("total", measured)
+            self.assertNotIn("done", measured)
+            self.assertFalse(progress.measured_complete(measured))
+            self.assertEqual(progress.pct({**measured, "state": "done"}), 0.0)
+            self.assertIn("content unavailable", progress.svg([measured]))
+
+    def test_pinned_cataclysm_facts_exclude_labels_and_keep_unlocalized_registrations(self):
+        with patch.object(progress, "jar_for", side_effect=AssertionError("no original archive")) as jar:
+            keys, basis = progress.release_content("l_enders-cataclysm", "3.33", "cataclysm")
+        jar.assert_not_called()
+        self.assertEqual({kind: sum(k == kind for k, _ in keys) for kind in progress.REGISTRY_KINDS},
+                         {"block": 134, "item": 284, "entity": 103})
+        self.assertEqual(basis["release_id"], "PsPYpoCC")
+        self.assertEqual(basis["catalog_source"]["revision"], "025834103d897b723de7e56b890313949606bb98")
+        self.assertIn(("block", "door_of_seal"), keys)
+        self.assertNotIn(("block", "door_of_seal_part"), keys)
+        self.assertNotIn(("item", "shift_desc"), keys)
+        self.assertNotIn(("item", "nameless_sorcerer_spawn_egg"), keys)
+        self.assertNotIn(("item", "onyx_spawn_egg"), keys)
+        self.assertNotIn(("entity", "nameless_sorcerer"), keys)
+        self.assertNotIn(("entity", "onyx"), keys)
+        # Existing catalog stays in the mod tree (outside the Scripts sparse checkout).
+        legendary = progress.catalog_spec("legendary-monsters", "2.2.4", "legendary_monsters")
+        self.assertEqual(legendary["release_id"], "zkH9rSlF")
+        self.assertEqual(legendary["source"]["revision"], "c0f71e72f2f88ed0d639b8e582bbba27729c2ad0")
+
+    def test_historical_private_count_remains_estimate_until_matching_catalog_refresh(self):
+        spec = {"release_id": "AbCd1234", "sha256": "0" * 64, "source": {"revision": "a" * 40}}
+        old = {"done": 370, "total": 384, "commit": "historic"}
+        inventory = {("block", "machine"), ("item", "machine"), ("entity", "creature")}
+        with patch.object(progress, "catalog_spec", return_value=spec), patch.object(
+                progress, "catalog_keys", return_value=inventory) as keys:
+            legacy = progress.private_measurement(old, "demo-mod", "1", "demo")
+            self.assertEqual((legacy["done"], legacy["total"]), (370, 384))
+            self.assertEqual(legacy["content_basis"], "historical-label-estimate")
+            self.assertTrue(legacy["registry_catalog_available"])
+            self.assertFalse(progress.measured_complete({**legacy, "done": 384}))
+            exact = {**old, "done": 2, "total": 3,
+                     "content_basis": "registry-catalog", "release_id": spec["release_id"],
+                     "catalog_sha256": spec["sha256"], "catalog_source": spec["source"], "release_pin": "1"}
+            self.assertEqual(progress.private_measurement(exact, "demo-mod", "1", "demo"), exact)
+            for mismatch in ({"catalog_sha256": "1" * 64}, {"total": 4}, {"catalog_source": {}}):
+                stale = progress.private_measurement({**exact, **mismatch}, "demo-mod", "1", "demo")
+                self.assertEqual(stale["content_basis"], "historical-registry-catalog")
+                self.assertFalse(progress.measured_complete({**stale, "done": stale["total"]}))
+            with self.assertRaisesRegex(ValueError, "private content counts"):
+                progress.private_measurement({**exact, "done": 4}, "demo-mod", "1", "demo")
+            self.assertEqual(keys.call_count, 5)
+
+    def test_release_check_uses_exact_catalog_build_id_not_ambiguous_version(self):
+        output = io.StringIO()
+        versions = [release("PsPYpoCC", "3.33", 1), release("OtherBuild", "3.33", 2)]
+        with redirect_stdout(output), patch.object(progress, "project_versions", return_value=versions):
+            self.assertEqual(progress.check_releases(["l_enders-cataclysm", "--json"]), 0)
+        row = json.loads(output.getvalue())[0]
+        self.assertEqual(row["status"], "different")
+        self.assertEqual([match["id"] for match in row["matches"]], ["PsPYpoCC"])
 
 
 if __name__ == "__main__":

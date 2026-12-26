@@ -147,6 +147,21 @@ impl ItemData {
             .then_some(self.following.len() + self.following_filters.len() + 1)
     }
 
+    /// The existing title action applies to the latest authored destination,
+    /// including a named filter. Keep throttle's physical-station policy.
+    fn instruction_stop(&self, op: &str) -> Option<usize> {
+        match op {
+            "rename" => self.current_stop(),
+            "throttle" if self.station.is_some() && !self.append => Some(self.following.len() + 1),
+            _ => None,
+        }
+    }
+
+    fn edit_instruction(&mut self, op: &str, value: &str) -> bool {
+        self.instruction_stop(op)
+            .is_some_and(|stop| Instruction::edit(&mut self.instructions, stop, op, value))
+    }
+
     fn progress(&self) -> Option<usize> {
         self.saved_progress
             .zip(self.current_stop())
@@ -697,7 +712,7 @@ fn show(player: &Player<'_>, data: &ItemData, has_offhand: bool) {
             "5 to 100% in steps of 5",
         ),
     ] {
-        if op != "groups" && (data.station.is_none() || data.append) {
+        if op != "groups" && data.instruction_stop(op).is_none() {
             continue;
         }
         let key = action(op);
@@ -1040,15 +1055,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         }
         "Redstone Link instruction saved"
     } else if matches!(op, "rename" | "throttle") {
-        if data.station.is_none()
-            || data.append
-            || !Instruction::edit(
-                &mut data.instructions,
-                data.following.len() + 1,
-                op,
-                text.unwrap_or_default(),
-            )
-        {
+        if !data.edit_instruction(op, text.unwrap_or_default()) {
             player.action_bar("Invalid schedule instruction");
             return;
         }
@@ -1310,5 +1317,151 @@ mod tests {
         assert!(data.stop_wait_input("1: ").is_none());
         data.append = true;
         assert!(data.stop_wait_input("1: powered").is_none());
+    }
+
+    #[test]
+    fn named_title_editor_preserves_two_authored_legs_and_blank_reset() -> Result<(), String> {
+        use super::super::schedule_instructions::Immediate;
+
+        let mut data = ItemData {
+            station_filter: Some("Ore *".into()),
+            ..ItemData::default()
+        };
+        assert_eq!(data.instruction_stop("rename"), Some(1));
+        assert_eq!(data.instruction_stop("throttle"), None);
+        assert!(data.edit_instruction("rename", " Local Service "));
+        assert!(!data.edit_instruction("throttle", "50%"));
+
+        data.following_filters.push("Depot North".into());
+        assert_eq!(data.instruction_stop("rename"), Some(2));
+        assert!(data.edit_instruction("rename", "Express"));
+        data.append = true;
+        assert_eq!(data.instruction_stop("rename"), None);
+        assert!(!data.edit_instruction("rename", "Ignored"));
+        data.append = false;
+        assert!(!data.edit_instruction("rename", "Invalid\nTitle"));
+        assert!(!data.edit_instruction("rename", &"x".repeat(129)));
+
+        let bytes = fastnbt::to_bytes(&data).map_err(|error| error.to_string())?;
+        let mut restored = ItemData::decode(&bytes).ok_or("missing named schedule")?;
+        assert!(restored.station.is_none());
+        assert_eq!(restored.station_filter.as_deref(), Some("Ore *"));
+        assert_eq!(restored.following_filters, vec!["Depot North".to_owned()]);
+        assert_eq!(
+            Instruction::upcoming_title(&restored.instructions, 1, ""),
+            "Local Service"
+        );
+        assert_eq!(
+            Instruction::upcoming_title(&restored.instructions, 2, "Local Service"),
+            "Express"
+        );
+        let (mut title, mut throttle) = (String::new(), 1.0);
+        for (stop, expected) in [(1, "Local Service"), (2, "Express")] {
+            let mut cursor = 0;
+            assert!(matches!(
+                Instruction::run(
+                    &restored.instructions,
+                    stop,
+                    &mut cursor,
+                    &mut title,
+                    &mut throttle,
+                    |_, _| false,
+                ),
+                Immediate::Applied
+            ));
+            assert_eq!(cursor, 1);
+            assert_eq!(title, expected);
+        }
+        assert_eq!(throttle, 1.0);
+        assert!(restored.edit_instruction("rename", ""));
+        let bytes = fastnbt::to_bytes(&restored).map_err(|error| error.to_string())?;
+        let restored = ItemData::decode(&bytes).ok_or("missing reset title schedule")?;
+        assert_eq!(
+            Instruction::upcoming_title(&restored.instructions, 1, ""),
+            "Local Service"
+        );
+        assert_eq!(
+            Instruction::upcoming_title(&restored.instructions, 2, "Local Service"),
+            ""
+        );
+        let mut cursor = 0;
+        assert!(matches!(
+            Instruction::run(
+                &restored.instructions,
+                2,
+                &mut cursor,
+                &mut title,
+                &mut throttle,
+                |_, _| false,
+            ),
+            Immediate::Applied
+        ));
+        assert!(title.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn title_editor_keeps_physical_throttle_and_unselected_or_append_refusals() {
+        let station = |x| Selection {
+            dimension: "minecraft:overworld".into(),
+            target: [x, 70, 0],
+            front: true,
+            curve: None,
+        };
+        for mut data in [
+            ItemData::default(),
+            ItemData {
+                program: Some(Program {
+                    retrieve: Some("Depot".into()),
+                    deliver: false,
+                }),
+                ..ItemData::default()
+            },
+        ] {
+            assert_eq!(data.instruction_stop("rename"), None);
+            assert_eq!(data.instruction_stop("throttle"), None);
+            assert!(!data.edit_instruction("rename", "Ignored"));
+            assert!(!data.edit_instruction("throttle", "50%"));
+            assert!(data.instructions.is_empty());
+        }
+        let mut data = ItemData {
+            station: Some(station(20)),
+            ..ItemData::default()
+        };
+        assert_eq!(data.instruction_stop("rename"), Some(1));
+        assert!(data.edit_instruction("rename", "First"));
+        data.append = true;
+        assert!(!data.edit_instruction("rename", "Ignored"));
+        assert!(!data.edit_instruction("throttle", "50%"));
+        data.following.push(station(30));
+        data.append = false;
+        assert_eq!(data.instruction_stop("rename"), Some(2));
+        assert_eq!(data.instruction_stop("throttle"), Some(2));
+        assert!(data.edit_instruction("rename", "Second"));
+        assert!(data.edit_instruction("throttle", "50%"));
+        assert_eq!(
+            Instruction::upcoming_title(&data.instructions, 1, ""),
+            "First"
+        );
+        assert_eq!(
+            Instruction::upcoming_title(&data.instructions, 2, ""),
+            "Second"
+        );
+        let (mut title, mut throttle, mut cursor) = (String::new(), 1.0, 0);
+        for _ in 0..2 {
+            assert!(matches!(
+                Instruction::run(
+                    &data.instructions,
+                    2,
+                    &mut cursor,
+                    &mut title,
+                    &mut throttle,
+                    |_, _| false,
+                ),
+                super::super::schedule_instructions::Immediate::Applied
+            ));
+        }
+        assert_eq!(title, "Second");
+        assert_eq!(throttle, 0.5);
     }
 }

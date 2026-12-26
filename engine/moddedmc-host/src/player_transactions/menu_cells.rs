@@ -166,7 +166,7 @@ unsafe fn compare_menu_as(
     };
     let menu = (edit.kind, edit.inventory);
     let view = if mode == Mode::Legacy {
-        crate::inventory_menu::withdrawal_view(player, menu, true)
+        crate::inventory_menu::legacy_menu_result_view(player, menu, &expected)
     } else {
         crate::inventory_menu::catalogue_result_view_if(player, menu, |owner| {
             cells_belong_to(owner, &cells)

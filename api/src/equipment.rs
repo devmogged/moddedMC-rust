@@ -1,5 +1,8 @@
 //! Worn-armor and held-weapon hooks: change or cancel damage a player takes or deals.
-use std::sync::OnceLock;
+use std::{
+    collections::{BTreeMap, btree_map::Entry},
+    sync::{Mutex, OnceLock},
+};
 
 use crate::{
     InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, content::World,
@@ -209,6 +212,37 @@ static WEAPON: OnceLock<WeaponHit> = OnceLock::new();
 static CAUSING_WEAPON: OnceLock<WeaponHit> = OnceLock::new();
 pub type SuccessfulWeaponHit = fn(World<'_>, &str, Entity<'_>, Entity<'_>, f32);
 static SUCCESSFUL_WEAPON: OnceLock<SuccessfulWeaponHit> = OnceLock::new();
+
+/// An accepted living weapon hit, including the original multipart phase.
+pub enum PostMeleeWear<'a> {
+    /// The exact surviving direct weapon, not a later hand item.
+    Surviving(&'a [u8]),
+    Broken,
+    Unavailable,
+    /// An accepted multipart region at the original pre-wear point.
+    /// No surviving or broken stack is implied by this phase.
+    LegacyRegion,
+}
+
+pub type SuccessfulWeaponWear = fn(World<'_>, &str, Entity<'_>, Entity<'_>, f32, PostMeleeWear<'_>);
+static SUCCESSFUL_WEAPON_WEAR: Mutex<BTreeMap<String, SuccessfulWeaponWear>> =
+    Mutex::new(BTreeMap::new());
+
+const fn valid_post_melee_wear_bytes(stack: abi::Str) -> bool {
+    stack.len <= abi::MAX_STACK_BYTES && (stack.len == 0 || !stack.ptr.is_null())
+}
+
+fn decode_post_melee_wear(outcome: u8, stack: &[u8]) -> Option<PostMeleeWear<'_>> {
+    match outcome {
+        abi::MELEE_WEAR_SURVIVING if (1..=abi::MAX_STACK_BYTES).contains(&stack.len()) => {
+            Some(PostMeleeWear::Surviving(stack))
+        }
+        abi::MELEE_WEAR_BROKEN if stack.is_empty() => Some(PostMeleeWear::Broken),
+        abi::MELEE_WEAR_UNAVAILABLE if stack.is_empty() => Some(PostMeleeWear::Unavailable),
+        abi::MELEE_WEAR_LEGACY_REGION if stack.is_empty() => Some(PostMeleeWear::LegacyRegion),
+        _ => None,
+    }
+}
 
 pub type BlockingHurt = fn(World<'_>, &str, Entity<'_>, Option<Entity<'_>>, bool, &str, f32) -> i32;
 static BLOCKING: OnceLock<BlockingHurt> = OnceLock::new();
@@ -558,6 +592,54 @@ impl Equipment {
                 successful_weapon,
             )
         })
+    }
+
+    /// Require the optional post-wear phase, without extending the original equipment prefix.
+    pub fn require_successful_weapon_wear(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                on_successful_weapon_wear
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.on_successful_weapon_wear",
+                version: 1,
+            })
+    }
+
+    /// Register the owned item's one accepted-hit observation.
+    /// Direct hits are post-wear; multipart regions retain the original pre-wear phase.
+    /// Do not register the legacy observer for the same item.
+    pub fn on_successful_weapon_wear(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: SuccessfulWeaponWear,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::EquipmentV1,
+            on_successful_weapon_wear
+        )) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        let mut callbacks = SUCCESSFUL_WEAPON_WEAR
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Entry::Vacant(entry) = callbacks.entry(item.to_owned()) else {
+            return Err(RegistrationError::DuplicateId);
+        };
+        // SAFETY: the checked suffix, registration and item id are borrowed for this call.
+        // The host only stages the static trampoline; it does not dispatch gameplay here.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_successful_weapon_wear).read())(
+                reg.reg,
+                s(item),
+                successful_weapon_wear,
+            )
+        })?;
+        entry.insert(handler);
+        Ok(())
     }
 
     pub fn on_worn_hurt(
@@ -1535,6 +1617,42 @@ unsafe extern "C" fn successful_weapon(
     });
 }
 
+unsafe extern "C" fn successful_weapon_wear(
+    world: abi::WorldRef,
+    item: abi::Str,
+    attacker: abi::EntityRef,
+    target: abi::EntityRef,
+    amount: f32,
+    outcome: u8,
+    stack: abi::Str,
+) {
+    guard("successful weapon wear", (), || {
+        if !valid_post_melee_wear_bytes(stack) {
+            return;
+        }
+        // SAFETY: the host borrows the registered item id for this synchronous call.
+        let item = unsafe { item.str() };
+        let handler = SUCCESSFUL_WEAPON_WEAR
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(item)
+            .copied();
+        let (Some(handler), Some(world), Some(attacker), Some(target)) = (
+            handler,
+            World::borrowed(world),
+            Entity::borrowed(attacker),
+            Entity::borrowed(target),
+        ) else {
+            return;
+        };
+        // SAFETY: the host lends the complete surviving stack for this synchronous call.
+        let Some(outcome) = decode_post_melee_wear(outcome, unsafe { stack.bytes() }) else {
+            return;
+        };
+        handler(world, item, attacker, target, amount, outcome);
+    });
+}
+
 unsafe extern "C" fn blocking_hurt(
     world: abi::WorldRef,
     item: abi::Str,
@@ -1564,4 +1682,63 @@ unsafe extern "C" fn blocking_hurt(
             amount,
         )
     })
+}
+
+#[cfg(test)]
+mod successful_weapon_wear_tests {
+    use super::*;
+
+    #[test]
+    fn previous_equipment_size_does_not_expose_post_wear() {
+        let old_size = std::mem::offset_of!(abi::EquipmentV1, on_successful_weapon_wear);
+        let old = Equipment(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: old_size,
+        });
+        assert!(old.require_successful_weapon_wear().is_err());
+        assert!(old.require_successful_weapon_hit().is_ok());
+        let new = Equipment(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::size_of::<abi::EquipmentV1>(),
+        });
+        assert!(new.require_successful_weapon_wear().is_ok());
+    }
+
+    #[test]
+    fn wear_discriminant_and_borrow_are_checked() {
+        let bytes = [1, 2, 3];
+        assert!(matches!(
+            decode_post_melee_wear(abi::MELEE_WEAR_SURVIVING, &bytes),
+            Some(PostMeleeWear::Surviving(value)) if value == bytes.as_slice()
+        ));
+        assert!(matches!(
+            decode_post_melee_wear(abi::MELEE_WEAR_BROKEN, &[]),
+            Some(PostMeleeWear::Broken)
+        ));
+        assert!(matches!(
+            decode_post_melee_wear(abi::MELEE_WEAR_UNAVAILABLE, &[]),
+            Some(PostMeleeWear::Unavailable)
+        ));
+        assert!(decode_post_melee_wear(abi::MELEE_WEAR_SURVIVING, &[]).is_none());
+        assert!(decode_post_melee_wear(abi::MELEE_WEAR_BROKEN, &bytes).is_none());
+        assert!(decode_post_melee_wear(abi::MELEE_WEAR_UNAVAILABLE, &bytes).is_none());
+        assert!(matches!(
+            decode_post_melee_wear(abi::MELEE_WEAR_LEGACY_REGION, &[]),
+            Some(PostMeleeWear::LegacyRegion)
+        ));
+        assert!(decode_post_melee_wear(abi::MELEE_WEAR_LEGACY_REGION, &bytes).is_none());
+        assert!(decode_post_melee_wear(255, &[]).is_none());
+        assert!(!valid_post_melee_wear_bytes(abi::Str {
+            ptr: std::ptr::null(),
+            len: 1,
+        }));
+        assert!(valid_post_melee_wear_bytes(abi::Str::new(&bytes)));
+        assert!(
+            decode_post_melee_wear(
+                abi::MELEE_WEAR_SURVIVING,
+                &vec![0; abi::MAX_STACK_BYTES + 1],
+            )
+            .is_none()
+        );
+    }
 }

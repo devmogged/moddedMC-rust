@@ -34,6 +34,13 @@ uses Gradle's `--offline` for both tasks. It does not provision missing files.
 Do not point this mode at a personal Gradle home or assume the game profile
 alone prevents dependency resolution.
 
+In a source checkout, Gradle verifies the testkit Java sources and compiled
+classes by content before reusing them. Missing or mismatched build evidence
+triggers a full testkit compile. The launcher checks again before the game
+starts. If it reports a change during compilation or before launch, check
+for a concurrent edit or a restored build directory in that checkout.
+Keep the failed run. A client crash cannot qualify a fixture.
+
 For the provisioned 26.3 x86_64 Linux code-only native mirror, explicitly set
 `MMC_CLIENT_LINUX_NATIVES_REPO` to its canonical local directory and
 `MMC_CLIENT_LINUX_NATIVES_SHA256` to the reviewed 34-file manifest digest.

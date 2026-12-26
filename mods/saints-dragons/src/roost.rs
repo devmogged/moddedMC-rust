@@ -3,7 +3,13 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-use moddedmc_api::{content::World, entities::Entity, mob_ai::goal_phase, tick_count};
+use moddedmc_api::{
+    Pos,
+    content::{StructureBounds, World},
+    entities::Entity,
+    mob_ai::goal_phase,
+    tick_count,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{ENTITIES, MOB_AI, MOBS, flight, taming};
@@ -357,13 +363,51 @@ pub fn depth_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
 static ACTIVE: Mutex<Option<HashMap<i32, Return>>> = Mutex::new(None);
 static SUPPRESSED: Mutex<Option<HashMap<i32, u64>>> = Mutex::new(None);
-// The Java component retries discovering a containing structure ten times, every 20 ticks.
+// DragonRoostComponent has separate home and sleep-anchor lookup windows.
 static HOME_LOOKUPS: Mutex<Option<HashMap<i32, HomeLookup>>> = Mutex::new(None);
 #[derive(Default)]
 struct HomeLookup {
+    home: Search,
+    anchor: Search,
+    anchor_home: Option<[i32; 3]>,
+    seen: u64,
+}
+
+#[derive(Default)]
+struct Search {
     next: u64,
     attempts: u8,
-    seen: u64,
+}
+
+impl Search {
+    fn due(&mut self, now: u64) -> bool {
+        if self.attempts >= 10 || now < self.next {
+            return false;
+        }
+        // An attempt is followed by 20 skipped ticks.
+        self.next = now.saturating_add(21);
+        self.attempts += 1;
+        true
+    }
+}
+
+impl HomeLookup {
+    fn reset_anchor(&mut self, home: [i32; 3]) {
+        self.anchor = Search::default();
+        self.anchor_home = Some(home);
+    }
+
+    fn due(&mut self, now: u64, home: Option<[i32; 3]>) -> bool {
+        self.seen = now;
+        if let Some(home) = home {
+            if self.anchor_home != Some(home) {
+                self.reset_anchor(home);
+            }
+            self.anchor.due(now)
+        } else {
+            self.home.due(now)
+        }
+    }
 }
 static OWNER_SLEEP: Mutex<Option<HashMap<i32, OwnerSleep>>> = Mutex::new(None);
 
@@ -653,43 +697,140 @@ struct Roost {
 }
 
 impl Roost {
-    fn save(self, mob: Entity<'_>) {
-        if let Ok(nbt) = fastnbt::to_bytes(&self) {
-            mob.set_data(DATA, &nbt);
-        }
+    fn save(self, mob: Entity<'_>) -> bool {
+        fastnbt::to_bytes(&self).is_ok_and(|nbt| mob.set_data(DATA, &nbt))
     }
 
-    fn resolve_anchor(&mut self, world: World<'_>, mob: Entity<'_>) {
+    fn resolve_anchor(&mut self, world: World<'_>, mob: Entity<'_>, name: &str) -> bool {
         let Some(entities) = ENTITIES.get() else {
-            return;
+            return false;
         };
-        let center = self.home.map(|coordinate| f64::from(coordinate) + 0.5);
-        // shortcut: both released anchors are within two blocks of their resident's spawn.
-        // Custom templates can fall back to the spawn block if they move the anchor farther away.
-        let nearest = entities
-            .entities_in(
-                world,
-                center.map(|coordinate| coordinate - 2.0),
-                center.map(|coordinate| coordinate + 2.0),
-                mob.id(),
-            )
-            .into_iter()
-            .filter_map(|id| {
-                entities.with_entity(world, id, |entity| {
-                    if entity.type_id() != "marker" || !entity.has_scoreboard_tag(ANCHOR_TAG) {
-                        return None;
-                    }
-                    let position = entity.view()?.position;
-                    let distance = flight::length_squared(flight::offset(position, center));
-                    Some((distance, id, block(position)))
-                })?
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-        if let Some((_, _, anchor)) = nearest {
-            self.anchor = Some(anchor);
-            self.save(mob);
+        let [x, y, z] = self.home;
+        let home = Pos { x, y, z };
+        let Some(bounds) = containing_roost_bounds(home, |index, start, pieces| {
+            world.structure_bounds_at(home, name, index, start, pieces)
+        }) else {
+            return false;
+        };
+        let Some((min, max)) = search_box(bounds) else {
+            return false;
+        };
+        let nearest = nearest_anchor(
+            home,
+            min,
+            max,
+            entities
+                .entities_matching(world, min, max, mob.id(), 0)
+                .into_iter()
+                .filter_map(|id| {
+                    entities.with_entity(world, id, |entity| {
+                        if !is_anchor_marker(entity.type_id(), || {
+                            entity.has_scoreboard_tag(ANCHOR_TAG)
+                        }) {
+                            return None;
+                        }
+                        Some((id, entity.view()?.position))
+                    })?
+                }),
+        );
+        let Some(anchor) = nearest else {
+            return false;
+        };
+        let updated = Self {
+            anchor: Some(anchor),
+            ..*self
+        };
+        if !updated.save(mob) {
+            return false;
+        }
+        *self = updated;
+        true
+    }
+}
+
+fn contains(bounds: StructureBounds, at: Pos) -> bool {
+    (bounds.min.x..=bounds.max.x).contains(&at.x)
+        && (bounds.min.y..=bounds.max.y).contains(&at.y)
+        && (bounds.min.z..=bounds.max.z).contains(&at.z)
+}
+
+// A start's overall box alone is insufficient: the home must be in one of its
+// actual pieces. The marker search then spans the whole containing start.
+fn containing_roost_bounds(
+    home: Pos,
+    mut read: impl FnMut(usize, &mut StructureBounds, &mut [StructureBounds]) -> i32,
+) -> Option<StructureBounds> {
+    // Native structure data is optional. Bound work on malformed/oversized
+    // custom metadata and leave the existing home fallback in that case.
+    const MAX_STARTS: usize = 64;
+    const MAX_PIECES: i32 = 4096;
+    for index in 0..MAX_STARTS {
+        let mut start = StructureBounds::default();
+        let count = read(index, &mut start, &mut []);
+        if count < 0 {
+            return None;
+        }
+        if count == 0 || !contains(start, home) {
+            continue;
+        }
+        if count > MAX_PIECES {
+            return None;
+        }
+        let mut pieces = vec![StructureBounds::default(); count as usize];
+        let mut confirmed = StructureBounds::default();
+        if read(index, &mut confirmed, &mut pieces) != count || confirmed != start {
+            return None;
+        }
+        if pieces.into_iter().any(|piece| contains(piece, home)) {
+            return Some(start);
         }
     }
+    None
+}
+
+fn search_box(bounds: StructureBounds) -> Option<([f64; 3], [f64; 3])> {
+    const MAX_AXIS: i64 = 1024;
+    let (a, b) = (bounds.min, bounds.max);
+    let min = [a.x, a.y, a.z];
+    let max = [b.x, b.y, b.z];
+    if min
+        .into_iter()
+        .zip(max)
+        .any(|(lo, hi)| !(1..=MAX_AXIS).contains(&(i64::from(hi) - i64::from(lo) + 1)))
+    {
+        return None;
+    }
+    Some((min.map(f64::from), max.map(|v| f64::from(v) + 1.0)))
+}
+
+fn is_anchor_marker(kind: &str, tagged: impl FnOnce() -> bool) -> bool {
+    matches!(kind, "marker" | "minecraft:marker") && tagged()
+}
+
+fn nearest_anchor(
+    home: Pos,
+    min: [f64; 3],
+    max: [f64; 3],
+    candidates: impl IntoIterator<Item = (i32, [f64; 3])>,
+) -> Option<[i32; 3]> {
+    let center = [home.x, home.y, home.z].map(|v| f64::from(v) + 0.5);
+    candidates
+        .into_iter()
+        .filter(|(_, position)| {
+            position
+                .iter()
+                .zip(min.into_iter().zip(max))
+                .all(|(&v, (lo, hi))| v.is_finite() && lo <= v && v < hi)
+        })
+        .map(|(id, position)| {
+            (
+                flight::length_squared(flight::offset(position, center)),
+                id,
+                block(position),
+            )
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)))
+        .map(|(_, _, anchor)| anchor)
 }
 
 #[derive(Clone, Copy)]
@@ -814,29 +955,53 @@ fn structure_name(mob: Entity<'_>) -> Option<&'static str> {
     }
 }
 
+fn lookup_due(id: i32, now: u64, home: Option<[i32; 3]>) -> bool {
+    let mut lock = HOME_LOOKUPS.lock().unwrap_or_else(PoisonError::into_inner);
+    lock.get_or_insert_default()
+        .entry(id)
+        .or_default()
+        .due(now, home)
+}
+
 fn discover_home(world: World<'_>, mob: Entity<'_>, now: u64) {
     let Some(structure) = structure_name(mob) else {
         return;
     };
-    if taming::is_tamed(mob)
-        || mob.data(DATA).is_some()
-        || world.dimension_id() != Some("minecraft:overworld")
+    if taming::is_tamed(mob) || world.dimension_id() != Some("minecraft:overworld") {
+        return;
+    }
+    let data = if let Some(data) = mob.data(DATA) {
+        data
+    } else {
+        let Some(view) = mob.view() else { return };
+        if !lookup_due(mob.id(), now, None)
+            || world.has_named_structure_piece_at(flight::cell(view.position), structure)
+                != Some(true)
+        {
+            return;
+        }
+        set_home(mob, view.position);
+        let Some(data) = mob.data(DATA) else { return };
+        data
+    };
+    let Ok(mut roost) = fastnbt::from_bytes::<Roost>(&data) else {
+        return;
+    };
+    if roost.anchor.is_some()
+        || !lookup_due(mob.id(), now, Some(roost.home))
+        || !roost.resolve_anchor(world, mob, structure)
     {
         return;
     }
-    let Some(view) = mob.view() else { return };
+    if let Some(state) = ACTIVE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+        .and_then(|all| all.get_mut(&mob.id()))
+        && state.roost.home == roost.home
     {
-        let mut lock = HOME_LOOKUPS.lock().unwrap_or_else(PoisonError::into_inner);
-        let state = lock.get_or_insert_default().entry(mob.id()).or_default();
-        state.seen = now;
-        if state.attempts >= 10 || now < state.next {
-            return;
-        }
-        state.next = now + 21;
-        state.attempts += 1;
-    }
-    if world.has_named_structure_piece_at(flight::cell(view.position), structure) == Some(true) {
-        set_home(mob, view.position);
+        // A marker might become available after the return goal starts.
+        state.roost = roost;
     }
 }
 
@@ -900,11 +1065,16 @@ pub(crate) fn allows_wander_target(world: World<'_>, mob: Entity<'_>, target: [f
 }
 
 pub fn set_home(mob: Entity<'_>, position: [f64; 3]) {
-    Roost {
+    let roost = Roost {
         home: block(position),
         anchor: None,
+    };
+    if roost.save(mob) {
+        let mut lookups = HOME_LOOKUPS.lock().unwrap_or_else(PoisonError::into_inner);
+        let state = lookups.get_or_insert_default().entry(mob.id()).or_default();
+        state.seen = tick_count();
+        state.reset_anchor(roost.home);
     }
-    .save(mob);
     if let Some(mobs) = MOBS.get() {
         mobs.make_persistent(mob);
     }
@@ -1105,7 +1275,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         {
             return false;
         }
-        let Some((mut roost, profile)) = mob
+        let Some((roost, profile)) = mob
             .data(DATA)
             .and_then(|nbt| fastnbt::from_bytes::<Roost>(&nbt).ok())
             .zip(Profile::for_mob(mob))
@@ -1114,9 +1284,6 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         };
         if !sleep_intent && horizontal_distance(view.position, roost.home) <= profile.territory {
             return false;
-        }
-        if roost.anchor.is_none() {
-            roost.resolve_anchor(world, mob);
         }
         active.insert(
             id,
@@ -1247,9 +1414,6 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             state.settled_since = None;
             state.sleep_since = None;
             state.exhaustion = false;
-            if now >= state.next_path && seek_sleep && state.roost.anchor.is_none() {
-                state.roost.resolve_anchor(world, mob);
-            }
             let [x, y, z] = if seek_sleep {
                 state.roost.anchor.unwrap_or(state.roost.home)
             } else {
@@ -1316,5 +1480,148 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod lookup_tests {
+    use super::*;
+
+    fn bounds(min: [i32; 3], max: [i32; 3]) -> StructureBounds {
+        let [x, y, z] = min;
+        let min = Pos { x, y, z };
+        let [x, y, z] = max;
+        StructureBounds {
+            min,
+            max: Pos { x, y, z },
+        }
+    }
+
+    #[test]
+    fn separate_home_and_anchor_budgets_skip_twenty_ticks_and_stop_at_ten() {
+        let mut state = HomeLookup::default();
+        for n in 0..10 {
+            assert!(state.due(n * 21, None));
+            assert!(!state.due(n * 21, None));
+            assert!(!state.due(n * 21 + 20, None));
+        }
+        assert!(!state.due(210, None));
+        let home = Some([1, 64, 2]);
+        for n in 0..10 {
+            assert!(state.due(210 + n * 21, home));
+            assert!(!state.due(210 + n * 21 + 20, home));
+        }
+        assert!(!state.due(420, home));
+        assert!(!state.due(420, None));
+        // Fresh home or reload starts only its own anchor lookup window.
+        assert!(state.due(420, Some([1, 64, 3])));
+        state.reset_anchor([1, 64, 3]);
+        assert!(state.due(420, Some([1, 64, 3])));
+        assert!(!state.due(420, None));
+        assert!(HomeLookup::default().due(420, home));
+    }
+
+    #[test]
+    fn actual_containing_piece_selects_its_whole_start_not_first_overall_box() {
+        let home = Pos {
+            x: -4,
+            y: 64,
+            z: 10,
+        };
+        let misleading = bounds([-20, 50, 0], [20, 80, 30]);
+        let unrelated = bounds([0, 50, 0], [20, 80, 30]);
+        let expected = bounds([-12, 60, 8], [6, 72, 25]);
+        let containing = bounds([-12, 60, 8], [-4, 64, 10]);
+        let other_piece = bounds([0, 60, 15], [6, 72, 25]);
+        let first = [unrelated];
+        let second = [containing, other_piece];
+        let mut read_calls = Vec::new();
+        let found = containing_roost_bounds(home, |index, start, out| {
+            read_calls.push((index, out.len()));
+            let (overall, pieces) = match index {
+                0 => (misleading, first.as_slice()),
+                1 => (expected, second.as_slice()),
+                _ => return -3,
+            };
+            *start = overall;
+            if !out.is_empty() {
+                out.copy_from_slice(pieces);
+            }
+            pieces.len() as i32
+        });
+        assert_eq!(found, Some(expected));
+        assert_eq!(read_calls, [(0, 0), (0, 1), (1, 0), (1, 2)]);
+        assert_eq!(
+            search_box(expected),
+            Some(([-12., 60., 8.], [7., 73., 26.]))
+        );
+    }
+
+    #[test]
+    fn unavailable_oversized_or_changed_structure_receipt_keeps_home_fallback() {
+        let home = Pos { x: 0, y: 64, z: 0 };
+        let overall = bounds([-8, 60, -8], [8, 70, 8]);
+        for code in [-1, -2, -3] {
+            assert!(containing_roost_bounds(home, |_, _, _| code).is_none());
+        }
+        assert!(
+            containing_roost_bounds(home, |_, start, out| {
+                *start = overall;
+                assert!(out.is_empty());
+                4097
+            })
+            .is_none()
+        );
+        assert!(
+            containing_roost_bounds(home, |_, start, out| {
+                *start = overall;
+                if out.is_empty() { 1 } else { 0 }
+            })
+            .is_none()
+        );
+        assert!(
+            containing_roost_bounds(home, |_, start, out| {
+                *start = if out.is_empty() {
+                    overall
+                } else {
+                    bounds([-7, 60, -8], [8, 70, 8])
+                };
+                1
+            })
+            .is_none()
+        );
+        assert!(search_box(bounds([0, 70, 0], [1, 69, 1])).is_none());
+        assert!(search_box(bounds([i32::MIN, 0, 0], [i32::MAX, 1, 1])).is_none());
+    }
+
+    #[test]
+    fn nearest_loaded_marker_can_be_in_another_piece_and_ties_use_lower_id() {
+        let home = Pos { x: 0, y: 64, z: 0 };
+        let min = [-8., 60., -8.];
+        let max = [9., 71., 9.];
+        assert!(is_anchor_marker("marker", || true));
+        assert!(is_anchor_marker("minecraft:marker", || true));
+        assert!(!is_anchor_marker("marker", || false));
+        assert!(!is_anchor_marker("armor_stand", || true));
+        assert_eq!(
+            nearest_anchor(
+                home,
+                min,
+                max,
+                [
+                    (1, [0.5, 64.5, 9.0]),
+                    (2, [f64::NAN, 64.5, 0.5]),
+                    (11, [4.5, 64.5, 0.5]),
+                    (8, [-3.5, 64.5, 0.5]),
+                    (9, [8.8, 64.5, 0.5]),
+                ]
+            ),
+            Some([-4, 64, 0])
+        );
+        assert_eq!(
+            nearest_anchor(home, min, max, [(3, [8.9, 64.5, 0.5])]),
+            Some([8, 64, 0])
+        );
+        assert!(nearest_anchor(home, min, max, [(1, [9.0, 64.5, 0.5])]).is_none());
     }
 }

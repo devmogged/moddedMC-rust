@@ -54,10 +54,16 @@ bot expect inventory-within 5 slot 0 minecraft:oak_log 8
 await 10 expect inventory ok slot 28 oak_log 1
 await-cmd 8 following block data: 8$ && data get block 3 150 3 holder[0].item.components."minecraft:container"[0].item.count
 botselect tester
+bot expect inventory-within 8 slot 3 minecraft:blue_shulker_box 1 container-wire 0 minecraft:oak_log 8
+await 10 \[bot\] did: expect inventory-within 8 slot 3 minecraft:blue_shulker_box 1 container-wire 0 minecraft:oak_log 8
 bot inventory-click 3 left
+await 8 \[bot\] did: inventory-click 3 left
 bot expect inventory-within 5 cursor minecraft:blue_shulker_box 1
+await 8 \[bot\] did: expect inventory-within 5 cursor minecraft:blue_shulker_box 1
 bot inventory-click 54 left
+await 8 \[bot\] did: inventory-click 54 left
 bot expect inventory-within 5 slot 54 minecraft:blue_shulker_box 1
+await 8 \[bot\] did: expect inventory-within 5 slot 54 minecraft:blue_shulker_box 1
 await-cmd 8 following entity data: 8$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:container"[0].item.count
 botselect friend
 bot inventory-click 0 shift-left
@@ -68,7 +74,9 @@ await-cmd 8 No items were found on player friend && clear friend minecraft:oak_l
 bot quit
 botselect tester
 bot inventory-click 54 shift-left
+await 8 \[bot\] did: inventory-click 54 shift-left
 bot expect inventory-within 5 slot 3 minecraft:blue_shulker_box 1
+await 8 \[bot\] did: expect inventory-within 5 slot 3 minecraft:blue_shulker_box 1
 await-cmd 8 following block data: 8$ && data get block 3 150 3 holder[0].item.components."minecraft:container"[0].item.count
 bot inventory-close
 bot physics manual
