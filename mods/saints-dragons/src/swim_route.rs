@@ -567,20 +567,70 @@ fn chase_inner(
     handled
 }
 
-fn owner_position(world: World<'_>, mob: Entity<'_>) -> Option<(Point, bool)> {
+#[derive(Clone, Copy)]
+struct OwnerPosition {
+    position: Point,
+    mounted: bool,
+    follow_target: Point,
+}
+
+/// DragonOwnerFollowTarget.swimTarget: a submerged unmounted owner is
+/// followed at the lower part of its actual body rather than its feet.
+/// Keep the existing target when the required observation is unavailable.
+fn submerged_owner_target(
+    mut position: Point,
+    mounted: bool,
+    submerged: bool,
+    height: Option<f64>,
+) -> Point {
+    if !mounted
+        && submerged
+        && let Some(height) = height
+        && height.is_finite()
+        && height > 0.0
+    {
+        let y = position[1] + height * 0.35;
+        if y.is_finite() {
+            position[1] = y;
+        }
+    }
+    position
+}
+
+fn owner_position(
+    world: World<'_>,
+    mob: Entity<'_>,
+    sample_swim_target: bool,
+) -> Option<OwnerPosition> {
     let uuid = crate::taming::owner(mob)?;
     let dimension = world.dimension_id()?;
     ENTITIES
         .get()?
         .with_entity_uuid(world, uuid, |level, owner| {
-            (level.dimension_id() == Some(dimension)
-                && owner.flags() & moddedmc_api::abi::ENTITY_ALIVE != 0)
-                .then(|| {
-                    owner
-                        .view()
-                        .map(|v| (v.position, owner.vehicle().is_some()))
-                })
-                .flatten()
+            if level.dimension_id() != Some(dimension)
+                || owner.flags() & moddedmc_api::abi::ENTITY_ALIVE == 0
+            {
+                return None;
+            }
+            let position = owner.view()?.position;
+            let mounted = owner.vehicle().is_some();
+            // Preserve dry/shore and mounted follow paths. Only the active
+            // submerged, unmounted swim owner needs a body-height observation.
+            let submerged = sample_swim_target
+                && !mounted
+                && owner
+                    .water_contact()
+                    .is_some_and(|(water, under, _)| water && under);
+            let height = if submerged {
+                owner.body().map(|body| body.max[1] - body.min[1])
+            } else {
+                None
+            };
+            Some(OwnerPosition {
+                position,
+                mounted,
+                follow_target: submerged_owner_target(position, mounted, submerged, height),
+            })
         })
         .flatten()
 }
@@ -771,8 +821,15 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         && crate::taming::order_name(mob) != "stay"
         && !crate::flight::active(mob.id());
     let fighting = ai.target(mob).is_some();
-    let owner_data = owner_position(world, mob);
-    let owner = owner_data.map(|(position, _)| position);
+    let owner_data = owner_position(
+        world,
+        mob,
+        key == SWIM_IDLE
+            && phase == goal_phase::TICK
+            && water
+            && crate::taming::order_name(mob) == "follow",
+    );
+    let owner = owner_data.map(|owner| owner.position);
     let volitans = name == "volitans";
     if key == ENTER_WATER {
         let dry_owner =
@@ -990,13 +1047,15 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     }
                 }
             } else {
-                let target = owner.filter(|&p| wet(world, p));
+                let target = owner_data
+                    .filter(|owner| wet(world, owner.position))
+                    .map(|owner| owner.follow_target);
                 let was_following = c.following;
                 let following = c.update_follow(
                     target.map(|p| length_squared(offset(p, v.position))),
                     volitans,
                     crate::eggs::is_juvenile(mob),
-                    owner_data.is_some_and(|(_, mounted)| mounted),
+                    owner_data.is_some_and(|owner| owner.mounted),
                 );
                 let follow = target.filter(|_| following);
                 if was_following != c.following {
@@ -1060,7 +1119,28 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::swim_step;
+    use super::{submerged_owner_target, swim_step};
+
+    #[test]
+    fn owner_swim_destination_uses_actual_submerged_body_height_only() {
+        let feet = [1033.5, 202.0, 1024.5];
+        for (height, offset) in [(1.8, 0.63), (0.6, 0.21), (1.5, 0.525)] {
+            let target = submerged_owner_target(feet, false, true, Some(height));
+            assert_eq!([target[0], target[2]], [feet[0], feet[2]]);
+            assert!((target[1] - feet[1] - offset).abs() < 1e-9);
+        }
+        assert_eq!(submerged_owner_target(feet, true, true, Some(1.8)), feet);
+        assert_eq!(submerged_owner_target(feet, false, false, Some(1.8)), feet);
+        for height in [
+            None,
+            Some(0.0),
+            Some(-0.1),
+            Some(f64::NAN),
+            Some(f64::INFINITY),
+        ] {
+            assert_eq!(submerged_owner_target(feet, false, true, height), feet);
+        }
+    }
 
     #[test]
     fn swim_step_slides_along_walls_but_never_leaves_a_checked_cell() {
