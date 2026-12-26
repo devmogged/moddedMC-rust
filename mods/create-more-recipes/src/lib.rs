@@ -1063,13 +1063,18 @@ fn capture_living(context: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     }
     // The released tag tests EntityType, not the visual carrier of another mod.
-    let id = MOBS
+    let kind = MOBS
         .get()
         .and_then(|mobs| mobs.kind(target))
         .unwrap_or_else(|| target.registry_id());
+    let id = if kind.contains(':') {
+        kind.to_owned()
+    } else {
+        format!("minecraft:{kind}")
+    };
     if !TAGS
         .get()
-        .is_some_and(|tags| tags.contains("entity_type", "cmr:snowman_cooler_capturable", id))
+        .is_some_and(|tags| tags.contains("entity_type", "cmr:snowman_cooler_capturable", &id))
     {
         return UseResult::Pass;
     }
