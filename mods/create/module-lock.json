@@ -84,7 +84,7 @@
       "rules": {
         "machine_owners-rules.json": "d8fdf8e4604777b104693f6432c084ad757e00397b3f1f9c22092d65f32d53ec"
       },
-      "sha256": "0dfe90eb4bb6aa50474f14bf538e9b62aa3b12283544b1e25dc7b6611938a0b1"
+      "sha256": "1a258c5f584442c60dbe03cdfaf321fd0f6b1e1372b0af8978b08e120f670fd4"
     },
     "maps": {
       "path": "src/release_item_maps.rs",
