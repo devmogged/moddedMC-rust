@@ -251,6 +251,7 @@ def prep(row, root, revision):
         stock_fixture_inputs(root, revision, path)
         verified_path = stock_path(pwsh)
         tracked(root, revision, "scripts/client.ps1")
+        tracked(root, revision, "scripts/client-graphics.ps1")
         tracked(root, revision, "companion/gradle/wrapper/gradle-wrapper.properties")
         return harness, path, server, bot, mods, home, pwsh, verified_path
     tracked(root, revision, "mods/" + row["package"] + "/Cargo.toml")

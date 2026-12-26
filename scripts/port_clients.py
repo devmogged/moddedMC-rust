@@ -263,7 +263,8 @@ def verify(entries, args):
         return 1
     server, bot = port_trial.binaries(args)
     harness = server.with_name("moddedmc-harness" + server.suffix)
-    files = [server, bot, harness, port_trial.ROOT / "scripts/client.ps1"]
+    files = [server, bot, harness, port_trial.ROOT / "scripts/client.ps1",
+             port_trial.ROOT / "scripts/client-graphics.ps1"]
     if args.verify_client is None:
         failures = port_trial.build_workspace_mods(root, report["dependencies"])
         if failures:

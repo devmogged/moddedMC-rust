@@ -88,7 +88,7 @@ class ParallelVerifyTests(unittest.TestCase):
             harness = root / "moddedmc-harness"
             client_script = root / "scripts/client.ps1"
             client_script.parent.mkdir(parents=True)
-            for f in (server, bot, harness, client_script):
+            for f in (server, bot, harness, client_script, client_script.with_name("client-graphics.ps1")):
                 f.write_bytes(b"stub")
 
             fake_report = {
@@ -135,6 +135,8 @@ class ParallelVerifyTests(unittest.TestCase):
 
             self.assertEqual(rc, 0)
             self.assertEqual(sorted(seen_ports), [27100, 27102])
+            self.assertEqual(fake_report["inputs"]["client-graphics.ps1"],
+                             port_clients.port_server.digest(client_script.with_name("client-graphics.ps1")))
             self.assertEqual(fake_report["status"], "client checks passed")
 
 
@@ -153,7 +155,7 @@ class WarmClientBatchTests(unittest.TestCase):
             harness = root / "moddedmc-harness"
             client_script = root / "scripts/client.ps1"
             client_script.parent.mkdir(parents=True)
-            for f in (server, bot, harness, client_script):
+            for f in (server, bot, harness, client_script, client_script.with_name("client-graphics.ps1")):
                 f.write_bytes(b"stub")
 
             fake_report = {

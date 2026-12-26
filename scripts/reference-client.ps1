@@ -14,12 +14,14 @@ $ErrorActionPreference = 'Stop'
 $Release = $Release.ToLowerInvariant()
 $root = [IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
 $cache = Join-Path $root 'cache'
+$separator = [IO.Path]::DirectorySeparatorChar
+$comparison = if ($IsLinux) { [StringComparison]::Ordinal } else { [StringComparison]::OrdinalIgnoreCase }
 $project = Join-Path $root 'reference-client-testkit'
 
 function Assert-PlainCachePath([string]$Path) {
-    $full = [IO.Path]::GetFullPath($Path).TrimEnd('\')
-    $prefix = $cache.TrimEnd('\') + '\'
-    if ($full -ne $cache -and -not $full.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+    $full = [IO.Path]::GetFullPath($Path).TrimEnd($separator)
+    $prefix = $cache.TrimEnd($separator) + $separator
+    if (-not [string]::Equals($full, $cache, $comparison) -and -not $full.StartsWith($prefix, $comparison)) {
         throw "Reference client paths must be under $cache"
     }
     # Do not trust existing junctions/symlinks, including the cache root itself.
@@ -29,12 +31,16 @@ function Assert-PlainCachePath([string]$Path) {
         if ($null -ne $item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
             throw "Reference client path contains a reparse point: $current"
         }
-        if ($current -eq $root) { break }
+        if ([string]::Equals($current, $root, $comparison)) { break }
         $current = Split-Path $current -Parent
     }
     return $full
 }
 
+if ($IsLinux -and -not $PrepareOnly) {
+    if ($BootstrapSmoke) { throw 'Run graphical Linux checks through the client harness.' }
+    . (Join-Path $PSScriptRoot 'client-graphics.ps1')
+}
 if ($PrepareOnly -and $BootstrapSmoke) { throw 'Choose preparation or a graphical smoke run.' }
 if (-not $PrepareOnly -and -not $BootstrapSmoke -and $env:MODDEDMC_TESTKIT_TOKEN -notmatch '^[0-9a-fA-F]{64,}$') {
     throw 'Reference wire launch requires the harness-owned graphical slot and per-run token.'
@@ -72,7 +78,8 @@ if (-not $java) { $java = (Get-Command java -ErrorAction Stop).Source }
 elseif (-not [IO.Path]::IsPathRooted($java)) { $java = Join-Path $OracleDir $java }
 $java = (Get-Item -LiteralPath $java).FullName
 $javaHome = Split-Path (Split-Path $java -Parent) -Parent
-if (-not (Test-Path -LiteralPath (Join-Path $javaHome 'bin\javac.exe'))) {
+$javacPath = if ($IsLinux) { 'bin/javac' } else { 'bin\javac.exe' }
+if (-not (Test-Path -LiteralPath (Join-Path $javaHome $javacPath))) {
     throw 'The reference client needs the oracle Java 21 JDK, not a JRE.'
 }
 # Java prints its version on stderr; PowerShell 5.1 treats native stderr as errors.
@@ -146,7 +153,7 @@ $env:MODDEDMC_TESTKIT_RUN_DIR = $RunDir
 $env:MODDEDMC_TESTKIT_PORT = [string]$Port
 $env:MODDEDMC_TESTKIT_USERNAME = $Username
 $tasks = if ($PrepareOnly) { @('classes', 'prepareClientRun') } else { @('runClient') }
-. (Join-Path $PSScriptRoot 'client-owned-job.ps1')
+if (-not $IsLinux) { . (Join-Path $PSScriptRoot 'client-owned-job.ps1') }
 $arguments = @('-classpath', $wrapperJar, 'org.gradle.wrapper.GradleWrapperMain', '-p', $project,
     "-PreferenceGameDirectory=$game", "-PreferenceUsername=$Username",
     "-PreferenceProfile=$Release")
@@ -155,6 +162,22 @@ if ($Release -eq 'create') {
 }
 $arguments += $tasks
 $arguments += '--console=plain'
+if ($IsLinux) {
+    $arguments += '--no-daemon'
+    if ($PrepareOnly) {
+        & $java @arguments
+        exit $LASTEXITCODE
+    }
+    Remove-Item Env:MODDEDMC_TESTKIT_BOOTSTRAP_SMOKE -ErrorAction SilentlyContinue
+    $windowManager = $null
+    try {
+        $windowManager = Start-StockWindowManager
+        exit (Invoke-StockJava $arguments)
+    } finally {
+        Remove-Item Env:MODDEDMC_TESTKIT_TOKEN -ErrorAction SilentlyContinue
+        Close-StockProcess $windowManager
+    }
+}
 if ($PrepareOnly) { exit ([ModdedMc.ClientOwnedJob]::Run($java, $arguments, $root)) }
 if (-not $BootstrapSmoke) {
     Remove-Item Env:MODDEDMC_TESTKIT_BOOTSTRAP_SMOKE -ErrorAction SilentlyContinue

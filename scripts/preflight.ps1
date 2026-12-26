@@ -67,15 +67,17 @@ if ($Build -and (Test-Path -LiteralPath (Join-Path $repo '.wt\BUILD-HOLD'))) {
     Block 'a disk hold is active' 'continue source work until the coordinator lifts .wt\BUILD-HOLD'
 }
 
+$javaPath = if ($IsLinux) { 'bin/java' } else { 'bin\java.exe' }
 $jdk = Join-Path $repo 'cache\jdk-25.0.5+8'
-if (-not (Test-Path -LiteralPath (Join-Path $jdk 'bin\java.exe'))) { $jdk = $env:JAVA_HOME }
+if (-not (Test-Path -LiteralPath (Join-Path $jdk $javaPath))) { $jdk = $env:JAVA_HOME }
 $java25 = $false
-if ($jdk -and (Test-Path -LiteralPath (Join-Path $jdk 'bin\java.exe'))) {
-    $version = (& (Join-Path $jdk 'bin\java.exe') -version 2>&1 | Out-String)
+if ($jdk -and (Test-Path -LiteralPath (Join-Path $jdk $javaPath))) {
+    $version = (& (Join-Path $jdk $javaPath) -version 2>&1 | Out-String)
     $java25 = $version -match 'version "25(?:\.|")'
 }
 $slotBusy = $false
-$slotPath = Join-Path $env:PUBLIC 'moddedmc-harness-client-slot.lock'
+$slotRoot = if ($IsLinux) { '/tmp' } else { $env:PUBLIC }
+$slotPath = Join-Path $slotRoot 'moddedmc-harness-client-slot.lock'
 if (Test-Path -LiteralPath $slotPath) {
     try { ([IO.File]::Open($slotPath, 'Open', 'ReadWrite', 'None')).Dispose() } catch { $slotBusy = $true }
 }
