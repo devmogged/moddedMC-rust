@@ -28,6 +28,57 @@ def next_rows(args):
                 next="Use slice with a quoted @key or a topic. Source order indicates no priority.")
 
 
+def pack(args):
+    """Page through a saved intake index without following paths from it or rescanning any JAR."""
+    from port_jar import MAX_MEMBER, decode
+
+    path = safe_path(Path(os.path.abspath(args.folder)) / "plan.json")
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_MEMBER + 1)
+    if len(raw) > MAX_MEMBER:
+        raise ValueError("oversized pack index")
+    data, _ = decode(raw, path)
+    if (not isinstance(data, dict) or data.get("format") != 1 or
+            not all(isinstance(data.get(key), list) for key in ("releases", "shared", "failures", "splits"))):
+        raise ValueError("expected the output directory of port_intake.py --plan")
+    rows = data["releases"] if args.view in ("releases", "drift", "updates") else data[args.view]
+    query = args.query.casefold()
+    found, page = 0, []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("invalid pack index row")
+        if ((args.view == "drift" and not row["drift"]) or
+                (args.view == "updates" and not row["previous_sha256"])):
+            continue
+        names = [row.get(key) or "" for key in ("name", "category", "port", "sha256", "group")]
+        ports = row.get("ports", [])
+        if not isinstance(ports, list) or not all(isinstance(v, str) for v in (*names, *ports)):
+            raise ValueError("invalid pack index labels")
+        matches = [port for port in ports if query in port.casefold()] if query else []
+        if query and not matches and not any(query in value.casefold() for value in names):
+            continue
+        found += 1
+        if found <= args.offset or len(page) == args.limit:
+            continue
+        item = dict(row)
+        if "ports" in item:
+            sample = list(dict.fromkeys(matches[:5] + ports[:5]))[:5]
+            item.update(port_count=len(ports), ports=sample, omitted_ports=len(ports) - len(sample))
+        if "impact" in item:
+            impact = item["impact"]
+            for key in ("native", "stock"):
+                impact["omitted_" + key] = max(0, len(impact[key]) - 5)
+                impact[key] = impact[key][:5]
+        if len(json.dumps(item)) > 4096:
+            item = dict(preview=json.dumps(item)[:1024], truncated=True)
+        page.append(item)
+    end = args.offset + len(page)
+    return dict(counts=data["counts"], intake_review=data["intake_review"], incomplete=data["incomplete"],
+                splits=len(data["splits"]), view=args.view, matches=found, rows=page,
+                next_offset=end if end < found else None,
+                scope="Saved static index. Review the full group and work.json or intake.lock.json before acting.")
+
+
 def trusted_harness(path):
     harness = safe_path(Path(os.path.abspath(path)))
     if not harness.is_file() or not os.access(harness, os.X_OK):
@@ -157,6 +208,7 @@ def group_checks(args, report, cases, kit):
                   omitted=len(cases) - len(page),
                   cases=page, next_offset=end if end < len(cases) else None,
                   scope="Working tree only. Verify every group, kit, asset and rig. Prepare on a clean commit.")
+    port_audit.measure("checks", report)
     return report
 
 
@@ -393,6 +445,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(required=True)
     for name, function, summary in (
+            ("pack", pack, "inspect a saved intake plan by port, release or shared gap"),
             ("next", next_rows, "list open checklist entries and stable keys"),
             ("slice", slice_port, "find local evidence and optional JAR method details"),
             ("checks", check_selection, "preflight exact linked or explicitly named fixtures"),
@@ -405,7 +458,12 @@ def main(argv=None):
         if name in ("next", "slice", "checks"):
             sub.add_argument("mod", help="port directory name, mod ID or exact checklist heading")
             sub.add_argument("topic", nargs="?", default="", help="quoted topic or @key")
-        if name == "next":
+        if name == "pack":
+            sub.add_argument("folder", type=Path, help="output folder from port_intake.py --plan")
+            sub.add_argument("query", nargs="?", default="", help="filter by port, SHA-256 or shared work")
+            sub.add_argument("--view", default="releases",
+                             choices=("releases", "shared", "drift", "updates", "failures", "splits"))
+        elif name == "next":
             sub.add_argument("--all", action="store_true", help="include checked entries")
         elif name == "checks":
             sub.add_argument("--native", action="append", default=[], help="include a named Native fixture")

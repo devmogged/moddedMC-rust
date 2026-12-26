@@ -158,6 +158,16 @@ def native_report(entries):
     return dict(releases=releases, gaps=gaps)
 
 
+def plan_report(entries, allowed):
+    """Use the same release, method, registration and policy checks for every planning entry point."""
+    import port_plan
+    from port_factory_receivers import reuse_class_tables
+    from port_jar import reuse_release_metadata
+    with reuse_release_metadata(), reuse_class_tables():
+        data = scan(entries, allowed, methods=True, allow_new=True)
+        return port_plan.build(data, native_report(entries), entries)
+
+
 def review_native(report, limit):
     releases = report["releases"]
     print(f"Scanned {len(releases)} releases. Counts cover recognized declarations only.")
@@ -488,14 +498,7 @@ def main(argv=None):
                         print(f"{row['port']} ({', '.join(row['modules'])}) {detail}")
                 return port_audit.module_exit(rows, args.write)
             import port_plan
-            from port_factory_receivers import reuse_class_tables
-            from port_jar import reuse_release_metadata
-            # Native registration, goals, hooks and generated modules revisit
-            # the same exact release. Keep one bounded cache over the whole
-            # production plan; each inner consumer still verifies input SHA.
-            with reuse_release_metadata(), reuse_class_tables():
-                data = scan(entries, set(args.recipe_type), methods=True, allow_new=True)
-                report = port_plan.build(data, native_report(entries), entries)
+            report = plan_report(entries, set(args.recipe_type))
             if args.goal_adapters:
                 report = port_plan.shared_goals(report, args.select)
             if args.json:
@@ -504,6 +507,7 @@ def main(argv=None):
                 port_plan.shared_goal_summary(report, args.limit)
             else:
                 port_plan.summary(report, args.limit)
+            port_audit.measure("plan", dict(planned=len(entries), drift=len(report["drift"])))
             return int(bool(report["drift"]))
         if args.corpus_cache:
             import port_hooks

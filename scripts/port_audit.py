@@ -22,7 +22,14 @@ PREVIEWS = ("modules-preview", "initial-modules-preview")
 LINK_ERRORS = ("NoSuchMethodError", "NoSuchFieldError", "NoClassDefFoundError", "AbstractMethodError",
                "IncompatibleClassChangeError", "UnsupportedClassVersionError", "IllegalAccessError")
 LAUNCH_ERRORS = (*LINK_ERRORS, "OutOfMemoryError")
-MODES_EXTRA = ("prepare-native-run", "prepare-stock-run", "next", "slice", "method", "callers", "checks", *PREVIEWS)
+MODES_EXTRA = ("prepare-native-run", "prepare-stock-run", "next", "slice", "method", "callers", "checks",
+               "intake", "intake-plan", *PREVIEWS)
+MEASURES = {
+    "checks": ("selected", "issues", "standalone", "needs_kit", "unchecked_stock_syntax"),
+    "plan": ("planned", "drift"),
+    "intake-plan": ("planned", "failed", "reduced", "drift", "rejected", "alternatives",
+                    "settings_drafts", "settings_fields", "goal_drafts"),
+}
 HINTS = {
     "linkage": "Inspect the launcher exception and check testkit classes, Companion and dependency versions before rerunning.",
     "client-memory": "Inspect JVM heap and process memory pressure in the failed client run.",
@@ -80,6 +87,8 @@ def run(main, tool):
     import port_capacity
     flags = {x.partition("=")[0] for x in args}
     mode = next((name for name in MODES if "--" + name in flags), tool)
+    if tool == "intake" and mode == "plan":
+        mode = "intake-plan"
     if mode.startswith("prepare-") and "--run" in args:
         mode += "-run"
     if mode in ("modules", "initial-modules") and "--write" not in args:
@@ -105,6 +114,11 @@ def run(main, tool):
     finally:
         emit("end", exit=code, elapsed_s=round(time.monotonic() - started, 3))
         _current = None
+
+
+def measure(mode, report):
+    """Only record counts. Inputs, class names and evidence stay in their own reports."""
+    emit("counts", mode=mode, counts={name: report.get(name, 0) for name in MEASURES[mode]})
 
 
 def module_exit(rows, write):
@@ -261,7 +275,7 @@ def repeat_reports(groups, roots):
 
 def summarize(files, since, until, *, roots=()):
     starts, ends, tasks, rejected = {}, {}, {}, {}
-    previews = {}
+    previews, measurements = {}, {}
     sources = {root / "run/importer-audit": n for n, root in enumerate(roots, 1)}
     invalid = 0
     for path in files:
@@ -285,6 +299,12 @@ def summarize(files, since, until, *, roots=()):
                         ends[key] = row
                     elif row["event"] == "preview" and type(row["changes"]) is int and row["changes"] > 0:
                         previews[key] = row
+                    elif row["event"] == "counts":
+                        values = row["counts"]
+                        if (not isinstance(values, dict) or values.keys() != set(MEASURES[row["mode"]])
+                                or not all(type(v) is int and 0 <= v < 2**63 for v in values.values())):
+                            raise ValueError
+                        measurements[key] = row
                     elif row["event"] == "rejected" and row["group"] in HINTS:
                         if since <= row["at"] < until:
                             rejected[key] = row["group"]
@@ -309,7 +329,8 @@ def summarize(files, since, until, *, roots=()):
     modes, outcomes, groups = Counter(), Counter(), Counter()
     nonzero_modes, group_seconds, mode_seconds = Counter(), Counter(), Counter()
     intervals = []
-    nonzero = unconfirmed = pending = 0
+    totals = defaultdict(Counter)
+    nonzero = unconfirmed = pending = reviewed = 0
     for key, start in starts.items():
         end = ends.get(key)
         if not end or end["at"] >= until or end["at"] < start["at"]:
@@ -317,12 +338,20 @@ def summarize(files, since, until, *, roots=()):
             continue
         if end["at"] >= since:
             modes[start["mode"]] += 1
+            counts = {}
+            if (sample := measurements.get(key)) and sample["mode"] == start["mode"] and (
+                    start["at"] <= sample["at"] <= end["at"]):
+                counts = sample["counts"]
+                totals[start["mode"]].update(counts)
             if end["exit"] != 0:
                 nonzero += 1
                 nonzero_modes[start["mode"]] += 1
                 if (start["mode"] in PREVIEWS and end["exit"] == 1 and key in previews
                         and start["at"] <= previews[key]["at"] <= end["at"]):
                     pending += 1
+                if (end["exit"] == 1 and counts.get("drift") and
+                        not any(counts.get(k) for k in ("failed", "reduced", "rejected", "alternatives"))):
+                    reviewed += 1
             clipped = max(start["at"], since)
             intervals.append((clipped, end["at"]))
             mode_seconds[start["mode"]] += end["at"] - clipped
@@ -336,7 +365,8 @@ def summarize(files, since, until, *, roots=()):
         if "signature" in row:
             repeats[row["signature"]].append(row)
     return dict(completed=len(intervals), nonzero=nonzero, unconfirmed=unconfirmed,
-                previews_with_changes=pending, other_nonzero=nonzero - pending,
+                previews_with_changes=pending, plans_with_drift_only=reviewed, other_nonzero=nonzero - pending - reviewed,
+                counts=dict(totals),
                 unmatched_ends=sum(since <= end["at"] < until and key not in starts for key, end in ends.items()),
                 recorded_wall_s=coverage(intervals), modes=modes, nonzero_modes=nonzero_modes,
                 mode_run_s={k: round(v, 3) for k, v in mode_seconds.items()},

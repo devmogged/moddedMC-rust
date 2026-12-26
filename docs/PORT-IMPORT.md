@@ -40,7 +40,7 @@ Direct server checks drop their per-case package copies after measuring the resu
 
 ## Audit importer work
 
-`port_batch.py`, `port_suite.py` and the `next`, `checks` and `slice` commands automatically append small events to the checkout's ignored `run/importer-audit/YYYY-MM-DD.jsonl` (UTC). No daemon or upload is required. Inspect one checkout or combine all participating checkouts from a single machine.
+`port_intake.py`, `port_batch.py`, `port_suite.py` and the `next`, `checks` and `slice` commands automatically append small events to the checkout's ignored `run/importer-audit/YYYY-MM-DD.jsonl` (UTC). No daemon or upload is required. Inspect one checkout or combine all participating checkouts from a single machine.
 
 ```sh
 python -B scripts/port_batch.py --audit --hours 2
@@ -55,7 +55,7 @@ For a failed Native `await-cmd`, look at `conditions` and `marker`. The assistan
 
 When a client disconnects, check `launcher_signal` first. The importer looks for known JVM errors in the last 256 KiB of that run's launcher log. A missing method calls for checking the compiled testkit and dependency versions. For an entity prerequisite failure, compare `requested`, `matches`, `chunk_loaded` and `nearest_cell`. The nearest entity of that type may be a different entity. Check player position, tracking and motion before changing the fixture. Keep the selector and original assertions intact.
 
-`nonzero` preserves every nonzero command result. `previews_with_changes` counts exit 1 only when the module generator explicitly recorded pending edits after computing its preview. `other_nonzero` includes older unexplained previews, usage errors and execution failures. A nonzero count alone cannot measure failed mechanics. The audit does not log queries, class names or output from the assistant.
+`nonzero` preserves every nonzero command result. `previews_with_changes` counts exit 1 only when the module generator explicitly recorded pending edits after computing its preview. `plans_with_drift_only` separates completed drift reports without rejected inputs, failed groups, alternate builds or reduced peers. `other_nonzero` includes older unexplained previews, usage errors and execution failures. `counts` sums completed planning and preflight observations across calls, including repeat inspections. These counts cannot measure completed mechanics. The audit does not log queries, class names or output from the assistant.
 
 Commands and tasks are counted by completion in the selected window. `recorded_wall_s` counts overlapping completed commands once and clips them at the window start. Mode durations, task runtimes and queue times are sums and can overlap. Queue time starts after prerequisites clear. A nonzero module preview can mean pending changes. Check unconfirmed starts, unmatched ends and invalid rows before drawing conclusions. Inspection commands, standalone builds, editing and reasoning are outside these timings. Missing time says nothing about idleness or CPU use. Track qualified mechanics and discoveries separately.
 
@@ -212,14 +212,20 @@ authority, and the refusal/payment order.
 ## Queue a local mod pack
 
 ```sh
-python -B scripts/port_intake.py --local cache/jars --out cache/queue
-python -B scripts/port_batch.py cache/queue/batches/0001.json --plan --limit 5
-python -B scripts/port_intake.py --local cache/new-jars --against cache/queue/intake.lock.json --out cache/update
+python -B scripts/port_intake.py --local cache/jars --out cache/queue --plan
+python -B scripts/mmc_port.py pack cache/queue --view shared
+python -B scripts/mmc_port.py pack cache/queue --view drift
+python -B scripts/port_intake.py --local cache/new-jars --against cache/queue/intake.lock.json --out cache/update --plan
+python -B scripts/mmc_port.py pack cache/update --view updates
 ```
 
 Repeat `--local` for individual JARs or flat directories. Use a fresh output path under `cache/`. Local intake works offline. It hashes each input and publishes an independent verified copy under `cache/port-jars/local` on a filesystem supporting hard links. Use `--locked cache/queue/intake.lock.json` to replay the pins. Avoid copying release inputs into each worker checkout.
 
 Read `work.json` before distributing the listed batches. Each batch covers new or changed releases within importer limits. Resolve rejected inputs, alternate builds and shared libraries explicitly. Loaders, missing dependencies, cycles, nested archives and client scope are review leads. The ordering uses declared IDs and aliases and does not resolve version constraints. Check version, redistribution rights and actual dependencies separately. A successful intake can include rejected archives.
+
+Add `--plan` to any local, Modrinth or locked intake to run the full static planner on each group of new and changed releases. It verifies both sides of updates and writes `plan.json` plus the full reports in `plans/`. No port files change. Exit 1 can mean drift, rejected archives, unresolved alternatives or incomplete analysis. Check the intake and plan reports. Use `--view failures` and `--view splits` to find failed groups. Results with `reduced` used a smaller peer set after a failure. Fix the cause and recheck the original group before relying on peer-dependent results.
+
+Use `mmc_port.py pack OUT [QUERY]` to filter by port or digest. The `shared` view ranks repeated gaps and SDK candidates by distinct port, excluding reduced groups. The `updates` view gives counts of affected handlers and suggests linked Native and stock checks. Inspect the full plan for omitted cases, warnings, changed classes and skipped bindings. Use `--limit` and `--offset` to page through matches. These reports reflect the workspace and releases at planning time. They cannot establish parity.
 
 ## Prepare releases from Modrinth
 

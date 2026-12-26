@@ -81,6 +81,23 @@ class IntakeTest(unittest.TestCase):
         (_, pair), = port_suite.analyze(entries)
         self.assertIn("sample/recipe/sticks.json", pair[1].data)
 
+    def test_pack_plan_preserves_sha512_pins_and_only_analyzes_updates(self):
+        self.pack(file(self.old))
+        lock = self.run_pack("old") / "intake.lock.json"
+        self.jar.write_bytes(self.new)
+        self.pack(file(self.new, version="2"))
+        out = self.run_pack("update", "--against", str(lock), "--plan")
+        index = json.loads((out / "plan.json").read_bytes())
+        row, = index["releases"]
+        self.assertEqual(row["sha256"], hashlib.sha256(self.new).hexdigest())
+        self.assertEqual(row["previous_sha256"], hashlib.sha256(self.old).hexdigest())
+        self.assertEqual(row["impact"]["handlers"], 0)
+        self.assertFalse(index["incomplete"])
+        plan = json.loads((out / row["plan"]).read_bytes())
+        self.assertEqual(plan["releases"][0]["previous_sha256"], row["previous_sha256"])
+        self.assertFalse(Path("mods").exists())
+        self.get.assert_not_called()
+
     def test_reject_unsafe_ambiguous_and_corrupt_inputs_before_publishing_a_manifest(self):
         record = file(self.old)
         for files in [
@@ -295,6 +312,83 @@ class IntakeTest(unittest.TestCase):
         self.assertIn("hard link", reason)
         self.assertLessEqual(len(reason), 512)
         self.assertFalse(list(Path("cache/port-jars/local").iterdir()))
+
+    def test_pack_plan_excludes_collisions_and_preserves_failed_group_evidence(self):
+        for mod in ("ok", "broken", "next", "either", "also"):
+            self.local_jar(mod + ".jar", dict(id="choice" if mod in {"either", "also"} else mod),
+                           {"label": mod})
+        self.local_jar("repeat.jar", dict(id="ok"), {"label": "new variant"})
+        original = port_suite.port_batch.plan_report
+
+        def plan(entries, allowed):
+            if any(e["port"] == "mods/broken" for e in entries):
+                raise ValueError("refused class")
+            return original(entries, allowed)
+
+        with patch.object(port_suite.port_batch, "plan_report", side_effect=plan):
+            out, report = self.local("separate", "--plan", status=1)
+        index = json.loads((out / "plan.json").read_bytes())
+        self.assertEqual(index["counts"]["failed"], 1)
+        self.assertEqual(index["intake_review"]["alternatives"], 4)
+        self.assertTrue(index["incomplete"])
+        self.assertEqual(index["failures"][0]["ports"], ["mods/broken"])
+        self.assertEqual(index["splits"][0]["reason"], "refused class")
+        survivor, = index["releases"]
+        self.assertEqual(survivor["port"], "mods/next")
+        self.assertTrue(survivor["reduced"])
+        self.assertTrue(json.loads((out / survivor["plan"]).read_bytes())["incomplete_peer_set"])
+        self.assertEqual(len(report["batches"]), 1)
+        self.assertFalse(Path("mods").exists())
+
+    def test_plan_refuses_a_different_baseline_and_skips_unchanged_lock(self):
+        self.local_jar("mod.jar", dict(id="demo"))
+        before, _ = self.local("before")
+        lock = str(before / "intake.lock.json")
+        self.local_jar("mod.jar", dict(id="demo"), {"label": "new"})
+        original = port_suite.port_batch.plan_report
+
+        def altered(entries, allowed):
+            report = original(entries, allowed)
+            report["releases"][0]["previous_sha256"] = None
+            return report
+
+        with patch.object(port_suite.port_batch, "plan_report", side_effect=altered):
+            out, _ = self.local("changed", "--against", lock, "--plan", status=1)
+        index = json.loads((out / "plan.json").read_bytes())
+        self.assertIn("baseline", index["failures"][0]["reason"])
+        self.assertFalse(index["releases"])
+        self.assertFalse((out / "plans").exists())
+        with patch.object(port_suite.port_batch, "plan_report", side_effect=AssertionError("unchanged")):
+            self.assertEqual(intake.main(["--locked", lock, "--against", lock, "--plan", "--out", "cache/same"]), 0)
+        self.assertEqual(json.loads(Path("cache/same/plan.json").read_bytes())["counts"]["planned"], 0)
+
+    def test_pack_reader_ranks_shared_targets_across_batches_and_bounds_advisory_results(self):
+        import mmc_port
+        import port_intake_plan
+
+        for i in range(8):
+            self.local_jar(f"mod{i}.jar", dict(id=f"mod{i}"))
+        original = port_suite.port_batch.plan_report
+
+        def plan(entries, allowed):
+            report = original(entries, allowed)
+            report["hooks"]["unmapped"] = [dict(target="demo/Server.tick", kind="event",
+                                                  ports={e["port"]: 2 for e in entries})]
+            return report
+
+        with patch.object(port_suite.port_batch, "plan_report", side_effect=plan), patch("port_intake_local.MAX_BATCH", 4):
+            out, _ = self.local("queue", "--plan")
+        with patch.object(port_intake_plan, "analyze", side_effect=AssertionError("unexpected rescan")):
+            def read(*args):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    self.assertEqual(mmc_port.main(["pack", str(out), *args]), 0)
+                return json.loads(output.getvalue())
+            shared, = read("server.tick", "--view", "shared")["rows"]
+            self.assertEqual((shared["port_count"], shared["omitted_ports"]), (8, 3))
+            self.assertEqual(read("mod7")["rows"][0]["plan"], "plans/0002.json")
+            self.assertEqual(read("--limit", "2", "--offset", "2")["next_offset"], 4)
+            self.assertEqual(read("--view", "updates")["matches"], 0)
 
     def test_overlapping_multi_id_alternatives_and_native_aliases_never_share_a_batch(self):
         self.local_jar("base.jar", dict(id="shared"))

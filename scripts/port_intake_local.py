@@ -360,7 +360,7 @@ def batches(outputs, rows, entries, directory):
     return files
 
 
-def save(out, paths, locked, previous, limit):
+def save(out, paths, locked, previous, limit, *, plan=False):
     report = dict(format=1, rejected=[], duplicates=[], missing_dependencies=[])
     rows = replay(locked, limit) if locked else scan(paths, limit, report)
     before = replay(previous, limit, rows) if previous else {}
@@ -404,6 +404,12 @@ def save(out, paths, locked, previous, limit):
     print(f"{len(rows)} distinct local releases, {len(changes)} queued in {len(report['batches'])} batches, "
           f"{len(alternatives)} alternatives, {len(report['duplicates'])} duplicates, "
           f"{len(report['rejected'])} rejected. See {out / 'work.json'}.")
+    if plan:
+        import port_intake_plan
+        review = {key: len(report[key]) for key in ("rejected", "removed", "missing_dependencies",
+                                                     "cycle_or_blocked", "shared_libraries")}
+        review["alternatives"] = len(alternatives)
+        return port_intake_plan.run(out, (outputs[name] for name in report["batches"]), review)
     if changes:
         print(f'python scripts/port_suite.py "{out / "changed.json"}"')
         print(f'python scripts/port_batch.py "{out / report["batches"][0]}" --plan --limit 5')

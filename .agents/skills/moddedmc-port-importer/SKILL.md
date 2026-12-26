@@ -20,11 +20,12 @@ Quote an `@key` for one row and its tests. Add `--owner CLASS --method NAME --ca
 ## Generate
 
 ```sh
-python scripts/port_intake.py --local cache/jars --out cache/queue
+python scripts/port_intake.py --local cache/jars --out cache/queue --plan
+python scripts/mmc_port.py pack cache/queue --view shared
 python scripts/port_batch.py cache/new.jar --plan --port-dir mods/demo --json
 ```
 
-Inspect work.json for batches. Use `--against OLD.jar` on updates. Review settings drafts, hooks, methods and art. Use [projects](../../../docs/PORT-IMPORT.md#generate-and-test-a-batch-of-native-projects) with release-lock.json or [modules](../../../docs/PORT-IMPORT.md#update-generated-modules-inside-a-handwritten-port) with custom Rust outside module-lock.json. Wire gameplay and [bind handlers](../../../docs/PORT-IMPORT.md#find-checks-affected-by-an-update). Preview `--verify-actions --select 'mechanic:*NAME*' --list-scenarios`.
+Review work.json and plan.json. For updates use `--against` with the old intake lock or paired JAR. Review settings drafts, hooks, methods and art. Use [projects](../../../docs/PORT-IMPORT.md#generate-and-test-a-batch-of-native-projects) with release-lock.json or [modules](../../../docs/PORT-IMPORT.md#update-generated-modules-inside-a-handwritten-port) with custom Rust outside module-lock.json. Wire gameplay and [bind handlers](../../../docs/PORT-IMPORT.md#find-checks-affected-by-an-update). Preview `--verify-actions --select 'mechanic:*NAME*' --list-scenarios`.
 
 ## Prove the result
 

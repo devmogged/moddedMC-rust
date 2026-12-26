@@ -222,7 +222,13 @@ def save(document, args):
     print(f"{len(manifest)} verified archives, {len(changes)} new or changed, {len(lock['removed'])} removed.")
     print(f"{len(document['skipped'])} skipped, {len(document.get('overrides', []))} embedded files, "
           f"{len(pending)} unresolved required dependencies. See {args.out / 'intake.lock.json'}.")
+    if args.plan:
+        import port_intake_plan
+        return port_intake_plan.run(args.out, port_intake_plan.groups(changes),
+                                    dict(skipped=len(document["skipped"]), removed=len(lock["removed"]),
+                                         missing_dependencies=len(pending), overrides=len(lock.get("overrides", []))))
     print(f'python scripts/port_suite.py "{args.out / "manifest.json"}"')
+    return 0
 
 
 def main(argv=None):
@@ -238,6 +244,7 @@ def main(argv=None):
     mode.add_argument("--locked", type=Path, help="replay a prior intake without metadata requests")
     parser.add_argument("--include-optional", action="store_true", help="include optional server mods in --mrpack")
     parser.add_argument("--against", type=Path, help="previous intake.lock.json to compare")
+    parser.add_argument("--plan", action="store_true", help="run full read-only plans on new and changed releases")
     parser.add_argument("--jars", type=Path, action="append", default=[], help="search another local archive directory")
     parser.add_argument("--fetch", action="store_true", help="fetch missing artifacts from the Modrinth CDN")
     parser.add_argument("--out", required=True, type=Path, help="new directory under cache/")
@@ -258,21 +265,21 @@ def main(argv=None):
             if args.fetch or args.jars:
                 raise ValueError("local intake is offline and does not use --jars or --fetch")
             previous = frozen(args.against) if args.against else None
-            return port_intake_local.save(args.out, args.local, locked, previous, LIMIT)
+            return port_intake_local.save(args.out, args.local, locked, previous, LIMIT, plan=args.plan)
         if args.mrpack:
             document = index(args.mrpack, args.include_optional)
         elif locked:
             document = locked
         else:
             document = catalog(args.versions, args.project, args.minecraft, args.loader)
-        save(document, args)
+        return save(document, args)
     except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError,
             zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         detail = " ".join(str(error)[:512].splitlines())
         print(f"port_intake: {detail}", file=sys.stderr)
         return 1
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import port_audit
+    sys.exit(port_audit.run(main, "intake"))

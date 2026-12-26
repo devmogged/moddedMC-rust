@@ -68,6 +68,26 @@ class AuditTest(unittest.TestCase):
         first.update(launcher_signal="OutOfMemoryError")
         self.assertEqual(audit.failure_group(first, "failed"), "client-memory")
 
+    def test_pack_and_preflight_counts_require_matching_completed_runs_and_exclude_private_fields(self):
+        def measure(mode, code, **report):
+            audit.measure(mode, dict(report, query="private", packages=["private.mmc"]))
+            return code
+        with patch.object(sys, "argv", ["intake", "--plan"]):
+            audit.run(lambda: measure("intake-plan", 1, planned=2, drift=3), "intake")
+            audit.run(lambda: measure("intake-plan", 1, planned=5, drift=1, failed=2), "intake")
+            audit.run(lambda: measure("plan", 1, planned=30, drift=9), "intake")
+        with patch.object(sys, "argv", ["assistant", "checks"]):
+            audit.run(lambda: measure("checks", 0, selected=4, issues=2), "checks")
+        with patch.object(audit, "_current", "a" * 32):
+            audit.emit("counts", mode="checks", counts=dict(selected=100, private=3))
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["counts"]["intake-plan"]["planned"], 7)
+        self.assertEqual(report["counts"]["checks"]["issues"], 2)
+        self.assertEqual((report["nonzero"], report["plans_with_drift_only"], report["other_nonzero"]), (3, 1, 2))
+        self.assertEqual(report["invalid_rows"], 1)
+        self.assertNotIn("private", json.dumps(report))
+        self.assertNotIn("private.mmc", "".join(p.read_text() for p in self.files()))
+
     def test_repeated_case_across_cohorts_excludes_observations(self):
         for prefix in "ab":
             def run():
