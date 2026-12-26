@@ -6,6 +6,80 @@ $relative = "run/scenario-mod-staging-$([guid]::NewGuid().ToString('N'))"
 $scratch = [IO.Path]::GetFullPath((Join-Path $root $relative))
 if ([IO.Path]::GetDirectoryName($scratch) -ne $runRoot) { throw 'Test folder must be under run/' }
 
+# Read the actual helper used by botstart, without executing the scenario script's main body.
+function Test-BotReplacement {
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'scenario.ps1'), [ref]$tokens, [ref]$errors)
+    if ($errors.Count -ne 0) { throw "Runner has parse errors: $errors" }
+    $functions = @($ast.FindAll({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Wait-PreviousBot'
+    }, $true))
+    if ($functions.Count -ne 1) { throw 'Expected one bot replacement guard' }
+    . ([scriptblock]::Create($functions[0].Extent.Text))
+
+    $shell = (Get-Process -Id $PID).Path
+    $stub = @'
+if ([Console]::ReadLine() -cne 'quit') { exit 42 }
+MODE
+'@
+    foreach ($mode in 'active', 'delayed', 'timeout', 'failure', 'already-exited') {
+        $body = switch ($mode) {
+            'active' { 'exit 0' }
+            'delayed' { 'Start-Sleep -Milliseconds 300; exit 0' }
+            'timeout' { '[void][Console]::ReadLine(); exit 0' }
+            'failure' { 'exit 7' }
+            'already-exited' { 'exit 7' }
+        }
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($stub.Replace('MODE', $body)))
+        $psi = [Diagnostics.ProcessStartInfo]::new($shell, "-NoProfile -EncodedCommand $encoded")
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardInput = $true
+        $child = [Diagnostics.Process]::new()
+        $child.StartInfo = $psi
+        $launched = $false
+        try {
+            $launched = $child.Start()
+            if (-not $launched) { throw 'Could not start the local process fixture' }
+            if ($mode -ne 'active') {
+                $child.StandardInput.WriteLine('quit')
+                $child.StandardInput.Flush()
+            }
+            if ($mode -eq 'already-exited' -and -not $child.WaitForExit(10000)) {
+                throw 'Mock prior process did not finish'
+            }
+            $requestedQuit = $mode -notin 'active', 'already-exited'
+            $expected = switch ($mode) {
+                'active' { 'already running' }
+                'timeout' { 'did not exit after quit' }
+                'failure' { 'exited with code 7 after quit' }
+                default { $null }
+            }
+            $limit = if ($mode -eq 'timeout') { 100 } else { 10000 }
+            $failure = $null
+            try { Wait-PreviousBot $child $requestedQuit 'fixture' $limit }
+            catch { $failure = $_.Exception.Message }
+            if ($expected -and ($failure -notmatch [regex]::Escape($expected))) {
+                throw "Expected $mode to reject with $expected, got $failure"
+            }
+            if (-not $expected -and ($failure -or -not $child.HasExited)) {
+                throw "Expected $mode to permit replacement only after exit: $failure"
+            }
+            if ($mode -in 'active', 'timeout' -and $child.HasExited) {
+                throw "Guard unexpectedly stopped the $mode process"
+            }
+        } finally {
+            if ($launched -and -not $child.HasExited) { $child.Kill() }
+            if ($launched) { $child.WaitForExit() }
+            $child.Dispose()
+        }
+    }
+    Write-Host 'scenario bot replacement guard test passed'
+}
+
+Test-BotReplacement
+
 try {
     $explicit = Join-Path $scratch 'explicit'
     $defaults = Join-Path $scratch 'defaults'

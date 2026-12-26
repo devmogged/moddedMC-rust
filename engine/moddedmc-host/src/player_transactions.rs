@@ -39,6 +39,7 @@ pub mod linked_managed_slots;
 pub mod managed_mob;
 pub mod menu_cells;
 pub mod mob_replacement;
+mod mounted_hand;
 pub mod paid_crafting;
 pub mod portable_cart;
 
@@ -6191,6 +6192,7 @@ enum PayloadKind<'a> {
     Actor,
     ActorRider(&'a RiderEdit<'a>),
     SeatedActor(&'a RiderEdit<'a>),
+    MountedHand(&'a mounted_hand::Witness),
     Mob,
     ManagedMob(managed_mob::Admission<'a>),
     ReplaceVillager(managed_mob::Admission<'a>, &'a Entity, &'a NbtCompound),
@@ -6203,14 +6205,17 @@ impl<'a> PayloadKind<'a> {
             Self::Actor | Self::ActorRider(_) | Self::SeatedActor(_) => {
                 ("native_actor", "native_actor_data")
             }
-            Self::Mob | Self::ManagedMob(_) | Self::ReplaceVillager(..) | Self::RemoveRoot(_) => {
-                ("mob", "state")
-            }
+            Self::Mob
+            | Self::MountedHand(_)
+            | Self::ManagedMob(_)
+            | Self::ReplaceVillager(..)
+            | Self::RemoveRoot(_) => ("mob", "state"),
         }
     }
 
     const fn registered_kind(self) -> Option<&'static str> {
         match self {
+            Self::MountedHand(witness) => Some(witness.kind),
             Self::ManagedMob(admission) | Self::ReplaceVillager(admission, ..) => {
                 Some(admission.kind)
             }
@@ -6866,21 +6871,25 @@ fn durable_actor_compare(
 ) -> Option<()> {
     let server = world.server.upgrade()?;
     let gate = world.try_entity_checkpoint()?;
-    let _mutation = actor.try_checkpoint_mutation()?;
-    if actor.is_removed()
-        || !std::ptr::eq(world, actor.world.load().as_ref())
-        || actor.get_vehicle().is_some()
+    let owner = match kind {
+        PayloadKind::MountedHand(witness) => witness.root(),
+        _ => actor,
+    };
+    let _mutation = owner.try_checkpoint_mutation()?;
+    if owner.is_removed()
+        || !std::ptr::eq(world, owner.world.load().as_ref())
+        || owner.get_vehicle().is_some()
         || matches!(kind, PayloadKind::ManagedMob(guard) | PayloadKind::ReplaceVillager(guard, ..)
             if !guard.matches(actor))
     {
         return None;
     }
-    let riders = serialized_passengers(actor)?;
+    let riders = serialized_passengers(owner)?;
     let _rider_mutations = riders
         .iter()
         .map(|(_, rider)| rider.get_entity().try_checkpoint_mutation())
         .collect::<Option<Vec<_>>>()?;
-    let current_riders = serialized_passengers(actor)?;
+    let current_riders = serialized_passengers(owner)?;
     if riders.len() != current_riders.len()
         || !riders.iter().zip(&current_riders).all(
             |((parent, rider), (current_parent, current))| {
@@ -6890,8 +6899,13 @@ fn durable_actor_compare(
     {
         return None;
     }
-    let id = actor.entity_uuid;
-    let pos = actor.chunk_pos.load();
+    if let PayloadKind::MountedHand(witness) = kind
+        && !witness.unchanged(world)
+    {
+        return None;
+    }
+    let id = owner.entity_uuid;
+    let pos = owner.chunk_pos.load();
     let rider = if let Some((edit, rider_kind)) = kind.rider() {
         let rider = edit.rider;
         if !riders
@@ -6920,20 +6934,31 @@ fn durable_actor_compare(
         .iter()
         .filter(|candidate| candidate.level.level_folder.root_folder == *root)
     {
-        let (live, dormant) = candidate.entity_uuid_locations(id)?;
-        if !dormant.is_empty()
-            || if std::ptr::eq(world, candidate.as_ref()) {
-                live.as_slice() != [pos]
-            } else {
-                !live.is_empty()
+        let unique = |entity: &Entity| -> Option<()> {
+            let (live, dormant) = candidate.entity_uuid_locations(entity.entity_uuid)?;
+            (dormant.is_empty()
+                && if std::ptr::eq(world, candidate.as_ref()) {
+                    live.as_slice() == [entity.chunk_pos.load()]
+                } else {
+                    live.is_empty()
+                })
+            .then_some(())
+        };
+        unique(owner)?;
+        if matches!(kind, PayloadKind::MountedHand(_)) {
+            for (_, object) in &riders {
+                unique(object.get_entity())?;
             }
-        {
-            return None;
         }
     }
     menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
         .ok()?;
     let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    let mounted_leaf = if let PayloadKind::MountedHand(witness) = kind {
+        Some(witness.leaf_path(world, &record)?)
+    } else {
+        None
+    };
     let secondary = match kind {
         PayloadKind::ReplaceVillager(_, source, expected) => {
             let mutation = source.try_checkpoint_mutation()?;
@@ -7019,7 +7044,9 @@ fn durable_actor_compare(
             after: None,
         });
     } else {
-        let mut after_record = if let Some((id, current, next)) = &rider_state {
+        let mut after_record = if let Some(leaf) = &mounted_leaf {
+            mounted_hand::edit_record(&record, leaf, actor.entity_uuid, &saved, &replacement)?
+        } else if let Some((id, current, next)) = &rider_state {
             mounted_record_after(&record, (&saved, &replacement), (*id, current, next))?
         } else {
             actor_record_after(&record, &saved, &replacement)?
@@ -8047,6 +8074,15 @@ pub fn compare_callback_entity(
         return false;
     }
     let actor = target.get_entity();
+    let mounted = if matches!(kind, PayloadKind::Mob) && actor.has_vehicle() {
+        let Some(witness) = mounted_hand::Witness::capture(world, target) else {
+            return false;
+        };
+        Some(witness)
+    } else {
+        None
+    };
+    let kind = mounted.as_ref().map_or(kind, PayloadKind::MountedHand);
     let seated_pickup = matches!(kind, PayloadKind::Actor)
         && edit.expected.is_empty()
         && !edit.replacement.is_empty()

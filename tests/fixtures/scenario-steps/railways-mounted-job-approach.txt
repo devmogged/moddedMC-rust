@@ -1,0 +1,4 @@
+cmd tp tester 2450.5 101 2451.5 180 25
+await 12 \[bot\] teleported to .*2450\.5.*2451\.5
+bot hotbar 1
+await-cmd 12 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:3,components:{"minecraft:custom_data":{Marker:3079}}}]
