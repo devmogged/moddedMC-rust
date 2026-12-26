@@ -17,6 +17,9 @@ from pathlib import Path
 # Native trials write disposable worlds. A client includes a JVM and server.
 COST = {"scan": (512, 0), "modules": (1024, 32), "native": (1024, 256),
         "client": (4096, 512), "tests": (768, 64)}
+# Cooperative CPU slots reserved per worker. A native server + bot pair spawns
+# ~30-40 threads and starves 1.5s assertions when 8+ run concurrently on 8 CPUs.
+CPU_WEIGHT = {"scan": 1, "modules": 1, "native": 2, "client": 3, "tests": 1}
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -78,7 +81,8 @@ def snapshot(root=ROOT):
 
 def width(kind, capacity):
     ram, disk = COST[kind]
-    limits = [capacity["cpus"]]
+    weight = CPU_WEIGHT.get(kind, 1)
+    limits = [max(1, capacity["cpus"] // weight)]
     if capacity["ram_mib"] is not None:
         limits.append(capacity["ram_mib"] // ram)
     if disk:
@@ -105,9 +109,10 @@ def workers(request, count, kind, root=ROOT):
         yield min(request, max(1, count))
         return
     capacity = snapshot(root)
+    weight = CPU_WEIGHT.get(kind, 1)
     wanted = min(width(kind, capacity), max(1, count))
-    with _slots(wanted, capacity["cpus"]) as acquired:
-        yield max(1, acquired)
+    with _slots(wanted * weight, capacity["cpus"]) as acquired:
+        yield max(1, acquired // weight)
 
 
 @contextmanager
@@ -154,26 +159,33 @@ def run_jobs(items, run, jobs, kind, root=ROOT, *, automatic=False):
     if not automatic:
         with ThreadPoolExecutor(max_workers=limit) as pool:
             return list(pool.map(run, items)), limit
+    weight = CPU_WEIGHT.get(kind, 1)
     pending = iter(items)
     results, active = [None] * len(items), {}
     peak = started = 0
     with ThreadPoolExecutor(max_workers=limit) as pool:
-        while started < len(items) or active:
-            capacity = snapshot(root)
-            target = min(limit, width(kind, capacity))
-            while started < len(items) and len(active) < target:
-                with ExitStack() as lease:
-                    acquired = lease.enter_context(_slots(1, capacity["cpus"]))
-                    if not acquired and active:
+        try:
+            while started < len(items) or active:
+                capacity = snapshot(root)
+                target = min(limit, width(kind, capacity))
+                while started < len(items) and len(active) < target:
+                    lease = ExitStack()
+                    acquired = lease.enter_context(_slots(weight, capacity["cpus"]))
+                    if acquired < weight and active:
+                        lease.close()
                         break
                     # Always make progress, even if all cooperative slots are taken.
                     future = pool.submit(run, next(pending))
-                    future.add_done_callback(lambda _, held=lease.pop_all(): held.close())
-                    active[future] = started
-                started += 1
-            peak = max(peak, len(active))
-            for future in wait(active, return_when=FIRST_COMPLETED).done:
-                results[active.pop(future)] = future.result()
+                    active[future] = (started, lease)
+                    started += 1
+                peak = max(peak, len(active))
+                for future in wait(active, return_when=FIRST_COMPLETED).done:
+                    index, lease = active.pop(future)
+                    lease.close()
+                    results[index] = future.result()
+        finally:
+            for _, lease in active.values():
+                lease.close()
     return results, peak
 
 

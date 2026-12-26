@@ -98,6 +98,9 @@ loom.runs.named('clientGameTest') {
         programArgs '--graphicsBackend', 'opengl'
     }
     vmArg '-Dfabric.client.gametest.modid=moddedmc_testkit'
+    if (providers.environmentVariable('MMC_CLIENT_FULL_JIT').orNull != '1') {
+        vmArg '-XX:TieredStopAtLevel=1'
+    }
 }
 
 tasks.named('runClientGameTest') {

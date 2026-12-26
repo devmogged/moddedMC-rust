@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rank port work and verify modules. See --capacity, --prepare-native --help and --run-cohort --help."""
+"""Rank port work and verify modules. See --capacity, --prepare-native --help, --prepare-stock --help and --run-cohort --help."""
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
@@ -394,6 +394,9 @@ def main(argv=None):
     if argv[:1] == ["--prepare-native"]:
         from importer_cohort import prepare_native
         return prepare_native(argv[1:])
+    if argv[:1] == ["--prepare-stock"]:
+        from importer_cohort import prepare_stock
+        return prepare_stock(argv[1:])
     if argv[:1] == ["--run-cohort"]:
         from importer_cohort import main as cohort
         return cohort(argv[1:])
