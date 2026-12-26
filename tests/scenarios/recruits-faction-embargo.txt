@@ -77,7 +77,9 @@ await 15 Unknown faction
 cmd summon minecraft:villager 1030.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
 cmd summon minecraft:villager 1031.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
 cmd summon minecraft:villager 1032.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
-await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+# Each successful hire requires at least three eligible villagers before its debit.
+cmd summon minecraft:villager 1033.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 4$ && execute if entity @e[tag=candidate]
 botselect bob
 bot hotbar 0
 bot cmd recruits noble @e[tag=merchant,limit=1] select messenger blue
@@ -92,7 +94,7 @@ bot use-entity villager 1025.5 101 1025.5 main
 await 15 Faction embargo prevents trading with this noble
 bot expect inventory-within 10 slot 36 minecraft:emerald 32
 await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 32
-await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+await-cmd 10 ^Test passed\. Count: 4$ && execute if entity @e[tag=candidate]
 await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:messenger"}}}]
 cmd save-all flush
 await 60 Saved the game
@@ -162,7 +164,7 @@ bot use-entity villager 1025.5 101 1025.5 main
 await 20 Noble hired recruits:messenger for 32 minecraft:emerald
 bot expect inventory-within 10 slot 36 minecraft:emerald 7
 await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 7
-await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
+await-cmd 20 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
 await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:messenger"}}}]
 botselect bob
 bot cmd recruits noble @e[tag=merchant,limit=1]
@@ -187,7 +189,7 @@ bot use-entity villager 1025.5 101 1025.5 main
 await 20 Noble hired recruits:messenger for 32 minecraft:emerald
 bot expect inventory-within 10 slot 36 air 0
 await 15 \[bot\] did: expect inventory-within 10 slot 36 air 0
-await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=candidate]
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
 await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:messenger"}}}]
 bot quit
 botselect alice
