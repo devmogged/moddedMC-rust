@@ -107,6 +107,8 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 owners = port_factory_block_entities.machine_owners(entry["jar"], policy, expected=entry["sha256"])
                 expected = port_factory_block_entities.machine_module(owners)
                 row.update(machine_owners=owners)
+                if products is not None:
+                    products["machine_owners_source"] = owners
             elif name == "drink_timing":
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected = port_item_profiles.released_drink_module(entry["jar"], policy, entry["sha256"])

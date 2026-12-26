@@ -15,7 +15,10 @@ use crate::{
     processing_recipes::{ProcessingResult, item_id},
 };
 
-pub const ID: &str = "create:spout";
+pub const ID: &str = {
+    let [id] = crate::release_machine_owners::SPOUT;
+    id
+};
 pub(super) const TANK_CAPACITY: u32 = 1_000;
 const FILLING_TIME: i32 = 20;
 const FILL_TICK: i32 = 5;

@@ -15,7 +15,10 @@ use crate::release_saved_fields::confection_oven::{
     COLOR_KEY, COOLDOWN_KEY, LEFT_KEY, SavedFields,
 };
 
-const OVEN: &str = "alexscaves:confection_oven";
+const OVEN: &str = {
+    let [id] = crate::release_machine_owners::CONFECTION_OVEN;
+    id
+};
 pub(crate) const ID: &str = OVEN;
 pub(crate) const MAN: &str = "alexscaves:gingerbread_man";
 const ACTOR: &str = "alexscaves:confection_oven_spawn";
