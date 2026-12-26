@@ -338,7 +338,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_world_mesh` | `key`, `count` (0 or 1), optional `expected` (nested object of exact submitted fields) | actual public mesh submitted in a completed world frame; `mesh` includes texture, quad count, origin, two anchors, unsigned ARGB color, lighting mode, vertices, light weights and packed light. The result includes min/max sky/block light and varying light; duplicate submissions fail a count of one. Zero is asserted only after a completed world frame. |
 | `assert_timed_block_model` | `pos`, `count` (0 or 1), optional `min_scale`, `max_scale`, and `expected` (nested object of exact submitted fields) | Actual timed block-model submission in a completed world frame. `model` includes model ID, remaining lifetime, scale, quad count, sprite IDs, full-bright and cloud tint flags, and face shades. Count zero requires a completed world frame without a submission at the target cell. |
 | `assert_renderer` | `entity` (UUID string or numeric runtime ID), optional `expected` (renderer class/resource ID) | resolved entity/renderer, missing=false; vanilla carrier alone is not custom renderer proof |
-| `entity_presentation` | `entity` (UUID or runtime ID), optional `expected` (object of exact fields), `ranges` (object of inclusive numeric [min,max] pairs) | waits for a completed world frame submitting the requested living entity; actual renderer/model/texture, custom pose, elapsed/duration ticks, animation and keyframe progress, body visibility, hurt overlay, invoked render layers, hidden parts and selected `attachment_models` (inspect screenshots for their geometry) |
+| `entity_presentation` | `entity` (UUID or runtime ID), optional `expected` (object of exact fields), `ranges` (object of inclusive numeric [min,max] pairs) | waits for a completed world frame submitting the requested living entity or a named Interaction with a matched prepared Companion model; actual renderer/model/texture, custom pose/timeline, living visibility/overlay/layers, hidden parts and selected `attachment_models`, or named actor selected orientation and actual prepared pass/tint (inspect screenshots for geometry) |
 | `assert_entity_effect` | `entity` (UUID or runtime ID), `effect` (namespaced registered effect), `amplifier` (-1 for absent, otherwise 0–255) | waits for the exact live entity's negotiated companion effect state; returns entity UUID, runtime ID, effect ID and amplifier. Advance ticks before an absence check; this observes transport, not shader rendering. |
 | `entity_bounds` | `entity` (UUID, signed runtime ID or `{"pos":[x,y,z],"type":"minecraft:villager"}` for one matching carrier in a block cell), optional `expected`, `ranges` as above | live client world-space `bounds` and interpolated main `outline_bounds` (each `min`/`max` XYZ), width, height, depth, eye_height, pick_radius, pickable, runtime_id, pos and debug_hitboxes. Living entities also expose body_yaw, head_yaw, scale and baby. Villagers report profession_level and zombie villagers also report converting. |
 | `assert_pick` | `expected` (object of exact target fields, or null for a miss), optional `ranges` (inclusive numeric target fields) | waits for three matching client ticks; returns camera and actual pick target |
@@ -418,8 +418,9 @@ Use that directory as `--subject-mods` for
 successfully created breaking-item particle). A missing or fallback carrier
 sprite does not satisfy the assertion.
 
-`entity_presentation` observes a living entity submitted by the normal world
-renderer and publishes only after that frame completes. It never invokes a
+`entity_presentation` observes a living entity or a Companion-modeled named
+Interaction submitted by the normal world renderer and publishes only after
+that frame completes. It never invokes a
 renderer on demand. Off-screen/unloaded entities or unsupported renderers
 cannot satisfy the query. `expected` matches exact top-level fields; `ranges`
 matches inclusive numeric intervals. The command waits for a matching fresh
@@ -442,6 +443,21 @@ the declared and actually emitted repeated instance counts (`scatter_declared`,
 `scatter_rendered`), and whether the pass uses `vertex_wave`. A vertex-wave
 flag identifies the active deformation path;
 the resulting appearance still requires a fixed-camera capture and review.
+
+For named Interactions, a sample additionally requires the actual queued model
+preparation to use the same extracted Companion Frame and selected model objects,
+render type and tint. `actor_selected_orientation`, `actor_selected_material`,
+`actor_selected_pass`, `actor_selected_yaw`, `actor_selected_pitch`,
+`actor_style_argb` and `actor_selected_argb` describe the exact selected
+render-frame inputs (yaw/pitch are not a measurement of the final pose
+matrix). `actor_model_prepared`, `actor_submitted_render_type`,
+`actor_submitted_argb`, `actor_model_matches`, `actor_render_type_matches` and
+`actor_color_matches`
+are matched to the actual queued preparation. Missing holder/frame, unrelated
+or stale frame, or incorrect submitted model/pass/tint cannot qualify the sampled
+named actor. No living health, hurt or layer flags are invented for it.
+The geometric orientation, blending and texture still require an actual
+fixed-camera visual result and an independently delivered named actor model.
 
 The `pack/entity-presentation-timeline.txt` regression isolates animation
 timing from mob AI. Build `tests/client/fixtures/entity-presentation/Cargo.toml`

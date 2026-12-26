@@ -113,11 +113,14 @@ the actual samples or screenshot names and a concrete observation.
    wall through the still-visible geometry and identify the actual side
    flag/orientation; if the client rotation fallback, texture, or marker
    appearance cannot be distinguished, mark the relevant portion
-   FAIL/BLOCKED. Exact material render type, ARGB or nonliving pose are not
-   exposed by current testkit: the living-only EntityPresentationProbe
-   rejects Interaction, and assert_renderer uses the living Holder. No
-   fabricated living-probe or carrier-only assertion is used for these
-   visual properties.
+   FAIL/BLOCKED. The existing scene remains unchanged, but the optional
+   current Testkit entity_presentation can now observe named Interaction
+   pose/elapsed time and source-selected yaw/pitch/pass/ARGB; it requires the
+   exact extracted model Frame and selected model to be prepared with matching
+   actual render type/tint. These are future observations, not a new report or a final
+   pose-matrix/pixel measurement. The separate assert_renderer still uses
+   the living Holder. No carrier-only assertion substitutes for model
+   delivery, prepared rendering or the visual properties.
 
 Do not infer original animal model, whole-calf proportions, authored pose
 parity, special item renderer, arbitrary stride phase, or a full actor

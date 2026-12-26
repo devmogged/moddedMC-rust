@@ -12,7 +12,10 @@ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.entity.state.WolfRenderState;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Interaction;
 import net.minecraft.world.entity.LivingEntity;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -29,6 +32,7 @@ public final class EntityPresentationProbe {
     private static JsonObject pending, completed;
     private static String error;
     private static Object targetFrame;
+    private static ActorSubmission actorSubmission;
 
     static void start(Entity entity) {
         stop();
@@ -43,10 +47,17 @@ public final class EntityPresentationProbe {
         pending = completed = null;
         error = null;
         targetFrame = null;
+        actorSubmission = null;
     }
 
     public static void extracted(EntityRenderDispatcher dispatcher, Entity entity, EntityRenderState state) {
         if (target != entity) return;
+        if (entity instanceof Interaction) {
+            // A new extraction cannot reuse a previous named actor's queued receipt.
+            pending = null;
+            targetFrame = null;
+            actorSubmission = null;
+        }
         extracted = state;
         renderer = dispatcher.getRenderer(entity);
         bodySubmitted = false;
@@ -64,6 +75,10 @@ public final class EntityPresentationProbe {
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static void submitted(EntityRenderState state) {
         if (target == null || extracted != state) return;
+        if (target instanceof Interaction) {
+            namedActor(state);
+            return;
+        }
         if (!(state instanceof LivingEntityRenderState living)
                 || !(renderer instanceof LivingEntityRenderer carrier)) {
             error = "Living entity renderer required";
@@ -105,6 +120,94 @@ public final class EntityPresentationProbe {
         } catch (ReflectiveOperationException | RuntimeException e) {
             error = "Entity presentation unavailable: " + e.getClass().getSimpleName();
         }
+    }
+
+    /** Reuse the normal nonliving Interaction extraction, never synthesize a model frame. */
+    private static void namedActor(EntityRenderState state) {
+        try {
+            Class<?> holder = Class.forName("dev.moddedmc.companion.MobModels$ProjectileHolder");
+            if (!holder.isInstance(state)) return;
+            Object projectile = holder.getMethod("moddedmc$projectileFrame").invoke(state);
+            if (projectile == null) return;
+            Object frame = value(projectile, "model");
+            var texture = (Identifier) value(frame, "texture");
+            Object style = value(projectile, "style");
+            boolean outline = state.isInvisible;
+            String selectedPass = projectile.getClass().getMethod("pass", boolean.class)
+                    .invoke(projectile, outline).toString();
+            int selectedColor = (Integer) projectile.getClass().getMethod("color", boolean.class)
+                    .invoke(projectile, outline);
+            var expectedType = switch (selectedPass) {
+                case "OUTLINE" -> RenderTypes.outline(texture);
+                case "TRANSLUCENT" -> RenderTypes.entityTranslucent(texture);
+                case "CUTOUT" -> RenderTypes.entityCutout(texture);
+                default -> throw new IllegalArgumentException("Unexpected named actor pass");
+            };
+            float yaw = ((Number) value(projectile, "yaw")).floatValue();
+            float pitch = ((Number) value(projectile, "pitch")).floatValue();
+            if (!Float.isFinite(yaw) || !Float.isFinite(pitch))
+                throw new IllegalArgumentException("Nonfinite named actor orientation");
+
+            String carrierName = renderer.getClass().getName();
+            var result = Wire.object("entity", target.getUUID().toString(), "runtime_id", target.getId(),
+                    "renderer", carrierName, "carrier_renderer", carrierName, "custom", false,
+                    "animation", null, "elapsed_ticks", null, "duration_ticks", null,
+                    "animation_progress", null, "keyframe_index", null, "keyframe_progress", null,
+                    "visible", false, "invisible", state.isInvisible, "layers", layers,
+                    "hidden_parts", null, "client_tick", Observations.clientTick(),
+                    "effect_glow_mask_passes", 0);
+            custom(result, frame);
+            result.addProperty("actor_selected_orientation", value(style, "orientation").toString().toLowerCase(Locale.ROOT));
+            result.addProperty("actor_selected_material", value(style, "material").toString().toLowerCase(Locale.ROOT));
+            result.addProperty("actor_selected_pass", selectedPass.toLowerCase(Locale.ROOT));
+            result.addProperty("actor_selected_yaw", yaw);
+            result.addProperty("actor_selected_pitch", pitch);
+            result.addProperty("actor_style_argb", Integer.toUnsignedLong((Integer) value(style, "argb")));
+            result.addProperty("actor_selected_argb", Integer.toUnsignedLong(selectedColor));
+            result.addProperty("actor_model_prepared", false);
+            Object expectedModel = value(value(frame, "definition"), "model");
+            actorSubmission = new ActorSubmission(frame, expectedModel, expectedType, selectedColor);
+            pending = result;
+        } catch (ClassNotFoundException ignored) {
+            // A stock client or legacy companion cannot observe a named model.
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            error = "Named actor presentation unavailable: " + e.getClass().getSimpleName();
+        }
+    }
+
+    /** A receipt is for this exact queued model state, not merely the same kind or equal data. */
+    static final class ActorSubmission {
+        enum Match { UNRELATED, MISMATCH, MATCH }
+
+        private final Object frame, model, renderType;
+        private final int color;
+        private boolean complete;
+
+        ActorSubmission(Object frame, Object model, Object renderType, int color) {
+            this.frame = frame;
+            this.model = model;
+            this.renderType = renderType;
+            this.color = color;
+        }
+
+        Match observe(JsonObject result, Object submittedFrame, Object submittedModel,
+                Object submittedType, int submittedColor) {
+            if (result == null || frame == null || frame != submittedFrame) return Match.UNRELATED;
+            boolean modelMatches = model == submittedModel;
+            boolean typeMatches = renderType.equals(submittedType);
+            boolean colorMatches = color == submittedColor;
+            result.addProperty("actor_model_prepared", true);
+            result.addProperty("actor_submitted_render_type", String.valueOf(submittedType));
+            result.addProperty("actor_submitted_argb", Integer.toUnsignedLong(submittedColor));
+            result.addProperty("actor_model_matches", modelMatches);
+            result.addProperty("actor_render_type_matches", typeMatches);
+            result.addProperty("actor_color_matches", colorMatches);
+            complete = modelMatches && typeMatches && colorMatches;
+            result.addProperty("visible", complete);
+            return complete ? Match.MATCH : Match.MISMATCH;
+        }
+
+        boolean complete() { return complete; }
     }
 
     static void recordClientHealth(JsonObject result, float health, float maxHealth) {
@@ -182,6 +285,14 @@ public final class EntityPresentationProbe {
         }
         if (targetFrame == null || pending == null) return;
         var frame = submit.state();
+        if (actorSubmission != null) {
+            var match = actorSubmission.observe(pending, frame, submit.model(), submit.renderType(), submit.tintedColor());
+            if (match == ActorSubmission.Match.UNRELATED) return;
+            if (match == ActorSubmission.Match.MISMATCH) {
+                error = "Prepared named actor model, render type or tint differs from extracted frame";
+                return;
+            }
+        }
         if (frame == null || frame.getClass() != targetFrame.getClass()) return;
         try {
             String material = (String) value(frame, "material");
@@ -277,11 +388,16 @@ public final class EntityPresentationProbe {
         if (level == null || level.getEntity(target.getId()) != target || target.isRemoved()) {
             completed = null;
             error = "Requested entity is no longer loaded";
-        } else completed = renderLevel ? pending : null;
+        } else {
+            boolean actorComplete = !(target instanceof Interaction)
+                    || actorSubmission != null && actorSubmission.complete();
+            completed = renderLevel && actorComplete ? pending : null;
+        }
         extracted = null;
         renderer = null;
         pending = null;
         targetFrame = null;
+        actorSubmission = null;
         layers.clear();
     }
 
