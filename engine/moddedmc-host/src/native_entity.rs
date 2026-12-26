@@ -1,6 +1,6 @@
 use std::{
     cell::Cell,
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     ptr,
     sync::{
         Arc, LazyLock, PoisonError, RwLock,
@@ -115,6 +115,17 @@ static NEXT_KIND: AtomicU64 = AtomicU64::new(1);
 static KINDS: LazyLock<RwLock<KindMap>> = LazyLock::new(RwLock::default);
 static PROJECTILES: LazyLock<RwLock<HashMap<String, NamedProjectile>>> =
     LazyLock::new(RwLock::default);
+
+/// Logical names of committed native Interaction actors, independent of living mobs.
+/// The pack builder only needs names, not callbacks or carrier implementation details.
+pub fn registered_actor_kinds() -> BTreeSet<String> {
+    PROJECTILES
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keys()
+        .cloned()
+        .collect()
+}
 
 pub static NAMED_PROJECTILES: abi::NamedProjectilesV1 = abi::NamedProjectilesV1 {
     size: size_of::<abi::NamedProjectilesV1>(),

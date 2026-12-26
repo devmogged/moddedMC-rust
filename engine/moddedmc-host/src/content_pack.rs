@@ -1264,12 +1264,21 @@ pub fn configure(
 ) -> io::Result<Arc<OverlayTable>> {
     let started = Instant::now();
     let cache = FilePath::new("cache/moddedmc");
-    let snapshot_key = snapshot::key(blocks, items, fluids);
+    let named_actors = crate::native_entity::registered_actor_kinds();
+    let snapshot_key = snapshot::key(blocks, items, fluids, &named_actors);
     let restored = snapshot::load(cache, &snapshot_key);
     let snapshot = restored.is_some();
     let output = match restored {
         Some(restored) => restore(restored, started),
-        None => match build_and_snapshot(cache, &snapshot_key, blocks, items, fluids, started)? {
+        None => match build_and_snapshot(
+            cache,
+            &snapshot_key,
+            blocks,
+            items,
+            fluids,
+            &named_actors,
+            started,
+        )? {
             Some(output) => output,
             None => return Ok(Arc::new(OverlayTable::default())),
         },
@@ -1665,13 +1674,14 @@ fn build_and_snapshot(
     blocks: &[BlockAssets],
     items: &[ItemAssets],
     fluids: &[FluidAssets<'_>],
+    named_actors: &BTreeSet<String>,
     started: Instant,
 ) -> io::Result<Option<PackOutput>> {
     let (built, mut warnings) = snapshot::record_warnings(|| {
         let mut pack = Pack::default();
         pack.prefetch_models(blocks, items);
         pack.action_assets();
-        pack.namespace_assets(blocks, items)?;
+        pack.namespace_assets(blocks, items, named_actors)?;
         pack.statistic_translations();
         let (roots, notices) = {
             let roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2916,6 +2926,118 @@ struct Pack {
     half_size_models: HashSet<String>,
     /// Shipped files read ahead of the build, taken on their first read.
     prefetched: HashMap<String, Vec<u8>>,
+}
+
+/// Model admission is the union of registered living and named nonliving IDs,
+/// not a scan of every descriptor in every package or an expansion of namespace assets.
+fn mob_model_kinds<'a>(living: &[&'a str], named: &'a BTreeSet<String>) -> BTreeSet<&'a str> {
+    living
+        .iter()
+        .copied()
+        .chain(named.iter().map(String::as_str))
+        .collect()
+}
+
+#[test]
+fn registered_actor_models_require_exact_ids_and_complete_textures() -> io::Result<()> {
+    let living: &[u8] = br#"{"version":1,"textures":["neutral_living:textures/entity/body.png"]}"#;
+    let marker: &[u8] = br#"{"version":1,"textures":["neutral_actor:textures/entity/check.png"]}"#;
+    let legacy: &[u8] = br#"{"version":1,"textures":["neutral_actor:textures/entity/check.png"],
+        "variant":"legacy"}"#;
+    let incomplete: &[u8] = br#"{"version":1,"textures":[
+        "neutral_actor:textures/entity/partial.png","neutral_actor:textures/entity/absent.png"]}"#;
+    let descriptors = BTreeMap::from([
+        (
+            "assets/neutral_living/moddedmc/mob_models/body.json",
+            living,
+        ),
+        (
+            "assets/neutral_actor/moddedmc/mob_models/marker.json",
+            marker,
+        ),
+        (
+            "assets/neutral_actor/moddedmc/mob_models/legacy.json",
+            legacy,
+        ),
+        (
+            "assets/neutral_actor/moddedmc/mob_models/incomplete.json",
+            incomplete,
+        ),
+        (
+            "assets/neutral_actor/moddedmc/mob_models/loose.json",
+            marker,
+        ),
+    ]);
+    // Opaque authored byte sentinels exercise pack inclusion without decoding or fetching art.
+    let body: &[u8] = b"synthetic body";
+    let check: &[u8] = b"synthetic checker";
+    let partial: &[u8] = b"synthetic partial";
+    let textures = BTreeMap::from([
+        ("assets/neutral_living/textures/entity/body.png", body),
+        ("assets/neutral_actor/textures/entity/check.png", check),
+        ("assets/neutral_actor/textures/entity/partial.png", partial),
+    ]);
+    let named = BTreeSet::from(
+        [
+            "neutral_actor:marker",
+            "neutral_actor:legacy",
+            "neutral_actor:incomplete",
+            "neutral_living:body",
+        ]
+        .map(str::to_owned),
+    );
+    let kinds = mob_model_kinds(&["neutral_living:body"], &named);
+    assert_eq!(
+        kinds,
+        BTreeSet::from([
+            "neutral_actor:incomplete",
+            "neutral_actor:legacy",
+            "neutral_actor:marker",
+            "neutral_living:body",
+        ])
+    );
+    let mut pack = Pack::default();
+    let mut requested = Vec::new();
+    pack.mob_assets_from(
+        kinds,
+        |path| {
+            requested.push(path.to_owned());
+            descriptors.get(path).map(|bytes| bytes.to_vec())
+        },
+        |_, _, path| textures.get(path).map(|bytes| bytes.to_vec()),
+    );
+    for (path, bytes) in [
+        (
+            "assets/neutral_living/moddedmc/mob_models/body.json",
+            living,
+        ),
+        (
+            "assets/neutral_actor/moddedmc/mob_models/marker.json",
+            marker,
+        ),
+        (
+            "assets/neutral_actor/moddedmc/mob_models/legacy.json",
+            legacy,
+        ),
+        ("assets/neutral_living/textures/entity/body.png", body),
+        ("assets/neutral_actor/textures/entity/check.png", check),
+    ] {
+        assert_eq!(pack.files.get(path).map(Vec::as_slice), Some(bytes));
+    }
+    // No arbitrary unregistered descriptor read, no partial model publication, and
+    // a shared logical name is considered once rather than changing the living route.
+    assert_eq!(requested.len(), 4);
+    assert!(!requested.iter().any(|path| path.ends_with("/loose.json")));
+    assert_eq!(pack.files.len(), 5);
+    let mut zip = ZipArchive::new(pack.write_zip(io::Cursor::new(Vec::new()))?)?;
+    assert_eq!(zip.len(), pack.files.len());
+    for (path, expected) in &pack.files {
+        let mut entry = zip.by_name(path)?;
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes)?;
+        assert_eq!(&bytes, expected);
+    }
+    Ok(())
 }
 
 type CarrierModels<'a> = BTreeMap<Arc<str>, (&'a str, i16, i16, bool)>;
@@ -4406,7 +4528,12 @@ impl Pack {
         }
     }
 
-    fn namespace_assets(&mut self, blocks: &[BlockAssets], items: &[ItemAssets]) -> io::Result<()> {
+    fn namespace_assets(
+        &mut self,
+        blocks: &[BlockAssets],
+        items: &[ItemAssets],
+        named_actors: &BTreeSet<String>,
+    ) -> io::Result<()> {
         let registered: HashSet<_> = blocks
             .iter()
             .map(|block| block.id.as_str())
@@ -4481,16 +4608,41 @@ impl Pack {
         if let Some(catalog) = catalog {
             self.files.insert(CREATIVE_CATALOG.to_owned(), catalog);
         }
+        // Model descriptors are selected by either actual registry. Keep the
+        // broader namespace asset discovery above unchanged; only this model
+        // path is admitted for a named-actor-only namespace.
         // Mob models may reference texture aliases supplied by local_client_assets.
-        self.mob_assets(mobs);
+        self.mob_assets(mob_model_kinds(&mobs, named_actors));
         for namespace in namespaces {
             self.local_sound_assets(namespace)?;
         }
         Ok(())
     }
 
-    /// Deliver only models for registered mobs, with their complete texture sets.
-    fn mob_assets(&mut self, kinds: Vec<&str>) {
+    /// Deliver models for registered living or named Interaction actors, with complete textures.
+    fn mob_assets(&mut self, kinds: BTreeSet<&str>) {
+        self.mob_assets_from(
+            kinds,
+            |path| shipped_asset(path).and_then(|file| read_shipped_asset(&file)),
+            |pack, source, key| {
+                let bytes = pack.read_asset(source, key);
+                if bytes.is_none() {
+                    pack.record_missing_optional(
+                        source,
+                        &format!("moddedmc: missing mob texture {key}"),
+                    );
+                }
+                bytes
+            },
+        );
+    }
+
+    fn mob_assets_from(
+        &mut self,
+        kinds: BTreeSet<&str>,
+        mut read_descriptor: impl FnMut(&str) -> Option<Vec<u8>>,
+        mut read_texture: impl FnMut(&mut Self, &str, &str) -> Option<Vec<u8>>,
+    ) {
         for kind in kinds {
             if !valid_model(kind) {
                 continue;
@@ -4499,8 +4651,7 @@ impl Pack {
                 continue;
             };
             let path = format!("assets/{namespace}/moddedmc/mob_models/{name}.json");
-            let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
-            else {
+            let Some(bytes) = read_descriptor(&path) else {
                 continue;
             };
             let Ok(model) = serde_json::from_slice::<Value>(&bytes) else {
@@ -4537,11 +4688,7 @@ impl Pack {
                 if self.files.contains_key(&key) {
                     return true;
                 }
-                let Some(data) = self.read_asset(source, &key) else {
-                    self.record_missing_optional(
-                        source,
-                        &format!("moddedmc: missing mob texture {key}"),
-                    );
+                let Some(data) = read_texture(self, source, &key) else {
                     return false;
                 };
                 assets.push((key, data));
