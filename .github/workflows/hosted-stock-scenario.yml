@@ -1,0 +1,197 @@
+name: Hosted stock scenario proof
+
+# Manual only, intentionally disabled until trusted main separately approves
+# an exact owned draft head/tree/engine and independent review. This job is
+# not a required check, does not publish assets or keep worlds, and accepts
+# no arbitrary refs, paths or commands. It executes reviewed repository code
+# on an ephemeral hosted machine with ordinary network access, not a sandbox.
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Independently approved stock fixture
+        required: true
+        type: choice
+        options:
+          - end-arena-retention
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: hosted-stock-proof-${{ inputs.suite }}
+  cancel-in-progress: false
+
+jobs:
+  proof:
+    if: >-
+      github.repository == 'devmogged/moddedMC-rust' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SUITE: ${{ inputs.suite }}
+      ATTEMPT: ${{ github.run_attempt }}
+      CARGO_INCREMENTAL: '0'
+      MC_VERSION: '26.3'
+    steps:
+      - name: Check out trusted main admission code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+      - name: Confirm the independently approved exact draft
+        id: admit
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const { pathToFileURL } = require("node:url");
+            const { admitFromGitHub } = await import(pathToFileURL(process.env.GITHUB_WORKSPACE +
+              "/.github/scripts/hosted-stock-scenario.mjs").href);
+            const profile = await admitFromGitHub(github, context, process.env.SUITE, process.env.ATTEMPT);
+            core.setOutput("head", profile.head);
+            core.setOutput("tree", profile.tree);
+            core.setOutput("engine", profile.engine);
+            core.setOutput("scenario", profile.scenario);
+            core.setOutput("review", String(profile.reviewId));
+      - name: Reserve an empty candidate checkout path
+        shell: bash
+        run: |
+          test ! -e candidate && test ! -L candidate
+      - name: Check out the exact admitted product with no submodules yet
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ steps.admit.outputs.head }}
+          path: candidate
+          persist-credentials: false
+          submodules: false
+      - name: Verify candidate tree, stock fixture, runner and submodule declaration
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import { join } from "node:path";
+          import { enabledProfile, verifyCandidate } from "./.github/scripts/hosted-stock-scenario.mjs";
+          verifyCandidate(enabledProfile(process.env.SUITE), process.cwd(),
+            join(process.cwd(), "candidate"), process.env.GITHUB_SHA);
+          JS
+      - name: Read the single approved engine gitlink
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -C candidate submodule update --init --depth 1 -- engine/pumpkin
+          node --input-type=module <<'JS'
+          import { join } from "node:path";
+          import { enabledProfile, verifyEngine } from "./.github/scripts/hosted-stock-scenario.mjs";
+          verifyEngine(enabledProfile(process.env.SUITE), join(process.cwd(), "candidate"));
+          JS
+      - name: Recheck draft and reviewer before building
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const { pathToFileURL } = require("node:url");
+            const { admitFromGitHub } = await import(pathToFileURL(process.env.GITHUB_WORKSPACE +
+              "/.github/scripts/hosted-stock-scenario.mjs").href);
+            await admitFromGitHub(github, context, process.env.SUITE, process.env.ATTEMPT);
+      - name: Prepare only the pinned official 26.3 server data
+        shell: bash
+        run: |
+          set -euo pipefail
+          jar="$RUNNER_TEMP/stock-server-26.3.jar"
+          sha1=33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c
+          curl -fsSL --retry 2 "https://piston-data.mojang.com/v1/objects/$sha1/server.jar" -o "$jar"
+          printf '%s  %s\n' "$sha1" "$jar" | sha1sum --check
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Build the exact stock host and protocol bot
+        working-directory: candidate/engine
+        shell: bash
+        run: cargo build --locked --profile pack -p pack-dev -p moddedmc-bot
+      - name: Run the admitted stock scenario in a disposable Anvil world
+        working-directory: candidate
+        timeout-minutes: 18
+        shell: bash
+        env:
+          HEAD_SHA: ${{ steps.admit.outputs.head }}
+          TREE_SHA: ${{ steps.admit.outputs.tree }}
+          ENGINE_SHA: ${{ steps.admit.outputs.engine }}
+          SCENARIO: ${{ steps.admit.outputs.scenario }}
+          REVIEW_ID: ${{ steps.admit.outputs.review }}
+        run: |
+          set -euo pipefail
+          port=27700
+          root="run/hosted-stock-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          test ! -L run
+          test ! -e "$root" && test ! -L "$root"
+          mkdir -p "$root"
+          test "$(realpath "$root")" = "$(realpath "$PWD")/$root"
+          # No -Fresh: that switch would remove this deliberately staged config.
+          # The checked-in stock runner has no mods or external inputs in this profile.
+          cat > "$root/pumpkin.toml" <<'TOML'
+          seed = "12345"
+          allow_flight = true
+          [telemetry]
+          enabled = false
+          [networking.java]
+          address = "127.0.0.1:27700"
+          online_mode = false
+          encryption = false
+          view_distance = 4
+          simulation_distance = 4
+          [networking.java.compression]
+          enabled = false
+          [networking.bedrock]
+          enabled = false
+          online_mode = false
+          [networking.bedrock.authentication]
+          enabled = false
+          [world.chunk]
+          type = "anvil"
+          [world.chunk.compression]
+          algorithm = "ZLib"
+          TOML
+          host="$PWD/engine/target/pack/pack-dev"
+          bot="$PWD/engine/target/pack/moddedmc-bot"
+          {
+            printf 'Subject %s\n\nTree %s\n\nEngine %s\n\nReview %s\n\n' "$HEAD_SHA" "$TREE_SHA" "$ENGINE_SHA" "$REVIEW_ID"
+            sha256sum "$host" "$bot" "$SCENARIO" "$root/pumpkin.toml"
+          } >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          pwsh -NoLogo -NoProfile -File scripts/scenario.ps1 \
+            -Scenario "$SCENARIO" -RunDir "$root" -Port "$port" -Seed 12345 \
+            -ViewDistance 4 -SimulationDistance 4 -Exe "$host" -BotExe "$bot" \
+            -Keep -NoCache -FailFast > "$root/runner.log" 2>&1 || status=$?
+          # Only read ordinary result files in the original disposable directory.
+          # Bound the receipts before hashing or printing any candidate output.
+          if test -L run || test -L "$root" || ! test -d "$root" ||
+            test "$(realpath "$root")" != "$(realpath "$PWD")/$root" ||
+            ! test -f "$root/runner.log" || test -L "$root/runner.log" ||
+            test "$(stat -c %h "$root/runner.log")" != 1 ||
+            test "$(stat -c %s "$root/runner.log")" -gt 67108864; then
+            echo "Unsafe or oversized runner receipt" >&2
+            exit 1
+          fi
+          # Stock hosts may omit the zero-mod summary. No staged packages or positive
+          # module receipts are accepted instead of requiring a non-existent zero log.
+          if test -L "$root/mods" ||
+            { test -d "$root/mods" && test -n "$(find "$root/mods" -mindepth 1 -print -quit)"; } ||
+            grep -Eq '\[mods\] SHA256|moddedmc: loaded [1-9][0-9]* mods in ' "$root/runner.log"; then
+            echo "Non-stock module evidence in the stock scenario" >&2
+            status=1
+          fi
+          if test -f "$root/scenario.log" && ! test -L "$root/scenario.log" &&
+            test "$(stat -c %h "$root/scenario.log")" = 1 &&
+            test "$(stat -c %s "$root/scenario.log")" -le 67108864; then
+            sha256sum "$root/scenario.log" >> "$GITHUB_STEP_SUMMARY"
+            if grep -Eq '\[mods\] SHA256|moddedmc: loaded [1-9][0-9]* mods in ' "$root/scenario.log"; then
+              status=1
+            fi
+          else
+            status=1
+          fi
+          sha256sum "$root/runner.log" >> "$GITHUB_STEP_SUMMARY"
+          tail -n 60 "$root/runner.log" | cut -c1-500
+          printf '\nScenario exit: %s\n' "$status" >> "$GITHUB_STEP_SUMMARY"
+          # No artifacts, world uploads, publication, retries or cache saves.
+          exit "$status"
