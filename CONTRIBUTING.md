@@ -34,6 +34,6 @@ Use the harness’s single graphical slot and isolated offline profile. Leave th
 
 ## Open a pull request
 
-Use the [template](.github/pull_request_template.md) and a scoped title such as `fix(host): preserve counter state after restart`. Link the issue and any approval. Include exact commands, results and skipped checks. Attach screenshots or video to the PR. Review and take responsibility for every line, including assisted work. Use your own name without agent attribution or co-author lines.
+Use the [template](.github/pull_request_template.md) and a scoped title such as `fix(host): preserve counter state after restart`. Link the issue and any approval. Include exact commands, results and skipped checks. Attach screenshots or video for visible changes. Review every line. Authorized agents can publish and merge on this fork using the configured Git identity.
 
-Keep at most three PRs open. Resolve conflicts promptly. Inactive conflicting PRs may close after seven days. The required **Check** runs applicable jobs. Outside contributions need maintainer review of the current head. Be kind, respond to feedback and avoid repeated pings.
+Limit open PRs to three per author except bots and exempt maintainers. Resolve conflicts promptly. Inactive conflicts may close after seven days. **Check** runs required jobs. Outside PRs need maintainer review of the current head. Avoid repeated pings.
