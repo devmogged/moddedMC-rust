@@ -1,0 +1,376 @@
+# Actual old graphical Storage display category loss and ordinary Backpack personal template access overwrite.
+# Reuse exactly the two previously qualified released Core-format datapack presets. Real portable export creates an in-range display preset; no source or saved inventory editing.
+properties save-player-data=true
+seed 621
+area 1024 98 1024 1039 107 1039
+gamerules deterministic
+world-file ../fixtures/sophisticated-backpack-display/pack.mcmeta datapacks/backpack_display/pack.mcmeta
+world-file ../fixtures/sophisticated-backpack-display/data/backpack_display/sophisticated_settingstemplates/display_only.snbt datapacks/backpack_display/data/backpack_display/sophisticated_settingstemplates/display_only.snbt
+world-file ../fixtures/sophisticated-backpack-display/data/backpack_display/sophisticated_settingstemplates/trail_marker.snbt datapacks/backpack_display/data/backpack_display/sophisticated_settingstemplates/trail_marker.snbt
+start
+cmd datapack enable "file/backpack_display" last
+expect Enabling data pack|already enabled
+cmd difficulty peaceful
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 105 1039 minecraft:air
+cmd setworldspawn 1028 100 1030
+client join {"timeout_ms":300000}
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[1028.5,100,1030.5],"yaw":180,"pitch":26}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 if block 1028 99 1030 minecraft:smooth_stone if block 1028 100 1030 minecraft:air if block 1028 101 1030 minecraft:air if block 1035 99 1030 minecraft:smooth_stone if block 1035 100 1030 minecraft:air if block 1035 101 1030 minecraft:air run say DISPLAY_TRAVEL_ARENA
+expect \bDISPLAY_TRAVEL_ARENA$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:copper_barrel
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:backpack[minecraft:custom_data={DisplayTravelBag:1531}]
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_data={DisplayPaid:871}] 2
+cmd item replace entity TestClient hotbar.5 with minecraft:gold_ingot[minecraft:custom_data={DisplayTravelCargo:1532}] 5
+cmd item replace entity TestClient hotbar.6 with minecraft:emerald[minecraft:custom_data={DisplayPaid:871}] 3
+cmd item replace entity TestClient hotbar.7 with minecraft:emerald[minecraft:custom_data={DisplayPaid:872}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{DisplayTravelBag:1531}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayTravelCargo:1532}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:872}}}] if block 1028 99 1028 minecraft:smooth_stone if block 1028 100 1028 minecraft:air run say DISPLAY_TRAVEL_SHELL_PAYER
+expect \bDISPLAY_TRAVEL_SHELL_PAYER$
+client look_at {"pos":[1028.5,99.99,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,99,1028]}
+client-step 24 use {"ticks":1}
+cmd execute if block 1028 100 1028 sophisticatedstorage:copper_barrel[facing=south] unless data entity TestClient Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data block 1028 100 1028 Items[0] run say DISPLAY_TRAVEL_SHELL_PAID
+expect \bDISPLAY_TRAVEL_SHELL_PAID$
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,100.5,1028.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/86/count","equals":5}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":86,"button":0}
+client-step 16 slot_click {"slot":4,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/4/count","equals":5}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/86/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1028 100 1028 Items[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayTravelCargo:1532}}}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:872}}}] run say DISPLAY_TRAVEL_STORAGE_GOLD_PAID
+expect \bDISPLAY_TRAVEL_STORAGE_GOLD_PAID$
+client-step 16 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+client-step 16 screen_click {"dx":54,"dy":5,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:pink_dye"}
+client-step 16 slot_click {"slot":4,"button":0}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Personal storage templates"}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: backpack_display: Trail Marker"}
+client assert_result {"pointer":"/slots/28/count","equals":0}
+cmd execute if data block 1028 100 1028 Items[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayTravelCargo:1532}}}] if data block 1028 100 1028 {"sophisticatedstorage:noSortSlots":[I;4],"sophisticatedstorage:noSortColor":"pink"} unless data block 1028 100 1028 Items[{Slot:1b}] positioned 1028.5 100 1028.5 unless entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:871}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}] run say DISPLAY_TRAVEL_STORAGE_OLD_PURE_HIDDEN
+expect \bDISPLAY_TRAVEL_STORAGE_OLD_PURE_HIDDEN$
+client close_screen
+# On the same owner's actual paid portable carrier, both original presets are available.
+client hotbar_select {"slot":3}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,105.5,1030.5]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client-step 16 slot_click {"slot":50,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Personal settings templates"}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: backpack_display: Display Only"}
+client read_screen {"tooltip_slot":28}
+client assert_result {"pointer":"/slots/28/tooltip/0","equals":"Datapack: backpack_display: Trail Marker"}
+client-step 16 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:item_frame"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Memory settings (1)"}
+client-step 16 slot_click {"slot":52,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Display | slot 3 | 45 degrees | depth 0 | color 11"}
+client close_screen
+# The existing portable mixed template clips the original oversize slot 99; its later real export has the valid in-range slot 1 only.
+client hotbar_select {"slot":3}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,105.5,1030.5]}
+client-step 20 use {"ticks":1}
+client-step 16 slot_click {"slot":50,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"tooltip_slot":28}
+client assert_result {"pointer":"/slots/28/tooltip/0","equals":"Datapack: backpack_display: Trail Marker"}
+client-step 16 slot_click {"slot":28,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Memory settings (1)"}
+client-step 16 slot_click {"slot":45,"button":0}
+client-step 16 slot_click {"slot":51,"button":0}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/title","equals":"No-sort settings (1)"}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lime_dye"}
+client-step 16 screen_click {"dx":36,"dy":16,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:pink_dye"}
+client-step 16 slot_click {"slot":4,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Personal settings templates"}
+client-step 16 slot_click {"slot":18,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:enchanted_book"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+# Actual public -> save numbered -> private -> apply. Released MainSettingsCategory.overwriteWith is a NOOP; exact old incorrectly restores public.
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Memory settings (1)"}
+client read_screen {"tooltip_slot":53}
+client assert_result {"pointer":"/slots/53/tooltip/0","equals":"Allow other players to open this worn backpack"}
+client-step 16 slot_click {"slot":53,"button":0}
+client read_screen {"tooltip_slot":53}
+client assert_result {"pointer":"/slots/53/tooltip/0","equals":"Keep this worn backpack private"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{DisplayTravelBag:1531}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:872}}}] if data block 1028 100 1028 Items[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayTravelCargo:1532}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}] run say DISPLAY_TRAVEL_PRIVATE_BEFORE_APPLY
+expect \bDISPLAY_TRAVEL_PRIVATE_BEFORE_APPLY$
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Personal settings templates"}
+client-step 16 slot_click {"slot":9,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Preview template 1"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Memory settings (1)"}
+client read_screen {"tooltip_slot":53}
+client assert_result {"pointer":"/slots/53/tooltip/0","equals":"Allow other players to open this worn backpack"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{DisplayTravelBag:1531}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:872}}}] if data block 1028 100 1028 Items[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayTravelCargo:1532}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}] run say DISPLAY_TRAVEL_OLD_GLOBAL_ACCESS_RESET
+expect \bDISPLAY_TRAVEL_OLD_GLOBAL_ACCESS_RESET$
+# Owner reselects private after observing the old violation; no other player is granted permission. Verify the retained display and export exact live settings.
+client-step 16 slot_click {"slot":53,"button":0}
+client read_screen {"tooltip_slot":53}
+client assert_result {"pointer":"/slots/53/tooltip/0","equals":"Keep this worn backpack private"}
+client-step 16 slot_click {"slot":52,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Display | slot 2 | 90 degrees | depth 3 | color 4"}
+client close_screen
+client hotbar_select {"slot":3}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,105.5,1030.5]}
+client-step 20 use {"ticks":1}
+client-step 16 slot_click {"slot":50,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"tooltip_slot":50}
+client assert_result {"pointer":"/slots/50/tooltip/0","equals":"Export current settings to the world's datapack"}
+client-step 16 slot_click {"slot":50,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Export Backpack settings"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Display Travel"}
+client-step 20 screen_click {"dx":58,"dy":-90}
+client read_screen {"tooltip_slot":29}
+client assert_result {"pointer":"/slots/29/tooltip/0","equals":"Datapack: testclient_soph_templates: Display Travel"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{DisplayTravelBag:1531}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:872}}}] if data block 1028 100 1028 Items[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayTravelCargo:1532}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}] run say DISPLAY_TRAVEL_PORTABLE_EXPORT_UNSPENT
+expect \bDISPLAY_TRAVEL_PORTABLE_EXPORT_UNSPENT$
+# Apply the newly published valid in-range portable display preset on the actual Storage barrel. Old memory and No Sort update, but display is omitted.
+client camera {"pos":[1028.5,100,1030.5],"yaw":180,"pitch":26}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,100.5,1028.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 20 use {"ticks":1}
+client-step 16 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: backpack_display: Trail Marker"}
+client read_screen {"tooltip_slot":28}
+client assert_result {"pointer":"/slots/28/tooltip/0","equals":"Datapack: testclient_soph_templates: Display Travel"}
+client-step 16 slot_click {"slot":28,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client close_screen
+client-step 20 wait_ticks {"ticks":18}
+cmd execute if block 1028 100 1028 sophisticatedstorage:copper_barrel[facing=south] if data block 1028 100 1028 {"sophisticatedstorage:memoryExact":1b,"sophisticatedstorage:memorySlots":{"1":{components:{"minecraft:custom_data":{DisplayPaid:871}}}},"sophisticatedstorage:noSortSlots":[I;4],"sophisticatedstorage:noSortColor":"pink"} if data block 1028 100 1028 Items[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayTravelCargo:1532}}}] unless data block 1028 100 1028 Items[{Slot:1b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:872}}}] positioned 1028.5 100 1028.5 unless entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:871}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}] run say DISPLAY_TRAVEL_OLD_STORAGE_MEMORY_ONLY
+expect \bDISPLAY_TRAVEL_OLD_STORAGE_MEMORY_ONLY$
+# Export this same real Storage's live settings as a second owned file; after the run the two actual save-local SNBT files prove portable display vs old omitted Storage category.
+client look_at {"pos":[1028.5,100.5,1028.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 20 use {"ticks":1}
+client-step 16 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"tooltip_slot":50}
+client assert_result {"pointer":"/slots/50/tooltip/0","equals":"Export current settings to the world's datapack"}
+client-step 16 slot_click {"slot":50,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Export Storage settings"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Display Storage"}
+client-step 20 screen_click {"dx":58,"dy":-90}
+client read_screen {"tooltip_slot":28}
+client assert_result {"pointer":"/slots/28/tooltip/0","equals":"Datapack: testclient_soph_templates: Display Storage"}
+client read_screen {"tooltip_slot":29}
+client assert_result {"pointer":"/slots/29/tooltip/0","equals":"Datapack: testclient_soph_templates: Display Travel"}
+client close_screen
+# Genuine wrong component refusal then exact physical emerald payment. The old barrel still cannot render its selected real cargo.
+client look_at {"pos":[1028.5,100.5,1028.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/88/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":88,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":88,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":85,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 20 wait_ticks {"ticks":18}
+cmd execute if data block 1028 100 1028 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data block 1028 100 1028 Items[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayTravelCargo:1532}}}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:872}}}] positioned 1028.5 100 1028.5 unless entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:871}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}] run say DISPLAY_TRAVEL_OLD_STORAGE_PAID_CARGO_HIDDEN
+expect \bDISPLAY_TRAVEL_OLD_STORAGE_PAID_CARGO_HIDDEN$
+# Real portable positive: pay the same marked Backpack into its own separate place. Memory render is not inventory.
+client camera {"pos":[1035.5,100,1030.5],"yaw":180,"pitch":26}
+client hotbar_select {"slot":3}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{DisplayTravelBag:1531}}}] if block 1035 99 1028 minecraft:smooth_stone if block 1035 100 1028 minecraft:air run say DISPLAY_TRAVEL_BAG_PLACEMENT_PAYER
+expect \bDISPLAY_TRAVEL_BAG_PLACEMENT_PAYER$
+client-step 8 sneak {"ticks":4,"phase":"hold"}
+client look_at {"pos":[1035.5,99.99,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1035,99,1028]}
+client-step 24 use {"ticks":1}
+client-step 6 sneak {"ticks":1,"phase":"release"}
+client-step 20 wait_ticks {"ticks":18}
+cmd execute if block 1035 100 1028 sophisticatedbackpacks:backpack_block if data block 1035 100 1028 carrier{id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{DisplayTravelBag:1531}}} unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:backpack"}] if data block 1028 100 1028 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data block 1028 100 1028 Items[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayTravelCargo:1532}}}] positioned 1035.5 100 1028.5 if entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:871}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}] run say DISPLAY_TRAVEL_BAG_PAID_VISIBLE
+expect \bDISPLAY_TRAVEL_BAG_PAID_VISIBLE$
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1035.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1035,100,1028]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[1035.5,100,1030.5],"yaw":180,"pitch":26}
+client-step 22 wait_ticks {"ticks":20}
+cmd execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 if block 1028 99 1030 minecraft:smooth_stone if block 1028 100 1030 minecraft:air if block 1028 101 1030 minecraft:air if block 1035 99 1030 minecraft:smooth_stone if block 1035 100 1030 minecraft:air if block 1035 101 1030 minecraft:air run say DISPLAY_TRAVEL_COLD_ARENA
+expect \bDISPLAY_TRAVEL_COLD_ARENA$
+cmd execute if data block 1028 100 1028 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data block 1028 100 1028 Items[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayTravelCargo:1532}}}] if data block 1028 100 1028 {"sophisticatedstorage:memoryExact":1b,"sophisticatedstorage:memorySlots":{"1":{components:{"minecraft:custom_data":{DisplayPaid:871}}}},"sophisticatedstorage:noSortSlots":[I;4],"sophisticatedstorage:noSortColor":"pink"} if data block 1035 100 1028 carrier{id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{DisplayTravelBag:1531}}} if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:872}}}] positioned 1028.5 100 1028.5 unless entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:871}}}}] positioned 1035.5 100 1028.5 if entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:871}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}] run say DISPLAY_TRAVEL_COLD_STORAGE_HIDDEN_BAG_VISIBLE
+expect \bDISPLAY_TRAVEL_COLD_STORAGE_HIDDEN_BAG_VISIBLE$
+# The same memory-bearing bag accepts and returns its own three after a genuine cold restart; ghost sample never pays.
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1035.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1035,100,1028]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/87/count","equals":3}
+client-step 16 slot_click {"slot":87,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":87,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/87/count","equals":3}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:872}}}] if data block 1028 100 1028 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data block 1028 100 1028 Items[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayTravelCargo:1532}}}] positioned 1035.5 100 1028.5 if entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:871}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}] run say DISPLAY_TRAVEL_COLD_PORTABLE_CARGO_RETURN
+expect \bDISPLAY_TRAVEL_COLD_PORTABLE_CARGO_RETURN$
+client camera {"pos":[1028.5,100,1030.5],"yaw":180,"pitch":26}
+client look_at {"pos":[1028.5,100.5,1028.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/4/count","equals":5}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":85,"button":0}
+client-step 16 slot_click {"slot":4,"button":0}
+client-step 16 slot_click {"slot":86,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/85/count","equals":2}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/86/count","equals":5}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute if block 1028 100 1028 sophisticatedstorage:copper_barrel[facing=south] unless data block 1028 100 1028 Items[0] if data block 1035 100 1028 carrier{id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{DisplayTravelBag:1531}}} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayTravelCargo:1532}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{DisplayPaid:871}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:872}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:copper_barrel"}] positioned 1028.5 100 1028.5 unless entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:871}}}}] positioned 1035.5 100 1028.5 if entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:871}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}] run say DISPLAY_TRAVEL_FINAL_PAID_NO_COPY
+expect \bDISPLAY_TRAVEL_FINAL_PAID_NO_COPY$
+cmd clear TestClient minecraft:emerald 0
+expect Found 6 matching item
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 5 matching item
+client assert_no_render_errors
+client disconnect
+stop

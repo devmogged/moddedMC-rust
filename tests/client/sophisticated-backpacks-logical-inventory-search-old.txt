@@ -1,0 +1,482 @@
+# Real carried Backpack multi-page Survival search: existing visible-page discriminator.
+seed 20261226
+area 1024 99 1024 1039 104 1039
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 run say BP_LOGICAL_ARENA_LOADED
+expect ^.*BP_LOGICAL_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setworldspawn 1028 100 1025
+tick 20
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={LogicalShell:1711}]
+cmd item replace entity TestClient hotbar.5 with minecraft:emerald[minecraft:custom_name="Pocket Gem",minecraft:lore=["Field kit"],minecraft:custom_data={LogicalSample:1701}] 46
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_name="Pocket Gem",minecraft:lore=["Field kit"],minecraft:custom_data={LogicalSample:1702}] 2
+cmd item replace entity TestClient hotbar.6 with minecraft:iron_ingot[minecraft:custom_name="Camp iron",minecraft:lore=["Field kit"],minecraft:custom_data={LogicalSample:1703}] 3
+cmd item replace entity TestClient hotbar.7 with sophisticatedbackpacks:upgrade_base[minecraft:custom_name="Pocket Gem",minecraft:lore=["Field kit"],minecraft:custom_data={LogicalSample:1704}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:gold_ingot[minecraft:custom_name="Pocket Gem",minecraft:lore=["Camp kit"],minecraft:custom_data={LogicalSample:1705}] 4
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:46,components:{"minecraft:custom_data":{LogicalSample:1701}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{LogicalSample:1702}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{LogicalSample:1703}}},{Slot:7b,id:"sophisticatedbackpacks:upgrade_base",count:1,components:{"minecraft:custom_data":{LogicalSample:1704}}},{Slot:2b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{LogicalSample:1705}}}] run say BP_LOGICAL_REAL_PAYERS
+expect ^.*BP_LOGICAL_REAL_PAYERS$
+cmd tp TestClient 1028.5 100 1025.5 0 25
+client wait_position {"pos":[1028.5,100,1025.5],"tolerance":0.3}
+client wait_chunks {}
+client hotbar_select {"slot":3}
+client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client-step 42 wait_ticks {"ticks":40}
+client read_screen {}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/53/count","equals":1}
+client-step 10 slot_click {"slot":86,"button":0}
+client-step 10 slot_click {"slot":0,"button":1}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 slot_click {"slot":5,"button":1}
+client-step 10 slot_click {"slot":6,"button":1}
+client-step 10 slot_click {"slot":7,"button":1}
+client-step 10 slot_click {"slot":8,"button":1}
+client-step 10 slot_click {"slot":9,"button":1}
+client-step 10 slot_click {"slot":10,"button":1}
+client-step 10 slot_click {"slot":11,"button":1}
+client-step 10 slot_click {"slot":12,"button":1}
+client-step 10 slot_click {"slot":13,"button":1}
+client-step 10 slot_click {"slot":14,"button":1}
+client-step 10 slot_click {"slot":15,"button":1}
+client-step 10 slot_click {"slot":16,"button":1}
+client-step 10 slot_click {"slot":17,"button":1}
+client-step 10 slot_click {"slot":18,"button":1}
+client-step 10 slot_click {"slot":19,"button":1}
+client-step 10 slot_click {"slot":20,"button":1}
+client-step 10 slot_click {"slot":21,"button":1}
+client-step 10 slot_click {"slot":22,"button":1}
+client-step 10 slot_click {"slot":23,"button":1}
+client-step 10 slot_click {"slot":24,"button":1}
+client-step 10 slot_click {"slot":25,"button":1}
+client-step 10 slot_click {"slot":26,"button":1}
+client-step 10 slot_click {"slot":27,"button":1}
+client-step 10 slot_click {"slot":28,"button":1}
+client-step 10 slot_click {"slot":29,"button":1}
+client-step 10 slot_click {"slot":30,"button":1}
+client-step 10 slot_click {"slot":31,"button":1}
+client-step 10 slot_click {"slot":32,"button":1}
+client-step 10 slot_click {"slot":33,"button":1}
+client-step 10 slot_click {"slot":34,"button":1}
+client-step 10 slot_click {"slot":35,"button":1}
+client-step 10 slot_click {"slot":36,"button":1}
+client-step 10 slot_click {"slot":37,"button":1}
+client-step 10 slot_click {"slot":38,"button":1}
+client-step 10 slot_click {"slot":39,"button":1}
+client-step 10 slot_click {"slot":40,"button":1}
+client-step 10 slot_click {"slot":41,"button":1}
+client-step 10 slot_click {"slot":42,"button":1}
+client-step 10 slot_click {"slot":43,"button":1}
+client-step 10 slot_click {"slot":86,"button":0}
+client-step 10 slot_click {"slot":87,"button":0}
+client-step 10 slot_click {"slot":44,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/44/count","equals":3}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/86/count","equals":2}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 10 slot_click {"slot":53,"button":0}
+client-step 26 wait_ticks {"ticks":24}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 10 slot_click {"slot":86,"button":0}
+client-step 10 slot_click {"slot":0,"button":1}
+client-step 10 slot_click {"slot":3,"button":0}
+client-step 10 slot_click {"slot":88,"button":0}
+client-step 10 slot_click {"slot":4,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 10 slot_click {"slot":53,"button":0}
+client-step 26 wait_ticks {"ticks":24}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 10 slot_click {"slot":85,"button":0}
+client-step 10 slot_click {"slot":0,"button":1}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":83,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":4}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen {}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,x=1024,y=99,z=1024,dx=15,dy=6,dz=15] run say BP_LOGICAL_ALL_SOURCES_PAID
+expect ^.*BP_LOGICAL_ALL_SOURCES_PAID$
+cmd tp TestClient 1028.5 100 1025.5 0 25
+client wait_position {"pos":[1028.5,100,1025.5],"tolerance":0.3}
+client wait_chunks {}
+client hotbar_select {"slot":3}
+client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client-step 42 wait_ticks {"ticks":40}
+client read_screen {}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/53/count","equals":1}
+client screen_click {"dx":-45,"dy":-104}
+client type_text {"text":"@minecraft #field pocket"}
+client-step 66 wait_ticks {"ticks":64}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"@minecraft #field pocket"}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/44/active","equals":false}
+client screen_click {"dx":-45,"dy":-104,"button":1}
+client-step 50 wait_ticks {"ticks":48}
+client-step 10 slot_click {"slot":53,"button":0}
+client-step 26 wait_ticks {"ticks":24}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 slot_click {"slot":86,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LogicalSample:1701}}}] unless entity @e[type=minecraft:item,x=1024,y=99,z=1024,dx=15,dy=6,dz=15] run say BP_LOGICAL_FIRST_MARK_PAID
+expect ^.*BP_LOGICAL_FIRST_MARK_PAID$
+client-step 10 slot_click {"slot":53,"button":0}
+client-step 26 wait_ticks {"ticks":24}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":85,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LogicalSample:1702}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LogicalSample:1701}}}] unless entity @e[type=minecraft:item,x=1024,y=99,z=1024,dx=15,dy=6,dz=15] run say BP_LOGICAL_LATE_MARK_PAID
+expect ^.*BP_LOGICAL_LATE_MARK_PAID$
+client close_screen {}
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LogicalSample:1702}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LogicalSample:1701}}}] unless entity @e[type=minecraft:item,x=1024,y=99,z=1024,dx=15,dy=6,dz=15] run say BP_LOGICAL_COLD_PHYSICAL
+expect ^.*BP_LOGICAL_COLD_PHYSICAL$
+cmd tp TestClient 1028.5 100 1025.5 0 25
+client wait_position {"pos":[1028.5,100,1025.5],"tolerance":0.3}
+client wait_chunks {}
+client hotbar_select {"slot":3}
+client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client-step 42 wait_ticks {"ticks":40}
+client read_screen {}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/53/count","equals":1}
+client-step 10 slot_click {"slot":53,"button":0}
+client-step 26 wait_ticks {"ticks":24}
+client read_screen {}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client-step 10 slot_click {"slot":53,"button":0}
+client-step 26 wait_ticks {"ticks":24}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 slot_click {"slot":85,"button":0}
+client close_screen {}
+cmd tp TestClient 1028.5 100 1025.5 0 25
+client wait_position {"pos":[1028.5,100,1025.5],"tolerance":0.3}
+client wait_chunks {}
+client hotbar_select {"slot":3}
+client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client-step 42 wait_ticks {"ticks":40}
+client read_screen {}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/53/count","equals":1}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/19/count","equals":1}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/21/count","equals":1}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/22/count","equals":1}
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/23/count","equals":1}
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/24/count","equals":1}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/25/count","equals":1}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/26/count","equals":1}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/29/count","equals":1}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/31/count","equals":1}
+client assert_result {"pointer":"/slots/32/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/32/count","equals":1}
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client assert_result {"pointer":"/slots/34/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/34/count","equals":1}
+client assert_result {"pointer":"/slots/35/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/35/count","equals":1}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/40/count","equals":1}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/42/count","equals":1}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/44/count","equals":3}
+client-step 10 slot_click {"slot":53,"button":0}
+client-step 26 wait_ticks {"ticks":24}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/7/count","equals":0}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/8/count","equals":0}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/11/count","equals":0}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/12/count","equals":0}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/13/count","equals":0}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/15/count","equals":0}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/16/count","equals":0}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/17/count","equals":0}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/18/count","equals":0}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/19/count","equals":0}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/20/count","equals":0}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/21/count","equals":0}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/22/count","equals":0}
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/23/count","equals":0}
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/24/count","equals":0}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/25/count","equals":0}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/26/count","equals":0}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/27/count","equals":0}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/29/count","equals":0}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/30/count","equals":0}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/31/count","equals":0}
+client assert_result {"pointer":"/slots/32/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/32/count","equals":0}
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/33/count","equals":0}
+client assert_result {"pointer":"/slots/34/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/34/count","equals":0}
+client assert_result {"pointer":"/slots/35/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/35/count","equals":0}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/37/count","equals":0}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/38/count","equals":0}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/39/count","equals":0}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/40/count","equals":0}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/41/count","equals":0}
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/42/count","equals":0}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/43/count","equals":0}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/44/count","equals":0}
+client-step 10 slot_click {"slot":53,"button":0}
+client-step 26 wait_ticks {"ticks":24}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":4}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/7/count","equals":0}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/8/count","equals":0}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/11/count","equals":0}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/12/count","equals":0}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/13/count","equals":0}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/15/count","equals":0}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/16/count","equals":0}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/17/count","equals":0}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/18/count","equals":0}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/19/count","equals":0}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/20/count","equals":0}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/21/count","equals":0}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/22/count","equals":0}
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/23/count","equals":0}
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/24/count","equals":0}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/25/count","equals":0}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/26/count","equals":0}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/27/count","equals":0}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/29/count","equals":0}
+client close_screen {}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{LogicalSample:1702}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LogicalSample:1701}}}] unless entity @e[type=minecraft:item,x=1024,y=99,z=1024,dx=15,dy=6,dz=15] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LogicalShell:1711}}}] run say BP_LOGICAL_FINAL_PAID_NO_COPY
+expect ^.*BP_LOGICAL_FINAL_PAID_NO_COPY$
+cmd clear TestClient minecraft:emerald 0
+expect ^.*Found 3 matching item\(s\).*$
+client assert_no_render_errors
+client disconnect
+stop
