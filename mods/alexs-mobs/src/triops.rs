@@ -350,17 +350,27 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
     e.set_pitch(-(v.motion[1] as f32 * 2.2).to_degrees());
     s.save(m, e);
 }
+fn laying_column(
+    mut q: Pos,
+    floor: i32,
+    mut is_air: impl FnMut(Pos) -> bool,
+    mut is_water: impl FnMut(Pos) -> bool,
+) -> Option<Pos> {
+    while q.y > floor && is_air(Pos { y: q.y - 1, ..q }) {
+        q.y -= 1;
+    }
+    (q.y > floor && is_air(q) && is_water(Pos { y: q.y - 1, ..q })).then_some(q)
+}
+
 fn laying_site(w: World<'_>, p: Pos) -> Option<[f64; 3]> {
+    let floor = w.min_y()?;
     for _ in 0..10 {
-        let mut q = Pos {
+        let q = Pos {
             x: p.x + random(10) as i32 - 5,
             y: p.y + 10,
             z: p.z + random(10) as i32 - 5,
         };
-        while q.y > -64 && air(w, Pos { y: q.y - 1, ..q }) {
-            q.y -= 1;
-        }
-        if air(w, q) && water(w, Pos { y: q.y - 1, ..q }) {
+        if let Some(q) = laying_column(q, floor, |q| air(w, q), |q| water(w, q)) {
             return Some([q.x as f64 + 0.5, q.y as f64, q.z as f64 + 0.5]);
         }
     }
@@ -621,6 +631,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::FluidId)?;
     content::require()?.require_extension(WorldExtension::GameTime)?;
     content::require()?.require_extension(WorldExtension::MobWorldQueries)?;
+    content::require()?.require_extension(WorldExtension::DimensionMinimumY)?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -729,4 +740,67 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         None,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Pos, laying_column};
+
+    #[test]
+    fn egg_site_descent_reaches_water_below_the_old_overworld_floor() {
+        let start = Pos {
+            x: 1024,
+            y: -52,
+            z: 1032,
+        };
+        let water = |p: Pos| p.y == -88;
+        let air = |p: Pos| p.y > -88;
+        assert_eq!(laying_column(start, -64, air, water), None);
+        assert_eq!(
+            laying_column(start, -96, air, water),
+            Some(Pos { y: -87, ..start })
+        );
+        assert_eq!(
+            laying_column(start, -64, |p| p.y > -60, |p| p.y == -60),
+            Some(Pos { y: -59, ..start })
+        );
+    }
+
+    #[test]
+    fn egg_site_descent_never_probes_below_the_build_floor() {
+        let start = Pos {
+            x: 1024,
+            y: 12,
+            z: 1032,
+        };
+        let mut air_reads = 0;
+        assert_eq!(
+            laying_column(
+                start,
+                0,
+                |p| {
+                    assert!(p.y >= 0);
+                    air_reads += 1;
+                    true
+                },
+                |_| panic!("an all-air column cannot supply water")
+            ),
+            None
+        );
+        assert_eq!(air_reads, 12);
+        assert_eq!(
+            laying_column(start, 0, |p| p.y > 0, |p| p.y == 0),
+            Some(Pos { y: 1, ..start })
+        );
+        assert_eq!(laying_column(start, 0, |p| p.y > 4, |_| false), None);
+        assert_eq!(
+            laying_column(
+                Pos { y: -1, ..start },
+                0,
+                |_| panic!("start below floor"),
+                |_| panic!("start below floor")
+            ),
+            None
+        );
+    }
 }
