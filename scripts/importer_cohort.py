@@ -7,7 +7,9 @@ import json
 import os
 from pathlib import Path
 import re
+import random
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -220,6 +222,52 @@ def engine_pin(root, revision):
     actual = nb.git(root / relative, "rev-parse", "HEAD").strip()
     require(actual == expected and not nb.git(root / relative, "status", "--porcelain", "--untracked-files=normal"),
             "unstaged or dirty engine dependency")
+
+
+_PWSH7_CACHE = {}
+
+
+def verify_pwsh7(pwsh, digest=None):
+    key = (str(pwsh), digest)
+    if key in _PWSH7_CACHE:
+        return _PWSH7_CACHE[key]
+    ver = subprocess.run([pwsh, "--version"], capture_output=True, text=True, timeout=20)
+    out = ver.stdout.strip()
+    match = re.fullmatch(r"(?:PowerShell\s+)?(7\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?)", out)
+    if ver.returncode or not match:
+        ver = subprocess.run([pwsh, "-NoProfile", "-NonInteractive", "-Command", "$PSVersionTable.PSVersion.ToString()"],
+                             capture_output=True, text=True, timeout=20)
+        match = re.fullmatch(r"(7\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?)", ver.stdout.strip())
+    require(not ver.returncode and match is not None, "stock supervisor needs approved PowerShell 7")
+    version = match[1]
+    _PWSH7_CACHE[key] = version
+    return version
+
+
+def pick_free_port_base(count, *, low=26000, high=48000):
+    """Find a contiguous block of `count` disjoint server/pack port pairs."""
+    span = max(1, count) * 2
+    candidates = list(range(low, high - span, 2))
+    random.shuffle(candidates)
+    for base in candidates[:256]:
+        sockets = []
+        ok = True
+        try:
+            for offset in range(span):
+                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                try:
+                    sock.bind(("127.0.0.1", base + offset))
+                    sockets.append(sock)
+                except OSError:
+                    sock.close()
+                    ok = False
+                    break
+            if ok:
+                return base
+        finally:
+            for sock in sockets:
+                sock.close()
+    raise RuntimeError(f"could not find {count} free port pairs in {low}..{high}")
 
 
 def stock_path(pwsh):
@@ -508,10 +556,7 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
         checked = prep(row, root, revision)
         if kind == "stock":
             harness, scenes, server, bot, mods, home, pwsh, verified_path = checked
-            ver = subprocess.run([pwsh, "-NoProfile", "-NonInteractive", "-Command", "$PSVersionTable.PSVersion.ToString()"],
-                                 capture_output=True, text=True, timeout=20)
-            require(not ver.returncode and re.fullmatch(r"7\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", ver.stdout.strip()),
-                    "stock supervisor needs approved PowerShell 7")
+            verify_pwsh7(pwsh, row["rig"]["pwsh"]["sha256"])
             # client.ps1 admits only cache/ children. Harness owns Xvfb and its authenticated display.
             cache = safe_path(root / "cache", directory=True)
             trial = cache / "importer-cohorts" / out.parent.name / row["id"]
@@ -752,7 +797,7 @@ def prepare_native(argv):
     parser.add_argument("--port-dir", help="reviewed Rust port for --jar")
     parser.add_argument("--against", help="previous JAR for an update")
     parser.add_argument("--select", action="append", default=[], help="handler or mechanic selector for --jar")
-    parser.add_argument("--port-number", type=int, required=True, help="first reserved server/pack port pair")
+    parser.add_argument("--port-number", type=int, default=None, help="first reserved server/pack port pair (auto-selected if omitted)")
     parser.add_argument("--server", required=True, type=Path)
     parser.add_argument("--bot", required=True, type=Path)
     parser.add_argument("--mods-directory", required=True, type=Path, help="exact immutable .mmc kit")
@@ -793,7 +838,8 @@ def prepare_native(argv):
         mods = args.mods_directory.resolve(strict=True)
         files = sorted(p for p in mods.iterdir() if p.suffix.lower() == ".mmc")
         require(files and all(nb.MOD.fullmatch(p.name) and p.is_file() for p in files), "invalid or empty kit")
-        cases = [dict(name=name, port=args.port_number + 2 * i, seed=nb.DEFAULT_SEED)
+        base_port = args.port_number if args.port_number is not None else pick_free_port_base(len(args.scenario))
+        cases = [dict(name=name, port=base_port + 2 * i, seed=nb.DEFAULT_SEED)
                  for i, name in enumerate(args.scenario)]
         interpreter = (args.pwsh or Path(sys.executable)).resolve(strict=True)
         kind, runner = ("pwsh", nb.RUNNER) if args.pwsh else ("python", nb.FAST_RUNNER)
@@ -815,7 +861,15 @@ def prepare_native(argv):
                 except ValueError as exc:
                     raise ValueError(f"{case['name']}: {exc}. Review for --pwsh or the ordinary runner") from exc
         existing = root / "run/native-batches" / digest_obj(manifest)
-        require(not existing.exists(), f"batch already claimed, inspect {existing}")
+        if existing.exists():
+            prior = "in_progress"
+            res_path = existing / "result.json"
+            if res_path.is_file():
+                try:
+                    prior = json.loads(res_path.read_bytes()).get("status", "unknown")
+                except (OSError, ValueError):
+                    prior = "unreadable"
+            raise ValueError(f"batch already claimed ({prior}), inspect {existing}")
         out.mkdir(parents=True, exist_ok=False)
         nb.put(out / "native.json", manifest)
         task = dict(id="native", kind="native", after=[], jobs=len(cases),
@@ -827,6 +881,99 @@ def prepare_native(argv):
         return 0
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         parser.exit(1, f"prepare-native: {error}\n")
+
+
+def prepare_stock(argv):
+    """Draft one reviewable stock-client cohort from explicit kit and rig pins."""
+    parser = argparse.ArgumentParser(description=prepare_stock.__doc__)
+    parser.add_argument("output", type=Path, help="new directory for cohort.json")
+    parser.add_argument("--scenario", action="append", required=True,
+                        help="trusted client fixture name relative to tests/client without .txt, repeat for a batch")
+    parser.add_argument("--port-number", type=int, default=None,
+                        help="first reserved server/pack port pair (auto-selected if omitted)")
+    parser.add_argument("--server", required=True, type=Path)
+    parser.add_argument("--bot", required=True, type=Path)
+    parser.add_argument("--mods-directory", required=True, type=Path, help="exact immutable .mmc kit")
+    parser.add_argument("--harness", required=True, type=Path, help="moddedmc-harness executable")
+    parser.add_argument("--gradle-home", required=True, type=Path, help="approved offline Gradle home")
+    parser.add_argument("--java", required=True, type=Path, help="pinned offline launcher JDK binary")
+    parser.add_argument("--pwsh", required=True, type=Path, help="approved PowerShell 7 binary")
+    parser.add_argument("--companion", required=True, type=Path, help="pinned moddedmc-companion jar")
+    parser.add_argument("--rigs", action="store_true", help="enable MODDEDMC_TESTKIT_RIGS=1")
+    parser.add_argument("--linux-natives", type=Path, default=None, help="optional pinned Linux native mirror zip")
+    parser.add_argument("--headless-audio", choices=("pulse",), default=None,
+                        help="optional explicit Linux headless software audio mode")
+    parser.add_argument("--asset-jar", action="append", type=Path, default=[])
+    args = parser.parse_args(argv)
+
+    def file_pin(path, *, executable=False):
+        path = path.resolve(strict=True)
+        require(path.is_file() and (not executable or os.access(path, os.X_OK)), f"not a usable file: {path}")
+        return dict(path=str(path), sha256=nb.sha(path))
+
+    try:
+        privacy_gate()
+        root = nb.ROOT
+        revision = nb.git(root, "rev-parse", "HEAD").decode().strip()
+        clean(root, revision)
+        out = safe_path(args.output.absolute(), directory=True)
+        require(not out.exists(), "choose a new output directory")
+        if out.is_relative_to(root):
+            ignored = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--", str(out / "cohort.json")])
+            require(ignored.returncode == 0, "use an ignored output under cache/ or a directory outside the checkout")
+        mods = args.mods_directory.resolve(strict=True)
+        files = sorted(p for p in mods.iterdir() if p.suffix.lower() == ".mmc")
+        require(files and all(nb.MOD.fullmatch(p.name) and p.is_file() for p in files), "invalid or empty kit")
+        assets = [file_pin(p) for p in args.asset_jar]
+        paths = [pin["path"] for pin in assets]
+        require(len(paths) == len(set(paths)) and all(os.pathsep not in p for p in paths), "invalid asset path list")
+        kit = dict(server=file_pin(args.server, executable=True),
+                   bot=file_pin(args.bot, executable=True),
+                   mods_directory=str(mods),
+                   packages={p.name: nb.sha(p) for p in files},
+                   asset_jars=assets)
+        rig = dict(gradle_home=str(args.gradle_home.resolve(strict=True)),
+                   java=file_pin(args.java, executable=True),
+                   pwsh=file_pin(args.pwsh, executable=True),
+                   companion=file_pin(args.companion))
+        if args.linux_natives is not None:
+            rig["linux_natives"] = file_pin(args.linux_natives)
+        if args.headless_audio is not None:
+            rig["headless_audio"] = args.headless_audio
+        harness = file_pin(args.harness, executable=True)
+        base_port = args.port_number if args.port_number is not None else pick_free_port_base(len(args.scenario))
+        tasks = []
+        used_ids = set()
+        for i, name in enumerate(args.scenario):
+            slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", name).strip("-")[:52] or f"case-{i + 1}"
+            tid = f"stock-{slug}"
+            if tid in used_ids:
+                tid = f"stock-{i + 1}-{slug[:46]}"
+            used_ids.add(tid)
+            tasks.append(dict(id=tid, kind="stock", after=[], scenario=name,
+                              port=base_port + 2 * i, kit=kit, harness=harness,
+                              rigs=bool(args.rigs), rig=rig))
+        plan = dict(version=1, revision=revision, tasks=tasks)
+        precheck(plan, 1)
+        for task in tasks:
+            prep(task, root, revision)
+        out.mkdir(parents=True, exist_ok=False)
+        plan_path = out / "cohort.json"
+        nb.put(plan_path, plan)
+        plan_sha = nb.sha(plan_path)
+        slots = min(3, len(tasks))
+        print(json.dumps(dict(
+            plan=str(plan_path),
+            sha256=plan_sha,
+            revision=revision,
+            tasks=[dict(id=t["id"], scenario=t["scenario"], port=t["port"]) for t in tasks],
+            packages=sorted(kit["packages"]),
+            run_command=f"python -B scripts/port_batch.py --run-cohort {plan_path} --sha256 {plan_sha}"
+                        + (f" --stock-slots {slots}" if slots > 1 else ""),
+        )))
+        return 0
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
+        parser.exit(1, f"prepare-stock: {error}\n")
 
 
 def main(argv):
