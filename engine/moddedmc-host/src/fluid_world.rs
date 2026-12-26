@@ -1,6 +1,7 @@
 //! Loaded fluid cells and scheduled ticks for drop-in mods.
 
 pub mod archive_bucket;
+pub mod guarded_debit;
 mod linked_cauldron;
 pub mod live_provider;
 pub mod stock_view;
