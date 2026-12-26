@@ -43,6 +43,7 @@ Steps:
 | Step | Meaning |
 | --- | --- |
 | `seed`, `area`, `gamerules`, `properties k=v` | Setup, before `start`. |
+| `datapack-file <source> <dest>` | Stage the same bounded authored JSON datapack file for both stock headless servers before boot. See below. |
 | `idmap <subject-id> <reference-id>` | Translate one fully qualified identifier for an oracle. Declare it before `start`. |
 | `start` / `stop` | Start both servers frozen at tick 0 and wait until ready; stop both. |
 | `cmd <line>` | The same console line on both. |
@@ -462,3 +463,53 @@ report the actual level at the retained emitter (15,299,8), across its seam
 (16,299,8), at the removed emitter (28,299,8), open sky (1,301,1) and under the
 roof (16,301,8). Record both artifacts' exact source/hash and any missing-data
 refusal or true mismatch; do not call a skipped or incomplete snapshot parity.
+
+## Authored headless datapack fixtures (#7)
+
+The headless comparison runner accepts `datapack-file <source> <dest>`
+before `start` only for non-oracle real-server pairs without subject mods.
+It does not enable the graphical client's `world-file`, `config-file` or
+`client-config-file` setup in headless scenarios. The source must resolve
+to an existing regular file under the scenario's canonical
+`tests/fixtures/` directory. Destinations are unique, relative lowercase
+plain paths of the form `<pack>/pack.mcmeta` or
+`<pack>/data/<namespace>/...json`. Every pack needs both metadata and a JSON
+resource. Files must be JSON objects with matching extensions (metadata
+must include a pack object); at most 16 files, 1 MiB per file and 4 MiB total.
+This is a trusted authored fixture scope, not arbitrary datapack loading or
+validation of all Minecraft resource schemas. No JAR/ZIP archives,
+arbitrary world/config files or external fixtures are staged.
+
+The runner resolves and reads all selected bytes once, before starting
+either server. Every fresh checkpoint stages those exact bytes in each
+server's new `world/datapacks/` tree without overwriting a pre-existing
+world. Neither server can change the other's staging inputs.
+
+The [synthetic Nether portal override](../tests/fixtures/ruined-portal-override/probe.txt)
+keeps the stock setup's values except `replace_with_blackstone: false`.
+It uses seed 20261120, requests the portal nearest (80, 48), checks that the
+authored pack is enabled and force-loads a bounded Nether region.
+It is deliberately outside `tests/harness/` run-all discovery: the source,
+parser and byte-staging tests do not constitute a successful generation
+comparison. Refs #7; custom setup block parity remains unverified.
+
+With an already provisioned verified stock 26.3 server JAR and matching
+native host, the manual procedure is:
+
+```sh
+moddedmc-harness run tests/fixtures/ruined-portal-override/probe.txt \
+  --reference vanilla:/approved/26.3/server.jar --subject /built/pack-dev \
+  --bot /built/moddedmc-bot --keep --json
+moddedmc-harness compare-blocks \
+  <report-directory>/checkpoint-1/reference/world/dimensions/minecraft/the_nether/region \
+  <report-directory>/checkpoint-1/subject/world/dimensions/minecraft/the_nether/region \
+  48 0 16 111 127 79
+```
+
+Require successful console acknowledgements, identical actual locate
+coordinates inside the force-loaded box, the expected portal/processor
+geometry and saved-region coverage before interpreting the block receipt.
+The block comparison includes surrounding Nether terrain; a difference
+outside the portal is not by itself a setup or processor defect. An enabled
+datapack alone does not prove that its override was applied. No actual
+custom portal placement or block-match claim follows from source staging.

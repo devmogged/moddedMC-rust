@@ -1,0 +1,47 @@
+# Manual synthetic datapack comparison for #7; not a qualified run-all fixture.
+# Both stock servers receive exactly the same authored override before boot.
+seed 20261120
+area 0 150 0 0 150 0
+gamerules deterministic
+datapack-file pack.mcmeta portal-probe/pack.mcmeta
+datapack-file ruined_portal_nether.json portal-probe/data/minecraft/worldgen/structure/ruined_portal_nether.json
+start
+cmd datapack list enabled
+expect \bfile/portal-probe\b
+cmd execute in minecraft:the_nether positioned 80 64 48 run locate structure minecraft:ruined_portal_nether
+expect The nearest minecraft:ruined_portal_nether is at \[-?[0-9]+, ~, -?[0-9]+\]
+cmd execute in minecraft:the_nether run forceload add 48 16 111 79
+tick 200
+cmd execute in minecraft:the_nether if loaded 48 64 16
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 48 64 32
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 48 64 48
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 48 64 64
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 64 64 16
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 64 64 32
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 64 64 48
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 64 64 64
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 80 64 16
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 80 64 32
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 80 64 48
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 80 64 64
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 96 64 16
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 96 64 32
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 96 64 48
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 96 64 64
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+stop
