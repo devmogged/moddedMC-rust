@@ -167,6 +167,61 @@ class CohortChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "v3 manifest requires python runner"):
             q.prep(bad_mismatch, self.repo, self.rev)
 
+
+    def test_cohort_stock_batch_precheck_and_parallel_stock_slots(self):
+        import threading
+        import importer_cohort as q
+
+        kit = {
+            "server": {"path": "/tmp/server", "sha256": "1" * 64},
+            "bot": {"path": "/tmp/bot", "sha256": "2" * 64},
+            "mods_directory": "/tmp/mods",
+            "packages": {"sample.mmc": "3" * 64},
+            "asset_jars": [],
+        }
+        rig = {
+            "gradle_home": "/tmp/gradle",
+            "java": {"path": "/tmp/java", "sha256": "4" * 64},
+            "pwsh": {"path": "/tmp/pwsh", "sha256": "5" * 64},
+            "companion": {"path": "/tmp/comp.jar", "sha256": "6" * 64},
+        }
+        harness = {"path": "/tmp/harness", "sha256": "7" * 64}
+        plan = {
+            "version": 1,
+            "revision": self.rev,
+            "tasks": [
+                {"id": "batch-a", "kind": "stock", "after": [], "scenarios": ["mod/s1", "mod/s2"],
+                 "port": 31000, "kit": kit, "harness": harness, "rigs": False, "rig": rig},
+                {"id": "batch-b", "kind": "stock", "after": [], "scenarios": ["mod/s3"],
+                 "port": 31004, "kit": kit, "harness": harness, "rigs": False, "rig": rig},
+            ],
+        }
+        tasks, ports = q.precheck(plan, 2)
+        self.assertEqual(ports, {31000, 31001, 31002, 31003, 31004, 31005})
+
+        bad_overlap = {
+            "version": 1,
+            "revision": self.rev,
+            "tasks": [
+                {"id": "batch-a", "kind": "stock", "after": [], "scenarios": ["mod/s1", "mod/s2"],
+                 "port": 31000, "kit": kit, "harness": harness, "rigs": False, "rig": rig},
+                {"id": "batch-b", "kind": "stock", "after": [], "scenario": "mod/s3",
+                 "port": 31002, "kit": kit, "harness": harness, "rigs": False, "rig": rig},
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "overlapping"):
+            q.precheck(bad_overlap, 2)
+
+        barrier = threading.Barrier(2, timeout=5)
+        updates = {}
+        def run(row):
+            barrier.wait()
+            return {"ok": True}
+        ok = q.drain(tasks, 2, run, lambda n, e: updates.setdefault(n, []).append(e), stock_slots=2)
+        self.assertTrue(ok)
+        self.assertEqual([e["status"] for e in updates["batch-a"]], ["eligible", "running", "passed"])
+        self.assertEqual([e["status"] for e in updates["batch-b"]], ["eligible", "running", "passed"])
+
     def test_cohort_duplicate_cannot_relaunch_after_unknown_result(self):
         import importer_cohort as q
         plan = dict(version=1, revision=self.rev, tasks=[dict(id="one", kind="check", package="absent", after=[])])

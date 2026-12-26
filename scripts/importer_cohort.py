@@ -15,7 +15,7 @@ import tomllib
 
 import native_batch as nb
 from port_clients import outcome
-from port_server import client_command
+from port_server import client_batch_command, client_command
 from port_jar import safe_path
 
 ID = re.compile(r"[a-z][a-z0-9_-]{0,79}")
@@ -69,6 +69,10 @@ def precheck(plan, width):
             runner_field = "python" if "python" in row else "pwsh"
             extra = " keep" if "keep" in row else ""
             nb.exact_keys(row, COMMON + " manifest " + runner_field + " jobs" + extra)
+        elif kind == "stock":
+            require(("scenario" in row) ^ ("scenarios" in row), "stock task requires exactly one of scenario or scenarios")
+            scene_field = "scenarios" if "scenarios" in row else "scenario"
+            nb.exact_keys(row, COMMON + " " + scene_field + " port kit harness rigs rig")
         else:
             nb.exact_keys(row, COMMON + " " + FIELDS[kind])
         require(type(row.get("keep", False)) is bool, "keep must be boolean")
@@ -83,8 +87,17 @@ def precheck(plan, width):
         if kind == "native":
             require(type(row["jobs"]) is int and 1 <= row["jobs"] <= width, "invalid native width")
         elif kind == "stock":
-            require(CLIENT.fullmatch(row["scenario"]) and type(row["rigs"]) is bool, "invalid client fixture")
-            reserve(ports, row["port"])
+            require(type(row["rigs"]) is bool, "invalid client fixture")
+            if "scenarios" in row:
+                scenes = row["scenarios"]
+                require(isinstance(scenes, list) and 1 <= len(scenes) <= 32
+                        and all(isinstance(s, str) and CLIENT.fullmatch(s) for s in scenes)
+                        and len(set(scenes)) == len(scenes), "invalid client fixture batch")
+                for i in range(len(scenes)):
+                    reserve(ports, row["port"] + 2 * i)
+            else:
+                require(isinstance(row["scenario"], str) and CLIENT.fullmatch(row["scenario"]), "invalid client fixture")
+                reserve(ports, row["port"])
         else:
             require(ID.fullmatch(row["package"]), "invalid crate name")
         tasks[name] = row
@@ -100,20 +113,25 @@ def reserve(used, n):
     used.update((n, n + 1))
 
 
-def resources(row, width, overlap_light):
+def resources(row, width, overlap_light, stock_slots=1):
     # The plan may never relax the machine's graphical or shared Cargo constraint.
     if row["kind"] == "native":
-        return row["jobs"], 0
+        return row["jobs"], 0, 0
+    if row["kind"] == "stock":
+        if stock_slots > 1:
+            return 0, 0, 1
+        return width, 1, 1
     if row["kind"] == "modules":
-        return (0 if overlap_light else width), 1
-    return width, 1
+        return (0 if overlap_light else width), 1, 0
+    return width, 1, 0
 
 
-def drain(tasks, width, run, update, initial=None, stopping=lambda: False, overlap_light=False):
+def drain(tasks, width, run, update, initial=None, stopping=lambda: False, overlap_light=False, stock_slots=1):
     """Fixed-order priority among READY tasks, backfill compatible work. Wait for completions, never poll."""
+    require(type(stock_slots) is int and 1 <= stock_slots <= 16, "stock_slots must be 1..=16")
     status = dict(initial or {})
     active, ready = {}, set()
-    used = [0, 0]
+    used = [0, 0, 0]
     def record(n, state, **fields):
         status[n] = state
         update(n, {"status": state, "at": time.time(), **fields})
@@ -136,13 +154,14 @@ def drain(tasks, width, run, update, initial=None, stopping=lambda: False, overl
                     update(n, {"status": "eligible", "at": time.time()})
                 if reserve_full:
                     continue
-                demand = resources(row, width, overlap_light)
-                if used[0] + demand[0] > width or used[1] + demand[1] > 1:
-                    if row["kind"] in ("stock", "check"):
+                demand = resources(row, width, overlap_light, stock_slots=stock_slots)
+                if used[0] + demand[0] > width or used[1] + demand[1] > 1 or used[2] + demand[2] > stock_slots:
+                    if row["kind"] in ("stock", "check") and stock_slots == 1:
                         reserve_full = True  # Do not keep backfilling Native ahead of a ready critical stock/check.
                     continue
                 used[0] += demand[0]
                 used[1] += demand[1]
+                used[2] += demand[2]
                 record(n, "running")
                 active[workers.submit(run, row)] = (n, demand)
             if active:
@@ -150,6 +169,7 @@ def drain(tasks, width, run, update, initial=None, stopping=lambda: False, overl
                     n, demand = active.pop(f)
                     used[0] -= demand[0]
                     used[1] -= demand[1]
+                    used[2] -= demand[2]
                     try:
                         result = f.result()
                         state = "passed" if result.pop("ok") else ("blocked" if result.pop("no_process", False) else "failed")
@@ -257,12 +277,16 @@ def prep(row, root, revision):
         candidate = pin(rig["companion"])
         require(candidate == (root / "companion/build/libs/moddedmc-companion-0.1.0.jar").resolve(strict=True),
                 "pinned Companion is not the launcher's actual selected artifact")
-        path = tracked(root, revision, "tests/client/" + row["scenario"] + ".txt")
-        stock_fixture_inputs(root, revision, path)
+        names = row["scenarios"] if "scenarios" in row else [row["scenario"]]
+        scenes = []
+        for name in names:
+            path = tracked(root, revision, "tests/client/" + name + ".txt")
+            stock_fixture_inputs(root, revision, path)
+            scenes.append(path)
         verified_path = stock_path(pwsh)
         tracked(root, revision, "scripts/client.ps1")
         tracked(root, revision, "companion/gradle/wrapper/gradle-wrapper.properties")
-        return harness, path, server, bot, mods, home, pwsh, verified_path
+        return harness, scenes, server, bot, mods, home, pwsh, verified_path
     tracked(root, revision, "mods/" + row["package"] + "/Cargo.toml")
     return pin(row["release"]) if kind == "modules" else None
 
@@ -311,7 +335,7 @@ def stock_boots(report, trial, kit, scene):
     return len(logs)
 
 
-def execute(row, admitted, out, root, revision):
+def execute(row, admitted, out, root, revision, stock_slots=1):
     kind = row["kind"]
     privacy_gate()
     log, err = out / "stdout.log", out / "stderr.log"
@@ -330,7 +354,7 @@ def execute(row, admitted, out, root, revision):
     else:
         checked = prep(row, root, revision)
         if kind == "stock":
-            harness, scene, server, bot, mods, home, pwsh, verified_path = checked
+            harness, scenes, server, bot, mods, home, pwsh, verified_path = checked
             ver = subprocess.run([pwsh, "-NoProfile", "-NonInteractive", "-Command", "$PSVersionTable.PSVersion.ToString()"],
                                  capture_output=True, text=True, timeout=20)
             require(not ver.returncode and re.fullmatch(r"7\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", ver.stdout.strip()),
@@ -340,11 +364,16 @@ def execute(row, admitted, out, root, revision):
             trial = cache / "importer-cohorts" / out.parent.name / row["id"]
             safe_path(trial, directory=True)
             trial.mkdir(parents=True, exist_ok=False)
-            cmd = client_command(harness, scene, server, bot, mods, row["port"], trial)
+            if "scenarios" in row:
+                cmd = client_batch_command(harness, scenes, server, bot, mods, row["port"], trial)
+            else:
+                cmd = client_command(harness, scenes[0], server, bot, mods, row["port"], trial)
             env.update(MODDEDMC_PACKAGED_ASSETS_ONLY="1", MODDEDMC_ASSET_JARS=os.pathsep, MMC_CLIENT_OFFLINE="1",
                        GRADLE_USER_HOME=str(home), MMC_CLIENT_WAIT="block",
                        MODDEDMC_TESTKIT_RIGS="1" if row["rigs"] else "0",
                        PATH=verified_path)
+            if stock_slots > 1:
+                env["MMC_CLIENT_SLOTS"] = str(stock_slots)
         elif kind == "modules":
             release = checked
             cmd = [sys.executable, "-B", str(root / "scripts/port_batch.py"), str(release), "--port-dir",
@@ -373,10 +402,24 @@ def execute(row, admitted, out, root, revision):
         if kind == "stock":
             prep(row, root, revision)  # Re-pin actual binaries, assets, package set and fixture.
             raw = json.loads(log.read_bytes())
-            data = outcome(raw, code)
-            if data["status"] == "passed":
-                data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scene)
-            result.update(ok=data["status"] == "passed", report=data)
+            if "scenarios" in row:
+                require(isinstance(raw, list) and len(raw) == len(scenes),
+                        "stock batch stdout did not return one report per scenario")
+                reports = []
+                all_passed = code == 0
+                for item, scene in zip(raw, scenes):
+                    data = outcome(item, 0 if item.get("passed") else (code or 1))
+                    if data["status"] == "passed":
+                        data["verified_package_boots"] = stock_boots(item, trial, row["kit"], scene)
+                    else:
+                        all_passed = False
+                    reports.append(data)
+                result.update(ok=all_passed, reports=reports)
+            else:
+                data = outcome(raw, code)
+                if data["status"] == "passed":
+                    data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scenes[0])
+                result.update(ok=data["status"] == "passed", report=data)
         elif kind == "modules":
             pin(row["release"])
             if code == 0:
@@ -391,7 +434,7 @@ def execute(row, admitted, out, root, revision):
     return result
 
 
-def dispatch(plan, width, root, overlap_light):
+def dispatch(plan, width, root, overlap_light, stock_slots=1):
     privacy_gate()
     tasks, ports = precheck(plan, width)
     out = root / "run/importer-cohorts" / digest_obj(plan)
@@ -432,9 +475,11 @@ def dispatch(plan, width, root, overlap_light):
                        for c in manifest["cases"]]
             elif row["kind"] == "stock":
                 kit, rig = row["kit"], row["rig"]
-                ids = [digest_obj(["stock", plan["revision"], row["scenario"], kit["packages"], row["rigs"],
+                scene_names = row["scenarios"] if "scenarios" in row else [row["scenario"]]
+                ids = [digest_obj(["stock", plan["revision"], s, kit["packages"], row["rigs"],
                        row["harness"]["sha256"], kit["server"]["sha256"], kit["bot"]["sha256"],
-                       rig["java"]["sha256"], rig["pwsh"]["sha256"], rig["companion"]["sha256"]])]
+                       rig["java"]["sha256"], rig["pwsh"]["sha256"], rig["companion"]["sha256"]])
+                       for s in scene_names]
             else:
                 ids = [digest_obj([row["kind"], row["package"], row.get("release", {}).get("sha256")])]
             require(not operations.intersection(ids), "duplicate semantic case on the same inputs")
@@ -447,14 +492,14 @@ def dispatch(plan, width, root, overlap_light):
     def work(row):
         node = out / row["id"]
         try:
-            return execute(row, admitted[row["id"]], node, root, plan["revision"])
+            return execute(row, admitted[row["id"]], node, root, plan["revision"], stock_slots=stock_slots)
         except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
             return {"ok": False, "no_process": not (node / "process.json").is_file(), "reason": str(error)[:1000]}
     import signal
     stop = []
     old = {s: signal.signal(s, lambda *_: stop.append(True)) for s in (signal.SIGTERM, signal.SIGINT)}
     try:
-        ok = drain(tasks, width, work, update, initial, lambda: bool(stop), overlap_light)
+        ok = drain(tasks, width, work, update, initial, lambda: bool(stop), overlap_light, stock_slots=stock_slots)
         nb.put(out / "result.json", {"status": "passed" if ok and not stop else "not_passed", "tasks": states})
         return int(not ok or bool(stop))
     finally:
@@ -468,8 +513,9 @@ def main(argv):
     parser.add_argument("--sha256", required=True, help="independently reviewed local cohort digest")
     parser.add_argument("--native-slots", type=int, default=1, help="measured compatible Native width")
     parser.add_argument("--overlap-modules", action="store_true", help="allow one measured light read-only codegen check beside gameplay")
+    parser.add_argument("--stock-slots", type=int, default=1, help="concurrent stock-client Xvfb slots (1..=16; sets MMC_CLIENT_SLOTS)")
     args = parser.parse_args(argv)
     try:
-        return dispatch(read_json(args.plan, args.sha256), args.native_slots, nb.ROOT, args.overlap_modules)
+        return dispatch(read_json(args.plan, args.sha256), args.native_slots, nb.ROOT, args.overlap_modules, stock_slots=args.stock_slots)
     except (OSError, ValueError, KeyError, RuntimeError, TypeError, subprocess.SubprocessError) as e:
         parser.exit(1, f"cohort: {e}\n")
