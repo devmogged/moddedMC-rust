@@ -145,6 +145,10 @@ pub fn show(player: &Player, json: &str) -> bool {
             &definition.free_text_actions,
             &definition.grid_actions,
             definition.close_action.as_deref(),
+            definition
+                .upload
+                .as_ref()
+                .map(|upload| upload.action.as_str()),
         )
         || definition.upload.as_ref().is_some_and(|upload| {
             !valid_upload(&definition.id, upload) || definition.actions.contains_key(&upload.action)
@@ -167,10 +171,14 @@ pub fn show(player: &Player, json: &str) -> bool {
             .filter(|(player_id, _)| *player_id == id)
             .map(|(_, token)| token.clone())
     });
-    let Ok(body) = serde_json::to_vec(&serde_json::json!({
+    let mut open = serde_json::json!({
         "id": definition.id, "state": definition.state, "token": token, "replyTo": reply_to,
         "upload": definition.upload.as_ref()
-    })) else {
+    });
+    if !definition.grid_actions.is_empty() {
+        open["gridActions"] = serde_json::json!(&definition.grid_actions);
+    }
+    let Ok(body) = serde_json::to_vec(&open) else {
         return false;
     };
     if body.len() > MAX_OPEN {
@@ -200,31 +208,44 @@ pub fn show(player: &Player, json: &str) -> bool {
 
 // The client supplies only a fixed gesture, never a numeric amount or an item
 // identity. Each opaque row action must be admitted by this particular session.
+const GRID_GESTURES: [&str; 8] = [
+    "click-left",
+    "click-right",
+    "click-shift-left",
+    "click-shift-right",
+    "wheel-up",
+    "wheel-down",
+    "wheel-shift-up",
+    "wheel-shift-down",
+];
+
 fn valid_grid_actions(
     actions: &HashMap<String, bool>,
     free_text: &HashSet<String>,
     grid: &HashSet<String>,
     close_action: Option<&str>,
+    upload_action: Option<&str>,
 ) -> bool {
     grid.iter().all(|action| {
         actions.get(action) == Some(&true)
             && !free_text.contains(action)
             && close_action != Some(action.as_str())
+            && GRID_GESTURES.iter().all(|gesture| {
+                let callback = format!("{action}/{gesture}");
+                // No ordinary direct action or variable-text prefix may alias
+                // this typed callback; close and upload use the same mod ABI.
+                !actions.contains_key(&callback)
+                    && close_action != Some(callback.as_str())
+                    && upload_action != Some(callback.as_str())
+                    && !callback
+                        .match_indices('/')
+                        .any(|(index, _)| free_text.contains(&callback[..index]))
+            })
     })
 }
 
 fn valid_grid_gesture(text: &str) -> bool {
-    matches!(
-        text,
-        "click-left"
-            | "click-right"
-            | "click-shift-left"
-            | "click-shift-right"
-            | "wheel-up"
-            | "wheel-down"
-            | "wheel-shift-up"
-            | "wheel-shift-down"
-    )
+    GRID_GESTURES.contains(&text)
 }
 
 fn resolve(session: &Session, click: &Click) -> Option<String> {
@@ -456,12 +477,19 @@ mod tests {
         ]);
         let grid = HashSet::from([row.to_owned()]);
         let free_text = HashSet::from([unrestricted.to_owned()]);
-        assert!(valid_grid_actions(&actions, &free_text, &grid, None));
-        assert!(!valid_grid_actions(&actions, &free_text, &grid, Some(row)));
+        assert!(valid_grid_actions(&actions, &free_text, &grid, None, None));
+        assert!(!valid_grid_actions(
+            &actions,
+            &free_text,
+            &grid,
+            Some(row),
+            None
+        ));
         assert!(!valid_grid_actions(
             &actions,
             &free_text,
             &HashSet::from([legacy.to_owned()]),
+            None,
             None,
         ));
         assert!(!valid_grid_actions(
@@ -469,12 +497,43 @@ mod tests {
             &free_text,
             &HashSet::from([unrestricted.to_owned()]),
             None,
+            None,
         ));
         assert!(!valid_grid_actions(
             &actions,
             &free_text,
             &HashSet::from(["fixture:unknown".to_owned()]),
             None,
+            None,
+        ));
+        let callback = format!("{row}/wheel-up");
+        assert!(!valid_grid_actions(
+            &actions,
+            &free_text,
+            &grid,
+            Some(&callback),
+            None
+        ));
+        assert!(!valid_grid_actions(
+            &actions,
+            &free_text,
+            &grid,
+            None,
+            Some(&callback)
+        ));
+        let mut aliases = actions.clone();
+        aliases.insert(callback, false);
+        assert!(!valid_grid_actions(&aliases, &free_text, &grid, None, None));
+        let _ = aliases.remove(&format!("{row}/wheel-up"));
+        aliases.insert("fixture:stock".into(), true);
+        let mut text_aliases = free_text.clone();
+        text_aliases.insert("fixture:stock".into());
+        assert!(!valid_grid_actions(
+            &aliases,
+            &text_aliases,
+            &grid,
+            None,
+            None
         ));
         let mut sessions = HashMap::from([(
             7,

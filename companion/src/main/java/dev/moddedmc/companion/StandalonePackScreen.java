@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import dev.moddedmc.companion.rig.DisplayRigs;
 import dev.moddedmc.companion.rig.GuiRigState;
 import net.fabricmc.loader.api.FabricLoader;
@@ -44,6 +45,7 @@ final class StandalonePackScreen extends Screen {
     private final HashMap<String, Integer> offsets = new HashMap<>();
     private String token, tab, selected = "";
     private JsonObject state;
+    private Set<String> gridActions;
     private List<PlotPoint> plotPoints = List.of();
     private PlotTerrain terrain;
     private PlotTerrain serverTerrain;
@@ -72,19 +74,21 @@ final class StandalonePackScreen extends Screen {
     private final HashMap<String, GridView> itemGrids = new HashMap<>();
     private final HashMap<String, EditBox> gridSearch = new HashMap<>();
 
-    StandalonePackScreen(Identifier id, StandaloneLayout layout, String token, JsonObject state) {
+    StandalonePackScreen(Identifier id, StandaloneLayout layout, String token, JsonObject state,
+                         Set<String> gridActions) {
         super(Component.literal(layout.title()));
         this.id = id;
         this.layout = layout;
         this.tab = layout.tabs().isEmpty() ? "" : layout.tabs().getFirst().key();
-        update(token, state);
+        update(token, state, gridActions);
     }
 
     boolean matches(Identifier other) { return id.equals(other); }
     boolean hasToken(String other) { return token.equals(other); }
-    void update(String token, JsonObject state) {
+    void update(String token, JsonObject state, Set<String> gridActions) {
         this.token = token;
         this.state = state;
+        this.gridActions = gridActions;
         if (layout.plot() != null) {
             var plot = layout.plot();
             serverTerrain = plot.terrainField() == null ? null : PlotTerrain.parse(state.get(plot.terrainField()));
@@ -219,14 +223,14 @@ final class StandalonePackScreen extends Screen {
         var level = Minecraft.getInstance().level;
         var replacements = new HashMap<String, GridView>();
         var actions = new HashSet<String>();
-        boolean valid = level != null;
+        boolean valid = level != null && gridActions != null;
         if (valid) for (var grid : layout.grids()) {
             var rows = StandaloneItemGrid.parse(state.get(grid.source()));
             if (rows == null) { valid = false; break; }
             var items = new ArrayList<GridItem>();
             for (var row : rows) {
                 var stack = row.display(level);
-                if (stack.isEmpty() || row.action() != null && !actions.add(row.action())) {
+                if (stack.isEmpty() || !StandaloneItemGrid.admitAction(row, gridActions, actions)) {
                     valid = false;
                     break;
                 }

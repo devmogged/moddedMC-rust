@@ -626,8 +626,11 @@ Click and wheel gestures use one of eight fixed strings:
 `wheel-up`, `wheel-down`, `wheel-shift-up`, `wheel-shift-down`.
 The server declares each actionable opaque row ID as text-enabled in
 `actions` and lists it in the optional `grid_actions` array (not in
-`free_text_actions` or as the screen\'s `close_action`). The host admits only these fixed gesture strings with
-the current one-use session token. It does not accept a client quantity,
+`free_text_actions` or as the screen's `close_action`). The host admits only these fixed gesture strings with
+the current one-use session token. The host refuses ordinary direct, close,
+upload or variable-text actions whose callback paths could alias a grid gesture.
+The host separately advertises its approved grid IDs in `gridActions`; a grid
+with an unadmitted row action does not become interactive. It does not accept a client quantity,
 item ID or inventory edit as an adjustment. The mod still resolves and
 validates its opaque row, ownership/session and exact quantity/payment.
 The companion waits for the server reply before another action; local
@@ -672,7 +675,9 @@ the preceding token so a closed or replaced screen is not reopened.
 The mod uses the existing menu callback ABI: a reserved
 `moddedmc:pack_screen` button carries JSON `{id,state,actions}` in its
 tooltip, where action IDs map to booleans indicating whether text is accepted.
-An optional `free_text_actions` array names existing text-enabled actions.\nAn optional `grid_actions` array names text-enabled opaque item-grid actions\nthat accept only the eight fixed gesture strings above; the two sets must be disjoint.
+An optional `free_text_actions` array names existing text-enabled actions.
+An optional `grid_actions` array names text-enabled opaque item-grid actions
+that accept only the eight fixed gesture strings above; the two sets must be disjoint.
 An optional `close_action` names a server-selected menu callback for dismissal.
 A close consumes only the current token and invokes that action once, without
 client-supplied action or text. A reply arriving after dismissal is itself

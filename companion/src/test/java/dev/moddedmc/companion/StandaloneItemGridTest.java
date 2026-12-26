@@ -150,6 +150,24 @@ final class StandaloneItemGridTest {
     }
 
     @Test
+    void serverGridActionAllowlistIsBoundedAndOldHostsHaveNoGridActions() throws IOException {
+        assertTrue(StandaloneItemGrid.authorizedActions(null).isEmpty());
+        assertEquals(java.util.Set.of("fixture:opaque/row"),
+                StandaloneItemGrid.authorizedActions(JsonParser.parseString("[\"fixture:opaque/row\"]")));
+        assertNull(StandaloneItemGrid.authorizedActions(JsonParser.parseString("[\"fixture:opaque/row\",\"fixture:opaque/row\"]")));
+        assertNull(StandaloneItemGrid.authorizedActions(JsonParser.parseString("[\"fixture:../fake\"]")));
+        assertNull(StandaloneItemGrid.authorizedActions(JsonParser.parseString("[7]")));
+        var payload = new JsonArray();
+        payload.add(row("fixture:opaque/row", 1, 1));
+        var item = StandaloneItemGrid.parse(payload).getFirst();
+        var seen = new java.util.HashSet<String>();
+        assertFalse(StandaloneItemGrid.admitAction(item, java.util.Set.of(), seen));
+        assertTrue(seen.isEmpty());
+        assertTrue(StandaloneItemGrid.admitAction(item, java.util.Set.of("fixture:opaque/row"), seen));
+        assertFalse(StandaloneItemGrid.admitAction(item, java.util.Set.of("fixture:opaque/row"), seen));
+    }
+
+    @Test
     void fixedRowCoordinatesAndGesturesDoNotCarryClientQuantities() {
         assertEquals(0, StandaloneItemGrid.maxOffset(4, 3, 2));
         assertEquals(2, StandaloneItemGrid.maxOffset(11, 3, 2));

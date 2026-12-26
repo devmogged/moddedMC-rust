@@ -51,6 +51,7 @@ final class PackScreens {
                 var id = Identifier.tryParse(open.get("id").getAsString());
                 var token = open.get("token").getAsString();
                 var state = open.getAsJsonObject("state");
+                var gridActions = StandaloneItemGrid.authorizedActions(open.get("gridActions"));
                 var upload = open.get("upload");
                 var reply = open.get("replyTo");
                 String replyTo = reply == null || reply.isJsonNull() ? null : reply.getAsString();
@@ -76,11 +77,11 @@ final class PackScreens {
                                 || !current.hasToken(replyTo)) {
                             close(token);
                         } else if (current.matches(id)) {
-                            current.update(token, state);
+                            current.update(token, state, gridActions);
                         } else {
                             var layout = StandaloneLayout.load(context.client(), id);
                             if (layout == null || layout.rangeBoard()) close(token);
-                            else context.client().gui.setScreen(new StandalonePackScreen(id, layout, token, state));
+                            else context.client().gui.setScreen(new StandalonePackScreen(id, layout, token, state, gridActions));
                         }
                     } else {
                         var layout = StandaloneLayout.load(context.client(), id);
@@ -94,7 +95,7 @@ final class PackScreens {
                             return;
                         }
                         pending = null;
-                        context.client().gui.setScreen(new StandalonePackScreen(id, layout, token, state));
+                        context.client().gui.setScreen(new StandalonePackScreen(id, layout, token, state, gridActions));
                     }
                 });
             } catch (RuntimeException ignored) {}

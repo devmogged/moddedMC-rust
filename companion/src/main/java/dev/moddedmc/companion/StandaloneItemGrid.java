@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -80,6 +81,22 @@ final class StandaloneItemGrid {
             return null;
         }
         return List.copyOf(rows);
+    }
+
+    // Older servers omit this field; they cannot authorize a grid action.
+    static Set<String> authorizedActions(JsonElement source) {
+        if (source == null) return Set.of();
+        if (!source.isJsonArray() || source.getAsJsonArray().size() > MAX_ROWS) return null;
+        var actions = new HashSet<String>();
+        for (var value : source.getAsJsonArray()) {
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()
+                    || identifier(value.getAsString()) == null || !actions.add(value.getAsString())) return null;
+        }
+        return Set.copyOf(actions);
+    }
+
+    static boolean admitAction(Row row, Set<String> authorized, Set<String> seen) {
+        return row.action == null || (authorized != null && authorized.contains(row.action) && seen.add(row.action));
     }
 
     private static Row parseRow(JsonObject row) throws IOException {
