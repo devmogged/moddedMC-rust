@@ -93,6 +93,31 @@ final class BabyBoneScalesTest {
         assertEquals(0.7f, plain.model().root().getChild("leg").yScale, 0.00001f);
     }
 
+    @Test void refusesOnlyAnExplicitFactorOnTheGeneratedScatterTemplate() {
+        var json = JsonParser.parseString(BAKED).getAsJsonObject();
+        json.getAsJsonArray("parts").add(JsonParser.parseString("""
+                {"name":"grain","pivot":[0,0,0],"rotation":[0,0,0],
+                 "cubes":[{"uv":[0,0],"origin":[0,0,0],"size":[1,1,1],"inflate":0,"mirror":false}]}
+                """));
+        json.add("scatter", JsonParser.parseString("""
+                {"part":"grain","prefix":"grain_copy_","first":1,"limit":2,
+                 "frequency":[0,0,0],"phase":[0,0,0]}
+                """));
+        var legacy = MobModels.parse(json);
+        assertEquals("grain", legacy.scatter().part());
+        legacy.model().setupAnim(frame(legacy, true));
+        assertEquals(1f, legacy.model().root().getChild("grain").yScale);
+
+        json.add("baby_bone_scales", JsonParser.parseString("{\"head\":[1.5,1.5,1.5]}"));
+        var unrelated = MobModels.parse(json);
+        unrelated.model().setupAnim(frame(unrelated, true));
+        assertEquals(1.5f, unrelated.model().root().getChild("head").yScale);
+        assertEquals(1f, unrelated.model().root().getChild("grain").yScale);
+
+        json.add("baby_bone_scales", JsonParser.parseString("{\"grain\":[1,1.5,1]}"));
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+    }
+
     @Test void requiresKnownBonesAndFinitePositiveBoundedNumericAxes() {
         for (String bad : List.of("null", "[]", "{\"tail\":[1,1,1]}", "{\"head\":null}",
                 "{\"head\":[1,0,1]}", "{\"head\":[1,-1,1]}", "{\"head\":[1,17,1]}",

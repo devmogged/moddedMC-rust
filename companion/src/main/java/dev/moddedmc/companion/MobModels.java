@@ -565,7 +565,7 @@ public final class MobModels {
             };
         }
         return new Definition(new NativeModel(root, models, animations, holdFinal, parents,
-                BabyBoneScales.parse(json, models)), base,
+                BabyBoneScales.parse(json, models, scatter == null ? null : scatter.part())), base,
                 textureKeys(json, textures, "variant_textures"), overlays,
                 scale, hidden, Map.copyOf(variantHidden), baseParts,
                 java.util.Collections.unmodifiableMap(materials), scatter, Map.copyOf(overlayAttachments), shadowRadius, ambient, overlayMode);

@@ -9,7 +9,7 @@ import net.minecraft.client.model.geom.ModelPart;
 
 /** Optional baby_bone_scales local axes, resolved to this rig's own baked joints. */
 record BabyBoneScales(ModelPart bone, float x, float y, float z) {
-    static List<BabyBoneScales> parse(JsonObject model, Map<String, ModelPart> bones) {
+    static List<BabyBoneScales> parse(JsonObject model, Map<String, ModelPart> bones, String scatterTemplate) {
         if (!model.has("baby_bone_scales")) return List.of();
         var value = model.get("baby_bone_scales");
         if (!value.isJsonObject()) throw new IllegalArgumentException("baby bone scales must be an object");
@@ -17,6 +17,9 @@ record BabyBoneScales(ModelPart bone, float x, float y, float z) {
         if (entries.size() > bones.size()) throw new IllegalArgumentException("too many baby bones");
         var scales = new ArrayList<BabyBoneScales>(entries.size());
         for (var entry : entries.entrySet()) {
+            // Generated scatter instances restore their own initial pose; do not silently drop this factor.
+            if (entry.getKey().equals(scatterTemplate))
+                throw new IllegalArgumentException("baby bone scales cannot target the scatter template");
             var bone = bones.get(entry.getKey());
             var factors = entry.getValue();
             if (bone == null || !factors.isJsonArray() || factors.getAsJsonArray().size() != 3)
