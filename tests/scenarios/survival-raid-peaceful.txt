@@ -14,7 +14,7 @@ bot physics manual
 cmd op survivor
 await 15 Made survivor a server operator$
 bot cmd difficulty
-await 15 ^\[bot\] chat: .*(?:commands\.difficulty\.query.*options\.difficulty\.peaceful|The difficulty is Peaceful).*$
+await 15 ^\[bot\] chat: (?:(?=.*\bcommands\.difficulty\.query\b)(?=.*\boptions\.difficulty\.peaceful\b).+|.*The difficulty is Peaceful\.?)$
 cmd tp survivor 5.5 -60 5.5 180 0
 await 20 ^\[bot\] teleported to .*5\.5.*-60\.0.*5\.5
 await-cmd 180 ^\[bot\] chat: .*Raid arena chunks loaded$ && execute if block -104 -61 -104 minecraft:grass_block if block 119 -61 -104 minecraft:grass_block if block -104 -61 119 minecraft:grass_block if block 119 -61 119 minecraft:grass_block if block 5 -60 4 minecraft:air run tellraw survivor {"text":"Raid arena chunks loaded"}
@@ -63,7 +63,7 @@ start
 botstart survivor
 await 40 ^\[bot\] joined as survivor
 bot cmd difficulty
-await 15 ^\[bot\] chat: .*(?:commands\.difficulty\.query.*options\.difficulty\.peaceful|The difficulty is Peaceful).*$
+await 15 ^\[bot\] chat: (?:(?=.*\bcommands\.difficulty\.query\b)(?=.*\boptions\.difficulty\.peaceful\b).+|.*The difficulty is Peaceful\.?)$
 await-cmd 180 ^\[bot\] chat: .*Peaceful arena restored$ && execute if block -104 -61 -104 minecraft:grass_block if block 119 -61 119 minecraft:grass_block run tellraw survivor {"text":"Peaceful arena restored"}
 bot cmd raid check
 await 15 ^\[bot\] chat: .*Found no started raids$
