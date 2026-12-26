@@ -158,6 +158,7 @@ jobs:
             cargo-v1-engine-clippy-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
             cargo-v1-engine-clippy-${{ runner.os }}-
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        id: actor_fixture_server_jar
         with:
           path: cache/mc-${{ env.MC_VERSION }}/server.jar
           key: mojang-server-${{ env.MC_VERSION }}
@@ -279,6 +280,244 @@ jobs:
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-combat-target"
           bash scripts/qualify-alex-combat.sh "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
+      - name: Qualify registered named actor descriptors with the exact native fixture
+        if: github.event_name == 'pull_request' && github.repository == 'devmogged/moddedMC-rust' && github.event.pull_request.number == 5121 && github.event.pull_request.draft == true && github.head_ref == 'dot/registered-named-actor-models' && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 25
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          SERVER_JAR_CACHE_HIT: ${{ steps.actor_fixture_server_jar.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          product=9e1861050dbeb21a135711b17e9df306a1d3defa
+          base=b73eb04dd0585b4d050626ca3690d869abacb4ce
+          fixture=tests/fixtures/neutral-rig-scene
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          test "$SERVER_JAR_CACHE_HIT" = true
+          merged=$(git rev-parse HEAD)
+          test "$(git cat-file -p "$merged" | sed -n 's/^parent //p' | sed -n '2p')" = "$PR_HEAD"
+          git fetch --no-tags --depth=3 origin "$PR_HEAD" "$base"
+          test "$(git rev-parse "$PR_HEAD^")" = "$product"
+          test "$(git rev-parse "$product^2")" = "$base"
+          test "$(git diff --name-only "$product" "$PR_HEAD")" = ".github/workflows/ci.yml"
+          test "$(git diff --name-only "$base" "$product" | LC_ALL=C sort)" = "$(printf '%s\n' engine/moddedmc-host/src/content_pack.rs engine/moddedmc-host/src/content_pack/snapshot.rs engine/moddedmc-host/src/native_entity.rs)"
+          repo="$PWD"
+          work=$(mktemp -d "$RUNNER_TEMP/named-actor-models.XXXXXXXX")
+          scenario_pid=
+          cleanup() {
+            if [[ -n "$scenario_pid" ]]; then wait "$scenario_pid" || true; fi
+            git checkout --quiet --detach "$merged"
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          git checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD)" = "$product"
+          git diff --ignore-submodules=untracked --exit-code
+          git diff --cached --ignore-submodules=untracked --exit-code
+          test "$(git rev-parse 'HEAD:engine/pumpkin')" = '876ed03cefe10107e595fd8aafaf137ba7d39b6f'
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = '876ed03cefe10107e595fd8aafaf137ba7d39b6f'
+          test "$(git rev-parse "HEAD:$fixture")" = "$(git rev-parse "$base:$fixture")"
+          test "$(git rev-parse "HEAD:$fixture/native-scene.txt")" = 'a2481537b81717d154bdbd20d08e04f2793f91df'
+          test "$(git rev-parse "HEAD:$fixture/verify_pack.py")" = '9cc8c9f0bb717f869eb3aabe7effdf745e1cd404'
+          test "$(git rev-parse "HEAD:$fixture/pack.py")" = '93c5a76c6436311572b271b9a04d1a35c11e45a2'
+          test "$(git rev-parse "HEAD:$fixture/src/lib.rs")" = '16116de6e351d5c62a0e8bbee1ffe94fb764337c'
+          test "$(git rev-parse "HEAD:$fixture/living.json")" = 'ead2f5ccb8adc308840af6651c83c3d4577abe2b'
+          test "$(git rev-parse "HEAD:$fixture/actor.json")" = '5c7779f6457fc7a2e2f2983f91bea52e6437cf3c'
+          test "$(git rev-parse "HEAD:$fixture/Cargo.toml")" = 'a750517c2d28c2d52521318c052fba27cbf941e4'
+          test "$(git rev-parse "HEAD:$fixture/Cargo.lock")" = '9df80e786693ba1558d2ae69e1d5cc48e0e86d6f'
+          test "$(git rev-parse 'HEAD:api')" = '9a34aa10fbce6324b02ed5e8c3470e35de233381'
+          test "$(git rev-parse 'HEAD:rust-toolchain.toml')" = 'c2f94870caf5132c46427436baddfead9d9ad32a'
+          test "$(git rev-parse 'HEAD:scripts/scenario.ps1')" = '1e16a51d8813cf70376c436b9701bd9579101d31'
+          test "$(git rev-parse 'HEAD:engine/moddedmc-host/src/content_pack.rs')" = 'e1c09c03273d2fb7f48c5eddcd2773722b83a734'
+          test "$(git rev-parse 'HEAD:engine/moddedmc-host/src/content_pack/snapshot.rs')" = '8b29a52c537cc9cc3acef2833c0600497b02d660'
+          test "$(git rev-parse 'HEAD:engine/moddedmc-host/src/native_entity.rs')" = 'f8a577a2d11ce739943439b89142abfa5f968262'
+          printf 'Exact candidate product %s; merged fixture base %s\n' "$product" "$base"
+          # Existing cached engine build input only; no asset-JAR admission/fetch by this step.
+          test -f "$PUMPKIN_MINECRAFT_SERVER_JAR"
+          printf '%s  %s\n' '33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c' "$PUMPKIN_MINECRAFT_SERVER_JAR" | sha1sum --check
+          unset MODDEDMC_ASSET_JARS CARGO_TARGET_DIR
+          export CARGO_BUILD_JOBS=2
+          rustc --version
+          (cd engine && cargo build --locked --offline -p pack-dev -p moddedmc-bot)
+          host="$repo/engine/target/debug/pack-dev"
+          bot="$repo/engine/target/debug/moddedmc-bot"
+          test -x "$host"
+          test -x "$bot"
+          export CARGO_TARGET_DIR="$work/fixture-target"
+          cargo build --locked --offline --release --manifest-path "$fixture/Cargo.toml"
+          git diff --ignore-submodules=untracked --exit-code
+          git diff --cached --ignore-submodules=untracked --exit-code
+          lib="$CARGO_TARGET_DIR/release/libneutral_rig_scene.so"
+          test -f "$lib" && test ! -L "$lib"
+          printf '%s  %s\n' 'a2396e1d064964a34d90d52f1d59dc449e80fd91aa393aebdbee6009487f4c87' "$lib" | sha256sum --check
+          python3 "$fixture/pack.py" "$lib" "$work/mods"
+          package="$work/mods/neutral_rig_scene.mmc"
+          sha256sum "$host" "$bot" "$lib" "$package" "$fixture/native-scene.txt"
+          printf 'Historical exact old-host served ZIP: 3530 bytes SHA256=82e76fd0d5ec1d8d0446bd3d8e63fa78f5980abe3ebf2d6ee264c81bc4d702b0 (both actor descriptors absent)\n'
+          run="run/ci-named-actor-models-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          [[ ! -e "$repo/$run" && ! -L "$repo/$run" ]] || exit 1
+          port=32321
+          (
+            cd "$work"
+            unset MODDEDMC_ASSET_JARS PUMPKIN_MINECRAFT_SERVER_JAR MODDEDMC_PACK_URL MODDEDMC_BOT_CAPTURE MODDEDMC_BOT_CAPTURE_RETAIN MODDEDMC_BOT_HARNESS
+            export MODDEDMC_PACK_BIND="127.0.0.1:$((port+1))"
+            pwsh -NoProfile -File "$repo/scripts/scenario.ps1" \
+              -Scenario "$repo/tests/fixtures/neutral-rig-scene/native-scene.txt" \
+              -RunDir "$run" -Port "$port" -Seed 2709 -ViewDistance 4 -DefaultSimulationDistance 4 \
+              -ModsDirectory "$work/mods" -RequiredMmcCount 1 -PackagedAssetsOnly -NoCache -FailFast -Keep \
+              -Exe "$host" -BotExe "$bot"
+          ) > "$work/stdout.log" 2>&1 &
+          scenario_pid=$!
+          failed=0
+          if python3 - "$repo/$run/cache/moddedmc" "$((port+1))" "$work/served.zip" <<'PY'
+          import hashlib, sys, time, urllib.error, urllib.request
+          from pathlib import Path
+          from zipfile import BadZipFile, ZipFile
+          cache, port, output = Path(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3])
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+          limit = time.monotonic() + 180
+          pack = response = None
+          while time.monotonic() < limit:
+              paths = list(cache.glob("resource-pack-*.zip"))
+              if len(paths) > 1:
+                  raise SystemExit("more than one generated pack in a fresh run")
+              if paths:
+                  pack = paths[0]
+                  if not pack.is_file() or pack.is_symlink():
+                      raise SystemExit("redirected or non-regular generated pack")
+                  route_hash = pack.name.removeprefix("resource-pack-").removesuffix(".zip")
+                  if len(route_hash) != 40 or any(c not in "0123456789abcdef" for c in route_hash):
+                      raise SystemExit("unexpected loopback pack route")
+                  try:
+                      # Inspect only entry names before any HTTP byte retrieval.
+                      # This fixture needs no audio or unsafe archive paths.
+                      with ZipFile(pack) as source:
+                          seen = set()
+                          for row in source.infolist():
+                              name = row.filename
+                              if (row.orig_filename != name or name in seen or name.startswith("/")
+                                      or "\\" in name
+                                      or any(part in ("", ".", "..") for part in name.rstrip("/").split("/"))):
+                                  raise SystemExit("unsafe or duplicate generated pack member")
+                              seen.add(name)
+                              if name.lower().endswith((".ogg", ".wav", ".mp3", ".flac", ".m4a",
+                                                        ".aac", ".opus", ".mid", ".midi")):
+                                  raise SystemExit("unexpected audio member in neutral fixture pack")
+                      response = opener.open(f"http://127.0.0.1:{port}/{pack.name}", timeout=5)
+                  except (OSError, urllib.error.URLError, BadZipFile):
+                      pass
+                  else:
+                      break
+              time.sleep(0.25)
+          if response is None or pack is None:
+              raise SystemExit("actual owned pack route did not become reachable")
+          if response.status != 200:
+              response.close()
+              raise SystemExit("unexpected actual pack HTTP response")
+          expected_size = pack.stat().st_size
+          if not 1 <= expected_size <= 1 * 1024 * 1024:
+              response.close()
+              raise SystemExit("invalid generated pack size")
+          size = 0
+          with response, output.open("xb") as target:
+              while chunk := response.read(65536):
+                  size += len(chunk)
+                  if size > expected_size:
+                      raise SystemExit("HTTP pack exceeds generated size")
+                  target.write(chunk)
+          with output.open("rb") as source:
+              actual = hashlib.file_digest(source, "sha256").hexdigest()
+          with pack.open("rb") as source:
+              generated = hashlib.file_digest(source, "sha256").hexdigest()
+          with output.open("rb") as source:
+              route = hashlib.file_digest(source, "sha1").hexdigest()
+          if size != expected_size or actual != generated or pack.name != f"resource-pack-{route}.zip":
+              raise SystemExit("HTTP transfer did not match the generated ZIP and route")
+          print(f"Actual loopback served pack: {size} bytes, route SHA1={route}, SHA256={actual}")
+          PY
+          then
+            echo "Actual loopback pack fetched"
+          else
+            failed=1
+          fi
+          if wait "$scenario_pid"; then
+            echo "Actual packaged-only native scenario passed"
+          else
+            failed=1
+          fi
+          scenario_pid=
+          cat "$work/stdout.log"
+          test -f "$repo/$run/scenario.log" || exit 1
+          sha256sum "$repo/$run/scenario.log" "$work/stdout.log"
+          cmp "$package" "$repo/$run/mods/neutral_rig_scene.mmc" || failed=1
+          log_hash=$(sha256sum "$repo/$run/scenario.log" | cut -d' ' -f1)
+          package_hash=$(sha256sum "$package" | cut -d' ' -f1)
+          receipt="[scenario] packaged-assets-only: 2 complete normal boots, 0 local asset JAR admission/failure lines, log SHA256=$log_hash"
+          test "$(grep -Fixc -- "$receipt" "$work/stdout.log" || true)" = 1 || failed=1
+          test "$(grep -Fixc -- "[mods] SHA256 $package_hash neutral_rig_scene.mmc" "$repo/$run/scenario.log" || true)" = 2 || failed=1
+          test "$(grep -c '^\[mods\] SHA256 ' "$repo/$run/scenario.log" || true)" = 2 || failed=1
+          if [[ -f "$work/served.zip" ]]; then
+            route_sha1=$(sha1sum "$work/served.zip" | cut -d' ' -f1)
+            cmp "$work/served.zip" "$repo/$run/cache/moddedmc/resource-pack-$route_sha1.zip" || failed=1
+            if python3 -B - "$package" "$work/served.zip" "$lib" "$repo/$run/scenario.log" "$((port+1))" "$route_sha1" <<'VERIFY'
+          import hashlib, importlib.util, json, pathlib, re, sys
+          from zipfile import ZipFile
+          package, served, library, log = map(pathlib.Path, sys.argv[1:5])
+          port, route = int(sys.argv[5]), sys.argv[6]
+          spec = importlib.util.spec_from_file_location("neutral_pack_verify", "tests/fixtures/neutral-rig-scene/verify_pack.py")
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          proof = module.verify(package, served, library, "linux-x86_64.so")
+          print(json.dumps(proof, sort_keys=True))
+          assert proof["actor_delivered"] == ["marker", "legacy"] and proof["actor_missing"] == []
+          assert proof["living_delivered"] == ["rigged", "plain"]
+          assert proof["native_sha256"] == "a2396e1d064964a34d90d52f1d59dc449e80fd91aa393aebdbee6009487f4c87"
+          assert proof["texture_sha256"] == "75f30b230a9b88ba5501c85e7f64c76ada0caebec486691ec6489caee50f7f92"
+          assert log.is_file() and not log.is_symlink() and 0 < log.stat().st_size <= 64 * 1024 * 1024
+          rows = log.read_text(encoding="utf-8-sig").splitlines()
+          starts = [i for i, row in enumerate(rows) if row.startswith("[scenario] packaged-assets-only=1 boot=")]
+          stops = [i for i, row in enumerate(rows) if row == "[scenario] normal-stop exit-code=0"]
+          assert len(starts) == len(stops) == 2 and starts[0] < stops[0] < starts[1] < stops[1]
+          pattern = re.compile(r"(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?moddedmc: serving resource pack on port ([0-9]+) \(SHA-1 ([0-9a-f]{40})\)")
+          for start, stop in zip(starts, stops):
+              offers = [m.groups() for row in rows[start:stop] if (m := pattern.fullmatch(row.strip()))]
+              assert offers == [(str(port), route)], f"unexpected actual boot pack offer {offers}"
+          cache = log.parent / "cache" / "moddedmc"
+          manifests = list(cache.glob("resource-pack-manifest-*.json"))
+          assert len(manifests) == 1 and manifests[0].is_file() and not manifests[0].is_symlink()
+          assert 0 < manifests[0].stat().st_size <= 1 << 20
+          raw_manifest = manifests[0].read_bytes()
+          manifest_hash = hashlib.sha256(raw_manifest).hexdigest()
+          assert manifests[0].name == f"resource-pack-manifest-{manifest_hash}.json"
+          manifest = module.decode(raw_manifest)
+          with served.open("rb") as archive:
+              zip_hash = hashlib.file_digest(archive, "sha256").hexdigest()
+          assert manifest["pack_version"] == zip_hash
+          rows = manifest["assets"]
+          indexed = {row["path"]: row for row in rows}
+          assert len(indexed) == len(rows)
+          with ZipFile(served) as archive:
+              expected = [module.PREFIX + name + ".json" for name in (*module.LIVING, *module.ACTORS)]
+              expected.append(module.TEXTURE_MEMBER)
+              for path in expected:
+                  raw = module.read_exact(archive, path)
+                  assert indexed[path]["size"] == len(raw)
+                  assert indexed[path]["sha256"] == hashlib.sha256(raw).hexdigest()
+          print(f"Actual generated manifest {manifest_hash} also indexes the four descriptors and texture")
+          print("Both complete native boots offered the same exact served pack; both named descriptors delivered")
+          VERIFY
+            then
+              echo "Exact living and named model closure passed"
+            else
+              failed=1
+            fi
+          else
+            failed=1
+          fi
+          exit "$failed"
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
         working-directory: engine
