@@ -31,8 +31,10 @@ cmd item replace entity sodafaller hotbar.0 with alexscaves:purple_soda_bucket[m
 bot hotbar 0
 await 8 ^\[bot\] did: hotbar 0$
 await-cmd 10 sodafall-real-paid-preimage-0$ && execute if entity @a[name=sodafaller,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity sodafaller Inventory[{Slot:0b,id:"alexscaves:purple_soda_bucket",count:1,components:{"minecraft:custom_data":{SodaFallPayment:901}}}] if block 1030 117 1030 minecraft:air if block 1031 117 1030 minecraft:glass run say sodafall-real-paid-preimage-0
-bot use 1031 117 1030 west
-await 8 ^\[bot\] did: use 1031 117 1030 west$
+bot look-at 1031.001 117.5 1030.5
+await 8 ^\[bot\] did: look-at 1031\.001 117\.5 1030\.5$
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
 await-cmd 10 sodafall-real-paid-source-0$ && execute if block 1030 117 1030 alexscaves:purple_soda[level=0] if data entity sodafaller Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity sodafaller Inventory[{Slot:0b,id:"alexscaves:purple_soda_bucket"}] run say sodafall-real-paid-source-0
 cmd tp sodafaller 1027.5 117 1030.5 -90 0
 await 12 \[bot\] teleported to .*1027\.5.*1030\.5
@@ -40,8 +42,10 @@ cmd item replace entity sodafaller hotbar.1 with alexscaves:purple_soda_bucket[m
 bot hotbar 1
 await 8 ^\[bot\] did: hotbar 1$
 await-cmd 10 sodafall-real-paid-preimage-1$ && execute if entity @a[name=sodafaller,gamemode=survival,nbt={SelectedItemSlot:1},limit=1] if data entity sodafaller Inventory[{Slot:1b,id:"alexscaves:purple_soda_bucket",count:1,components:{"minecraft:custom_data":{SodaFallPayment:902}}}] if block 1030 118 1030 minecraft:air if block 1031 118 1030 minecraft:glass run say sodafall-real-paid-preimage-1
-bot use 1031 118 1030 west
-await 8 ^\[bot\] did: use 1031 118 1030 west$
+bot look-at 1031.001 118.5 1030.5
+await 8 ^\[bot\] did: look-at 1031\.001 118\.5 1030\.5$
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
 await-cmd 10 sodafall-real-paid-source-1$ && execute if block 1030 118 1030 alexscaves:purple_soda[level=0] if data entity sodafaller Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity sodafaller Inventory[{Slot:1b,id:"alexscaves:purple_soda_bucket"}] run say sodafall-real-paid-source-1
 cmd tp sodafaller 1027.5 117 1030.5 -90 0
 await 12 \[bot\] teleported to .*1027\.5.*1030\.5
@@ -49,8 +53,10 @@ cmd item replace entity sodafaller hotbar.2 with alexscaves:purple_soda_bucket[m
 bot hotbar 2
 await 8 ^\[bot\] did: hotbar 2$
 await-cmd 10 sodafall-real-paid-preimage-2$ && execute if entity @a[name=sodafaller,gamemode=survival,nbt={SelectedItemSlot:2},limit=1] if data entity sodafaller Inventory[{Slot:2b,id:"alexscaves:purple_soda_bucket",count:1,components:{"minecraft:custom_data":{SodaFallPayment:903}}}] if block 1030 119 1030 minecraft:air if block 1031 119 1030 minecraft:glass run say sodafall-real-paid-preimage-2
-bot use 1031 119 1030 west
-await 8 ^\[bot\] did: use 1031 119 1030 west$
+bot look-at 1031.001 119.5 1030.5
+await 8 ^\[bot\] did: look-at 1031\.001 119\.5 1030\.5$
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
 await-cmd 10 sodafall-real-paid-source-2$ && execute if block 1030 119 1030 alexscaves:purple_soda[level=0] if data entity sodafaller Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity sodafaller Inventory[{Slot:2b,id:"alexscaves:purple_soda_bucket"}] run say sodafall-real-paid-source-2
 cmd fill 1029 117 1030 1029 119 1030 minecraft:glass
 await-cmd 10 sodafall-real-paid-column-closed$ && execute if block 1030 117 1030 alexscaves:purple_soda[level=0] if block 1030 118 1030 alexscaves:purple_soda[level=0] if block 1030 119 1030 alexscaves:purple_soda[level=0] if block 1046 117 1030 minecraft:air if block 1046 118 1030 minecraft:air if block 1046 119 1030 minecraft:air if block 1029 117 1030 minecraft:glass if block 1029 118 1030 minecraft:glass if block 1029 119 1030 minecraft:glass if data entity sodafaller Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity sodafaller Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity sodafaller Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity sodafaller Inventory[{id:"alexscaves:purple_soda_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:purple_soda_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] run say sodafall-real-paid-column-closed
