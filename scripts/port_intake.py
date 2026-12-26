@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Freeze exact Modrinth releases or a server pack into importer manifests."""
+"""Freeze local JARs, exact Modrinth releases or a server pack into importer manifests."""
 
 import argparse
 import datetime
@@ -232,6 +232,8 @@ def main(argv=None):
     parser.add_argument("--minecraft", help="require this game version for --project")
     parser.add_argument("--loader", help="require this loader for --project")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--local", type=Path, action="append", metavar="JAR_OR_DIR",
+                      help="queue local JARs offline (repeat for multiple files or flat directories)")
     mode.add_argument("--mrpack", type=Path, help="read a local pack's Modrinth index")
     mode.add_argument("--locked", type=Path, help="replay a prior intake without metadata requests")
     parser.add_argument("--include-optional", action="store_true", help="include optional server mods in --mrpack")
@@ -240,8 +242,8 @@ def main(argv=None):
     parser.add_argument("--fetch", action="store_true", help="fetch missing artifacts from the Modrinth CDN")
     parser.add_argument("--out", required=True, type=Path, help="new directory under cache/")
     args = parser.parse_args(argv)
-    if bool(args.versions or args.project) == bool(args.mrpack or args.locked):
-        parser.error("provide release IDs or --project, a local --mrpack, or --locked")
+    if bool(args.versions or args.project) == bool(args.local or args.mrpack or args.locked):
+        parser.error("provide release IDs or --project, --local, --mrpack, or --locked")
     if (args.minecraft or args.loader) and not args.project:
         parser.error("--minecraft and --loader only filter --project")
     if args.include_optional and not args.mrpack:
@@ -250,10 +252,17 @@ def main(argv=None):
         safe_path(args.out / "manifest.json")
         if args.out.exists() or not args.out.resolve().is_relative_to(Path("cache").resolve()):
             raise ValueError("--out must be a new directory under cache/")
+        locked = frozen(args.locked) if args.locked else None
+        if args.local or (locked and locked.get("source") == "local"):
+            import port_intake_local
+            if args.fetch or args.jars:
+                raise ValueError("local intake is offline and does not use --jars or --fetch")
+            previous = frozen(args.against) if args.against else None
+            return port_intake_local.save(args.out, args.local, locked, previous, LIMIT)
         if args.mrpack:
             document = index(args.mrpack, args.include_optional)
-        elif args.locked:
-            document = frozen(args.locked)
+        elif locked:
+            document = locked
         else:
             document = catalog(args.versions, args.project, args.minecraft, args.loader)
         save(document, args)

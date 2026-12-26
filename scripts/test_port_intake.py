@@ -114,3 +114,145 @@ class IntakeTest(unittest.TestCase):
         self.assertEqual([r["project"] for r in document["releases"]], ["A", "B"])
         self.assertEqual(document["missing_dependencies"], [dict(source="A", project="B", version="older")])
         self.assertEqual(self.get.call_count, 2)
+
+    def local_jar(self, filename, fabric=None, members=None):
+        path = Path("incoming", filename)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            if fabric is not None:
+                archive.writestr("fabric.mod.json", json.dumps(dict(schemaVersion=1, version="1", **fabric)))
+            for name, data in (members or {}).items():
+                archive.writestr(name, data)
+        return path
+
+    def local(self, name, *extra, status=0):
+        out = Path("cache", name)
+        result = intake.main(["--local", "incoming", "--out", str(out), *extra])
+        self.assertEqual(result, status, self.output.getvalue())
+        self.get.assert_not_called()
+        return out, json.loads((out / "work.json").read_bytes())
+
+    def test_local_loader_order_aliases_and_nested_client_payload(self):
+        self.local_jar("a.JAR", dict(id="addon", depends={"alias": [">=1", "2"], "minecraft": "*"},
+                                     recommends={"optional": "*"}))
+        self.local_jar("z.jar", dict(id="provider", provides=["alias"], environment="client"),
+                       {"META-INF/jars/nested.jar": self.old})
+        self.local_jar("forge.jar", members={"META-INF/mods.toml": """
+            [[mods]]
+            modId = "forge_only"
+            [[dependencies.forge_only]]
+            modId = "dependency"
+            mandatory = true
+            [[dependencies.forge_only]]
+            modId = "ignored"
+            mandatory = false
+        """})
+        self.local_jar("multi.jar", dict(id="fabric_part"), {"META-INF/neoforge.mods.toml": """
+            [[mods]]
+            modId = "neo_part"
+            [[dependencies.neo_part]]
+            modId = "forge_only"
+            type = "required"
+            [[dependencies.neo_part]]
+            modId = "graphics"
+            type = "required"
+            side = "CLIENT"
+            [[dependencies.neo_part]]
+            modId = "conflicting"
+            type = "incompatible"
+        """})
+        out, report = self.local("first")
+        rows = {row["filename"]: row for row in report["releases"]}
+        self.assertEqual(rows["z.jar"]["loaders"]["fabric"]["environment"], "client")
+        self.assertEqual(rows["z.jar"]["nested"], 1)
+        self.assertEqual(rows["a.JAR"]["after"], [rows["z.jar"]["sha256"]])
+        self.assertEqual(rows["multi.jar"]["loaders"]["neoforge"]["client_required"], ["graphics"])
+        self.assertEqual(rows["multi.jar"]["mods"], ["fabric_part", "neo_part"])
+        self.assertTrue(rows["multi.jar"]["port"].startswith("mods/local-"))
+        self.assertEqual({(d["id"], d["reason"]) for d in report["missing_dependencies"]},
+                         {("dependency", "not in set"), ("forge_only", "other loader")})
+        entries = port_suite.inputs([out / "manifest.json"])
+        self.assertEqual(len(entries), 4)
+        ports = [e["port"] for e in entries]
+        self.assertLess(ports.index("mods/provider"), ports.index("mods/addon"))
+        scan = port_suite.port_batch.scan(entries, set(), allow_new=True)
+        self.assertEqual([r["sha256"] for r in scan["releases"]], [r["sha256"] for r in report["releases"]])
+        self.assertFalse(Path("META-INF").exists())
+
+    def test_conflicting_builds_are_separate_from_exact_duplicates(self):
+        first = self.local_jar("old.jar", dict(id="example"))
+        self.local_jar("other.jar", dict(id="example"), {"other": "another build"})
+        self.local_jar("dependent.jar", dict(id="consumer", depends={"example": "*"}))
+        out, report = self.local("ambiguous", "--local", str(first))
+        self.assertEqual(len(report["duplicates"]), 1)
+        self.assertEqual(len(report["conflicts"]["example"]), 2)
+        self.assertEqual(report["missing_dependencies"][0]["reason"], "ambiguous")
+        self.assertEqual([e["port"] for e in port_suite.inputs([out / "manifest.json"])], ["mods/consumer"])
+        choices = [port_suite.inputs([out / part]) for part in report["alternatives"]]
+        self.assertEqual([len(group) for group in choices], [1, 1])
+        self.assertEqual({Path(group[0]["jar"]).stem for group in choices}, set(report["conflicts"]["example"]))
+
+    def test_local_bad_archives_and_descriptors_do_not_hide_a_valid_neighbor(self):
+        self.local_jar("valid.jar", dict(id="valid"))
+        self.local_jar("missing.jar", members={"other": "no mod ID"})
+        self.local_jar("traversal.jar", dict(id="bad"), {"../bad": "no"})
+        self.local_jar("data.jar", dict(id="bad"), {"data/example/invalid.json": "{}"})
+        self.local_jar("huge.jar", members={"fabric.mod.json": b" " * ((1 << 20) + 1)})
+        self.local_jar("duplicate.jar", members={"fabric.mod.json": '{"id":"one","id":"two"}'})
+        self.local_jar("bad-deps.jar", dict(id="bad", depends={"demo": True}))
+        self.local_jar("toml.jar", members={"META-INF/mods.toml": '[[mods]]\nmodId = "../../file"'})
+        Path("incoming/broken.jar").write_bytes(b"invalid")
+        with zipfile.ZipFile("incoming/crc.jar", "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"crc"}')
+            archive.writestr("payload", "intact")
+        path = Path("incoming/crc.jar")
+        path.write_bytes(path.read_bytes().replace(b"intact", b"broken"))
+        out, report = self.local("mixed")
+        self.assertEqual(len(report["rejected"]), 9)
+        self.assertTrue(all(r["reason"] for r in report["rejected"]))
+        self.assertEqual([e["port"] for e in port_suite.inputs([out / "changed.json"])], ["mods/valid"])
+        self.assertEqual(intake.main(["--local", "incoming", "--fetch", "--out", "cache/network"]), 1)
+        self.get.assert_not_called()
+
+    def test_local_snapshots_replay_pair_changes_and_refuse_tampered_pins(self):
+        changing = self.local_jar("same.jar", dict(id="changing"), {"value": b"before"})
+        original = changing.read_bytes()
+        self.local_jar("stable.jar", dict(id="stable"))
+        removed = self.local_jar("gone.jar", dict(id="gone"))
+        before, _ = self.local("before")
+        lock = before / "intake.lock.json"
+        removed.unlink()
+        self.local_jar("same.jar", dict(id="changing"), {"value": b"after"})
+        self.local_jar("new.jar", dict(id="fresh"))
+        after, report = self.local("after", "--against", str(lock))
+        pairs = {e["port"]: e for e in port_suite.inputs([after / "changed.json"])}
+        self.assertEqual(set(pairs), {"mods/changing", "mods/fresh"})
+        self.assertNotIn("against", pairs["mods/fresh"])
+        pair = pairs["mods/changing"]
+        self.assertEqual(Path(pair["against"]).read_bytes(), original)
+        self.assertEqual(Path(pair["jar"]).read_bytes(), changing.read_bytes())
+        self.assertEqual(len(report["removed"]), 1)
+        self.assertEqual(intake.main(["--locked", str(lock), "--against", str(lock), "--out", "cache/replay"]), 0)
+        self.assertEqual((before / "manifest.json").read_bytes(), Path("cache/replay/manifest.json").read_bytes())
+        self.assertEqual(json.loads(Path("cache/replay/work.json").read_bytes())["batches"], [])
+        Path(pair["against"]).write_bytes(b"." * len(original))
+        self.assertEqual(intake.main(["--locked", str(lock), "--out", "cache/tampered"]), 1)
+        self.assertFalse(Path("cache/tampered").exists())
+        self.get.assert_not_called()
+
+    def test_batch_boundaries_shared_crate_and_cycles(self):
+        limit = port_suite.port_native.MAX_BATCH
+        for number in range(2 * limit + 1):
+            self.local_jar(f"file-{number}.jar", dict(id=f"base_{number}"))
+        for name in ("explorerscompass", "naturescompass"):
+            self.local_jar(name + ".jar", dict(id=name))
+        self.local_jar("one.jar", dict(id="a", depends={"b": "*"}))
+        self.local_jar("two.jar", dict(id="b", depends={"a": "*"}))
+        self.local_jar("three.jar", dict(id="blocked", depends={"a": "*"}))
+        out, report = self.local("large")
+        self.assertEqual(len(report["cycle_or_blocked"]), 3)
+        batches = [port_suite.inputs([out / f]) for f in report["batches"]]
+        self.assertEqual([e for group in batches for e in group], port_suite.inputs([out / "changed.json"]))
+        self.assertTrue(all(1 <= len(group) <= limit for group in batches))
+        self.assertEqual(sum(e["port"] == "mods/compasses" for group in batches for e in group), 2)
+        self.assertTrue(all(len({e["port"] for e in group}) == len(group) for group in batches))
