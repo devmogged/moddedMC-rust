@@ -183,7 +183,8 @@ mod tests {
 
     #[test]
     fn active_egg_rules_match_compiled_bindings() -> Result<(), serde_json::Error> {
-        let rules: BTreeMap<&str, &str> = serde_json::from_str(include_str!("../egg-rules.json"))?;
+        let raw = include_str!("../egg-rules.json");
+        let rules: BTreeMap<&str, &str> = serde_json::from_str(raw)?;
         let eggs: BTreeMap<_, _> = release_eggs::EGGS
             .iter()
             .map(|egg| (egg.kind, egg.item.carrier))
@@ -204,8 +205,8 @@ mod tests {
 
     #[test]
     fn active_and_pending_cover_palette() -> Result<(), Box<dyn std::error::Error>> {
-        let palette: serde_json::Value =
-            serde_json::from_str(include_str!("../release-egg-colors.json"))?;
+        let raw = include_str!("../release-egg-colors.json");
+        let palette: serde_json::Value = serde_json::from_str(raw)?;
         let colors = palette["colors"].as_object().ok_or("missing egg colors")?;
         let paletted: BTreeSet<_> = colors.keys().cloned().collect();
         let mut items = BTreeSet::new();
