@@ -3636,7 +3636,7 @@ same registration slot, so using both for one kind returns a duplicate error.
 The extended v1 table is 144 bytes on 64-bit hosts.
 
 The lifecycle environment extension provides three per-kind policies. The Rust SDK exposes
-fluid push and fire immunity through `mobs::require_environment()`. The ABI slot `add_standing_fluid(reg,
+all three through `mobs::require_environment()`. The ABI slot `add_standing_fluid(reg,
 kind, fluid)` at byte 144 lets a logical species stand on the source surface of
 a fluid family, vanilla or native, as `Mob.canStandOnFluid` and
 `LiquidBlock.STABLE_SHAPE` do for striders: the mob collides with the upper

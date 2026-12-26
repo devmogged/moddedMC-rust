@@ -242,6 +242,21 @@ pub fn require_environment() -> Result<MobEnvironment, InterfaceUnavailable> {
 }
 
 impl MobEnvironment {
+    /// Let a registered species stand on the stable source surface of a fluid family.
+    /// Call once per family; flowing variants share its identity. This does not create
+    /// a collision shape underwater or supply automatic buoyancy.
+    pub fn add_standing_fluid(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        fluid: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registration and identifiers are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.add_standing_fluid)(reg.reg, s(kind), s(fluid))
+        })
+    }
+
     /// Set whether fluid currents push a registered species (`Entity.isPushedByFluid`).
     pub fn set_pushed_by_fluids(
         self,
