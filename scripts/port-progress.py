@@ -2,7 +2,7 @@
 
 For ports with a verified release-pinned registry catalog, compare those declaration IDs with the
 Rust source without opening an original archive. Other ports retain a language-label estimate from a
-cached release JAR, not a registry inventory; recipe-only add-ons use recipe files. The source-name
+cached release JAR, not a registry inventory; recipe-only add-ons use namespace-scoped recipe files. The source-name
 match is not live native registration. Status
 (done / in progress / not started) comes from docs/BACKLOG.md, and the mechanics bar from the checklists
 in docs/MECHANICS.md; only a full registry-catalog or recipe-file match with every mechanic ticked
@@ -430,12 +430,30 @@ def original(jar, ns):
     return keys - NON_REGISTRY_TRANSLATIONS.get(ns, set())
 
 
-def port_has(crate, mods=Path("mods")):
-    """Whether the crate's Rust source names an id, directly or through an id format string."""
+def _recipe_names(root, namespace):
+    """Match the archive's namespace and complete recipe-file tail."""
+    if (not isinstance(namespace, str) or not re.fullmatch(r"[a-z0-9_.-]+", namespace)
+            or namespace in {".", ".."}):
+        raise ValueError("invalid recipe namespace")
+    data = root / "resources/data" / namespace
+    recipes = set()
+    for folder in ("recipe", "recipes"):
+        directory = data / folder
+        if (directory.resolve() != directory.absolute()
+                or any(p.is_symlink() for p in (directory, *directory.parents))):
+            raise ValueError("linked or indirect recipe inventory")
+        for path in directory.rglob("*.json"):
+            if not path.is_symlink() and path.is_file():
+                recipes.add(path.relative_to(directory).as_posix()[:-5])
+    return recipes
+
+
+def port_has(crate, mods=Path("mods"), *, namespace):
+    """Whether the crate names an id in Rust or has that namespace's recipe file."""
     root = mods / crate
     sources = [p.read_text(encoding="utf-8", errors="ignore") for p in root.rglob("*.rs")]
     src = "\n".join(sources)
-    recipes = {re.sub(r"^.*/recipes?/|\.json$", "", p.as_posix()) for p in root.glob("resources/data/*/recipe*/**/*.json")}
+    recipes = _recipe_names(root, namespace)
     tokens = set(re.findall(r"[a-z0-9_]+", src))
     ids = set(re.findall(r'\bid:\s*"([a-z0-9_]+)"', src))  # catalog entries
 
@@ -553,7 +571,7 @@ def measure_private(*, cached_only=False):
             keys, basis = release_content(slug, version, ns, cached_only=cached_only)
             if keys is None:
                 raise ReleaseUnavailable(f"{name}: {basis['content_reason']}")
-            measured = coverage(keys, port_has(crate, Path(directory, "mods"))) | basis
+            measured = coverage(keys, port_has(crate, Path(directory, "mods"), namespace=ns)) | basis
         result[name] = {"branch": branch, "commit": commit, "measured": datetime.date.today().isoformat(), **measured}
     PRIVATE_FILE.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
     for name, c in result.items():
@@ -634,7 +652,7 @@ def measure(*, cached_only=False):
             keys, basis = release_content(slug, version, ns, cached_only=cached_only)
             port |= basis
             if keys is not None:
-                port |= coverage(keys, port_has(crate) if crate else (lambda *_: False))
+                port |= coverage(keys, port_has(crate, namespace=ns) if crate else (lambda *_: False))
         port["mechanics"] = checklist[name]  # KeyError: add the port to docs/MECHANICS.md
         m = port["mechanics"]
         if m["total"] and m["done"] == m["total"] and measured_complete(port):
