@@ -287,6 +287,65 @@ class CohortChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "boot kit"):
             q.stock_boots(report, run.parent, expected, scene)
 
+    def test_explicit_empty_stock_kit_requires_positive_zero_on_every_boot(self):
+        import importer_cohort as q
+        from port_server import client_batch_command, client_command
+        import sys
+        run = self.repo / "trial" / "case"
+        server = run / "server"
+        mods = server / "mods"
+        mods.mkdir(parents=True)
+        origin = self.repo / "empty-kit"
+        origin.mkdir()
+        kit = {"mods_directory": str(origin), "packages": {}}
+        scene = self.repo / "scene.txt"
+        scene.write_text("# packages: none\nstart\nstop\n", encoding="utf-8")
+        report = dict(directory=str(run), scenario=str(scene),
+                      artifacts=["launcher.log", "server/console.log", "server/console-1.log"])
+        (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
+        (run / "launcher.log").write_text("stock launcher\n", encoding="utf-8")
+        raw = "INFO moddedmc: loaded 0 mods in 1ms\nStarted server; took 0s\n"
+        for name in ("console.log", "console-1.log"):
+            (server / name).write_text(raw, encoding="utf-8")
+        self.assertEqual(q.stock_boots(report, run.parent, kit, scene), 2)
+        for invalid in ("Started server; took 0s\n", raw.replace("loaded 0", "loaded 1"),
+                        "Started server; took 0s\n" + raw,
+                        "INFO moddedmc: loaded 0 mods in 1ms\n" + raw,
+                        "INFO moddedmc: loaded stray 1.0 from mods/stray.mmc\n" + raw,
+                        raw + "INFO moddedmc: loaded 0 mods in 1ms\n",
+                        raw + "INFO moddedmc: loaded 1 mods in 1ms\n",
+                        raw + "INFO moddedmc: loaded stray 1.0 from mods/stray.mmc\n"):
+            (server / "console-1.log").write_text(invalid, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "stock boot kit mismatch"):
+                q.stock_boots(report, run.parent, kit, scene)
+        (server / "console-1.log").write_text(raw, encoding="utf-8")
+        for directory in (mods, origin):
+            for name in ("stray.txt", "stray.mmc"):
+                stray = directory / name
+                stray.write_bytes(b"unexpected")
+                with self.assertRaisesRegex(ValueError, "retained empty stock kit"):
+                    q.stock_boots(report, run.parent, kit, scene)
+                stray.unlink()
+        if os.name == "posix":
+            linked_parent = self.repo / "linked-parent"
+            linked_parent.symlink_to(self.repo, target_is_directory=True)
+            linked_source = self.repo / "linked-source"
+            linked_source.symlink_to(origin, target_is_directory=True)
+            for linked in (linked_source, linked_parent / origin.name):
+                with self.assertRaisesRegex(ValueError, "linked or indirect"):
+                    q.stock_boots(report, run.parent, dict(kit, mods_directory=str(linked)), scene)
+            mods.rmdir()
+            mods.symlink_to(origin, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "linked or indirect"):
+                q.stock_boots(report, run.parent, kit, scene)
+            mods.unlink()
+            mods.mkdir()
+        exe = Path(sys.executable)
+        for build, selected in ((client_command, scene), (client_batch_command, [scene])):
+            args = (exe, selected, exe, exe, origin, 30000, run)
+            self.assertNotIn("--empty-kit", build(*args))
+            self.assertIn("--empty-kit", build(*args, empty_kit=True))
+
     def test_actual_importer_entrypoint_and_privacy_guard(self):
         import importer_cohort as q
         import subprocess

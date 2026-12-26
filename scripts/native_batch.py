@@ -54,15 +54,21 @@ def verify_file(rec, *, executable=False):
     return p
 
 
-def inputs(plan):
+def inputs(plan, *, allow_empty=False):
     server = verify_file(plan["server"], executable=True)
     bot = verify_file(plan["bot"], executable=True)
     mods = Path(plan["mods_directory"])
     need(mods.is_absolute() and mods.is_dir(), "expected an absolute immutable mods directory")
-    mods = mods.resolve(strict=True)
     expected = plan["packages"]
-    need(isinstance(expected, dict) and expected and all(MOD.fullmatch(k) for k in expected),
+    need(isinstance(expected, dict) and (expected or allow_empty) and all(MOD.fullmatch(k) for k in expected),
          "expected explicit package filenames")
+    if not expected:
+        # Only stock's explicit empty plan opts in. Native manifests still
+        # require a nonempty kit, and no unrelated file is accepted as vanilla.
+        need(not any(p.is_symlink() for p in (mods, *mods.parents)), "linked empty stock kit directory")
+    mods = mods.resolve(strict=True)
+    if not expected:
+        need(not any(mods.iterdir()), "empty stock kit directory must contain no entries")
     actual = {p.name for p in mods.iterdir() if p.suffix.lower() == ".mmc"}
     need(actual == set(expected), f"package set mismatch: {sorted(actual)}")
     for name, digest in expected.items():

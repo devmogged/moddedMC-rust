@@ -263,6 +263,11 @@ class CapacityTests(unittest.TestCase):
             "late": "start\n# packages: demo.mmc\nstop\n",
             "invalid": "# packages: ../demo.mmc\nstart\nstop\n",
             "malformed": "# packages:\nstart\nstop\n",
+            "vanilla": "# packages: none\nstart\nstop\n",
+            "vanilla-other": "# note\n# packages: none\nstart\nstop\n",
+            "vanilla-mixed": "# packages: none demo.mmc\nstart\nstop\n",
+            "vanilla-duplicate": "# packages: none\n# packages: none\nstart\nstop\n",
+            "vanilla-late": "start\n# packages: none\nstop\n",
         }.items():
             (repo / f"tests/client/{name}.txt").write_text(source)
         (repo / "client-testkit").mkdir()
@@ -425,6 +430,58 @@ class CapacityTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "stock fixture kit mismatch"):
                 cohort.prep(changed, repo, revision)
             (kit_dir / "extra.mmc").unlink()
+
+        # The ordinary vanilla lane is opt-in in the draft and every tracked
+        # fixture, with a real empty directory rechecked by execution.
+        empty = root / "empty-kit"
+        empty.mkdir()
+        vanilla_flags = list(flags[4:])
+        vanilla_flags[vanilla_flags.index("--mods-directory") + 1] = str(empty)
+        vanilla = root / "draft-vanilla"
+        with patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax"):
+            self.assertEqual(cohort.prepare_stock(
+                [str(vanilla), "--scenario", "vanilla", "--scenario", "vanilla-other",
+                 *vanilla_flags, "--empty-kit"]), 0)
+            plan = cohort.read_json(vanilla / "cohort.json")
+            row, = plan["tasks"]
+            self.assertEqual(row["kit"]["packages"], {})
+            self.assertEqual(row["scenarios"], ["vanilla", "vanilla-other"])
+            cohort.prep(row, repo, plan["revision"])
+            with self.assertRaisesRegex(ValueError, "expected explicit package filenames"):
+                native_batch.inputs(row["kit"])
+            for name in ("a", "declared", "vanilla-mixed", "vanilla-duplicate", "vanilla-late"):
+                rejected = root / f"empty-{name}"
+                with self.assertRaises(SystemExit):
+                    cohort.prepare_stock([str(rejected), "--scenario", name, *vanilla_flags, "--empty-kit"])
+                self.assertFalse(rejected.exists())
+            with self.assertRaisesRegex(ValueError, "empty stock kit requires"):
+                cohort.prep(dict(row, scenarios=["vanilla", "a"]), repo, plan["revision"])
+            for name, options in (("missing-opt-in", vanilla_flags), ("nonempty-opt-in", [*flags[4:], "--empty-kit"])):
+                rejected = root / name
+                with self.assertRaises(SystemExit):
+                    cohort.prepare_stock([str(rejected), "--scenario", "vanilla", *options])
+                self.assertFalse(rejected.exists())
+            (empty / "foreign.txt").write_bytes(b"not a package")
+            with self.assertRaisesRegex(ValueError, "must contain no entries"):
+                cohort.prep(row, repo, plan["revision"])
+            rejected = root / "nonempty-directory"
+            with self.assertRaises(SystemExit):
+                cohort.prepare_stock([str(rejected), "--scenario", "vanilla", *vanilla_flags, "--empty-kit"])
+            self.assertFalse(rejected.exists())
+            (empty / "foreign.txt").unlink()
+            cohort.prep(row, repo, plan["revision"])
+            if os.name == "posix":
+                alias = root / "linked-empty-parent"
+                alias.symlink_to(root, target_is_directory=True)
+                linked = alias / empty.name
+                with self.assertRaisesRegex(ValueError, "linked empty stock kit"):
+                    cohort.prep(dict(row, kit=dict(row["kit"], mods_directory=str(linked))), repo, plan["revision"])
+                linked_flags = list(vanilla_flags)
+                linked_flags[linked_flags.index("--mods-directory") + 1] = str(linked)
+                rejected = root / "linked-empty-directory"
+                with self.assertRaises(SystemExit):
+                    cohort.prepare_stock([str(rejected), "--scenario", "vanilla", *linked_flags, "--empty-kit"])
+                self.assertFalse(rejected.exists())
 
         mirror = root / "mirror"
         mirror.mkdir()

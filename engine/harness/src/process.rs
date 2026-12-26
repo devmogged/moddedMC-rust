@@ -319,7 +319,7 @@ impl Server {
         dir: PathBuf,
         subject_mods: Option<&Path>,
     ) -> Result<Self, String> {
-        Self::start_at(program, scenario, dir, subject_mods, None)
+        Self::start_at(program, scenario, dir, subject_mods, None, false)
     }
 
     pub fn start_at(
@@ -328,7 +328,11 @@ impl Server {
         dir: PathBuf,
         subject_mods: Option<&Path>,
         requested_port: Option<u16>,
+        empty_kit: bool,
     ) -> Result<Self, String> {
+        if empty_kit && (subject_mods.is_none() || !matches!(program, ServerProgram::Pumpkin(_))) {
+            return Err("empty stock kit requires an explicit pack subject mod directory".into());
+        }
         let socket = TcpListener::bind(("127.0.0.1", requested_port.unwrap_or(0)))
             .map_err(|error| format!("reserving isolated server port: {error}"))?;
         let port = socket
@@ -363,7 +367,7 @@ impl Server {
             oracle.mount(&dir)?;
         }
         if let Some(mods) = subject_mods {
-            oracle::stage_subject_mods(mods, &dir)?;
+            oracle::stage_subject_mods(mods, &dir, empty_kit)?;
         }
         for file in &scenario.server_fixtures {
             let target = dir.join(file.root).join(&file.dest);

@@ -294,7 +294,7 @@ def stock_fixture_inputs(root, revision, scene, packages):
             require(leading and declared is None, "duplicate or late stock package declaration")
             match = re.fullmatch(r"# packages: (\S+(?: \S+)*)", line)
             require(match is not None, "invalid stock package declaration")
-            declared = match[1].split(" ")
+            declared = [] if match[1] == "none" else match[1].split(" ")
             require(all(nb.MOD.fullmatch(name) for name in declared) and len(set(declared)) == len(declared),
                     "invalid or duplicate declared stock package")
             require(set(declared) == set(packages),
@@ -313,6 +313,7 @@ def stock_fixture_inputs(root, revision, scene, packages):
                 "stock fixture escapes the approved tracked sources")
         dep = tracked(root, revision, normal.relative_to(root).as_posix())
         require(dep.stat().st_size <= 64 << 20, "stock fixture exceeds harness limit")
+    require(packages or declared == [], "empty stock kit requires leading # packages: none")
 
 
 LINUX_NATIVE_MIRROR_SHA256 = "755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e"
@@ -379,7 +380,7 @@ def stock_inputs(row, root, revision, names):
     require(sys.platform.startswith("linux"), "pinned stock cohort supports only the Linux owned supervisor")
     kit = row["kit"]
     nb.exact_keys(kit, "server bot mods_directory packages asset_jars")
-    server, bot, mods, jars = nb.inputs(kit)
+    server, bot, mods, jars = nb.inputs(kit, allow_empty=True)
     require(not jars, "stock v1 needs packaged-only art; use the ordinary launcher for other asset modes")
     harness = nb.verify_file(row["harness"], executable=True)
     rig = row["rig"]
@@ -675,7 +676,11 @@ def stock_boots(report, trial, kit, scene, linux_natives=None, headless_audio=No
         stock_explicit_companion_receipt(report, run, companion_sha256)
     server = safe_path(run / "server", directory=True)
     mods = safe_path(server / "mods", directory=True)
-    origin = Path(kit["mods_directory"]).resolve(strict=True)
+    origin_path = Path(kit["mods_directory"])
+    origin = (safe_path(origin_path, directory=True) if not kit["packages"] else origin_path).resolve(strict=True)
+    if not kit["packages"]:
+        require(not any(mods.iterdir()) and not any(origin.iterdir()),
+                "retained empty stock kit must contain no entries")
     staged = {}
     for p in mods.iterdir():
         if p.name.endswith(".mmc"):
@@ -703,16 +708,18 @@ def stock_boots(report, trial, kit, scene, linux_natives=None, headless_audio=No
                                 "Failed writing region file")), "stock: save/flush failure")
                 if "Started server; took" in line:
                     ready = True
-                if ready:
-                    if strict and line.rstrip().endswith("Completed save!"):
-                        saved = True
-                    continue
-                hit = re.search(r"\bINFO\s+moddedmc: loaded \S+ \S+ from (.+?)\s*$", line)
-                if hit:
-                    files.append(hit[1].replace(chr(92), "/").rsplit("/", 1)[-1])
-                total = re.search(r"\bINFO\s+moddedmc: loaded (\d+) mods in ", line)
-                if total:
-                    totals.append(int(total[1]))
+                if not ready or not expected:
+                    hit = re.search(r"\bINFO\s+moddedmc: loaded \S+ \S+ from (.+?)\s*$", line)
+                    total = re.search(r"\bINFO\s+moddedmc: loaded (\d+) mods in ", line)
+                    if ready:
+                        require(not hit and not total, "stock boot kit mismatch after readiness: " + name)
+                    else:
+                        if hit:
+                            files.append(hit[1].replace(chr(92), "/").rsplit("/", 1)[-1])
+                        if total:
+                            totals.append(int(total[1]))
+                if ready and strict and line.rstrip().endswith("Completed save!"):
+                    saved = True
         require(ready and sorted(files) == expected and totals == [len(expected)], "stock boot kit mismatch: " + name)
         if strict:
             require(saved, "stock normal save completion missing: " + name)
@@ -865,10 +872,13 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
             trial = cache / "importer-cohorts" / out.parent.name / row["id"]
             safe_path(trial, directory=True)
             trial.mkdir(parents=True, exist_ok=False)
+            empty_kit = not row["kit"]["packages"]
             if "scenarios" in row:
-                cmd = client_batch_command(harness, scenes, server, bot, mods, row["port"], trial)
+                cmd = client_batch_command(harness, scenes, server, bot, mods, row["port"], trial,
+                                           empty_kit=empty_kit)
             else:
-                cmd = client_command(harness, scenes[0], server, bot, mods, row["port"], trial)
+                cmd = client_command(harness, scenes[0], server, bot, mods, row["port"], trial,
+                                     empty_kit=empty_kit)
             env.update(MODDEDMC_PACKAGED_ASSETS_ONLY="1", MODDEDMC_ASSET_JARS=os.pathsep, MMC_CLIENT_OFFLINE="1",
                        GRADLE_USER_HOME=str(home), MMC_CLIENT_WAIT="block",
                        MMC_CLIENT_EXPECT_COMPANION_SHA256=row["rig"]["companion"]["sha256"],
@@ -1220,6 +1230,8 @@ def prepare_stock(argv):
     parser.add_argument("--server", required=True, type=Path)
     parser.add_argument("--bot", required=True, type=Path)
     parser.add_argument("--mods-directory", required=True, type=Path, help="exact immutable .mmc kit")
+    parser.add_argument("--empty-kit", action="store_true",
+                        help="explicitly require an empty directory and # packages: none in every stock fixture")
     parser.add_argument("--harness", required=True, type=Path, help="moddedmc-harness executable")
     parser.add_argument("--gradle-home", required=True, type=Path, help="approved offline Gradle home")
     parser.add_argument("--java", required=True, type=Path, help="pinned offline launcher JDK binary")
@@ -1254,9 +1266,15 @@ def prepare_stock(argv):
         if out.is_relative_to(root):
             ignored = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--", str(out / "cohort.json")])
             require(ignored.returncode == 0, "use an ignored output under cache/ or a directory outside the checkout")
+        if args.empty_kit:
+            supplied = args.mods_directory.absolute()
+            require(not any(p.is_symlink() for p in (supplied, *supplied.parents)), "linked empty stock kit directory")
         mods = args.mods_directory.resolve(strict=True)
         files = sorted(p for p in mods.iterdir() if p.suffix.lower() == ".mmc")
-        require(files and all(nb.MOD.fullmatch(p.name) and p.is_file() for p in files), "invalid or empty kit")
+        if args.empty_kit:
+            require(not any(mods.iterdir()), "empty stock kit directory must contain no entries")
+        else:
+            require(files and all(nb.MOD.fullmatch(p.name) and p.is_file() for p in files), "invalid or empty kit")
         assets = [file_pin(p) for p in args.asset_jar]
         paths = [pin["path"] for pin in assets]
         require(len(paths) == len(set(paths)) and all(os.pathsep not in p for p in paths), "invalid asset path list")

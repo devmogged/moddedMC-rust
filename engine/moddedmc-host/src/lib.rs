@@ -386,8 +386,8 @@ pub fn load_mods() {
         let _ = LOADED_MODS.set(loaded);
         if count != 0 {
             HAS_MODS.store(true, Ordering::Relaxed);
-            tracing::info!("moddedmc: loaded {count} mods in {:?}", started.elapsed());
         }
+        tracing::info!("moddedmc: loaded {count} mods in {:?}", started.elapsed());
     });
 }
 

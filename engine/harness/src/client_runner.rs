@@ -34,6 +34,7 @@ const USERNAME: &str = "TestClient";
 pub struct Options {
     pub subject: ServerProgram,
     pub mods: Option<PathBuf>,
+    pub empty_kit: bool,
     pub launcher: PathBuf,
     pub bot: PathBuf,
     pub target: PathBuf,
@@ -278,6 +279,7 @@ impl Run<'_> {
                     self.artifacts.directory.join("server"),
                     self.options.mods.as_deref(),
                     Some(self.options.port),
+                    self.options.empty_kit,
                 )?;
                 server.prepare(self.scenario)?;
                 self.server = Some(server);
@@ -871,6 +873,55 @@ fn load_client_scenario(path: &Path) -> Result<(String, Scenario), String> {
     Ok((source, scenario))
 }
 
+// Only the explicit zero-package path needs this extra admission fence in
+// the normal harness. Existing nonempty package declarations are checked by
+// the stock cohort; the direct harness must never silently interpret none as
+// an implicit or nonempty kit.
+fn check_empty_kit_declaration(source: &str, empty_kit: bool) -> Result<(), String> {
+    let mut leading = true;
+    let mut declared = false;
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    for line in source.lines().map(str::trim) {
+        if let Some(comment) = line.strip_prefix('#') {
+            let packages = comment
+                .split_once(':')
+                .is_some_and(|(name, _)| name.trim() == "packages");
+            if packages && empty_kit {
+                if !leading || declared || line != "# packages: none" {
+                    return Err("empty stock kit requires exactly one leading # packages: none".into());
+                }
+                declared = true;
+            } else if line == "# packages: none" {
+                return Err("# packages: none requires explicit --empty-kit".into());
+            }
+        } else if !line.is_empty() {
+            leading = false;
+        }
+    }
+    if empty_kit && !declared {
+        return Err("empty stock kit requires exactly one leading # packages: none".into());
+    }
+    Ok(())
+}
+
+#[test]
+fn explicit_empty_stock_declaration_cannot_be_implicit_or_mixed() {
+    assert!(check_empty_kit_declaration("# note\n# packages: none\nstart\nstop\n", true).is_ok());
+    assert!(check_empty_kit_declaration("# packages: demo.mmc\nstart\nstop\n", false).is_ok());
+    assert!(check_empty_kit_declaration("start\nstop\n", false).is_ok());
+    assert!(check_empty_kit_declaration("# packages: none\nstart\nstop\n", false).is_err());
+    for source in [
+        "start\nstop\n",
+        "# packages: demo.mmc\nstart\nstop\n",
+        "# packages: none demo.mmc\nstart\nstop\n",
+        "# packages: none\n# packages: none\nstart\nstop\n",
+        "start\n# packages: none\nstop\n",
+        "# packages : none\nstart\nstop\n",
+    ] {
+        assert!(check_empty_kit_declaration(source, true).is_err());
+    }
+}
+
 /// Parser and fixture resolution only: no server preparation, client slot or artifacts.
 pub fn validate(path: &Path) -> Result<(), String> {
     load_client_scenario(path).map(|_| ())
@@ -878,6 +929,7 @@ pub fn validate(path: &Path) -> Result<(), String> {
 
 pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
     let (source, scenario) = load_client_scenario(path)?;
+    check_empty_kit_declaration(&source, options.empty_kit)?;
     let artifacts = RunArtifacts::new(path, &options.target, &options.cache)?;
     let mut report = ClientReport::new(path.to_path_buf(), artifacts.directory.clone());
     let slot = ClientSlot::acquire();
@@ -924,6 +976,13 @@ pub fn run_batch(paths: &[PathBuf], options: &Options) -> Result<Vec<ClientRepor
     if let Some(last) = paths.len().checked_sub(1) {
         batch_port(options.port, last)?;
     }
+    if options.empty_kit {
+        // All explicitly empty cases must be admitted before the first JVM.
+        for path in paths {
+            let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
+            check_empty_kit_declaration(&source, true)?;
+        }
+    }
     let slot = ClientSlot::acquire();
     let mut reports = Vec::with_capacity(paths.len());
     let mut shared: Option<(Client, PathBuf)> = None;
@@ -966,6 +1025,7 @@ fn run_batch_item(
     shared: &mut Option<(Client, PathBuf)>,
 ) -> Result<ClientReport, String> {
     let (source, scenario) = load_client_scenario(path)?;
+    check_empty_kit_declaration(&source, options.empty_kit)?;
     let reusable = scenario.client_fixtures.is_empty();
     if !reusable {
         drain_shared_client(shared, &options.cache)?;
@@ -981,6 +1041,7 @@ fn run_batch_item(
     let scenario_options = Options {
         subject: options.subject.clone(),
         mods: options.mods.clone(),
+        empty_kit: options.empty_kit,
         launcher: options.launcher.clone(),
         bot: options.bot.clone(),
         target: options.target.clone(),

@@ -151,22 +151,22 @@ def replay(root, assets, port):
     print(f"Gameplay replay passed. See {trial / 'scenario.log'}")
 
 
-def client_command(harness, scenario, server, bot, mods, port, trial):
+def client_command(harness, scenario, server, bot, mods, port, trial, *, empty_kit=False):
     if not 1 <= port < 65535:
         raise ValueError("choose a client test port with an adjacent resource pack port")
     return [harness.resolve(strict=True), "client", scenario, "--subject", server, "--subject-mods", mods,
             "--bot", bot, "--client-launcher", port_trial.ROOT / "scripts/client.ps1", "--port", str(port),
-            "--run-root", trial, "--json"]
+            "--run-root", trial, "--json", *(["--empty-kit"] if empty_kit else [])]
 
 
-def client_batch_command(harness, scenarios, server, bot, mods, port, trial):
+def client_batch_command(harness, scenarios, server, bot, mods, port, trial, *, empty_kit=False):
     if not scenarios:
         raise ValueError("client_batch_command requires at least one scenario")
     if not 1 <= port <= 65535 - len(scenarios) * 2 + 1:
         raise ValueError("choose a client batch base port with disjoint server/resource-pack ports")
     return [harness.resolve(strict=True), "client-batch", *scenarios, "--subject", server, "--subject-mods", mods,
             "--bot", bot, "--client-launcher", port_trial.ROOT / "scripts/client.ps1", "--port", str(port),
-            "--run-root", trial, "--json"]
+            "--run-root", trial, "--json", *(["--empty-kit"] if empty_kit else [])]
 
 
 def run_client(root, assets, harness, port):

@@ -25,7 +25,7 @@ use serde::Serialize;
 use crate::{diff::Report, process::ServerProgram, runner::Options};
 
 const USAGE: &str = "moddedmc-harness run <scenario> | run-all <directory> | self-test \
---reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness validate-client <scenario> [<scenario> ...]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-portal-materials <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-lights <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
+--reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--empty-kit] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness validate-client <scenario> [<scenario> ...]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-portal-materials <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-lights <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
 const WORLD_METRICS_USAGE: &str = "moddedmc-harness world-metrics <world-directory>";
 const PUMP_COPY_USAGE: &str =
     "moddedmc-harness inspect-pump-copy <copied-region-file> <sha256> <x> <y> <z> [x y z ...]";
@@ -220,7 +220,7 @@ fn client_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String>
     let mut flags = BTreeMap::new();
     while let Some(flag) = args.next() {
         let value = match flag {
-            "--json" | "--uncapped" => "",
+            "--json" | "--uncapped" | "--empty-kit" => "",
             "--subject"
             | "--subject-mods"
             | "--client-launcher"
@@ -269,8 +269,10 @@ fn client_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String>
                 .filter(|value| (1..=1_800_000).contains(value))
                 .ok_or("invalid startup timeout")
         })?;
+    let empty_kit = empty_client_kit(&flags, mods.as_deref())?;
     subject.prepare_bundler()?;
     let options = client_runner::Options {
+        empty_kit,
         subject,
         mods,
         launcher,
@@ -345,8 +347,10 @@ fn build_client_options(flags: &BTreeMap<&str, &str>) -> Result<client_runner::O
                 .filter(|v| (1..=1_800_000).contains(v))
                 .ok_or("invalid startup timeout")
         })?;
+    let empty_kit = empty_client_kit(flags, mods.as_deref())?;
     subject.prepare_bundler()?;
     Ok(client_runner::Options {
+        empty_kit,
         subject,
         mods,
         launcher,
@@ -374,7 +378,7 @@ fn client_batch_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, S
             continue;
         }
         let value = match arg {
-            "--json" | "--uncapped" => "",
+            "--json" | "--uncapped" | "--empty-kit" => "",
             "--subject"
             | "--subject-mods"
             | "--client-launcher"
@@ -558,6 +562,30 @@ fn compare_lights<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, Str
     Ok(u8::from(
         report.sky.differences != 0 || report.block.differences != 0,
     ))
+}
+
+fn empty_client_kit(flags: &BTreeMap<&str, &str>, mods: Option<&Path>) -> Result<bool, String> {
+    if !flags.contains_key("--empty-kit") {
+        return Ok(false);
+    }
+    let mods = mods.ok_or("--empty-kit requires explicit --subject-mods")?;
+    oracle::verify_empty_subject_mods(mods)?;
+    Ok(true)
+}
+
+#[test]
+fn empty_client_kit_is_explicit_and_requires_an_empty_directory()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::tempdir()?;
+    let root_path = root.path().canonicalize()?;
+    let mut flags = BTreeMap::new();
+    assert!(!empty_client_kit(&flags, None)?);
+    flags.insert("--empty-kit", "");
+    assert!(empty_client_kit(&flags, None).is_err());
+    assert!(empty_client_kit(&flags, Some(&root_path))?);
+    fs::write(root_path.join("unexpected"), b"no")?;
+    assert!(empty_client_kit(&flags, Some(&root_path)).is_err());
+    Ok(())
 }
 
 fn subject_mods_for(

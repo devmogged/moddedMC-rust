@@ -169,8 +169,38 @@ fn copy_subject_mod_if_unprivileged(
     Ok(())
 }
 
-pub fn stage_subject_mods(source: &Path, dir: &Path) -> Result<(), String> {
+pub fn verify_empty_subject_mods(source: &Path) -> Result<(), String> {
+    for path in source.ancestors() {
+        if fs::symlink_metadata(path)
+            .map_err(|error| error.to_string())?
+            .file_type()
+            .is_symlink()
+        {
+            return Err(format!("linked empty stock kit directory: {}", path.display()));
+        }
+    }
+    let metadata = fs::symlink_metadata(source).map_err(|error| error.to_string())?;
+    if !metadata.is_dir()
+        || fs::read_dir(source)
+            .map_err(|error| error.to_string())?
+            .next()
+            .is_some()
+    {
+        return Err(format!(
+            "empty stock kit must be a real empty directory: {}",
+            source.display()
+        ));
+    }
+    Ok(())
+}
+
+pub fn stage_subject_mods(source: &Path, dir: &Path, empty_kit: bool) -> Result<(), String> {
     let target = dir.join("mods");
+    if empty_kit {
+        verify_empty_subject_mods(source)?;
+        fs::create_dir(&target).map_err(|error| error.to_string())?;
+        return verify_empty_subject_mods(source);
+    }
     fs::create_dir(&target).map_err(|error| error.to_string())?;
     let mut count = 0;
     for entry in fs::read_dir(source).map_err(|error| error.to_string())? {
@@ -230,6 +260,42 @@ pub fn rewrite(text: &str, ids: &BTreeMap<String, String>, to_reference: bool) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_empty_stock_kit_stages_only_an_empty_directory()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let root_path = root.path().canonicalize()?;
+        let source = root_path.join("kit");
+        fs::create_dir(&source)?;
+        let legacy = root_path.join("legacy");
+        fs::create_dir(&legacy)?;
+        assert!(stage_subject_mods(&source, &legacy, false).is_err());
+        let explicit = root_path.join("explicit");
+        fs::create_dir(&explicit)?;
+        stage_subject_mods(&source, &explicit, true)?;
+        assert!(fs::read_dir(explicit.join("mods"))?.next().is_none());
+        let blocked = root_path.join("blocked");
+        fs::create_dir(&blocked)?;
+        for leaf in ["extra.txt", "extra.mmc", "extra.MMC"] {
+            fs::write(source.join(leaf), b"unexpected")?;
+            assert!(stage_subject_mods(&source, &blocked, true).is_err());
+            assert!(!blocked.join("mods").exists());
+            fs::remove_file(source.join(leaf))?;
+        }
+        #[cfg(unix)]
+        {
+            let linked_source = root_path.join("linked-source");
+            let linked_parent = root_path.join("linked-parent");
+            std::os::unix::fs::symlink(&source, &linked_source)?;
+            std::os::unix::fs::symlink(&root_path, &linked_parent)?;
+            for path in [linked_source, linked_parent.join("kit")] {
+                assert!(stage_subject_mods(&path, &blocked, true).is_err());
+                assert!(!blocked.join("mods").exists());
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn reject_nested_runs_before_staging_either_source() -> Result<(), Box<dyn std::error::Error>> {
