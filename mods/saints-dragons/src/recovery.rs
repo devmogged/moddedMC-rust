@@ -29,6 +29,11 @@ const fn recent_combat(age: i32, stamp: i32) -> bool {
     stamp > 0 && elapsed >= 0 && elapsed < COMBAT_DELAY
 }
 
+// A future native stamp must not hide a valid recent local hit.
+const fn recent_damage(age: i32, native: i32, local: i32) -> bool {
+    recent_combat(age, native) || recent_combat(age, local)
+}
+
 impl Progress {
     fn observe(&mut self, uuid: [u8; 16], age: i32) {
         if self.uuid != Some(uuid) || age < self.last_age {
@@ -43,8 +48,7 @@ impl Progress {
     }
 
     fn step(&mut self, eligible: bool, age: i32, native: i32) -> bool {
-        // A future native stamp must not hide a valid recent local hit.
-        if !eligible || recent_combat(age, native) || recent_combat(age, self.last_damager) {
+        if !eligible || recent_damage(age, native, self.last_damager) {
             self.ticks = 0;
             return false;
         }
@@ -129,7 +133,7 @@ fn step(id: i32, uuid: [u8; 16], age: i32, native: i32, eligible: bool, now: u64
             s.observe(uuid, age);
             s.ticks = 0;
             s.seen = now;
-            if !recent_combat(age, native.max(s.last_damager)) {
+            if !recent_damage(age, native, s.last_damager) {
                 all.remove(&id);
             }
         }
@@ -164,11 +168,11 @@ pub(crate) fn tick_cindervane(world: World<'_>, mob: Entity<'_>) {
     if step(mob.id(), uuid, age, native, eligible, tick_count())
         && mobs.uuid(mob) == Some(uuid)
         && can_recover(world, mob, fire)
-        && !recent_combat(
+        && !recent_damage(
             mob.age().unwrap_or(age),
             ai.last_hurt_by(mob).map_or(0, |(_, age)| age),
+            last_local_hit(mob.id(), uuid),
         )
-        && !recent_combat(mob.age().unwrap_or(age), last_local_hit(mob.id(), uuid))
         && let (Some(vitals), Some((hp, max))) = (crate::MOB_HEALTH.get(), mobs.health(mob))
     {
         // Do not hold the progress lock across a native operation.
@@ -191,7 +195,8 @@ pub fn sweep(now: u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Progress, recent_combat};
+    use super::{PROGRESS, Progress, last_local_hit, recent_combat, step};
+    use std::sync::PoisonError;
 
     #[test]
     fn a_new_hit_waits_240_actor_ticks_then_requires_twenty_eligible_ticks() {
@@ -230,6 +235,42 @@ mod tests {
         progress.observe([2; 16], 6);
         assert_eq!(progress.ticks, 0);
         assert_eq!(progress.last_damager, 0);
+    }
+
+    #[test]
+    fn future_native_stamp_cannot_evict_recent_local_hit_while_ineligible() {
+        let id = -31_337;
+        let uuid = [7; 16];
+        PROGRESS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(
+                id,
+                Progress {
+                    ticks: 19,
+                    last_damager: 40,
+                    seen: 40,
+                    uuid: Some(uuid),
+                    last_age: 40,
+                },
+            );
+        assert!(!step(id, uuid, 41, 1000, false, 41));
+        assert_eq!(last_local_hit(id, uuid), 40);
+        for age in 42..299 {
+            assert!(!step(
+                id,
+                uuid,
+                age,
+                1000,
+                true,
+                u64::try_from(age).unwrap_or_default()
+            ));
+        }
+        assert!(step(id, uuid, 299, 1000, true, 299));
+        PROGRESS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
     }
 
     #[test]
