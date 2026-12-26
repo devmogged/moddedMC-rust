@@ -3196,6 +3196,43 @@ class ReleasedFuels(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"loader"):
                 port_item_maps.reviewed(release,dict(policy,release_fuels={"forge_1_20_1_item_tags":["wooden_doors"]}))
 
+    def test_reviewed_wide_fuels_keep_exact_int_durations_and_refuse_unreviewed_changes(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)/"wide_fuels.jar"
+            with zipfile.ZipFile(path,"w") as z:
+                z.writestr("META-INF/neoforge.mods.toml",'modLoader="javafml"\n[[mods]]\nmodId="demo"')
+                z.writestr("data/"+port_item_maps.FUEL, json.dumps({"values":{
+                    "demo:short":{"burn_time":65535},
+                    "demo:wide":{"burn_time":65536},
+                    "demo:maximum":{"burn_time":2147483647}}}))
+            release = Release(path)
+            policy = dict(namespace="demo",item_fuels=["demo:short","demo:wide","demo:maximum"],
+                          release_fuels={"neoforge_map":port_item_maps.FUEL},
+                          admitted_above_u16=["demo:wide","demo:maximum"])
+            maps = port_item_maps.reviewed(release, policy)
+            self.assertEqual(maps["item_fuels"], {
+                "demo:short":65535, "demo:wide":65536, "demo:maximum":2147483647})
+            commands = list(port_item_maps.steps(maps))
+            self.assertTrue(any("lit_total_time:-1s" in c for c in commands))
+            self.assertTrue(any("lit_total_time:65536}" in c for c in commands))
+            self.assertTrue(any("lit_total_time:2147483647}" in c for c in commands))
+            self.assertIn(b'Some(2147483647)', port_item_maps.module(maps,standalone=True))
+            for changed in (dict(admitted_above_u16=[]),
+                            dict(admitted_above_u16=["demo:short","demo:wide","demo:maximum"]),
+                            dict(held_above_u16=["demo:wide"])):
+                with self.assertRaises(ValueError):
+                    port_item_maps.reviewed(release, dict(policy, **changed))
+            split = dict(policy, admitted_above_u16=["demo:maximum"], held_above_u16=["demo:wide"])
+            self.assertEqual(port_item_maps.reviewed(release, split)["item_fuels"], {
+                "demo:short":65535, "demo:maximum":2147483647})
+            data, raw = release.data[port_item_maps.FUEL]
+            for invalid in (0, -1, 2147483648):
+                values = dict(data["values"], **{"demo:maximum":{"burn_time":invalid}})
+                release.data[port_item_maps.FUEL] = (dict(data,values=values), raw)
+                with self.assertRaises(ValueError):
+                    port_item_maps.reviewed(release, policy)
+            release.data[port_item_maps.FUEL] = (data, raw)
+
     def test_forge_tag_fuel_never_treats_nonflammable_or_conditional_wood_as_positive(self):
         with tempfile.TemporaryDirectory() as root:
             path=Path(root)/"woods.jar"

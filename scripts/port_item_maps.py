@@ -173,7 +173,7 @@ def fuel_loader(jar_path, namespace, mode):
 
 def released_fuels(release, policy):
     namespace = policy.get("namespace")
-    if (set(policy) - {"namespace","item_fuels","release_fuels","held_above_u16"}
+    if (set(policy) - {"namespace","item_fuels","release_fuels","held_above_u16","admitted_above_u16"}
             or not isinstance(namespace,str) or namespace == "minecraft"):
         raise ValueError("expected fuel policy for a declared mod")
     sources = policy["release_fuels"]
@@ -204,25 +204,30 @@ def released_fuels(release, policy):
         raise ValueError("unknown item fuel authority")
     standalone = policy.get("item_fuels",[])
     held = policy.get("held_above_u16",[])
-    if (not isinstance(held,list) or not isinstance(standalone,list)
-            or any(not isinstance(key,str) for key in [*standalone,*held])
+    admitted = policy.get("admitted_above_u16",[])
+    if (not isinstance(held,list) or not isinstance(standalone,list) or not isinstance(admitted,list)
+            or any(not isinstance(key,str) for key in [*standalone,*held,*admitted])
             or len(standalone)!=len(set(standalone)) or len(held)!=len(set(held))
+            or len(admitted)!=len(set(admitted)) or set(held) & set(admitted)
             or not set(standalone) <= values.keys()):
-        raise ValueError("expected distinct reviewed standalone and held fuels")
-    actual_held = set()
+        raise ValueError("expected distinct reviewed standalone, held and admitted wide fuels")
+    actual_held, actual_admitted = set(), set()
     result = dict(compost={}, item_fuels={}, block_fuels={}, excluded=excluded)
     for key, ticks in sorted(values.items()):
         if (item(key).split(":")[0] != namespace or type(ticks) is not int or not 1 <= ticks <= 2**31-1):
             raise ValueError("invalid owned fuel: " + key)
         if ticks > 65535:
-            actual_held.add(key)
-            continue
+            if key not in admitted:
+                actual_held.add(key)
+                continue
+            actual_admitted.add(key)
         ns, name = key.split(":")
         is_block = ("assets",f"assets/{ns}/blockstates/{name}.json") in release.hashes
         if is_block == (key in standalone):
             raise ValueError("missing or misclassified item/block fuel: " + key)
         result["block_fuels" if is_block else "item_fuels"][key] = ticks
-    if actual_held != set(held) or not (result["item_fuels"] or result["block_fuels"]):
+    if (actual_held != set(held) or actual_admitted != set(admitted)
+            or not (result["item_fuels"] or result["block_fuels"])):
         raise ValueError("review missing, admitted or newly oversized furnace fuel")
     return result
 
@@ -307,9 +312,12 @@ def steps(maps):
                 if kind == "excluded":
                     condition = f'if block {pos} minecraft:furnace[lit=false] if data block {pos} Items[{{Slot:1b,id:"{key}"}}]'
                 else:
-                    # The native 16-bit counter is stored as signed NBT Short.
-                    saved = value if value <= 32767 else value - 65536
-                    condition = f"if data block {pos} {{lit_total_time:{saved}s}} unless data block {pos} Items[{{Slot:1b}}]"
+                    # Keep the legacy unsigned Short image; longer fuels use a full Int.
+                    if value <= 65535:
+                        saved = f"{value if value <= 32767 else value - 65536}s"
+                    else:
+                        saved = str(value)
+                    condition = f"if data block {pos} {{lit_total_time:{saved}}} unless data block {pos} Items[{{Slot:1b}}]"
             checks.extend([label, f"await-cmd 3 ^Test passed$ && execute {condition}"])
         yield from sprint(24)
         yield from checks
