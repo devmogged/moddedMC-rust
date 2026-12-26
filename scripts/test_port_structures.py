@@ -2120,6 +2120,118 @@ class TestStructures(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unresolved"):
             structures.stage(self.root / "missing-trial-state-loot.zip", release, report, files)
 
+    def test_authored_hive_occupant_death_loot_tracks_only_actual_hive_shapes(self):
+        def seed(value):
+            return b"\x04" + name("DeathLootTableSeed") + struct.pack(">q", value)
+
+        def bee(field, table, entity=None, extra=b""):
+            payload = string("DeathLootTable", table) + extra
+            if entity is not None:
+                payload += string("id", entity)
+            return compound_field(field, payload)
+
+        # Raw palette fallback (including an alternate palette), and explicit
+        # block entity identity independent of the raw block. Non-hive data
+        # and unrelated nested lookalikes are not interpreted as occupants.
+        palettes = [
+            ["minecraft:jigsaw", "minecraft:stone", "minecraft:beehive", "minecraft:stone"],
+            ["minecraft:jigsaw", "bee_nest", "beehive", "minecraft:stone"],
+        ]
+        fields = [
+            (0, string("pool", "demo:inn")),
+            (1, compounds("bees",
+                          bee("entity_data", "demo:death/modern", "minecraft:bee",
+                              seed(-(1 << 63))
+                              + compound_field("custom_data", string("DeathLootTable", "demo:ignored_nested"))),
+                          bee("entity_data", "demo:death/default_id", extra=seed(0)))),
+            (2, compounds("Bees", bee("EntityData", "demo:death/legacy", "bee",
+                                      seed((1 << 63) - 1)))),
+            (3, compounds("bees", bee("entity_data", "demo:death/explicit"))
+                + string("id", "minecraft:beehive")),
+            (2, compounds("bees", compound_field("entity_data", string("id", "demo:invalid")))
+                + string("id", "minecraft:barrel")),
+            (3, string("bees", "unrelated block payload")),
+            (2, compounds("bees")),
+            (2, compounds("bees", compound_field("entity_data", seed(14)))),
+        ]
+        wanted = sorted("demo:death/" + key for key in ("modern", "default_id", "legacy", "explicit"))
+        for palette_last in (False, True):
+            with self.subTest(palette_last=palette_last):
+                rows = data()
+                raw = template_block_data(palettes, fields,
+                                          palette_last=palette_last, nbt_first=palette_last)
+                rows["structures/square.nbt"] = raw
+                for key in wanted:
+                    rows["loot_tables/" + key.split(":", 1)[1] + ".json"] = dict(
+                        type="minecraft:entity", pools=[])
+                release = self.jar(f"authored-hive-{palette_last}.jar", rows)
+                report, files = structures.inspect(release)
+                root, = report["sets"]
+                self.assertNotIn("review", root)
+                self.assertEqual(report["templates"]["demo/structure/square.nbt"]["loot"], wanted)
+                output = self.root / f"authored-hive-{palette_last}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+                    for key in wanted:
+                        path = "demo/loot_table/" + key.split(":", 1)[1] + ".json"
+                        self.assertIn(path, root["resources"])
+                        self.assertEqual(archive.read("data/" + path), files[path])
+
+    def test_authored_hive_invalid_or_missing_loot_requires_selected_root_review(self):
+        def hive(payload):
+            return compounds("bees", compound_field("entity_data", payload))
+
+        loot = string("DeathLootTable", "demo:chests/inn")
+        long_seed = b"\x04" + name("DeathLootTableSeed") + struct.pack(">q", 5)
+        int_seed = b"\x03" + name("DeathLootTableSeed") + struct.pack(">i", 5)
+        invalid = [
+            string("bees", "not a list"),
+            coordinate_list("bees", 3, "i", (1,)),
+            compounds("bees", b""),
+            compounds("bees", string("entity_data", "not a compound")),
+            compounds("bees", compound_field("entity_data", loot) + compound_field("EntityData", loot)),
+            compounds("bees") + compounds("Bees"),
+            compounds("bees") * 2,
+            hive(string("id", "minecraft:zombie")),
+            hive(string("id", "bee") * 2),
+            hive(loot * 2),
+            hive(string("DeathLootTable", "")),
+            hive(b"\x03" + name("DeathLootTable") + struct.pack(">i", 1)),
+            hive(int_seed),
+            hive(long_seed * 2),
+        ]
+        cases = [(fields, "malformed or ambiguous authored hive occupant loot", None)
+                 for fields in invalid]
+        cases += [(hive(string("DeathLootTable", "demo:missing_bee_death")),
+                   "missing definition", "demo/loot_table/missing_bee_death.json")]
+        rows = data()
+        for index, (fields, _, _) in enumerate(cases):
+            member = f"hive_case_{index}"
+            rows[f"worldgen/structure_set/{member}.json"] = dict(
+                rows["worldgen/structure_set/town.json"],
+                structures=[dict(weight=1, structure="demo:" + member)])
+            rows[f"worldgen/structure/{member}.json"] = dict(
+                rows["worldgen/structure/town.json"], start_pool="demo:" + member)
+            rows[f"worldgen/template_pool/{member}.json"] = pool("demo:" + member)
+            rows[f"structures/{member}.nbt"] = template_block_data(
+                [["minecraft:bee_nest"]], [(0, fields)], palette_last=True, nbt_first=True)
+        release = self.jar("hive-loot-review.jar", rows)
+        report, files = structures.inspect(
+            release, patterns=("demo/worldgen/structure_set/hive_case_*.json",))
+        roots = {row["root"]: row for row in report["sets"]}
+        self.assertEqual(len(roots), len(cases))
+        for index, (_, reason, target) in enumerate(cases):
+            with self.subTest(index=index):
+                member = f"hive_case_{index}"
+                root = roots[f"demo/worldgen/structure_set/{member}.json"]
+                path = target or f"demo/structure/{member}.nbt"
+                self.assertIn(reason, root["review"][path])
+        output = self.root / "hive-loot-review.zip"
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(output, release, report, files)
+        self.assertFalse(output.exists())
+
     def test_ordinary_spawner_simple_identity_forms_bind_pinned_registry_and_stage(self):
         def nested(entity, extra=b""):
             return compound_field("entity", string("id", entity) + extra)
