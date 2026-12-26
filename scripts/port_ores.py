@@ -4,6 +4,7 @@
 import argparse
 import fnmatch
 import json
+import re
 import sys
 import zipfile
 from pathlib import Path
@@ -18,6 +19,27 @@ BIOMES = {"#minecraft:is_overworld", "#minecraft:is_nether", "#minecraft:is_end"
 def fields(value, *names):
     if not isinstance(value, dict) or value.keys() != set(names):
         raise ValueError(f"expected only {', '.join(names)}")
+
+
+def block_state_parts(state, *, allow_properties=True):
+    """Decode exact legacy or 26.3 authored state forms without rewriting them."""
+    if isinstance(state, str):
+        return item(state), {}
+    if isinstance(state, dict):
+        for name_key, props_key in (("Name", "Properties"), ("id", "properties")):
+            if name_key not in state:
+                continue
+            allowed = {name_key, props_key} if allow_properties else {name_key}
+            if state.keys() - allowed:
+                break
+            name = item(state[name_key])
+            props = state.get(props_key, {})
+            if not isinstance(props, dict) or not all(
+                    isinstance(x, str) and re.fullmatch("[a-z0-9_]+", x)
+                    for pair in props.items() for x in pair):
+                raise ValueError(f"invalid state properties on {name}")
+            return name, props
+    raise ValueError("expected one unambiguous block state")
 
 
 def path_for(namespace, registry, key):
@@ -52,14 +74,23 @@ def state_ids(feature, namespace, release):
         fields(row, "target", "state")
         test = row["target"]
         kind = test.get("predicate_type") if isinstance(test, dict) else None
-        if kind not in ("minecraft:block_match", "minecraft:tag_match"):
+        if kind not in ("minecraft:block_match", "minecraft:tag_match", "minecraft:random_block_match"):
             raise ValueError("unsupported ore target")
-        key = "block" if kind == "minecraft:block_match" else "tag"
-        fields(test, "predicate_type", key)
+        key = "tag" if kind == "minecraft:tag_match" else "block"
+        if kind == "minecraft:random_block_match":
+            fields(test, "predicate_type", key, "probability")
+            probability = test["probability"]
+            # Native reads f32. Every literal in this finite interval remains
+            # finite and in range on conversion, including native rounding.
+            if type(probability) not in (int, float) or not 0 <= probability <= 1:
+                raise ValueError("invalid ore target probability")
+        else:
+            fields(test, "predicate_type", key)
         if not item(test[key]).startswith("minecraft:"):
             raise ValueError("review non-vanilla ore substrate")
-        fields(row["state"], "Name")
-        block = item(row["state"]["Name"])
+        # Ores remain default-state-only; admit the equivalent 26.3 names
+        # without accepting any unreviewed property-bearing output.
+        block, _ = block_state_parts(row["state"], allow_properties=False)
         owner, path = block.split(":")
         if owner != namespace or ("assets", f"assets/{owner}/blockstates/{path}.json") not in release.hashes:
             raise ValueError(f"review ore output {block} without local block states")

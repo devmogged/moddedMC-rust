@@ -146,6 +146,86 @@ class RegistryCatalogChecks(unittest.TestCase):
             self.assertEqual(keys, {("recipe", "example")})
             self.assertEqual(basis["content_basis"], "recipe-files")
 
+    def test_recipe_file_coverage_uses_the_original_namespace_and_complete_tail(self):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as jar:
+            for name in ("data/demo/recipe/outer/recipe/widget.json",
+                         "data/demo/recipes/legacy.json",
+                         "data/demo/recipe/missing.json",
+                         "data/demo/recipe/ghost.json",
+                         "data/other/recipe/foreign_only.json"):
+                jar.writestr(name, "{}")
+        keys = progress.original(archive, "demo")
+        self.assertEqual(keys, {
+            ("recipe", "outer/recipe/widget"), ("recipe", "legacy"),
+            ("recipe", "missing"), ("recipe", "ghost"),
+        })
+        basis = {"content_basis": "recipe-files"}
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            mods = root / "mods"
+            port = mods / "demo"
+            data = port / "resources/data"
+            files = [
+                data / "demo/recipe/outer/recipe/widget.json",
+                data / "demo/recipes/legacy.json",
+                data / "demo/recipe/legacy.json",  # same logical ID
+                data / "other/recipe/missing.json",
+                data / "demo/recipe_backup/missing.json",
+            ]
+            for path in files:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("{}", encoding="utf-8")
+            (data / "demo/recipe/ghost.json").mkdir()
+            source = port / "src/lib.rs"
+            source.parent.mkdir()
+            source.write_text('const ID: &str = "demo:machine";', encoding="utf-8")
+            has = progress.port_has("demo", mods, namespace="demo")
+            self.assertTrue(has("item", "machine"))
+            self.assertTrue(has("recipe", "outer/recipe/widget"))
+            self.assertFalse(has("recipe", "widget"))
+            self.assertTrue(has("recipe", "legacy"))
+            self.assertFalse(has("recipe", "missing"))
+            self.assertFalse(has("recipe", "ghost"))
+            result = progress.coverage(keys, has)
+            self.assertEqual((result["done"], result["total"]), (2, 4))
+            self.assertEqual(result["missing"], [["recipe", "ghost"], ["recipe", "missing"]])
+            self.assertFalse(progress.measured_complete(result | basis))
+
+            # The public reporting path must use that same original namespace,
+            # and must not silently mark the otherwise finished mechanics done.
+            ports = [("Demo", "demo-mod", "1", "demo", "demo")]
+            with (chdir(root), patch.object(progress, "PORTS", ports),
+                  patch.object(progress, "statuses", return_value={"Demo": "doing"}),
+                  patch.object(progress, "scenario_counts", return_value={}),
+                  patch.object(progress, "mechanics", return_value={"Demo": {"done": 1, "total": 1}}),
+                  patch.object(progress, "release_content", return_value=(keys, basis)) as content):
+                measured = progress.measure(cached_only=True)[0]
+            content.assert_called_once_with("demo-mod", "1", "demo", cached_only=True)
+            self.assertEqual(measured["missing"], result["missing"])
+            self.assertEqual(measured["state"], "doing")
+
+    def test_recipe_file_coverage_does_not_admit_a_linked_recipe_file_or_root(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            mods = root / "mods"
+            data = mods / "demo/resources/data/demo"
+            recipe = data / "recipe"
+            recipe.mkdir(parents=True)
+            outside = root / "outside"
+            outside.mkdir()
+            source = outside / "foreign.json"
+            source.write_text("{}", encoding="utf-8")
+            try:
+                (recipe / "linked.json").symlink_to(source)
+                (data / "recipes").symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(f"symlinks unavailable: {error}")
+            with self.assertRaisesRegex(ValueError, "linked or indirect recipe inventory"):
+                progress.port_has("demo", mods, namespace="demo")
+            (data / "recipes").unlink()
+            self.assertFalse(progress.port_has("demo", mods, namespace="demo")("recipe", "linked"))
+
     def test_matching_catalog_fails_closed_on_digest_schema_identity_or_path_mismatch(self):
         for overrides, error in [
             ({"sha256": "0" * 64}, "digest mismatch"),

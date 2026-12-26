@@ -1133,7 +1133,30 @@ def linked_data_entry(entry, *, windows):
         entry.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT))
 
 
-def local_data(port):
+def _local_tag_roots(root, registry, *, windows):
+    """Find only namespace/tag-registry subtrees before the normal guarded walk."""
+    if not isinstance(registry, str) or not identifier(registry):
+        raise ValueError("invalid tag registry")
+    if windows and root.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise ValueError(f"linked or indirect data directory {root}")
+    with os.scandir(root) as entries:
+        for entry in entries:
+            if linked_data_entry(entry, windows=windows):
+                raise ValueError(f"linked or indirect data path {entry.path}")
+            if not entry.is_dir(follow_symlinks=False):
+                continue
+            tags = safe_path(Path(entry.path) / "tags", directory=True)
+            if not tags.is_dir():
+                continue
+            if windows and tags.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                raise ValueError(f"linked or indirect data directory {tags}")
+            for kind in (registry, registry + "s"):
+                directory = safe_path(tags / kind, directory=True)
+                if directory.is_dir():
+                    yield str(directory)
+
+
+def local_data(port, *, tag_registry=None):
     root = safe_path(port / "resources/data", directory=True)
     if not root.is_dir():
         return {}
@@ -1142,7 +1165,8 @@ def local_data(port):
     windows = os.name == "nt"
     root_str = str(root)
     prefix_len = len(root_str) + 1
-    stack = [root_str]
+    stack = ([root_str] if tag_registry is None
+             else list(_local_tag_roots(root, tag_registry, windows=windows)))
     while stack:
         cur = stack.pop()
         directory = Path(cur)
