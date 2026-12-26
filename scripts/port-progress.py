@@ -398,7 +398,7 @@ def release_content(slug, pin, ns, *, root=Path("."), cached_only=False):
             keys = original(archive, ns)
     except ReleaseUnavailable as error:
         return None, {"content_basis": "unavailable", "release_pin": pin, "content_reason": str(error)}
-    except (OSError, ValueError, zipfile.BadZipFile):
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile):
         return None, {"content_basis": "unavailable", "release_pin": pin,
                       "content_reason": "pinned release metadata could not be read"}
     basis = "recipe-files" if keys and all(kind == "recipe" for kind, _ in keys) else "language-label-estimate"

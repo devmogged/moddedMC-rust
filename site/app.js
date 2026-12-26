@@ -78,14 +78,20 @@
     };
   });
   const total = (key) => {
-    const items = mods.map((m) => key === "content" ? m.c : m.c?.mechanics).filter((c) => c?.total);
+    const available = mods.map((m) => key === "content" ? m.c : m.c?.mechanics).filter((c) => c?.total);
+    const items = key === "content"
+      ? available.filter((c) => ["registry-catalog", "recipe-files"].includes(c.content_basis))
+      : available;
     const sum = (k) => items.reduce((n, c) => n + c[k], 0);
-    return items.length ? `${num(sum("done"))} / ${num(sum("total"))}${key === "content" ? ` (${items.length}/${mods.length} ports measured)` : ""}` : "Unavailable";
+    const value = items.length ? `${num(sum("done"))} / ${num(sum("total"))}` : "Unavailable";
+    if (key !== "content") return value;
+    const excluded = available.length - items.length;
+    return `${value} (${items.length}/${mods.length} current ports; ${excluded} label/historical rows excluded)`;
   };
   const done = mods.filter((m) => m.state === "done").length;
   $("readings").innerHTML = [
     ["Ports marked done", `${done} / ${mods.length}`],
-    ["Content matches (mixed basis)", total("content")],
+    ["Current catalog / recipe matches", total("content")],
     ["Mechanics checked", total("mechanics")],
     ["Bot + client scenarios", `${num(t.scenarios.bot)} + ${num(t.scenarios.client)}`],
   ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");

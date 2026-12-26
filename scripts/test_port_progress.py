@@ -3,6 +3,7 @@ import hashlib
 import importlib
 import io
 import json
+import struct
 import unittest
 import zipfile
 from contextlib import chdir, nullcontext, redirect_stderr, redirect_stdout
@@ -259,6 +260,42 @@ class RegistryCatalogChecks(unittest.TestCase):
                 self.assertEqual(basis["release_sha512"], hashlib.sha512(raw).hexdigest())
                 self.assertEqual((cache / "exact.jar").read_bytes(), raw)
                 get.assert_not_called()
+
+    def test_exact_cached_archive_with_unreadable_language_entry_is_unavailable(self):
+        raw = self.fake_archive("assets/demo/lang/en_us.json", {"item.demo.neutral": "Neutral"}).getvalue()
+        local, central = raw.index(b"PK\x03\x04"), raw.index(b"PK\x01\x02")
+        variants = {
+            "encrypted": [(local + 6, 1), (central + 8, 1)],
+            "unsupported compression": [(local + 8, 99), (central + 10, 99)],
+        }
+        with TemporaryDirectory() as root:
+            root = Path(root)
+            self.fixture(root)
+            cache = root / "cache"
+            cache.mkdir()
+            path = cache / "exact.jar"
+            for label, fields in variants.items():
+                with self.subTest(label=label):
+                    damaged = bytearray(raw)
+                    for offset, value in fields:
+                        struct.pack_into("<H", damaged, offset, value)
+                    # Actual ZIP-reader errors, not a mocked parser. The published hash still matches.
+                    with self.assertRaises(RuntimeError):
+                        progress.original(io.BytesIO(damaged), "demo")
+                    path.write_bytes(damaged)
+                    version = release("BuildTwo", "2", 2)
+                    version["files"] = [{"primary": True, "filename": path.name,
+                                         "hashes": {"sha512": hashlib.sha512(damaged).hexdigest()}}]
+                    with patch.object(progress, "JARS", cache), patch.object(
+                            progress, "project_versions", return_value=[version]), patch.object(
+                            progress, "get", side_effect=AssertionError("archive acquisition")) as get:
+                        keys, basis = progress.release_content("demo-mod", "2", "demo", root=root, cached_only=True)
+                    get.assert_not_called()
+                    self.assertIsNone(keys)
+                    self.assertEqual(basis["content_basis"], "unavailable")
+                    self.assertIn("could not be read", basis["content_reason"])
+                    self.assertEqual(path.read_bytes(), damaged)
+                    self.assertFalse(progress.measured_complete({**basis, "state": "done"}))
 
     def test_missing_or_ambiguous_release_never_falls_back_to_another_build(self):
         with TemporaryDirectory() as root:
