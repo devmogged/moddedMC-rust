@@ -333,6 +333,92 @@ class HookTest(JavaFixture):
         port_hooks.select([row], ["moddedmc:mobs.set_on_fire"])
         self.assertEqual(set(port_actions.key(hook) for hook in row["hooks"]), {site, setup})
 
+    def test_raw_static_owner_cannot_alias_virtual_dispatch_proof(self):
+        row = dict(owners={"demo/Root", "virtual:demo/Helper", "demo/Helper"},
+                   sides={}, review=[], effect_shadowed=set(), modules={})
+        # Raw static and speculative virtual symbols occupy separate lists;
+        # the colon is part of the opaque legal JVM owner, not a proof tag.
+        port_hooks.record_effect_access(row, "demo/Root", [], {
+            "effect_access": {"call()V": ["virtual:demo/Helper.call()V"]}, "methods": [],
+        })
+        port_hooks.record_effect_access(row, "demo/Helper", [], {
+            "effect_access": {"call()V": ["net/minecraft/class_3222.method_5646()V"]},
+            "effect_final": {"call()V": "final_method"}, "methods": [],
+        })
+        got, partial = port_hooks.trace_helper_effects(
+            row["_effect_access"], row, "demo/Root.call()V", finals=row["_effect_final"])
+        self.assertEqual(got, {})
+        self.assertFalse(partial)
+
+    def test_helper_effect_virtual_dispatch_requires_exact_final_declaration(self):
+        self.compile_fixture({
+            "net/neoforged/bus/api/SubscribeEvent": """
+                @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+                public @interface SubscribeEvent { boolean receiveCanceled() default false; }""",
+            "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent": """
+                public class PlayerInteractEvent {
+                    public static class RightClickBlock {} }""",
+            "net/minecraft/server/level/ServerPlayer": """
+                public class ServerPlayer { public void clearFire() {} }""",
+            "demo/FinalLeaf": """
+                import net.minecraft.server.level.ServerPlayer;
+                final class FinalLeaf { public void touch(ServerPlayer p) { p.clearFire(); } }""",
+            "demo/FinalMethod": """
+                import net.minecraft.server.level.ServerPlayer;
+                class FinalMethod {
+                    public final void touch(ServerPlayer p) { p.clearFire(); }
+                    public void other(ServerPlayer p) { p.clearFire(); }
+                }""",
+            "demo/OpenLeaf": """
+                import net.minecraft.server.level.ServerPlayer;
+                class OpenLeaf { public void touch(ServerPlayer p) { p.clearFire(); } }""",
+            "demo/FinalHook": """
+                import net.neoforged.bus.api.SubscribeEvent;
+                import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock;
+                import net.minecraft.server.level.ServerPlayer;
+                class FinalHook {
+                    @SubscribeEvent public void owner(RightClickBlock event) {
+                        new FinalLeaf().touch(new ServerPlayer());
+                    }
+                    @SubscribeEvent public void method(RightClickBlock event) {
+                        new FinalMethod().touch(new ServerPlayer());
+                    }
+                    @SubscribeEvent public void dynamic(RightClickBlock event) {
+                        new OpenLeaf().touch(new ServerPlayer());
+                    }
+                }""",
+        })
+        for variant in ("normal", "shadowed", "duplicate"):
+            with self.subTest(variant=variant):
+                jar = self.root / f"final-helper-{variant}.jar"
+                with zipfile.ZipFile(jar, "w") as archive:
+                    for path in (self.root / "demo").glob("*.class"):
+                        if variant == "duplicate" and path.name == "FinalMethod.class":
+                            # Keep the constant-pool shape but make two declared methods
+                            # share the same name and descriptor with differing final flags.
+                            data = path.read_bytes()
+                            self.assertEqual(data.count(b"\x00\x05other"), 1)
+                            archive.writestr("demo/" + path.name,
+                                             data.replace(b"\x00\x05other", b"\x00\x05touch"))
+                        else:
+                            archive.write(path, "demo/" + path.name)
+                    if variant == "shadowed":
+                        archive.write(self.root / "demo/FinalLeaf.class",
+                                      "META-INF/versions/21/demo/FinalLeaf.class")
+                row, = port_hooks.report([dict(port="demo", jar=str(jar))])["releases"]
+                sig = "(Lnet/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock;)V"
+                for member, owner in (("owner", "FinalLeaf"), ("method", "FinalMethod")):
+                    info = row["triage"]["demo/FinalHook." + member + sig]
+                    if ((variant == "shadowed" and member == "owner")
+                            or (variant == "duplicate" and member == "method")):
+                        self.assertNotIn("effect_candidates", info)
+                        continue
+                    path = "demo/" + owner + ".touch(Lnet/minecraft/server/level/ServerPlayer;)V"
+                    exact = info["effect_helper_paths"]["moddedmc:mobs.set_on_fire"]
+                    self.assertEqual(exact["via"], [path])
+                    self.assertEqual(exact["final_dispatch"], [dict(method=path, proof="final_class" if member == "owner" else "final_method")])
+                self.assertNotIn("effect_candidates", row["triage"]["demo/FinalHook.dynamic" + sig])
+
     def test_override_contract_binds_only_the_exact_parent_and_signature(self):
         self.compile_fixture({
             "demo/Wait": "public abstract class Wait { protected abstract boolean matches(int count); }",

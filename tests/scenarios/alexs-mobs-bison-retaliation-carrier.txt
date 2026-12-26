@@ -1,0 +1,9 @@
+# Real Bison retaliation: the original reduces damage against a Wolf but not an unrelated wolf-carried monkey.
+mods target/mods/alexs-mobs.mmc
+start frozen
+steps alexs-mobs-wolf-carrier-arena
+cmd summon alexsmobs:bison 1027.5 150 1029.7 {Tags:["ActorWolf"],PersistenceRequired:1b}
+cmd summon alexsmobs:bison 1049.5 150 1029.7 {Tags:["ActorMonkey"],PersistenceRequired:1b}
+await-cmd 8 ^Test passed && execute if entity @e[type=alexsmobs:bison,tag=ActorWolf] if entity @e[type=alexsmobs:bison,tag=ActorMonkey] if entity @e[type=minecraft:wolf,tag=TargetWolf] if entity @e[type=alexsmobs:capuchin_monkey,tag=TargetMonkey]
+steps alexs-mobs-wolf-carrier-retaliation
+stop
