@@ -36,6 +36,19 @@ if ($prebuiltBundle) {
         throw 'Prebuilt stock client v1 rejects extra client mods, daemon or source rebuild options.'
     }
 }
+# Optional exact code-only Linux runtime repository; settings.gradle verifies
+# every pinned local file before exposing these 11 versions to the resolver.
+$nativeMirrorVars = @('MMC_CLIENT_LINUX_NATIVES_REPO','MMC_CLIENT_LINUX_NATIVES_SHA256')
+if (@($nativeMirrorVars | Where-Object { $null -ne [Environment]::GetEnvironmentVariable($_) }).Count -gt 0) {
+    if (-not $IsLinux -or $env:MMC_CLIENT_OFFLINE -ne '1' -or
+            $env:MMC_CLIENT_LINUX_NATIVES_SHA256 -cne '755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e' -or
+            -not $env:MMC_CLIENT_LINUX_NATIVES_REPO -or
+            -not [IO.Path]::IsPathFullyQualified($env:MMC_CLIENT_LINUX_NATIVES_REPO) -or
+            [IO.Path]::GetFullPath($env:MMC_CLIENT_LINUX_NATIVES_REPO) -cne $env:MMC_CLIENT_LINUX_NATIVES_REPO -or
+            -not (Test-Path -LiteralPath $env:MMC_CLIENT_LINUX_NATIVES_REPO -PathType Container)) {
+        throw 'Use the exact provisioned Linux native mirror and its SHA-256 with offline stock.'
+    }
+}
 $offlineGradleArgs = @()
 if ($env:MMC_CLIENT_OFFLINE -eq '1') {
     $gradleHome = $env:GRADLE_USER_HOME

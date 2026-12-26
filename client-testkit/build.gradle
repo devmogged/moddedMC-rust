@@ -125,3 +125,42 @@ if (prebuiltKit.present) {
 }
 tasks.withType(JavaCompile).configureEach { options.release = 25 }
 test { useJUnitPlatform() }
+
+// Resolve real offline artifacts, not a metadata-only dependencies report.
+// This task has no dependency on the game, source compilation or assets tasks.
+tasks.register('verifyStockRuntimeArtifacts') {
+    doLast {
+        if (!gradle.startParameter.offline) {
+            throw new GradleException('Stock runtime artifact verification requires --offline')
+        }
+        def pins = gradle.ext.has('mmcLinuxNativePins') ? gradle.ext.mmcLinuxNativePins : [:]
+        def seen = [] as Set
+        def artifacts = configurations.runtimeClasspath.incoming.artifactView {
+            lenient(false)
+        }.artifacts.artifacts
+        if (artifacts.empty) throw new GradleException('Empty stock runtime classpath')
+        artifacts.each { artifact ->
+            def source = artifact.file
+            if (!source.isFile()) throw new GradleException('Missing actual stock runtime artifact: ' + source.name)
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            long size = 0
+            source.withInputStream { stream ->
+                byte[] buffer = new byte[65536]
+                int count
+                while ((count = stream.read(buffer)) != -1) {
+                    size += count
+                    digest.update(buffer, 0, count)
+                }
+            }
+            def sha = digest.digest().encodeHex().toString()
+            def pin = pins[source.name]
+            if (pin != null && (size != pin.size || sha != pin.sha256 || !seen.add(source.name))) {
+                throw new GradleException('Changed or duplicate selected Linux runtime classifier: ' + source.name)
+            }
+            logger.lifecycle('stock-runtime-artifact ' + sha + ' ' + size + ' ' + source.name)
+        }
+        if (seen != pins.keySet()) throw new GradleException('Missing selected Linux runtime classifier')
+        logger.lifecycle('Verified offline stock runtime artifacts: ' + artifacts.size() +
+                '; exact Linux native classifiers: ' + seen.size())
+    }
+}

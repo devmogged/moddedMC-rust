@@ -14,7 +14,7 @@ import time
 import tomllib
 
 import native_batch as nb
-from port_clients import batch_outcomes, outcome, stock_boots, warm_fixture_reason
+from port_clients import batch_outcomes, outcome, stock_boots, stock_native_mirror_receipt, warm_fixture_reason
 from port_server import client_batch_command, client_command
 from port_jar import safe_path
 
@@ -246,6 +246,30 @@ def stock_fixture_inputs(root, revision, scene):
         require(dep.stat().st_size <= 64 << 20, "stock fixture exceeds harness limit")
 
 
+LINUX_NATIVE_MIRROR_SHA256 = "755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e"
+LINUX_NATIVE_MIRROR_VARS = ("MMC_CLIENT_LINUX_NATIVES_REPO", "MMC_CLIENT_LINUX_NATIVES_SHA256")
+
+
+def stock_native_mirror(rig):
+    # Opt-in only through an explicit hashed plan. Gradle settings independently
+    # verifies all 34 actual local files before registering the 11 exact versions.
+    ambient = {name: os.environ[name] for name in LINUX_NATIVE_MIRROR_VARS if name in os.environ}
+    if "linux_natives" not in rig:
+        require(not ambient, "stock native mirror requires an explicit rig pin")
+        return {}
+    spec = rig["linux_natives"]
+    nb.exact_keys(spec, "path sha256")
+    require(isinstance(spec["path"], str) and spec["sha256"] == LINUX_NATIVE_MIRROR_SHA256,
+            "unreviewed Linux native mirror pin")
+    path = Path(spec["path"])
+    require(path.is_absolute() and str(path) == spec["path"] and path.resolve(strict=True) == path
+            and safe_path(path, directory=True).is_dir(), "Linux native mirror must be a canonical directory")
+    selected = dict(zip(LINUX_NATIVE_MIRROR_VARS, (str(path), spec["sha256"]), strict=True))
+    require(all(selected[name] == value for name, value in ambient.items()),
+            "ambient Linux native mirror differs from the explicit rig pin")
+    return selected
+
+
 def prep(row, root, revision):
     kind = row["kind"]
     if kind == "native":
@@ -268,7 +292,10 @@ def prep(row, root, revision):
         require(not jars, "stock v1 needs packaged-only art; use the ordinary launcher for other asset modes")
         harness = nb.verify_file(row["harness"], executable=True)
         rig = row["rig"]
-        nb.exact_keys(rig, "gradle_home java pwsh companion")
+        nb.exact_keys(rig, "gradle_home java pwsh companion" + (" linux_natives" if "linux_natives" in rig else ""))
+        if stock_native_mirror(rig):
+            tracked(root, revision, "client-testkit/settings.gradle")
+            tracked(root, revision, "client-testkit/build.gradle")
         require(not any(name in os.environ for name in (
             "MMC_CLIENT_BUNDLE", "MMC_CLIENT_BUNDLE_SHA256", "MMC_CLIENT_COMPANION_COMMIT",
             "MMC_CLIENT_TESTKIT_COMMIT")), "cohort v1 does not pin a prebuilt client bundle; use a separately pinned launch")
@@ -339,6 +366,7 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
                        GRADLE_USER_HOME=str(home), MMC_CLIENT_WAIT="block",
                        MODDEDMC_TESTKIT_RIGS="1" if row["rigs"] else "0",
                        PATH=verified_path)
+            env.update(stock_native_mirror(row["rig"]))
             env["MMC_CLIENT_SLOTS"] = str(stock_slots)
         elif kind == "modules":
             release = checked
@@ -370,13 +398,17 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
             raw = json.loads(log.read_bytes())
             if "scenarios" in row:
                 reports = batch_outcomes(raw, code, scenes, trial, row["kit"],
-                                         companion_sha256=row["rig"]["companion"]["sha256"])
+                                         companion_sha256=row["rig"]["companion"]["sha256"],
+                                         linux_natives=row["rig"].get("linux_natives"))
                 result.update(ok=all(case["status"] == "passed" for case in reports), reports=reports)
             else:
                 data = outcome(raw, code)
                 if data["status"] == "passed":
                     data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scenes[0],
-                                                                 companion_sha256=row["rig"]["companion"]["sha256"])
+                                                                 companion_sha256=row["rig"]["companion"]["sha256"],
+                                                                 linux_natives=row["rig"].get("linux_natives"))
+                    if "linux_natives" in row["rig"]:
+                        data["verified_linux_native_mirror"] = row["rig"]["linux_natives"]["sha256"]
                 result.update(ok=data["status"] == "passed", report=data)
         elif kind == "modules":
             pin(row["release"])

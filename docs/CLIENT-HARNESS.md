@@ -34,6 +34,17 @@ uses Gradle's `--offline` for both tasks. It does not provision missing files.
 Do not point this mode at a personal Gradle home or assume the game profile
 alone prevents dependency resolution.
 
+For the provisioned 26.3 x86_64 Linux code-only native mirror, explicitly set
+`MMC_CLIENT_LINUX_NATIVES_REPO` to its canonical local directory and
+`MMC_CLIENT_LINUX_NATIVES_SHA256` to the reviewed 34-file manifest digest.
+The offline settings verify every file and expose only 11 exact versions;
+ambient Gradle init scripts remain forbidden. In `importer_cohort.py`, supply
+the same explicit `rig.linux_natives` object (`path` and `sha256`); do not
+rely on inherited environment values. Use the existing pinned wrapper
+with `--offline -p client-testkit verifyStockRuntimeArtifacts` to resolve and
+verify real selected files without launching the game. This is dependency
+readiness, not graphical or gameplay qualification.
+
 ### Separately prepared prebuilt stock client (#3115)
 
 A prebuilt bundle is an opt-in binary input for the same isolated harness, not a

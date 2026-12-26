@@ -286,13 +286,23 @@ def stock_companion_receipt(report, run, expected=None):
     return receipt
 
 
-def stock_boots(report, trial, kit, scene, *, launcher_origin=None, companion_sha256=None):
+def stock_native_mirror_receipt(log, spec):
+    if spec is None:
+        return
+    marker = ("[stock-runtime] native-mirror-sha256=" + spec["sha256"] + " files=34").encode("ascii")
+    with port_jar.safe_path(log).open("rb") as stream:
+        marks = [line.strip() for line in stream if line.strip().startswith(b"[stock-runtime] native-mirror-sha256=")]
+    _stock_require(marks and all(line == marker for line in marks), "stock launcher did not verify the planned Linux native mirror")
+
+
+def stock_boots(report, trial, kit, scene, *, launcher_origin=None, companion_sha256=None, linux_natives=None):
     """Verify the current exact package set and normal lifecycle on every retained boot."""
     run = stock_run_directory(report, trial, scene)
     if companion_sha256 is not None:
         stock_companion_receipt(report, run, companion_sha256)
     origin = run if launcher_origin is None else launcher_origin
     _stock_require(port_jar.safe_path(origin / "launcher.log").is_file(), "actual stock launcher log missing")
+    stock_native_mirror_receipt(origin / "launcher.log", linux_natives)
     if origin == run:
         _stock_require("launcher.log" in report["artifacts"], "actual launcher log not in this report")
     else:
@@ -372,7 +382,7 @@ def warm_report_ready(report, scene):
 _STATUS_EXIT = {"PASS": 0, "FAIL": 1, "BLOCKED": 2, "NOT_RUN": 2, "MANUAL_REVIEW": 2}
 
 
-def batch_outcomes(reports, code, scenes, trial, kit, *, companion_sha256=None):
+def batch_outcomes(reports, code, scenes, trial, kit, *, companion_sha256=None, linux_natives=None):
     """Validate the complete harness envelope before crediting any case."""
     _stock_require(isinstance(reports, list) and len(reports) == len(scenes) > 0,
                    "stock batch did not return exactly one report per scenario")
@@ -406,8 +416,11 @@ def batch_outcomes(reports, code, scenes, trial, kit, *, companion_sha256=None):
             receipt = stock_companion_receipt(item, run, companion_sha256)
             if launch["reused"]:
                 _stock_require(receipt == previous_receipt, "warm JVM Companion receipt changed")
-            data.update(verified_package_boots=stock_boots(item, trial, kit, scene, launcher_origin=origin),
+            data.update(verified_package_boots=stock_boots(item, trial, kit, scene, launcher_origin=origin,
+                                                           linux_natives=linux_natives),
                         client_launch=dict(origin=str(origin), pid=launch["pid"], reused=launch["reused"]))
+            if linux_natives is not None:
+                data["verified_linux_native_mirror"] = linux_natives["sha256"]
             previous_launch, previous_receipt = identity, receipt
         else:
             previous_launch = previous_receipt = None

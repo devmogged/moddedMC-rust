@@ -4,12 +4,14 @@ import argparse
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+import importer_cohort
 import port_actions
 import port_checks
 import port_clients
@@ -100,13 +102,22 @@ class ClientTrials(unittest.TestCase):
             for report in reports:
                 (Path(report["directory"]) / "report.json").write_text(json.dumps(report), encoding="utf-8")
 
-        def verify(code=0, companion="a" * 64):
+        def verify(code=0, companion="a" * 64, linux_natives=None):
             save()
-            return port_clients.batch_outcomes(reports, code, scenarios, trial, kit, companion_sha256=companion)
+            return port_clients.batch_outcomes(reports, code, scenarios, trial, kit,
+                                               companion_sha256=companion, linux_natives=linux_natives)
 
         data = verify()
         self.assertEqual([item["verified_package_boots"] for item in data], [1, 1])
         self.assertEqual([item["client_launch"]["reused"] for item in data], [False, True])
+        pin = importer_cohort.LINUX_NATIVE_MIRROR_SHA256
+        mirror = {"sha256": pin}
+        with self.assertRaisesRegex(ValueError, "did not verify"):
+            verify(linux_natives=mirror)
+        (first / "launcher.log").write_text("actual launcher\n[stock-runtime] native-mirror-sha256=" + pin
+                                            + " files=34\n", encoding="utf-8")
+        self.assertEqual([item["verified_linux_native_mirror"] for item in verify(linux_natives=mirror)], [pin, pin])
+        self.assertFalse((trial / "case-1/launcher.log").exists())
         with self.assertRaisesRegex(ValueError, "aggregate exit"):
             verify(code=1)
         with self.assertRaisesRegex(ValueError, "different Companion"):
@@ -150,6 +161,39 @@ class ClientTrials(unittest.TestCase):
         launch.assert_not_called()
         self.assertEqual(blocked[0]["status"], "failed")
         self.assertIn("without rigs", blocked[0]["first"]["reason"])
+
+    def test_explicit_linux_native_mirror_pin_and_actual_launcher_receipt(self):
+        mirror = self.root / "native-mirror"
+        mirror.mkdir()
+        pin = importer_cohort.LINUX_NATIVE_MIRROR_SHA256
+        names = importer_cohort.LINUX_NATIVE_MIRROR_VARS
+        rig = {"linux_natives": {"path": str(mirror), "sha256": pin}}
+        selected = dict(zip(names, (str(mirror), pin), strict=True))
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(importer_cohort.stock_native_mirror({}), {})
+            self.assertEqual(importer_cohort.stock_native_mirror(rig), selected)
+            for spec in ({"path": str(mirror), "sha256": "0" * 64},
+                         {"path": str(mirror) + "/.", "sha256": pin},
+                         {"path": "relative", "sha256": pin}):
+                with self.subTest(spec=spec), self.assertRaises(ValueError):
+                    importer_cohort.stock_native_mirror({"linux_natives": spec})
+            with patch.dict(os.environ, selected):
+                self.assertEqual(importer_cohort.stock_native_mirror(rig), selected)
+                with self.assertRaisesRegex(ValueError, "explicit rig pin"):
+                    importer_cohort.stock_native_mirror({})
+            with patch.dict(os.environ, {names[0]: str(self.root)}):
+                with self.assertRaisesRegex(ValueError, "ambient Linux"):
+                    importer_cohort.stock_native_mirror(rig)
+        log = self.root / "launcher.log"
+        expected = "[stock-runtime] native-mirror-sha256=" + pin + " files=34\n"
+        for value in ("", "unrelated\n", expected.replace("files=34", "files=33"),
+                      expected + expected.replace(pin, "0" * 64)):
+            log.write_text(value, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "did not verify"):
+                importer_cohort.stock_native_mirror_receipt(log, rig["linux_natives"])
+        log.write_text("normal startup\n" + expected, encoding="utf-8")
+        importer_cohort.stock_native_mirror_receipt(log, rig["linux_natives"])
+        importer_cohort.stock_native_mirror_receipt(log, None)
 
     def test_selection_uses_commands_and_explicit_packages_only(self):
         self.package("garden-addon", ["base"])
