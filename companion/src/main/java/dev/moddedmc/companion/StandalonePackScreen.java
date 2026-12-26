@@ -5,10 +5,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import dev.moddedmc.companion.rig.DisplayRigs;
 import dev.moddedmc.companion.rig.GuiRigState;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Button;
@@ -67,6 +69,8 @@ final class StandalonePackScreen extends Screen {
     private final HashMap<StandaloneLayout.RigPreview, DisplayRigs.Preview> previews = new HashMap<>();
     private final HashMap<Identifier, ItemStack> catalogItems = new HashMap<>();
     private byte[] catalogBytes;
+    private final HashMap<String, GridView> itemGrids = new HashMap<>();
+    private final HashMap<String, EditBox> gridSearch = new HashMap<>();
 
     StandalonePackScreen(Identifier id, StandaloneLayout layout, String token, JsonObject state) {
         super(Component.literal(layout.title()));
@@ -109,6 +113,7 @@ final class StandalonePackScreen extends Screen {
             formChoices.put(choice.name(),
                     Math.clamp(number(state, choice.name(), 0), 0, choice.options().size() - 1));
         }
+        if (minecraft != null) rebuildItemGrids();
     }
 
     @Override protected void init() {
@@ -163,6 +168,184 @@ final class StandalonePackScreen extends Screen {
                 formIcons.put(icon.model(), stack);
             }
         }
+        initItemGrids();
+    }
+
+    private record GridItem(StandaloneItemGrid.Row row, ItemStack stack, String name) {}
+    private static final class GridView {
+        final List<GridItem> all;
+        List<GridItem> filtered;
+        String query;
+        int offset;
+
+        GridView(List<GridItem> all, String query, int offset, StandaloneLayout.ItemGrid grid) {
+            this.all = all;
+            this.offset = offset;
+            filter(query, grid, false);
+        }
+
+        void filter(String next, StandaloneLayout.ItemGrid grid, boolean reset) {
+            if (!next.equals(query)) {
+                query = next;
+                filtered = all.stream().filter(item -> StandaloneItemGrid.matches(item.row, item.name, next)).toList();
+                if (reset) offset = 0;
+            }
+            offset = Math.clamp(offset, 0, StandaloneItemGrid.maxOffset(filtered.size(), grid.columns(), grid.rows()));
+        }
+    }
+
+    private void initItemGrids() {
+        for (var grid : layout.grids()) {
+            var field = grid.search();
+            if (field == null) continue;
+            var previous = gridSearch.get(grid.source());
+            var box = addRenderableWidget(new EditBox(font, left + field.x(), top + field.y(),
+                    field.width(), field.height(), Component.translatable("gui.recipebook.search_hint")));
+            box.setMaxLength(64);
+            box.setHint(Component.translatable("gui.recipebook.search_hint"));
+            if (previous != null) box.setValue(previous.getValue());
+            gridSearch.put(grid.source(), box);
+        }
+        rebuildItemGrids();
+    }
+
+    private String gridQuery(StandaloneLayout.ItemGrid grid) {
+        var box = gridSearch.get(grid.source());
+        return box == null ? "" : box.getValue();
+    }
+
+    private void rebuildItemGrids() {
+        if (layout.grids().isEmpty()) return;
+        var level = Minecraft.getInstance().level;
+        var replacements = new HashMap<String, GridView>();
+        var actions = new HashSet<String>();
+        boolean valid = level != null;
+        if (valid) for (var grid : layout.grids()) {
+            var rows = StandaloneItemGrid.parse(state.get(grid.source()));
+            if (rows == null) { valid = false; break; }
+            var items = new ArrayList<GridItem>();
+            for (var row : rows) {
+                var stack = row.display(level);
+                if (stack.isEmpty() || row.action() != null && !actions.add(row.action())) {
+                    valid = false;
+                    break;
+                }
+                items.add(new GridItem(row, stack, stack.getHoverName().getString()));
+            }
+            if (!valid) break;
+            var old = itemGrids.get(grid.source());
+            replacements.put(grid.source(), new GridView(List.copyOf(items), gridQuery(grid),
+                    old == null ? 0 : old.offset, grid));
+        }
+        itemGrids.clear();
+        if (valid) itemGrids.putAll(replacements);
+        gridVisibility();
+    }
+
+    private void gridVisibility() {
+        for (var grid : layout.grids()) {
+            var box = gridSearch.get(grid.source());
+            if (box == null) continue;
+            boolean show = visible(grid.tab()) && itemGrids.containsKey(grid.source());
+            box.setVisible(show);
+            box.setEditable(show);
+            if (!show) box.setFocused(false);
+        }
+    }
+
+    private GridView gridView(StandaloneLayout.ItemGrid grid) {
+        var view = itemGrids.get(grid.source());
+        if (view != null) view.filter(gridQuery(grid), grid, true);
+        return view;
+    }
+
+    private void extractItemGrids(GuiGraphicsExtractor graphics, int mx, int my) {
+        for (var grid : layout.grids()) {
+            if (!visible(grid.tab())) continue;
+            var view = gridView(grid);
+            if (view == null) continue;
+            int first = view.offset * grid.columns();
+            int hover = StandaloneItemGrid.indexAt(mx - left - grid.x(), my - top - grid.y(),
+                    grid.columns(), grid.rows(), view.offset);
+            int cell = StandaloneItemGrid.CELL;
+            for (int i = 0; i < grid.columns() * grid.rows(); i++) {
+                int x = left + grid.x() + i % grid.columns() * cell;
+                int y = top + grid.y() + i / grid.columns() * cell;
+                graphics.fill(x, y, x + 16, y + 16, 0xff555555);
+                if (first + i == hover) graphics.fill(x, y, x + 16, y + 16, 0x80ffffff);
+                if (first + i >= view.filtered.size()) continue;
+                var item = view.filtered.get(first + i);
+                graphics.item(item.stack, x, y);
+                if (item.row.count() != 1) {
+                    String count = Long.toString(item.row.count());
+                    float scale = Math.min(0.85F, 16F / Math.max(1, font.width(count)));
+                    var pose = graphics.pose();
+                    pose.pushMatrix();
+                    try {
+                        pose.translate(x + 17 - scale * font.width(count), y + 16 - scale * 9);
+                        pose.scale(scale, scale);
+                        graphics.text(font, count, 0, 0, 0xffffffff, true);
+                    } finally { pose.popMatrix(); }
+                }
+            }
+            int sx = left + grid.x() + grid.gridWidth();
+            int sy = top + grid.y();
+            int track = grid.gridHeight();
+            int max = StandaloneItemGrid.maxOffset(view.filtered.size(), grid.columns(), grid.rows());
+            int thumb = max == 0 ? track : Math.max(8, track * grid.rows() / (max + grid.rows()));
+            int slide = max == 0 ? 0 : (track - thumb) * view.offset / max;
+            graphics.fill(sx, sy, sx + StandaloneItemGrid.SCROLL_WIDTH, sy + track, 0xff333333);
+            graphics.fill(sx + 1, sy + slide, sx + StandaloneItemGrid.SCROLL_WIDTH - 1, sy + slide + thumb, 0xff999999);
+            if (hover >= first && hover >= 0 && hover < view.filtered.size())
+                graphics.setTooltipForNextFrame(font, view.filtered.get(hover).stack, mx, my);
+        }
+    }
+
+    private void sendGrid(GridItem item, String gesture) {
+        if (waiting || gesture == null || item.row.action() == null) return;
+        waiting = true;
+        PackScreens.click(token, item.row.action(), gesture);
+    }
+
+    private boolean gridClicked(MouseButtonEvent event) {
+        double x = event.x() - left, y = event.y() - top;
+        for (var grid : layout.grids()) {
+            if (!visible(grid.tab()) || !hit(x, y, grid.x(), grid.y(), grid.totalWidth(), grid.gridHeight())) continue;
+            var view = gridView(grid);
+            if (view == null) return true;
+            if (x >= grid.x() + grid.gridWidth()) {
+                if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+                    int max = StandaloneItemGrid.maxOffset(view.filtered.size(), grid.columns(), grid.rows());
+                    view.offset = Math.clamp((int)Math.round((y - grid.y()) / Math.max(1, grid.gridHeight() - 1) * max), 0, max);
+                }
+                return true;
+            }
+            int index = StandaloneItemGrid.indexAt(x - grid.x(), y - grid.y(), grid.columns(), grid.rows(), view.offset);
+            if (index >= 0 && index < view.filtered.size())
+                sendGrid(view.filtered.get(index), StandaloneItemGrid.clickGesture(event.button(), event.hasShiftDown()));
+            return true;
+        }
+        return false;
+    }
+
+    private boolean gridScrolled(double mx, double my, double vertical) {
+        if (!Double.isFinite(vertical) || vertical == 0) return false;
+        double x = mx - left, y = my - top;
+        for (var grid : layout.grids()) {
+            if (!visible(grid.tab()) || !hit(x, y, grid.x(), grid.y(), grid.totalWidth(), grid.gridHeight())) continue;
+            var view = gridView(grid);
+            if (view == null) return true;
+            int index = StandaloneItemGrid.indexAt(x - grid.x(), y - grid.y(), grid.columns(), grid.rows(), view.offset);
+            if (grid.wheelAdjust() && index >= 0 && index < view.filtered.size()
+                    && view.filtered.get(index).row.action() != null) {
+                sendGrid(view.filtered.get(index), StandaloneItemGrid.wheelGesture(vertical, minecraft.hasShiftDown()));
+            } else {
+                int max = StandaloneItemGrid.maxOffset(view.filtered.size(), grid.columns(), grid.rows());
+                view.offset = Math.clamp(view.offset + (vertical < 0 ? 1 : -1), 0, max);
+            }
+            return true;
+        }
+        return false;
     }
 
     private void submitForm() {
@@ -204,6 +387,7 @@ final class StandalonePackScreen extends Screen {
         animationTicks++;
         if (animationTicks % 20 == 0 && layout.plot() != null && layout.plot().explored()) refreshPlot();
         inputVisibility();
+        gridVisibility();
         if (waiting || layout.refreshAction() == null || ++ticks < layout.refreshInterval()) return;
         String action = string(state, layout.refreshAction());
         if (!action.isEmpty()) {
@@ -947,12 +1131,14 @@ final class StandalonePackScreen extends Screen {
                 }
             }
         }
+        extractItemGrids(graphics, mx, my);
         super.extractRenderState(graphics, mx, my, tick);
         if (layout.previews() != null) for (var definition : layout.previews())
             if (visible(definition.tab())) preview(graphics, definition, entry, mx, my, tick);
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (gridClicked(event)) return true;
         var map = layout.plot();
         if (event.button() == 1 && terrain != null && map != null && map.explored()
                 && ExploredTerrain.available()
@@ -995,6 +1181,7 @@ final class StandalonePackScreen extends Screen {
             tab = t.key();
             page = 0;
             inputVisibility();
+            gridVisibility();
             return true;
         }
         var entry = selectedEntry();
@@ -1100,6 +1287,7 @@ final class StandalonePackScreen extends Screen {
     }
 
     @Override public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
+        if (gridScrolled(mx, my, vertical)) return true;
         if (!dialogueComplete()) return true;
         if (layout.dialogue() != null) {
             if (!nameInput() && arrowList() == null && vertical != 0)

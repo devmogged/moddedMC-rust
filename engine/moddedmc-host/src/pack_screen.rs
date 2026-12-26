@@ -42,6 +42,8 @@ struct Definition {
     #[serde(default)]
     free_text_actions: HashSet<String>,
     #[serde(default)]
+    grid_actions: HashSet<String>,
+    #[serde(default)]
     close_action: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     upload: Option<UploadDefinition>,
@@ -62,6 +64,7 @@ struct Session {
     token: String,
     actions: HashMap<String, bool>,
     free_text_actions: HashSet<String>,
+    grid_actions: HashSet<String>,
     close_action: Option<String>,
     upload: Option<UploadDefinition>,
     pending_upload: Option<Upload>,
@@ -137,6 +140,11 @@ pub fn show(player: &Player, json: &str) -> bool {
             .free_text_actions
             .iter()
             .any(|action| definition.actions.get(action) != Some(&true))
+        || !valid_grid_actions(
+            &definition.actions,
+            &definition.free_text_actions,
+            &definition.grid_actions,
+        )
         || definition.upload.as_ref().is_some_and(|upload| {
             !valid_upload(&definition.id, upload) || definition.actions.contains_key(&upload.action)
         })
@@ -173,6 +181,7 @@ pub fn show(player: &Player, json: &str) -> bool {
             token,
             actions: definition.actions,
             free_text_actions: definition.free_text_actions,
+            grid_actions: definition.grid_actions,
             close_action: definition.close_action,
             upload: definition.upload,
             pending_upload: None,
@@ -188,11 +197,40 @@ pub fn show(player: &Player, json: &str) -> bool {
     true
 }
 
+// The client supplies only a fixed gesture, never a numeric amount or an item
+// identity. Each opaque row action must be admitted by this particular session.
+fn valid_grid_actions(
+    actions: &HashMap<String, bool>,
+    free_text: &HashSet<String>,
+    grid: &HashSet<String>,
+) -> bool {
+    grid.iter()
+        .all(|action| actions.get(action) == Some(&true) && !free_text.contains(action))
+}
+
+fn valid_grid_gesture(text: &str) -> bool {
+    matches!(
+        text,
+        "click-left"
+            | "click-right"
+            | "click-shift-left"
+            | "click-shift-right"
+            | "wheel-up"
+            | "wheel-down"
+            | "wheel-shift-up"
+            | "wheel-shift-down"
+    )
+}
+
 fn resolve(session: &Session, click: &Click) -> Option<String> {
     if click.token != session.token {
         return None;
     }
     let input = *session.actions.get(&click.action)?;
+    if session.grid_actions.contains(&click.action) {
+        return (input && valid_grid_gesture(&click.text))
+            .then(|| format!("{}/{}", click.action, click.text));
+    }
     if input {
         if session.free_text_actions.contains(&click.action) {
             if click.text.is_empty()
@@ -220,6 +258,12 @@ fn resolve(session: &Session, click: &Click) -> Option<String> {
         None
     }
 }
+fn consume_click(sessions: &mut HashMap<i32, Session>, id: i32, click: &Click) -> Option<String> {
+    let action = resolve(sessions.get(&id)?, click)?;
+    sessions.remove(&id);
+    Some(action)
+}
+
 fn close_session(sessions: &mut HashMap<i32, Session>, id: i32, token: &str) -> Option<String> {
     if sessions
         .get(&id)
@@ -361,10 +405,9 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
             };
             let action = {
                 let mut sessions = lock(&OPEN);
-                let Some(action) = sessions.get(&id).and_then(|s| resolve(s, &click)) else {
+                let Some(action) = consume_click(&mut sessions, id, &click) else {
                     return;
                 };
-                sessions.remove(&id);
                 action
             };
             let mods: Vec<_> = lock(&HOST.mods).iter().map(|m| m.module).collect();
@@ -397,6 +440,90 @@ mod tests {
     use super::*;
 
     #[test]
+    fn grid_controls_validate_gesture_and_consume_only_the_matching_token() {
+        let row = "fixture:stock/opaque-row";
+        let legacy = "fixture:legacy";
+        let unrestricted = "fixture:name";
+        let actions = HashMap::from([
+            (row.to_owned(), true),
+            (legacy.to_owned(), false),
+            (unrestricted.to_owned(), true),
+        ]);
+        let grid = HashSet::from([row.to_owned()]);
+        let free_text = HashSet::from([unrestricted.to_owned()]);
+        assert!(valid_grid_actions(&actions, &free_text, &grid));
+        assert!(!valid_grid_actions(
+            &actions,
+            &free_text,
+            &HashSet::from([legacy.to_owned()])
+        ));
+        assert!(!valid_grid_actions(
+            &actions,
+            &free_text,
+            &HashSet::from([unrestricted.to_owned()])
+        ));
+        assert!(!valid_grid_actions(
+            &actions,
+            &free_text,
+            &HashSet::from(["fixture:unknown".to_owned()])
+        ));
+        let mut sessions = HashMap::from([(
+            7,
+            Session {
+                token: "9".into(),
+                actions,
+                free_text_actions: free_text,
+                grid_actions: grid,
+                close_action: None,
+                upload: None,
+                pending_upload: None,
+            },
+        )]);
+        let click = |token: &str, action: &str, text: &str| Click {
+            token: token.into(),
+            action: action.into(),
+            text: text.into(),
+        };
+        // Unknown items, stale tokens and arbitrary quantities never consume a current token.
+        for rejected in [
+            click("8", row, "click-left"),
+            click("9", "fixture:other-row", "wheel-up"),
+            click("9", row, "99999999"),
+            click("9", row, "wheel-up/other"),
+            click("9", row, ""),
+        ] {
+            assert_eq!(consume_click(&mut sessions, 7, &rejected), None);
+            assert!(sessions.contains_key(&7));
+        }
+        for gesture in [
+            "click-left",
+            "click-right",
+            "click-shift-left",
+            "click-shift-right",
+            "wheel-up",
+            "wheel-down",
+            "wheel-shift-up",
+            "wheel-shift-down",
+        ] {
+            assert!(valid_grid_gesture(gesture));
+        }
+        assert_eq!(
+            resolve(&sessions[&7], &click("9", legacy, "")),
+            Some(legacy.into())
+        );
+        assert_eq!(
+            resolve(&sessions[&7], &click("9", unrestricted, "ordinary text")),
+            Some(format!("{unrestricted}/ordinary text"))
+        );
+        let valid = click("9", row, "wheel-shift-down");
+        assert_eq!(
+            consume_click(&mut sessions, 7, &valid),
+            Some(format!("{row}/wheel-shift-down"))
+        );
+        assert_eq!(consume_click(&mut sessions, 7, &valid), None);
+    }
+
+    #[test]
     fn explicit_local_file_keeps_its_name_and_completes_once() {
         let now = Instant::now();
         let spec = UploadDefinition {
@@ -409,6 +536,7 @@ mod tests {
             token: "1".into(),
             actions: HashMap::new(),
             free_text_actions: HashSet::new(),
+            grid_actions: HashSet::new(),
             close_action: None,
             upload: Some(spec),
             pending_upload: None,
