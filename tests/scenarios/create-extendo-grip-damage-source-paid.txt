@@ -1,0 +1,170 @@
+# Exact native damage source and grip payment on actual nearby player attacks.
+# Controlled indirect and source-free damage below distinguish the native source callback; they are not projectile attacks.
+# -Seed 20261210
+mods target/mods/create.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1055 1055
+await-cmd 25 ^Test passed$ && execute if loaded 1025 104 1031 if loaded 1035 104 1037
+cmd fill 1024 105 1024 1040 112 1045 minecraft:air
+cmd fill 1024 104 1024 1040 104 1045 minecraft:smooth_stone
+botstart tester
+await 30 ^\[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1030.5 0 0
+await 10 ^\[bot\] teleported to .*1025\.5.*1030\.5
+cmd item replace entity tester hotbar.1 with minecraft:wooden_sword[minecraft:custom_data={GripSword:51}]
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+cmd tick sprint 20t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+# An ordinary nearby native hit establishes the actual resistance-zero default impulse.
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["GripBaseline"],PersistenceRequired:1b}
+cmd attribute @e[tag=GripBaseline,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=GripBaseline,limit=1] {Health:40f}
+cmd attribute @e[tag=GripBaseline,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=GripBaseline,limit=1] minecraft:knockback_resistance base set 0
+await-cmd 10 following entity data: 40(?:\.0)?f$ && data get entity @e[tag=GripBaseline,limit=1] Health
+bot expect entity-within 8 minecraft:cow near 1025.5 105 1032.5 within 0.2 count 1
+bot attack minecraft:cow 1025.5 105 1032.5
+await 8 ^\[bot\] did: attack minecraft:cow 1025\.5 105 1032\.5$
+await-cmd 10 following entity data: (?:[0-9]|[1-3][0-9])(?:\.\d+)?f$ && data get entity @e[tag=GripBaseline,limit=1] Health
+await-cmd 10 following entity data: 0\.4(?:0*)d$ && data get entity @e[tag=GripBaseline,limit=1] Motion[2]
+await-cmd 8 ^.*\bGripBaselinePaid$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:wooden_sword",components:{"minecraft:custom_data":{GripSword:51},"minecraft:damage":1}}] run say GripBaselinePaid
+cmd kill @e[tag=GripBaseline,limit=1]
+cmd tick sprint 25t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=GripBaseline]
+# Dual Grips: exact main-hand wear only, and one source-aware +2 before resistance.
+cmd item replace entity tester hotbar.0 with create:extendo_grip[minecraft:custom_data={GripMain:61}]
+cmd item replace entity tester weapon.offhand with create:extendo_grip[minecraft:custom_data={GripOff:62}]
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 8 ^.*\bGripDualOffer$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripMain:61}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:damage" if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripOff:62}}} unless data entity tester equipment.offhand.components."minecraft:damage" run say GripDualOffer
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["GripDual"],PersistenceRequired:1b}
+cmd attribute @e[tag=GripDual,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=GripDual,limit=1] {Health:40f}
+cmd attribute @e[tag=GripDual,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=GripDual,limit=1] minecraft:knockback_resistance base set 0
+await-cmd 10 following entity data: 40(?:\.0)?f$ && data get entity @e[tag=GripDual,limit=1] Health
+bot expect entity-within 8 minecraft:cow near 1025.5 105 1032.5 within 0.2 count 1
+bot attack minecraft:cow 1025.5 105 1032.5
+await 8 ^\[bot\] did: attack minecraft:cow 1025\.5 105 1032\.5$
+await-cmd 10 following entity data: (?:[0-9]|[1-3][0-9])(?:\.\d+)?f$ && data get entity @e[tag=GripDual,limit=1] Health
+await-cmd 10 following entity data: 2\.4000000953674316d$ && data get entity @e[tag=GripDual,limit=1] Motion[2]
+await-cmd 8 ^.*\bGripDualPaid$ && execute if data entity tester Inventory[{Slot:0b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripMain:61},"minecraft:damage":1}}] if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripOff:62}}} unless data entity tester equipment.offhand.components."minecraft:damage" run say GripDualPaid
+cmd kill @e[tag=GripDual,limit=1]
+cmd tick sprint 25t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=GripDual]
+# Offhand Grip: an ordinary real sword attack pays one worn air unit, not either Grip.
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+cmd item replace entity tester armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":91,GripTank:63}]
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["GripResist"],PersistenceRequired:1b}
+cmd attribute @e[tag=GripResist,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=GripResist,limit=1] {Health:40f}
+cmd attribute @e[tag=GripResist,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=GripResist,limit=1] minecraft:knockback_resistance base set 0.25
+await-cmd 10 following entity data: 40(?:\.0)?f$ && data get entity @e[tag=GripResist,limit=1] Health
+bot expect entity-within 8 minecraft:cow near 1025.5 105 1032.5 within 0.2 count 1
+bot attack minecraft:cow 1025.5 105 1032.5
+await 8 ^\[bot\] did: attack minecraft:cow 1025\.5 105 1032\.5$
+await-cmd 10 following entity data: (?:[0-9]|[1-3][0-9])(?:\.\d+)?f$ && data get entity @e[tag=GripResist,limit=1] Health
+await-cmd 10 following entity data: 1\.8000000715255737d$ && data get entity @e[tag=GripResist,limit=1] Motion[2]
+await-cmd 8 ^.*\bGripResistPaid$ && execute if data entity tester Inventory[{Slot:0b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripMain:61},"minecraft:damage":1}}] if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripOff:62}}} unless data entity tester equipment.offhand.components."minecraft:damage" if data entity tester equipment.chest{id:"create:copper_backtank",count:1,components:{"minecraft:custom_data":{"create:banktank_air":90,GripTank:63}}} run say GripResistPaid
+cmd kill @e[tag=GripResist,limit=1]
+cmd tick sprint 25t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=GripResist]
+# Genuine immune target: the original release does not emit incoming damage or charge the Grip.
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["GripImmune"],PersistenceRequired:1b,Invulnerable:1b}
+cmd attribute @e[tag=GripImmune,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=GripImmune,limit=1] {Health:40f}
+cmd attribute @e[tag=GripImmune,limit=1] minecraft:movement_speed base set 0
+bot expect entity-within 8 minecraft:cow near 1025.5 105 1032.5 within 0.2 count 1
+bot attack minecraft:cow 1025.5 105 1032.5
+await 8 ^\[bot\] did: attack minecraft:cow 1025\.5 105 1032\.5$
+await-cmd 10 following entity data: 40(?:\.0)?f$ && data get entity @e[tag=GripImmune,limit=1] Health
+await-cmd 8 ^.*\bGripImmuneNoDebit$ && execute if data entity tester Inventory[{Slot:0b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripMain:61},"minecraft:damage":1}}] if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripOff:62}}} unless data entity tester equipment.offhand.components."minecraft:damage" if data entity tester equipment.chest{id:"create:copper_backtank",count:1,components:{"minecraft:custom_data":{"create:banktank_air":90,GripTank:63}}} run say GripImmuneNoDebit
+cmd data merge entity @e[tag=GripImmune,limit=1] {Invulnerable:0b}
+cmd kill @e[tag=GripImmune,limit=1]
+cmd tick sprint 25t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=GripImmune]
+# The controlled native fire-immune damage path is after target immunity but before mitigation.
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["GripFireImmune"],PersistenceRequired:1b}
+cmd attribute @e[tag=GripFireImmune,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=GripFireImmune,limit=1] {Health:40f}
+cmd attribute @e[tag=GripFireImmune,limit=1] minecraft:movement_speed base set 0
+cmd effect give @e[tag=GripFireImmune,limit=1] minecraft:fire_resistance 600 0 true
+await-cmd 8 Target is invulnerable to the given damage type && damage @e[tag=GripFireImmune,limit=1] 1 minecraft:in_fire by tester
+await-cmd 10 following entity data: 40(?:\.0)?f$ && data get entity @e[tag=GripFireImmune,limit=1] Health
+await-cmd 8 ^.*\bGripFireImmuneNoDebit$ && execute if data entity tester equipment.chest{id:"create:copper_backtank",count:1,components:{"minecraft:custom_data":{"create:banktank_air":90,GripTank:63}}} run say GripFireImmuneNoDebit
+cmd kill @e[tag=GripFireImmune,limit=1]
+cmd tick sprint 25t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=GripFireImmune]
+# Exact native source-shape controls, deliberately authored via the ordinary damage command.
+cmd summon minecraft:armor_stand 1025.5 105 1030.5 {Tags:["GripIndirectSource"],NoGravity:1b,Invisible:1b}
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["GripIndirect"],PersistenceRequired:1b}
+cmd attribute @e[tag=GripIndirect,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=GripIndirect,limit=1] {Health:40f}
+cmd attribute @e[tag=GripIndirect,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=GripIndirect,limit=1] minecraft:knockback_resistance base set 0
+await-cmd 10 following entity data: 40(?:\.0)?f$ && data get entity @e[tag=GripIndirect,limit=1] Health
+bot expect entity-within 8 minecraft:cow near 1025.5 105 1032.5 within 0.2 count 1
+cmd damage @e[tag=GripIndirect,limit=1] 1 minecraft:player_attack by @e[tag=GripIndirectSource,limit=1] from tester
+await-cmd 10 following entity data: 39(?:\.0)?f$ && data get entity @e[tag=GripIndirect,limit=1] Health
+await-cmd 10 following entity data: 0\.4(?:0*)d$ && data get entity @e[tag=GripIndirect,limit=1] Motion[2]
+await-cmd 8 ^.*\bGripIndirectPaidNoBoost$ && execute if data entity tester Inventory[{Slot:0b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripMain:61},"minecraft:damage":1}}] if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripOff:62}}} unless data entity tester equipment.offhand.components."minecraft:damage" if data entity tester equipment.chest{id:"create:copper_backtank",count:1,components:{"minecraft:custom_data":{"create:banktank_air":89,GripTank:63}}} run say GripIndirectPaidNoBoost
+cmd kill @e[tag=GripIndirectSource,limit=1]
+cmd kill @e[tag=GripIndirect,limit=1]
+cmd tick sprint 25t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=GripIndirect]
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["GripSourceFree"],PersistenceRequired:1b}
+cmd attribute @e[tag=GripSourceFree,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=GripSourceFree,limit=1] {Health:40f}
+cmd attribute @e[tag=GripSourceFree,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=GripSourceFree,limit=1] minecraft:knockback_resistance base set 0
+await-cmd 10 following entity data: 40(?:\.0)?f$ && data get entity @e[tag=GripSourceFree,limit=1] Health
+bot expect entity-within 8 minecraft:cow near 1025.5 105 1032.5 within 0.2 count 1
+cmd damage @e[tag=GripSourceFree,limit=1] 1 minecraft:player_attack at 1025.5 105 1030.5
+await-cmd 10 following entity data: 39(?:\.0)?f$ && data get entity @e[tag=GripSourceFree,limit=1] Health
+await-cmd 10 following entity data: 0\.4(?:0*)d$ && data get entity @e[tag=GripSourceFree,limit=1] Motion[2]
+await-cmd 8 ^.*\bGripSourceFreeNoDebit$ && execute if data entity tester Inventory[{Slot:0b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripMain:61},"minecraft:damage":1}}] if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripOff:62}}} unless data entity tester equipment.offhand.components."minecraft:damage" if data entity tester equipment.chest{id:"create:copper_backtank",count:1,components:{"minecraft:custom_data":{"create:banktank_air":89,GripTank:63}}} run say GripSourceFreeNoDebit
+cmd kill @e[tag=GripSourceFree,limit=1]
+cmd tick sprint 25t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=GripSourceFree]
+bot quit
+stop
+start frozen
+botstart tester
+await 30 ^\[bot\] joined as tester
+cmd forceload add 1024 1024 1055 1055
+await-cmd 25 ^Test passed$ && execute if loaded 1025 104 1031 if entity @a[name=tester,gamemode=survival]
+await-cmd 8 ^.*\bGripColdExact$ && execute if data entity tester Inventory[{Slot:0b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripMain:61},"minecraft:damage":1}}] if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripOff:62}}} unless data entity tester equipment.offhand.components."minecraft:damage" if data entity tester equipment.chest{id:"create:copper_backtank",count:1,components:{"minecraft:custom_data":{"create:banktank_air":89,GripTank:63}}} if data entity tester {SelectedItemSlot:1} run say GripColdExact
+cmd tp tester 1025.5 105 1030.5 0 0
+await 10 ^\[bot\] teleported to .*1025\.5.*1030\.5
+cmd tick sprint 20t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["GripCold"],PersistenceRequired:1b}
+cmd attribute @e[tag=GripCold,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=GripCold,limit=1] {Health:40f}
+cmd attribute @e[tag=GripCold,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=GripCold,limit=1] minecraft:knockback_resistance base set 0
+await-cmd 10 following entity data: 40(?:\.0)?f$ && data get entity @e[tag=GripCold,limit=1] Health
+bot expect entity-within 8 minecraft:cow near 1025.5 105 1032.5 within 0.2 count 1
+bot attack minecraft:cow 1025.5 105 1032.5
+await 8 ^\[bot\] did: attack minecraft:cow 1025\.5 105 1032\.5$
+await-cmd 10 following entity data: (?:[0-9]|[1-3][0-9])(?:\.\d+)?f$ && data get entity @e[tag=GripCold,limit=1] Health
+await-cmd 10 following entity data: 2\.4000000953674316d$ && data get entity @e[tag=GripCold,limit=1] Motion[2]
+await-cmd 8 ^.*\bGripColdPaidOnce$ && execute if data entity tester Inventory[{Slot:0b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripMain:61},"minecraft:damage":1}}] if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripOff:62}}} unless data entity tester equipment.offhand.components."minecraft:damage" if data entity tester equipment.chest{id:"create:copper_backtank",count:1,components:{"minecraft:custom_data":{"create:banktank_air":88,GripTank:63}}} unless entity @e[type=minecraft:item,nbt={Item:{id:"create:extendo_grip"}}] run say GripColdPaidOnce
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

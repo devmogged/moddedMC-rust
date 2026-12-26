@@ -1,4 +1,4 @@
-//! Create's held Extendo Grip reach and wear after native player block work.
+//! Create's held Extendo Grip reach, native work wear and damage-linked knockback.
 
 use std::{
     collections::HashMap,
@@ -11,7 +11,9 @@ use std::{
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::World,
-    entities::Entity,
+    entities::{self, Entity},
+    living_knockback,
+    mob_ai::{self, MobAi, MobAiExtension},
     mobs::{self, AttributeModifiers, AttributeOperation},
     player_transactions::{self, SlotEdit},
 };
@@ -25,12 +27,19 @@ const SINGLE: &str = "create:single_range_attribute_modifier";
 const DUAL: &str = "create:double_range_attribute_modifier";
 
 static ATTRIBUTES: OnceLock<AttributeModifiers> = OnceLock::new();
+static DAMAGE_SOURCE: OnceLock<MobAi> = OnceLock::new();
 type HeldGrips = HashMap<i32, u8>;
 static ACTIVE: LazyLock<Mutex<HashMap<usize, HeldGrips>>> = LazyLock::new(Mutex::default);
 static HAS_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = ATTRIBUTES.set(mobs::require_attribute_modifiers()?);
+    let ai = mob_ai::require()?;
+    ai.require_extension(MobAiExtension::DamageSource)?;
+    let _ = DAMAGE_SOURCE.set(ai);
+    entities::require()?.require_incoming_damage()?;
+    living_knockback::require()?.require_source()?;
+    moddedmc_api::interaction::require()?.require_entity_reach_from_blocks()?;
     Ok(())
 }
 
@@ -40,7 +49,57 @@ pub(crate) fn register_mining(registry: &mut Registry<'_>) -> Result<(), Registr
             charge_block_action(world, player)
         })?;
     }
+    entities::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_incoming_damage(registry, incoming_damage)?;
+    living_knockback::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_strength_with_source(registry, direct_knockback)?;
+    moddedmc_api::interaction::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register_entity_reach_from_blocks(registry, ID)?;
     Ok(())
+}
+
+fn incoming_damage(world: World<'_>, _victim: Entity<'_>, _kind: &str, _amount: f32) {
+    // The release pays the causing player's Grip once per actual admitted incoming hurt event,
+    // not on a swing or a deflected projectile. Indirect player damage pays too.
+    let Some((causing, _)) = DAMAGE_SOURCE.get().and_then(|ai| ai.damage_source()) else {
+        return;
+    };
+    if causing < 0 {
+        return;
+    }
+    if let Some(entities) = ENTITIES.get() {
+        entities.with_entity(world, causing, |attacker| {
+            if attacker.as_player().is_some() {
+                charge_block_action(world, attacker);
+            }
+        });
+    }
+}
+
+fn held_grip(player: Entity<'_>) -> Option<u32> {
+    player.player_selected_slot()
+        .filter(|&slot| player.player_inventory_item(slot).as_deref() == Some(ID))
+        .or_else(|| (player.player_inventory_item(OFFHAND).as_deref() == Some(ID)).then_some(OFFHAND))
+}
+
+fn direct_knockback(
+    _world: World<'_>,
+    _victim: Entity<'_>,
+    direct: Option<Entity<'_>>,
+    _causing: Option<Entity<'_>>,
+    _original: f64,
+    current: f64,
+) -> f64 {
+    // The source is the actual directly hitting entity, not the shooter or old kill credit.
+    // This runs on the first native living knockback, before ordinary resistance.
+    if direct.is_some_and(|player| player.as_player().is_some() && held_grip(player).is_some()) {
+        f64::from(current as f32 + 2.0)
+    } else {
+        current
+    }
 }
 
 /// Main hand wins when both hands hold a Grip. Only worn positive pressure
@@ -50,15 +109,17 @@ pub(crate) fn charge_block_action(world: World<'_>, player: Entity<'_>) {
     if uses == 0 {
         return;
     }
-    let slot = player
-        .player_selected_slot()
-        .filter(|&slot| player.player_inventory_item(slot).as_deref() == Some(ID))
-        .or_else(|| {
-            (player.player_inventory_item(OFFHAND).as_deref() == Some(ID)).then_some(OFFHAND)
-        });
-    let Some(slot) = slot else {
+    let Some(slot) = held_grip(player) else {
         return;
     };
+    let Some(expected) = player.player_inventory_stack(slot) else {
+        return;
+    };
+    if !fastnbt::from_bytes::<fastnbt::Value>(&expected)
+        .is_ok_and(|item| crate::processing_recipes::item_id(&item) == Some(ID))
+    {
+        return;
+    }
     if !mobs::require().is_ok_and(|mobs| matches!(mobs.game_mode(player), Some(0 | 2))) {
         return;
     }
@@ -66,11 +127,15 @@ pub(crate) fn charge_block_action(world: World<'_>, player: Entity<'_>) {
         return;
     };
     if let Some(debit) = backtank::spend_tool_air(player, uses) {
-        if transactions.compare_equipped(world, player, &[debit.edit()], None) {
+        let grip = SlotEdit {
+            slot,
+            expected: &expected,
+            replacement: &expected,
+        };
+        if transactions.compare_equipped(world, player, &[grip, debit.edit()], None) {
             backtank::PaidAir::play(world, player, debit.warnings());
         }
-    } else if let Some(expected) = player.player_inventory_stack(slot)
-        && let Some(replacement) = STACKS.get().and_then(|stacks| stacks.damage(&expected, 1))
+    } else if let Some(replacement) = STACKS.get().and_then(|stacks| stacks.damage(&expected, 1))
         && replacement != expected
     {
         let edits = [SlotEdit {

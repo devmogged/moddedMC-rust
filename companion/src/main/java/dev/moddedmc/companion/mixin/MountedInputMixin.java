@@ -3,6 +3,7 @@ package dev.moddedmc.companion.mixin;
 import dev.moddedmc.companion.BlockDisplayUse;
 import dev.moddedmc.companion.BlockEntityPresentation;
 import dev.moddedmc.companion.Companion;
+import dev.moddedmc.companion.ExtendoGripTargeting;
 import dev.moddedmc.companion.PlayerActions;
 import dev.moddedmc.companion.MusketPresentation;
 import dev.moddedmc.companion.MultipartTargeting;
@@ -31,7 +32,11 @@ abstract class MountedInputMixin {
     private void moddedmc$attack(CallbackInfoReturnable<Boolean> cir) {
         Minecraft client = (Minecraft) (Object) this;
         if (PlayerActions.suppressAttackPress(client) || PlayerActions.attackHeldItem(client)
-                || MusketPresentation.fire(client) || MultipartTargeting.attack(client)) cir.setReturnValue(false);
+                || MusketPresentation.fire(client) || MultipartTargeting.attack(client)) {
+            cir.setReturnValue(false);
+        } else {
+            ExtendoGripTargeting.pickOnClick(client);
+        }
     }
 
     @ModifyVariable(method = "continueAttack", at = @At("HEAD"), argsOnly = true)
@@ -66,6 +71,7 @@ abstract class MountedInputMixin {
             ci.cancel();
             return;
         }
+        ExtendoGripTargeting.pickOnClick(client);
         // Vanilla skips both hands entirely on an empty-hand miss. Send one
         // ordinary predicted use packet only on servers advertising this hook.
         if (Companion.canUsePreUseRay() && client.player != null && client.gameMode != null

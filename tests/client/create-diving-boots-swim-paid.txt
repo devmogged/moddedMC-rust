@@ -1,0 +1,166 @@
+# Real held boot payment and local stock pose plus native submerged movement.
+# Existing companion heavy-boot prediction is unchanged; new native admission must not start a swim behind it.
+seed 20261210
+area -6 148 -15 8 159 16
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -5 149 -14 7 149 15 minecraft:smooth_stone
+cmd fill -5 150 -14 7 157 15 minecraft:air
+cmd fill -3 149 -12 3 156 12 minecraft:glass hollow
+cmd fill -2 150 -11 2 155 11 minecraft:water
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[5.5,150,0.5],"yaw":0,"pitch":0}
+cmd effect give TestClient minecraft:water_breathing 600 0 true
+cmd item replace entity TestClient hotbar.2 with create:copper_diving_boots[minecraft:custom_data={HeavyBootMark:81}]
+cmd item replace entity TestClient hotbar.3 with create:netherite_diving_boots[minecraft:custom_data={HeavyBootMark:82}]
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:custom_data":{HeavyBootMark:81}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{HeavyBootMark:82}}}] unless data entity TestClient equipment.feet if block 0 149 0 minecraft:glass if block 0 154 0 minecraft:water run say HeavyBootExactOffer
+expect HeavyBootExactOffer$
+# Unbooted descent, then the actual paid Copper boots on the same deep water start.
+cmd tp TestClient 0.5 154 0.5 0 0
+client wait_position {"pos":[0.5,154,0.5],"tolerance":0.3}
+client-step 8 wait_ticks {"ticks":8}
+cmd data get entity TestClient Pos[1]
+expect data: 15[3-4](?:\.\d+)?d$
+# Numeric server readback from the same floor cell and twelve actual forward ticks.
+client camera {"pos":[0.5,150,-9.5],"yaw":0,"pitch":0}
+client-step 5 wait_ticks {"ticks":5}
+cmd execute if data entity TestClient {OnGround:1b} if block 0 149 -10 minecraft:glass if block 0 151 -10 minecraft:water
+expect ^Test passed$
+cmd data get entity TestClient Pos[2]
+expect data: -9\.5d$
+client-step 12 move {"direction":"forward","ticks":12}
+cmd data get entity TestClient Pos[2]
+expect data: -?[0-9]+(?:\.\d+)?d$
+client camera {"pos":[5.5,150,0.5],"yaw":0,"pitch":0}
+client hotbar_select {"slot":2}
+client-step 8 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:100b,id:"create:copper_diving_boots",count:1,components:{"minecraft:custom_data":{HeavyBootMark:81}}}] unless data entity TestClient Inventory[{Slot:2b}] run say HeavyBootCopperPaid
+expect HeavyBootCopperPaid$
+cmd tp TestClient 0.5 154 0.5 0 0
+client wait_position {"pos":[0.5,154,0.5],"tolerance":0.3}
+client-step 8 wait_ticks {"ticks":8}
+cmd data get entity TestClient Pos[1]
+expect data: 15[0-2](?:\.\d+)?d$
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client-step 5 wait_ticks {"ticks":5}
+cmd execute if data entity TestClient {OnGround:1b} if block 0 149 0 minecraft:glass if block 0 151 0 minecraft:water
+expect ^Test passed$
+client-step 8 jump {"ticks":5}
+cmd data get entity TestClient Pos[1]
+expect data: 15[1-3](?:\.\d+)?d$
+client camera {"pos":[0.5,150,-9.5],"yaw":0,"pitch":0}
+client-step 5 wait_ticks {"ticks":5}
+cmd execute if data entity TestClient {OnGround:1b} if block 0 149 -10 minecraft:glass if block 0 151 -10 minecraft:water
+expect ^Test passed$
+cmd data get entity TestClient Pos[2]
+expect data: -9\.5d$
+client-step 12 move {"direction":"forward","ticks":12}
+cmd data get entity TestClient Pos[2]
+expect data: -?[0-9]+(?:\.\d+)?d$
+# Copper suppresses a freshly requested underwater sprint-swim; the same actor actually remains wet.
+client camera {"pos":[0.5,152,-7.5],"yaw":0,"pitch":0}
+client-step 4 wait_ticks {"ticks":4}
+client-step 1 key_press {"mapping":"key.sprint","phase":"hold"}
+client-step 1 key_press {"mapping":"key.forward","phase":"hold"}
+client-step 8 wait_ticks {"ticks":8}
+client ping
+client assert_result {"pointer":"/local_in_water","equals":true}
+client assert_result {"pointer":"/local_flying","equals":false}
+client assert_result {"pointer":"/local_pose","equals":"standing"}
+client-step 1 key_press {"mapping":"key.forward","phase":"release"}
+client-step 1 key_press {"mapping":"key.sprint","phase":"release"}
+# Physically remove and return the original Copper payer rather than command-replacing it.
+client camera {"pos":[5.5,150,0.5],"yaw":0,"pitch":0}
+client-step 5 open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":8,"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client-step 5 slot_click {"slot":8,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 5 slot_click {"slot":38,"button":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:custom_data":{HeavyBootMark:81}}}] unless data entity TestClient equipment.feet run say HeavyBootCopperReturned
+expect HeavyBootCopperReturned$
+# The previous negative is paired with the same actual unbooted swimmer, then a paid Netherite equip while the sprint swim continues.
+client hotbar_select {"slot":3}
+client camera {"pos":[0.5,153,-7.5],"yaw":0,"pitch":0}
+client-step 4 wait_ticks {"ticks":4}
+client-step 1 key_press {"mapping":"key.sprint","phase":"hold"}
+client-step 1 key_press {"mapping":"key.forward","phase":"hold"}
+client-step 8 wait_ticks {"ticks":8}
+client ping
+client assert_result {"pointer":"/local_in_water","equals":true}
+client assert_result {"pointer":"/local_pose","equals":"swimming"}
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{HeavyBootMark:82}}}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:custom_data":{HeavyBootMark:81}}}] run say HeavyBootNetheritePaidWhileSwimming
+expect HeavyBootNetheritePaidWhileSwimming$
+client-step 4 wait_ticks {"ticks":4}
+client ping
+client assert_result {"pointer":"/local_in_water","equals":true}
+client assert_result {"pointer":"/local_pose","equals":"swimming"}
+client-step 1 key_press {"mapping":"key.forward","phase":"release"}
+client-step 1 key_press {"mapping":"key.sprint","phase":"release"}
+client-step 8 wait_ticks {"ticks":8}
+client ping
+client assert_result {"pointer":"/local_pose","equals":"standing"}
+client camera {"pos":[0.5,152,-7.5],"yaw":0,"pitch":0}
+client-step 1 key_press {"mapping":"key.sprint","phase":"hold"}
+client-step 1 key_press {"mapping":"key.forward","phase":"hold"}
+client-step 8 wait_ticks {"ticks":8}
+client ping
+client assert_result {"pointer":"/local_in_water","equals":true}
+client assert_result {"pointer":"/local_pose","equals":"standing"}
+client-step 1 key_press {"mapping":"key.forward","phase":"release"}
+client-step 1 key_press {"mapping":"key.sprint","phase":"release"}
+# Creative flight is a physical control on the same paid Netherite boots, not an equipment replacement.
+client camera {"pos":[5.5,150,0.5],"yaw":0,"pitch":0}
+cmd gamemode creative TestClient
+client-step 4 wait_ticks {"ticks":4}
+client-step 1 jump {"phase":"tap"}
+client-step 1 wait_ticks {"ticks":1}
+client-step 1 jump {"phase":"tap"}
+client-step 4 wait_ticks {"ticks":4}
+client ping
+client assert_result {"pointer":"/local_flying","equals":true}
+client camera {"pos":[0.5,153,0.5],"yaw":0,"pitch":0}
+client-step 8 wait_ticks {"ticks":8}
+client ping
+client assert_result {"pointer":"/local_flying","equals":true}
+client assert_result {"pointer":"/local_in_water","equals":true}
+cmd data get entity TestClient Pos[1]
+expect data: 15[2-4](?:\.\d+)?d$
+client camera {"pos":[5.5,150,0.5],"yaw":0,"pitch":0}
+cmd gamemode survival TestClient
+client-step 5 wait_ticks {"ticks":5}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:custom_data":{HeavyBootMark:81}}}] if data entity TestClient Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{HeavyBootMark:82}}}] unless data entity TestClient Inventory[{Slot:3b}] run say HeavyBootColdExact
+expect HeavyBootColdExact$
+client camera {"pos":[0.5,152,-7.5],"yaw":0,"pitch":0}
+client-step 1 key_press {"mapping":"key.sprint","phase":"hold"}
+client-step 1 key_press {"mapping":"key.forward","phase":"hold"}
+client-step 8 wait_ticks {"ticks":8}
+client ping
+client assert_result {"pointer":"/local_in_water","equals":true}
+client assert_result {"pointer":"/local_flying","equals":false}
+client assert_result {"pointer":"/local_pose","equals":"standing"}
+client-step 1 key_press {"mapping":"key.forward","phase":"release"}
+client-step 1 key_press {"mapping":"key.sprint","phase":"release"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:custom_data":{HeavyBootMark:81}}}] if data entity TestClient Inventory[{Slot:100b,id:"create:netherite_diving_boots",count:1,components:{"minecraft:custom_data":{HeavyBootMark:82}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{HeavyBootMark:81}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{HeavyBootMark:82}}}}] run say HeavyBootColdNoCopies
+expect HeavyBootColdNoCopies$
+client assert_no_render_errors
+client disconnect
+stop

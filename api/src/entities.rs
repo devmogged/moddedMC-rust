@@ -338,6 +338,7 @@ static DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
 static ANY_DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
 type DamageObserved = fn(World<'_>, Entity<'_>, &str, f32);
 static DAMAGE_OBSERVED: OnceLock<DamageObserved> = OnceLock::new();
+static INCOMING_DAMAGE_OBSERVER: OnceLock<DamageObserved> = OnceLock::new();
 type HurtCooldown = fn(World<'_>, Entity<'_>, &str) -> bool;
 static HURT_COOLDOWN: OnceLock<HurtCooldown> = OnceLock::new();
 
@@ -523,6 +524,54 @@ impl Entities {
         // SAFETY: registration is borrowed, and the appended field is size checked.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_hurt_cooldown).read())(reg.reg, hurt_cooldown)
+        })
+    }
+
+    /// Check the independent incoming-damage observer suffix before registering.
+    pub fn require_incoming_damage(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, on_incoming_damage))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:entities.on_incoming_damage",
+                version: 1,
+            })
+    }
+
+    /// Observe actual admitted incoming living damage, after native immunity and before
+    /// shield, mitigation or hurt cooldown. This does not veto or change the hit.
+    /// `mob_ai::damage_source()` supplies the exact direct and causing IDs for this call.
+    pub fn on_incoming_damage(
+        self,
+        reg: &mut Registry<'_>,
+        callback: DamageObserved,
+    ) -> Result<(), RegistrationError> {
+        let api = self.0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, on_incoming_damage))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        INCOMING_DAMAGE_OBSERVER
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        unsafe extern "C" fn dispatch(
+            world: abi::WorldRef,
+            target: abi::EntityRef,
+            damage: abi::Str,
+            amount: f32,
+        ) {
+            guard("incoming living damage", (), || {
+                if let (Some(world), Some(target), Some(callback)) = (
+                    World::borrowed(world),
+                    Entity::borrowed(target),
+                    INCOMING_DAMAGE_OBSERVER.get(),
+                ) {
+                    // SAFETY: the host borrows the damage ID for this native callback.
+                    callback(world, target, unsafe { damage.str() }, amount);
+                }
+            });
+        }
+        // SAFETY: the optional member is size checked and registration is borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_incoming_damage).read())(reg.reg, dispatch)
         })
     }
 

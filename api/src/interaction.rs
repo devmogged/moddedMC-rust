@@ -3697,6 +3697,33 @@ impl Interaction {
         })
     }
 
+    /// Require the optional, owned-item block-range fallback for ordinary Java entity packets.
+    pub fn require_entity_reach_from_blocks(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::InteractionV1, register_entity_reach_from_blocks))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:interaction.entity_reach_from_blocks",
+                version: 1,
+            })
+    }
+
+    /// During content registration, associate one actually registered owned item with the
+    /// held block-range fallback. The host, not the mod, checks current hand and target.
+    pub fn register_entity_reach_from_blocks(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self.0
+            .upto(std::mem::offset_of!(abi::InteractionV1, register_entity_reach_from_blocks))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the optional table member and borrowed registration were checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_entity_reach_from_blocks).read())(reg.reg, crate::s(item))
+        })
+    }
+
     /// Register a read-only controller of direct attacks or native swings. Suppression precedes
     /// native hit effects and cooldown resets. Restart is meaningful only for a swing.
     pub fn on_player_melee_action(

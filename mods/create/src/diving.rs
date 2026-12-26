@@ -33,6 +33,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     }
     if let Ok(motion) = worn_armor::require_fluid_motion() {
         motion.adjust(registry, adjust_boots)?;
+        if motion.require_swim_start().is_ok() {
+            motion.block_swim_start(registry, blocks_new_swim)?;
+        }
     }
     Ok(())
 }
@@ -42,6 +45,10 @@ fn netherite_suit_qualifies(armor: worn_armor::ArmorSet<'_>) -> bool {
         && crate::backtank::charged_fire_resistant_source(armor.chest)
         && crate::release_armor::protective_fire_armor(armor.legs, "legs")
         && crate::release_armor::protective_fire_armor(armor.feet, "feet")
+}
+
+fn blocks_new_swim(feet: &str) -> bool {
+    matches!(feet, "create:copper_diving_boots" | "create:netherite_diving_boots")
 }
 
 fn adjust_boots(feet: &str, frame: &mut abi::WornFluidFrame) -> bool {
@@ -230,6 +237,14 @@ mod tests {
             assert!(!adjust_boots("create:copper_diving_boots", &mut ordinary));
             assert_eq!(ordinary.velocity, [0.1, 0.25, 0.0]);
         }
+    }
+
+    #[test]
+    fn only_heavy_boots_refuse_new_water_swim() {
+        assert!(blocks_new_swim("create:copper_diving_boots"));
+        assert!(blocks_new_swim("create:netherite_diving_boots"));
+        assert!(!blocks_new_swim("minecraft:leather_boots"));
+        assert!(!blocks_new_swim("minecraft:air"));
     }
 
     #[test]
