@@ -1,0 +1,47 @@
+# The producer actually publishes a cosmetic bolt through the normal SDK; independent
+# declining listeners must receive no victim. A real ordinary bolt at the same place
+# is the positive control for victims, counters and bolt reach in this exact world.
+mods target/mods/alex_lightning_cow_probe.mmc target/mods/alex_lightning_after_probe.mmc target/mods/alex_lightning_visual_probe.mmc
+start frozen
+botstart observer
+await 30 \[bot\] joined as observer
+cmd gamemode creative observer
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd weather clear
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed && execute if loaded 1032 250 1028
+cmd tp observer 1045.5 257 1028.5
+cmd fill 1024 249 1024 1039 249 1039 minecraft:stone
+cmd fill 1024 250 1024 1039 255 1039 minecraft:air
+cmd summon minecraft:cow 1032.5 250 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["VisualCow"],CustomName:"Count Once",Health:100f,attributes:[{id:"minecraft:max_health",base:100.0d}]}
+cmd summon minecraft:creeper 1033.5 250 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["VisualCreeper"]}
+await-cmd 10 ^Test passed && execute if entity @e[tag=VisualCow,nbt={Health:100f}] if entity @e[tag=VisualCreeper] unless entity @e[tag=VisualCreeper,nbt={powered:1b}]
+await-cmd 10 100(?:\.0+)?$ && attribute @e[tag=VisualCow,limit=1] minecraft:max_health get
+cmd scoreboard objectives add visualclock dummy
+cmd execute store result score #before visualclock run time query gametime
+cmd decorativeboltprobe spawn
+await 10 decorative lightning accepted=true$
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:lightning_bolt,x=1032.5,y=250,z=1028.5,distance=..1]
+cmd tick sprint 100t
+await 25 \[bot\].*commands.tick.sprint.report
+cmd execute store result score #after visualclock run time query gametime
+cmd scoreboard players operation #after visualclock -= #before visualclock
+await-cmd 8 ^Test passed && execute if score #after visualclock matches 100
+await-cmd 12 ^Test passed && execute unless entity @e[type=minecraft:lightning_bolt,x=1032.5,y=250,z=1028.5,distance=..3] if entity @e[tag=VisualCow,nbt={Health:100f}] if entity @e[tag=VisualCreeper] unless entity @e[tag=VisualCreeper,nbt={powered:1b}]
+cmd bolt_probe_counts
+await 10 bolt cow callbacks ordinary=0 removed=0$
+cmd bolt_follower_counts
+await 10 bolt follower deliveries=0$
+cmd summon minecraft:lightning_bolt 1032.5 250 1028.5
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:lightning_bolt,x=1032.5,y=250,z=1028.5,distance=..1]
+cmd tick sprint 2t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 12 ^Test passed && execute if entity @e[tag=VisualCow] unless entity @e[tag=VisualCow,nbt={Health:100f}] if entity @e[tag=VisualCreeper,nbt={powered:1b}]
+cmd bolt_probe_counts
+await 10 bolt cow callbacks ordinary=1 removed=0$
+cmd bolt_follower_counts
+await 10 bolt follower deliveries=1$
+bot quit
+reject-log (?i)panicked|failed to register
+stop
