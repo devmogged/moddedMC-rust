@@ -142,8 +142,8 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
     for row in cases:
         path = f"tests/scenarios/{row['name']}.txt"
         stage(path)
-        configs, declared = set(), set()
-        booted = False
+        configs, declared = {}, set()
+        booted = running = False
         authored_seed = None
         for line in (folder / path).read_text(encoding="utf-8-sig").splitlines():
             # Match the first literal seed directive the underlying runner would otherwise honor.
@@ -170,8 +170,18 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
                 dest = words[2]
                 need(re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*", dest),
                      f"unsafe config destination: {dest}")
-                need((dest.lower() in configs) == (op == "config-update"), f"unexpected config staging: {dest}")
-                configs.add(dest.lower())
+                key = dest.lower()
+                if op == "config-file":
+                    need(not booted, f"late config-file in {path}; use ordinary runner")
+                    need(len(configs) < 16, f"too many config files in {path}; maximum 16")
+                    need(key not in configs, f"unexpected config staging: {dest}")
+                    need(not any(key.startswith(other + "/") or other.startswith(key + "/")
+                                 for other in configs), f"config path conflicts: {dest}")
+                    configs[key] = dest
+                else:
+                    need(running, f"config-update outside a declared live boot in {path}")
+                    need(key in configs, f"unexpected config staging: {dest}")
+                    need(configs[key] == dest, f"nonportable config-update destination spelling: {dest}")
                 src = words[1].replace("\\", "/")
                 need(not PurePosixPath(src).is_absolute() and ":" not in src, f"not a relative fixture: {src}")
                 target = posixpath.normpath(posixpath.join(posixpath.dirname(path), src))
@@ -189,7 +199,9 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
             else:
                 need(op in NO_FILES, f"unsupported capsule operation: {op}; use ordinary scenario.ps1")
                 if op in {"start", "start-crash", "recover-crash"}:
-                    booted = True
+                    booted = running = True
+                elif op in {"stop", "crash", "await-crash"}:
+                    running = False
         if profile == "importer" and authored_seed is None:
             need(row["seed"] == 12345, f"{path}: importer default seed is 12345")
         need(booted and declared == set(packages),
@@ -257,6 +269,15 @@ def run(plan, root, shell, jobs, keep):
         need(probe.returncode == 0 and b"bot expect self-test passed" in probe.stdout.splitlines(),
              "runner self-test failed before dispatch: "
              + (probe.stdout + probe.stderr)[-400:].decode(errors="replace"))
+        if fast_mode:
+            need(b"strict fast proof v3 self-test passed" in probe.stdout.splitlines(),
+                 "frozen fast runner lacks strict proof authority; use v2 or a reviewed newer runner")
+            preflight = subprocess.run(
+                [*prefix, "--validate-only", *("tests/scenarios/" + row["name"] + ".txt" for row in plan["cases"])],
+                env=env, cwd=snap, capture_output=True, timeout=45)
+            need(preflight.returncode == 0 and b"strict fast scenario preflight passed" in preflight.stdout.splitlines(),
+                 "strict fast scenario preflight failed before dispatch: "
+                 + (preflight.stdout + preflight.stderr)[-400:].decode(errors="replace"))
         if jars:
             for row in plan["cases"]:
                 pinned_asset_cache_preflight(snap / "run" / row["name"], jars)
@@ -281,7 +302,8 @@ def run(plan, root, shell, jobs, keep):
             cmd = [*prefix, "tests/scenarios/" + name + ".txt", "--run-dir", "run/" + name,
                    "--exe", str(server), "--bot-exe", str(bot), "--mods-dir", str(mods),
                    "--required-mmc-count", str(len(plan["packages"])), "--port", str(row["port"]),
-                   "--seed", str(row["seed"]), "--compression", "--simulation-distance", "4", "--no-cache", "--fail-fast"]
+                   "--seed", str(row["seed"]), "--compression", "--default-simulation-distance", "4",
+                   "--strict-proof", "--no-cache", "--fail-fast"]
             if keep or jars:
                 cmd.append("--keep-run-dir")
         else:
@@ -312,7 +334,18 @@ def run(plan, root, shell, jobs, keep):
                 log = out / (name + ".log")
                 expected = {n[:-4]: digest for n, digest in plan["packages"].items()}
                 with log.open(encoding="utf-8-sig", errors="replace") as lines:
-                    boot = any(re.match(r"\s*ok: .*moddedmc: loaded [0-9]+ mods in ", line) for line in lines)
+                    if fast_mode:
+                        receipts = [line.rstrip("\r\n") for line in lines
+                                    if line.startswith(("[scenario] strict-boot ", "[scenario] normal-stop "))]
+                        fixture = (snap / "tests/scenarios" / (name + ".txt")).read_text(encoding="utf-8-sig")
+                        verbs = [line.strip().split(None, 1)[0] for line in fixture.splitlines()
+                                 if line.strip() and not line.lstrip().startswith("#")]
+                        expected_boots, expected_stops = verbs.count("start"), verbs.count("stop")
+                        pair = [f"[scenario] strict-boot loaded-mmc-count={len(expected)}",
+                                "[scenario] normal-stop exit-code=0"]
+                        boot = expected_boots > 0 and expected_boots == expected_stops and receipts == pair * expected_boots
+                    else:
+                        boot = any(re.match(r"\s*ok: .*moddedmc: loaded [0-9]+ mods in ", line) for line in lines)
                 if not boot or played(log) != expected:
                     record.update(status="invalidated", reason="no complete matching package boot evidence")
             else:
