@@ -1,0 +1,41 @@
+mods target/mods/saints-dragons.mmc
+start
+botstart mineqa
+await 65 \[bot\] joined as mineqa
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival mineqa
+cmd clear mineqa
+cmd forceload add 9 9 16 16
+cmd tp mineqa 12.5 105 12.5 0 0
+await-cmd 20 ^Test passed && execute if loaded 12 100 14
+cmd fill 9 99 9 16 99 16 minecraft:stone
+cmd fill 9 100 9 16 103 16 minecraft:air
+cmd tp mineqa 12.5 100 12.5 0 0
+cmd setblock 12 100 14 minecraft:torch
+cmd item replace entity mineqa hotbar.0 with saintsdragons:potion_of_tideguard
+bot hotbar 0
+wait 0.5
+await-cmd 6 ^Test passed && execute if block 12 100 14 minecraft:torch unless data entity mineqa active_effects[{id:"minecraft:poison"}]
+bot dig start 12 100 14 north
+wait 0.6
+await-cmd 6 ^Test passed && execute if block 12 100 14 minecraft:air
+await-cmd 6 Found 1 matching item && clear mineqa saintsdragons:potion_of_tideguard 0
+await-cmd 6 has the following entity data: \{(?!.*"?2:\d+"?:) && data get entity mineqa Statistics
+await-cmd 6 ^Test passed && execute unless data entity mineqa active_effects[{id:"minecraft:water_breathing"}]
+bot dig finish
+await 6 \[bot\] did: dig finish
+# Unregistered vanilla control in the same world: both breaks still count as Mined.
+cmd setblock 12 100 14 minecraft:torch
+cmd item replace entity mineqa hotbar.1 with minecraft:stick
+bot hotbar 1
+wait 0.35
+await-cmd 6 ^Test passed && execute if block 12 100 14 minecraft:torch
+bot dig start 12 100 14 north
+wait 0.6
+await-cmd 6 ^Test passed && execute if block 12 100 14 minecraft:air
+await-cmd 6 Found 1 matching item && clear mineqa minecraft:stick 0
+await-cmd 6 Found 1 matching item && clear mineqa saintsdragons:potion_of_tideguard 0
+await-cmd 7 has the following entity data: (?=.*"?0:\d+"?: 2(?=[,}]))(?=.*"?2:\d+"?: 1(?=[,}])) && data get entity mineqa Statistics
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

@@ -2311,6 +2311,16 @@ precedence. Item model removal is rejected. Use
 `items::require_defaults_with_removals()` to require this extension;
 the original add-item and block-default entries retain their behavior.
 
+Use the optional, size-gated `items::require_fixed_potion_finish()` to mark
+a staged consumable with registered potion contents. At the end of a
+completed in-hand drink, only the registered potion contents replace the held
+stack’s potion contents. Separately supplied consumable effects, food, other
+components and hand/inventory custody still use the actual stack. Releasing early,
+replacing the drinking stack, or breaking a block does not count as a drink.
+A successful finish counts once. Unmarked items keep their existing behavior.
+On older hosts the extension is unavailable; mods that treat it as optional
+retain the host's ordinary per-stack effects and use-statistic behavior.
+
 Registered custom status effects can be declared in the native
 `minecraft:consumable` component's `on_consume_effects` list. An `apply_effects`
 compound contains `probability` (float) and an `effects` list of compounds with

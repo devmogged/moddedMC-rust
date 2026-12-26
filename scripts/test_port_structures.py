@@ -1,6 +1,7 @@
 """Structure-set closure through compressed templates, aliases and installed packages."""
 
 import gzip
+import hashlib
 import json
 import struct
 import tempfile
@@ -1271,6 +1272,175 @@ class TestStructures(unittest.TestCase):
                 self.assertIn(message, row["review"][path])
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "bad-structure-spawns.zip", release, report, files)
+
+    def test_direct_pool_feature_and_list_templates_keep_independent_paths(self):
+        rows = data()
+        pool_path = "demo/worldgen/template_pool/square.json"
+        feature_path = "minecraft/worldgen/placed_feature/oak.json"
+        feature = self.root / feature_path
+        feature.parent.mkdir(parents=True)
+        feature.write_bytes(b"{}")
+        square = rows["worldgen/template_pool/square.json"]["elements"][0]
+        single = square["element"]
+        square["element"] = dict(element_type="minecraft:list_pool_element", projection="rigid",
+                                 elements=[single, dict(element_type="minecraft:empty_pool_element")])
+        rows["worldgen/template_pool/square.json"]["elements"].append(dict(
+            weight=1, element=dict(element_type="minecraft:feature_pool_element",
+                                   feature="minecraft:oak", projection="rigid")))
+        release = self.jar("direct-feature.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        self.assertIn("demo/structure/square.nbt", row["resources"])
+        self.assertIn(feature_path, row["engine"])
+        output = self.root / "direct-feature.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read("data/" + pool_path),
+                             json.dumps(rows["worldgen/template_pool/square.json"]).encode())
+            self.assertNotIn("data/" + feature_path, archive.namelist())
+
+    def test_feature_nested_in_jigsaw_list_and_empty_list_require_review(self):
+        rows = data()
+        path = "demo/worldgen/template_pool/square.json"
+        feature = self.root / "minecraft/worldgen/placed_feature/oak.json"
+        feature.parent.mkdir(parents=True)
+        feature.write_bytes(b"{}")
+        single = rows["worldgen/template_pool/square.json"]["elements"][0]["element"]
+        leaf = dict(element_type="minecraft:feature_pool_element", feature="minecraft:oak", projection="rigid")
+        for children, problem in (
+                ([], "empty Jigsaw list element"),
+                ([single, leaf], "feature nested in Jigsaw list"),
+                ([single, dict(element_type="minecraft:list_pool_element", projection="rigid", elements=[leaf])],
+                 "feature nested in Jigsaw list")):
+            with self.subTest(children=children):
+                rows = data()
+                rows["worldgen/template_pool/square.json"]["elements"][0]["element"] = dict(
+                    element_type="minecraft:list_pool_element", projection="rigid", elements=children)
+                release = self.jar("nested-feature.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(problem, row["review"][path])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "nested-feature.zip", release, report, files)
+
+    def test_stage_refuses_missing_extra_or_changed_raw_json_and_closure_receipts(self):
+        release = self.jar("receipts.jar", data())
+        report, files = structures.inspect(release)
+        path = "demo/worldgen/structure/town.json"
+        extra = "demo/worldgen/structure/unselected.json"
+        original = files[path]
+        formatted = json.dumps(json.loads(original), indent=2).encode()
+        self.assertNotEqual(formatted, original)
+        self.assertEqual(report["json_raw_hashes"][path], hashlib.sha256(original).hexdigest())
+
+        cases = [
+            ({k: v for k, v in files.items() if k != path}, report, "JSON files do not match"),
+            (dict(files, **{extra: original}), report, "JSON files do not match"),
+            (dict(files, **{path: b"{}"}), report, "JSON changed before staging"),
+            (dict(files, **{path: formatted}), report, "JSON changed before staging"),
+        ]
+        bad = json.loads(json.dumps(report))
+        bad["json_raw_hashes"][path] = hashlib.sha256(b"{}").hexdigest()
+        cases.append((dict(files, **{path: b"{}"}), bad, "JSON digest differs"))
+        bad = json.loads(json.dumps(report))
+        bad["json_raw_hashes"][path] = hashlib.sha256(formatted).hexdigest()
+        cases.append((dict(files, **{path: formatted}), bad, "JSON differs from release"))
+        bad = json.loads(json.dumps(report))
+        bad["hashes"][extra] = report["hashes"][path]
+        cases.append((files, bad, "closure does not match"))
+        bad = json.loads(json.dumps(report))
+        bad["sets"][0]["resources"].remove(path)
+        cases.append((files, bad, "closure does not match"))
+        bad = json.loads(json.dumps(report))
+        bad["sets"][0]["templates"].clear()
+        cases.append((files, bad, "invalid selected structure closure"))
+
+        for index, (supplied, receipt, problem) in enumerate(cases):
+            with self.subTest(problem=problem):
+                output = self.root / f"bad-receipts-{index}.zip"
+                with self.assertRaisesRegex(ValueError, problem):
+                    structures.stage(output, release, receipt, supplied)
+                self.assertFalse(output.exists())
+
+        bad = json.loads(json.dumps(report))
+        bad["templates"].clear()
+        with self.assertRaisesRegex(ValueError, "closure does not match"):
+            list(structures.templates(release, bad))
+        self.assertTrue(list(structures.templates(release, report)))
+        bad = json.loads(json.dumps(report))
+        bad["engine_resources"].clear()
+        with self.assertRaisesRegex(ValueError, "engine closure does not match"):
+            list(structures.templates(release, bad))
+        asset = self.root / "minecraft/worldgen/biome/plains.json"
+        prior = asset.read_bytes()
+        asset.write_bytes(b'{"changed":true}')
+        with self.assertRaisesRegex(ValueError, "engine dependency changed before staging"):
+            structures.stage(self.root / "changed-engine.zip", release, report, files)
+        self.assertFalse((self.root / "changed-engine.zip").exists())
+        asset.write_bytes(prior)
+        output = self.root / "valid-receipts.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read("data/" + path), original)
+
+    def test_stage_does_not_trust_altered_template_report_over_release_receipt(self):
+        rows = data()
+        release = self.jar("template-receipts.jar", rows)
+        report, files = structures.inspect(release)
+        path = "demo/structure/inn.nbt"
+        source_path = "data/" + path
+        changed = template("demo:unknown_pool")
+        self.assertNotEqual(changed, rows["structure/inn.nbt"])
+        self.assertEqual(release.hashes["other", source_path],
+                         hashlib.sha256(rows["structure/inn.nbt"]).hexdigest())
+
+        # Replace the actual archive member without changing the Release
+        # object or its earlier, independently captured member digest.
+        rows["structure/inn.nbt"] = changed
+        self.jar("template-receipts.jar", rows)
+        bad = json.loads(json.dumps(report))
+        bad["hashes"][path] = hashlib.sha256(changed).hexdigest()
+        for index, receipt in enumerate((report, bad)):
+            with self.subTest(index=index):
+                with self.assertRaisesRegex(ValueError, "template changed before staging"):
+                    list(structures.templates(release, receipt))
+                output = self.root / f"changed-template-{index}.zip"
+                with self.assertRaisesRegex(ValueError, "template changed before staging"):
+                    structures.stage(output, release, receipt, files)
+                self.assertFalse(output.exists())
+
+    def test_stage_binds_local_port_json_bytes_without_changing_semantic_comparison(self):
+        release = self.jar("port-receipts.jar", data())
+        archive_report, archive_files = structures.inspect(release)
+        port = self.root / "native"
+        path = "demo/worldgen/structure/town.json"
+        formatted = json.dumps(json.loads(archive_files[path]), indent=2).encode()
+        for name, raw in archive_files.items():
+            target = port / "resources/data" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(formatted if name == path else raw)
+        report, files = structures.inspect(release, port=port)
+        self.assertEqual(report["definitions"], "port")
+        self.assertEqual(report["hashes"][path], archive_report["hashes"][path])
+        self.assertNotEqual(report["json_raw_hashes"][path], archive_report["json_raw_hashes"][path])
+        with self.assertRaisesRegex(ValueError, "JSON changed before staging"):
+            structures.stage(self.root / "wrong-port-bytes.zip", release, report, archive_files)
+        self.assertFalse((self.root / "wrong-port-bytes.zip").exists())
+        output = self.root / "valid-port-receipts.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read("data/" + path), formatted)
+        # Preserve the existing CLI --port workflow: templates only, no
+        # local definitions copied into the separate source-assets archive.
+        templates_only = self.root / "templates-only.zip"
+        structures.stage(templates_only, release, report, {})
+        with zipfile.ZipFile(templates_only) as archive:
+            self.assertEqual(set(archive.namelist()),
+                             {"data/" + path for path in report["templates"]})
+        with self.assertRaisesRegex(ValueError, "JSON files do not match"):
+            structures.stage(self.root / "partial-port.zip", release, report, {path: formatted})
+        self.assertFalse((self.root / "partial-port.zip").exists())
 
     def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
         self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])
