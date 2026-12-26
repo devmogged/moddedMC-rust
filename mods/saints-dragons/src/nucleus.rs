@@ -171,6 +171,14 @@ fn register_light(
     Ok(())
 }
 
+// ModBlocks.DRACONIAN_NUCLEUS uses COLOR_PURPLE for both states.
+fn register_map_color(
+    states: &[State<'_>],
+    set: impl FnMut(&str, &str) -> Result<(), RegistrationError>,
+) -> Result<(), RegistrationError> {
+    crate::blocks::register_state_map_colors(BLOCK, states, "color_purple", set)
+}
+
 pub fn register(
     content: Content,
     items: ItemDefaults,
@@ -196,6 +204,9 @@ pub fn register(
     let light = block_light::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     register_light(&states, |selector, level| {
         light.set_emission(reg, selector, level)
+    })?;
+    register_map_color(&states, |selector, color| {
+        content.set_state_map_color(reg, selector, color)
     })?;
     let components = HashMap::from([
         ("minecraft:max_stack_size", Value::Int(1)),
@@ -912,6 +923,34 @@ mod light_tests {
                     (
                         "saintsdragons:draconian_nucleus[harvestable=true]".to_owned(),
                         8
+                    ),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn both_actual_nucleus_state_selectors_register_purple_map_color() {
+        for original in [false, true] {
+            let states = block_states(original);
+            let mut calls = Vec::new();
+            assert_eq!(
+                register_map_color(&states, |selector, color| {
+                    calls.push((selector.to_owned(), color.to_owned()));
+                    Ok(())
+                }),
+                Ok(())
+            );
+            assert_eq!(
+                calls,
+                [
+                    (
+                        "saintsdragons:draconian_nucleus[harvestable=false]".to_owned(),
+                        "color_purple".to_owned()
+                    ),
+                    (
+                        "saintsdragons:draconian_nucleus[harvestable=true]".to_owned(),
+                        "color_purple".to_owned()
                     ),
                 ]
             );
