@@ -179,7 +179,7 @@ mod tests {
             packed[y * 16] = 1;
         }
         packed[1] = 2 << 8;
-        states.put("data", NbtTag::LongArray(packed.into_boxed_slice()));
+        states.put("data", NbtTag::LongArray(packed));
         section.put_compound("block_states", states);
         let mut chunk = NbtCompound::new();
         chunk.put_int("xPos", 5);
@@ -232,9 +232,6 @@ mod tests {
         let blocks = (0..=MAX_CANDIDATES)
             .map(|i| ([i as i32, 0, 0], "minecraft:obsidian".into()))
             .collect();
-        assert!(
-            project(blocks)
-                .is_err_and(|error| error.contains("candidate limit"))
-        );
+        assert!(project(blocks).is_err_and(|error| error.contains("candidate limit")));
     }
 }
