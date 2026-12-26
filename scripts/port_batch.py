@@ -203,8 +203,13 @@ def parse_args(argv):
                         help="bind another registration method from the same reviewed owner")
     parser.add_argument("--regenerate", nargs="+", metavar="FAMILY",
                         help="refresh selected locked outputs after reviewing a generator change")
-    parser.add_argument("--extend-block-defaults", metavar="PRIOR_COMMIT",
-                        help="add reviewed block-default rules only after exact prior tracked rule and lock proof")
+    extensions = parser.add_mutually_exclusive_group()
+    extensions.add_argument("--extend-block-defaults", metavar="PRIOR_COMMIT",
+                            help="add reviewed block-default rules only after exact prior tracked rule and lock proof")
+    extensions.add_argument("--extend-constructor-widths", metavar="PRIOR_COMMIT",
+                            help="add reviewed constructor widths after exact prior tracked layout and lock proof")
+    extensions.add_argument("--extend-inventory-limits", metavar="PRIOR_COMMIT",
+                            help="add reviewed physical stack limits after exact prior tracked layout and lock proof")
     parser.add_argument("--write", action="store_true", help="apply reviewed module changes after preflight")
     mode.add_argument("--goals", action="store_true", help="survey native AI goals and release changes (JDK 25+)")
     mode.add_argument("--hooks", action="store_true", help="rank Java injection and event targets (JDK 25+)")
@@ -367,11 +372,13 @@ def parse_args(argv):
         parser.error("--factory-group requires --bind-factory")
     if (args.adopt or args.regenerate or args.bind_factory) and not args.modules:
         parser.error("--adopt, --regenerate and --bind-factory require --modules")
-    if args.extend_block_defaults is not None:
-        if (not args.modules or args.against or args.adopt or args.regenerate or args.bind_factory
-                or args.factory_group or len(args.extend_block_defaults) != 40
-                or any(ch not in "0123456789abcdef" for ch in args.extend_block_defaults)):
-            parser.error("--extend-block-defaults requires --modules and a full prior commit, separately from adoption, regeneration or updates")
+    for prior, option in ((args.extend_block_defaults, "--extend-block-defaults"),
+                          (args.extend_constructor_widths, "--extend-constructor-widths"),
+                          (args.extend_inventory_limits, "--extend-inventory-limits")):
+        if prior is not None and (not args.modules or args.against or args.adopt or args.regenerate or args.bind_factory
+                                  or args.factory_group or len(prior) != 40
+                                  or any(ch not in "0123456789abcdef" for ch in prior)):
+            parser.error(f"{option} requires --modules and a full prior commit, separately from adoption, regeneration or updates")
     if args.write and not (args.modules or args.initial_modules):
         parser.error("--write requires --modules or --initial-modules")
     if args.source_sha256 and not args.initial_modules:
@@ -463,8 +470,11 @@ def main(argv=None):
                 return port_clients.verify(entries, args)
             if args.modules:
                 import port_modules
-                extension = ({"extend_block_defaults": args.extend_block_defaults}
-                             if args.extend_block_defaults is not None else {})
+                extension = {name: value for name, value in (
+                    ("extend_block_defaults", args.extend_block_defaults),
+                    ("extend_constructor_widths", args.extend_constructor_widths),
+                    ("extend_inventory_limits", args.extend_inventory_limits),
+                ) if value is not None}
                 with port_capacity.batch_workers(args, len(entries), "modules") as jobs:
                     rows = port_modules.refresh(entries, args.adopt or (), regenerate=args.regenerate or (),
                                                 bind_factory=args.bind_factory or (), factory_group=args.factory_group or (),
