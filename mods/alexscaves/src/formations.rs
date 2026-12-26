@@ -158,7 +158,9 @@ fn bottle_radon(ray: &PreUseRay<'_>) -> bool {
     let (Some(&content), Some((pos, _))) = (CONTENT.get(), ray.block) else {
         return false;
     };
-    if !ray.may_build || ray.stack_nbt.is_empty() {
+    // Bottling is an inventory exchange, not a block edit. Occupied secondary
+    // use bypasses the released vent; the native exchange still admits the ray.
+    if ray.sneaking || ray.stack_nbt.is_empty() {
         return false;
     }
     let mut state = [UNLOADED_STATE];
