@@ -12,7 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from legacy_spawn_eggs import egg_assets, release_colors
+from legacy_spawn_eggs import egg_assets, release_colors_with_digest
 from port_jar import Release
 import port_structures
 
@@ -21,25 +21,66 @@ CLIENT_SHA1 = "30c73b1c5da787909b2f73340419fdf13b9def88"
 PREFIX = "assets/legendary_monsters/"
 
 
-def stage(release, client, output):
-    colors = release_colors("legendary-monsters", "legendary_monsters", release)
+def eligible_asset(name):
+    # The release also includes unused editor files with invalid resource names.
+    return name.startswith(PREFIX) and re.fullmatch(r"[a-z0-9_./-]+\.(json|mcmeta|ogg|png)", name) is not None
+
+
+def client_stamp(source):
+    info = os.fstat(source.fileno())
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def verified_eggs(colors, client):
+    # Extract from the same verified open client, not a reopened mutable path.
     with client.open("rb") as source:
-        if hashlib.file_digest(source, "sha1").hexdigest() != CLIENT_SHA1:
+        stamp = client_stamp(source)
+        if hashlib.file_digest(source, "sha1").hexdigest() != CLIENT_SHA1 or client_stamp(source) != stamp:
             raise ValueError("Expected the original Minecraft 1.21.1 client JAR")
+        source.seek(0)
+        eggs = egg_assets("legendary_monsters", colors, source, "1.21.1")
+        source.seek(0)
+        if hashlib.file_digest(source, "sha1").hexdigest() != CLIENT_SHA1 or client_stamp(source) != stamp:
+            raise ValueError("Legacy client changed during egg extraction")
+    return eggs
+
+
+def stage(release, client, output):
+    colors, expected_digest = release_colors_with_digest("legendary-monsters", "legendary_monsters", release)
     source = Release(release, normalize=False)
+    if source.sha256 != expected_digest:
+        raise ValueError("Release changed after the pinned egg palette check")
     port = Path(__file__).resolve().parents[1] / "mods/legendary-monsters"
     report, _ = port_structures.inspect(source, port=port)
     for row in report["sets"]:
         if "review" in row:
             raise ValueError(f"{row['root']}: {row['review']}")
+    expected_assets = {name: digest for (_, name), digest in source.hashes.items() if eligible_asset(name)}
     with ZipFile(release) as reference:
+        entries = []
+        for entry in reference.infolist():
+            if not eligible_asset(entry.filename):
+                continue
+            # ZipInfo.filename can normalize separators or truncate embedded
+            # NUL; the frozen Release receipt was for the original name.
+            if entry.orig_filename != entry.filename:
+                raise ValueError("Release asset member name changed before staging")
+            entries.append(entry)
+        names = {entry.filename for entry in entries}
+        if len(entries) != len(names) or names != expected_assets.keys():
+            raise ValueError("Release asset membership changed before staging")
         egg_models = {
             Path(name).stem for name in reference.namelist()
             if name.startswith(PREFIX + "models/item/") and name.endswith("_spawn_egg.json")
         }
         if egg_models != colors.keys():
             raise ValueError(f"Spawn egg catalog mismatch: {egg_models ^ colors.keys()}")
-        eggs = egg_assets("legendary_monsters", colors, client, "1.21.1")
+        eggs = verified_eggs(colors, client)
+        # A generated path must not replace a supplied original, even if the
+        # bytes happen to match. ZIP permits ambiguous duplicate names.
+        if duplicate := names.intersection(eggs):
+            raise ValueError(f"Duplicate staged path: {min(duplicate)}")
+        written = names | eggs.keys()
         output.parent.mkdir(parents=True, exist_ok=True)
         if os.path.lexists(output):
             raise FileExistsError(output)
@@ -50,14 +91,18 @@ def stage(release, client, output):
         with TemporaryDirectory(prefix=".legendary-stage-", dir=output.parent) as directory:
             temporary = Path(directory) / "pack.zip"
             with ZipFile(temporary, "x", compression=ZIP_DEFLATED) as pack:
-                for entry in reference.infolist():
+                for entry in entries:
                     name = entry.filename
-                    # The release also includes unused editor files with invalid resource names.
-                    if name.startswith(PREFIX) and re.fullmatch(r"[a-z0-9_./-]+\.(json|mcmeta|ogg|png)", name):
-                        pack.writestr(name, reference.read(entry))
+                    raw = reference.read(entry)
+                    if hashlib.sha256(raw).hexdigest() != expected_assets[name]:
+                        raise ValueError(f"Release asset changed before staging {name}")
+                    pack.writestr(name, raw)
                 for name, data in sorted(eggs.items()):
                     pack.writestr(name, data)
                 for name, data in port_structures.templates(source, report):
+                    if name in written:
+                        raise ValueError(f"Duplicate staged path: {name}")
+                    written.add(name)
                     pack.writestr(name, data)
             # Fail, rather than replace an existing or concurrently created file.
             os.link(temporary, output)
