@@ -246,6 +246,21 @@ mod tests {
     }
 
     #[test]
+    fn a_low_initial_cell_is_sampled_without_descending_through_it() {
+        for top in [-18, 0, 1] {
+            let draws = [Pos { x: 3, y: top, z: 0 }; ATTEMPTS];
+            for (initial, expected) in [(23, Some(top)), (0, None)] {
+                let result = exposed(&states(), draws, |cells, out| {
+                    assert!(cells.iter().all(|cell| cell.y == top));
+                    out.fill(initial);
+                    true
+                });
+                assert_eq!(result.map(|cell| cell.y), expected);
+            }
+        }
+    }
+
+    #[test]
     fn escape_uses_four_blocks_from_the_sampled_corner() {
         let point = Pos { x: 3, y: 10, z: 9 };
         assert_eq!(destination([3., 10., 9.], point), [3., 10., 9.]);

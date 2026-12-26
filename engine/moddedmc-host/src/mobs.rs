@@ -6,7 +6,9 @@ mod attribute_restore_tests;
 mod vanilla_target_melee;
 mod village_lifecycle;
 
-pub use vanilla_target_melee::vanilla_target_melee_table;
+pub use vanilla_target_melee::{
+    apply_foreign_target_melee, target_primary_melee_table, vanilla_target_melee_table,
+};
 
 use std::sync::atomic::{AtomicBool, AtomicU32};
 use std::{
@@ -3311,6 +3313,7 @@ pub struct Registration {
     structure_init: Option<abi::StructureMobInitFn>,
     effect_veto: Option<abi::EffectCallback>,
     vanilla_melee: Option<abi::MeleeDamageFn>,
+    include_foreign_melee: bool,
     spawns: Vec<NaturalSpawn>,
     spawned: Option<abi::MobSpawnedFn>,
     spawn_context: Option<abi::VanillaSpawnFn>,
@@ -3340,6 +3343,7 @@ impl Registration {
             structure_init: None,
             effect_veto: None,
             vanilla_melee: None,
+            include_foreign_melee: false,
             spawns: Vec::new(),
             spawned: None,
             spawn_context: None,
@@ -4003,7 +4007,7 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
             mob.fast_idx = idx;
         }
         if mob.vanilla_melee.is_some() {
-            vanilla_target_melee::subscriber_registered();
+            vanilla_target_melee::subscriber_registered(mob.include_foreign_melee);
         }
         types.insert(mob.id, mob);
     }

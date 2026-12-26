@@ -129,10 +129,10 @@ fn tool_attributes_from(tool: &Tool, root: Option<&toml::Value>) -> (f64, f64) {
 }
 
 pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
-    runtime_melee_damage(item, target, damage, "saintsdragons:")
+    runtime_melee_damage(item, target, damage, Some("saintsdragons:"))
 }
 
-fn runtime_melee_damage(item: &str, target: &str, damage: f32, namespace: &str) -> f32 {
+fn runtime_melee_damage(item: &str, target: &str, damage: f32, namespace: Option<&str>) -> f32 {
     scoped_melee_damage_with(
         item,
         target,
@@ -149,20 +149,26 @@ fn runtime_melee_damage(item: &str, target: &str, damage: f32, namespace: &str) 
     )
 }
 
-struct VanillaWorldroot;
+struct TaggedWorldroot;
 
-impl moddedmc_api::vanilla_target_melee::Modifier for VanillaWorldroot {
+impl moddedmc_api::target_primary_melee::Modifier for TaggedWorldroot {
     fn damage(item: &str, target_kind: &str, damage: f32) -> f32 {
-        runtime_melee_damage(item, target_kind, damage, "minecraft:")
+        // The target-owner route sees the effective tag for any registered
+        // or vanilla item; the host deduplicates our own item-owner callback.
+        runtime_melee_damage(item, target_kind, damage, None)
     }
 }
 
-/// Older hosts retain the existing item-owner rule and omit only vanilla-sword overrides.
-pub fn register_vanilla_hits(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let Ok(api) = moddedmc_api::vanilla_target_melee::require() else {
-        return Ok(());
-    };
-    for kind in [
+impl moddedmc_api::vanilla_target_melee::Modifier for TaggedWorldroot {
+    fn damage(item: &str, target_kind: &str, damage: f32) -> f32 {
+        runtime_melee_damage(item, target_kind, damage, Some("minecraft:"))
+    }
+}
+
+/// Prefer the broader named capability while keeping the earlier vanilla
+/// target-owner path usable on hosts that do not provide it.
+pub fn register_target_hits(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let kinds = [
         crate::CINDERVANE,
         "saintsdragons:raevyx",
         "saintsdragons:stegonaut",
@@ -171,8 +177,15 @@ pub fn register_vanilla_hits(registry: &mut Registry<'_>) -> Result<(), Registra
         "saintsdragons:volitans",
         "saintsdragons:nulljaw",
         "saintsdragons:atroxiia",
-    ] {
-        api.on_hit::<VanillaWorldroot>(registry, kind)?;
+    ];
+    if let Ok(api) = moddedmc_api::target_primary_melee::require() {
+        for kind in kinds {
+            api.on_hit::<TaggedWorldroot>(registry, kind)?;
+        }
+    } else if let Ok(api) = moddedmc_api::vanilla_target_melee::require() {
+        for kind in kinds {
+            api.on_hit::<TaggedWorldroot>(registry, kind)?;
+        }
     }
     Ok(())
 }
@@ -194,23 +207,23 @@ fn melee_damage_with(
         item,
         target,
         damage,
-        "saintsdragons:",
+        Some("saintsdragons:"),
         worldroot_tagged,
         read_multiplier,
     )
 }
 
-// The caller's exclusive namespace distinguishes native item-owner hits from
-// opted-in vanilla primary target hits; unrelated modded items stay unhandled.
+// The earlier routes keep their exclusive namespace; only the new target
+// subscription admits foreign items, and non-members still remain unchanged.
 fn scoped_melee_damage_with(
     item: &str,
     target: &str,
     damage: f32,
-    namespace: &str,
+    namespace: Option<&str>,
     worldroot_tagged: impl FnOnce(&str) -> bool,
     read_multiplier: impl FnOnce(&str, &str, f64) -> f64,
 ) -> f32 {
-    if damage <= 0.0 || !item.starts_with(namespace) {
+    if damage <= 0.0 || namespace.is_some_and(|ns| !item.starts_with(ns)) {
         return damage;
     }
     let Some(kind) = target.strip_prefix("saintsdragons:") else {
@@ -679,7 +692,14 @@ mod melee_config_tests {
     #[test]
     fn vanilla_target_path_has_its_own_namespace_and_uses_only_the_active_tag() {
         let hit = |item, target, tagged: bool| {
-            scoped_melee_damage_with(item, target, 6.0, "minecraft:", |_| tagged, |_, _, _| 2.0)
+            scoped_melee_damage_with(
+                item,
+                target,
+                6.0,
+                Some("minecraft:"),
+                |_| tagged,
+                |_, _, _| 2.0,
+            )
         };
         assert_eq!(
             hit("minecraft:iron_sword", "saintsdragons:ignivorus", true),
@@ -704,6 +724,27 @@ mod melee_config_tests {
                 |_, _, _| 2.0
             ),
             6.0
+        );
+    }
+
+    #[test]
+    fn broad_target_path_applies_foreign_membership_without_expanding_targets() {
+        let hit = |item, target, tagged| {
+            scoped_melee_damage_with(item, target, 6.0, None, |_| tagged, |_, _, _| 2.0)
+        };
+        assert_eq!(
+            hit("othermod:marked", "saintsdragons:ignivorus", true),
+            12.0
+        );
+        assert_eq!(
+            hit("othermod:marked", "saintsdragons:ignivorus", false),
+            6.0
+        );
+        assert_eq!(hit("othermod:marked", "minecraft:ravager", true), 6.0);
+        assert_eq!(hit("othermod:marked", "saintsdragons:ivy", true), 6.0);
+        assert_eq!(
+            hit("minecraft:iron_sword", "saintsdragons:ignivorus", true),
+            12.0
         );
     }
 

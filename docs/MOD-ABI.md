@@ -27,7 +27,11 @@ The native query snapshots the area in the emitter’s original world at admissi
 
 ## Vanilla target melee (`moddedmc:vanilla_target_melee` v1)
 
-The optional `moddedmc:vanilla_target_melee` v1 table stages one pre-defense damage modifier for a mob owned by the registering package. Only direct primary attacks with a nonempty vanilla main-hand item enter this callback. The item ID, target kind and computed damage are passed synchronously. Missing subscribers and invalid results leave damage unchanged; intentional zero is permitted. Registered mod items still use their own exclusive item-owner path. Projectiles, spin and secondary sweep damage are not forwarded; a zeroed primary can prevent the ordinary subsequent sweep when the engine rejects that primary hit.
+The optional `moddedmc:vanilla_target_melee` v1 table stages one pre-defense damage modifier for a mob owned by the registering package. Only direct primary attacks with a nonempty vanilla main-hand item enter this callback. The item ID, target kind and computed damage are passed synchronously. Missing subscribers and invalid results leave damage unchanged; intentional zero is permitted. This vanilla-only subscription never sees registered mod items. Their existing item-owner path is unchanged unless a target independently opts into the broader named table below. Projectiles, spin and secondary sweep damage are not forwarded; a zeroed primary can prevent the ordinary subsequent sweep when the engine rejects that primary hit.
+
+## Target primary melee (`moddedmc:target_primary_melee` v1)
+
+This independent optional table accepts one synchronous pre-defense target-owner modifier for a staged mob kind. For a nonempty registered item's direct primary player attack, its actual owning module's existing generic modifier (if present) and independent per-item equipment hit hook run in their established order first; their validated result becomes the target callback's input. Invalid results at any stage preserve the previous valid value; intentional zero is supported. If the prior generic item callback belonged to the same actual module as the target subscriber, the target stage is skipped. The independent equipment hook is not that generic registration and is left intact; same-owner items with no invoked generic callback may still receive one target callback. An empty hand or a hand no longer holding the same native item ID does not enter the new target phase. The witness is the nonempty physical item ID, not identity or components of another stack of that same ID; target tag policy uses the item ID. Both this table and `moddedmc:vanilla_target_melee` share the single per-kind registration slot, so subscribe to exactly one. The old vanilla-only table retains its original scope and named layout. Direct vanilla primary attacks continue through the same native dispatcher. This does not add projectile, spin, offhand, secondary-sweep or multipart parity guarantees. A zeroed primary may prevent the engine's subsequent normal sweep if that primary is rejected.
 
 ## For server owners
 
@@ -387,6 +391,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load`, `add_spawn` |
 | `moddedmc:stuck_movement` | v1 | `apply` |
 | `moddedmc:tags` | v1 | `values`, `contains` |
+| [moddedmc:target_primary_melee](#target-primary-melee-moddedmctarget_primary_melee-v1) | v1 | `on_hit` |
 | [moddedmc:temporary_beds](#temporary-beds-moddedmctemporary_beds-v1) | v1 | `safe`, `start`, `occupied`, `wake` |
 | [moddedmc:text_localization](#text-localization-moddedmctext_localization-v1) | v1 | `resolve` |
 | `moddedmc:vanilla_item_overrides` | v1 | `compost`, `fuel`, `remainder` |

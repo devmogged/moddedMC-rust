@@ -80,8 +80,14 @@ botselect alice
 cmd execute at @e[tag=other_guard,limit=1] run tp alice ~ ~ ~-1.5
 await-cmd 15 ^Test passed && execute at @e[tag=other_guard,limit=1] if entity @a[name=alice,distance=..2]
 # User action enters through normal combat, rather than /damage faking the source.
+cmd data get entity @e[tag=other_guard,limit=1] Health
+await 10 ^.+ has the following entity data: [0-9]+(?:\.[0-9]+)?f$
 bot attack villager 1034.5 101 1025.5
 await 10 \[bot\] did: attack villager
+# Let the packet land; the receipt compares the victim’s actual before/after health.
+wait 0.25
+cmd data get entity @e[tag=other_guard,limit=1] Health
+await 10 ^.+ has the following entity data: [0-9]+(?:\.[0-9]+)?f$
 await-cmd 15 ^Test passed\. Count: 1$ && execute as @e[tag=other_guard,limit=1] on attacker if entity @s[name=alice]
 cmd execute as @a[name=alice] on attacker run tag @s add hurt_the_owner
 cmd execute as @e[tag=neutral_guard,limit=1] on attacker run tag @s add hurt_the_guard
