@@ -76,17 +76,40 @@ def placement(value, filters):
         raise ValueError("review ore placement frequency")
     key = "count" if count["type"] == "minecraft:count" else "chance"
     fields(count, "type", key)
-    # The engine bounds count at 4096. Rarity takes a positive integer.
+    # Native count accepts an IntProvider bounded at 4096. Keep only literal
+    # positive constants and ordered uniform ranges; rarity is still a scalar.
+    frequency = count[key]
     maximum = 4096 if key == "count" else 2**31 - 1
-    if type(count[key]) is not int or not 1 <= count[key] <= maximum:
+    bounds = [frequency]
+    if key == "count" and isinstance(frequency, dict):
+        kind = frequency.get("type")
+        if kind == "minecraft:constant":
+            fields(frequency, "type", "value")
+            bounds = [frequency["value"]]
+        elif kind == "minecraft:uniform":
+            fields(frequency, "type", "min_inclusive", "max_inclusive")
+            bounds = [frequency["min_inclusive"], frequency["max_inclusive"]]
+        else:
+            raise ValueError("review ore count provider")
+    if (any(type(n) is not int or not 1 <= n <= maximum for n in bounds)
+            or bounds[0] > bounds[-1]):
         raise ValueError("invalid ore frequency")
     if square != {"type": "minecraft:in_square"}:
         raise ValueError("review ore spread")
     fields(height, "type", "height")
     interval = height["height"]
-    fields(interval, "type", "min_inclusive", "max_inclusive")
-    if height["type"] != "minecraft:height_range" or interval["type"] != "minecraft:uniform":
+    if (height["type"] != "minecraft:height_range" or not isinstance(interval, dict)
+            or interval.get("type") not in ("minecraft:uniform", "minecraft:trapezoid")):
         raise ValueError("review ore height distribution")
+    if interval["type"] == "minecraft:trapezoid" and "plateau" in interval:
+        fields(interval, "type", "min_inclusive", "max_inclusive", "plateau")
+        plateau = interval["plateau"]
+        # Native height_range parses an optional i32 plateau. For nonnegative
+        # values the sampler either draws uniformly or splits the bounded width.
+        if type(plateau) is not int or not 0 <= plateau <= 2**31 - 1:
+            raise ValueError("invalid ore trapezoid plateau")
+    else:
+        fields(interval, "type", "min_inclusive", "max_inclusive")
     bounds = []
     for key in ("min_inclusive", "max_inclusive"):
         fields(interval[key], "absolute")
@@ -97,6 +120,8 @@ def placement(value, filters):
         bounds.append(y)
     if bounds[0] > bounds[1]:
         raise ValueError("inverted ore height range")
+    # Ordered absolute i16 endpoints bound the native signed width to 65535.
+    # Keep the actual authored provider and optional plateau in the staged JSON.
     fields(last, "type")
     if last["type"] != "minecraft:biome" and item(last["type"]) not in filters:
         raise ValueError(f"review placement filter {last['type']}")
