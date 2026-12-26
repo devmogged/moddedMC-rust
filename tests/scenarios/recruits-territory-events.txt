@@ -26,14 +26,15 @@ await 20 Garden: 25 chunks;.*explosion protection true
 await-cmd 15 No items were found && clear alice minecraft:emerald 0
 cmd tp alice 1038.5 201 1035.5
 await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1038.5,y=201,z=1035.5,distance=..0.2]
-cmd summon minecraft:iron_golem 1034.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["garden_marker"]}
+cmd summon minecraft:iron_golem 1034.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;2707,1,0,1],Tags:["garden_marker"]}
 await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] Health
 cmd setblock 1032 201 1034 minecraft:glass
 await-cmd 10 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
 cmd tick freeze
 await 15 The game is frozen
+await-cmd 12 entity data: \[I;\s*2707,\s*1,\s*0,\s*1\]$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] UUID
 # Pure clock control first: both actors and the physical floor must survive ordinary ticks.
-cmd summon minecraft:iron_golem 1069.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["garden_control"]}
+cmd summon minecraft:iron_golem 1069.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;2707,1,0,2],Tags:["garden_control"]}
 cmd summon minecraft:item 1030.5 202 1031.5 {Item:{id:"minecraft:paper",count:1},Age:0s,PickupDelay:32767s,NoGravity:1b,Tags:["garden_clock"]}
 await-cmd 12 entity data: 0s$ && data get entity @e[type=minecraft:item,tag=garden_clock,limit=1] Age
 await-cmd 12 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_control,limit=1] Health
@@ -61,10 +62,25 @@ await-cmd 15 ^Test passed$ && execute if block 1071 201 1034 minecraft:glass if 
 cmd summon minecraft:tnt 1072.5 201.1 1032.5 {fuse:1s,explosion_power:4.0f}
 await-cmd 20 ^Test passed$ && execute if block 1071 201 1034 minecraft:glass if block 1073 201 1034 minecraft:air
 await-cmd 20 ^Test passed$ && execute if entity @e[type=minecraft:iron_golem,tag=edge_marker,limit=1] unless entity @e[type=minecraft:iron_golem,tag=edge_marker,nbt={Health:100.0f}]
+# Read-only observations distinguish tag loss, actor loss and ordinary relocation.
+cmd execute as @e[type=minecraft:iron_golem] run data get entity @s UUID
+cmd execute as @e[type=minecraft:iron_golem] run data get entity @s Tags
+cmd execute as @e[type=minecraft:iron_golem] run data get entity @s Pos
+cmd data get entity @e[nbt={UUID:[I;2707,1,0,1]},limit=1] Health
+cmd data get entity @e[nbt={UUID:[I;2707,1,0,2]},limit=1] Health
+cmd data get entity @e[type=minecraft:item,tag=garden_clock,limit=1] Age
+await-cmd 12 entity data: \[I;\s*2707,\s*1,\s*0,\s*1\]$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] UUID
 cmd save-all flush
 await 40 Saved the game
 config-update ../fixtures/recruits-territory-events/defaults.json recruits/server.json
 bot quit
+# Read-only observations distinguish tag loss, actor loss and ordinary relocation.
+cmd execute as @e[type=minecraft:iron_golem] run data get entity @s UUID
+cmd execute as @e[type=minecraft:iron_golem] run data get entity @s Tags
+cmd execute as @e[type=minecraft:iron_golem] run data get entity @s Pos
+cmd data get entity @e[nbt={UUID:[I;2707,1,0,1]},limit=1] Health
+cmd data get entity @e[nbt={UUID:[I;2707,1,0,2]},limit=1] Health
+cmd data get entity @e[type=minecraft:item,tag=garden_clock,limit=1] Age
 stop
 start
 expect moddedmc: loaded recruits
@@ -76,6 +92,14 @@ cmd tp alice 1038.5 201 1035.5
 await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1038.5,y=201,z=1035.5,distance=..0.2]
 bot cmd recruitsclaim inspect
 await 20 Garden: 25 chunks;.*explosion protection false
+# Read-only observations distinguish tag loss, actor loss and ordinary relocation.
+cmd execute as @e[type=minecraft:iron_golem] run data get entity @s UUID
+cmd execute as @e[type=minecraft:iron_golem] run data get entity @s Tags
+cmd execute as @e[type=minecraft:iron_golem] run data get entity @s Pos
+cmd data get entity @e[nbt={UUID:[I;2707,1,0,1]},limit=1] Health
+cmd data get entity @e[nbt={UUID:[I;2707,1,0,2]},limit=1] Health
+cmd data get entity @e[type=minecraft:item,tag=garden_clock,limit=1] Age
+await-cmd 12 entity data: \[I;\s*2707,\s*1,\s*0,\s*1\]$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] UUID
 await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] Health
 await-cmd 10 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
 cmd summon minecraft:tnt 1032.5 201.1 1032.5 {fuse:1s,explosion_power:4.0f}

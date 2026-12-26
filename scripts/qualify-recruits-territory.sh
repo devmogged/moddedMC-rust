@@ -23,12 +23,28 @@ case_run() {
     if ! pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/$scenario.txt" \
         -RunDir "$world" -Port "$port" -Keep -NoCache -FailFast -Seed 1799152104185914547 \
         -Exe "$host" -BotExe "$bot" -ModsDirectory "$(realpath "$tmp/packages")" "${exact[@]}"; then
-        if [[ -s "$world/scenario.log" ]]; then tail -n 180 "$world/scenario.log" | cut -c1-700; fi
+        if [[ -s "$world/scenario.log" ]]; then
+            tail -n 230 "$world/scenario.log" | cut -c1-700
+            # Only fixture entity replies from the generated test server.
+            grep -E 'has the following entity data:|normal-stop exit-code' "$world/scenario.log" | tail -n 85 | cut -c1-400 || :
+        fi
         return 1
     fi
 }
-case_run recruits-territory-events "$tmp/base-world" 30816
-case_run recruits-territory-actors "$tmp/queued-world" 30820
-python3 scripts/check_recruits_territory_job.py "$tmp/queued-world" Start
-case_run recruits-territory-queued-restore "$tmp/queued-world" 30820
-python3 scripts/check_recruits_territory_job.py "$tmp/queued-world" Finished
+# Run the two independent worlds even if a separate control fails; never mask a failed gate.
+failed=0
+if ! case_run recruits-territory-events "$tmp/base-world" 30816; then failed=1; fi
+if case_run recruits-territory-actors "$tmp/queued-world" 30820; then
+    if python3 scripts/check_recruits_territory_job.py "$tmp/queued-world" Start; then
+        if case_run recruits-territory-queued-restore "$tmp/queued-world" 30820; then
+            if ! python3 scripts/check_recruits_territory_job.py "$tmp/queued-world" Finished; then failed=1; fi
+        else
+            failed=1
+        fi
+    else
+        failed=1
+    fi
+else
+    failed=1
+fi
+exit "$failed"
