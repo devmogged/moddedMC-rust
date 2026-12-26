@@ -113,15 +113,18 @@ jobs:
               print("Native package library unchanged from paired gameplay:", native)
           PY
           python3 - "$work" <<'PY'
-          import json, pathlib, shutil, sys
-          from types import SimpleNamespace
+          import hashlib, json, os, pathlib, shutil, subprocess, sys
           sys.path.insert(0, "scripts")
           import port_item_probe as probe
           import port_probe, port_trial
           work = pathlib.Path(sys.argv[1])
           directory = port_trial.new_workspace("fd-villager-metadata-")
+          run = pathlib.Path("run") / ("ci-fd-diet-metadata-" + os.environ["GITHUB_RUN_ID"])
+          env = dict(os.environ, MODDEDMC_PACKAGED_ASSETS_ONLY="1", MODDEDMC_ASSET_JARS=os.pathsep)
           try:
-              (directory / "mods").mkdir()
+              assert not run.exists()
+              mods = directory / "mods"
+              mods.mkdir()
               staged = port_probe.stage_package("farmersdelight", directory, work / "mods", probe.PROBE)
               expected = {"cabbage": 1, "tomato": 1, "onion": 1, "rice": 2,
                           "cabbage_seeds": None, "tomato_seeds": None, "rice_panicle": None}
@@ -131,25 +134,54 @@ jobs:
                       "#minecraft:villager_picks_up": True,
                       "minecraft:villager_food": None if nutrition is None else {"nutrition": nutrition},
                   }, checks, rows)
-              assert len(checks) == 21
+              assert len(checks) == 21 and len(rows) == 7
               port_probe.build_probe(directory, probe.PROBE, "items", rows, probe.DEPENDENCIES)
+              manifest = directory / "crates" / probe.PROBE / "Cargo.toml"
+              subprocess.run(["pwsh", "-NoProfile", "-File", "scripts/pack-mod.ps1",
+                              "-Crate", probe.PROBE, "-ManifestPath", str(manifest), "-OutDir", str(mods)],
+                             env=env, check=True)
+              names = {"farmersdelight.mmc", probe.PROBE + ".mmc"}
+              assert {p.name for p in mods.iterdir()} == names
+              hashes = {}
+              for name in sorted(names):
+                  with (mods / name).open("rb") as file:
+                      hashes[name] = hashlib.file_digest(file, "sha256").hexdigest()
+              assert hashes["farmersdelight.mmc"] == staged
               recipe = directory / "items.txt"
-              recipe.write_text(port_probe.scenario("items", [{"package": "farmersdelight"}], len(checks)), encoding="utf-8")
-              args = SimpleNamespace(bin_dir=work / "host", port_number=31963)
-              port_trial.build_and_run(directory, [probe.PROBE], recipe, args, [],
-                                       packaged_assets_only=True, fail_fast=True)
-              log = (directory / "scenario.log").read_text(encoding="utf-8")
-              assert staged.lower() in log.lower(), "staged package hash missing from actual server transcript"
+              # The fast runner's --mods-dir alone doesn't stage modules.
+              # Explicit named inputs plus ordinary PowerShell's exact module
+              # count/registry checks ensure the probe reaches the right host.
+              lines = ["mods target/mods/farmersdelight.mmc target/mods/" + probe.PROBE + ".mmc",
+                       "start", r"await 20 moddedmc: registered command /port_check_items\s",
+                       *port_probe.commands("items", len(checks)), "stop",
+                       r"reject-log (?i)panicked|\btrapped\b|invalid definition|failed to register|\[bot\] error"]
+              recipe.write_text("\n".join(lines) + "\n", encoding="utf-8")
+              result = subprocess.run(["pwsh", "-NoProfile", "-File", "scripts/scenario.ps1",
+                                       "-Scenario", str(recipe), "-RunDir", str(run),
+                                       "-Exe", str(work / "host/pack-dev"), "-BotExe", str(work / "host/moddedmc-bot"),
+                                       "-ModsDirectory", str(mods), "-Port", "31963", "-Seed", "12345",
+                                       "-ViewDistance", "4", "-DefaultSimulationDistance", "4",
+                                       "-Compression", "-RequiredMmcCount", "2", "-NoCache", "-FailFast", "-Keep"],
+                                      env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+              log = result.stdout
+              print(log)
+              assert result.returncode == 0, "ordinary metadata scenario failed"
+              for name, digest in hashes.items():
+                  with (run / "mods" / name).open("rb") as file:
+                      assert hashlib.file_digest(file, "sha256").hexdigest() == digest
+                  assert "[mods] SHA256 " + digest.upper() + " " + name in log
               probe.apply_results(log, checks)
               print(json.dumps({"package_sha256": staged, "checks": checks}, indent=2, sort_keys=True))
               assert sum(row["status"] == "registered" for row in checks) == 7, checks
               assert sum(row["status"] == "match" for row in checks) == 14, checks
               print("All seven individual native registrations, pickup tags and exact/absent food components match.")
           except Exception:
-              raw = directory / "scenario.log"
+              raw = run / "scenario.log"
               if raw.is_file():
                   print(raw.read_text(encoding="utf-8")[-12000:])
               raise
           finally:
               shutil.rmtree(directory)
+              if run.exists():
+                  shutil.rmtree(run)
           PY
