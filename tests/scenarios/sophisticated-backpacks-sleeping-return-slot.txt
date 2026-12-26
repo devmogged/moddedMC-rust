@@ -171,6 +171,8 @@ bot expect inventory-within 10 slot 10 minecraft:red_bed 1
 await 12 expect inventory ok slot 10 red_bed 1
 bot inventory-click 10 left
 await-cmd 12 ^Test passed$ && execute if block 3005 300 3005 sophisticatedbackpacks:netherite_backpack_block if block 3005 300 3004 sophisticatedbackpacks:sleeping_bag[part=head] if block 3005 300 3003 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity tester Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+bot inventory-close
+await 10 did: inventory-close
 cmd tp tester 3005.5 300 3007.5 180 40
 await 10 \[bot\] teleported to .*3005\.5.*3007\.5
 bot input sneak
