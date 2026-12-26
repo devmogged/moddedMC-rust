@@ -1,0 +1,657 @@
+# Ordinary worn parent, paid linked child alias, exact guest XP and filter controls only.
+# No linked-child Tank/Battery/manual resource expansion or new automatic-work authority.
+# -Seed 2094
+mods target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-backpacks-worn-medicine.json sophisticated-backpacks/alchemy.json
+start
+await 25 sophisticated_backpacks ready
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 1029 100 1026
+cmd forceload add 1024 1024 1039 1039
+await-cmd 12 \bGUEST_LINK_ARENA_LOADED$ && execute if loaded 1028 100 1026 if loaded 1038 100 1038 run say GUEST_LINK_ARENA_LOADED
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 minecraft:crafting_table
+await-cmd 12 \bGUEST_LINK_ARENA_READY$ && execute if block 1028 100 1028 minecraft:crafting_table if block 1028 99 1026 minecraft:smooth_stone if block 1028 99 1024 minecraft:smooth_stone if block 1028 100 1026 minecraft:air if block 1028 100 1024 minecraft:air run say GUEST_LINK_ARENA_READY
+botstart Wearer
+await 25 \[bot\] joined as Wearer
+cmd gamemode survival Wearer
+cmd tp Wearer 1028.5 100 1026.5 0 25
+await 12 \[bot\] teleported to .*1028\.5.*100\.0.*1026\.5
+cmd experience set Wearer 3 levels
+cmd experience set Wearer 2 points
+cmd item replace entity Wearer hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={GuestLinkParent:1900}]
+cmd item replace entity Wearer hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={GuestLinkUpgrade:1901}]
+cmd item replace entity Wearer hotbar.2 with sophisticatedbackpacks:diamond_backpack[minecraft:custom_data={GuestLinkPrimary:1902}]
+cmd item replace entity Wearer hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={GuestLinkCargo:1903}] 5
+cmd item replace entity Wearer hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={GuestLinkKey:1905}]
+await-cmd 12 \bGUEST_LINK_REAL_PAYERS$ && execute if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:1b,id:"sophisticatedbackpacks:inception_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1901}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] if data entity Wearer Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{GuestLinkKey:1905}}}] run say GUEST_LINK_REAL_PAYERS
+# Actual paid key and returned primary, then a distinct paid alias.
+bot hotbar 8
+await 10 \[bot\] did: hotbar 8$
+bot use 1028 100 1028 north
+await 10 \[bot\] did: use 1028 100 1028 north$
+bot expect inventory-within 12 slot 42 sophisticatedcore:ender_linker 1
+await 14 \[bot\] did: expect inventory-within 12 slot 42 sophisticatedcore:ender_linker 1$
+bot inventory-click 42 left
+await 10 \[bot\] did: inventory-click 42 left$
+bot inventory-click 1 left
+await 10 \[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 slot 1 sophisticatedcore:ender_linker 1
+await 14 \[bot\] did: expect inventory-within 12 slot 1 sophisticatedcore:ender_linker 1$
+bot inventory-click 39 left
+await 10 \[bot\] did: inventory-click 39 left$
+bot inventory-click 2 left
+await 10 \[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 slot 0 sophisticatedcore:ender_linker 1
+await 14 \[bot\] did: expect inventory-within 12 slot 0 sophisticatedcore:ender_linker 1$
+bot inventory-click 0 left
+await 10 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor sophisticatedcore:ender_linker 1
+await 14 \[bot\] did: expect inventory-within 12 cursor sophisticatedcore:ender_linker 1$
+bot inventory-click 42 left
+await 10 \[bot\] did: inventory-click 42 left$
+bot inventory-click 2 left
+await 10 \[bot\] did: inventory-click 2 left$
+bot inventory-click 39 left
+await 10 \[bot\] did: inventory-click 39 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bGUEST_LINK_KEY_PAID$ && execute if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Wearer Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{GuestLinkKey:1905}}}].components."minecraft:custom_data"."moddedmc:data" run say GUEST_LINK_KEY_PAID
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+cmd item replace entity Wearer hotbar.4 with sophisticatedbackpacks:backpack[minecraft:custom_data={GuestLinkAlias:1904}]
+bot use 1028 100 1028 north
+await 10 \[bot\] did: use 1028 100 1028 north$
+bot expect inventory-within 12 slot 42 sophisticatedcore:ender_linker 1
+await 14 \[bot\] did: expect inventory-within 12 slot 42 sophisticatedcore:ender_linker 1$
+bot inventory-click 42 left
+await 10 \[bot\] did: inventory-click 42 left$
+bot inventory-click 1 left
+await 10 \[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 slot 1 sophisticatedcore:ender_linker 1
+await 14 \[bot\] did: expect inventory-within 12 slot 1 sophisticatedcore:ender_linker 1$
+bot inventory-click 41 left
+await 10 \[bot\] did: inventory-click 41 left$
+bot inventory-click 2 left
+await 10 \[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:backpack 1
+await 14 \[bot\] did: expect inventory-within 12 slot 0 sophisticatedbackpacks:backpack 1$
+bot inventory-click 0 left
+await 10 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor sophisticatedbackpacks:backpack 1
+await 14 \[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:backpack 1$
+bot inventory-click 41 left
+await 10 \[bot\] did: inventory-click 41 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bGUEST_LINK_ALIAS_PAID$ && execute if data entity Wearer Inventory[{Slot:4b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{GuestLinkAlias:1904}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity Wearer Inventory[{Slot:5b}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}].components."minecraft:custom_data"."moddedmc:data" run say GUEST_LINK_ALIAS_PAID
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+bot hotbar 2
+await 10 \[bot\] did: hotbar 2$
+bot use-item main
+await 10 \[bot\] did: use-item main$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 14 \[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 slot 84 minecraft:gold_ingot 5
+await 14 \[bot\] did: expect inventory-within 12 slot 84 minecraft:gold_ingot 5$
+bot inventory-click 84 shift-left
+await 10 \[bot\] did: inventory-click 84 shift-left$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+await-cmd 12 \bGUEST_LINK_CANONICAL_CARGO_PAID$ && execute unless data entity Wearer Inventory[{Slot:3b}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}].components."minecraft:custom_data"."moddedmc:data" run say GUEST_LINK_CANONICAL_CARGO_PAID
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+cmd item replace entity Wearer hotbar.6 with minecraft:emerald[minecraft:custom_data={GuestLinkParentCargo:1906}] 2
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0$
+bot use-item main
+await 10 \[bot\] did: use-item main$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 14 \[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot inventory-click 49 left
+await 10 \[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot inventory-click 82 shift-left
+await 10 \[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot inventory-click 45 left
+await 10 \[bot\] did: inventory-click 45 left$
+bot expect inventory-within 12 slot 47 minecraft:bundle 1
+await 14 \[bot\] did: expect inventory-within 12 slot 47 minecraft:bundle 1$
+bot inventory-click 85 shift-left
+await 10 \[bot\] did: inventory-click 85 shift-left$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot inventory-click 87 shift-left
+await 10 \[bot\] did: inventory-click 87 shift-left$
+bot expect inventory-within 12 slot 1 minecraft:emerald 2
+await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 2$
+await-cmd 12 \bGUEST_LINK_PARENT_NESTED$ && execute unless data entity Wearer Inventory[{Slot:1b}] unless data entity Wearer Inventory[{Slot:4b}] unless data entity Wearer Inventory[{Slot:6b}] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}].components."minecraft:custom_data"."moddedmc:data" run say GUEST_LINK_PARENT_NESTED
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+bot inventory-click 36 left
+await 10 \[bot\] did: inventory-click 36 left$
+bot expect inventory-within 12 cursor sophisticatedbackpacks:iron_backpack 1
+await 14 \[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:iron_backpack 1$
+bot inventory-click 6 left
+await 10 \[bot\] did: inventory-click 6 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bGUEST_LINK_WORN_ROOT$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{Slot:0b}] run say GUEST_LINK_WORN_ROOT
+cmd tp Wearer 1028.5 100 1026.5 0 0
+await 12 \[bot\] teleported to .*1028\.5.*100\.0.*1026\.5
+botstart Guest
+await 25 \[bot\] joined as Guest
+cmd gamemode survival Guest
+cmd experience set Guest 4 levels
+cmd experience set Guest 3 points
+cmd tp Guest 1028.5 100 1024.5 0 0
+await 12 \[bot\] teleported to .*1028\.5.*100\.0.*1024\.5
+bot hotbar 8
+await 10 \[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 12 \[bot\] did: expect entity-within
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 10 \[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 1 minecraft:emerald 2
+await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 2$
+bot expect inventory-within 12 slot 47 minecraft:bundle 1
+await 14 \[bot\] did: expect inventory-within 12 slot 47 minecraft:bundle 1$
+bot inventory-click 47 left
+await 10 \[bot\] did: inventory-click 47 left$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot inventory-click 0 left
+await 10 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 47 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 47 minecraft:arrow 1$
+bot inventory-click 50 left
+await 10 \[bot\] did: inventory-click 50 left$
+bot expect inventory-within 12 slot 48 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 48 minecraft:air 0$
+bot expect inventory-within 12 slot 53 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 53 minecraft:air 0$
+bot inventory-click 45 left
+await 10 \[bot\] did: inventory-click 45 left$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+# The guest pays five marked physical wrappers into the one linked canonical child.
+cmd item replace entity Guest hotbar.0 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={GuestLinkUpgrade:1910}]
+cmd item replace entity Guest hotbar.1 with sophisticatedbackpacks:xp_pump_upgrade[minecraft:custom_data={GuestLinkUpgrade:1911}]
+cmd item replace entity Guest hotbar.2 with sophisticatedbackpacks:advanced_alchemy_upgrade[minecraft:custom_data={GuestLinkUpgrade:1912}]
+cmd item replace entity Guest hotbar.3 with sophisticatedbackpacks:auto_smoking_upgrade[minecraft:custom_data={GuestLinkUpgrade:1913}]
+cmd item replace entity Guest hotbar.4 with sophisticatedbackpacks:battery_upgrade[minecraft:custom_data={GuestLinkUpgrade:1914}]
+await-cmd 12 \bGUEST_LINK_GUEST_WRAPPER_PAYERS$ && execute if data entity Guest Inventory[{Slot:0b,id:"sophisticatedbackpacks:tank_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1910}}}] if data entity Guest Inventory[{Slot:1b,id:"sophisticatedbackpacks:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1911}}}] if data entity Guest Inventory[{Slot:2b,id:"sophisticatedbackpacks:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1912}}}] if data entity Guest Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_smoking_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1913}}}] if data entity Guest Inventory[{Slot:4b,id:"sophisticatedbackpacks:battery_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1914}}}] run say GUEST_LINK_GUEST_WRAPPER_PAYERS
+bot inventory-click 49 left
+await 10 \[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 81 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 81 minecraft:paper 1$
+bot inventory-click 81 shift-left
+await 10 \[bot\] did: inventory-click 81 shift-left$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 82 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 82 minecraft:paper 1$
+bot inventory-click 82 shift-left
+await 10 \[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 12 slot 1 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:paper 1$
+bot expect inventory-within 12 slot 83 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 83 minecraft:paper 1$
+bot inventory-click 83 shift-left
+await 10 \[bot\] did: inventory-click 83 shift-left$
+bot expect inventory-within 12 slot 2 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 2 minecraft:paper 1$
+bot expect inventory-within 12 slot 84 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 84 minecraft:paper 1$
+bot inventory-click 84 shift-left
+await 10 \[bot\] did: inventory-click 84 shift-left$
+bot expect inventory-within 12 slot 3 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 3 minecraft:paper 1$
+bot expect inventory-within 12 slot 85 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 85 minecraft:paper 1$
+bot inventory-click 85 shift-left
+await 10 \[bot\] did: inventory-click 85 shift-left$
+bot expect inventory-within 12 slot 4 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 4 minecraft:paper 1$
+await-cmd 12 \bGUEST_LINK_GUEST_WRAPPERS_PAID$ && execute unless data entity Guest Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:xp_pump_upgrade"}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:advanced_alchemy_upgrade"}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade"}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] run say GUEST_LINK_GUEST_WRAPPERS_PAID
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 11 minecraft:experience_bottle 1
+await 14 \[bot\] did: expect inventory-within 12 slot 11 minecraft:experience_bottle 1$
+bot expect inventory-within 12 slot 13 minecraft:smoker 1
+await 14 \[bot\] did: expect inventory-within 12 slot 13 minecraft:smoker 1$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 slot 22 minecraft:comparator 1
+await 14 \[bot\] did: expect inventory-within 12 slot 22 minecraft:comparator 1$
+bot inventory-click 11 left
+await 10 \[bot\] did: inventory-click 11 left$
+bot expect inventory-within 12 slot 29 minecraft:hopper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 29 minecraft:hopper 1$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 16 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 16 minecraft:air 0$
+await-cmd 12 Guest has 4 experience levels && experience query Guest levels
+await-cmd 12 Guest has 3 experience points && experience query Guest points
+bot inventory-click 29 left
+await 10 \[bot\] did: inventory-click 29 left$
+await-cmd 12 Guest has 0 experience levels && experience query Guest levels
+await-cmd 12 Guest has 0 experience points && experience query Guest points
+await-cmd 12 Wearer has 3 experience levels && experience query Wearer levels
+await-cmd 12 Wearer has 2 experience points && experience query Wearer points
+await-cmd 12 \bGUEST_LINK_XP_REAL_DEBIT$ && execute if entity @a[name=Guest,gamemode=survival] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] run say GUEST_LINK_XP_REAL_DEBIT
+# The independently carried primary must not replace the guest's already-open linked XP view.
+botselect Wearer
+bot hotbar 2
+await 10 \[bot\] did: hotbar 2$
+bot use-item main
+await 10 \[bot\] did: use-item main$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+botselect Guest
+bot expect inventory-within 12 slot 29 minecraft:hopper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 29 minecraft:hopper 1$
+bot inventory-click 45 left
+await 10 \[bot\] did: inventory-click 45 left$
+bot expect inventory-within 12 slot 22 minecraft:comparator 1
+await 14 \[bot\] did: expect inventory-within 12 slot 22 minecraft:comparator 1$
+# The second potion-filter page and automatic smoker ghost templates edit only the real installed wrappers.
+bot inventory-click 22 left
+await 10 \[bot\] did: inventory-click 22 left$
+bot inventory-click 53 left
+await 10 \[bot\] did: inventory-click 53 left$
+bot expect inventory-within 12 slot 52 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 52 minecraft:arrow 1$
+bot expect inventory-within 12 slot 49 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 49 minecraft:air 0$
+cmd item replace entity Guest hotbar.0 with minecraft:potion[minecraft:custom_data={GuestLinkMedicine:1920},minecraft:potion_contents={potion:"minecraft:healing"}]
+cmd item replace entity Guest hotbar.1 with minecraft:potion[minecraft:custom_data={GuestLinkMedicine:1920},minecraft:potion_contents={potion:"minecraft:healing"}]
+bot inventory-click 81 left
+await 10 \[bot\] did: inventory-click 81 left$
+bot expect inventory-within 12 cursor minecraft:potion 1
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:potion 1$
+bot inventory-click 0 left
+await 10 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 slot 0 minecraft:potion 1
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:potion 1$
+bot expect inventory-within 12 cursor minecraft:potion 1
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:potion 1$
+bot inventory-click 81 left
+await 10 \[bot\] did: inventory-click 81 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 18 left
+await 10 \[bot\] did: inventory-click 18 left$
+bot inventory-click 18 left
+await 10 \[bot\] did: inventory-click 18 left$
+bot expect inventory-within 12 slot 9 minecraft:redstone_torch 1
+await 14 \[bot\] did: expect inventory-within 12 slot 9 minecraft:redstone_torch 1$
+bot inventory-click 45 left
+await 10 \[bot\] did: inventory-click 45 left$
+bot expect inventory-within 12 slot 13 minecraft:smoker 1
+await 14 \[bot\] did: expect inventory-within 12 slot 13 minecraft:smoker 1$
+bot inventory-click 13 left
+await 10 \[bot\] did: inventory-click 13 left$
+bot expect inventory-within 12 slot 46 minecraft:comparator 1
+await 14 \[bot\] did: expect inventory-within 12 slot 46 minecraft:comparator 1$
+cmd item replace entity Guest hotbar.2 with minecraft:beef[minecraft:custom_data={GuestLinkSample:1921}] 3
+cmd item replace entity Guest hotbar.3 with minecraft:coal[minecraft:custom_data={GuestLinkSample:1922}] 2
+bot inventory-click 83 left
+await 10 \[bot\] did: inventory-click 83 left$
+bot expect inventory-within 12 cursor minecraft:beef 3
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:beef 3$
+bot inventory-click 9 left
+await 10 \[bot\] did: inventory-click 9 left$
+bot expect inventory-within 12 slot 9 minecraft:beef 1
+await 14 \[bot\] did: expect inventory-within 12 slot 9 minecraft:beef 1$
+bot expect inventory-within 12 cursor minecraft:beef 3
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:beef 3$
+bot inventory-click 83 left
+await 10 \[bot\] did: inventory-click 83 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 84 left
+await 10 \[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor minecraft:coal 2
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:coal 2$
+bot inventory-click 27 left
+await 10 \[bot\] did: inventory-click 27 left$
+bot expect inventory-within 12 slot 27 minecraft:coal 1
+await 14 \[bot\] did: expect inventory-within 12 slot 27 minecraft:coal 1$
+bot expect inventory-within 12 cursor minecraft:coal 2
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:coal 2$
+bot inventory-click 84 left
+await 10 \[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bGUEST_LINK_GHOSTS_UNSPENT$ && execute if data entity Guest Inventory[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{GuestLinkMedicine:1920}}}] if data entity Guest Inventory[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{GuestLinkMedicine:1920}}}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:beef",count:3,components:{"minecraft:custom_data":{GuestLinkSample:1921}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{GuestLinkSample:1922}}}] run say GUEST_LINK_GHOSTS_UNSPENT
+bot inventory-click 45 left
+await 10 \[bot\] did: inventory-click 45 left$
+bot inventory-click 45 left
+await 10 \[bot\] did: inventory-click 45 left$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot inventory-click 82 shift-left
+await 10 \[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 12 slot 1 minecraft:potion 1
+await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:potion 1$
+await-cmd 12 \bGUEST_LINK_SEPARATE_DOSE_PAID$ && execute if data entity Guest Inventory[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{GuestLinkMedicine:1920}}}] unless data entity Guest Inventory[{Slot:1b}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:beef",count:3,components:{"minecraft:custom_data":{GuestLinkSample:1921}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{GuestLinkSample:1922}}}] if entity @a[name=Wearer,nbt={Health:20.0f}] run say GUEST_LINK_SEPARATE_DOSE_PAID
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+bot quit
+botselect Wearer
+bot quit
+stop
+start
+await 25 sophisticated_backpacks ready
+cmd forceload add 1024 1024 1039 1039
+await-cmd 12 \bGUEST_LINK_COLD_LOADED$ && execute if loaded 1028 100 1026 if loaded 1038 100 1038 if block 1028 99 1026 minecraft:smooth_stone if block 1028 99 1024 minecraft:smooth_stone run say GUEST_LINK_COLD_LOADED
+botstart Wearer
+await 25 \[bot\] joined as Wearer
+cmd tp Wearer 1028.5 100 1026.5 0 0
+await 12 \[bot\] teleported to .*1028\.5.*100\.0.*1026\.5
+botstart Guest
+await 25 \[bot\] joined as Guest
+cmd tp Guest 1028.5 100 1024.5 0 0
+await 12 \[bot\] teleported to .*1028\.5.*100\.0.*1024\.5
+await-cmd 12 \bGUEST_LINK_COLD_CUSTODY$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{GuestLinkMedicine:1920}}}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:beef",count:3,components:{"minecraft:custom_data":{GuestLinkSample:1921}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{GuestLinkSample:1922}}}] unless data entity Guest Inventory[{Slot:1b}] run say GUEST_LINK_COLD_CUSTODY
+bot hotbar 8
+await 10 \[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 12 \[bot\] did: expect entity-within
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 10 \[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+bot expect inventory-within 12 slot 1 minecraft:emerald 2
+await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 2$
+bot inventory-click 47 left
+await 10 \[bot\] did: inventory-click 47 left$
+bot inventory-click 0 left
+await 10 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 1 minecraft:potion 1
+await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:potion 1$
+bot inventory-click 49 left
+await 10 \[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 11 minecraft:experience_bottle 1
+await 14 \[bot\] did: expect inventory-within 12 slot 11 minecraft:experience_bottle 1$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot inventory-click 11 left
+await 10 \[bot\] did: inventory-click 11 left$
+bot expect inventory-within 12 slot 34 minecraft:chest 1
+await 14 \[bot\] did: expect inventory-within 12 slot 34 minecraft:chest 1$
+bot inventory-click 34 left
+await 10 \[bot\] did: inventory-click 34 left$
+await-cmd 12 Guest has 4 experience levels && experience query Guest levels
+await-cmd 12 Guest has 3 experience points && experience query Guest points
+bot inventory-click 34 left
+await 10 \[bot\] did: inventory-click 34 left$
+await-cmd 12 Guest has 4 experience levels && experience query Guest levels
+await-cmd 12 Guest has 3 experience points && experience query Guest points
+await-cmd 12 Wearer has 3 experience levels && experience query Wearer levels
+await-cmd 12 Wearer has 2 experience points && experience query Wearer points
+await-cmd 12 \bGUEST_LINK_XP_COLD_ONCE$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] run say GUEST_LINK_XP_COLD_ONCE
+bot inventory-click 45 left
+await 10 \[bot\] did: inventory-click 45 left$
+bot inventory-click 22 left
+await 10 \[bot\] did: inventory-click 22 left$
+bot inventory-click 53 left
+await 10 \[bot\] did: inventory-click 53 left$
+bot expect inventory-within 12 slot 0 minecraft:potion 1
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:potion 1$
+bot expect inventory-within 12 slot 9 minecraft:redstone_torch 1
+await 14 \[bot\] did: expect inventory-within 12 slot 9 minecraft:redstone_torch 1$
+bot inventory-click 45 left
+await 10 \[bot\] did: inventory-click 45 left$
+bot inventory-click 13 left
+await 10 \[bot\] did: inventory-click 13 left$
+bot expect inventory-within 12 slot 9 minecraft:beef 1
+await 14 \[bot\] did: expect inventory-within 12 slot 9 minecraft:beef 1$
+bot expect inventory-within 12 slot 27 minecraft:coal 1
+await 14 \[bot\] did: expect inventory-within 12 slot 27 minecraft:coal 1$
+await-cmd 12 \bGUEST_LINK_COLD_GHOSTS$ && execute if data entity Guest Inventory[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{GuestLinkMedicine:1920}}}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:beef",count:3,components:{"minecraft:custom_data":{GuestLinkSample:1921}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{GuestLinkSample:1922}}}] run say GUEST_LINK_COLD_GHOSTS
+# Removing the consenting physical parent invalidates the open guest controls. The actual primary can now consume the separate paid medicine.
+botselect Wearer
+bot inventory-click 6 left
+await 10 \[bot\] did: inventory-click 6 left$
+bot expect inventory-within 12 cursor sophisticatedbackpacks:iron_backpack 1
+await 14 \[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:iron_backpack 1$
+bot inventory-click 36 left
+await 10 \[bot\] did: inventory-click 36 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bGUEST_LINK_ROOT_RETURNED$ && execute if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] unless data entity Wearer Inventory[{Slot:102b}] run say GUEST_LINK_ROOT_RETURNED
+botselect Guest
+bot expect inventory-within 12 slot 27 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 27 minecraft:air 0$
+botselect Wearer
+bot inventory-click 38 left
+await 10 \[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 cursor sophisticatedbackpacks:diamond_backpack 1
+await 14 \[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:diamond_backpack 1$
+bot inventory-click 6 left
+await 10 \[bot\] did: inventory-click 6 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bGUEST_LINK_PRIMARY_WORN$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] run say GUEST_LINK_PRIMARY_WORN
+cmd damage Guest 10 minecraft:generic
+cmd damage Wearer 6 minecraft:generic
+cmd tick freeze
+await-cmd 12 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 100t
+await 25 commands.tick.sprint.report
+await-cmd 12 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 12 \bGUEST_LINK_THRESHOLD_REFUSES$ && execute if entity @a[name=Wearer,nbt={Health:14.0f}] if entity @a[name=Guest,nbt={Health:10.0f}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{GuestLinkMedicine:1920}}}] run say GUEST_LINK_THRESHOLD_REFUSES
+cmd damage Wearer 2 minecraft:generic
+await-cmd 12 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 100t
+await 25 commands.tick.sprint.report
+await-cmd 12 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick unfreeze
+await-cmd 12 \bGUEST_LINK_PRIMARY_MEDICINE_PAID$ && execute if entity @a[name=Wearer,nbt={Health:16.0f}] if entity @a[name=Guest,nbt={Health:10.0f}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{GuestLinkMedicine:1920}}}] unless data entity Guest Inventory[{id:"minecraft:glass_bottle"}] run say GUEST_LINK_PRIMARY_MEDICINE_PAID
+bot inventory-click 6 left
+await 10 \[bot\] did: inventory-click 6 left$
+bot expect inventory-within 12 cursor sophisticatedbackpacks:diamond_backpack 1
+await 14 \[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:diamond_backpack 1$
+bot inventory-click 38 left
+await 10 \[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot hotbar 2
+await 10 \[bot\] did: hotbar 2$
+bot use-item main
+await 10 \[bot\] did: use-item main$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 1 minecraft:glass_bottle 1
+await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:glass_bottle 1$
+bot inventory-click 0 left
+await 10 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:gold_ingot 5
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 84 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 84 minecraft:air 0$
+bot inventory-click 84 left
+await 10 \[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 1 left
+await 10 \[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:glass_bottle 1
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:glass_bottle 1$
+bot expect inventory-within 12 slot 85 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 85 minecraft:air 0$
+bot inventory-click 85 left
+await 10 \[bot\] did: inventory-click 85 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 49 left
+await 10 \[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot inventory-click 0 left
+await 10 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
+bot inventory-click 82 left
+await 10 \[bot\] did: inventory-click 82 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:paper 1$
+bot expect inventory-within 12 slot 86 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 86 minecraft:air 0$
+bot inventory-click 1 left
+await 10 \[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
+bot inventory-click 86 left
+await 10 \[bot\] did: inventory-click 86 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 2 minecraft:paper 1$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot inventory-click 2 left
+await 10 \[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 cursor minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
+bot inventory-click 87 left
+await 10 \[bot\] did: inventory-click 87 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 3 minecraft:paper 1$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot inventory-click 3 left
+await 10 \[bot\] did: inventory-click 3 left$
+bot expect inventory-within 12 cursor minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
+bot inventory-click 88 left
+await 10 \[bot\] did: inventory-click 88 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 4 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 4 minecraft:paper 1$
+bot expect inventory-within 12 slot 89 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 89 minecraft:air 0$
+bot inventory-click 4 left
+await 10 \[bot\] did: inventory-click 4 left$
+bot expect inventory-within 12 cursor minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
+bot inventory-click 89 left
+await 10 \[bot\] did: inventory-click 89 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bGUEST_LINK_WRAPPERS_RETURNED$ && execute if data entity Wearer Inventory[{Slot:1b,id:"sophisticatedbackpacks:tank_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1910}}}] if data entity Wearer Inventory[{Slot:5b,id:"sophisticatedbackpacks:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1911}}}] if data entity Wearer Inventory[{Slot:6b,id:"sophisticatedbackpacks:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1912}}}] if data entity Wearer Inventory[{Slot:7b,id:"sophisticatedbackpacks:auto_smoking_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1913}}}] if data entity Wearer Inventory[{Slot:8b,id:"sophisticatedbackpacks:battery_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1914}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{GuestLinkCargo:1903}}}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:glass_bottle",count:1}] run say GUEST_LINK_WRAPPERS_RETURNED
+await-cmd 12 following entity data: \[B;.*\]$ && data get entity Wearer Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:backpack_filter"
+await-cmd 12 following entity data: \[B;.*\]$ && data get entity Wearer Inventory[{Slot:7b}].components."minecraft:custom_data"."sophisticatedbackpacks:smelting"
+bot inventory-click 45 left
+await 10 \[bot\] did: inventory-click 45 left$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0$
+bot use-item main
+await 10 \[bot\] did: use-item main$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 1 minecraft:emerald 2
+await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 2$
+bot expect inventory-within 12 slot 54 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 54 minecraft:air 0$
+bot inventory-click 0 left
+await 10 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
+bot inventory-click 54 left
+await 10 \[bot\] did: inventory-click 54 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 55 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 55 minecraft:air 0$
+bot inventory-click 1 left
+await 10 \[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:emerald 2
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:emerald 2$
+bot inventory-click 55 left
+await 10 \[bot\] did: inventory-click 55 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot inventory-click 49 left
+await 10 \[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 56 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 56 minecraft:air 0$
+bot inventory-click 0 left
+await 10 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
+bot inventory-click 56 left
+await 10 \[bot\] did: inventory-click 56 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+await-cmd 12 \bGUEST_LINK_FINAL_NO_COPY$ && execute if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] if data entity Wearer Inventory[{Slot:9b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{GuestLinkAlias:1904}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Wearer Inventory[{Slot:10b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{GuestLinkParentCargo:1906}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{GuestLinkCargo:1903}}}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:glass_bottle",count:1}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{GuestLinkMedicine:1920}}}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:beef",count:3,components:{"minecraft:custom_data":{GuestLinkSample:1921}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{GuestLinkSample:1922}}}] if data entity Wearer Inventory[{Slot:11b,id:"sophisticatedbackpacks:inception_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1901}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:iron_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:inception_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:tank_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:xp_pump_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:advanced_alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:auto_smoking_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:battery_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedcore:ender_linker"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GuestLinkParentCargo:1906}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GuestLinkCargo:1903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GuestLinkMedicine:1920}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GuestLinkSample:1921}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GuestLinkSample:1922}}}}] unless data entity Wearer Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity Guest Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:xp_pump_upgrade"}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:advanced_alchemy_upgrade"}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade"}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] run say GUEST_LINK_FINAL_NO_COPY
+await-cmd 12 ^Found 1 matching item && clear Wearer sophisticatedbackpacks:iron_backpack[minecraft:custom_data={GuestLinkParent:1900}] 0
+await-cmd 12 ^Found 1 matching item && clear Wearer sophisticatedbackpacks:diamond_backpack[minecraft:custom_data={GuestLinkPrimary:1902}] 0
+await-cmd 12 ^Found 1 matching item && clear Wearer sophisticatedbackpacks:backpack[minecraft:custom_data={GuestLinkAlias:1904}] 0
+await-cmd 12 ^Found 1 matching item && clear Wearer sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={GuestLinkUpgrade:1901}] 0
+await-cmd 12 ^Found 3 matching item && clear Guest minecraft:beef[minecraft:custom_data={GuestLinkSample:1921}] 0
+await-cmd 12 ^Found 2 matching item && clear Guest minecraft:coal[minecraft:custom_data={GuestLinkSample:1922}] 0
+await-cmd 12 No items were found && clear Wearer sophisticatedcore:ender_linker 0
+await-cmd 12 ^Found 5 matching item && clear Wearer minecraft:gold_ingot[minecraft:custom_data={GuestLinkCargo:1903}] 0
+await-cmd 12 ^Found 2 matching item && clear Wearer minecraft:emerald[minecraft:custom_data={GuestLinkParentCargo:1906}] 0
+await-cmd 12 ^Found 1 matching item && clear Guest minecraft:potion[minecraft:custom_data={GuestLinkMedicine:1920}] 0
+await-cmd 12 ^Found 1 matching item && clear Wearer minecraft:glass_bottle 0
+await-cmd 12 ^Found 1 matching item && clear Wearer sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={GuestLinkUpgrade:1910}] 0
+await-cmd 12 ^Found 1 matching item && clear Wearer sophisticatedbackpacks:xp_pump_upgrade[minecraft:custom_data={GuestLinkUpgrade:1911}] 0
+await-cmd 12 ^Found 1 matching item && clear Wearer sophisticatedbackpacks:advanced_alchemy_upgrade[minecraft:custom_data={GuestLinkUpgrade:1912}] 0
+await-cmd 12 ^Found 1 matching item && clear Wearer sophisticatedbackpacks:auto_smoking_upgrade[minecraft:custom_data={GuestLinkUpgrade:1913}] 0
+await-cmd 12 ^Found 1 matching item && clear Wearer sophisticatedbackpacks:battery_upgrade[minecraft:custom_data={GuestLinkUpgrade:1914}] 0
+await-cmd 12 Guest has 4 experience levels && experience query Guest levels
+await-cmd 12 Guest has 3 experience points && experience query Guest points
+await-cmd 12 Wearer has 3 experience levels && experience query Wearer levels
+await-cmd 12 Wearer has 2 experience points && experience query Wearer points
+bot quit
+botselect Guest
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop
