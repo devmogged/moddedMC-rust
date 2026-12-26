@@ -470,9 +470,31 @@ def _reader_cache_root():
     return Path(__file__).resolve().parent.parent / "cache" / "port-classfile-readers"
 
 
+def _resolve_jdk_tool(name, *, repo_root=None):
+    """Locate javac/java on PATH, JAVA_HOME, or the repo's cached JDK 25+."""
+    found = shutil.which(name)
+    if found:
+        return found
+    suffix = ".exe" if os.name == "nt" else ""
+    leaf = name + suffix
+    java_home = os.environ.get("JAVA_HOME")
+    if java_home:
+        candidate = Path(java_home) / "bin" / leaf
+        if candidate.is_file():
+            return str(candidate)
+    root = Path(__file__).resolve().parent.parent if repo_root is None else Path(repo_root)
+    cache_dir = root / "cache"
+    if cache_dir.is_dir():
+        for jdk in sorted(cache_dir.glob("jdk-*"), reverse=True):
+            candidate = jdk / "bin" / leaf
+            if candidate.is_file():
+                return str(candidate)
+    return name
+
+
 def _javac_fingerprint():
-    javac = shutil.which("javac")
-    if not javac:
+    javac = _resolve_jdk_tool("javac")
+    if javac == "javac" and not shutil.which("javac"):
         return "javac:missing"
     try:
         resolved = Path(javac).resolve()
@@ -485,7 +507,7 @@ def _javac_fingerprint():
 def _compile_reader_into(root, reader, source):
     path = root / (reader + ".java")
     path.write_bytes(source)
-    cmd = ["javac", "-J-Xmx256m", "--release", "25", "-proc:none", "-encoding", "UTF-8",
+    cmd = [_resolve_jdk_tool("javac"), "-J-Xmx256m", "--release", "25", "-proc:none", "-encoding", "UTF-8",
            "--class-path", str(root), "-d", str(root), str(path)]
     process = subprocess.run(cmd, capture_output=True, timeout=90)
     if process.returncode:
@@ -537,7 +559,7 @@ def _compiled_reader(reader, source):
 def _reader_command(reader, source, *options):
     # HotSpot container diagnostics are useful on stderr, not in the reader's
     # strict TSV or framed stdout protocol. Do not disable other logging.
-    return ["java", "-Xmx256m", "-Xlog:os+container=off:stdout",
+    return [_resolve_jdk_tool("java"), "-Xmx256m", "-Xlog:os+container=off:stdout",
             "-Xlog:os+container=warning:stderr",
             "--class-path", _compiled_reader(reader, source), reader, *options]
 
