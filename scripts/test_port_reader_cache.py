@@ -86,5 +86,25 @@ class TestPortReaderCache(unittest.TestCase):
                 self.assertEqual(list(Path(tmp).iterdir()), [])
 
 
+
+    def test_resolve_jdk_tool_falls_back_to_cached_jdk(self):
+        import os
+        import tempfile
+        import unittest.mock as mock
+        from pathlib import Path
+        import port_classfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            leaf = "javac.exe" if os.name == "nt" else "javac"
+            fake_javac = root / "cache" / "jdk-25.0.5+8" / "bin" / leaf
+            fake_javac.parent.mkdir(parents=True)
+            fake_javac.write_bytes(b"#!/bin/sh\n")
+            with mock.patch.object(port_classfile.shutil, "which", return_value=None):
+                with mock.patch.dict(os.environ, {"JAVA_HOME": ""}, clear=False):
+                    resolved = port_classfile._resolve_jdk_tool("javac", repo_root=root)
+            self.assertEqual(Path(resolved), fake_javac)
+
+
 if __name__ == "__main__":
     unittest.main()
