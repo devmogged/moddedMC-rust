@@ -112,6 +112,11 @@ await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=reco
 await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_lava,limit=1] Health
 await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_ordinary,limit=1] Health
 await-cmd 10 ^Test passed$ && execute at @e[tag=recovery_lava,limit=1] if block ~ ~ ~ minecraft:lava
+# The raw registered-carrier fixture may retain a different native max. Witness it,
+# then establish the exact effective cap before the real twenty-tick clamp.
+await-cmd 10 (?i)^The value of attribute Max Health for entity Ravager is [0-9]+(?:\.\d+)?$ && attribute @e[tag=recovery_wild,limit=1] minecraft:max_health get
+cmd attribute @e[tag=recovery_wild,limit=1] minecraft:max_health base set 80
+await-cmd 10 (?i)^The value of attribute Max Health for entity Ravager is 80(?:\.0+)?$ && attribute @e[tag=recovery_wild,limit=1] minecraft:max_health get
 cmd data merge entity @e[tag=recovery_wild,limit=1] {Health:79.5f}
 await-cmd 10 following entity data: 79\.50*f$ && data get entity @e[tag=recovery_wild,limit=1] Health
 cmd tick step 20
