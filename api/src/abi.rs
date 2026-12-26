@@ -3049,6 +3049,29 @@ pub struct FluidWorldV1RetainedSources {
     pub register_retained_source: unsafe extern "C" fn(Reg, Str, Str, Str) -> i32,
 }
 
+/// Apply a short list of ordinary status effects to each other living entity
+/// in the emitter's inflated collision box. Lists and handles are borrowed
+/// only during the call. No change to the existing entities table.
+pub const LIVING_AREA_EFFECTS: &str = "moddedmc:living_area_effects";
+pub const MAX_LIVING_AREA_EFFECTS: usize = 8;
+pub const MAX_LIVING_EFFECT_INFLATION: f64 = 16.0;
+
+#[repr(C)]
+pub struct LivingAreaEffectsV1 {
+    pub size: usize,
+    /// True when the whole request was admitted, even if no living body was in range.
+    pub apply: unsafe extern "C" fn(
+        emitter: EntityRef,
+        expansion: Vec3,
+        names: *const Str,
+        count: usize,
+        duration: i32,
+        amplifier: u8,
+        ambient: bool,
+        visible: bool,
+    ) -> bool,
+}
+
 pub const ENTITIES: &str = "moddedmc:entities";
 
 pub type FluidResidentAfterUpdate = unsafe extern "C" fn(WorldRef, Pos);
