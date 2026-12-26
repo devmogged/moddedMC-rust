@@ -1067,7 +1067,9 @@ def _template_members(release, report, template_paths):
             if not 0 < member.file_size <= MAX_TEMPLATE:
                 raise ValueError(f"oversized structure {path}")
             raw = archive.read(member)
-            if hashlib.sha256(raw).hexdigest() != report["hashes"][path]:
+            digest = hashlib.sha256(raw).hexdigest()
+            if (digest != report["hashes"][path]
+                    or digest != release.hashes["other", source[path]]):
                 raise ValueError(f"template changed before staging {path}")
             yield "data/" + path, raw
 
@@ -1095,6 +1097,7 @@ def stage(target, release, report, files):
     # --port intentionally stages only original templates; the local port
     # already owns the selected JSON definitions. A nonempty mapping is
     # an explicit JSON bundle request and must cover the whole closure.
+    # Templates-only staging does not reread the port's on-disk JSON.
     templates_only = report["definitions"] == "port" and not files
     if not templates_only and set(files) != json_paths:
         raise ValueError("selected structure JSON files do not match dependency receipts")

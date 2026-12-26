@@ -1384,6 +1384,32 @@ class TestStructures(unittest.TestCase):
         with zipfile.ZipFile(output) as archive:
             self.assertEqual(archive.read("data/" + path), original)
 
+    def test_stage_does_not_trust_altered_template_report_over_release_receipt(self):
+        rows = data()
+        release = self.jar("template-receipts.jar", rows)
+        report, files = structures.inspect(release)
+        path = "demo/structure/inn.nbt"
+        source_path = "data/" + path
+        changed = template("demo:unknown_pool")
+        self.assertNotEqual(changed, rows["structure/inn.nbt"])
+        self.assertEqual(release.hashes["other", source_path],
+                         hashlib.sha256(rows["structure/inn.nbt"]).hexdigest())
+
+        # Replace the actual archive member without changing the Release
+        # object or its earlier, independently captured member digest.
+        rows["structure/inn.nbt"] = changed
+        self.jar("template-receipts.jar", rows)
+        bad = json.loads(json.dumps(report))
+        bad["hashes"][path] = hashlib.sha256(changed).hexdigest()
+        for index, receipt in enumerate((report, bad)):
+            with self.subTest(index=index):
+                with self.assertRaisesRegex(ValueError, "template changed before staging"):
+                    list(structures.templates(release, receipt))
+                output = self.root / f"changed-template-{index}.zip"
+                with self.assertRaisesRegex(ValueError, "template changed before staging"):
+                    structures.stage(output, release, receipt, files)
+                self.assertFalse(output.exists())
+
     def test_stage_binds_local_port_json_bytes_without_changing_semantic_comparison(self):
         release = self.jar("port-receipts.jar", data())
         archive_report, archive_files = structures.inspect(release)
