@@ -3575,6 +3575,24 @@ fn apply_geometry(entity: &pumpkin_core::entity::Entity, geometry: &Geometry) {
     entity.set_native_dimensions(geometry.dimensions);
 }
 
+/// Restore only slots declared by this exact logical type. Never overwrite an
+/// existing instance: vanilla hydration owns the saved base and modifiers.
+pub fn prepare_attributes(living: &pumpkin_core::entity::living::LivingEntity, kind: &str) {
+    let types = types();
+    let Some(registration) = types.get(kind) else {
+        return;
+    };
+    if registration.attributes.is_empty() || living.entity.entity_type != registration.carrier {
+        return;
+    }
+    let mut attributes = living.attributes.write_ignore_poison();
+    for (attribute, base) in &registration.attributes {
+        attributes
+            .entry(attribute.id)
+            .or_insert_with(|| pumpkin_core::entity::attributes::AttributeInstance::new(*base));
+    }
+}
+
 pub fn restore_geometry(entity: &pumpkin_core::entity::Entity, kind: &str) {
     if let Some(geometry) = types().get(kind).and_then(|mob| mob.geometry.as_ref()) {
         apply_geometry(entity, geometry);
