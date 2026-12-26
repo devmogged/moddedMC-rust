@@ -1506,6 +1506,37 @@ class TestStructures(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "loot-predicate-review.zip", release, report, files)
 
+    def test_loot_predicate_depth_includes_named_file_chain_and_local_composite_prefix(self):
+        # The native parser enters the first named predicate at depth 1.
+        # Depth 127 is admissible; entry at 128, even in an otherwise
+        # acyclic chain of individually valid files, is not.
+        for count, prefix, excessive in ((127, False, False), (128, False, True), (127, True, True)):
+            with self.subTest(count=count, prefix=prefix):
+                rows = data()
+                condition = "demo:p000"
+                if prefix:
+                    condition = {"condition": "minecraft:inverted", "term": condition}
+                rows["loot_tables/chests/inn.json"]["pools"] = [
+                    {"rolls": 1, "conditions": condition, "entries": [{"type": "minecraft:empty"}]}]
+                for index in range(count):
+                    rows[f"predicate/p{index:03d}.json"] = (
+                        f"demo:p{index + 1:03d}" if index + 1 < count else
+                        {"condition": "minecraft:random_chance", "chance": 1.0})
+                release = self.jar("loot-predicate-weighted-depth.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                loot = "demo/loot_table/chests/inn.json"
+                output = self.root / f"loot-depth-{count}-{prefix}.zip"
+                if excessive:
+                    self.assertIn("cumulative loot predicate nesting exceeds",
+                                  row["review"][loot])
+                    with self.assertRaisesRegex(ValueError, "unresolved"):
+                        structures.stage(output, release, report, files)
+                else:
+                    self.assertNotIn("review", row)
+                    structures.stage(output, release, report, files)
+                self.assertEqual(output.exists(), not excessive)
+
     def test_loot_predicate_admission_reports_malformed_or_ambiguous_condition_shapes(self):
         for fields, problem in (
                 ({"conditions": {"condition": "minecraft:reference"}}, "invalid structure reference"),

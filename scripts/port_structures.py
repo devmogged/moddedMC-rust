@@ -461,16 +461,28 @@ def loot_kind(value):
     return kind.removeprefix("minecraft:") if isinstance(kind, str) else ""
 
 
-def predicate_dependencies(value, depth=0):
+def predicate_reference(name, depth, receipt):
+    if receipt is not None:
+        path = resource(PREDICATE, name)
+        references = receipt["references"]
+        # The named condition is parsed at depth+1, including the local
+        # composite prefix. Multiple references keep their deepest entry.
+        references[path] = max(references.get(path, 0), depth + 1)
+    return PREDICATE, name
+
+
+def predicate_dependencies(value, depth=0, *, receipt=None):
     """Trace the named condition forms the dynamic loot parser resolves."""
     if depth >= MAX_LOOT_CONDITION_DEPTH:
         raise ValueError("loot predicate nesting exceeds native condition limit")
+    if receipt is not None:
+        receipt["local"] = max(receipt["local"], depth)
     if isinstance(value, str):
-        yield PREDICATE, value
+        yield predicate_reference(value, depth, receipt)
         return
     if isinstance(value, list):
         for child in value:
-            yield from predicate_dependencies(child, depth + 1)
+            yield from predicate_dependencies(child, depth + 1, receipt=receipt)
         return
     if not isinstance(value, dict):
         raise ValueError("invalid loot condition")
@@ -478,24 +490,24 @@ def predicate_dependencies(value, depth=0):
         raise ValueError("conditional loot predicate data")
     kind = loot_kind(value)
     if kind == "reference":
-        yield PREDICATE, value.get("name")
+        yield predicate_reference(value.get("name"), depth, receipt)
     elif kind in ("all_of", "any_of"):
         for term in entries(value.get("terms")):
-            yield from predicate_dependencies(term, depth + 1)
+            yield from predicate_dependencies(term, depth + 1, receipt=receipt)
     elif kind == "inverted":
-        yield from predicate_dependencies(value.get("term"), depth + 1)
+        yield from predicate_dependencies(value.get("term"), depth + 1, receipt=receipt)
     # Other native condition types have their own leaf payloads. This is
     # dependency tracing, not full condition or registry semantic validation.
 
 
-def loot_predicate_sites(table):
+def loot_predicate_sites(table, *, receipt=None):
     """Walk actual pool, entry and function condition positions, not item data."""
     def conditions(node):
         fields = [field for field in ("condition", "conditions") if field in node]
         if len(fields) > 1:
             raise ValueError("ambiguous loot condition fields")
         if fields:
-            yield from predicate_dependencies(node[fields[0]])
+            yield from predicate_dependencies(node[fields[0]], receipt=receipt)
 
     def functions(node):
         fields = [field for field in ("modifier", "functions") if field in node]
@@ -535,6 +547,40 @@ def loot_predicate_sites(table):
                 yield from visit_entry(entry)
 
     yield from visit_table(table)
+
+
+def excessive_predicate_depth(receipts):
+    """Longest known condition depth, weighted across named local files.
+
+    Each loot condition starts at zero. Named lookups enter at depth+1
+    after any local composite prefix. Process the acyclic portion from
+    leaves back to parents, once per resource; cycles already require
+    separate review. Hashed opaque engine leaves count their entry depth,
+    not unknown contents beyond that entry.
+    """
+    parents = defaultdict(list)
+    remaining, depths = {}, {}
+    for path, receipt in receipts.items():
+        remaining[path] = 0
+        depths[path] = receipt["local"]
+        for target, offset in receipt["references"].items():
+            if target in receipts:
+                parents[target].append((path, offset))
+                remaining[path] += 1
+            else:
+                depths[path] = max(depths[path], offset)
+    ready = [path for path, count in remaining.items() if count == 0]
+    excessive = set()
+    while ready:
+        resolved = ready.pop()
+        if depths[resolved] >= MAX_LOOT_CONDITION_DEPTH:
+            excessive.add(resolved)
+        for parent, offset in parents[resolved]:
+            depths[parent] = max(depths[parent], offset + max(0, depths[resolved]))
+            remaining[parent] -= 1
+            if remaining[parent] == 0:
+                ready.append(parent)
+    return excessive
 
 
 def alias_id(value):
@@ -837,12 +883,12 @@ def raw_jigsaw_metadata(structure):
     raw_structure_spawn_overrides(structure)
 
 
-def children(kind, value, *, known_optional, aliases=None):
+def children(kind, value, *, known_optional, aliases=None, predicate_receipt=None):
     if kind == PROCESSOR:
         yield from processors(value)
         return
     if kind == PREDICATE:
-        yield from predicate_dependencies(value)
+        yield from predicate_dependencies(value, receipt=predicate_receipt)
         return
     obj(value)
     if kind == SET:
@@ -927,7 +973,7 @@ def children(kind, value, *, known_optional, aliases=None):
         if not isinstance(value.get("pools", []), list):
             raise ValueError("invalid loot pools")
         yield from nested_loot(value)
-        yield from loot_predicate_sites(value)
+        yield from loot_predicate_sites(value, receipt=predicate_receipt)
 
 
 def cyclic_kind_dependencies(edges, kind):
@@ -980,7 +1026,7 @@ def inspect(release, *, port=None, patterns=(), package=None):
     edges, issues, metadata, digests = {}, {}, {}, {}
     files, json_raw_hashes, builtins, engine_edges = {}, {}, {}, defaultdict(set)
     start_owners = defaultdict(set)
-    values = {}
+    values, predicate_receipts = {}, {}
     # Only pool and template traversal depends on the owning structure's
     # selected terminal alias map. Share raw parsing/hash receipts across all contexts.
     contexts, context_ids = [{}], {(): 0}
@@ -1020,6 +1066,9 @@ def inspect(release, *, port=None, patterns=(), package=None):
                         files[path] = raw
                         json_raw_hashes[path] = hashlib.sha256(raw).hexdigest()
                         digests[path] = digest
+                    receipt = None
+                    if kind in (LOOT, PREDICATE):
+                        receipt = predicate_receipts.setdefault(path, {"local": -1, "references": {}})
                     selections = pool_alias_contexts(value) if kind == STRUCTURE else (None,)
                     for aliases in selections:
                         if aliases is not None:
@@ -1028,7 +1077,8 @@ def inspect(release, *, port=None, patterns=(), package=None):
                                 contexts.append(dict(aliases))
                             context_id = context_ids[aliases]
                         for index, (child, name) in enumerate(children(
-                                kind, value, known_optional=known_optional, aliases=aliases)):
+                                kind, value, known_optional=known_optional, aliases=aliases,
+                                predicate_receipt=receipt)):
                             if child == POOL and context_id:
                                 name = key(name)
                                 name = contexts[context_id].get(name, name)
@@ -1094,6 +1144,8 @@ def inspect(release, *, port=None, patterns=(), package=None):
     # certify a hard local reference cycle (or a root that reaches one).
     for path in cyclic_kind_dependencies(plain_edges, PREDICATE):
         issues.setdefault((path, 0), "cyclic local loot predicate dependency")
+    for path in excessive_predicate_depth(predicate_receipts):
+        issues.setdefault((path, 0), "cumulative loot predicate nesting exceeds native condition limit")
 
     graph = []
     for root in roots:
