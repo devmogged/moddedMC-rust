@@ -19,6 +19,8 @@ python -B scripts/mmc_port.py guide 'menu dimensions'
 4. Use `--method NAME` or quote an exact signature such as `'pay(I)I'` for overloads. The importer shows up to 24 normalized operations, starting at zero. Use `--offset` to continue. This is a static view. Strings are elided, unsupported instructions can appear as `?`, and some bodies with exception handlers are unavailable. The optional `--callers` pass scans the release for incoming references and writers to fields the method reads. It can miss virtual dispatch, reflection and calls from other releases. No incoming edge does not imply unused code.
 5. Check the candidate Rust and SDK file locations. The search uses names, simple receiver types and known Java mappings. It cannot establish Rust type resolution, behavior or parity. Use the existing [generation plan](#plan-a-new-port-or-update) before writing custom code. Keep generated paths under their existing ownership. Bind reviewed handlers and qualify the exact kit.
 
+Read `java.work.helpers_first` before translating a large method. Follow `caller` and `at` back to the selected method (ID 0). Read `needs` in dependency order and review cycles together. A lambda or reference can be stored without being invoked. Branches, writes and nearby operands are instruction locations. Confirm control flow, stack values and the actual target of virtual calls separately. Check `omitted`, `limits` and unresolved or opaque bodies before assuming the picture is complete.
+
 Before building, compare the Native fixture's `declared_packages`, seed and boot count with the intended kit. Investigate any `kit_issue`. For stock cases, `stock_mode` summarizes the lifecycle constraints. A `single` case needs its own run, `fresh` needs a new client, and `reuse` still requires warm qualification. Add `--harness PATH` to `slice` with a trusted local `moddedmc-harness` executable to run its `validate-client` parser on the displayed, existing client fixtures. Look for `syntax_checked` or `syntax_issue`. This checks grammar only. Verify the complete selection through normal cohort admission.
 
 Use `--limit 1..12` to control the number of hits per section. For `next` and `diagnose`, `--offset` skips results. For `guide` it skips lines within the best matching section of this guide. The commands use the checkout containing the script. Explicit file arguments resolve from your working directory.
@@ -35,6 +37,8 @@ python -B scripts/port_batch.py --audit --hours 2 --root ../wt-create --root ../
 Start with `rejections` for setup problems and `group_run_s` for expensive first failures. `repeats` groups the same case, step, kind and failure category across attempts even when observations change. In that checkout, run `python -B scripts/mmc_port.py diagnose PLAN` with the 64-character claim ID or the path to the original cohort JSON. For a file add `--sha256 DIGEST` to verify the reviewed file bytes. To focus on one task add `--task TASK`. Compare the recorded step, previous action and observed replies with the fixture at the recorded revision. Change the input or add a discriminating observation before retrying. Groups and advice are heuristics. Only the original receipts and required qualification establish a pass.
 
 The ten highest-cost repeats appear first. `after_first_run_s` sums task durations after the first failure in each group. Concurrent tasks can overlap. The `root` numbers in `latest` and `compare_with` start at 1 in the supplied `--root` order. Compare those two claims with `diagnose PLAN --task TASK` in their respective checkouts. The audit prefers an earlier match on the recorded reason and replies. If it reports `same_reason_no_replies`, inspect the command output or case log before spending another boot. Matching observations do not establish identical inputs or causes. For older logs the audit can recover observations from matching local receipts. A missing or inconsistent receipt leaves the comparison unavailable.
+
+For a failed Native `await-cmd`, look at `conditions` and `marker`. The assistant recovers a long command from its recorded case or included steps only when the original manifest, revision, admitted blob and recorded prefix agree. `also_at` identifies a previous use of the condition. A silent command does not identify which condition failed. For stock assertions, inspect `console` for the command line, boot and number of output lines. `Earlier` observations came from a previous read. The same state may have changed since. Reports still marked failed, pending or unconfirmed require investigation.
 
 When a client disconnects, check `launcher_signal` first. The importer looks for known JVM errors in the last 256 KiB of that run's launcher log. A missing method calls for checking the compiled testkit and dependency versions. For an entity prerequisite failure, compare `requested`, `matches`, `chunk_loaded` and `nearest_cell`. The nearest entity of that type may be a different entity. Check player position, tracking and motion before changing the fixture. Keep the selector and original assertions intact.
 
@@ -191,6 +195,18 @@ forbidden neighbors; Simple Storage Network retains exact block names, independe
 of its separate facade wildcard patterns. Generated defaults replace only those
 initial literals. A port still owns configuration overrides, the live tag lookup,
 authority, and the refusal/payment order.
+
+## Queue a local mod pack
+
+```sh
+python -B scripts/port_intake.py --local cache/jars --out cache/queue
+python -B scripts/port_batch.py cache/queue/batches/0001.json --plan --limit 5
+python -B scripts/port_intake.py --local cache/new-jars --against cache/queue/intake.lock.json --out cache/update
+```
+
+Repeat `--local` for individual JARs or flat directories. Use a fresh output path under `cache/`. Local intake works offline. It hashes each input and publishes an independent verified copy under `cache/port-jars/local` on a filesystem supporting hard links. Use `--locked cache/queue/intake.lock.json` to replay the pins. Avoid copying release inputs into each worker checkout.
+
+Read `work.json` before distributing the listed batches. Each batch covers new or changed releases within importer limits. Resolve rejected inputs, alternate builds and shared libraries explicitly. Loaders, missing dependencies, cycles, nested archives and client scope are review leads. The ordering uses declared IDs and aliases and does not resolve version constraints. Check version, redistribution rights and actual dependencies separately. A successful intake can include rejected archives.
 
 ## Prepare releases from Modrinth
 
@@ -502,6 +518,8 @@ For another declaring class, put its map of section classes and rules under
 For `groups`, a profile constructor must receive the builder, a literal label and two integers and forward them to matching range definitions. A conditional default, a computed limit, a mismatched key or an unsupported type needs review. The updater also stops for new, retired or relabeled profiles and reduced capacities. Check existing saves before choosing a migration. A matching module covers the selected defaults only.
 
 Use `values` for final scalar fields. [Curios](../mods/curios/settings-rules.json) opts into `initializers` for non-final fields. A direct literal assignment may include literal builder comments and translations. The reader counts writes throughout the release, including helper methods and setter handles. A second writer or an ambiguous field name and type stops generation. This proves the selected constructor default only. Runtime overrides, reflection and code in other releases remain outside this check.
+
+For Cloth AutoConfig, the draft pins the `@Config` name and the declared primitive types of supported public mutable instance fields on a `ConfigData` class. These are direct constructor defaults. Check actual registration, side, consumers and runtime overrides before adopting them. A bundled library can include example settings that the mod never reads.
 
 For mutable Zeta `@Config` booleans and integers, select `literals` on a [reviewed class](../mods/quark/settings-rules.json). The reader requires a direct assignment in the static initializer or a single no-argument constructor. It also checks for conflicting writes and setter handles elsewhere in the JAR. The numeric limits here come from the Rust consumer, not an inferred Java UI range. This does not cover runtime overrides, reflection or separate dependencies.
 
