@@ -60,7 +60,7 @@ cmd summon minecraft:iron_golem 1034.5 201 1032.5 {NoAI:1b,PersistenceRequired:1
 cmd setblock 1032 201 1034 minecraft:glass
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,tag=queued_marker,nbt={UUID:[I;2707,2,0,1],PlayerCreated:1b,Health:100.0f}]
 await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=queued_marker,limit=1] Health
-await-cmd 12 entity data: \\[I;\\s*2707,\\s*2,\\s*0,\\s*1\\]$ && data get entity @e[type=minecraft:iron_golem,tag=queued_marker,limit=1] UUID
+await-cmd 12 entity data: \[I;\s*2707,\s*2,\s*0,\s*1\]$ && data get entity @e[type=minecraft:iron_golem,tag=queued_marker,limit=1] UUID
 cmd save-all flush
 await 30 Saved the game
 cmd tick freeze

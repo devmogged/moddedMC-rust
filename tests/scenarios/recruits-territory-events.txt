@@ -89,6 +89,10 @@ cmd data get entity @e[nbt={UUID:[I;2707,1,0,1]},limit=1] Health
 cmd data get entity @e[nbt={UUID:[I;2707,1,0,2]},limit=1] Health
 cmd data get entity @e[type=minecraft:item,tag=garden_clock,limit=1] Age
 await-cmd 12 entity data: \[I;\s*2707,\s*1,\s*0,\s*1\]$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] UUID
+# The control is intentionally just inside the outside blast radius. Preserve its actual damaged health, not 100.
+cmd say TerritoryDamagedControlBeforeSave
+await 12 TerritoryDamagedControlBeforeSave$
+await-cmd 12 entity data: (?:[0-9]+(?:\.[0-9]+)?)f$ && data get entity 00000a93-0000-0001-0000-000000000002 Health
 cmd save-all flush
 await 40 Saved the game
 config-update ../fixtures/recruits-territory-events/defaults.json recruits/server.json
@@ -122,9 +126,12 @@ cmd execute as @e[type=minecraft:iron_golem] run data get entity @s Pos
 cmd data get entity @e[nbt={UUID:[I;2707,1,0,1]},limit=1] Health
 cmd data get entity @e[nbt={UUID:[I;2707,1,0,2]},limit=1] Health
 cmd data get entity @e[type=minecraft:item,tag=garden_clock,limit=1] Age
+cmd say TerritoryDamagedControlAfterReload
+await 12 TerritoryDamagedControlAfterReload$
+await-cmd 12 entity data: (?:[0-9]+(?:\.[0-9]+)?)f$ && data get entity 00000a93-0000-0001-0000-000000000002 Health
 cmd say ClaimedMarkerColdDiagnosticComplete
 await 12 ClaimedMarkerColdDiagnosticComplete$
-await-cmd 12 ^Test passed$ && execute if entity @e[type=minecraft:iron_golem,tag=garden_marker,nbt={UUID:[I;2707,1,0,1],PlayerCreated:1b,Health:100.0f}] if entity @e[type=minecraft:iron_golem,tag=garden_control,nbt={UUID:[I;2707,1,0,2],PlayerCreated:1b,Health:100.0f}] if block 1032 201 1034 minecraft:glass
+await-cmd 12 ^Test passed$ && execute if entity @e[type=minecraft:iron_golem,tag=garden_marker,nbt={UUID:[I;2707,1,0,1],PlayerCreated:1b,Health:100.0f}] if entity @e[type=minecraft:iron_golem,tag=garden_control,nbt={UUID:[I;2707,1,0,2],PlayerCreated:1b}] if block 1032 201 1034 minecraft:glass
 await-cmd 12 entity data: \[I;\s*2707,\s*1,\s*0,\s*1\]$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] UUID
 await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] Health
 await-cmd 10 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass

@@ -25,7 +25,7 @@ await-cmd 12 ^Test passed$ && execute if entity @e[type=minecraft:iron_golem,tag
 # Three actual scans regardless of the host's absolute tick phase.
 cmd tick step 60
 await-cmd 25 entity data: 60s$ && data get entity @e[type=minecraft:item,tag=conversion_clock,limit=1] Age
-await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:iron_golem,tag=natural_control] if entity @e[type=recruits:recruit_shieldman,x=1036.5,y=201,z=1032.5,distance=..8] if entity @e[type=minecraft:iron_golem,tag=created_control,nbt={UUID:[I;2707,4,0,1],PlayerCreated:1b,Health:100.0f}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute unless entity @e[type=minecraft:iron_golem,tag=natural_control] if entity @e[type=recruits:recruit_shieldman,x=1036.5,y=201,z=1032.5,distance=..8] if entity @e[type=minecraft:iron_golem,tag=created_control,nbt={UUID:[I;2707,4,0,1],PlayerCreated:1b,Health:100.0f}]
 cmd tick unfreeze
 bot quit
 stop
