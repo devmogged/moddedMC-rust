@@ -1,0 +1,106 @@
+# A hired Shieldman earns ten real kills; the saved attack base must survive an unattended reload.
+# -Seed 1799152104185914547
+mods target\mods\recruits.mmc
+config-file ../fixtures/recruits-earned-level-xp.json recruits/server.json
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1035 1035
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1035 if loaded 1035 101 1020 if loaded 1035 101 1035
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd fill 1020 101 1020 1035 108 1035 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1020 100 1020 1035 100 1035 minecraft:stone
+await-cmd 45 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_shield_block
+await 20 Changed the block
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 5 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 101 1024.5
+await-cmd 30 ^Test passed && execute if entity @a[name=alice,x=1025.5,y=101,z=1024.5,distance=..1]
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:armorer",level:1}}
+wait 1
+cmd item replace entity alice hotbar.0 with minecraft:emerald 10
+wait 1
+bot hotbar 0
+bot use 1027 101 1025
+await 20 Recruited a recruits:recruit_shieldman for 10 (minecraft:emerald|emeralds)
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] add earned
+cmd tp @e[tag=earned,limit=1] 1025.5 101 1025.5
+await-cmd 15 is 25(?:\.0+)?\b && attribute @e[tag=earned,limit=1] minecraft:max_health base get
+cmd summon minecraft:pillager 1026.25 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["source_1"],Health:0.25f}
+await 15 Summoned new Pillager
+await-cmd 35 ^Test passed && execute unless entity @e[tag=source_1]
+cmd summon minecraft:pillager 1026.25 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["source_2"],Health:0.25f}
+await 15 Summoned new Pillager
+await-cmd 35 ^Test passed && execute unless entity @e[tag=source_2]
+cmd summon minecraft:pillager 1026.25 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["source_3"],Health:0.25f}
+await 15 Summoned new Pillager
+await-cmd 35 ^Test passed && execute unless entity @e[tag=source_3]
+cmd summon minecraft:pillager 1026.25 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["source_4"],Health:0.25f}
+await 15 Summoned new Pillager
+await-cmd 35 ^Test passed && execute unless entity @e[tag=source_4]
+cmd summon minecraft:pillager 1026.25 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["source_5"],Health:0.25f}
+await 15 Summoned new Pillager
+await-cmd 35 ^Test passed && execute unless entity @e[tag=source_5]
+cmd summon minecraft:pillager 1026.25 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["source_6"],Health:0.25f}
+await 15 Summoned new Pillager
+await-cmd 35 ^Test passed && execute unless entity @e[tag=source_6]
+cmd summon minecraft:pillager 1026.25 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["source_7"],Health:0.25f}
+await 15 Summoned new Pillager
+await-cmd 35 ^Test passed && execute unless entity @e[tag=source_7]
+cmd summon minecraft:pillager 1026.25 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["source_8"],Health:0.25f}
+await 15 Summoned new Pillager
+await-cmd 35 ^Test passed && execute unless entity @e[tag=source_8]
+cmd summon minecraft:pillager 1026.25 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["source_9"],Health:0.25f}
+await 15 Summoned new Pillager
+await-cmd 35 ^Test passed && execute unless entity @e[tag=source_9]
+cmd summon minecraft:pillager 1026.25 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["source_10"],Health:0.25f}
+await 15 Summoned new Pillager
+await-cmd 35 ^Test passed && execute unless entity @e[tag=source_10]
+await-cmd 30 is 29(?:\.0+)?\b && attribute @e[tag=earned,limit=1] minecraft:max_health base get
+cmd attribute @e[tag=earned,limit=1] minecraft:attack_damage base get
+await 10 is 1\.0[56]
+cmd attribute @e[tag=earned,limit=1] minecraft:movement_speed base get
+await 10 is 0\.25[45]
+cmd data get entity @e[type=recruits:recruit_shieldman,tag=earned,limit=1] UUID
+await 15 entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+cmd forceload add 1025 1025
+await-cmd 45 ^Test passed && execute if entity @e[type=recruits:recruit_shieldman,tag=earned] unless entity @a
+cmd data get entity @e[type=recruits:recruit_shieldman,tag=earned,limit=1] UUID
+await 15 entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]
+cmd attribute @e[tag=earned,limit=1] minecraft:max_health base get
+await 12 The base value of attribute Max Health.*is 29(?:\.0+)?$
+cmd attribute @e[tag=earned,limit=1] minecraft:attack_damage base get
+await 12 The base value of attribute Attack Damage.*is 1\.0599999[0-9]+$
+cmd attribute @e[tag=earned,limit=1] minecraft:movement_speed base get
+await 12 The base value of attribute Speed.*is 0\.255$
+cmd data get entity @e[tag=earned,limit=1] attributes[{id:"minecraft:attack_damage"}]
+await 12 entity data: \{base: 1\.0599999[0-9]+d, id: "minecraft:attack_damage"\}
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+cmd tp alice 1025.5 101 1024.5
+await-cmd 30 ^Test passed && execute if entity @a[name=alice,x=1025.5,y=101,z=1024.5,distance=..1]
+cmd tick unfreeze
+await 15 The game is running normally
+cmd tick sprint 120t
+await 30 commands\.tick\.sprint\.report
+await-cmd 45 is 1\.0[56] && attribute @e[tag=earned,limit=1] minecraft:attack_damage base get
+await-cmd 20 is 0\.25[45] && attribute @e[tag=earned,limit=1] minecraft:movement_speed base get
+await-cmd 15 is 29(?:\.0+)?\b && attribute @e[tag=earned,limit=1] minecraft:max_health base get
+bot quit
+reject-log (?i)panicked|duplicate.*uuid|\[bot\] error
+stop

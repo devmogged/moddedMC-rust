@@ -14,7 +14,7 @@ mkdir -p run
 tmp=$(mktemp -d run/registered-attribute-check.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
 port=30610
-for scenario in recruits-cold-attribute-restore recruits-durable-attributes-restore saints-cold-attribute-restore; do
+for scenario in recruits-cold-attribute-restore recruits-durable-attributes-restore recruits-earned-attributes-restore saints-cold-attribute-restore; do
     case "$scenario" in saints-*) mod=saints-dragons;; *) mod=recruits;; esac
     mkdir "$tmp/$scenario-mods"
     cp -- "$packages/$mod.mmc" "$tmp/$scenario-mods/"
@@ -23,7 +23,7 @@ for scenario in recruits-cold-attribute-restore recruits-durable-attributes-rest
         -RunDir "$tmp/$scenario-world" -Port "$port" -Seed 1799152104185914547 \
         -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" \
         -ModsDirectory "$(realpath "$tmp/$scenario-mods")" | tee "$log"
-    if [[ "$scenario" == recruits-durable-attributes-restore ]]; then
+    if [[ "$scenario" == recruits-durable-attributes-restore || "$scenario" == recruits-earned-attributes-restore ]]; then
         python3 - "$log" <<'PY'
 import re
 import sys

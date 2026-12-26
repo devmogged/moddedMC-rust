@@ -129,10 +129,15 @@ fn tool_attributes_from(tool: &Tool, root: Option<&toml::Value>) -> (f64, f64) {
 }
 
 pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
-    melee_damage_with(
+    runtime_melee_damage(item, target, damage, "saintsdragons:")
+}
+
+fn runtime_melee_damage(item: &str, target: &str, damage: f32, namespace: &str) -> f32 {
+    scoped_melee_damage_with(
         item,
         target,
         damage,
+        namespace,
         |item| {
             crate::TAGS
                 .get()
@@ -144,13 +149,40 @@ pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
     )
 }
 
+struct VanillaWorldroot;
+
+impl moddedmc_api::vanilla_target_melee::Modifier for VanillaWorldroot {
+    fn damage(item: &str, target_kind: &str, damage: f32) -> f32 {
+        runtime_melee_damage(item, target_kind, damage, "minecraft:")
+    }
+}
+
+/// Older hosts retain the existing item-owner rule and omit only vanilla-sword overrides.
+pub fn register_vanilla_hits(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let Ok(api) = moddedmc_api::vanilla_target_melee::require() else {
+        return Ok(());
+    };
+    for kind in [
+        crate::CINDERVANE,
+        "saintsdragons:raevyx",
+        "saintsdragons:stegonaut",
+        "saintsdragons:varasuchus",
+        "saintsdragons:ignivorus",
+        "saintsdragons:volitans",
+        "saintsdragons:nulljaw",
+        "saintsdragons:atroxiia",
+    ] {
+        api.on_hit::<VanillaWorldroot>(registry, kind)?;
+    }
+    Ok(())
+}
+
 fn multiplier_from(root: Option<&toml::Value>, key: &str, default: f64) -> f64 {
     bounded_setting(root, key, default, 1000.0)
 }
 
-// The registered item's owner installs this callback. A pack can add other Saints
-// items to the tag, not just the five default members. Vanilla and foreign-owner
-// hooks are separate paths and are not part of this change.
+// Keep existing tests on the exact Saints-owned path.
+#[cfg(test)]
 fn melee_damage_with(
     item: &str,
     target: &str,
@@ -158,7 +190,27 @@ fn melee_damage_with(
     worldroot_tagged: impl FnOnce(&str) -> bool,
     read_multiplier: impl FnOnce(&str, &str, f64) -> f64,
 ) -> f32 {
-    if damage <= 0.0 {
+    scoped_melee_damage_with(
+        item,
+        target,
+        damage,
+        "saintsdragons:",
+        worldroot_tagged,
+        read_multiplier,
+    )
+}
+
+// The caller's exclusive namespace distinguishes native item-owner hits from
+// opted-in vanilla primary target hits; unrelated modded items stay unhandled.
+fn scoped_melee_damage_with(
+    item: &str,
+    target: &str,
+    damage: f32,
+    namespace: &str,
+    worldroot_tagged: impl FnOnce(&str) -> bool,
+    read_multiplier: impl FnOnce(&str, &str, f64) -> f64,
+) -> f32 {
+    if damage <= 0.0 || !item.starts_with(namespace) {
         return damage;
     }
     let Some(kind) = target.strip_prefix("saintsdragons:") else {
@@ -175,7 +227,7 @@ fn melee_damage_with(
             tool,
             "cindervane" | "raevyx" | "stegonaut" | "varasuchus" | "ignivorus" | "volitans"
             | "nulljaw" | "atroxiia",
-        ) if tool.starts_with("saintsdragons:") => {
+        ) => {
             if !worldroot_tagged(tool) {
                 return damage;
             }
@@ -622,6 +674,37 @@ mod melee_config_tests {
             |_, _, _| 1.001,
         );
         assert_eq!(adjusted.to_bits(), 0x40c0_3127);
+    }
+
+    #[test]
+    fn vanilla_target_path_has_its_own_namespace_and_uses_only_the_active_tag() {
+        let hit = |item, target, tagged: bool| {
+            scoped_melee_damage_with(item, target, 6.0, "minecraft:", |_| tagged, |_, _, _| 2.0)
+        };
+        assert_eq!(
+            hit("minecraft:iron_sword", "saintsdragons:ignivorus", true),
+            12.0
+        );
+        assert_eq!(
+            hit("minecraft:iron_sword", "saintsdragons:ignivorus", false),
+            6.0
+        );
+        assert_eq!(hit("minecraft:iron_sword", "minecraft:ravager", true), 6.0);
+        assert_eq!(
+            hit("othermod:iron_sword", "saintsdragons:ignivorus", true),
+            6.0
+        );
+        assert_eq!(hit(DRAGONLORD_SWORD, "saintsdragons:ignivorus", true), 6.0);
+        assert_eq!(
+            melee_damage_with(
+                "minecraft:iron_sword",
+                "saintsdragons:ignivorus",
+                6.0,
+                |_| true,
+                |_, _, _| 2.0
+            ),
+            6.0
+        );
     }
 
     #[test]

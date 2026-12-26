@@ -434,7 +434,6 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::entity::effect::install_custom_effect_tick(custom_effects::tick);
     let _ = pumpkin_core::entity::install_death_name_hook(mobs::death_name);
     let _ = pumpkin_core::entity::named_entity::install_type_lookup(mobs::selector_kind);
-    let _ = pumpkin_core::entity::named_entity::install_attribute_restore(mobs::prepare_attributes);
     let _ = pumpkin_core::world::loot::install_looting_bonus_hook(mobs::killer_looting_bonus);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_tick(mobs::lifecycle_tick);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_move(mobs::lifecycle_move);
