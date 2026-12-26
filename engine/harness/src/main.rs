@@ -62,6 +62,7 @@ fn cli(args: &[String]) -> Result<u8, String> {
         "compare-blocks" => return compare_blocks(args),
         "world-metrics" => return world_metrics_cli(args),
         "client" => return client_cli(args),
+        "client-batch" => return client_batch_cli(args),
         "run" | "run-all" => Some(PathBuf::from(
             args.next().ok_or("missing scenario or directory")?,
         )),
@@ -258,6 +259,115 @@ fn client_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String>
         }
     }
     Ok(report.status.exit_code())
+}
+
+fn build_client_options(flags: &BTreeMap<&str, &str>) -> Result<client_runner::Options, String> {
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    let sibling = exe.with_file_name(format!("pack-dev{}", std::env::consts::EXE_SUFFIX));
+    let subject = flags.get("--subject").map_or_else(
+        || ServerProgram::parse(&sibling.to_string_lossy()),
+        |value| ServerProgram::parse(value),
+    )?;
+    let mods = subject_mods_for(flags.get("--subject-mods").copied(), &subject)?;
+    let sibling_bot = exe.with_file_name(format!("moddedmc-bot{}", std::env::consts::EXE_SUFFIX));
+    let bot = std::path::absolute(flags.get("--bot").map_or(sibling_bot, PathBuf::from))
+        .map_err(|error| error.to_string())?;
+    let launcher = process::file(
+        flags
+            .get("--client-launcher")
+            .copied()
+            .unwrap_or("scripts/client.ps1"),
+    )?;
+    let port = flags.get("--port").map_or(Ok(25660), |value| {
+        value
+            .parse::<u16>()
+            .ok()
+            .filter(|port| (1024..65535).contains(port))
+            .ok_or("invalid client server port")
+    })?;
+    let timeout = flags
+        .get("--startup-timeout-ms")
+        .map_or(Ok(180_000), |value| {
+            value
+                .parse::<u64>()
+                .ok()
+                .filter(|v| (1..=1_800_000).contains(v))
+                .ok_or("invalid startup timeout")
+        })?;
+    subject.prepare_bundler()?;
+    Ok(client_runner::Options {
+        subject,
+        mods,
+        launcher,
+        bot,
+        port,
+        target: PathBuf::from(
+            flags
+                .get("--run-root")
+                .copied()
+                .unwrap_or("target/client-runs"),
+        ),
+        cache: PathBuf::from("cache/client-runs"),
+        startup_timeout: std::time::Duration::from_millis(timeout),
+        uncapped: flags.contains_key("--uncapped"),
+    })
+}
+
+#[expect(clippy::print_stdout, reason = "CLI client-batch report")]
+fn client_batch_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
+    let mut scenarios = Vec::new();
+    let mut flags = BTreeMap::new();
+    while let Some(arg) = args.next() {
+        if !arg.starts_with("--") {
+            scenarios.push(PathBuf::from(arg));
+            continue;
+        }
+        let value = match arg {
+            "--json" | "--uncapped" => "",
+            "--subject"
+            | "--subject-mods"
+            | "--client-launcher"
+            | "--bot"
+            | "--run-root"
+            | "--port"
+            | "--startup-timeout-ms" => args
+                .next()
+                .filter(|value| !value.starts_with("--"))
+                .ok_or_else(|| format!("missing value for {arg}"))?,
+            _ => return Err(format!("unknown client-batch flag {arg}")),
+        };
+        if flags.insert(arg, value).is_some() {
+            return Err(format!("repeated flag {arg}"));
+        }
+    }
+    if scenarios.is_empty() {
+        return Err("missing client-batch scenario(s)".into());
+    }
+    let options = build_client_options(&flags)?;
+    let reports = client_runner::run_batch(&scenarios, &options)?;
+    if flags.contains_key("--json") {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&reports).map_err(|e| e.to_string())?
+        );
+    } else {
+        for report in &reports {
+            println!(
+                "{:?}: {} ({})",
+                report.status,
+                report.scenario.display(),
+                report.directory.display()
+            );
+            if let Some(error) = &report.error {
+                println!("  error: {error}");
+            }
+        }
+    }
+    Ok(reports
+        .iter()
+        .map(|r| r.status.exit_code())
+        .max()
+        .unwrap_or(0))
 }
 
 #[expect(clippy::print_stdout, reason = "CLI biome parity report")]

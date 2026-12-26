@@ -1,0 +1,463 @@
+"""Run a finite importer cohort on one machine. Plans are reviewed local data, never shell."""
+import argparse
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+import graphlib
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+
+import native_batch as nb
+from port_clients import outcome
+from port_server import client_command
+from port_jar import safe_path
+
+ID = re.compile(r"[a-z][a-z0-9_-]{0,79}")
+CLIENT = re.compile(r"(?:[a-z0-9_-]+/)*[a-z0-9_-]+")
+KINDS = {"native", "stock", "modules", "check"}
+FIELDS = {"native": "manifest pwsh jobs", "stock": "scenario port kit harness rigs rig",
+          "modules": "package release", "check": "package"}
+COMMON = "id after kind"
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def read_json(path, expected=None):
+    with path.open("rb") as f:
+        raw = f.read((2 << 20) + 1)
+    require(len(raw) <= 2 << 20, "oversized plan")
+    if expected is not None:
+        require(hashlib.sha256(raw).hexdigest() == expected, "unreviewed or changed plan")
+    def unique(pairs):
+        obj = dict(pairs)
+        require(len(obj) == len(pairs), "duplicate JSON key")
+        return obj
+    return json.loads(raw, object_pairs_hook=unique)
+
+
+def pin(rec):
+    return nb.verify_file(rec)
+
+
+def digest_obj(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def precheck(plan, width):
+    nb.exact_keys(plan, "version revision tasks")
+    require(type(plan["version"]) is int and plan["version"] == 1, "unknown cohort version")
+    require(isinstance(plan["revision"], str) and re.fullmatch("[a-f0-9]{40}", plan["revision"]),
+            "full checkout revision required")
+    rows = plan["tasks"]
+    require(type(width) is int and width > 0 and isinstance(rows, list) and 0 < len(rows) <= 128,
+            "positive machine width and 1..128 finite tasks required")
+    tasks, seen, ports = {}, set(), set()
+    for row in rows:
+        kind = row["kind"]
+        require(kind in KINDS, "unknown task kind")
+        extra = " keep" if kind == "native" and "keep" in row else ""
+        nb.exact_keys(row, COMMON + " " + FIELDS[kind] + extra)
+        require(type(row.get("keep", False)) is bool, "keep must be boolean")
+        name = row["id"]
+        require(isinstance(name, str) and ID.fullmatch(name) and name not in tasks, "bad or duplicate task")
+        after = row["after"]
+        require(isinstance(after, list) and all(isinstance(x, str) and ID.fullmatch(x) for x in after)
+                and len(set(after)) == len(after), "invalid dependency list")
+        identity = digest_obj({k: v for k, v in row.items() if k not in ("id", "after")})
+        require(identity not in seen, "duplicate operation in cohort")
+        seen.add(identity)
+        if kind == "native":
+            require(type(row["jobs"]) is int and 1 <= row["jobs"] <= width, "invalid native width")
+        elif kind == "stock":
+            require(CLIENT.fullmatch(row["scenario"]) and type(row["rigs"]) is bool, "invalid client fixture")
+            reserve(ports, row["port"])
+        else:
+            require(ID.fullmatch(row["package"]), "invalid crate name")
+        tasks[name] = row
+    graph = {n: t["after"] for n, t in tasks.items()}
+    require(not {dep for vals in graph.values() for dep in vals} - tasks.keys(), "unknown dependency")
+    tuple(graphlib.TopologicalSorter(graph).static_order())  # Detect cycles before any launch.
+    return tasks, ports
+
+
+def reserve(used, n):
+    require(type(n) is int and 1024 <= n <= 65534 and not {n, n + 1} & used,
+            f"invalid/overlapping server and resource-pack ports: {n}")
+    used.update((n, n + 1))
+
+
+def resources(row, width, overlap_light):
+    # The plan may never relax the machine's graphical or shared Cargo constraint.
+    if row["kind"] == "native":
+        return row["jobs"], 0
+    if row["kind"] == "modules":
+        return (0 if overlap_light else width), 1
+    return width, 1
+
+
+def drain(tasks, width, run, update, initial=None, stopping=lambda: False, overlap_light=False):
+    """Fixed-order priority among READY tasks, backfill compatible work. Wait for completions, never poll."""
+    status = dict(initial or {})
+    active, ready = {}, set()
+    used = [0, 0]
+    def record(n, state, **fields):
+        status[n] = state
+        update(n, {"status": state, "at": time.time(), **fields})
+    with ThreadPoolExecutor(max_workers=min(len(tasks), width + 1)) as workers:
+        while len(status) < len(tasks) or active:
+            reserve_full = False
+            for n, row in tasks.items():
+                if n in status:
+                    continue
+                deps = [status.get(d) for d in row["after"]]
+                if stopping() or any(d in ("blocked", "failed", "interrupted") for d in deps):
+                    record(n, "interrupted" if stopping() else "blocked", reason="stop requested" if stopping()
+                           else "failed prerequisite: " + ", ".join(d for d in row["after"]
+                               if status.get(d) in ("blocked", "failed", "interrupted")))
+                    continue
+                if any(d != "passed" for d in deps):
+                    continue
+                if n not in ready:
+                    ready.add(n)
+                    update(n, {"status": "eligible", "at": time.time()})
+                if reserve_full:
+                    continue
+                demand = resources(row, width, overlap_light)
+                if used[0] + demand[0] > width or used[1] + demand[1] > 1:
+                    if row["kind"] in ("stock", "check"):
+                        reserve_full = True  # Do not keep backfilling Native ahead of a ready critical stock/check.
+                    continue
+                used[0] += demand[0]
+                used[1] += demand[1]
+                record(n, "running")
+                active[workers.submit(run, row)] = (n, demand)
+            if active:
+                for f in wait(active, return_when=FIRST_COMPLETED).done:
+                    n, demand = active.pop(f)
+                    used[0] -= demand[0]
+                    used[1] -= demand[1]
+                    try:
+                        result = f.result()
+                        state = "passed" if result.pop("ok") else ("blocked" if result.pop("no_process", False) else "failed")
+                        record(n, state, **result)
+                    except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError) as e:
+                        record(n, "failed", reason=str(e)[:1000])
+    return all(v == "passed" for v in status.values())
+
+
+def check_mountinfo(raw):
+    # Read kernel mount metadata, never enumerate Drive. This is a privacy boundary, not a load guard.
+    for line in raw.splitlines():
+        left, sep, right = line.partition(" - ")
+        require(sep and len(left.split()) >= 5 and right.split(), "unreadable mount state")
+        require(not right.split()[0].startswith("fuse.drive") and left.split()[4] != "/content/drive",
+                "Drive recovery mount present: unmount before any project job")
+
+
+def privacy_gate():
+    if sys.platform.startswith("linux"):
+        check_mountinfo(Path("/proc/self/mountinfo").read_text())
+
+
+def clean(root, revision):
+    require(nb.git(root, "rev-parse", "HEAD").decode().strip() == revision, "checkout revision not staged")
+    require(not nb.git(root, "status", "--porcelain", "--untracked-files=normal"), "checkout is dirty")
+
+
+def tracked(root, revision, name):
+    path = safe_path(root / name)
+    line = nb.git(root, "ls-tree", "-z", revision, "--", ":(literal)" + name)
+    require(line and line.count(b"\0") == 1, "missing tracked input: " + name)
+    meta, leaf = line[:-1].split(b"\t", 1)
+    mode, kind, oid = meta.split()
+    require(mode in (b"100644", b"100755") and kind == b"blob" and leaf.decode() == name and path.is_file()
+            and nb.git(root, "hash-object", "--no-filters", str(path)).strip() == oid,
+            "tracked input is not the approved regular file: " + name)
+    return path
+
+
+def engine_pin(root, revision):
+    relative = "engine/pumpkin"
+    expected = nb.git(root, "rev-parse", revision + ":" + relative).strip()
+    actual = nb.git(root / relative, "rev-parse", "HEAD").strip()
+    require(actual == expected and not nb.git(root / relative, "status", "--porcelain", "--untracked-files=normal"),
+            "unstaged or dirty engine dependency")
+
+
+def stock_path(pwsh):
+    # Preserve first usable absolute directory only; /bin and /usr/bin may resolve to the same place.
+    parts = [str(pwsh.parent), *os.environ.get("PATH", "").split(os.pathsep)]
+    entries = dict.fromkeys(str(Path(p).resolve()) for p in parts if p and Path(p).is_absolute() and Path(p).is_dir())
+    path = os.pathsep.join(entries)
+    selected = shutil.which("pwsh", path=path)
+    require(selected and Path(selected).resolve(strict=True) == pwsh, "stock supervisor would select a different PowerShell")
+    return path
+
+
+def stock_fixture_inputs(root, revision, scene):
+    # The harness remains the grammar authority. Pin only its four explicit file-bearing verbs.
+    for line in scene.read_text(encoding="utf-8-sig").splitlines():
+        words = line.strip().split()
+        if not words or words[0] not in {"world-file", "config-file", "client-config-file", "config-update"}:
+            continue
+        require(len(words) == 3 and not Path(words[1]).is_absolute(), "invalid stock fixture source")
+        raw = scene.parent / words[1]
+        normal = Path(os.path.normpath(raw))
+        require(normal.is_relative_to(root / "tests") and not any(p.is_symlink() for p in (raw, *raw.parents)),
+                "stock fixture escapes the approved tracked sources")
+        dep = tracked(root, revision, normal.relative_to(root).as_posix())
+        require(dep.stat().st_size <= 64 << 20, "stock fixture exceeds harness limit")
+
+
+def prep(row, root, revision):
+    kind = row["kind"]
+    if kind == "native":
+        p = pin(row["manifest"])
+        manifest = read_json(p, row["manifest"]["sha256"])
+        nb.validate(manifest)
+        pwsh = nb.verify_file({"path": row["pwsh"], "sha256": manifest["pwsh_sha256"]}, executable=True)
+        require(row["jobs"] <= len(manifest["cases"]), "requested more native slots than cases")
+        return manifest, pwsh
+    if kind == "stock":
+        require(sys.platform.startswith("linux"), "pinned stock cohort supports only the Linux owned supervisor")
+        kit = row["kit"]
+        nb.exact_keys(kit, "server bot mods_directory packages asset_jars")
+        server, bot, mods, jars = nb.inputs(kit)
+        require(not jars, "stock v1 needs packaged-only art; use the ordinary launcher for other asset modes")
+        harness = nb.verify_file(row["harness"], executable=True)
+        rig = row["rig"]
+        nb.exact_keys(rig, "gradle_home java pwsh companion")
+        home = Path(rig["gradle_home"])
+        require(home.is_absolute() and (home / "caches").is_dir(), "approved offline Gradle cache is missing")
+        java = nb.verify_file(rig["java"], executable=True)
+        common = Path(nb.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").decode().strip())
+        leaf = "java.exe" if os.name == "nt" else "java"
+        require(java == (common.parent / "cache/jdk-25.0.5+8/bin" / leaf).resolve(strict=True),
+                "pinned Java is not the offline launcher's actual selected JDK")
+        pwsh = nb.verify_file(rig["pwsh"], executable=True)
+        candidate = pin(rig["companion"])
+        require(candidate == (root / "companion/build/libs/moddedmc-companion-0.1.0.jar").resolve(strict=True),
+                "pinned Companion is not the launcher's actual selected artifact")
+        path = tracked(root, revision, "tests/client/" + row["scenario"] + ".txt")
+        stock_fixture_inputs(root, revision, path)
+        verified_path = stock_path(pwsh)
+        tracked(root, revision, "scripts/client.ps1")
+        tracked(root, revision, "companion/gradle/wrapper/gradle-wrapper.properties")
+        return harness, path, server, bot, mods, home, pwsh, verified_path
+    tracked(root, revision, "mods/" + row["package"] + "/Cargo.toml")
+    return pin(row["release"]) if kind == "modules" else None
+
+
+def stock_boots(report, trial, kit, scene):
+    # ClientReport::save retains each boot's own raw server console beside the staged package set.
+    run = Path(report["directory"]).resolve(strict=True)
+    require(run != trial.resolve(strict=True) and run.is_relative_to(trial.resolve(strict=True)), "client report outside this fresh run")
+    require(Path(report["scenario"]).resolve(strict=True) == scene and "launcher.log" in report["artifacts"]
+            and safe_path(run / "launcher.log").is_file(), "stock fixture or actual launcher log mismatch")
+    with safe_path(run / "report.json").open("rb") as f:
+        require(json.load(f) == report, "stock stdout does not match the retained harness report")
+    server = safe_path(run / "server", directory=True)
+    mods = safe_path(server / "mods", directory=True)
+    origin = Path(kit["mods_directory"]).resolve(strict=True)
+    staged = {}
+    for p in mods.iterdir():
+        if p.name.endswith(".mmc"):
+            require(p.name in kit["packages"] and (not p.is_symlink() or p.resolve() == (origin / p.name).resolve()),
+                    "redirected staged stock package")
+            staged[p.name] = nb.sha(p)
+    require(staged == kit["packages"], "retained stock server did not stage the planned package bytes")
+    logs = {p.name for p in server.iterdir() if re.fullmatch(r"console(?:-[1-9][0-9]*)?\.log", p.name)}
+    reported = {Path(p).name for p in report.get("artifacts", ())
+                if re.fullmatch(r"server/console(?:-[1-9][0-9]*)?\.log", str(p).replace(chr(92), "/"))}
+    require(logs == reported == {"console.log", *(f"console-{i}.log" for i in range(1, len(logs)))},
+            "incomplete retained per-boot console reports")
+    expected = sorted(kit["packages"])
+    for name in logs:
+        files, totals, ready = [], [], False
+        with safe_path(server / name).open(encoding="utf-8-sig", errors="replace") as f:
+            for line in f:
+                require(not re.search(r"moddedmc: \S+(: registration failed| failed to register)", line),
+                        "stock: late mod registration failure")
+                if "Started server; took" in line:
+                    ready = True
+                if ready:
+                    continue
+                hit = re.search(r"\bINFO\s+moddedmc: loaded \S+ \S+ from (.+?)\s*$", line)
+                if hit:
+                    files.append(hit[1].replace(chr(92), "/").rsplit("/", 1)[-1])
+                total = re.search(r"\bINFO\s+moddedmc: loaded (\d+) mods in ", line)
+                if total:
+                    totals.append(int(total[1]))
+        require(ready and sorted(files) == expected and totals == [len(expected)], "stock boot kit mismatch: " + name)
+    return len(logs)
+
+
+def execute(row, admitted, out, root, revision):
+    kind = row["kind"]
+    privacy_gate()
+    log, err = out / "stdout.log", out / "stderr.log"
+    env = os.environ.copy()
+    clean(root, revision)
+    if kind == "native":
+        m, pwsh = admitted
+        # Use frozen plan bytes, not a mutable manifest path after admission.
+        frozen = out / "native.json"
+        nb.put(frozen, m)
+        cmd = [sys.executable, "-B", str(root / "scripts/native_batch.py"), str(frozen),
+               "--pwsh", str(pwsh), "--jobs", str(row["jobs"])]
+        if row.get("keep", False):
+            cmd.append("--keep")
+    else:
+        checked = prep(row, root, revision)
+        if kind == "stock":
+            harness, scene, server, bot, mods, home, pwsh, verified_path = checked
+            ver = subprocess.run([pwsh, "-NoProfile", "-NonInteractive", "-Command", "$PSVersionTable.PSVersion.ToString()"],
+                                 capture_output=True, text=True, timeout=20)
+            require(not ver.returncode and re.fullmatch(r"7\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", ver.stdout.strip()),
+                    "stock supervisor needs approved PowerShell 7")
+            # client.ps1 admits only cache/ children. Harness owns Xvfb and its authenticated display.
+            cache = safe_path(root / "cache", directory=True)
+            trial = cache / "importer-cohorts" / out.parent.name / row["id"]
+            safe_path(trial, directory=True)
+            trial.mkdir(parents=True, exist_ok=False)
+            cmd = client_command(harness, scene, server, bot, mods, row["port"], trial)
+            env.update(MODDEDMC_PACKAGED_ASSETS_ONLY="1", MODDEDMC_ASSET_JARS=os.pathsep, MMC_CLIENT_OFFLINE="1",
+                       GRADLE_USER_HOME=str(home), MMC_CLIENT_WAIT="block",
+                       MODDEDMC_TESTKIT_RIGS="1" if row["rigs"] else "0",
+                       PATH=verified_path)
+        elif kind == "modules":
+            release = checked
+            cmd = [sys.executable, "-B", str(root / "scripts/port_batch.py"), str(release), "--port-dir",
+                   "mods/" + row["package"], "--modules", "--json"]
+        else:
+            engine_pin(root, revision)
+            manifest = root / "mods" / row["package"] / "Cargo.toml"
+            with manifest.open("rb") as stream:
+                member = tomllib.load(stream)["package"]["name"]
+            cmd = ["cargo", "check", "--offline", "--locked", "-p", member]
+    with log.open("xb") as stdout, err.open("xb") as stderr:
+        with subprocess.Popen(cmd, cwd=root, env=env, stdout=stdout, stderr=stderr, start_new_session=(os.name == "posix")) as proc:
+            nb.put(out / "process.json", {"pid": proc.pid, "start": time.time()})
+            code = proc.wait()
+    result = {"ok": code == 0, "exit": code, "stdout": log.name, "stderr": err.name}
+    if kind == "native":
+        # Never trust a green launcher exit without the existing runner's integrity checks.
+        receipt = root / "run/native-batches" / digest_obj(m) / "result.json"
+        if code == 0:
+            data = read_json(receipt)
+            require(data.get("status") == "passed" and data.get("passed") == len(m["cases"])
+                    and not data.get("interrupted"), "incomplete native batch")
+        result["receipt"] = str(receipt)
+    else:
+        clean(root, revision)
+        if kind == "stock":
+            prep(row, root, revision)  # Re-pin actual binaries, assets, package set and fixture.
+            raw = json.loads(log.read_bytes())
+            data = outcome(raw, code)
+            if data["status"] == "passed":
+                data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scene)
+            result.update(ok=data["status"] == "passed", report=data)
+        elif kind == "modules":
+            pin(row["release"])
+            if code == 0:
+                rows = json.loads(log.read_bytes())
+                require(isinstance(rows, list) and len(rows) == 1 and rows[0].get("changes") == []
+                        and rows[0].get("sha256") == row["release"]["sha256"]
+                        and (root / rows[0]["port"]).resolve() == root / "mods" / row["package"]
+                        and bool(rows[0].get("modules")), "module check did not verify the named owned outputs")
+                result["verified_modules"] = rows[0]["modules"]
+        else:
+            engine_pin(root, revision)
+    return result
+
+
+def dispatch(plan, width, root, overlap_light):
+    privacy_gate()
+    tasks, ports = precheck(plan, width)
+    out = root / "run/importer-cohorts" / digest_obj(plan)
+    require(not (root / "run").is_symlink() and not out.parent.is_symlink(), "redirected cohort root")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.mkdir()  # Reconnect: inspect the exact plan/PIDs/results; do not double start.
+    print(f"Cohort: {out}", flush=True)
+    nb.put(out / "plan.json", plan)
+    admitted, states, initial, operations = {}, {}, {}, set()
+    def update(n, event):
+        record = states.setdefault(n, {})
+        if event["status"] == "eligible":
+            record["eligible"] = event["at"]
+        if event["status"] == "running":
+            record["dispatched"] = event["at"]
+        record.update(event)
+        nb.put(out / n / "state.json", record)
+        print(f"{n}: {event['status']}", flush=True)
+    # One admission of each independent input. Bad inputs block their own dependents, not the room.
+    for n, row in tasks.items():
+        (out / n).mkdir()
+        try:
+            # Inspect small Native plan identity/ports now. Heavy file checks run on admission, not as a serial sweep of all future stock kits.
+            if row["kind"] == "native":
+                admitted[n] = prep(row, root, plan["revision"])
+            else:
+                admitted[n] = None
+            if row["kind"] == "native":
+                candidate = ports.copy()
+                for case in admitted[n][0]["cases"]:
+                    reserve(candidate, case["port"])
+            if row["kind"] == "native":
+                manifest = admitted[n][0]
+                ids = [digest_obj(["native", manifest["revision"], manifest.get("profile", "v1"),
+                       manifest["pwsh_sha256"], manifest["server"]["sha256"], manifest["bot"]["sha256"],
+                       manifest["packages"], [j["sha256"] for j in manifest["asset_jars"]], c["name"], c["seed"]])
+                       for c in manifest["cases"]]
+            elif row["kind"] == "stock":
+                kit, rig = row["kit"], row["rig"]
+                ids = [digest_obj(["stock", plan["revision"], row["scenario"], kit["packages"], row["rigs"],
+                       row["harness"]["sha256"], kit["server"]["sha256"], kit["bot"]["sha256"],
+                       rig["java"]["sha256"], rig["pwsh"]["sha256"], rig["companion"]["sha256"]])]
+            else:
+                ids = [digest_obj([row["kind"], row["package"], row.get("release", {}).get("sha256")])]
+            require(not operations.intersection(ids), "duplicate semantic case on the same inputs")
+            operations.update(ids)
+            if row["kind"] == "native":
+                ports = candidate
+        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as e:
+            initial[n] = "blocked"
+            update(n, {"status": "blocked", "at": time.time(), "reason": str(e)[:1000]})
+    def work(row):
+        node = out / row["id"]
+        try:
+            return execute(row, admitted[row["id"]], node, root, plan["revision"])
+        except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
+            return {"ok": False, "no_process": not (node / "process.json").is_file(), "reason": str(error)[:1000]}
+    import signal
+    stop = []
+    old = {s: signal.signal(s, lambda *_: stop.append(True)) for s in (signal.SIGTERM, signal.SIGINT)}
+    try:
+        ok = drain(tasks, width, work, update, initial, lambda: bool(stop), overlap_light)
+        nb.put(out / "result.json", {"status": "passed" if ok and not stop else "not_passed", "tasks": states})
+        return int(not ok or bool(stop))
+    finally:
+        for sig, handler in old.items():
+            signal.signal(sig, handler)
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("plan", type=Path)
+    parser.add_argument("--sha256", required=True, help="independently reviewed local cohort digest")
+    parser.add_argument("--native-slots", type=int, default=1, help="measured compatible Native width")
+    parser.add_argument("--overlap-modules", action="store_true", help="allow one measured light read-only codegen check beside gameplay")
+    args = parser.parse_args(argv)
+    try:
+        return dispatch(read_json(args.plan, args.sha256), args.native_slots, nb.ROOT, args.overlap_modules)
+    except (OSError, ValueError, KeyError, RuntimeError, TypeError, subprocess.SubprocessError) as e:
+        parser.exit(1, f"cohort: {e}\n")

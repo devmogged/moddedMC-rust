@@ -219,6 +219,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::ARROW_AMMO).cast()
         }
+        (abi::SEEDED_BLOCK_BIOME, 1) => ptr::from_ref(&crate::content::SEEDED_BLOCK_BIOME).cast(),
         (abi::BLOCK_WORLD, 1) => ptr::from_ref(&crate::content::WORLD).cast(),
         (abi::BLOCK_SELECTION_SHAPE, 1) => {
             ptr::from_ref(&crate::content::BLOCK_SELECTION_SHAPE).cast()

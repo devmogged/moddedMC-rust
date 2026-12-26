@@ -624,7 +624,10 @@ pub(crate) fn drop_installed(
         || crate::compression::floor::access(storage, inventory.entity_data())
             == crate::compression::floor::Access::ReadOnly;
     for stack in upgrades.iter().flatten() {
-        if (supports_ordinary(stack) || (paid_compression && crate::compression::is_upgrade(stack)))
+        if (supports_ordinary(stack)
+            || (paid_compression && crate::compression::is_upgrade(stack))
+            || (crate::infinity::is_upgrade(stack)
+                && matches!(stack.get("count"), Some(Value::Int(1)))))
             && let Ok(bytes) = fastnbt::to_bytes(stack)
             && api
                 .stacks

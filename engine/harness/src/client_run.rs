@@ -25,10 +25,33 @@ impl ClientSlot {
         let root = PathBuf::from(std::env::var_os("PUBLIC").ok_or("PUBLIC is not set")?);
         #[cfg(not(windows))]
         let root = PathBuf::from("/tmp");
-        Self::acquire_at(&root.join(SLOT_FILE))
+        let slots = configured_slot_count();
+        let wait = std::env::var_os("MMC_CLIENT_WAIT").is_some_and(|value| value == "block");
+        Self::acquire_in(&root, slots, wait)
     }
 
-    fn acquire_at(path: &Path) -> Result<Self, String> {
+    fn acquire_in(root: &Path, slots: usize, wait: bool) -> Result<Self, String> {
+        let slots = slots.clamp(1, 16);
+        if slots == 1 {
+            return Self::acquire_single(&root.join(SLOT_FILE), wait);
+        }
+        loop {
+            for index in 0..slots {
+                let path = slot_path(root, index);
+                match Self::try_acquire_at(&path) {
+                    Ok(Some(slot)) => return Ok(slot),
+                    Ok(None) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            if !wait {
+                return Err("graphical client slot is occupied".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+
+    fn acquire_single(path: &Path, wait: bool) -> Result<Self, String> {
         let file = File::options()
             .create(true)
             .truncate(false)
@@ -38,7 +61,7 @@ impl ClientSlot {
             .map_err(|error| format!("opening client slot {}: {error}", path.display()))?;
         // MMC_CLIENT_WAIT=block queues for the slot instead of reporting it busy, so a run
         // started in the background takes the slot as soon as the previous one releases it.
-        let locked = if std::env::var_os("MMC_CLIENT_WAIT").is_some_and(|wait| wait == "block") {
+        let locked = if wait {
             file.lock().map_err(TryLockError::Error)
         } else {
             file.try_lock()
@@ -50,6 +73,47 @@ impl ClientSlot {
                 Err(format!("locking client slot {}: {error}", path.display()))
             }
         }
+    }
+
+    fn try_acquire_at(path: &Path) -> Result<Option<Self>, String> {
+        let file = File::options()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(path)
+            .map_err(|error| format!("opening client slot {}: {error}", path.display()))?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(Self { _file: file })),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(error)) => {
+                Err(format!("locking client slot {}: {error}", path.display()))
+            }
+        }
+    }
+}
+
+fn slot_path(root: &Path, index: usize) -> PathBuf {
+    if index == 0 {
+        root.join(SLOT_FILE)
+    } else {
+        root.join(format!("moddedmc-harness-client-slot-{index}.lock"))
+    }
+}
+
+fn configured_slot_count() -> usize {
+    // Headless Linux Xvfb runs each own an isolated display, Openbox instance,
+    // RunDir, and token, so MMC_CLIENT_SLOTS=N allows parallel client checks.
+    #[cfg(target_os = "linux")]
+    {
+        std::env::var("MMC_CLIENT_SLOTS")
+            .ok()
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .map_or(1, |value| value.clamp(1, 16))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        1
     }
 }
 
@@ -211,6 +275,13 @@ impl RunArtifacts {
     /// Collect only known artifact paths after the owned client has exited.
     /// Missing files are normal on a launcher failure. Do not follow links.
     pub fn collect_client(&self) -> Result<Vec<PathBuf>, String> {
+        self.collect_client_from(&self.client_directory)
+    }
+
+    /// Collect known client artifact paths from an explicit client directory
+    /// (used by warm-JVM `client-batch` runs where one client directory is
+    /// shared across consecutive scenarios).
+    pub fn collect_client_from(&self, client_directory: &Path) -> Result<Vec<PathBuf>, String> {
         let mut artifacts = Vec::new();
         for relative in [
             "game/logs/latest.log",
@@ -218,12 +289,12 @@ impl RunArtifacts {
             "game/crash-reports",
             "screenshots",
         ] {
-            if !plain_path(&self.client_directory, Path::new(relative))
+            if !plain_path(client_directory, Path::new(relative))
                 .map_err(|error| error.to_string())?
             {
                 continue;
             }
-            let source = self.client_directory.join(relative);
+            let source = client_directory.join(relative);
             let destination = self.directory.join("client").join(relative);
             copy_artifacts(&source, &destination, &self.directory, &mut artifacts)
                 .map_err(|error| format!("collecting {}: {error}", source.display()))?;
@@ -342,4 +413,41 @@ fn copy_artifacts(
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_slot_blocks_second_acquire_until_released() {
+        let dir = tempfile::tempdir().ok();
+        assert!(dir.is_some());
+        if let Some(dir) = dir {
+            let first = ClientSlot::acquire_in(dir.path(), 1, false);
+            assert!(first.is_ok());
+            let second = ClientSlot::acquire_in(dir.path(), 1, false);
+            assert!(second.is_err());
+            drop(first);
+            let third = ClientSlot::acquire_in(dir.path(), 1, false);
+            assert!(third.is_ok());
+        }
+    }
+
+    #[test]
+    fn multi_slot_allows_bounded_parallel_acquires() {
+        let dir = tempfile::tempdir().ok();
+        assert!(dir.is_some());
+        if let Some(dir) = dir {
+            let s1 = ClientSlot::acquire_in(dir.path(), 2, false);
+            let s2 = ClientSlot::acquire_in(dir.path(), 2, false);
+            let s3 = ClientSlot::acquire_in(dir.path(), 2, false);
+            assert!(s1.is_ok());
+            assert!(s2.is_ok());
+            assert!(s3.is_err());
+            drop(s1);
+            let s4 = ClientSlot::acquire_in(dir.path(), 2, false);
+            assert!(s4.is_ok());
+        }
+    }
 }
