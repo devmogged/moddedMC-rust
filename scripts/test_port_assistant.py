@@ -1,0 +1,166 @@
+"""Exercise the read-only workflow on a local checkout and an untrusted synthetic release."""
+
+from contextlib import redirect_stderr, redirect_stdout
+import hashlib
+import io
+import json
+from pathlib import Path
+from unittest.mock import patch
+import zipfile
+
+import fast_scenario
+import importer_cohort
+import mmc_port
+import port_actions
+import port_context
+from port_test_fixture import JavaFixture
+
+
+class PortAssistantTest(JavaFixture):
+    def setUp(self):
+        super().setUp()
+        for module in (port_context, fast_scenario):
+            self.enterContext(patch.object(module, "ROOT", self.root))
+        self.enterContext(patch.object(port_actions, "TESTS", self.root / "tests"))
+        self.write("mods/demo/Cargo.toml", '[package]\nname="demo"\n')
+        self.checklist = self.write("docs/MECHANICS.md", """## demo
+- [ ] Powered mill returns excess grain
+  [survival](../tests/scenarios/paid-mill.txt)
+  [screen](../tests/client/demo/paid-mill.txt)
+- [x] Powered mill can stop
+  [other](../tests/scenarios/stopped.txt)
+## demo2
+- [ ] Powered mill returns excess grain
+""")
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def run_cli(self, *args, error=None):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            if error:
+                with self.assertRaises(SystemExit) as result:
+                    mmc_port.main(args)
+                self.assertNotEqual(result.exception.code, 0)
+                self.assertIn(error, err.getvalue())
+                return
+            self.assertEqual(mmc_port.main(args), 0)
+        return json.loads(out.getvalue())
+
+    def test_moved_row_links_only_its_checks_and_finds_handwritten_and_sdk_code(self):
+        self.write("mods/demo/module-lock.json", json.dumps({"modules": {"mill": {"path": "src/mill_data.rs"}}}))
+        self.write("mods/demo/src/mill_data.rs", "pub fn powered_mill_returns_grain() {}\n")
+        self.write("mods/demo/src/powered_mill.rs", """
+fn return_grain() {
+    let api = inventory::require_items()?;
+    api.retire_to_ground(grain);
+}
+""")
+        self.write("api/src/inventory.rs", """
+pub fn require_items() -> Result<Items, Error> { Ok(Items) }
+impl Other {
+    pub fn retire_to_ground(self, fluid: u32) -> bool { false }
+}
+impl Items {
+    pub fn retire_to_ground(self, grain: u32) -> bool { true }
+}
+""")
+        self.write("tests/scenarios/paid-mill.txt", "# -Seed 987\nmods target/mods/demo.mmc\nstart\nstop\n")
+        self.write("tests/scenarios/demo-mill.txt", "start\nbot-await 5 ready\nstop\n")
+        self.write("tests/scenarios/other-mill.txt", "start\nstop\n")
+        self.write("tests/client/demo/paid-mill.txt", "start\nstop\n")
+        result = self.run_cli("next", "demo", "mill")
+        self.assertEqual((result["matches"], result["open"]), (1, 1))
+        key = result["rows"][0]["key"]
+        original = self.checklist.read_text()
+        self.checklist.write_text("\n\n" + original)
+        report = self.run_cli("slice", "demo", key)
+        self.assertEqual(report["rows"][0]["line"], 4)
+        self.assertEqual([r["symbol"] for r in report["rust_search"]], ["return_grain"])
+        self.assertEqual(report["sdk_search"][0]["source"], "receiver")
+        self.assertEqual(report["sdk_search"][0]["owner"], "Items")
+        tests = report["checks"]
+        self.assertEqual(tests["client"]["matches"][0]["name"], "demo/paid-mill")
+        paid, nearby = tests["scenarios"]["matches"]
+        self.assertEqual((paid["name"], paid["seed"], paid["boots"]), ("paid-mill", "987", 1))
+        self.assertEqual(nearby["source"], "filename")
+        self.assertIn("unknown bot-await", nearby["v3_issue"])
+        self.checklist.write_text(original.replace("returns excess", "deposits"))
+        self.run_cli("slice", "demo", key, error="stale or ambiguous")
+        self.run_cli("next", "../demo", error="local port")
+        self.run_cli("slice", "demo", "mill", "--limit", "0", error="--limit")
+
+    def test_no_guess_between_similar_mechanics_or_stale_binding(self):
+        self.write("mods/demo/hook-checks.json", json.dumps({
+            "demo/Mill.pay()V": {"mechanic": ["demo", "Powered mill returns excess grain"],
+                                 "scenarios": ["bound"], "review": "Field debit"}
+        }))
+        many = self.run_cli("slice", "demo", "mill")
+        self.assertEqual(many["matches"], 2)
+        self.assertNotIn("local_hook_notes", many)
+        self.assertEqual(many["checks"]["scenarios"]["linked"], 0)
+        one = self.run_cli("slice", "demo", "excess")
+        self.assertEqual(one["local_hook_notes"], ["demo/Mill.pay()V"])
+        self.assertTrue(any("stale" in gap for gap in one["gaps"]))
+        self.assertTrue(all(not row["exists"] for row in one["checks"]["scenarios"]["matches"]))
+        self.checklist.write_text("## demo\n- [ ] duplicate\n- [ ] duplicate\n")
+        key = self.run_cli("next", "demo")["rows"][0]["key"]
+        self.run_cli("slice", "demo", key, error="ambiguous")
+        self.write("docs/PORT-IMPORT.md", "## Generated modules\nA\n## Administrative work\nB\n")
+        self.assertEqual(self.run_cli("guide", "generated")["excerpt"], "## Generated modules\nA")
+
+    def test_method_evidence_keeps_overloads_and_field_writers_distinct(self):
+        self.compile_fixture({"demo/PoweredMill": """
+            public class PoweredMill {
+                static { if (System.nanoTime() != 0) throw new Error("never load this class"); }
+                int paid;
+                void credit(int n) { paid = n; }
+                int use() { return pay(1); }
+                int pay(int n) { if (n > paid) return 0; return n; }
+                int pay(String name) { return 2; }
+            }"""})
+        jar = self.root / "release.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.write(self.root / "demo/PoweredMill.class", "demo/PoweredMill.class")
+        pin = hashlib.sha256(jar.read_bytes()).hexdigest()
+        self.write("mods/demo/module-lock.json", json.dumps({"sha256": pin, "modules": {}}))
+        args = ["slice", "demo", "mill", "--jar", str(jar), "--owner", "PoweredMill", "--method"]
+        self.run_cli(*args, "pay", error="overloads")
+        data = self.run_cli(*args, "pay(I)I", "--callers")["java"]
+        self.assertEqual(data["lock"], "matches")
+        self.assertEqual(data["method"]["window"][0][0], 0)
+        self.assertEqual(data["graph"]["callers"], ["demo/PoweredMill.use()I"])
+        self.assertIn(["demo/PoweredMill.paid:I", "demo/PoweredMill.credit(I)V"], data["graph"]["field_writers"])
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nMulti-Release: true\n\n")
+            archive.write(self.root / "demo/PoweredMill.class", "META-INF/versions/25/demo/PoweredMill.class")
+        data = self.run_cli(*args[:-1])["java"]
+        self.assertEqual(data["lock"], "differs")
+        self.assertEqual(data["versioned_or_oversized"], ["demo/PoweredMill"])
+        self.assertFalse(data["methods"])
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.writestr("../outside", "unexpected")
+        self.run_cli(*args[:-1], error="invalid release member path")
+
+    def test_diagnosis_reads_claim_and_preserves_unconfirmed_status(self):
+        plan = dict(version=1, revision="f" * 40, tasks=[
+            dict(kind="native", id="native", after=[], jobs=1, python="/unused", manifest={})])
+        key = importer_cohort.digest_obj(plan)
+        base = Path("run/importer-cohorts") / key
+        path = self.write(base / "plan.json", json.dumps(plan))
+        state = self.write(base / "native/state.json", json.dumps(dict(
+            status="failed", first=dict(case="flower", step="expect inventory ok slot 4 amethyst_shard 1",
+                                        line=133, previous="click", replies=["got air 0"], reason="did not match"))))
+        before = state.read_bytes()
+        result = self.run_cli("diagnose", key)
+        self.assertEqual(result["status"], "unconfirmed")
+        item, = result["details"]
+        self.assertEqual((item["group"], item["observed"], item["previous"]), ("inventory", ["got air 0"], "click"))
+        self.assertEqual(state.read_bytes(), before)
+        self.run_cli("diagnose", str(path), "--sha256", "0" * 64, error="changed plan")
+        path.write_text(json.dumps({**plan, "revision": "b" * 40}))
+        self.run_cli("diagnose", key, error="does not match")

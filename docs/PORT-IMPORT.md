@@ -2,16 +2,37 @@
 
 Use Python 3.11 or newer. Point the importer at a local release you have verified. It never loads Java classes, copies art or writes to the port by default. Check redistribution rights before committing any data. Keep the JAR and reports under ignored `cache/`.
 
+## Inspect one mechanic
+
+For an existing port, start from a question about the player's experience. For example, find the Galena Gauntlet return path and the checks already written for it.
+
+```sh
+python -B scripts/mmc_port.py next alexscaves gauntlet
+python -B scripts/mmc_port.py slice alexscaves 'Galena Gauntlet absent' --jar cache/alexscaves-2.0.2.jar
+python -B scripts/mmc_port.py slice alexscaves --jar cache/alexscaves-2.0.2.jar --owner MagneticWeaponEntity --method m_8119_ --callers
+python -B scripts/mmc_port.py guide 'menu dimensions'
+```
+
+1. `next MOD [TOPIC]` lists unchecked entries in checklist order. Use a crate name, mod ID or exact heading. Use `--all` to include completed rows. A quoted `'@key'` from this output identifies the same heading and label after line moves. A rewritten or duplicate label requires a fresh selection. Record newly discovered mechanics even if the percentage falls.
+2. `slice MOD 'TOPIC'` works without a JAR and even without hook mappings. An exact row adds the end of its notes and its linked scenarios. Multiple hits stay separate. Repeat with a quoted key for one row. A checklist or hook link documents intent. A filename match only suggests where to look. Inspect both successes and gaps before adding tests. Each displayed Native fixture gets a read-only v3 syntax check. A parser refusal can indicate an unsupported runner. No server or game starts.
+3. Add `--jar PATH` for the release digest, comparison with the port lock, likely classes, actual descriptors, local call targets and SDK candidates. Verify a mismatch before treating existing work as applicable. Separate dependency JARs and mixed-release policies need independent inspection. Omit the topic with `--owner CLASS` to inspect a specific internal class name. A unique basename also works.
+4. Use `--method NAME` or quote an exact signature such as `'pay(I)I'` for overloads. The importer shows up to 24 normalized operations, starting at zero. Use `--offset` to continue. This is a static view. Strings are elided, unsupported instructions can appear as `?`, and some bodies with exception handlers are unavailable. The optional `--callers` pass scans the release for incoming references and writers to fields the method reads. It can miss virtual dispatch, reflection and calls from other releases. No incoming edge does not imply unused code.
+5. Check the candidate Rust and SDK file locations. The search uses names, simple receiver types and known Java mappings. It cannot establish Rust type resolution, behavior or parity. Use the existing [generation plan](#plan-a-new-port-or-update) before writing custom code. Keep generated paths under their existing ownership. Bind reviewed handlers and qualify the exact kit.
+
+Use `--limit 1..12` to control the number of hits per section. For `next` and `diagnose`, `--offset` skips results. For `guide` it skips lines within the best matching section of this guide. The commands use the checkout containing the script. Explicit file arguments resolve from your working directory.
+
 ## Audit importer work
 
-`port_batch.py` and `port_suite.py` automatically append small events to the checkout's ignored `run/importer-audit/YYYY-MM-DD.jsonl` (UTC). No daemon or upload is required. Inspect one checkout or combine all participating checkouts from a single machine.
+`port_batch.py`, `port_suite.py` and the `next` and `slice` commands automatically append small events to the checkout's ignored `run/importer-audit/YYYY-MM-DD.jsonl` (UTC). No daemon or upload is required. Inspect one checkout or combine all participating checkouts from a single machine.
 
 ```sh
 python -B scripts/port_batch.py --audit --hours 2
 python -B scripts/port_batch.py --audit --hours 2 --root ../wt-create --root ../wt-encounters --root ../wt-host --root ../wt-importer --root ../wt-pack --root ../wt-stateful
 ```
 
-Start with `rejections` for setup problems and `group_run_s` for expensive first failures. `repeats` groups the same case, step, kind and failure category across attempts even when observations change. Follow the latest plan and task to `run/importer-cohorts/PLAN/TASK/state.json` in that worker's checkout. Compare the observed reply with the fixture and change the input or add a discriminating observation before retrying. Groups and advice are heuristics. Only the original receipts and required qualification establish a pass.
+Start with `rejections` for setup problems and `group_run_s` for expensive first failures. `repeats` groups the same case, step, kind and failure category across attempts even when observations change. In that checkout, run `python -B scripts/mmc_port.py diagnose PLAN` with the 64-character claim ID or the path to the original cohort JSON. For a file add `--sha256 DIGEST` to verify the reviewed file bytes. To focus on one task add `--task TASK`. Compare the recorded step, previous action and observed replies with the fixture at the recorded revision. Change the input or add a discriminating observation before retrying. Groups and advice are heuristics. Only the original receipts and required qualification establish a pass.
+
+`nonzero` preserves every nonzero command result. `previews_with_changes` counts exit 1 only when the module generator explicitly recorded pending edits after computing its preview. `other_nonzero` includes older unexplained previews, usage errors and execution failures. A nonzero count alone cannot measure failed mechanics. The audit does not log queries, class names or output from the assistant.
 
 Commands and tasks are counted by completion in the selected window. `recorded_wall_s` counts overlapping completed commands once and clips them at the window start. Mode durations, task runtimes and queue times are sums and can overlap. Queue time starts after prerequisites clear. A nonzero module preview can mean pending changes. Check unconfirmed starts, unmatched ends and invalid rows before drawing conclusions. Inspection commands, standalone builds, editing and reasoning are outside these timings. Missing time says nothing about idleness or CPU use. Track qualified mechanics and discoveries separately.
 

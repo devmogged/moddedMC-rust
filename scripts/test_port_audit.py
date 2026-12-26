@@ -47,6 +47,15 @@ class AuditTest(unittest.TestCase):
         self.assertNotIn(b"sensitive-name", b"".join(before))
         self.assertNotIn(b"private-digest", b"".join(before))
 
+    def test_only_completed_previews_can_explain_a_nonzero_exit(self):
+        with patch.object(sys, "argv", ["batch", "--modules"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
+            self.assertEqual(audit.run(lambda: 1, "batch"), 1)
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": []}], False), "batch"), 0)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual((report["nonzero"], report["previews_with_changes"], report["other_nonzero"]), (2, 1, 1))
+        self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
+
     def test_repeated_case_across_cohorts_excludes_observations(self):
         for prefix in "ab":
             def run():

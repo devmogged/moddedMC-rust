@@ -18,7 +18,8 @@ MODES = ("prepare-native", "prepare-stock", "run-cohort", "verify-actions", "ver
          "verify-art", "initial-modules", "modules", "plan", "hooks", "verify-installed", "verify",
          "verify-items", "verify-mobs", "verify-targets", "verify-blocks", "verify-worldgen",
          "verify-states", "verify-tags", "verify-filters", "verify-recipes", "batch", "suite")
-MODES_EXTRA = ("prepare-native-run", "prepare-stock-run", "modules-preview", "initial-modules-preview")
+PREVIEWS = ("modules-preview", "initial-modules-preview")
+MODES_EXTRA = ("prepare-native-run", "prepare-stock-run", "next", "slice", "method", "callers", *PREVIEWS)
 HINTS = {
     "inventory": "Compare the observed slot, count and menu generation with the previous action.",
     "terrain": "Check visible sections, missing chunks and the camera before adjusting a timeout.",
@@ -99,6 +100,14 @@ def run(main, tool):
         _current = None
 
 
+def module_exit(rows, write):
+    """Mark only successfully computed previews. An arbitrary exit 1 is not enough."""
+    pending = 0 if write else sum(len(row["changes"]) for row in rows)
+    if pending:
+        emit("preview", changes=pending)
+    return int(bool(pending))
+
+
 def failure_group(detail, status):
     if isinstance(detail, FileNotFoundError):
         return "artifact"
@@ -162,6 +171,7 @@ def coverage(intervals):
 
 def summarize(files, since, until):
     starts, ends, tasks, rejected = {}, {}, {}, {}
+    previews = {}
     invalid = 0
     for path in files:
         if path.is_symlink() or not path.is_file():
@@ -182,6 +192,8 @@ def summarize(files, since, until):
                         starts[key] = row
                     elif row["event"] == "end" and type(row["exit"]) is int:
                         ends[key] = row
+                    elif row["event"] == "preview" and type(row["changes"]) is int and row["changes"] > 0:
+                        previews[key] = row
                     elif row["event"] == "rejected" and row["group"] in HINTS:
                         if since <= row["at"] < until:
                             rejected[key] = row["group"]
@@ -205,7 +217,7 @@ def summarize(files, since, until):
     modes, outcomes, groups, repeats = Counter(), Counter(), Counter(), Counter()
     nonzero_modes, group_seconds, mode_seconds = Counter(), Counter(), Counter()
     intervals = []
-    nonzero = unconfirmed = 0
+    nonzero = unconfirmed = pending = 0
     for key, start in starts.items():
         end = ends.get(key)
         if not end or end["at"] >= until or end["at"] < start["at"]:
@@ -216,6 +228,9 @@ def summarize(files, since, until):
             if end["exit"] != 0:
                 nonzero += 1
                 nonzero_modes[start["mode"]] += 1
+                if (start["mode"] in PREVIEWS and end["exit"] == 1 and key in previews
+                        and start["at"] <= previews[key]["at"] <= end["at"]):
+                    pending += 1
             clipped = max(start["at"], since)
             intervals.append((clipped, end["at"]))
             mode_seconds[start["mode"]] += end["at"] - clipped
@@ -232,6 +247,7 @@ def summarize(files, since, until):
             if signature not in examples or row["at"] > examples[signature]["at"]:
                 examples[signature] = row
     return dict(completed=len(intervals), nonzero=nonzero, unconfirmed=unconfirmed,
+                previews_with_changes=pending, other_nonzero=nonzero - pending,
                 unmatched_ends=sum(since <= end["at"] < until and key not in starts for key, end in ends.items()),
                 recorded_wall_s=coverage(intervals), modes=modes, nonzero_modes=nonzero_modes,
                 mode_run_s={k: round(v, 3) for k, v in mode_seconds.items()},
