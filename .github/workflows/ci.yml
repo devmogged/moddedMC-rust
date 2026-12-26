@@ -232,6 +232,25 @@ jobs:
             port=$((port + 2))
           done
           exit "$failed"
+      - name: Test Enderiophage eggs and effect expiry before and after the change
+        if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-enderiophage-eggs-pose' && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 30
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          before=665c8442e6abd204f6e127784a273a75bbdc1737
+          git fetch --no-tags --depth=1 origin "$PR_HEAD" "$before"
+          merged=$(git rev-parse HEAD)
+          trap 'git checkout --quiet --detach "$merged"' EXIT
+          git checkout --quiet --detach "$PR_HEAD"
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
+          bash scripts/qualify-alex-enderiophage.sh "$before" "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
       - name: Run engine tests if present
         working-directory: engine
         shell: bash
