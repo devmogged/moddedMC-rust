@@ -7,7 +7,7 @@ use fastnbt::Value;
 
 use crate::{belt_inventory::count, processing_recipes::item_id};
 
-pub const BASIN_SLOTS: usize = 9;
+pub const BASIN_SLOTS: usize = crate::release_layouts::BASIN_SLOTS;
 pub const SLOT_LIMIT: u32 = 64;
 
 #[derive(Clone, Debug, PartialEq)]
