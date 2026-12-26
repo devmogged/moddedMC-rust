@@ -3,7 +3,7 @@
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Condvar, LazyLock, Mutex, MutexGuard, OnceLock,
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed},
@@ -901,19 +901,68 @@ fn read_task_at(
     match fs::read_to_string(file) {
         Ok(text) => parse_task(&text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let legacy = legacy_path()?;
-            let text = fs::read_to_string(&legacy).ok()?;
-            // Only move a checkpoint once it passes structural checks. Otherwise a
-            // read-only progress query could promote a malformed legacy file.
-            let saved = parse_task(&text)?;
-            if let Some(parent) = file.parent() {
-                let _ = fs::create_dir_all(parent);
-            }
-            let _ = fs::rename(&legacy, file);
-            Some(saved)
+            read_legacy_task(file, &legacy_path()?)
         }
         Err(_) => None,
     }
+}
+
+fn read_legacy_task(file: &Path, legacy: &Path) -> Option<SavedTask> {
+    let text = fs::read_to_string(legacy).ok()?;
+    // Only move a checkpoint once it passes structural checks. Otherwise a
+    // read-only progress query could promote a malformed legacy file.
+    let saved = parse_task(&text)?;
+    if let Some(parent) = file.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::rename(legacy, file);
+    Some(saved)
+}
+
+/// Only an exact missing path is absence; refuse nonregular entries without
+/// following their final symlink or confusing a read failure with no checkpoint.
+fn regular_checkpoint_exists(file: &Path) -> std::io::Result<bool> {
+    match fs::symlink_metadata(file) {
+        Ok(metadata) if metadata.is_file() => Ok(true),
+        Ok(_) => Err(std::io::Error::other("checkpoint is not a regular file")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// START must distinguish an unreadable checkpoint from an absent checkpoint.
+/// Keep the existing primary precedence and valid, unambiguous legacy promotion.
+fn start_checkpoint_at(file: &Path, legacy: Option<&Path>) -> std::io::Result<Option<String>> {
+    let invalid = || std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid checkpoint");
+    if regular_checkpoint_exists(file)? {
+        return parse_task(&fs::read_to_string(file)?)
+            .map(task_text)
+            .map(Some)
+            .ok_or_else(invalid);
+    }
+    if let Some(legacy) = legacy
+        && regular_checkpoint_exists(legacy)?
+    {
+        return read_legacy_task(file, legacy)
+            .map(task_text)
+            .map(Some)
+            .ok_or_else(invalid);
+    }
+    Ok(None)
+}
+
+fn start_checkpoint(dimension: &str) -> std::io::Result<Option<String>> {
+    start_checkpoint_at(&task_file(dimension), legacy_task_file(dimension).as_deref())
+}
+
+fn start_checkpoint_matches(expected: Option<&str>, file: &Path, legacy: Option<&Path>) -> bool {
+    // A late arrival is not the previously captured absence. Do not read or
+    // migrate it while rejecting that stale start request.
+    if expected.is_none() {
+        return matches!(regular_checkpoint_exists(file), Ok(false))
+            && legacy.is_none_or(|path| matches!(regular_checkpoint_exists(path), Ok(false)));
+    }
+    start_checkpoint_at(file, legacy).is_ok_and(|actual| actual.as_deref() == expected)
 }
 
 #[cfg(test)]
@@ -970,6 +1019,95 @@ fn legacy_checkpoint_is_only_promoted_after_validation() {
     assert_eq!(fs::read_to_string(&primary).unwrap(), valid);
     assert!(!legacy.exists());
     fs::remove_file(&primary).unwrap();
+    fs::remove_dir(&base).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn start_refuses_unverified_checkpoints_and_late_arrivals() {
+    let base = std::env::temp_dir().join(format!(
+        "chunky-start-checkpoint-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&base).unwrap();
+    let primary = base.join(task_file_name("minecraft:overworld"));
+    let legacy = base.join(legacy_task_name("minecraft:overworld").unwrap());
+    let read = || start_checkpoint_at(&primary, Some(&legacy));
+    let initial = read().unwrap();
+    assert!(initial.is_none());
+    assert!(start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+
+    // A malformed file appearing after the initial capture is not absence.
+    let malformed = b"chunks=broken\n";
+    fs::write(&primary, malformed).unwrap();
+    assert!(read().is_err());
+    assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+    assert_eq!(fs::read(&primary).unwrap().as_slice(), malformed);
+
+    // Primary precedence also keeps an otherwise valid legacy checkpoint
+    // from being silently promoted over a malformed primary checkpoint.
+    let valid = task_text(SavedTask {
+        selection: Selection::default(),
+        done: 3,
+        owner: Some([9; 16]),
+    });
+    fs::write(&legacy, &valid).unwrap();
+    assert!(read().is_err());
+    assert_eq!(fs::read(&primary).unwrap().as_slice(), malformed);
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), valid);
+    fs::remove_file(&primary).unwrap();
+    assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+    assert!(!primary.exists());
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), valid);
+
+    // A valid legacy checkpoint retains the existing promotion and requires
+    // confirmation; a newly appeared valid checkpoint fails an old capture.
+    let expected = read().unwrap();
+    assert_eq!(expected.as_deref(), Some(valid.as_str()));
+    assert!(!legacy.exists());
+    assert_eq!(fs::read_to_string(&primary).unwrap(), valid);
+    assert!(start_checkpoint_matches(expected.as_deref(), &primary, Some(&legacy)));
+    assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+    fs::remove_file(&primary).unwrap();
+
+    fs::write(&legacy, malformed).unwrap();
+    assert!(read().is_err());
+    assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+    assert!(!primary.exists());
+    assert_eq!(fs::read(&legacy).unwrap().as_slice(), malformed);
+    fs::remove_file(&legacy).unwrap();
+    fs::create_dir(&primary).unwrap();
+    assert!(read().is_err());
+    assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+    fs::remove_dir(&primary).unwrap();
+
+    #[cfg(unix)]
+    {
+        // Even a link to a parseable checkpoint is not a regular task file.
+        let linked = base.join("linked-target");
+        fs::write(&linked, &valid).unwrap();
+        std::os::unix::fs::symlink(&linked, &primary).unwrap();
+        assert!(read().is_err());
+        assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+        assert_eq!(fs::read_to_string(&linked).unwrap(), valid);
+        assert!(fs::symlink_metadata(&primary).unwrap().is_symlink());
+        fs::remove_file(&primary).unwrap();
+        fs::remove_file(&linked).unwrap();
+
+        // A broken legacy symlink is neither absence nor a valid task.
+        let target = base.join("missing-target");
+        std::os::unix::fs::symlink(&target, &legacy).unwrap();
+        assert!(read().is_err());
+        assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+        assert!(!target.exists());
+        assert!(fs::symlink_metadata(&legacy).unwrap().is_symlink());
+        fs::remove_file(&legacy).unwrap();
+    }
+    assert!(start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
     fs::remove_dir(&base).unwrap();
 }
 
@@ -1842,11 +1980,40 @@ impl TaskTarget {
         }
     }
 
+    fn capture_for_start(dimension: &str) -> std::io::Result<Self> {
+        let running = lock(&TASKS).running.get(dimension).cloned();
+        let saved = if running.is_none() {
+            start_checkpoint(dimension)?
+        } else {
+            None
+        };
+        Ok(Self {
+            dimension: dimension.to_owned(),
+            running,
+            saved,
+            trimming: trim::active(dimension),
+        })
+    }
+
     fn exists(&self) -> bool {
         self.running.is_some() || self.saved.is_some() || self.trimming.is_some()
     }
 
     fn current(&self) -> bool {
+        self.current_with(|dimension| self.saved == checkpoint_contents(dimension))
+    }
+
+    fn current_for_start(&self) -> bool {
+        self.current_with(|dimension| {
+            start_checkpoint_matches(
+                self.saved.as_deref(),
+                &task_file(dimension),
+                legacy_task_file(dimension).as_deref(),
+            )
+        })
+    }
+
+    fn current_with(&self, checkpoint_matches: impl FnOnce(&str) -> bool) -> bool {
         let current_trim = trim::active(&self.dimension);
         let same_trim = match (&self.trimming, current_trim) {
             (Some(expected), Some(current)) => Arc::ptr_eq(expected, &current),
@@ -1856,7 +2023,7 @@ impl TaskTarget {
         same_trim
             && match (&self.running, lock(&TASKS).running.get(&self.dimension)) {
                 (Some(expected), Some(live)) => Arc::ptr_eq(expected, live),
-                (None, None) => self.saved == checkpoint_contents(&self.dimension),
+                (None, None) => checkpoint_matches(&self.dimension),
                 _ => false,
             }
     }
@@ -2430,7 +2597,16 @@ impl Mod for Chunky {
                     return 0;
                 };
                 let targets: Vec<_> = task_worlds(api.world, (tag == START).then_some(name))
-                    .map(TaskTarget::capture)
+                    .filter_map(|dimension| match TaskTarget::capture_for_start(dimension) {
+                        Ok(target) => Some(target),
+                        Err(_) => {
+                            api.commands.feedback(
+                                &command,
+                                &format!("[Chunky] Can't verify the checkpoint for {dimension}."),
+                            );
+                            None
+                        }
+                    })
                     .filter(|target| {
                         if target.running.is_some() || target.trimming.is_some() {
                             api.commands.feedback(
@@ -2665,7 +2841,7 @@ fn start_tasks(
             done: 0,
             owner,
         };
-        let message = if !target.current() {
+        let message = if !target.current_for_start() {
             format!("[Chunky] The task for {name} changed. Run /chunky start again.")
         } else if launch(api.chunks, name, saved, configured.csv_name.clone()) {
             result = 1;
