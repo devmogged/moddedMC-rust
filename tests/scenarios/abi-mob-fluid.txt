@@ -1,0 +1,94 @@
+# Synthetic native mob environment: standing-fluid and current policy remain independent.
+# Supply only the built ABI fixture via -ModsDirectory, on a fresh disposable world.
+start
+await 20 abi_mob_fluid ready
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd weather clear 100000
+cmd forceload add 2992 2992 3055 3023
+await-cmd 30 ^Test passed && execute if loaded 3002 160 3002 if loaded 3042 160 3009 if loaded 3022 159 3012
+cmd fill 2998 158 2998 3054 166 3020 minecraft:air
+cmd fill 2998 159 2998 3054 159 3020 minecraft:stone
+# Shallow source lake, sealed at the four outside edges: feet can land on
+# the y=160.5 stable collision shape, or the ordinary y=160 floor.
+cmd fill 2999 160 2999 3011 160 2999 minecraft:stone
+cmd fill 2999 160 3016 3011 160 3016 minecraft:stone
+cmd fill 2999 160 3000 2999 160 3015 minecraft:stone
+cmd fill 3011 160 3000 3011 160 3015 minecraft:stone
+cmd fill 3000 160 3000 3010 160 3015 minecraft:water[level=0]
+await-cmd 15 ^Test passed && execute if block 3002 160 3002 minecraft:water[level=0] if block 3005 160 3002 minecraft:water[level=0] if block 3002 161 3002 minecraft:air
+# Two equal dry strips on the shared stone floor, no water.
+await-cmd 10 ^Test passed && execute if block 3022 159 3002 minecraft:stone if block 3022 160 3002 minecraft:air if block 3022 160 3006 minecraft:air
+# Identical four-wide shallow channels, with a source strip at their west end.
+cmd fill 3039 160 2999 3051 160 2999 minecraft:stone
+cmd fill 3039 160 3004 3051 160 3004 minecraft:stone
+cmd fill 3039 160 3000 3039 160 3003 minecraft:stone
+cmd fill 3051 160 3000 3051 160 3003 minecraft:stone
+cmd fill 3039 160 3007 3051 160 3007 minecraft:stone
+cmd fill 3039 160 3012 3051 160 3012 minecraft:stone
+cmd fill 3039 160 3008 3039 160 3011 minecraft:stone
+cmd fill 3051 160 3008 3051 160 3011 minecraft:stone
+cmd fill 3040 160 3000 3040 160 3003 minecraft:water[level=0]
+cmd fill 3040 160 3008 3040 160 3011 minecraft:water[level=0]
+await-cmd 30 ^Test passed && execute if block 3040 160 3001 minecraft:water[level=0] if block 3042 160 3001 minecraft:water[level=2] if block 3040 160 3009 minecraft:water[level=0] if block 3042 160 3009 minecraft:water[level=2]
+# Deep source pool for a separately authored submerged lift (normal lower
+# source cells have same-family water above and cannot be stood on).
+cmd fill 3019 158 3009 3026 158 3016 minecraft:stone
+cmd fill 3019 159 3009 3026 163 3009 minecraft:stone
+cmd fill 3019 159 3016 3026 163 3016 minecraft:stone
+cmd fill 3019 159 3010 3019 163 3015 minecraft:stone
+cmd fill 3026 159 3010 3026 163 3015 minecraft:stone
+cmd fill 3020 159 3010 3025 163 3015 minecraft:water[level=0]
+await-cmd 15 ^Test passed && execute if block 3022 159 3012 minecraft:water[level=0] if block 3022 160 3012 minecraft:water[level=0] if block 3022 163 3012 minecraft:water[level=0]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3035.5 160 3018.5
+# Actual logical kinds and vanilla controls, spawned above the water and dry floor.
+cmd summon abi_mob_fluid:stand 3002.5 162.5 3002.5 {Tags:["surface"],CustomName:"Surface",NoAI:1b,PersistenceRequired:1b}
+cmd summon abi_mob_fluid:no_push 3002.5 162.5 3007.5 {Tags:["surface_no_push"],CustomName:"NoPushFloor",NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:iron_golem 3002.5 162.5 3012.5 {Tags:["surface_vanilla"],CustomName:"VanillaFloor",NoAI:1b,PersistenceRequired:1b}
+cmd summon abi_mob_fluid:stand 3022.5 162.5 3002.5 {Tags:["dry"],CustomName:"DryStand",NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:iron_golem 3022.5 162.5 3006.5 {Tags:["dry_vanilla"],CustomName:"DryVanilla",NoAI:1b,PersistenceRequired:1b}
+wait 4
+# Inspect actual settled geometry before applying the same native eastward velocity.
+bot cmd fluid_surface_start
+await 10 mob fluid tag=0 passed=true
+wait 2
+bot cmd fluid_surface_moved
+await 10 mob fluid tag=1 passed=true
+# Source standing and current immunity are independently configured: a no-push
+# mob without the standing policy sees ordinary water contact on the floor.
+cmd summon abi_mob_fluid:no_push 3042.5 160 3001.5 {Tags:["flow_no_push"],CustomName:"FlowImmune",NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:iron_golem 3042.5 160 3009.5 {Tags:["flow_vanilla"],CustomName:"FlowVanilla",NoAI:1b,PersistenceRequired:1b}
+wait 6
+bot cmd fluid_flow_check
+await 10 mob fluid tag=2 passed=true
+# Normal submerged movement is unchanged; arm an explicit synthetic lifecycle
+# buoyancy policy and watch native movement rise from the bottom of the pool.
+cmd summon abi_mob_fluid:lift 3022.5 159.1 3012.5 {Tags:["submerged"],CustomName:"SubmergedLift",NoAI:1b,PersistenceRequired:1b}
+wait 2
+bot cmd fluid_lift_start
+await 10 mob fluid tag=3 passed=true
+await 10 mob fluid authored buoyancy armed at underwater y=
+wait 2
+bot cmd fluid_lift_check
+await 10 mob fluid tag=4 passed=true
+bot quit
+stop
+start
+await 20 abi_mob_fluid ready
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3035.5 160 3018.5
+await-cmd 20 ^Test passed && execute if loaded 3002 160 3002 if loaded 3042 160 3001
+wait 3
+bot cmd fluid_reload_check
+await 10 mob fluid tag=5 passed=true
+bot quit
+stop
+reject-log (?i)panicked at|\btrapped\b|failed to register|\[bot\].*(error|failed)|mob fluid tag=\d+ passed=false
