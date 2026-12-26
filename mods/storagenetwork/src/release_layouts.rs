@@ -20,3 +20,4 @@ pub(crate) const CABLE_UPGRADE_SLOTS: usize = 4;
 pub(crate) const CABLE_UPGRADE_LIMIT: u8 = 1;
 pub(crate) const CABLE_DEFAULT_FILTER_SLOTS: usize = 18;
 pub(crate) const CRADLE_HOLDERS: usize = 9;
+pub(crate) const CRADLE_HOLDER_LIMIT: u8 = 1;

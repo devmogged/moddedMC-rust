@@ -2,3 +2,4 @@
 pub(crate) const DISK_DRIVE_SLOTS: usize = 8;
 pub(crate) const DISK_INTERFACE_SLOTS: usize = 6;
 pub(crate) const INTERFACE_SLOTS: usize = 9;
+pub(crate) const PATTERN_SLOT_LIMIT: u8 = 1;

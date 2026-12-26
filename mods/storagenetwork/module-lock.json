@@ -14,9 +14,9 @@
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "da59c9a9fd658cc3af2a32e109d8a04ef29e79bdae644a5a73aa47fc8533d668"
+        "layouts-rules.json": "5949844924fbed49f1bc93765f68b897951ea5d4b28244a767ddd3cdbaa9b61b"
       },
-      "sha256": "09c36e54b96a8572c5a81a0407f6dd72c18158eef51b15c740aeb6b118468bfa"
+      "sha256": "e51d2f90e5f32013d6abc7774df8023dc766796f4195827e3038b7957adcc296"
     },
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
