@@ -374,6 +374,163 @@ class TestStructures(unittest.TestCase):
                 structures.stage(output, Release(override_path, normalize=False), broken, files)
             self.assertFalse(output.exists())
 
+    def test_generated_static_biomes_and_tags_are_exact_optional_and_required_leaves(self):
+        biome_rel = Path("crates/pumpkin-data/src/generated/biome.rs")
+        tag_rel = Path("crates/pumpkin-data/src/generated/tag.rs")
+        biome_bytes = (structures.ASSETS.parent / biome_rel).read_bytes()
+        tag_bytes = (structures.ASSETS.parent / tag_rel).read_bytes()
+        loader_rel = Path("crates/pumpkin-world/src/generation/worldgen_overrides.rs")
+        loader_bytes = (structures.ASSETS.parent / loader_rel).read_bytes()
+        fake = self.root / "engine"
+        assets = fake / "assets"
+        assets.mkdir(parents=True)
+        biome_source, tag_source = fake / biome_rel, fake / tag_rel
+        biome_source.parent.mkdir(parents=True)
+        biome_source.write_bytes(biome_bytes)
+        tag_source.write_bytes(tag_bytes)
+        loader_source = fake / loader_rel
+        loader_source.parent.mkdir(parents=True)
+        loader_source.write_bytes(loader_bytes)
+        # Unlike a raw data dump, a tracked generated engine does not need
+        # standalone Minecraft biome files in assets/datapack.
+        (self.root / "minecraft/worldgen/biome/plains.json").unlink()
+        rows = data()
+        members = [
+            "minecraft:plains", "#minecraft:has_structure/ruined_portal_standard",
+            dict(id="minecraft:desert", required=False),
+            dict(id="#c:is_floral", required=False),
+            dict(id="minecraft:not_a_biome", required=False),
+            dict(id="#c:not_a_biome_tag", required=False),
+            dict(id="demo:absent", required=False),
+        ]
+        rows["tags/worldgen/biome/temperate.json"]["values"] = members
+        release = self.jar("generated-biomes.jar", rows)
+        plains = "minecraft/worldgen/biome/plains.json"
+        desert = "minecraft/worldgen/biome/desert.json"
+        portal = "minecraft/tags/worldgen/biome/has_structure/ruined_portal_standard.json"
+        floral = "c/tags/worldgen/biome/is_floral.json"
+        with patch.object(structures, "ASSETS", assets):
+            biomes = structures.native_biome_registry()
+            tags, tag_digest = structures.native_biome_tag_registry(biomes)
+            self.assertIn("minecraft:plains", biomes[0])
+            self.assertIn("minecraft:desert", biomes[0])
+            self.assertIn("minecraft:has_structure/ruined_portal_standard", tags)
+            self.assertIn("c:is_floral", tags)
+            report, files = structures.inspect(release)
+            row, = report["sets"]
+            self.assertNotIn("review", row)
+            self.assertEqual(set(row["engine"]), {plains, desert, portal, floral})
+            provenance = hashlib.sha256(biome_bytes).digest() + hashlib.sha256(loader_bytes).digest()
+            for path in (plains, desert):
+                self.assertEqual(report["engine_resources"][path], hashlib.sha256(provenance).hexdigest())
+            for path in (portal, floral):
+                self.assertEqual(report["engine_resources"][path], tag_digest)
+            dest = self.root / "generated-biomes.zip"
+            structures.stage(dest, release, report, files)
+            with zipfile.ZipFile(dest) as archive:
+                self.assertTrue(all("data/" + path not in archive.namelist()
+                                    for path in row["engine"]))
+            # Actual generated lookup grammar is line-ending independent,
+            # while the receipt still binds exact source bytes.
+            pinned_sources = ((biome_source, biome_bytes), (tag_source, tag_bytes),
+                              (loader_source, loader_bytes))
+            for source, original in pinned_sources:
+                source.write_bytes(original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+            crlf, crlf_files = structures.inspect(release)
+            self.assertNotIn("review", crlf["sets"][0])
+            self.assertEqual(set(crlf["sets"][0]["engine"]), {plains, desert, portal, floral})
+            structures.stage(self.root / "generated-biomes-crlf.zip", release, crlf, crlf_files)
+            for source, original in pinned_sources:
+                source.write_bytes(original)
+            # Each generated data file belongs to the typed tag receipt.
+            for source, original in pinned_sources:
+                source.write_bytes(original + b"\n")
+                dest = self.root / ("changed-" + source.name + ".zip")
+                with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                    structures.stage(dest, release, report, files)
+                self.assertFalse(dest.exists())
+                source.write_bytes(original)
+
+            # A present authored override is traversed, not replaced by a
+            # generated tag even when it is also a known native tag.
+            override = json.dumps(dict(values=["minecraft:plains"])).encode()
+            override_path = self.root / "overridden-generated-tag.jar"
+            with zipfile.ZipFile(override_path, "w") as archive:
+                for path, value in rows.items():
+                    archive.writestr("data/demo/" + path, value if isinstance(value, bytes) else json.dumps(value))
+                archive.writestr("data/" + floral, override)
+            replacement = Release(override_path, normalize=False)
+            replaced, files = structures.inspect(replacement)
+            row, = replaced["sets"]
+            self.assertNotIn("review", row)
+            self.assertIn(floral, row["resources"])
+            self.assertNotIn(floral, row["engine"])
+            dest = self.root / "authored-generated-tag.zip"
+            structures.stage(dest, replacement, replaced, files)
+            with zipfile.ZipFile(dest) as archive:
+                self.assertEqual(archive.read("data/" + floral), override)
+
+            # Optional known source override missing from --port is review,
+            # not permission to substitute its generated default.
+            port = self.root / "generated-biome-port"
+            for path, (_, data_bytes) in replacement.data.items():
+                if path == floral:
+                    continue
+                local = port / "resources/data" / path
+                local.parent.mkdir(parents=True, exist_ok=True)
+                local.write_bytes(data_bytes)
+            omitted, _ = structures.inspect(replacement, port=port)
+            row, = omitted["sets"]
+            self.assertEqual(row["review"][floral], "missing definition")
+            self.assertNotIn(floral, row["engine"])
+            local = port / "resources/data" / floral
+            local.parent.mkdir(parents=True, exist_ok=True)
+            local.write_bytes(override)
+            restored, _ = structures.inspect(replacement, port=port)
+            self.assertNotIn("review", restored["sets"][0])
+            self.assertIn(floral, restored["sets"][0]["resources"])
+
+            members.append("#minecraft:not_a_biome_tag")
+            unknown, _ = structures.inspect(self.jar("required-unknown-generated-tag.jar", rows))
+            self.assertIn("unavailable engine resource",
+                          unknown["sets"][0]["review"]["demo/tags/worldgen/biome/temperate.json"])
+            members.pop()
+            # A changed lookup or internally inconsistent ID table cannot
+            # attest even the optional generated membership.
+            self.assertIn(b".map(|idx| Self::ALL[idx])", biome_bytes)
+            biome_source.write_bytes(biome_bytes.replace(
+                b".map(|idx| Self::ALL[idx])", b".map(|idx| Self::ALL[0])", 1))
+            invalid, _ = structures.inspect(release)
+            self.assertIn("invalid pinned engine static biome registry",
+                          invalid["sets"][0]["review"]["demo/tags/worldgen/biome/temperate.json"])
+            biome_source.write_bytes(biome_bytes)
+            self.assertIn(b"Biome::from_name(entry)", loader_bytes)
+            loader_source.write_bytes(loader_bytes.replace(b"Biome::from_name(entry)",
+                                                            b'Biome::from_name("plains")', 1))
+            invalid, _ = structures.inspect(release)
+            self.assertIn("invalid pinned engine static biome fallback",
+                          invalid["sets"][0]["review"]["demo/tags/worldgen/biome/temperate.json"])
+            loader_source.write_bytes(loader_bytes)
+            self.assertIn(b"RegistryKey::WorldgenBiome => &WORLDGENBIOME_TAGS,", tag_bytes)
+            tag_source.write_bytes(tag_bytes.replace(
+                b"RegistryKey::WorldgenBiome => &WORLDGENBIOME_TAGS,",
+                b"RegistryKey::WorldgenBiome => &WORLDGENSTRUCTURE_TAGS,", 1))
+            invalid, _ = structures.inspect(release)
+            self.assertIn("invalid pinned engine static biome tag registry",
+                          invalid["sets"][0]["review"]["demo/tags/worldgen/biome/temperate.json"])
+            tag_source.write_bytes(tag_bytes)
+            marker = b"pub const MINECRAFT_HAS_STRUCTURE_RUINED_PORTAL_STANDARD: Tag = ("
+            offset = tag_bytes.index(marker)
+            end = tag_bytes.index(b"pub const ", offset + len(marker))
+            definition = tag_bytes[offset:end]
+            self.assertIn(b"3u16, 4u16", definition)
+            tag_source.write_bytes(tag_bytes[:offset] + definition.replace(
+                b"3u16, 4u16", b"2u16, 4u16", 1) + tag_bytes[end:])
+            invalid, _ = structures.inspect(release)
+            self.assertIn("invalid pinned engine static biome tag registry",
+                          invalid["sets"][0]["review"]["demo/tags/worldgen/biome/temperate.json"])
+            tag_source.write_bytes(tag_bytes)
+
     def test_minecraft_update_and_shared_dependency_reassignment(self):
         rows = data()
         rows["worldgen/structure_set/second.json"] = dict(
