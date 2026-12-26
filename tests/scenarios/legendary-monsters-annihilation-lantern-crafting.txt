@@ -1,0 +1,164 @@
+# Legendary Monsters 2.2.4: ordinary paid Annihilation Lantern acquisition.
+# Exact checked-in shaped recipe: two Enderstone and two bottles -> four lanterns.
+# Bottles are only crafting inputs. Never select or use them. No effect/attack/visual claim.
+# Run with MODDEDMC_BOT_HARNESS=1 for actual block action acknowledgments.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 120 1024
+cmd fill 1025 119 1024 1038 119 1038 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1025 120 1024 1038 125 1038 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd setblock 1027 120 1028 minecraft:crafting_table
+await-cmd 10 \blantern_table_ready$ && execute if block 1027 120 1028 minecraft:crafting_table if block 1029 119 1026 minecraft:stone if block 1029 120 1026 minecraft:air run say lantern_table_ready
+botstart lampmaker
+await 30 \[bot\] joined as lampmaker
+cmd gamemode survival lampmaker
+cmd tp lampmaker 1027.5 120 1026.5 0 25
+await 15 \[bot\] teleported to .*1027\.5.*1026\.5
+cmd clear lampmaker
+cmd item replace entity lampmaker hotbar.0 with legendary_monsters:enderstone 2
+cmd item replace entity lampmaker hotbar.1 with legendary_monsters:bottle_of_annihilation 2
+bot hotbar 8
+await-cmd 15 \blantern_paid_inputs$ && execute if entity @a[name=lampmaker,gamemode=survival,nbt={SelectedItemSlot:8,Inventory:[{Slot:0b,id:"legendary_monsters:enderstone",count:2},{Slot:1b,id:"legendary_monsters:bottle_of_annihilation",count:2}]}] unless data entity lampmaker Inventory[{Slot:8b}] unless data entity lampmaker Inventory[{id:"legendary_monsters:annihilation_lantern"}] run say lantern_paid_inputs
+await-cmd 10 ^Found 2 matching item\(s\) on player lampmaker$ && clear lampmaker legendary_monsters:enderstone 0
+await-cmd 10 ^Found 2 matching item\(s\) on player lampmaker$ && clear lampmaker legendary_monsters:bottle_of_annihilation 0
+await-cmd 10 \blantern_no_loose_start$ && execute positioned 1027.5 120 1026.5 unless entity @e[type=minecraft:item,distance=..8] run say lantern_no_loose_start
+bot look 0 25
+await 15 \[bot\] did: look 0 25$
+bot use 1027 120 1028 north
+await 10 ^\[bot\] block ack 1$
+bot expect inventory-within 12 menu 46
+await 20 ^\[bot\] expect inventory ok menu 46$
+bot expect inventory-within 12 slot 37 legendary_monsters:enderstone 2
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:enderstone 2$
+bot expect inventory-within 12 slot 38 legendary_monsters:bottle_of_annihilation 2
+await 20 ^\[bot\] expect inventory ok slot 38 legendary_monsters:bottle_of_annihilation 2$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+# Only three of the four required ingredients: no output, even on a real result click.
+bot inventory-click 37 left
+await 20 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 cursor legendary_monsters:enderstone 2
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:enderstone 2$
+bot inventory-click 1 right
+await 20 ^\[bot\] did: inventory-click 1 right$
+bot expect inventory-within 12 slot 1 legendary_monsters:enderstone 1
+await 20 ^\[bot\] expect inventory ok slot 1 legendary_monsters:enderstone 1$
+bot inventory-click 5 right
+await 20 ^\[bot\] did: inventory-click 5 right$
+bot expect inventory-within 12 slot 5 legendary_monsters:enderstone 1
+await 20 ^\[bot\] expect inventory ok slot 5 legendary_monsters:enderstone 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 37 (?:minecraft:)?air 0$
+bot inventory-click 38 left
+await 20 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 cursor legendary_monsters:bottle_of_annihilation 2
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:bottle_of_annihilation 2$
+bot inventory-click 2 right
+await 20 ^\[bot\] did: inventory-click 2 right$
+bot expect inventory-within 12 slot 2 legendary_monsters:bottle_of_annihilation 1
+await 20 ^\[bot\] expect inventory ok slot 2 legendary_monsters:bottle_of_annihilation 1$
+bot expect inventory-within 12 cursor legendary_monsters:bottle_of_annihilation 1
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:bottle_of_annihilation 1$
+bot inventory-click 38 left
+await 20 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 slot 38 legendary_monsters:bottle_of_annihilation 1
+await 20 ^\[bot\] expect inventory ok slot 38 legendary_monsters:bottle_of_annihilation 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 4 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 1 legendary_monsters:enderstone 1
+await 20 ^\[bot\] expect inventory ok slot 1 legendary_monsters:enderstone 1$
+bot expect inventory-within 12 slot 5 legendary_monsters:enderstone 1
+await 20 ^\[bot\] expect inventory ok slot 5 legendary_monsters:enderstone 1$
+bot expect inventory-within 12 slot 2 legendary_monsters:bottle_of_annihilation 1
+await 20 ^\[bot\] expect inventory ok slot 2 legendary_monsters:bottle_of_annihilation 1$
+bot expect inventory-within 12 slot 38 legendary_monsters:bottle_of_annihilation 1
+await 20 ^\[bot\] expect inventory ok slot 38 legendary_monsters:bottle_of_annihilation 1$
+await-cmd 10 \blantern_missing_input_refused$ && execute if data entity lampmaker Inventory[{Slot:1b,id:"legendary_monsters:bottle_of_annihilation",count:1}] unless data entity lampmaker Inventory[{id:"legendary_monsters:annihilation_lantern"}] run say lantern_missing_input_refused
+# Add the missing second bottle on the real grid and take exactly one recipe output.
+bot inventory-click 38 left
+await 20 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 cursor legendary_monsters:bottle_of_annihilation 1
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:bottle_of_annihilation 1$
+bot inventory-click 4 right
+await 20 ^\[bot\] did: inventory-click 4 right$
+bot expect inventory-within 12 slot 4 legendary_monsters:bottle_of_annihilation 1
+await 20 ^\[bot\] expect inventory ok slot 4 legendary_monsters:bottle_of_annihilation 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 38 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 legendary_monsters:annihilation_lantern 4
+await 20 ^\[bot\] expect inventory ok slot 0 legendary_monsters:annihilation_lantern 4$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor legendary_monsters:annihilation_lantern 4
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:annihilation_lantern 4$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 2 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 4 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 5 (?:minecraft:)?air 0$
+bot inventory-click 37 left
+await 20 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 slot 37 legendary_monsters:annihilation_lantern 4
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:annihilation_lantern 4$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await-cmd 10 \blantern_craft_committed$ && execute if entity @a[name=lampmaker,gamemode=survival,nbt={Inventory:[{Slot:0b,id:"legendary_monsters:annihilation_lantern",count:4}]}] unless data entity lampmaker Inventory[{id:"legendary_monsters:enderstone"}] unless data entity lampmaker Inventory[{id:"legendary_monsters:bottle_of_annihilation"}] run say lantern_craft_committed
+await-cmd 10 ^Found 4 matching item\(s\) on player lampmaker$ && clear lampmaker legendary_monsters:annihilation_lantern 0
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+bot expect inventory-within 12 slot 36 legendary_monsters:annihilation_lantern 4
+await 20 ^\[bot\] expect inventory ok slot 36 legendary_monsters:annihilation_lantern 4$
+await-cmd 10 \blantern_closed_custody$ && execute if data entity lampmaker Inventory[{Slot:0b,id:"legendary_monsters:annihilation_lantern",count:4}] unless data entity lampmaker Inventory[{id:"legendary_monsters:enderstone"}] unless data entity lampmaker Inventory[{id:"legendary_monsters:bottle_of_annihilation"}] run say lantern_closed_custody
+# Ordinary placement spends one of the four real outputs; both block and remaining stack save.
+bot hotbar 0
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if data entity lampmaker {SelectedItemSlot:0}
+bot look -90 39
+await 15 ^\[bot\] did: look -90 39$
+bot place 1029 119 1026 up
+await 10 ^\[bot\] block ack 2$
+await-cmd 15 \blantern_placed$ && execute if block 1029 120 1026 legendary_monsters:annihilation_lantern if entity @a[name=lampmaker,gamemode=survival,nbt={Inventory:[{Slot:0b,id:"legendary_monsters:annihilation_lantern",count:3}]}] run say lantern_placed
+await-cmd 10 ^Found 3 matching item\(s\) on player lampmaker$ && clear lampmaker legendary_monsters:annihilation_lantern 0
+await-cmd 10 \blantern_no_loose_final$ && execute positioned 1027.5 120 1026.5 unless entity @e[type=minecraft:item,distance=..8] run say lantern_no_loose_final
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+botstart lampmaker
+await 30 \[bot\] joined as lampmaker
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1029 120 1026
+await-cmd 15 \blantern_cold_custody$ && execute if block 1029 120 1026 legendary_monsters:annihilation_lantern if entity @a[name=lampmaker,gamemode=survival,nbt={Inventory:[{Slot:0b,id:"legendary_monsters:annihilation_lantern",count:3}]}] unless data entity lampmaker Inventory[{id:"legendary_monsters:enderstone"}] unless data entity lampmaker Inventory[{id:"legendary_monsters:bottle_of_annihilation"}] run say lantern_cold_custody
+await-cmd 10 ^Found 3 matching item\(s\) on player lampmaker$ && clear lampmaker legendary_monsters:annihilation_lantern 0
+bot expect inventory-within 12 slot 36 legendary_monsters:annihilation_lantern 3
+await 20 ^\[bot\] expect inventory ok slot 36 legendary_monsters:annihilation_lantern 3$
+await-cmd 10 \blantern_no_loose_cold$ && execute positioned 1027.5 120 1026.5 unless entity @e[type=minecraft:item,distance=..8] run say lantern_no_loose_cold
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|unknown item
