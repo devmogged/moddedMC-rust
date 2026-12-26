@@ -260,6 +260,107 @@ jobs:
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
+      - name: Verify Ambusher attacker retaliation on old and corrected stock packages
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 4956 && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 20
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          APP_CANDIDATE: e0d1fd01ad859c46d11e39f8a1148d07c4ff4bd0
+          APP_BASE: 8cbce85135b387f0a90b6828058dbc80517b2f5d
+          APP_PIN: 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          merge_head=$(git rev-parse HEAD)
+          old_engine=$(git -C engine/pumpkin rev-parse HEAD)
+          git fetch --no-tags --no-recurse-submodules --depth=2 origin "$PR_HEAD"
+          test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse "$PR_HEAD^")" = "$APP_CANDIDATE"
+          test "$(git diff --name-only "$APP_CANDIDATE" "$PR_HEAD")" = ".github/workflows/ci.yml"
+          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$APP_BASE"
+          test "$(git rev-parse FETCH_HEAD)" = "$APP_BASE"
+          test "$(git diff --name-only "$APP_BASE" "$APP_CANDIDATE" | LC_ALL=C sort)" = "$(printf '%s\n' mods/legendary-monsters/src/encounters.rs tests/scenarios/legendary-monsters-incoming-damage.txt)"
+          test "$(git rev-parse "$APP_BASE:engine/pumpkin")" = "$APP_PIN"
+          test "$(git rev-parse "$APP_CANDIDATE:engine/pumpkin")" = "$APP_PIN"
+          git checkout --detach "$APP_CANDIDATE"
+          trap 'git -C engine/pumpkin checkout --detach "$old_engine"; git checkout --detach "$merge_head"' EXIT
+          test "$(git rev-parse HEAD)" = "$APP_CANDIDATE"
+          git -C engine/pumpkin fetch --no-tags --no-recurse-submodules --depth=1 https://github.com/devmogged/mmc-engine.git "$APP_PIN"
+          test "$(git -C engine/pumpkin rev-parse FETCH_HEAD)" = "$APP_PIN"
+          git -C engine/pumpkin checkout --detach "$APP_PIN"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$APP_PIN"
+          echo "Exact old app=$APP_BASE candidate=$APP_CANDIDATE workflow_head=$PR_HEAD engine=$APP_PIN"
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          host="$PWD/engine/target/debug/pack-dev"
+          bot="$PWD/engine/target/debug/moddedmc-bot"
+          sha256sum "$host" "$bot"
+          # Both normal packages use only their tracked source; no original assets or overlay.
+          mkdir -p "$PWD/target"
+          proof=$(mktemp -d "$PWD/target/ambusher-reflection.XXXXXX")
+          mkdir "$proof/old" "$proof/new"
+          git checkout --detach "$APP_BASE"
+          test "$(git rev-parse HEAD)" = "$APP_BASE"
+          cargo build --locked --profile pack -p legendary-monsters
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate legendary-monsters -OutDir "$proof/old"
+          git diff --exit-code -- Cargo.lock engine/Cargo.lock
+          git checkout --detach "$APP_CANDIDATE"
+          test "$(git rev-parse HEAD)" = "$APP_CANDIDATE"
+          cargo build --locked --profile pack -p legendary-monsters
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate legendary-monsters -OutDir "$proof/new"
+          git diff --exit-code -- Cargo.lock engine/Cargo.lock
+          sha256sum "$proof/old/legendary-monsters.mmc" "$proof/new/legendary-monsters.mmc"
+          if cmp -s "$proof/old/legendary-monsters.mmc" "$proof/new/legendary-monsters.mmc"; then
+            echo "Old and candidate archives unexpectedly identical" >&2
+            exit 1
+          fi
+          candidate=tests/scenarios/legendary-monsters-incoming-damage.txt
+          # Both fixtures share exact frozen clock, registered types, denied arrow/trident,
+          # accepted magic damage and all direct/ordinary/Guardian controls.
+          # Only the Ambusher causing-source final expected HP differs.
+          python3 - "$candidate" "$proof/old-case.txt" <<'PY'
+          import sys
+          from pathlib import Path
+          candidate, old = map(Path, sys.argv[1:])
+          source = candidate.read_text(encoding="utf-8")
+          check = r"await-cmd 8 following entity data: 6f$ && data get entity @e[tag=ambusher_source,limit=1] Health"
+          if source.count(check) != 1:
+              raise SystemExit("Expected exactly one Ambusher causing-source HP assertion")
+          result = source.replace(check, check.replace("6f$", "10f$"))
+          if len(source.splitlines()) != len(result.splitlines()) or sum(a != b for a, b in zip(source.splitlines(), result.splitlines())) != 1:
+              raise SystemExit("Old fixture must differ only in causing-source final health")
+          old.write_text(result, encoding="utf-8")
+          PY
+          failed=0
+          for case in old new; do
+            case "$case" in
+              old) scenario="$proof/old-case.txt"; which=old; port=30411 ;;
+              new) scenario="$candidate"; which=new; port=30415 ;;
+            esac
+            run="run/ci-ambusher-reflection-$case"
+            test ! -e "$run"
+            if pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$scenario" -RunDir "$run" -Port "$port" -Seed 42 -ModsDirectory "$proof/$which" -RequiredMmcCount 1 -NoCache -FailFast -Keep -Exe "$host" -BotExe "$bot"; then
+              echo "Ambusher reflection $case passed"
+            else
+              code=$?
+              failed=1
+              echo "Ambusher reflection $case failed (exit $code)" >&2
+            fi
+            if cmp -s "$proof/$which/legendary-monsters.mmc" "$run/mods/legendary-monsters.mmc"; then
+              sha256sum "$run/mods/legendary-monsters.mmc"
+            else
+              failed=1
+              echo "Ambusher reflection $case staged archive differs or is absent" >&2
+            fi
+            if test -f "$run/scenario.log"; then
+              sha256sum "$run/scenario.log"
+            else
+              failed=1
+              echo "Ambusher reflection $case raw receipt missing" >&2
+            fi
+          done
+          exit "$failed"
+
       - name: Verify Alex's Mobs combat against the matching server
         if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-combat-carrier-parity' && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 20
