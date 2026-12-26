@@ -124,6 +124,22 @@ pub fn require_defaults_with_removals() -> Result<ItemDefaultsWithRemovals, Inte
     unsafe { require_interface(abi::ITEM_DEFAULTS, 1) }.map(ItemDefaultsWithRemovals)
 }
 
+/// Registered-drink finish policy: fixed potion contents and completion-time use statistic. Does not change custody.
+#[derive(Clone, Copy)]
+pub struct FixedPotionFinish(&'static abi::ItemDefaultsV1FixedPotion);
+
+pub fn require_fixed_potion_finish() -> Result<FixedPotionFinish, InterfaceUnavailable> {
+    // SAFETY: require the full extended size; old hosts are refused.
+    unsafe { require_interface(abi::ITEM_DEFAULTS, 1) }.map(FixedPotionFinish)
+}
+
+impl FixedPotionFinish {
+    pub fn register(self, reg: &mut Registry<'_>, item: &str) -> Result<(), RegistrationError> {
+        // SAFETY: the staged registration and item ID are borrowed only for this call.
+        RegistrationError::from_code(unsafe { (self.0.fixed_potion)(reg.reg, s(item)) })
+    }
+}
+
 impl ItemDefaultsWithRemovals {
     /// Register a standalone item with explicit default overrides and removals.
     pub fn add_item(

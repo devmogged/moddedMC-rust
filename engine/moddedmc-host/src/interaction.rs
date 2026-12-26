@@ -1764,6 +1764,10 @@ const DATA_KEY: &str = "moddedmc:data";
 struct ItemUse;
 
 impl ItemBehaviour for ItemUse {
+    fn fixed_potion_at_hand_finish(&self, item: u16) -> bool {
+        crate::content::fixed_potion_at_hand_finish(item)
+    }
+
     fn vaporize_bucket(&self, item: &Item, world: &World, position: BlockPos) -> bool {
         let Some(callback) = crate::content::fluid_bucket_vaporize(item.registry_key) else {
             return false;
