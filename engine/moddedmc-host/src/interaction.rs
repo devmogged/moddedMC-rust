@@ -1967,6 +1967,11 @@ impl ItemBehaviour for ItemUse {
             Some(&mut other),
             None,
             |held, other| {
+                let _locale_request = if phase == abi::ITEM_USE_START {
+                    crate::native::LocaleRequest::for_player(player)
+                } else {
+                    crate::native::LocaleRequest::inactive()
+                };
                 // SAFETY: both stacks are disjoint locals and the other values are borrowed for this call.
                 unsafe {
                     match callback {
@@ -4142,6 +4147,7 @@ pub fn use_mob(
             target: HandTarget::Entity(ptr::from_ref(mob.get_entity())),
         }),
     }));
+    let _locale_request = crate::native::LocaleRequest::for_player(player);
     // SAFETY: the world, player, stack, mob and context outlive this synchronous callback.
     let result = unsafe {
         callback(

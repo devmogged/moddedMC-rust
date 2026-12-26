@@ -347,6 +347,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_food` | v1, v2, v3, v4, v5 | `describe_consumable`, `finish_consumable_archive` |
 | [moddedmc:player_hand_wear](#player-hand-wear-moddedmcplayer_hand_wear-v1) | v1 | `damage` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
+| [moddedmc:player_locale](#active-reader-language-moddedmcplayer_locale-v1) | v1 | `read` |
 | [moddedmc:player_pair_slots](#paired-player-slots-moddedmcplayer_pair_slots-v1) | v1 | `compare` |
 | [moddedmc:player_slot_outputs](#physical-player-slot-outputs-moddedmcplayer_slot_outputs-v1) | v1 | `replace` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
@@ -2251,6 +2252,10 @@ the same-world interface, with empty bytes representing an empty slot. A
 stale preimage, unavailable player, incompatible save, or active staged hand
 use rejects the operation without publishing either inventory replacement.
 The SDK entry point is `player_transactions::require_cross_world_player_pair_slots`.
+
+## Active reader language (`moddedmc:player_locale` v1)
+
+A mod displaying a book can call `Player::locale()` during that player's item use, use on a mob, or menu click. The host returns at most 16 canonical ASCII bytes from the current client's language setting. This optional table cannot enumerate players, look up another player's language, or recover an earlier request. Older hosts return no value; callers can keep their existing default language.
 
 ## Menu layout (`moddedmc:menu_layout` v1)
 

@@ -359,8 +359,12 @@ impl HeadlessBot {
             Err(std::env::VarError::NotPresent) => 4,
             Err(error) => return Err(error.to_string()),
         };
+        let locale = std::env::var("MODDEDMC_BOT_LOCALE").unwrap_or_else(|_| "en_us".to_owned());
+        if locale.is_empty() || locale.len() > 16 || !locale.is_ascii() {
+            return Err("MODDEDMC_BOT_LOCALE must fit the 16-byte client setting".into());
+        }
         self.send_packet(&SClientInformationConfig {
-            locale: "en_us",
+            locale: &locale,
             view_distance,
             chat_mode: VarInt(0),
             chat_colors: true,

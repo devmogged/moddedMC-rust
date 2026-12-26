@@ -129,7 +129,12 @@ fn fallback(entry: &Entry, target: Option<Entity<'_>>) -> String {
 }
 
 fn show(player: &Player<'_>, action: &str, target: Option<Entity<'_>>) {
-    if let Some(menu) = BOOK.menu(action, |_| Visibility::Hidden, |e| fallback(e, target)) {
+    if let Some(menu) = BOOK.menu_localized(
+        action,
+        player.locale().as_deref(),
+        |_| Visibility::Hidden,
+        |e| fallback(e, target),
+    ) {
         player.show_menu(&menu);
     }
 }
