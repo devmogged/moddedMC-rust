@@ -34,6 +34,14 @@ fn pressed_directions(pressed: i32) -> impl Iterator<Item = usize> {
         .filter_map(move |(direction, key)| (pressed & key != 0).then_some(direction))
 }
 
+/// The two input sources share one observed edge per direction and server tick.
+/// A consumed double tap cannot become a new first tap via a duplicate packet.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct DodgeTap {
+    pending: Option<u64>,
+    last_edge: Option<u64>,
+}
+
 #[derive(Default)]
 struct Movement {
     last_seen: u64,
@@ -43,14 +51,14 @@ struct Movement {
     peak: Option<f64>,
     flight: bool,
     boost_until: u64,
-    taps: [Option<u64>; 4],
+    taps: [DodgeTap; 4],
     dodge_until: u64,
     immune_until: u64,
 }
 
 impl Movement {
     fn clear_disabled_dodge(&mut self) {
-        self.taps = [None; 4];
+        self.taps = [DodgeTap::default(); 4];
         self.dodge_until = 0;
         self.immune_until = 0;
     }
@@ -60,7 +68,7 @@ impl Movement {
         if settings.is_none() {
             self.clear_disabled_dodge();
         } else if !tempest {
-            self.taps = [None; 4];
+            self.taps = [DodgeTap::default(); 4];
             self.immune_until = 0;
         }
         settings
@@ -142,15 +150,19 @@ fn dodge_velocity(
     [x * speed, y, z * speed]
 }
 
-fn double_tap(last: &mut Option<u64>, now: u64) -> bool {
-    if *last == Some(now) {
+fn double_tap(tap: &mut DodgeTap, now: u64) -> bool {
+    if tap.last_edge == Some(now) {
         return false;
     }
-    if last.is_some_and(|then| now.saturating_sub(then) <= TAP_WINDOW) {
-        *last = None;
+    tap.last_edge = Some(now);
+    if tap
+        .pending
+        .is_some_and(|then| now > then && now - then <= TAP_WINDOW)
+    {
+        tap.pending = None;
         true
     } else {
-        *last = Some(now);
+        tap.pending = Some(now);
         false
     }
 }
@@ -326,7 +338,7 @@ pub fn tick(world: World<'_>, now: u64) {
                     try_dodge(world, player, view, s, direction, now, settings);
                 }
             } else {
-                s.taps = [None; 4];
+                s.taps = [DodgeTap::default(); 4];
             }
             drop(states);
             if landing {
@@ -766,6 +778,27 @@ mod dodge_settings_tests {
     }
 
     #[test]
+    fn duplicate_on_the_consumed_tick_cannot_start_an_extra_zero_cooldown_dodge() {
+        let mut tap = DodgeTap::default();
+        assert!(!double_tap(&mut tap, 10));
+        assert!(!double_tap(&mut tap, 10));
+        assert!(double_tap(&mut tap, 11));
+        assert!(!double_tap(&mut tap, 11));
+        assert!(!double_tap(&mut tap, 12));
+        assert!(!double_tap(&mut tap, 12));
+        assert!(double_tap(&mut tap, 13));
+
+        // A distinct direction retains its own edges. An expired pending edge
+        // cannot activate a dodge even if a second input arrives subsequently.
+        let mut other = DodgeTap::default();
+        assert!(!double_tap(&mut other, 12));
+        assert!(double_tap(&mut other, 13));
+        assert!(!double_tap(&mut tap, 20));
+        assert!(!double_tap(&mut tap, 25));
+        assert!(double_tap(&mut tap, 26));
+    }
+
+    #[test]
     fn disabled_dodge_does_not_clear_other_armor_movement() {
         let mut state = Movement {
             keys: PLAYER_INPUT_JUMP | PLAYER_INPUT_FORWARD,
@@ -775,12 +808,15 @@ mod dodge_settings_tests {
             peak: Some(20.0),
             flight: true,
             boost_until: 80,
-            taps: [Some(3); 4],
+            taps: [DodgeTap {
+                pending: Some(3),
+                last_edge: Some(3),
+            }; 4],
             dodge_until: 33,
             immune_until: 11,
         };
         state.clear_disabled_dodge();
-        assert_eq!(state.taps, [None; 4]);
+        assert_eq!(state.taps, [DodgeTap::default(); 4]);
         assert_eq!(state.dodge_until, 0);
         assert_eq!(state.immune_until, 0);
         assert_eq!(state.keys, PLAYER_INPUT_JUMP | PLAYER_INPUT_FORWARD);

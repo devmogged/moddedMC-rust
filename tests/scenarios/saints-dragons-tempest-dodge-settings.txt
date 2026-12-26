@@ -6,17 +6,23 @@ start
 expect loaded saints-dragons
 botstart tester
 await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=creative]
 bot physics manual
 await 10 \[bot\] did: physics manual
 cmd gamerule minecraft:spawn_mobs false
 cmd difficulty normal
 cmd gamerule minecraft:natural_health_regeneration false
-cmd forceload add 1024 1024
-await-cmd 30 ^Test passed$ && execute if loaded 1027 120 1027
-cmd fill 1024 119 1039 119 1039 minecraft:stone
-cmd fill 1024 120 1039 124 1039 minecraft:air
-cmd tp tester 1027.5 120 1027.5 0 0
-await 10 \[bot\] teleported to Vector3 .*y: 120\.0
+cmd forceload add 1016 1016 1047 1047
+await-cmd 45 ^Test passed$ && execute if loaded 1016 300 1016 if loaded 1047 300 1047
+cmd fill 1016 299 1016 1047 299 1047 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1016 300 1016 1047 307 1047 minecraft:air
+await 30 Successfully filled|No blocks were filled
+await-cmd 15 ^Test passed$ && execute if block 1031 299 1031 minecraft:stone if block 1031 300 1031 minecraft:air if block 1031 301 1031 minecraft:air
+cmd tp tester 1031.5 300 1031.5 0 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1031\.5, y: 300\.0, z: 1031\.5 \}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,x=1031.5,y=300,z=1031.5,distance=..0.2]
 cmd item replace entity tester armor.head with saintsdragons:blood_tempest_helmet
 cmd item replace entity tester armor.chest with saintsdragons:blood_tempest_chestplate
 cmd item replace entity tester armor.legs with saintsdragons:blood_tempest_leggings
