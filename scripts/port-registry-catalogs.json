@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "catalogs": {
+    "cataclysm": {
+      "namespace": "cataclysm",
+      "slug": "l_enders-cataclysm",
+      "release": "3.33",
+      "release_id": "PsPYpoCC",
+      "file": "scripts/registry-catalogs/cataclysm-3.33.json",
+      "sha256": "485e95fb6fa388d8f6b858664b107a924975a565d620601b71e8338ec3c87508",
+      "source": {
+        "kind": "public-literal-registry-source",
+        "repository": "lender544/new1.20.1",
+        "revision": "025834103d897b723de7e56b890313949606bb98",
+        "version_blob": "0cfe39fb4a5e431e441c499e1a138b5498da89a8",
+        "registry_blobs": {
+          "block": "6c41ae9f3356d470293fb6486813935ba427f3ee",
+          "item": "bd09b758f1e217a52a42b5207330655822cdf624",
+          "entity": "679845dda69e95c66619fdfbe7b25950dcad556a"
+        }
+      }
+    },
+    "legendary_monsters": {
+      "namespace": "legendary_monsters",
+      "slug": "legendary-monsters",
+      "release": "2.2.4",
+      "release_id": "zkH9rSlF",
+      "file": "mods/legendary-monsters/catalog/registries-2.2.4.json",
+      "sha256": "d0ae7d40d0391da567868ab04d2e3c92dd46712c7140fbb90fb99322b781e75b",
+      "source": {
+        "kind": "existing-release-catalog",
+        "repository": "devmogged/moddedMC-rust",
+        "revision": "c0f71e72f2f88ed0d639b8e582bbba27729c2ad0",
+        "catalog_blob": "9a372b0cc33715a14a3b340c450082348b108d82"
+      }
+    }
+  }
+}

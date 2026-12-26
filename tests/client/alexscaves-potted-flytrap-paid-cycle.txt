@@ -1,0 +1,120 @@
+# Genuine Survival pot purchase and two released models. Closed state is explicitly fixture-controlled solely for visual/extraction, not a claimed stock random lifecycle.
+seed 12345
+area 1020 103 1020 1031 109 1031
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1020 1020 1031 1031
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1024.5 105 1024.5 0 30
+client wait_position {"pos":[1024.5,105,1024.5],"tolerance":0.2}
+client look_at {"pos":[1024.5,104.9,1026.5]}
+client wait_chunks
+cmd execute if loaded 1020 105 1020 if loaded 1031 105 1020 if loaded 1020 105 1031 if loaded 1031 105 1031
+expect ^Test passed$
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with minecraft:flower_pot[minecraft:custom_data={FlytrapPotPayment:1}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:flytrap[minecraft:custom_data={FlytrapPlantPayment:2}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:flower_pot",count:1,components:{"minecraft:custom_data":{FlytrapPotPayment:1}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:flytrap",count:1,components:{"minecraft:custom_data":{FlytrapPlantPayment:2}}}] if block 1024 104 1026 minecraft:stone if block 1024 105 1026 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flower_pot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:flytrap"}}] run say FLYTRAP_POT_REAL_PAYER
+expect FLYTRAP_POT_REAL_PAYER$
+client look_at {"pos":[1024.5,104.99,1026.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1024,104,1026]}}
+client-step 5 use {"phase":"tap"}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if block 1024 105 1026 minecraft:flower_pot unless data entity TestClient Inventory[{id:"minecraft:flower_pot"}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:flytrap",count:1,components:{"minecraft:custom_data":{FlytrapPlantPayment:2}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flower_pot"}}] run say FLYTRAP_POT_REAL_PAID
+expect FLYTRAP_POT_REAL_PAID$
+client hotbar_select {"slot":1}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:flytrap",count:1,components:{"minecraft:custom_data":{FlytrapPlantPayment:2}}}] if block 1024 105 1026 minecraft:flower_pot run say FLYTRAP_PLANT_REAL_PAYER
+expect FLYTRAP_PLANT_REAL_PAYER$
+client look_at {"pos":[1024.5,105.22,1026.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1024,105,1026]}}
+client-step 5 use {"phase":"tap"}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if block 1024 105 1026 alexscaves:potted_flytrap[open=true] unless data entity TestClient Inventory[{id:"alexscaves:flytrap"}] unless data entity TestClient Inventory[{id:"minecraft:flower_pot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flower_pot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:flytrap"}}] if block 1027 105 1026 minecraft:air run say FLYTRAP_REAL_DEFAULT_OPEN
+expect FLYTRAP_REAL_DEFAULT_OPEN$
+client assert_model {"pos":[1024,105,1026],"expected":"alexscaves:block/potted_flytrap_open"}
+client screenshot {"name":"potted-flytrap-open","hide_hud":true}
+# Explicit fixture-controlled same paid pot closed state, only to qualify closed model and extraction. Native tests prove real random scheduling independently.
+cmd setblock 1024 105 1026 alexscaves:potted_flytrap[open=false]
+tick 4
+cmd execute if block 1024 105 1026 alexscaves:potted_flytrap[open=false] if block 1027 105 1026 minecraft:air unless data entity TestClient Inventory[{id:"alexscaves:flytrap"}] unless data entity TestClient Inventory[{id:"minecraft:flower_pot"}] run say FLYTRAP_CONTROLLED_CLOSED_WARM
+expect FLYTRAP_CONTROLLED_CLOSED_WARM$
+client assert_model {"pos":[1024,105,1026],"expected":"alexscaves:block/potted_flytrap_closed"}
+client screenshot {"name":"potted-flytrap-closed","hide_hud":true}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 1020 1020 1031 1031
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1024.5,105,1024.5],"tolerance":0.2}
+client look_at {"pos":[1024.5,105.22,1026.5]}
+client wait_chunks
+cmd execute if loaded 1020 105 1020 if loaded 1031 105 1020 if loaded 1020 105 1031 if loaded 1031 105 1031
+expect ^Test passed$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1024 105 1026 alexscaves:potted_flytrap[open=false] if block 1027 105 1026 minecraft:air unless data entity TestClient Inventory[{id:"alexscaves:flytrap"}] unless data entity TestClient Inventory[{id:"minecraft:flower_pot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flower_pot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:flytrap"}}] run say FLYTRAP_CONTROLLED_CLOSED_COLD
+expect FLYTRAP_CONTROLLED_CLOSED_COLD$
+client assert_model {"pos":[1024,105,1026],"expected":"alexscaves:block/potted_flytrap_closed"}
+client hotbar_select {"slot":2}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:2} unless data entity TestClient Inventory[{Slot:2b}] if block 1024 105 1026 alexscaves:potted_flytrap[open=false] run say FLYTRAP_REAL_EMPTY_CLOSED_HAND
+expect FLYTRAP_REAL_EMPTY_CLOSED_HAND$
+client look_at {"pos":[1024.5,105.22,1026.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1024,105,1026]}}
+client-step 5 use {"phase":"tap"}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if block 1024 105 1026 minecraft:flower_pot if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:flytrap",count:1}] unless data entity TestClient Inventory[{id:"minecraft:flower_pot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:flytrap"}}] run say FLYTRAP_REAL_CLOSED_EXTRACTED_ONE
+expect FLYTRAP_REAL_CLOSED_EXTRACTED_ONE$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*alexscaves:flytrap.*\]$
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:flytrap",count:1}] run say FLYTRAP_REAL_RETURNED_PLANT_SELECTED
+expect FLYTRAP_REAL_RETURNED_PLANT_SELECTED$
+client look_at {"pos":[1024.5,105.22,1026.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1024,105,1026]}}
+client-step 5 use {"phase":"tap"}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if block 1024 105 1026 alexscaves:potted_flytrap[open=true] unless data entity TestClient Inventory[{id:"alexscaves:flytrap"}] unless data entity TestClient Inventory[{id:"minecraft:flower_pot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:flytrap"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flower_pot"}}] run say FLYTRAP_REAL_REPOTTED_ONE
+expect FLYTRAP_REAL_REPOTTED_ONE$
+client assert_model {"pos":[1024,105,1026],"expected":"alexscaves:block/potted_flytrap_open"}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 1020 1020 1031 1031
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1024.5,105,1024.5],"tolerance":0.2}
+client look_at {"pos":[1024.5,105.22,1026.5]}
+client wait_chunks
+cmd execute if loaded 1020 105 1020 if loaded 1031 105 1020 if loaded 1020 105 1031 if loaded 1031 105 1031
+expect ^Test passed$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1024 105 1026 alexscaves:potted_flytrap[open=true] if block 1027 105 1026 minecraft:air unless data entity TestClient Inventory[{id:"alexscaves:flytrap"}] unless data entity TestClient Inventory[{id:"minecraft:flower_pot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:flytrap"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flower_pot"}}] run say FLYTRAP_REAL_REPOTTED_COLD
+expect FLYTRAP_REAL_REPOTTED_COLD$
+client assert_model {"pos":[1024,105,1026],"expected":"alexscaves:block/potted_flytrap_open"}
+client assert_no_render_errors
+client disconnect
+stop

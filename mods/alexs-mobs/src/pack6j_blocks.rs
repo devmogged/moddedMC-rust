@@ -107,10 +107,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .on_vanilla_use_on_block(reg, use_stick)
 }
 
+// Vanilla UseOnBlock receives the Java Item registry key ("stick"), not
+// stack NBT's qualified ID. Keep the actual supplied key for the cooldown.
+fn seasonal_stick(item: &str, april_fools: impl FnOnce() -> bool) -> bool {
+    matches!(item, "stick" | "minecraft:stick") && april_fools()
+}
+
 fn use_stick(ctx: &mut UseOnBlock<'_>) -> UseResult {
-    // The vanilla-use callback receives the registry key ("stick") while
-    // stack NBT uses the qualified id. Keep the cooldown on the supplied key.
-    if !matches!(ctx.item, "stick" | "minecraft:stick") || !super::config::seasons().april_fools {
+    if !seasonal_stick(ctx.item, || super::config::seasons().april_fools) {
         return UseResult::Pass;
     }
     let (Some(player), Ok(c)) = (ctx.player, content::require()) else {
@@ -207,5 +211,30 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         } else if id != CARPET && fall_through(&support) {
             world.fall_block(event.position, event.state);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RED, SAND, circle, seasonal_stick};
+
+    #[test]
+    fn seasonal_stick_accepts_actual_vanilla_key_and_preserves_date_gate() {
+        for item in ["stick", "minecraft:stick"] {
+            assert!(seasonal_stick(item, || true));
+            assert!(!seasonal_stick(item, || false));
+        }
+        for item in ["demo:stick", "minecraft:blaze_rod", "stick_item", ""] {
+            assert!(!seasonal_stick(item, || panic!("not the vanilla stick")));
+        }
+    }
+
+    #[test]
+    fn circle_target_remains_only_the_two_literal_sand_blocks() {
+        assert_eq!(circle("minecraft:sand"), Some(SAND));
+        assert_eq!(circle("minecraft:red_sand"), Some(RED));
+        assert_eq!(circle("demo:sand"), None);
+        assert_eq!(circle("minecraft:stone"), None);
+        assert_eq!(circle(SAND), None);
     }
 }

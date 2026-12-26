@@ -135,6 +135,22 @@ def select(entries, args):
                 packaged_only=not args.release_art, status="listed")
 
 
+def harness_report(record, stderr, code):
+    """A parser or launcher error may prevent the harness from writing JSON at all."""
+    try:
+        return json.loads(record.read_bytes())
+    except ValueError as error:
+        with stderr.open("rb") as stream:
+            size = stream.seek(0, os.SEEK_END)
+            stream.seek(0)
+            detail = stream.read(800)
+            if size > 800:
+                stream.seek(-400, os.SEEK_END)
+                detail = detail[:400] + b" ... " + stream.read(400)
+        message = detail.decode("utf-8", errors="replace").strip()
+        raise ValueError(f"client harness exit {code}, invalid report: {message or error}") from error
+
+
 def outcome(data, code):
     """A launcher exit or a stray PASS line cannot stand in for an actual client interaction."""
     steps = data.get("steps") if isinstance(data, dict) else None
@@ -170,7 +186,7 @@ def run(row, root, server, bot, harness, env, port):
                                     cwd=port_trial.ROOT, stdout=output, stderr=stderr)
         if port_server.digest(path) != row["sha256"]:
             raise ValueError("client fixture changed during run")
-        row.update(outcome(json.loads(record.read_bytes()), result.returncode))
+        row.update(outcome(harness_report(record, record.with_suffix(".log"), result.returncode), result.returncode))
     except (OSError, ValueError, RuntimeError) as error:
         row.update(status="failed", first=dict(step="client harness", reason=f"{error}. See {record.with_suffix('.log')}"))
     row["seconds"] = round(time.monotonic() - start, 2)
@@ -209,7 +225,7 @@ def run_batch(rows, root, server, bot, harness, env, port):
         with batch_record.open("xb") as output, batch_record.with_suffix(".log").open("xb") as stderr:
             result = subprocess.run(command, env=dict(env, MODDEDMC_TESTKIT_RIGS=rigs_flag),
                                     cwd=port_trial.ROOT, stdout=output, stderr=stderr)
-        reports = json.loads(batch_record.read_bytes())
+        reports = harness_report(batch_record, batch_record.with_suffix(".log"), result.returncode)
         if not isinstance(reports, list) or len(reports) != len(rows):
             raise ValueError("invalid client-batch harness report count")
         elapsed = round((time.monotonic() - start) / len(rows), 2)
@@ -293,15 +309,7 @@ def verify(entries, args):
                MODDEDMC_ASSET_JARS=os.pathsep.join(assets), MMC_CLIENT_WAIT="block")
     save()
     runnable = [row for row in report["cases"] if row["status"] != "blocked"]
-    request = getattr(args, "jobs", None) or 1
-    count = len(runnable)
-    if request == "auto":
-        # Only use graphical slots already approved for this machine.
-        slots = int(env.get("MMC_CLIENT_SLOTS") or 1) if sys.platform.startswith("linux") else 1
-        if not 1 <= slots <= 16:
-            raise ValueError("MMC_CLIENT_SLOTS must be between 1 and 16")
-        count = min(count, slots)
-    with port_capacity.workers(request, count, "client", root) as jobs:
+    with port_capacity.batch_workers(args, len(runnable), "client", root, default=1) as jobs:
         _run_cases(report, args, root, server, bot, harness, env, runnable, jobs, save)
     if (any(port_server.digest(p) != report["inputs"][p.name] for p in files)
             or any(port_server.digest(Path(r["jar"])) != r["sha256"] for r in report["releases"])):

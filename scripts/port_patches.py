@@ -3,14 +3,13 @@
 
 import argparse
 import json
-import re
 import sys
 import zipfile
 from pathlib import Path
 
 from port_crafting import item
 from port_jar import Release, decode, local_data, safe_path, write_files
-from port_ores import configured_path, fields, path_for, read
+from port_ores import block_state_parts, configured_path, fields, path_for, read
 
 RULES = "patch-rules.json"
 KINDS = ("minecraft:random_patch", "minecraft:flower", "minecraft:no_bonemeal_flower")
@@ -113,16 +112,13 @@ def targets(steps):
     return {item(block) for block in blocks} - AIR
 
 
-def state_key(state):
-    if not isinstance(state, dict) or "Name" not in state or state.keys() - {"Name", "Properties"}:
-        raise ValueError("expected one block state")
-    name = item(state["Name"])
-    props = state.get("Properties", {})
-    if not isinstance(props, dict) or not all(isinstance(x, str) and re.fullmatch("[a-z0-9_]+", x)
-                                             for pair in props.items() for x in pair):
-        raise ValueError(f"invalid state properties on {name}")
+def format_state_key(name, props):
     values = ",".join(f"{k}={v}" for k, v in sorted(props.items()))
     return f"{name}[{values}]" if values else name
+
+
+def state_key(state):
+    return format_state_key(*block_state_parts(state))
 
 
 def support(kind):
@@ -138,8 +134,9 @@ def support(kind):
 
 
 def child(state, rules, states):
-    key = state_key(state)
-    if state.get("Properties", {}).get("half") in ("lower", "upper"):
+    name, props = block_state_parts(state)
+    key = format_state_key(name, props)
+    if props.get("half") in ("lower", "upper"):
         raise ValueError(f"review multi-block placement of {key}")
     states.add(key)
     guards = []

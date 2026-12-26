@@ -61,6 +61,8 @@ impl State {
             self.tempt_cooldown,
             self.item_walk_cooldown,
         ];
+        // The first four bytes and optional 16-byte item UUID are unchanged.
+        // A zero UUID reserves the old item slot when only the hill is present.
         if self.item_target.is_some() || self.pollination_hill.is_some() {
             bytes.extend_from_slice(&self.item_target.unwrap_or([0; 16]));
         }
@@ -409,6 +411,10 @@ fn decode_pollination_hill(bytes: &[u8]) -> Option<Pos> {
     })
 }
 
+fn pollination_due(remaining: u8, distance: impl FnOnce() -> f64) -> bool {
+    remaining.is_multiple_of(20) && distance() < 6.
+}
+
 fn pollinate(world: World<'_>, mob: Entity<'_>, origin: Pos, at: [f64; 3], state: &mut State) {
     let hill = state
         .pollination_hill
@@ -416,17 +422,13 @@ fn pollinate(world: World<'_>, mob: Entity<'_>, origin: Pos, at: [f64; 3], state
         .or_else(|| super::anthill::wolf_pollination_hill(world, origin));
     state.pollination_hill = hill;
     let Some(hill) = hill else { return };
-    let center = [
-        hill.x as f64 + 0.5,
-        hill.y as f64 + 0.5,
-        hill.z as f64 + 0.5,
-    ];
+    let center = hill.center();
     if state.shake.is_multiple_of(5)
         && let Ok(ai) = mob_ai::require()
     {
         ai.walk_to(mob, [center[0], center[1] + 0.5, center[2]], 1.);
     }
-    if state.shake.is_multiple_of(20) && items::distance(at, center) < 6. {
+    if pollination_due(state.shake, || items::distance(at, center)) {
         super::anthill::pollinate_fungus(world, hill);
     }
 }
@@ -623,6 +625,24 @@ mod pollination_tests {
         let legacy = State::decode(&encoded[..20]);
         assert_eq!(legacy.item_target, Some([73; 16]));
         assert_eq!(legacy.pollination_hill, None);
+        assert_eq!(legacy.encode().as_slice(), &encoded[..20]);
         assert_eq!(State::decode(&encoded[..24]).pollination_hill, None);
+        let mut unknown = encoded;
+        unknown[23] = 2;
+        assert_eq!(State::decode(&unknown).pollination_hill, None);
+        assert_eq!(State::decode(&unknown).item_target, Some([73; 16]));
+    }
+
+    #[test]
+    fn pollination_uses_the_remaining_shake_clock_and_strict_growth_distance() {
+        assert!(pollination_due(20, || 5.999));
+        assert!(!pollination_due(19, || panic!("not a growth tick")));
+        assert!(!pollination_due(20, || 6.));
+        assert!(!pollination_due(20, || f64::NAN));
+        let mut state = State::decode(&[0, 0, 0, 0]);
+        state.pollination_hill = Some(Pos { x: 1, y: 2, z: 3 });
+        assert!(state.start_shake(6));
+        assert_eq!(state.shake, 106);
+        assert_eq!(state.pollination_hill, None);
     }
 }

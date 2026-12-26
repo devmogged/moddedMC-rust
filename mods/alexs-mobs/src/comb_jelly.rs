@@ -490,7 +490,7 @@ fn swim_motion(
     mut motion: [f64; 3],
     target: Option<[f64; 3]>,
     shallow: bool,
-    collided: bool,
+    horizontal_collision: Option<bool>,
     pitch: f32,
 ) -> ([f64; 3], f32) {
     // EntityCombJelly.travel already applied drag. Only add the new tick impulses here.
@@ -505,7 +505,7 @@ fn swim_motion(
         }
     }
     let pitch = (pitch + ((motion[0].abs() + motion[2].abs()) * 30.) as f32).clamp(-90., 90.);
-    if collided {
+    if horizontal_collision == Some(true) {
         motion[1] += f64::from(0.2_f32);
     }
     (motion, pitch - pitch.clamp(-0.5, 0.5))
@@ -567,11 +567,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             s.target = None;
         }
         let target = s.target.map(|at| delta(v.position, at));
+        // EntityCombJelly.tick lifts the jelly on horizontal contact, not floor contact.
         let (motion, pitch) = swim_motion(
             v.motion,
             target,
             shallow,
-            mob.horizontal_collision().unwrap_or(false),
+            mob.horizontal_collision(),
             s.pitch,
         );
         s.pitch = pitch;
@@ -604,13 +605,31 @@ mod tests {
     use super::swim_motion;
 
     #[test]
+    fn only_affirmative_horizontal_contact_adds_the_lift() {
+        // The draft travel_override applies [0.9, 0.6, 0.9] before these tick impulses.
+        let motion = [0.2, 0.5, -0.4];
+        let after_travel = [motion[0] * 0.9, motion[1] * 0.6, motion[2] * 0.9];
+        let (free, pitch) = swim_motion(after_travel, None, false, Some(false), 0.);
+        assert_eq!(free, after_travel);
+        assert_eq!(
+            swim_motion(after_travel, None, false, None, 0.),
+            (free, pitch)
+        );
+        let (wall, wall_pitch) = swim_motion(after_travel, None, false, Some(true), 0.);
+        assert_eq!(wall, [free[0], free[1] + f64::from(0.2_f32), free[2]]);
+        assert_eq!(wall_pitch, pitch);
+        let (surface, _) = swim_motion(after_travel, Some([1., 0., 0.]), true, Some(false), 0.);
+        assert_eq!(surface, [free[0], free[1] - 0.02, free[2]]);
+    }
+
+    #[test]
     fn a_sheet_of_water_sinks_the_jelly_but_only_a_wall_lifts_it() {
         let after_travel = [0.09, 0., 0.];
-        let (free, _) = swim_motion(after_travel, None, false, false, 0.);
+        let (free, _) = swim_motion(after_travel, None, false, Some(false), 0.);
         assert_eq!(free, after_travel);
-        let (surface, _) = swim_motion(after_travel, Some([1., 0., 0.]), true, false, 0.);
+        let (surface, _) = swim_motion(after_travel, Some([1., 0., 0.]), true, Some(false), 0.);
         assert_eq!(surface, [0.09, -0.02, 0.]);
-        let (wall, _) = swim_motion(after_travel, None, false, true, 0.);
+        let (wall, _) = swim_motion(after_travel, None, false, Some(true), 0.);
         assert_eq!(wall, [0.09, f64::from(0.2_f32), 0.]);
     }
 }

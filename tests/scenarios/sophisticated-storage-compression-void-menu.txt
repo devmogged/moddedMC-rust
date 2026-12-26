@@ -94,16 +94,48 @@ bot inventory-click 1 left
 bot expect inventory-within 10 cursor minecraft:air 0
 await 12 expect inventory ok cursor air 0
 await-cmd 14 \bMENU_PAID_PARTIAL$ && execute if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] if data block 1028 100 1025 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] unless data entity trader Inventory[{Slot:7b}] run say MENU_PAID_PARTIAL
+# The first real partial payment has filled the bank and may rebuild its view.
+# Keep the same actual second payer, but open a new real native frame before
+# its only pickup and offer. The outbound click and predicted cursor are not
+# payment receipts by themselves.
+await-cmd 12 \bMENU_FULL_PAYER_READY$ && execute if data entity trader Inventory[{Slot:6b,id:"minecraft:honeycomb",count:2}] unless data entity trader Inventory[{Slot:7b}] if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] if data block 1028 100 1025 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] run say MENU_FULL_PAYER_READY
+bot inventory-close
+await 12 did: inventory-close
+bot use 1028 100 1025 north
+await 12 \[bot\] did: use 1028 100 1025 north$
+bot expect inventory-within 12 menu 90
+await 14 \[bot\] expect inventory ok menu 90$
+bot expect inventory-within 12 slot 87 minecraft:honeycomb 2
+await 14 \[bot\] did: expect inventory-within 12 slot 87 minecraft:honeycomb 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot inventory-click 87 left
+await 12 \[bot\] did: inventory-click 87 left$
 bot expect inventory-within 10 cursor minecraft:honeycomb 2
 await 12 expect inventory ok cursor honeycomb 2
 bot inventory-click 1 left
+await 12 \[bot\] did: inventory-click 1 left$
 bot expect inventory-within 10 cursor minecraft:air 0
 await 12 expect inventory ok cursor air 0
 await-cmd 12 \bMENU_FULL_CLICK_BOUNDARY$ && execute if data block 1028 100 1025 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] run say MENU_FULL_CLICK_BOUNDARY
 bot inventory-close
 await 12 did: inventory-close
+# A closing rejected debit can return its real cursor to the player only
+# after the outbound close acknowledgement. Require the new server frame,
+# with the original payer slot and actual earlier returned slot both empty.
+bot use 1028 100 1025 north
+await 12 \[bot\] did: use 1028 100 1025 north$
+bot expect inventory-within 12 menu 90
+await 14 \[bot\] expect inventory ok menu 90$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot expect inventory-within 12 slot 81 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 81 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 await-cmd 14 \bMENU_PAID_FULL$ && execute if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] if data block 1028 100 1025 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] unless data entity trader Inventory[{id:"minecraft:honeycomb"}] run say MENU_PAID_FULL
+bot inventory-close
+await 12 did: inventory-close
 bot quit
 stop
 

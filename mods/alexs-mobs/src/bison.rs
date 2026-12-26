@@ -102,6 +102,13 @@ impl State {
         self.sheared = true;
         self.feedings = 0;
     }
+    fn natural_coat_melts(
+        &self,
+        wet: impl FnOnce() -> bool,
+        burning: impl FnOnce() -> bool,
+    ) -> bool {
+        self.snowy && !self.permanent_snow && (wet() || burning())
+    }
     fn check_snow(&mut self, snowing: bool, melts: bool) {
         self.snow_checked = true;
         if self.snowy {
@@ -650,8 +657,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     // In 1.22.9 snowTimer is set but never decremented; check once per entity load.
     if !s.snow_checked || mob.age() == Some(1) {
         let snow_pos = if s.snowy { Pos { y: p.y + 1, ..p } } else { p };
-        // Fire only matters when rechecking an existing, naturally accumulated coat.
-        let melts = s.snowy && !s.permanent_snow && (wet(mob) || super::burning(mob));
+        // Fire is read only when rechecking an existing, naturally accumulated coat.
+        let melts = s.natural_coat_melts(|| wet(mob), || super::burning(mob));
         s.check_snow(snowing_at(world, snow_pos), melts);
     }
     if s.charging != s.charged_speed_applied
@@ -842,4 +849,45 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:bison_hurt",
         "minecraft:entity.cow.step",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::State;
+
+    #[test]
+    fn existing_natural_coat_can_melt_from_wetness_or_positive_fire_ticks() {
+        let mut state = State {
+            snowy: true,
+            ..State::default()
+        };
+        assert!(state.natural_coat_melts(|| true, || panic!("already wet")));
+        assert!(state.natural_coat_melts(|| false, || true));
+        assert!(!state.natural_coat_melts(|| false, || false));
+        state.check_snow(true, false);
+        assert!(state.snowy);
+        state.check_snow(true, true);
+        assert!(!state.snowy);
+        assert!(state.snow_checked);
+        state.snowy = true;
+        state.check_snow(false, false);
+        assert!(!state.snowy);
+    }
+
+    #[test]
+    fn permanent_or_not_yet_accumulated_coats_do_not_query_fire_for_melting() {
+        let mut state = State {
+            snowy: true,
+            permanent_snow: true,
+            ..State::default()
+        };
+        let no_query = || -> bool { panic!("not an existing natural coat") };
+        assert!(!state.natural_coat_melts(no_query, no_query));
+        state.check_snow(false, true);
+        assert!(state.snowy);
+        let mut fresh = State::default();
+        assert!(!fresh.natural_coat_melts(no_query, no_query));
+        fresh.check_snow(true, false);
+        assert!(fresh.snowy);
+    }
 }

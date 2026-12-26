@@ -1,8 +1,8 @@
-//! Shared release movement for the AquaticMoveController species.
+//! Shared release movement and surface-spawn height for aquatic species.
 use moddedmc_api::{
     Pos,
     abi::{CollisionBox, MobNavigator},
-    content::World,
+    content::{self, World},
     entities::{self, Entity, EntityChange},
     mob_ai::{self, StatefulGoal},
     mobs,
@@ -180,30 +180,38 @@ pub(super) fn water(world: World<'_>, p: Pos) -> bool {
     world.is_water(p)
 }
 
-// AMEntityRegistry registers both Flying Fish and Triops with vanilla
-// WaterAnimal.checkSurfaceWaterAnimalSpawnRules (1.20.1). The lower neighbor
-// is a fluid check, the upper one specifically requires the WATER block.
-fn surface_candidate(
+// AMEntityRegistry uses the 1.20.1 surface-water rule for Flying Fish and Triops.
+// Its height band follows the dimension's sea level, not the Overworld constant.
+pub(super) fn surface_spawn_height(y: i32, sea_level: Option<i32>) -> bool {
+    sea_level.is_some_and(|sea| (sea.saturating_sub(13)..=sea).contains(&y))
+}
+
+// Surface spawn checks the water fluid at the candidate and below, but the
+// literal WATER block above (not a waterlogged or other water-bearing block).
+fn surface_spawn_candidate(
     p: Pos,
-    sea_level: i32,
-    water: impl Fn(Pos) -> bool,
-    water_block: impl Fn(Pos) -> bool,
+    sea_level: Option<i32>,
+    mut is_water: impl FnMut(Pos) -> bool,
+    mut describe: impl FnMut(Pos) -> Option<String>,
 ) -> bool {
-    (sea_level.saturating_sub(13)..=sea_level).contains(&p.y)
-        && water(p)
-        && water(p.offset(0, -1, 0))
-        && water_block(p.offset(0, 1, 0))
+    surface_spawn_height(p.y, sea_level)
+        && is_water(p)
+        && is_water(p.offset(0, -1, 0))
+        && describe(p.offset(0, 1, 0))
+            .is_some_and(|state| state.split('[').next() == Some("minecraft:water"))
 }
 
 pub(super) fn surface_spawn(world: World<'_>, p: Pos) -> bool {
-    world.sea_level().is_some_and(|sea| {
-        surface_candidate(
-            p,
-            sea,
-            |q| world.is_water(q),
-            |q| super::pack5::block_at(world, q).as_deref() == Some("minecraft:water"),
-        )
-    })
+    surface_spawn_candidate(
+        p,
+        world.sea_level(),
+        |q| world.is_water(q),
+        |q| {
+            content::require()
+                .ok()?
+                .describe_state(world.block_state(q)?)
+        },
+    )
 }
 
 pub(super) fn find_water(
@@ -436,7 +444,9 @@ impl StatefulGoal for LeaveWater {
 
 #[cfg(test)]
 mod tests {
-    use super::{CollisionBox, Pos, bottom_motion, floor_contact, surface_candidate};
+    use super::{
+        CollisionBox, Pos, bottom_motion, floor_contact, surface_spawn_candidate, surface_spawn_height,
+    };
 
     #[test]
     fn lobster_floor_contact_distinguishes_landing_from_ceiling_and_air() {
@@ -452,26 +462,6 @@ mod tests {
     }
 
     #[test]
-    fn surface_fish_use_the_world_sea_level_and_need_open_water_above() {
-        for sea in [-10, 63, 96] {
-            let accepts = |y, below, above| {
-                surface_candidate(
-                    Pos { x: 2, y, z: 8 },
-                    sea,
-                    |p| p.y == y || (p.y == y - 1 && below),
-                    |p| p.y == y + 1 && above,
-                )
-            };
-            assert!(accepts(sea, true, true));
-            assert!(accepts(sea - 13, true, true));
-            assert!(!accepts(sea - 14, true, true));
-            assert!(!accepts(sea + 1, true, true));
-            assert!(!accepts(sea - 4, false, true));
-            assert!(!accepts(sea - 4, true, false));
-        }
-    }
-
-    #[test]
     fn bottom_walkers_sink_but_lobsters_jump_harder() {
         let start = [1., 0., -1.];
         for jump_scale in [1., 1.4] {
@@ -479,5 +469,104 @@ mod tests {
         }
         assert_eq!(bottom_motion(start, true, 1.), [1., 0.72, -1.]);
         assert_eq!(bottom_motion(start, true, 1.4), [1.4, 0.72, -1.4]);
+    }
+
+    #[test]
+    fn surface_height_follows_the_actual_sea_level() {
+        for sea in [-10, 63, 96] {
+            for y in [sea - 13, sea - 6, sea] {
+                assert!(surface_spawn_height(y, Some(sea)));
+            }
+            assert!(!surface_spawn_height(sea - 14, Some(sea)));
+            assert!(!surface_spawn_height(sea + 1, Some(sea)));
+        }
+        assert!(!surface_spawn_height(55, None));
+        // An otherwise valid Overworld height is outside both custom bands.
+        assert!(!surface_spawn_height(55, Some(-10)));
+        assert!(!surface_spawn_height(55, Some(96)));
+    }
+
+    #[test]
+    fn surface_spawn_uses_literal_upper_block_not_its_fluid() {
+        let p = Pos {
+            x: 1024,
+            y: 57,
+            z: 1032,
+        };
+        for (state, accepted) in [
+            (Some("minecraft:water[level=0]"), true),
+            (Some("minecraft:water[level=7]"), true),
+            (Some("minecraft:water"), true),
+            (
+                Some("minecraft:oak_slab[type=bottom,waterlogged=true]"),
+                false,
+            ),
+            (Some("minecraft:kelp[age=0]"), false),
+            (Some("minecraft:air"), false),
+            (Some("example:water[level=0]"), false),
+            (None, false),
+        ] {
+            let mut fluid_reads = Vec::new();
+            let mut block_reads = Vec::new();
+            assert_eq!(
+                surface_spawn_candidate(
+                    p,
+                    Some(63),
+                    |q| {
+                        fluid_reads.push(q);
+                        true
+                    },
+                    |q| {
+                        block_reads.push(q);
+                        state.map(str::to_owned)
+                    }
+                ),
+                accepted,
+                "{state:?}"
+            );
+            assert_eq!(fluid_reads, [p, p.offset(0, -1, 0)]);
+            assert_eq!(block_reads, [p.offset(0, 1, 0)]);
+        }
+    }
+
+    #[test]
+    fn surface_spawn_refuses_unavailable_height_or_missing_lower_water_first() {
+        let p = Pos {
+            x: 1024,
+            y: 57,
+            z: 1032,
+        };
+        for sea in [None, Some(-10), Some(96)] {
+            assert!(!surface_spawn_candidate(
+                p,
+                sea,
+                |_| panic!("out-of-band fluid read"),
+                |_| panic!("out-of-band block read")
+            ));
+        }
+
+        let mut fluid_reads = Vec::new();
+        assert!(!surface_spawn_candidate(
+            p,
+            Some(63),
+            |q| {
+                fluid_reads.push(q);
+                false
+            },
+            |_| panic!("dry candidate")
+        ));
+        assert_eq!(fluid_reads, [p]);
+
+        fluid_reads.clear();
+        assert!(!surface_spawn_candidate(
+            p,
+            Some(63),
+            |q| {
+                fluid_reads.push(q);
+                q == p
+            },
+            |_| panic!("dry lower block")
+        ));
+        assert_eq!(fluid_reads, [p, p.offset(0, -1, 0)]);
     }
 }

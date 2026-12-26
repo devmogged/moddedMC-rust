@@ -192,6 +192,7 @@ jobs:
             cargo-v1-perf-gate-pack-${{ runner.os }}-
       # Restore only: a PR run must never publish a baseline under main's key.
       - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        id: baseline_cache
         if: steps.scope.outputs.needed == 'true'
         with:
           path: ${{ runner.temp }}/perf-gate-base
@@ -267,6 +268,9 @@ jobs:
           BASE: ${{ steps.scope.outputs.base }}
           BUILD_CHANGED: ${{ steps.scope.outputs.build_changed }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          MODDEDMC_PERF_GATE_RECEIPT: '1'
+          PERF_GATE_CACHE_MATCHED_KEY: ${{ steps.baseline_cache.outputs.cache-matched-key }}
+          PERF_GATE_BASELINE_MATCH: ${{ steps.baseline.outputs.match }}
         run: |
           $ErrorActionPreference = 'Stop'
           $headDir = Join-Path $env:RUNNER_TEMP 'perf-gate-head'
