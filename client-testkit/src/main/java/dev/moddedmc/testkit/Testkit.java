@@ -2142,11 +2142,49 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_chat" -> {
                 String text = Wire.string(a, "text");
                 if (text.isBlank()) throw new IllegalArgumentException("Empty chat text");
-                String matched = ctx.computeOnClient(mc -> ((ChatComponentAccess) mc.gui.hud.getChat()).testkitMessages()
-                    .stream().map(message -> message.content().getString())
-                    .filter(message -> message.contains(text)).findFirst().orElse(null));
+                boolean exact = bool(a, "exact", false);
+                boolean presentation = bool(a, "include_presentation", false) || a.has("expected_rgb");
+                JsonObject matched = ctx.computeOnClient(mc -> {
+                    var messages = ((ChatComponentAccess) mc.gui.hud.getChat()).testkitMessages()
+                        .stream().map(entry -> entry.content()).toList();
+                    var message = messages.stream()
+                        .filter(entry -> exact ? entry.getString().equals(text) : entry.getString().contains(text))
+                        .findFirst().orElse(null);
+                    if (message == null) return null;
+                    if (a.has("following")) {
+                        // ChatComponent stores the newest messages first.
+                        int index = messages.indexOf(message);
+                        var following = a.getAsJsonArray("following");
+                        for (int i = 0; i < following.size(); i++) {
+                            int next = index - i - 1;
+                            if (next < 0 || !messages.get(next).getString().equals(following.get(i).getAsString()))
+                                throw fail("ASSERTION", "Chat did not contain the expected following message");
+                        }
+                    }
+                    if (!presentation) return Wire.object("message", message.getString());
+                    var key = message.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents translated
+                        ? translated.getKey() : null;
+                    var spans = new JsonArray();
+                    message.visit((style, value) -> {
+                        if (!value.isEmpty()) {
+                            var color = style.getColor();
+                            spans.add(Wire.object("text", value, "rgb", color == null ? null : color.getValue()));
+                        }
+                        return Optional.empty();
+                    }, net.minecraft.network.chat.Style.EMPTY);
+                    if (a.has("expected_rgb")) {
+                        int expected = Wire.integer(a, "expected_rgb", 0, 0xFFFFFF);
+                        if (spans.isEmpty()) throw fail("ASSERTION", "Chat had no text spans");
+                        for (var span : spans) {
+                            var rgb = span.getAsJsonObject().get("rgb");
+                            if (rgb == null || rgb.isJsonNull() || rgb.getAsInt() != expected)
+                                throw fail("ASSERTION", "Chat span did not have expected color " + expected);
+                        }
+                    }
+                    return Wire.object("message", message.getString(), "translation_key", key, "spans", spans);
+                });
                 if (matched == null) throw fail("ASSERTION", "Chat did not contain " + text);
-                yield Wire.object("message", matched);
+                yield matched;
             }
             case "read_action_bar" -> ctx.computeOnClient(mc -> {
                 var hud = (HudOverlayAccess) mc.gui.hud;

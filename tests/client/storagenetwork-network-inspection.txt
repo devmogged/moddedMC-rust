@@ -23,16 +23,27 @@ client look_at {"pos":[0.5,150.5,0.05]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
 client-step 15 wait_ticks {"ticks":10}
 client use {"ticks":1}
-client assert_chat {"text":"Potential Empty Slots: 26"}
-client assert_chat {"text":"Connectables: 3"}
-client assert_chat {"text":"1 Link Cable"}
-client assert_chat {"text":"1 Network Cable"}
-client assert_chat {"text":"1 Storage Request Table"}
+client assert_chat {"text":"Potential Empty Slots: 26","exact":true,"expected_rgb":16733695}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.emptyslots"}
+client assert_chat {"text":"Connectables: 3","exact":true,"expected_rgb":43690}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.connectables"}
+client assert_chat {"text":"    1: block.storagenetwork.storage_kabel","exact":true,"expected_rgb":5636095}
+client assert_chat {"text":"    1: block.storagenetwork.kabel","exact":true,"expected_rgb":5636095}
+client assert_chat {"text":"    1: block.storagenetwork.request","exact":true,"expected_rgb":5636095}
 client screenshot {"name":"root-capacity-and-links"}
 cmd item replace block 2 150 0 container.1 with minecraft:emerald 11
 client wait_ticks {"ticks":6}
 client use {"ticks":1}
-client assert_chat {"text":"Potential Empty Slots: 25"}
+client assert_chat {"text":"Potential Empty Slots: 25","exact":true,"expected_rgb":16733695}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.emptyslots"}
+# A second connected Cable changes one released description-ID group's real count.
+cmd setblock -1 150 1 storagenetwork:kabel
+client-step 15 wait_ticks {"ticks":10}
+client use {"ticks":1}
+client assert_chat {"text":"Connectables: 4","exact":true,"expected_rgb":43690}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.connectables"}
+client assert_chat {"text":"    2: block.storagenetwork.kabel","exact":true,"expected_rgb":5636095,"following":["    1: block.storagenetwork.request","    1: block.storagenetwork.storage_kabel"]}
+cmd setblock -1 150 1 minecraft:air
 cmd execute if data block 2 150 0 Items[{Slot:0b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{RootExample:4}}}]
 expect ^Test passed$
 client disconnect
@@ -44,8 +55,16 @@ client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
 client look_at {"pos":[0.5,150.5,0.05]}
 client-step 15 wait_ticks {"ticks":10}
 client use {"ticks":1}
-client assert_chat {"text":"Potential Empty Slots: 25"}
-client assert_chat {"text":"Connectables: 3"}
+client assert_chat {"text":"Potential Empty Slots: 25","exact":true,"expected_rgb":16733695}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.emptyslots"}
+client assert_chat {"text":"Connectables: 3","exact":true,"expected_rgb":43690}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.connectables"}
+client assert_chat {"text":"    1: block.storagenetwork.storage_kabel","exact":true,"expected_rgb":5636095}
+client assert_chat {"text":"    1: block.storagenetwork.kabel","exact":true,"expected_rgb":5636095}
+client assert_chat {"text":"    1: block.storagenetwork.request","exact":true,"expected_rgb":5636095}
+cmd execute if data block 2 150 0 Items[{Slot:0b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{RootExample:4}}}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:emerald",count:11}] run say SSN_ROOT_INSPECTION_COLD_EXACT
+expect SSN_ROOT_INSPECTION_COLD_EXACT
 client screenshot {"name":"root-capacity-cold"}
+client assert_no_render_errors
 client disconnect
 stop
