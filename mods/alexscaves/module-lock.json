@@ -11,6 +11,13 @@
       },
       "sha256": "5a3b73a2ecf8175253f6fa4c9e1248b0813c7ce8207ae8d474317c7fd4e3c68c"
     },
+    "block_shapes": {
+      "path": "src/release_block_shapes.rs",
+      "rules": {
+        "block_shapes-rules.json": "31b5e1a8ee95d3794e7bbf37bfe5dfd64478821c73207b40ef559ae458d093c5"
+      },
+      "sha256": "37288cf946440e4388251d9bbd8855bdf5e0154ea958dad04ba36e8bd3b1770d"
+    },
     "block_strengths": {
       "path": "src/release_block_strengths.rs",
       "rules": {
