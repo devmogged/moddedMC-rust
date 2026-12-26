@@ -246,6 +246,22 @@ impl Run<'_> {
         Ok(())
     }
 
+    fn start_case_client(&mut self) -> Result<(), String> {
+        if let Some(client) = self.client.as_mut() {
+            if let Some(status) = client.launcher.exited()? {
+                return Err(format!(
+                    "warm client launcher exited before case start: {status}"
+                ));
+            }
+            self.client_origin = Some(ClientOrigin::from_client(client, true));
+        } else {
+            let client = Client::start(self.options, self.artifacts, self.scenario)?;
+            self.client_origin = Some(ClientOrigin::from_client(&client, false));
+            self.client = Some(client);
+        }
+        Ok(())
+    }
+
     fn step(
         &mut self,
         action: &Action,
@@ -265,18 +281,7 @@ impl Run<'_> {
                 )?;
                 server.prepare(self.scenario)?;
                 self.server = Some(server);
-                if let Some(client) = self.client.as_mut() {
-                    if let Some(status) = client.launcher.exited()? {
-                        return Err(format!(
-                            "warm client launcher exited before case start: {status}"
-                        ));
-                    }
-                    self.client_origin = Some(ClientOrigin::from_client(client, true));
-                } else {
-                    let client = Client::start(self.options, self.artifacts, self.scenario)?;
-                    self.client_origin = Some(ClientOrigin::from_client(&client, false));
-                    self.client = Some(client);
-                }
+                self.start_case_client()?;
                 None
             }
             Action::Stop => {
