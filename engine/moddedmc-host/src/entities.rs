@@ -3021,7 +3021,7 @@ pub unsafe extern "C" fn game_events(
     cursor
 }
 
-pub(crate) static LIVING_AREA_EFFECTS: abi::LivingAreaEffectsV1 = abi::LivingAreaEffectsV1 {
+pub static LIVING_AREA_EFFECTS: abi::LivingAreaEffectsV1 = abi::LivingAreaEffectsV1 {
     size: size_of::<abi::LivingAreaEffectsV1>(),
     apply: apply_living_area_effects,
 };
@@ -3147,9 +3147,11 @@ mod living_area_effect_tests {
         ];
         // SAFETY: all names in these arrays are valid static string borrows.
         unsafe {
-            let kinds = checked_area_effect_ids(&names).expect("three real conditions");
-            assert_eq!(kinds.len(), 3);
-            assert_ne!(kinds[0].id, kinds[1].id);
+            assert!(matches!(
+                checked_area_effect_ids(&names).as_deref(),
+                Some([first, second, third])
+                    if first.id != second.id && first.id != third.id && second.id != third.id
+            ));
             assert!(
                 checked_area_effect_ids(&[names[0], Str::from("missing:no_such_status")]).is_none()
             );
