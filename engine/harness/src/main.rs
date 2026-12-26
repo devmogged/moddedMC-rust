@@ -25,7 +25,7 @@ use serde::Serialize;
 use crate::{diff::Report, process::ServerProgram, runner::Options};
 
 const USAGE: &str = "moddedmc-harness run <scenario> | run-all <directory> | self-test \
---reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-lights <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
+--reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-portal-materials <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-lights <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
 const WORLD_METRICS_USAGE: &str = "moddedmc-harness world-metrics <world-directory>";
 
 #[expect(clippy::print_stderr, reason = "CLI diagnostics")]
@@ -61,6 +61,7 @@ fn cli(args: &[String]) -> Result<u8, String> {
         "compare-biomes" => return compare_biomes(args),
         "compare-blocks" => return compare_blocks(args),
         "compare-lights" => return compare_lights(args),
+        "compare-portal-materials" => return compare_portal_materials(args),
         "world-metrics" => return world_metrics_cli(args),
         "client" => return client_cli(args),
         "client-batch" => return client_batch_cli(args),
@@ -431,6 +432,50 @@ fn compare_blocks<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, Str
     }
     let count: i32 = (0..3).map(|i| area.max[i] - area.min[i] + 1).product();
     println!("{differences} differences across {count} blocks");
+    Ok(u8::from(differences != 0))
+}
+
+#[expect(clippy::print_stdout, reason = "CLI observed portal material report")]
+fn compare_portal_materials<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
+    let reference = args.next().ok_or("missing reference region directory")?;
+    let subject = args.next().ok_or("missing subject region directory")?;
+    let area = scenario::parse_area(&args.collect::<Vec<_>>().join(" "))?;
+    let reference = snapshot::portal_materials(Path::new(reference), area)
+        .map_err(|error| format!("reference portal materials: {error}"))?;
+    let subject = snapshot::portal_materials(Path::new(subject), area)
+        .map_err(|error| format!("subject portal materials: {error}"))?;
+    for (side, witness) in [("reference", &reference), ("subject", &subject)] {
+        println!(
+            "{side}: {} observed frame blocks, {} observed unconverted masonry blocks",
+            witness.frame_count,
+            witness.blocks.len() - witness.frame_count
+        );
+    }
+    let positions = reference
+        .blocks
+        .keys()
+        .chain(subject.blocks.keys())
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut differences = 0;
+    for &&pos in &positions {
+        let expected = reference.blocks.get(&pos);
+        let actual = subject.blocks.get(&pos);
+        if expected != actual {
+            if differences < 20 {
+                let [x, y, z] = pos;
+                println!(
+                    "observed portal material @ {x} {y} {z}: {} vs {}",
+                    expected.map_or("not observed", String::as_str),
+                    actual.map_or("not observed", String::as_str)
+                );
+            }
+            differences += 1;
+        }
+    }
+    println!(
+        "{differences} differences across {} observed portal material positions",
+        positions.len()
+    );
     Ok(u8::from(differences != 0))
 }
 

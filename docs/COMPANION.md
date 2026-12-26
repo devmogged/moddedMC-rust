@@ -848,6 +848,17 @@ An optional `scatter` object carries `part`, inclusive one-based u32
 the basis and origin. Consecutive samples of the same template and seed
 interpolate over one client tick. The descriptor is constant size regardless
 of instance count; the authored render limit bounds the emitted geometry.
+The optional `actor` object is version 1 of the named nonliving interaction
+actor's visual profile: `orientation` is `motion` or fixed world `upright`,
+`material` is `cutout` or `translucent`, and `argb` is an exact unsigned
+32-bit packed tint (cutout requires alpha 255). Missing actor style preserves
+the current motion-derived yaw/pitch, opaque white and cutout. Upright fixes
+both render rotations to world axes; it does not alter the actor's motion.
+Translucent submission uses the same authored pose, texture and model with the
+specified tint/opacity. Invisible glowing outline remains the original
+outline pass. A style-only change preserves pose age. The mod, not this
+channel, maintains any saved semantic phase and reasserts it after load.
+
 The host sends changed state,
 replays to newly tracking players, and refreshes unchanged entries every 450
 ticks for companions that negotiate capability `0x00000200` (or every 45 ticks
@@ -1259,6 +1270,40 @@ nonpositive scales. `cloud: true` selects environment cloud color, full-bright
 cloud face shading, cloud particles and rain drips. The projection is discarded
 when the cell changes, the chunk unloads or the snapshot is cleared. The host
 owns the countdown and the underlying block collision and selection shape.
+
+A block entity snapshot can also contain a `range_outline` for client-local
+held-item visibility, independently of the normal block model. Its version 1
+fields are `incarnation` (a public 1–64 character alphanumeric/underscore/hyphen
+identity token stable for this live block entity), `held_items` (1–16 distinct,
+fully namespaced item/model identifiers),
+`fade_ticks` (integer 1–40), and `boxes` (1–2 entries). Each box contains six
+finite block-relative `bounds` coordinates `[minX,minY,minZ,maxX,maxY,maxZ]`
+within ±128, with strictly increasing bounds, and an unsigned packed
+`argb` integer with nonzero alpha. For example:
+
+```json
+{"range_outline":{"version":1,"incarnation":"example-1","held_items":["example:meter"],"fade_ticks":5,"boxes":[{"bounds":[-2,-1,-3,3,2,4],"argb":4278255360},{"bounds":[-3,-1,-4,4,2,5],"argb":1073807104}]}}
+```
+
+Either actual local hand may reveal the boxes. For native items, the predicate
+matches the displayed item-model ID, otherwise the stock item registry ID,
+as with the existing display-visibility catalog. This is a visual-only
+predicate, not payment, gameplay or authorization. The separate fade for each
+cell advances on client ticks and interpolates by the render fraction; each
+box retains its own declared RGB and multiplies its alpha by the fade. A
+same carrier/kind/incarnation bound/color update with the same predicate and duration preserves
+the fade, and new bounds are used immediately. Invalid/missing descriptors
+remove only this effect; ordinary block presentation is unchanged. Existing
+snapshot clear, carrier change, chunk unload, connection and level lifecycle
+discard the projection. An indistinguishable same-kind, same-carrier replacement cannot
+be detected instantly from stock state alone; the producer must retire or change
+its public incarnation token on replacement. There are at most 512 tracked cells and two boxes per
+cell; extra new cells are ignored until room is available. The stock
+depth-tested line submission is used; no client input or server request is sent.
+
+This is a generic outline prerequisite, not the complete #2156 behavior:
+powered static-model translation, mod-owned range calculations and actual
+isolated graphical acceptance remain separate.
 
 Managed stock menus may publish a pack screen with a plain title through
 `inventory_menu::layout_title`. A missing layout falls back to the stock

@@ -333,6 +333,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block`, `ready_for_shearing`, `tame_status`, `on_spawn_context`, `spawn_with_reason`, `configure_raider_patrol`, `raid_wave_leader`, `close_to_village`, `villager_poi`, `set_villager_alarm`, `raid_environment_allows_start`, `configure_raider_patrol_state`, `step_controlled_projectile_with_margin`, `controlled_projectile_block_callback`, `controlled_projectile_may_interact`, `previous_projectile_hit`, `workstation_profession`, `cycle_current_villager_offers`, `spawn_pool_weight`, `native_angry`, `update_native_pet`, `remember_attacker`, `set_rider_offset`, `leash_holder`, `ordered_to_sit`, `controlling_passenger`, `can_spawn_falling_block`, `biome_spawn_entries`, `biome_spawner_position`, `set_persistent` |
 | [moddedmc:mounted_native_dispensing](#mounted-native-dispenser-outputs-moddedmcmounted_native_dispensing-v1) | v1, v2 | `is_spawn_egg`, `spawn_egg` |
 | `moddedmc:multi_entity_cas` | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13 | `allow_menu_offhand`, `action_menu_offhand`, `compare_menu_offhand_debit` |
+| [moddedmc:named_actor_presentation](#named-actor-presentation-moddedmcnamed_actor_presentation-v1) | v1 | `set` |
 | [moddedmc:named_natural_spawns](#named-natural-spawn-populations-moddedmcnamed_natural_spawns-v1) | v1 | `add` |
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1, v2, v3 | `register_physical`, `assign` |
 | [moddedmc:native_actor_identity](#native-actor-identity-moddedmcnative_actor_identity-v1) | v1 | `bind` |
@@ -7342,6 +7343,29 @@ texture variant and link one live vanilla block-display fallback. The client
 hides that display only when both entity identities match and the projectile
 model is available. Server collision and persistence use the underlying actor.
 The v2 table is 40 bytes on 64-bit targets.
+
+### Named actor presentation (`moddedmc:named_actor_presentation` v1)
+
+Require the independent optional table with `named_actor_presentation::require()`.
+Its `set(actor, visual)` call replaces a complete **visual-only** profile of
+a live, registered named interaction actor: nonempty ASCII pose (up to 64
+characters), optional texture variant of the same bound, optional live block
+display fallback, orientation (`Motion` or fixed `WorldUpright`), material
+(`Cutout` or `Translucent`), and packed u32 ARGB tint. Cutout requires alpha
+255; translucent accepts the full alpha range. No position, collision, gameplay
+state or physics changes. Invalid descriptors or a stale/unregistered
+actor refuse without replacing the current visual.
+
+The pose/variant transition starts the usual presentation age; changing only
+orientation, tint or material sends the new profile without restarting the
+pose. Identical repeated calls do not renew the pose or broadcast changes.
+The profile is transient, replayed to new trackers while the actor is loaded;
+the mod reasserts its own saved phase after a reload rather than persisting
+a server-side visual clock. The older `set_presentation` path stays flight,
+motion-oriented, white cutout and replaces any opt-in profile if explicitly
+called. Existing named actor registration, stock fallback behavior, living
+models, and old host table layouts stay unchanged. Older companions ignore
+the optional actor style and use their existing motion-oriented cutout path.
 
 The pre-world interface `moddedmc:block_physics` v1 appends
 `set_landing_damage_multiplier(reg, block_id, multiplier)` at byte 16 (table

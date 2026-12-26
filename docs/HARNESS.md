@@ -43,6 +43,7 @@ Steps:
 | Step | Meaning |
 | --- | --- |
 | `seed`, `area`, `gamerules`, `properties k=v` | Setup, before `start`. |
+| `datapack-file <source> <dest>` | Stage the same bounded authored JSON datapack file for both stock headless servers before boot. See below. |
 | `idmap <subject-id> <reference-id>` | Translate one fully qualified identifier for an oracle. Declare it before `start`. |
 | `start` / `stop` | Start both servers frozen at tick 0 and wait until ready; stop both. |
 | `cmd <line>` | The same console line on both. |
@@ -462,3 +463,97 @@ report the actual level at the retained emitter (15,299,8), across its seam
 (16,299,8), at the removed emitter (28,299,8), open sky (1,301,1) and under the
 roof (16,301,8). Record both artifacts' exact source/hash and any missing-data
 refusal or true mismatch; do not call a skipped or incomplete snapshot parity.
+
+## Authored headless datapack fixtures (#7)
+
+The headless comparison runner accepts `datapack-file <source> <dest>`
+before `start` only for non-oracle real-server pairs without subject mods.
+It does not enable the graphical client's `world-file`, `config-file` or
+`client-config-file` setup in headless scenarios. The source must resolve
+to an existing regular file under the scenario's canonical
+`tests/fixtures/` directory. Destinations are unique, relative lowercase
+plain paths of the form `<pack>/pack.mcmeta` or
+`<pack>/data/<namespace>/...json`. Every pack needs both metadata and a JSON
+resource. Files must be JSON objects with matching extensions (metadata
+must include a pack object); at most 16 files, 1 MiB per file and 4 MiB total.
+This is a trusted authored fixture scope, not arbitrary datapack loading or
+validation of all Minecraft resource schemas. No JAR/ZIP archives,
+arbitrary world/config files or external fixtures are staged.
+
+The runner resolves and reads all selected bytes once, before starting
+either server. Every fresh checkpoint stages those exact bytes in each
+server's new `world/datapacks/` tree without overwriting a pre-existing
+world. Neither server can change the other's staging inputs.
+
+The [synthetic Nether portal override](../tests/fixtures/ruined-portal-override/probe.txt)
+keeps the stock setup's values except `replace_with_blackstone: false`.
+It uses seed 20261120, requests the portal nearest (80, 48), checks the actual seed and that the
+authored pack is enabled and force-loads a bounded Nether region.
+It is deliberately outside `tests/harness/` run-all discovery. The
+source/parser/staging controls are ordinary tests; the separate measured
+generation comparison below has a matching material witness but remains
+red over the full sampled box. Refs #7.
+
+With an already provisioned verified stock 26.3 server JAR and matching
+native host, the manual procedure is:
+
+```sh
+moddedmc-harness run tests/fixtures/ruined-portal-override/probe.txt \
+  --reference vanilla:/approved/26.3/server.jar --subject /built/pack-dev \
+  --bot /built/moddedmc-bot --keep --json
+moddedmc-harness compare-portal-materials \
+  <report-directory>/checkpoint-1/reference/world/dimensions/minecraft/the_nether/region \
+  <report-directory>/checkpoint-1/subject/world/dimensions/minecraft/the_nether/region \
+  48 0 16 111 127 79
+moddedmc-harness compare-blocks \
+  <report-directory>/checkpoint-1/reference/world/dimensions/minecraft/the_nether/region \
+  <report-directory>/checkpoint-1/subject/world/dimensions/minecraft/the_nether/region \
+  48 0 16 111 127 79
+```
+
+Require successful console acknowledgements, identical actual locate
+coordinates inside the force-loaded box, the expected portal/processor
+geometry and saved-region coverage before interpreting the block receipt.
+The separate material witness uses the actual saved non-air block map,
+limited to 16 Nether chunks and Y=0..127. It requires at least four
+observed obsidian/crying-obsidian frame cells within 12 blocks on each
+axis of an observed unconverted stone-brick-family cell. The stock Nether
+BlackstoneReplace processor converts these masonry types to blackstone
+variants; unrelated terrain or an enabled pack alone is not evidence.
+Both saves must have positive frame/masonry evidence. Missing evidence
+or unverified data returns 2, differing observed positions or states
+(including properties) returns 1, and equality of the observed projection
+returns 0. A missing projection entry is *not observed*, not assumed air.
+This conservative diagnostic can refuse an actual portal without the
+selected masonry, and is not a complete structure geometry or placement
+proof. The broader block comparison includes surrounding Nether terrain
+and uses the existing sparse air convention; a difference outside the
+portal is not by itself a setup or processor defect. No actual custom
+portal placement or block-match claim follows from source staging.
+
+
+### Actual bounded portal comparison
+
+The [single matched-stock run](https://github.com/devmogged/moddedMC-rust/actions/runs/51939221975/job/160586081017)
+used product `e865b9cd`, engine `876ed03c`, the existing stock Java 26.3
+server cache (SHA-256
+`d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64`),
+and already installed Temurin 25.0.5.1. Both isolated worlds had exact
+copies of the authored pack metadata and structure JSON; neither had a
+staged mod archive. Actual seed queries returned 20261120, both enabled
+`file/portal-probe`, and both located the ruined portal at `[80, ~, 48]`.
+The native enabled list also reported its embedded `pumpkin-unit-test`
+pack. The harness reported no execution error, differences or allowances
+at the console-assertion stage.
+
+The saved material witness passed: each side had 12 observed
+obsidian/crying-obsidian frame cells and three unconverted stone-brick
+masonry cells, with **zero differences across all 15 observed positions**.
+The wider saved block comparison remained red: **386 differences across
+524,288 blocks**. The reported differences include lava/netherrack,
+blackstone, gravel, magma, fire and ores. This wider box includes the
+portal and surrounding terrain; those differences cannot all be attributed
+to either the custom setup or neighboring terrain from this receipt.
+Only the specific observed material projection matched. Full portal
+geometry, processor behavior and terrain parity remain unverified.
+The temporary qualification workflow was removed; no second pair was run.
