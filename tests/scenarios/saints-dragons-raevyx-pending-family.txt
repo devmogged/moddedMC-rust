@@ -1,0 +1,148 @@
+# Raevyx family pending handoff only. The synthetic saved 2/3 counts
+# select the source's two normal family sizes; this is NOT a natural odds test.
+# Cold before activation, exactly one actual native handoff, cold active replay.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+bot physics manual
+await 10 \[bot\] did: physics manual
+bot fly on
+await 10 \[bot\] did: fly on
+cmd tp tester 1055.5 218 1032.5 0 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1055\.5, y: 218\.0, z: 1032\.5 \}
+cmd forceload add 1024 1024 1087 1055
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 199 1024 if loaded 1024 199 1040 if loaded 1040 199 1024 if loaded 1040 199 1040 if loaded 1056 199 1024 if loaded 1056 199 1040 if loaded 1072 199 1024 if loaded 1072 199 1040
+cmd fill 1024 199 1024 1087 199 1055 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 200 1024 1087 207 1055 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 208 1024 1087 215 1055 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1055 200 1024 1056 215 1055 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if block 1040 199 1032 minecraft:stone if block 1040 200 1032 minecraft:air if block 1072 199 1032 minecraft:stone if block 1072 200 1032 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd summon minecraft:ravager 1040.5 200 1032.5 {UUID:[I;18971,18972,18973,18974],Tags:["ra_family_two"],PersistenceRequired:1b,NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:appearance":{female:1b,variant:0b},"saintsdragons:family_spawn":{count:2}}}
+cmd summon minecraft:ravager 1072.5 200 1032.5 {UUID:[I;18981,18982,18983,18984],Tags:["ra_family_three"],PersistenceRequired:1b,NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:appearance":{female:1b,variant:0b},"saintsdragons:family_spawn":{count:3}}}
+await-cmd 20 RA_FAMILY_PENDING_FIRST$ && execute if data entity @e[tag=ra_family_two,limit=1] {UUID:[I;18971,18972,18973,18974],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:appearance":{female:1b},"saintsdragons:family_spawn":{count:2}}} if data entity @e[tag=ra_family_three,limit=1] {UUID:[I;18981,18982,18983,18984],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:appearance":{female:1b},"saintsdragons:family_spawn":{count:3}}} run say RA_FAMILY_PENDING_FIRST
+await-cmd 25 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}}]
+bot quit
+stop
+
+# Cold before any AI processing: pending counts and exact mothers must survive.
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+bot physics manual
+await 10 \[bot\] did: physics manual
+bot fly on
+await 10 \[bot\] did: fly on
+cmd tp tester 1055.5 218 1032.5 0 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1055\.5, y: 218\.0, z: 1032\.5 \}
+cmd forceload add 1024 1024 1087 1055
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 199 1024 if loaded 1024 199 1040 if loaded 1040 199 1024 if loaded 1040 199 1040 if loaded 1056 199 1024 if loaded 1056 199 1040 if loaded 1072 199 1024 if loaded 1072 199 1040
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 20 RA_FAMILY_PENDING_COLD$ && execute if data entity @e[tag=ra_family_two,limit=1] {UUID:[I;18971,18972,18973,18974],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:appearance":{female:1b},"saintsdragons:family_spawn":{count:2}}} if data entity @e[tag=ra_family_three,limit=1] {UUID:[I;18981,18982,18983,18984],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:appearance":{female:1b},"saintsdragons:family_spawn":{count:3}}} run say RA_FAMILY_PENDING_COLD
+await-cmd 25 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}}]
+cmd data merge entity @e[tag=ra_family_two,limit=1] {NoAI:0b,NoGravity:0b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=ra_family_two,limit=1] {UUID:[I;18971,18972,18973,18974]} unless data entity @e[tag=ra_family_two,limit=1] NoAI
+cmd data merge entity @e[tag=ra_family_three,limit=1] {NoAI:0b,NoGravity:0b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=ra_family_three,limit=1] {UUID:[I;18981,18982,18983,18984]} unless data entity @e[tag=ra_family_three,limit=1] NoAI
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 25 ^Test passed\. Count: 7$ && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=ra_family_two,limit=1] {UUID:[I;18971,18972,18973,18974],data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:appearance":{female:1b}}} unless data entity @e[tag=ra_family_two,limit=1] NoAI unless data entity @e[tag=ra_family_two,limit=1] data."saintsdragons:family_spawn"
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=ra_family_three,limit=1] {UUID:[I;18981,18982,18983,18984],data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:appearance":{female:1b}}} unless data entity @e[tag=ra_family_three,limit=1] NoAI unless data entity @e[tag=ra_family_three,limit=1] data."saintsdragons:family_spawn"
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18971,18972,18973,18974]}}}] add ra_two_child
+await 10 Added tag
+await-cmd 15 ^Test passed\. Count: 2$ && execute if entity @e[tag=ra_two_child]
+cmd tag @e[tag=ra_two_child,sort=nearest,limit=1] add ra_child_2a
+await 10 Added tag
+cmd tag @e[tag=ra_two_child,tag=!ra_child_2a,sort=nearest,limit=1] add ra_child_2b
+await 10 Added tag
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18981,18982,18983,18984]}}}] add ra_three_child
+await 10 Added tag
+await-cmd 15 ^Test passed\. Count: 3$ && execute if entity @e[tag=ra_three_child]
+cmd tag @e[tag=ra_three_child,sort=nearest,limit=1] add ra_child_3a
+await 10 Added tag
+cmd tag @e[tag=ra_three_child,tag=!ra_child_3a,sort=nearest,limit=1] add ra_child_3b
+await 10 Added tag
+cmd tag @e[tag=ra_three_child,tag=!ra_child_3a,tag=!ra_child_3b,sort=nearest,limit=1] add ra_child_3c
+await 10 Added tag
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_2a] if data entity @e[tag=ra_child_2a,limit=1] {Health:60.0f,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18971,18972,18973,18974]}}} if data entity @e[tag=ra_child_2a,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 60(?:\.0)?$ && attribute @e[tag=ra_child_2a,limit=1] minecraft:max_health get
+await-cmd 15 following entity data: (?:239[0-9]{2}|24000)$ && data get entity @e[tag=ra_child_2a,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_2a,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_2b] if data entity @e[tag=ra_child_2b,limit=1] {Health:60.0f,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18971,18972,18973,18974]}}} if data entity @e[tag=ra_child_2b,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 60(?:\.0)?$ && attribute @e[tag=ra_child_2b,limit=1] minecraft:max_health get
+await-cmd 15 following entity data: (?:239[0-9]{2}|24000)$ && data get entity @e[tag=ra_child_2b,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_2b,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_3a] if data entity @e[tag=ra_child_3a,limit=1] {Health:60.0f,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18981,18982,18983,18984]}}} if data entity @e[tag=ra_child_3a,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 60(?:\.0)?$ && attribute @e[tag=ra_child_3a,limit=1] minecraft:max_health get
+await-cmd 15 following entity data: (?:239[0-9]{2}|24000)$ && data get entity @e[tag=ra_child_3a,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_3a,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_3b] if data entity @e[tag=ra_child_3b,limit=1] {Health:60.0f,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18981,18982,18983,18984]}}} if data entity @e[tag=ra_child_3b,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 60(?:\.0)?$ && attribute @e[tag=ra_child_3b,limit=1] minecraft:max_health get
+await-cmd 15 following entity data: (?:239[0-9]{2}|24000)$ && data get entity @e[tag=ra_child_3b,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_3b,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_3c] if data entity @e[tag=ra_child_3c,limit=1] {Health:60.0f,data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18981,18982,18983,18984]}}} if data entity @e[tag=ra_child_3c,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 60(?:\.0)?$ && attribute @e[tag=ra_child_3c,limit=1] minecraft:max_health get
+await-cmd 15 following entity data: (?:239[0-9]{2}|24000)$ && data get entity @e[tag=ra_child_3c,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_3c,limit=1] UUID
+await-cmd 15 RA_FAMILY_BORN_SAVED$ && execute if entity @e[tag=ra_two_child] if entity @e[tag=ra_three_child] run say RA_FAMILY_BORN_SAVED
+bot quit
+stop
+
+# Normal second cold boot, with real AI still enabled, must not replay the handoff.
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+bot physics manual
+await 10 \[bot\] did: physics manual
+bot fly on
+await 10 \[bot\] did: fly on
+cmd tp tester 1055.5 218 1032.5 0 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1055\.5, y: 218\.0, z: 1032\.5 \}
+cmd forceload add 1024 1024 1087 1055
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 199 1024 if loaded 1024 199 1040 if loaded 1040 199 1024 if loaded 1040 199 1040 if loaded 1056 199 1024 if loaded 1056 199 1040 if loaded 1072 199 1024 if loaded 1072 199 1040
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 25 ^Test passed\. Count: 7$ && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=ra_family_two,limit=1] {UUID:[I;18971,18972,18973,18974],data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:appearance":{female:1b}}} unless data entity @e[tag=ra_family_two,limit=1] NoAI unless data entity @e[tag=ra_family_two,limit=1] data."saintsdragons:family_spawn"
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=ra_family_three,limit=1] {UUID:[I;18981,18982,18983,18984],data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:appearance":{female:1b}}} unless data entity @e[tag=ra_family_three,limit=1] NoAI unless data entity @e[tag=ra_family_three,limit=1] data."saintsdragons:family_spawn"
+cmd tick sprint 20t
+await 90 commands\.tick\.sprint\.report
+await-cmd 25 ^Test passed\. Count: 7$ && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=ra_family_two,limit=1] {UUID:[I;18971,18972,18973,18974],data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:appearance":{female:1b}}} unless data entity @e[tag=ra_family_two,limit=1] NoAI unless data entity @e[tag=ra_family_two,limit=1] data."saintsdragons:family_spawn"
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=ra_family_three,limit=1] {UUID:[I;18981,18982,18983,18984],data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:appearance":{female:1b}}} unless data entity @e[tag=ra_family_three,limit=1] NoAI unless data entity @e[tag=ra_family_three,limit=1] data."saintsdragons:family_spawn"
+await-cmd 15 ^Test passed\. Count: 2$ && execute if entity @e[tag=ra_two_child]
+await-cmd 15 ^Test passed\. Count: 3$ && execute if entity @e[tag=ra_three_child]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_2a] if data entity @e[tag=ra_child_2a,limit=1] {data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18971,18972,18973,18974]}}} if data entity @e[tag=ra_child_2a,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_2a,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_2b] if data entity @e[tag=ra_child_2b,limit=1] {data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18971,18972,18973,18974]}}} if data entity @e[tag=ra_child_2b,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_2b,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_3a] if data entity @e[tag=ra_child_3a,limit=1] {data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18981,18982,18983,18984]}}} if data entity @e[tag=ra_child_3a,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_3a,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_3b] if data entity @e[tag=ra_child_3b,limit=1] {data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18981,18982,18983,18984]}}} if data entity @e[tag=ra_child_3b,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_3b,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=ra_child_3c] if data entity @e[tag=ra_child_3c,limit=1] {data:{moddedmc:{mob:"saintsdragons:raevyx"},"saintsdragons:parent":{uuid:[I;18981,18982,18983,18984]}}} if data entity @e[tag=ra_child_3c,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 following entity data: \[I; && data get entity @e[tag=ra_child_3c,limit=1] UUID
+await-cmd 15 RA_FAMILY_BORN_COLD$ && execute if entity @e[tag=ra_two_child] if entity @e[tag=ra_three_child] run say RA_FAMILY_BORN_COLD
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error|\btrapped\b
