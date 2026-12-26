@@ -156,7 +156,7 @@ fn pull_projected(
             continue;
         }
         let remaining = limit - current - paid;
-        let debit = if compression::protected(inventory.entity_data(), index) {
+        let debit = if compression::protected(inventory, index) {
             let count = cooking::count(&stock)?.min(remaining);
             let raw = limited::remainder(&cooking::bytes(&item)?, count as i32)?;
             compression::quote_transfer_take(world, inventory, base, index, &raw)

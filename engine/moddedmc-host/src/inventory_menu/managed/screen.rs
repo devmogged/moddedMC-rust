@@ -508,6 +508,8 @@ impl ManagedScreen {
             let callback = Arc::clone(callback);
             // This per-screen state is not shared even when a new viewer opens the same backing store.
             let marker = result.then(|| Arc::clone(&self.results));
+            let primary_result_cursor =
+                (actual_pickup && result).then(|| lock(&self.inner.behaviour.cursor_stack).clone());
             let cursor_offer = (actual_pickup && self.allows_cursor_debit(index))
                 .then(|| lock(&self.inner.behaviour.cursor_stack).clone())
                 .filter(|stack| !stack.is_empty());
@@ -520,6 +522,7 @@ impl ManagedScreen {
                         quick_move,
                         result: marker.as_deref(),
                         cursor_offer: cursor_offer.clone(),
+                        primary_result_cursor: primary_result_cursor.clone(),
                         paid_view: paid_view.clone(),
                     },
                 );
