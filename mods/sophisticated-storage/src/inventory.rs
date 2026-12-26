@@ -417,6 +417,67 @@ impl Inventory {
         Some((Some(index), 0))
     }
 
+    /// A finite resource-handler offer, unlike a GUI result slot, may span
+    /// several physical slots. This is only used on a private transaction
+    /// image after the caller excludes inventory-processing upgrades.
+    pub(crate) fn offer_ranked_peer(
+        &mut self, bytes: &[u8], limit: u32, external: bool,
+    ) -> Option<u32> {
+        let mut offered = decode_stack(bytes)?;
+        let Value::Int(total) = *offered.get("count")? else {
+            return None;
+        };
+        if total <= 0 || !(1..=i32::MAX as u32).contains(&limit) {
+            return None;
+        }
+        let id = crate::filters::item_id(&offered)?;
+        // Ordinary Storage locks filter the external handler by actual
+        // item type or Memory. Its own upgrade-processing handler still
+        // accesses the ordinary inventory directly.
+        if external && locking::is_locked(&self.entity)
+            && !self.has_item(id)
+            && !crate::memory::matches_contents(&self.entity, &offered)
+        {
+            return Some(0);
+        }
+        #[derive(Clone, Copy)]
+        enum Rank {
+            Partial,
+            ItemMemory,
+            ExactMemory,
+            Empty,
+        }
+        let mut remaining = total;
+        for rank in [Rank::Partial, Rank::ItemMemory, Rank::ExactMemory, Rank::Empty] {
+            for index in 0..self.capacity() {
+                if !offer_allows(&self.entity, index, &offered, false) {
+                    continue;
+                }
+                let eligible = match rank {
+                    Rank::Partial => self.slots[index]
+                        .as_ref()
+                        .and_then(|stack| matching_count(stack, &offered))
+                        .is_some_and(|count| count < limit),
+                    Rank::ItemMemory => crate::memory::route_slot(self, index, &offered, false),
+                    Rank::ExactMemory => crate::memory::route_slot(self, index, &offered, true),
+                    Rank::Empty => self.empty_slot(index)
+                        && !crate::memory::reserved(&self.entity, index),
+                };
+                if !eligible {
+                    continue;
+                }
+                offered.insert("count".into(), Value::Int(remaining));
+                remaining = self.insert_slot(
+                    index, &fastnbt::to_bytes(&offered).ok()?, limit, false,
+                )?;
+                if remaining == 0 {
+                    return Some(total.cast_unsigned());
+                }
+            }
+        }
+        Some((total - remaining).cast_unsigned())
+    }
+
     pub(crate) fn clear_slot(&mut self, slot: usize) -> bool {
         self.slots.get_mut(slot).and_then(Option::take).is_some()
     }
@@ -903,6 +964,69 @@ mod atomic_pages {
         assert_eq!(result, Some((Some(0), 0)));
         assert_eq!(observed.into_inner(), vec![127, 5]);
         assert_eq!(inventory.slots, vec![Some(item(5)), None, None]);
+        Ok(())
+    }
+
+    #[test]
+    fn peer_offer_prefers_paid_partials_then_item_and_exact_memory() -> Result<(), &'static str> {
+        let item = |count, mark| -> Compound {
+            Compound::from([
+                ("id".into(), Value::String("minecraft:gold_ingot".into())),
+                ("count".into(), Value::Int(count)),
+                ("components".into(), fastnbt::nbt!({"minecraft:custom_data":{"Mark":mark}})),
+            ])
+        };
+        let encode = |count, mark| fastnbt::to_bytes(&item(count, mark)).map_err(|_| "offer");
+        let data: Compound = fastnbt::from_bytes(&fastnbt::to_bytes(&fastnbt::nbt!({
+            "sophisticatedstorage:memorySlots":{
+                "1":{"id":"minecraft:gold_ingot", "count":1,
+                     "components":{"minecraft:custom_data":{"Mark":1}}},
+                "2":"minecraft:gold_ingot"
+            }
+        })).map_err(|_| "memory bytes")?).map_err(|_| "memory")?;
+        let mut inv = Inventory::from_entity(data, 4).ok_or("inventory")?;
+        inv.slots[0] = Some(item(1, 1));
+        assert_eq!(inv.offer_ranked_peer(&encode(3, 1)?, 2, true), Some(3));
+        assert_eq!(inv.slots, vec![Some(item(2, 1)), None, Some(item(2, 1)), None]);
+        assert_eq!(inv.offer_ranked_peer(&encode(3, 1)?, 2, true), Some(3));
+        assert_eq!(inv.slots, vec![Some(item(2, 1)), Some(item(2, 1)), Some(item(2, 1)), Some(item(1, 1))]);
+        assert_eq!(inv.offer_ranked_peer(&encode(5, 2)?, 2, true), Some(0));
+        Ok(())
+    }
+
+    #[test]
+    fn peer_offer_respects_real_lock_and_can_span_general_capacity() -> Result<(), &'static str> {
+        let item = |count, mark| -> Compound {
+            Compound::from([
+                ("id".into(), Value::String("minecraft:gold_ingot".into())),
+                ("count".into(), Value::Int(count)),
+                ("components".into(), fastnbt::nbt!({"minecraft:custom_data":{"Mark":mark}})),
+            ])
+        };
+        let sample = item(1, 7);
+        let data = Compound::from([
+            ("locked".into(), Value::Byte(1)),
+            ("sophisticatedstorage:memorySlots".into(), Value::Compound(Compound::from([
+                ("1".into(), Value::Compound(sample)),
+            ]))),
+        ]);
+        let encode = |count, mark| fastnbt::to_bytes(&item(count, mark)).map_err(|_| "offer");
+        let mut inv = Inventory::from_entity(data, 3).ok_or("inventory")?;
+        // Without any actual matching item or matching Memory, the external
+        // lock refuses even if free physical slots exist.
+        assert_eq!(inv.offer_ranked_peer(&encode(5, 8)?, 2, true), Some(0));
+        // Matching exact Memory comes first, then the ordinary locked
+        // handler can fill other free slots of this admitted resource.
+        assert_eq!(inv.offer_ranked_peer(&encode(5, 7)?, 2, true), Some(5));
+        assert_eq!(inv.slots, vec![Some(item(2, 7)), Some(item(2, 7)), Some(item(1, 7))]);
+        let mut inner = Inventory::from_entity(Compound::from([
+            ("locked".into(), Value::Byte(1)),
+        ]), 2).ok_or("inner")?;
+        assert_eq!(inner.offer_ranked_peer(&encode(1, 8)?, 2, true), Some(0));
+        assert_eq!(inner.offer_ranked_peer(&encode(1, 8)?, 2, false), Some(1));
+        let mut ordinary = Inventory::from_entity(Compound::new(), 3).ok_or("ordinary")?;
+        assert_eq!(ordinary.offer_ranked_peer(&encode(7, 7)?, 2, true), Some(6));
+        assert_eq!(ordinary.slots, vec![Some(item(2, 7)); 3]);
         Ok(())
     }
 
