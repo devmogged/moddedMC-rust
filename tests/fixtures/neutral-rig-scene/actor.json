@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "coordinates": "citadel_model_pixels_radians",
+  "texture_size": [64,32],
+  "textures": ["minecraft:textures/entity/pig/pig_temperate.png"],
+  "scale": 1.5,
+  "parts": [
+    {"name":"stem","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[0,0],"origin":[-1,-12,-1],"size":[2,10,2],"inflate":0,"mirror":false}]},
+    {"name":"flag","parent":"stem","pivot":[0,-10,0],"rotation":[0,0,0],"cubes":[{"uv":[28,8],"origin":[0,-1,-1],"size":[5,2,2],"inflate":0,"mirror":false},{"uv":[0,0],"origin":[4,-2,-1],"size":[2,3,2],"inflate":0,"mirror":false}]}
+  ],
+  "keyframes": {"turned":[{"ticks":4,"transforms":[{"operation":"rotate","part":"flag","value":[0,1.5707963,0]}]}]},
+  "hold_final_poses": ["turned"]
+}
