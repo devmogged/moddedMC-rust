@@ -147,13 +147,17 @@ fn cli(args: &[String]) -> Result<u8, String> {
         parallel(&paths, jobs, &options)
     };
     print_reports(&reports, json, None)?;
-    Ok(if reports.iter().any(|r| !r.differences.is_empty()) {
+    Ok(report_exit_code(&reports))
+}
+
+fn report_exit_code(reports: &[Report]) -> u8 {
+    if reports.iter().any(|r| !r.differences.is_empty()) {
         1
     } else if reports.iter().any(|r| r.error.is_some()) {
         2
     } else {
         0
-    })
+    }
 }
 
 #[expect(clippy::print_stdout, reason = "CLI world metrics as JSON")]
