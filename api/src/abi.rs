@@ -2305,6 +2305,15 @@ pub struct ItemWearGaugeDefinition {
     pub offset: u16,
 }
 
+/// Presentation-only long energy value and positive configuration capacity.
+#[repr(C)]
+pub struct ItemEnergyGaugeDefinition {
+    pub data_key: Str,
+    pub capacity: i64,
+    /// Optional caller-owned translation key; empty uses the built-in fallback.
+    pub tooltip_key: Str,
+}
+
 #[repr(C)]
 pub struct ItemsV1 {
     pub size: usize,
@@ -2324,6 +2333,14 @@ pub struct ItemsV1 {
         reg: Reg,
         item: Str,
         definition: *const ItemWearGaugeDefinition,
+    ) -> i32,
+    /// Omit an owned standalone item from the server's Creative catalog.
+    pub hide_from_creative: unsafe extern "C" fn(reg: Reg, item: Str) -> i32,
+    /// Read-only long energy presentation, distinct from legacy compact and wear gauges.
+    pub item_energy_gauge: unsafe extern "C" fn(
+        reg: Reg,
+        item: Str,
+        definition: *const ItemEnergyGaugeDefinition,
     ) -> i32,
 }
 
@@ -3869,6 +3886,22 @@ pub const ENTITY_NONPLAYER_BURNING: u32 = 1 << 17;
 pub const ENTITY_NONPLAYER_SPRINTING: u32 = 1 << 18;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
+
+pub const TIMED_USE_ANIMATION: &str = "moddedmc:timed_use_animation";
+pub const TIMED_USE_EAT: u8 = 0;
+pub const TIMED_USE_BOW: u8 = 1;
+
+/// Client-only timed-use presentation for an owned registered item.
+/// The server's existing use callback still supplies its timer and result.
+#[repr(C)]
+pub struct TimedUseAnimationV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, u16, u8) -> i32,
+}
+const _: () = {
+    assert!(std::mem::offset_of!(TimedUseAnimationV1, register) == size_of::<usize>());
+    assert!(size_of::<TimedUseAnimationV1>() == 2 * size_of::<usize>());
+};
 
 /// The player's held stack, borrowed for one callback.
 pub type StackRef = *mut c_void;
@@ -6016,6 +6049,15 @@ pub type CraftingFinishFn = unsafe extern "C" fn(
 /// Size of the crafting table before `enumerate_recipes` was appended.
 pub const CRAFTING_V1_BASE_SIZE: usize = std::mem::offset_of!(CraftingV1, enumerate_recipes);
 pub const RECIPE_CATALOG_OUTPUT_KEY: u64 = 256;
+/// Optional fixed crafting catalog provenance and ordered ingredient proof.
+/// Old sinks ignore this key (legacy ingredient keys are at most 255).
+/// Version 1: version, source (0 compiled, 1 native dynamic), cell count,
+/// then each cell's LE u16 item count (0 empty, MAX unavailable) and that
+/// many length-prefixed UTF-8 item identifiers (LE u16 length).
+pub const RECIPE_CATALOG_ORDERED_SOURCE_KEY: u64 = 257;
+pub const RECIPE_CATALOG_ORDER_MAX_BYTES: usize = 1024 * 1024;
+pub const RECIPE_CATALOG_ORDER_MAX_MEMBERS: usize = 4096;
+pub const RECIPE_CATALOG_ORDER_MAX_ID_BYTES: usize = 256;
 pub const CRAFTING_PLACEMENT_VANILLA_SOURCE_KEY: u64 = 256;
 
 /// Bounded, opt-in exclusions for a packaged mod's own recipes, re-evaluated on datapack load.
@@ -9969,6 +10011,30 @@ pub struct NamedProjectilesV3 {
     pub base: NamedProjectilesV2,
     pub register_physical: unsafe extern "C" fn(Reg, Str, f32, f32, ProjectileFactoryFn) -> i32,
     pub assign: unsafe extern "C" fn(EntityRef, Str) -> bool,
+}
+
+/// Optional visual-only presentation of a named, registered nonliving actor.
+pub const NAMED_ACTOR_PRESENTATION: &str = "moddedmc:named_actor_presentation";
+
+/// Borrowed visual fields for the complete replacement profile. No actor physics is changed.
+#[repr(C)]
+pub struct NamedActorVisual {
+    pub pose: Str,
+    pub variant: Str,
+    /// -1 links no fallback; otherwise the live stock block-display entity ID.
+    pub fallback: i32,
+    /// 0 preserves motion-oriented rendering; 1 fixes the rig upright in world axes.
+    pub orientation: u8,
+    /// 0 cutout (opaque tint only); 1 translucent (any alpha).
+    pub material: u8,
+    pub argb: u32,
+}
+
+/// Independently named optional visual-only presentation table.
+#[repr(C)]
+pub struct NamedActorPresentationV1 {
+    pub size: usize,
+    pub set: unsafe extern "C" fn(EntityRef, *const NamedActorVisual) -> bool,
 }
 
 /// The saved stack is borrowed for the callback; return the exact count consumed.
@@ -15256,6 +15322,24 @@ pub type SuccessfulWeaponHitFn = unsafe extern "C" fn(
     damage_dealt: f32,
 );
 
+pub const MELEE_WEAR_SURVIVING: u8 = 0;
+pub const MELEE_WEAR_BROKEN: u8 = 1;
+pub const MELEE_WEAR_UNAVAILABLE: u8 = 2;
+pub const MELEE_WEAR_LEGACY_REGION: u8 = 3;
+
+/// An accepted living hit: direct post-wear, or legacy multipart pre-wear.
+/// A surviving stack is the committed or verified untouched canonical stack.
+/// All other outcomes lend empty bytes. The snapshot is read-only.
+pub type SuccessfulWeaponWearFn = unsafe extern "C" fn(
+    world: WorldRef,
+    item: Str,
+    attacker: EntityRef,
+    target: EntityRef,
+    damage_dealt: f32,
+    outcome: u8,
+    surviving_stack: Str,
+);
+
 /// A living entity is blocking with the registered item when damage arrives.
 /// Attacker is nullable; direct reports whether cause and direct source coincide.
 /// Return additional durability damage for the active item, before native blocking.
@@ -15364,6 +15448,8 @@ pub struct EquipmentV1 {
     pub living_slot_stack: unsafe extern "C" fn(EntityRef, i32, Sink) -> bool,
     /// Apply native durability only to the same four-slot armor stack the caller observed.
     pub wear_armor_slot: unsafe extern "C" fn(EntityRef, i32, Str, u32) -> bool,
+    /// Observe direct post-wear or the original accepted multipart pre-wear phase.
+    pub on_successful_weapon_wear: unsafe extern "C" fn(Reg, Str, SuccessfulWeaponWearFn) -> i32,
 }
 
 /// Borrowed profile name, UUID, exact stack NBT and stable equipment slot index.

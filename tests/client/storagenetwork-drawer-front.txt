@@ -3,6 +3,7 @@
 seed 47
 area -8 145 -8 8 158 8
 properties gamemode=survival
+properties save-player-data=true
 gamerules deterministic
 start
 cmd difficulty peaceful
@@ -40,8 +41,10 @@ client-step 12 wait_ticks {"ticks":10}
 cmd execute if block -1 150 1 storagenetwork:drawer[facing=west] unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] run say DRAWERS_PLACED
 expect DRAWERS_PLACED
 client assert_model {"pos":[-1,150,1],"expected":"storagenetwork:block/drawer"}
+client assert_result {"pointer":"/quad_sprites","equals":["storagenetwork:block/drawer_front","storagenetwork:block/drawer_side","storagenetwork:block/drawer_top"]}
 client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
 client assert_model {"pos":[0,150,0],"expected":"storagenetwork:block/drawer"}
+client assert_result {"pointer":"/quad_sprites","equals":["storagenetwork:block/drawer_front","storagenetwork:block/drawer_side","storagenetwork:block/drawer_top"]}
 cmd data merge block -1 150 1 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ingot",count:1}]}}
 client assert_item_displays {"pos":[0,150,-1],"model":"minecraft:iron_ingot","count":0}
 # Seed an existing imprint; the player-visible operation under test is the readout.
@@ -59,8 +62,15 @@ client hotbar_select {"slot":0}
 client-step 10 wait_ticks {"ticks":10}
 cmd clear TestClient minecraft:iron_ingot 0
 expect Found 7 matching item
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{DrawerStock:3}}}] run say DRAWER_DEPOSIT_ACTUAL_PAYER
+expect DRAWER_DEPOSIT_ACTUAL_PAYER
+client assert_pick {"expected":{"block_pos":[0,150,0],"face":"north"}}
 client-step 8 use {"ticks":1}
+client read_action_bar
 client-step 20 wait_ticks {"ticks":20}
+client read_action_bar
+cmd data get entity TestClient Inventory
+cmd data get block 2 150 1 Items
 cmd execute unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] run say DRAWER_DEPOSIT_PAID
 expect DRAWER_DEPOSIT_PAID
 client-step 20 assert_world_text {"text":"80","visible":true}
@@ -78,6 +88,10 @@ client wait_resource_pack
 client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":26}
 client wait_chunks
 client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,150,0],"expected":"storagenetwork:block/drawer"}
+client assert_result {"pointer":"/quad_sprites","equals":["storagenetwork:block/drawer_front","storagenetwork:block/drawer_side","storagenetwork:block/drawer_top"]}
+client assert_model {"pos":[-1,150,1],"expected":"storagenetwork:block/drawer"}
+client assert_result {"pointer":"/quad_sprites","equals":["storagenetwork:block/drawer_front","storagenetwork:block/drawer_side","storagenetwork:block/drawer_top"]}
 client assert_item_displays {"pos":[0,150,-1],"model":"minecraft:iron_ingot","count":1,"min_sky_light":14}
 client-step 20 assert_world_text {"text":"80","visible":true}
 # Detaching the master preserves the icon, but not a stale count.
@@ -123,6 +137,8 @@ client-step 12 use {"ticks":1}
 client-step 20 wait_ticks {"ticks":20}
 cmd execute if block 5 150 0 storagenetwork:drawer[facing=north] if data block 5 150 0 {storagenetwork_filter:{patterns:[{id:"minecraft:iron_ingot",count:1}]}} unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] run say DRAWER_FRONT_CARRY_RESUMED
 expect DRAWER_FRONT_CARRY_RESUMED
+client assert_model {"pos":[5,150,0],"expected":"storagenetwork:block/drawer"}
+client assert_result {"pointer":"/quad_sprites","equals":["storagenetwork:block/drawer_front","storagenetwork:block/drawer_side","storagenetwork:block/drawer_top"]}
 client assert_item_displays {"pos":[5,150,-1],"model":"minecraft:iron_ingot","count":1,"min_sky_light":14}
 client assert_no_render_errors
 client disconnect

@@ -470,8 +470,53 @@ def _reader_cache_root():
     return Path(__file__).resolve().parent.parent / "cache" / "port-classfile-readers"
 
 
+@cache
+def _resolve_jdk_tool_cached(name, path_env, java_home):
+    if shutil.which(name, path=path_env):
+        return name
+    suffix = ".exe" if os.name == "nt" else ""
+    leaf = name + suffix
+    if java_home:
+        candidate = Path(java_home) / "bin" / leaf
+        if candidate.is_file():
+            return str(candidate)
+    cache_dir = Path(__file__).resolve().parent.parent / "cache"
+    if cache_dir.is_dir():
+        for jdk in sorted(cache_dir.glob("jdk-*"), reverse=True):
+            candidate = jdk / "bin" / leaf
+            if candidate.is_file():
+                return str(candidate)
+    return name
+
+
+def _resolve_jdk_tool(name, *, repo_root=None):
+    """Locate java/javac from PATH, JAVA_HOME, or a repo-local cache/jdk-* directory."""
+    if repo_root is None:
+        return _resolve_jdk_tool_cached(name, os.environ.get("PATH"), os.environ.get("JAVA_HOME") or "")
+    if shutil.which(name):
+        return name
+    suffix = ".exe" if os.name == "nt" else ""
+    leaf = name + suffix
+    java_home = os.environ.get("JAVA_HOME")
+    if java_home:
+        candidate = Path(java_home) / "bin" / leaf
+        if candidate.is_file():
+            return str(candidate)
+    cache_dir = Path(repo_root) / "cache"
+    if cache_dir.is_dir():
+        for jdk in sorted(cache_dir.glob("jdk-*"), reverse=True):
+            candidate = jdk / "bin" / leaf
+            if candidate.is_file():
+                return str(candidate)
+    return name
+
+
+_resolve_jdk_tool.cache_clear = _resolve_jdk_tool_cached.cache_clear
+
+
 def _javac_fingerprint():
-    javac = shutil.which("javac")
+    resolved = _resolve_jdk_tool("javac")
+    javac = shutil.which(resolved) if resolved == "javac" else resolved
     if not javac:
         return "javac:missing"
     try:
@@ -485,7 +530,7 @@ def _javac_fingerprint():
 def _compile_reader_into(root, reader, source):
     path = root / (reader + ".java")
     path.write_bytes(source)
-    cmd = ["javac", "-J-Xmx256m", "--release", "25", "-proc:none", "-encoding", "UTF-8",
+    cmd = [_resolve_jdk_tool("javac"), "-J-Xmx256m", "--release", "25", "-proc:none", "-encoding", "UTF-8",
            "--class-path", str(root), "-d", str(root), str(path)]
     process = subprocess.run(cmd, capture_output=True, timeout=90)
     if process.returncode:
@@ -535,10 +580,11 @@ def _compiled_reader(reader, source):
 
 
 def _reader_command(reader, source, *options):
-    # HotSpot container diagnostics are useful on stderr, not in the reader's
-    # strict TSV or framed stdout protocol. Do not disable other logging.
-    return ["java", "-Xmx256m", "-Xlog:os+container=off:stdout",
-            "-Xlog:os+container=warning:stderr",
+    # Some JDKs warn on stdout even for the os+container selector itself.
+    # Keep all HotSpot warnings on stderr so framed and JSON output stay clean.
+    jit = [] if os.environ.get("MMC_PORT_READER_FULL_JIT") == "1" else ["-XX:TieredStopAtLevel=1"]
+    return [_resolve_jdk_tool("java"), "-Xmx256m", "-Xlog:all=off:stdout",
+            "-Xlog:all=warning:stderr", *jit,
             "--class-path", _compiled_reader(reader, source), reader, *options]
 
 

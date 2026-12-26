@@ -1,0 +1,77 @@
+# Actual named nonliving marker presentation; run with MODDEDMC_BOT_CAPTURE=1.
+# All interactions only advance this harmless synthetic saved visual phase.
+mods target/fixtures/abi-named-actor-visual/abi_named_actor_visual.mmc
+start
+expect abi named actor visual ready
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1024 160 1024
+cmd fill 1024 159 1024 1038 159 1038 minecraft:bedrock
+cmd fill 1024 160 1024 1038 166 1038 minecraft:air
+botstart styleviewer
+await 30 \[bot\] joined as styleviewer
+cmd gamemode survival styleviewer
+cmd tp styleviewer 1027.5 160 1025.5 0 0
+await 20 \[bot\] teleported to .*1027\.5.*160\.0.*1025\.5
+cmd summon abi_named_actor_visual:marker 1027.5 160 1027.5 {UUID:[I;0,16384,-2147483648,1],Tags:["visual_marker"]}
+cmd summon abi_named_actor_visual:legacy 1032.5 160 1027.5 {UUID:[I;0,16384,-2147483648,2],Tags:["visual_legacy"]}
+await-cmd 15 \bvisual_exact_ids$ && execute if entity @e[type=abi_named_actor_visual:marker,tag=visual_marker,nbt={UUID:[I;0,16384,-2147483648,1]}] if entity @e[type=abi_named_actor_visual:legacy,tag=visual_legacy,nbt={UUID:[I;0,16384,-2147483648,2]}] run say visual_exact_ids
+bot expect entity-within 20 minecraft:interaction near 1027.5 160 1027.5 within 1 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
+bot expect entity-within 20 minecraft:interaction near 1032.5 160 1027.5 within 1 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
+# Validation flag 1 means the valid profile succeeded and both invalid calls refused.
+await-cmd 10 following entity data: \[B; 0b, 1b\]$ && data get entity @e[type=abi_named_actor_visual:marker,tag=visual_marker,limit=1] data.moddedmc.native_actor_data
+wait 1
+bot use-entity interaction 1027.5 160 1027.5 main
+await 15 \[bot\] did: use-entity interaction 1027\.5 160 1027\.5 main$
+await-cmd 10 following entity data: \[B; 1b, 1b\]$ && data get entity @e[type=abi_named_actor_visual:marker,tag=visual_marker,limit=1] data.moddedmc.native_actor_data
+# This interval also makes a style-only update distinguishable from a pose restart.
+wait 2
+bot use-entity interaction 1027.5 160 1027.5 main
+await 15 \[bot\] did: use-entity interaction 1027\.5 160 1027\.5 main$
+await-cmd 10 following entity data: \[B; 2b, 1b\]$ && data get entity @e[type=abi_named_actor_visual:marker,tag=visual_marker,limit=1] data.moddedmc.native_actor_data
+wait 1
+bot use-entity interaction 1027.5 160 1027.5 main
+await 15 \[bot\] did: use-entity interaction 1027\.5 160 1027\.5 main$
+await-cmd 10 following entity data: \[B; 3b, 1b\]$ && data get entity @e[type=abi_named_actor_visual:marker,tag=visual_marker,limit=1] data.moddedmc.native_actor_data
+wait 1
+cmd tellraw styleviewer {"text":"moddedmc_harness_packet_fence_0"}
+await 12 ^\[bot\] moddedmc_harness_packet_fence_0$
+bot quit
+# New observer of the unchanged saved phase in the same live server.
+botstart stylelate
+await 30 \[bot\] joined as stylelate
+cmd gamemode survival stylelate
+cmd tp stylelate 1027.5 160 1025.5 0 0
+await 20 \[bot\] teleported to .*1027\.5.*160\.0.*1025\.5
+bot expect entity-within 20 minecraft:interaction near 1027.5 160 1027.5 within 1 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
+bot expect entity-within 20 minecraft:interaction near 1032.5 160 1027.5 within 1 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
+await-cmd 10 following entity data: \[B; 3b, 1b\]$ && data get entity @e[type=abi_named_actor_visual:marker,tag=visual_marker,limit=1] data.moddedmc.native_actor_data
+wait 1
+cmd tellraw stylelate {"text":"moddedmc_harness_packet_fence_1"}
+await 12 ^\[bot\] moddedmc_harness_packet_fence_1$
+bot quit
+stop
+start
+expect abi named actor visual ready
+botstart stylecold
+await 30 \[bot\] joined as stylecold
+cmd gamemode survival stylecold
+cmd tp stylecold 1027.5 160 1025.5 0 0
+await 20 \[bot\] teleported to .*1027\.5.*160\.0.*1025\.5
+await-cmd 15 \bvisual_cold_ids$ && execute if entity @e[type=abi_named_actor_visual:marker,tag=visual_marker,nbt={UUID:[I;0,16384,-2147483648,1]}] if entity @e[type=abi_named_actor_visual:legacy,tag=visual_legacy,nbt={UUID:[I;0,16384,-2147483648,2]}] run say visual_cold_ids
+bot expect entity-within 20 minecraft:interaction near 1027.5 160 1027.5 within 1 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
+bot expect entity-within 20 minecraft:interaction near 1032.5 160 1027.5 within 1 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
+await-cmd 10 following entity data: \[B; 3b, 1b\]$ && data get entity @e[type=abi_named_actor_visual:marker,tag=visual_marker,limit=1] data.moddedmc.native_actor_data
+wait 1
+cmd tellraw stylecold {"text":"moddedmc_harness_packet_fence_2"}
+await 12 ^\[bot\] moddedmc_harness_packet_fence_2$
+bot quit
+stop
+reject-log (?i)\bpanic(?:ked)?\b|\btrapped\b|failed to register|\[bot\] error:|abi actor visual .*refused|abi actor visual invalid profile accepted

@@ -15,6 +15,10 @@ from port_jar import Release
 from port_test_fixture import require_jdk
 
 
+def other_newlines(raw):
+    return raw.replace(b"\r\n", b"\n") if b"\r\n" in raw else raw.replace(b"\n", b"\r\n")
+
+
 def name(value):
     return struct.pack(">H", len(value)) + value.encode("ascii")
 
@@ -2666,7 +2670,10 @@ class TestStructures(unittest.TestCase):
             self.assertIn("trial_chamber/breeze/normal", modes)
             self.assertIn("trial_chamber/breeze/ominous", modes)
             self.assertEqual(digest, hashlib.sha256(raw).hexdigest())
-            registry.write_bytes(raw + b"\n")
+            alternate = other_newlines(raw)
+            registry.write_bytes(alternate)
+            self.assertEqual(structures.native_trial_registry(),
+                             (full, modes, hashlib.sha256(alternate).hexdigest()))
             output = self.root / "named-trial-receipt.zip"
             with self.assertRaisesRegex(ValueError, "engine dependency changed"):
                 structures.stage(output, release, report, files)
@@ -3696,11 +3703,11 @@ class TestStructures(unittest.TestCase):
             loader.write_bytes(loader_raw)
             # The loader receipt also binds LF vs CRLF bytes, while the
             # actual syntax remains readable under either checkout.
-            loader.write_bytes(loader_raw.replace(b"\n", b"\r\n"))
-            fallback.write_bytes(fallback_raw.replace(b"\n", b"\r\n"))
-            crlf = structures.native_loot_registry()
-            self.assertEqual(crlf[:2], (names, keys))
-            self.assertNotEqual(crlf[2:], (bundle_digest, source_digest))
+            loader.write_bytes(other_newlines(loader_raw))
+            fallback.write_bytes(other_newlines(fallback_raw))
+            alternate = structures.native_loot_registry()
+            self.assertEqual(alternate[:2], (names, keys))
+            self.assertNotEqual(alternate[2:], (bundle_digest, source_digest))
             with self.assertRaisesRegex(ValueError, "engine dependency changed"):
                 structures.stage(changed, release, report, files)
             self.assertFalse(changed.exists())
@@ -3803,8 +3810,8 @@ class TestStructures(unittest.TestCase):
             with zipfile.ZipFile(output) as archive:
                 self.assertNotIn("data/" + path, archive.namelist())
 
-            generated.write_bytes(generated_raw.replace(b"\n", b"\r\n"))
-            loader.write_bytes(loader_raw.replace(b"\n", b"\r\n"))
+            generated.write_bytes(other_newlines(generated_raw))
+            loader.write_bytes(other_newlines(loader_raw))
             names, changed = structures.native_processor_registry()
             self.assertEqual(names, actual)
             self.assertNotEqual(changed, digest)
@@ -3818,8 +3825,8 @@ class TestStructures(unittest.TestCase):
             for bad in (
                     generated_raw.replace(b"Some(Self::MOSSIFY_10_PERCENT)",
                                           b"Some(Self::MOSSIFY_70_PERCENT)", 1),
-                    generated_raw.replace(b'"minecraft:mossify_10_percent",\n',
-                                          b'"minecraft:mossify_70_percent",\n', 1)):
+                    generated_raw.replace(b'"minecraft:mossify_10_percent",',
+                                          b'"minecraft:mossify_70_percent",', 1)):
                 self.assertNotEqual(bad, generated_raw)
                 generated.write_bytes(bad)
                 with self.assertRaisesRegex(ValueError, "invalid pinned engine processor registry"):
@@ -3940,8 +3947,8 @@ class TestStructures(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     structures.native_pool_registry()
             bundle.write_bytes(original)
-            source.write_bytes(generated_raw.replace(b"\n", b"\r\n"))
-            loader.write_bytes(loader_raw.replace(b"\n", b"\r\n"))
+            source.write_bytes(other_newlines(generated_raw))
+            loader.write_bytes(other_newlines(loader_raw))
             names, changed = structures.native_pool_registry()
             self.assertEqual(names, known)
             self.assertNotEqual(changed, receipt)

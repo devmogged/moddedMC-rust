@@ -1,0 +1,35 @@
+[
+  "dimensional_carver",
+  "dimensional_carver_shard_0",
+  "dimensional_carver_shard_1",
+  "dimensional_carver_shard_2",
+  "dimensional_carver_shard_3",
+  "dimensional_carver_shard_4",
+  "dimensional_carver_shard_5",
+  "dimensional_carver_shard_6",
+  "dimensional_carver_shard_7",
+  "dimensional_carver_shard_8",
+  "dimensional_carver_shard_9",
+  "dimensional_carver_shard_10",
+  "falconry_glove_inventory",
+  "falconry_glove_hand",
+  "tab_icon",
+  {
+    "item": "dimensional_carver_shard_0",
+    "components": {
+      "minecraft:custom_data": {
+        "creative_probe": 23
+      }
+    }
+  },
+  "falconry_glove",
+  "animal_dictionary",
+  {
+    "item": "falconry_glove",
+    "components": {
+      "minecraft:custom_data": {
+        "creative_probe": 29
+      }
+    }
+  }
+]

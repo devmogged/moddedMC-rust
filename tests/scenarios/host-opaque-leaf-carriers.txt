@@ -1,0 +1,45 @@
+# Isolated native registered-wire proof; scripts/scenario.ps1 supplies seed 2904.
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd forceload add -12 -12 12 12
+await-cmd 60 ^Test passed$ && execute if loaded -12 150 -12 if loaded 12 150 -12 if loaded -12 150 12 if loaded 12 150 12
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -12 150 -12 12 160 12 minecraft:air
+cmd fill -12 149 -12 12 149 12 minecraft:smooth_stone
+cmd setblock -6 153 0 abi_opaque_leaves:opaque
+cmd setblock -2 153 0 abi_opaque_leaves:opaque
+cmd setblock -1 153 0 abi_opaque_leaves:opaque
+cmd setblock 2 153 0 abi_opaque_leaves:opaque
+cmd setblock 3 153 0 minecraft:stone
+cmd setblock 6 153 0 abi_opaque_leaves:opaque
+cmd setblock 7 153 0 minecraft:oak_leaves[distance=7,persistent=true,waterlogged=false]
+cmd setblock -6 153 5 abi_opaque_leaves:conflict[mode=opaque]
+cmd setblock -3 153 5 abi_opaque_leaves:conflict[mode=clear]
+cmd setblock 6 150 5 minecraft:white_carpet
+# Two sealed stone light corridors, identical apart from the opaque gate.
+cmd fill -11 154 8 -4 156 10 minecraft:stone
+cmd fill -10 155 9 -5 155 9 minecraft:air
+cmd setblock -10 155 9 minecraft:glowstone
+cmd setblock -9 155 9 abi_opaque_leaves:opaque
+cmd setblock -7 155 9 minecraft:oak_leaves[distance=7,persistent=true,waterlogged=false]
+cmd fill 1 154 8 8 156 10 minecraft:stone
+cmd fill 2 155 9 7 155 9 minecraft:air
+cmd setblock 2 155 9 minecraft:glowstone
+cmd setblock 5 155 9 minecraft:oak_leaves[distance=7,persistent=true,waterlogged=false]
+wait 1
+await-cmd 30 ^Test passed$ && execute if block -6 153 0 abi_opaque_leaves:opaque if block -2 153 0 abi_opaque_leaves:opaque if block -1 153 0 abi_opaque_leaves:opaque if block 2 153 0 abi_opaque_leaves:opaque if block 3 153 0 minecraft:stone
+await-cmd 30 ^Test passed$ && execute if block 6 153 0 abi_opaque_leaves:opaque if block 7 153 0 minecraft:oak_leaves if block -6 153 5 abi_opaque_leaves:conflict[mode=opaque] if block -3 153 5 abi_opaque_leaves:conflict[mode=clear] if block 6 150 5 minecraft:white_carpet
+await-cmd 30 ^Test passed$ && execute if block -10 155 9 minecraft:glowstone if block -9 155 9 abi_opaque_leaves:opaque if block -7 155 9 minecraft:oak_leaves if block 2 155 9 minecraft:glowstone if block 3 155 9 minecraft:air if block 5 155 9 minecraft:oak_leaves
+stop
+start
+await-cmd 60 ^Test passed$ && execute if loaded -12 150 -12 if loaded 12 150 -12 if loaded -12 150 12 if loaded 12 150 12
+wait 1
+await-cmd 30 ^Test passed$ && execute if block -6 153 0 abi_opaque_leaves:opaque if block -2 153 0 abi_opaque_leaves:opaque if block -1 153 0 abi_opaque_leaves:opaque if block 2 153 0 abi_opaque_leaves:opaque if block 3 153 0 minecraft:stone
+await-cmd 30 ^Test passed$ && execute if block 6 153 0 abi_opaque_leaves:opaque if block 7 153 0 minecraft:oak_leaves if block -6 153 5 abi_opaque_leaves:conflict[mode=opaque] if block -3 153 5 abi_opaque_leaves:conflict[mode=clear] if block 6 150 5 minecraft:white_carpet
+await-cmd 30 ^Test passed$ && execute if block -10 155 9 minecraft:glowstone if block -9 155 9 abi_opaque_leaves:opaque if block -7 155 9 minecraft:oak_leaves if block 2 155 9 minecraft:glowstone if block 3 155 9 minecraft:air if block 5 155 9 minecraft:oak_leaves
+stop
+reject-log (?i)\bpanic(?:ked)?\b|\btrapped\b|Failed to load

@@ -1,0 +1,4 @@
+# A finite ordinary source covers the complete two-boot paid scenario without a cold recharge.
+# Wireless use costs and every other released option keep their defaults.
+[controller]
+energyCapacity = 1000000

@@ -414,13 +414,26 @@ impl Device {
                 }
             }
             Form::Wet => {
-                for wet in [false, true] {
+                let initial = if path == "gobthumper" {
+                    crate::release_block_defaults::GOBTHUMPER_WATERLOGGED
+                } else {
+                    false
+                };
+                for wet in [initial, !initial] {
                     add(path, format!("waterlogged={wet}"), 0, 0, wet);
                 }
             }
             Form::PoweredWet => {
-                for powered in [false, true] {
-                    for wet in [false, true] {
+                let (initial_power, initial_wet) = if path == "nuclear_siren" {
+                    (
+                        crate::release_block_defaults::NUCLEAR_SIREN_POWERED,
+                        crate::release_block_defaults::NUCLEAR_SIREN_WATERLOGGED,
+                    )
+                } else {
+                    (false, false)
+                };
+                for powered in [initial_power, !initial_power] {
+                    for wet in [initial_wet, !initial_wet] {
                         add(
                             path,
                             format!("powered={powered},waterlogged={wet}"),
@@ -432,9 +445,17 @@ impl Device {
                 }
             }
             Form::ActiveWet => {
-                for active in [false, true] {
+                let (initial_active, initial_wet) = if path == "abyssal_altar" {
+                    (
+                        crate::release_block_defaults::ABYSSAL_ALTAR_ACTIVE,
+                        crate::release_block_defaults::ABYSSAL_ALTAR_WATERLOGGED,
+                    )
+                } else {
+                    (false, false)
+                };
+                for active in [initial_active, !initial_active] {
                     let model = if active { "abyssal_altar_active" } else { path };
-                    for wet in [false, true] {
+                    for wet in [initial_wet, !initial_wet] {
                         add(
                             model,
                             format!("active={active},waterlogged={wet}"),
@@ -513,12 +534,12 @@ impl Device {
                 for face in [2, 0, 1, 3, 4, 5] {
                     let (facing, _, _, _) = FACES[face];
                     let (x, y) = [(90, 0), (270, 0), (0, 0), (0, 180), (0, 270), (0, 90)][face];
-                    for cookstate in 0..=2 {
+                    for cookstate in crate::release_block_defaults::CONFECTION_OVEN_COOKSTATE {
                         let model = [
                             "confection_oven",
                             "confection_oven_spawning",
                             "confection_oven_cooling",
-                        ][cookstate];
+                        ][usize::from(cookstate)];
                         for powered in [false, true] {
                             add(
                                 model,
@@ -741,7 +762,11 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
         Form::Wet if path == "forsaken_idol" => format!("facing={facing},waterlogged={wet}"),
         Form::Wet => format!("waterlogged={wet}"),
         Form::PoweredWet => format!("powered={powered},waterlogged={wet}"),
-        Form::ActiveWet => format!("active=false,waterlogged={wet}"),
+        Form::ActiveWet => {
+            let active =
+                path == "abyssal_altar" && crate::release_block_defaults::ABYSSAL_ALTAR_ACTIVE;
+            format!("active={active},waterlogged={wet}")
+        }
         Form::FacePowered => format!("facing={face},powered={powered}"),
         Form::FaceTurnedWet => format!("facing={face},turned={powered},waterlogged={wet}"),
         Form::Open => format!("open={powered}"),
@@ -787,5 +812,74 @@ pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
         content.state(&state.replace(before, after))
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod released_default_tests {
+    use super::*;
+
+    #[test]
+    fn released_confection_oven_domain_keeps_existing_state_order() {
+        let oven = DEVICES
+            .iter()
+            .find(|device| device.path == "confection_oven")
+            .unwrap();
+        let expected: Vec<_> = [2, 0, 1, 3, 4, 5]
+            .into_iter()
+            .flat_map(|face| {
+                (0..=2).flat_map(move |cookstate| {
+                    [false, true].map(move |powered| {
+                        format!(
+                            "cookstate={cookstate},facing={},powered={powered}",
+                            FACES[face].0
+                        )
+                    })
+                })
+            })
+            .collect();
+        let actual: Vec<_> = oven
+            .variants()
+            .into_iter()
+            .map(|variant| variant.properties)
+            .collect();
+        assert_eq!(actual, expected);
+        assert_eq!(actual.len(), 36);
+    }
+
+    #[test]
+    fn released_devices_keep_existing_state_order() {
+        for (path, expected) in [
+            ("gobthumper", &["waterlogged=false", "waterlogged=true"][..]),
+            (
+                "nuclear_siren",
+                &[
+                    "powered=false,waterlogged=false",
+                    "powered=false,waterlogged=true",
+                    "powered=true,waterlogged=false",
+                    "powered=true,waterlogged=true",
+                ][..],
+            ),
+            (
+                "abyssal_altar",
+                &[
+                    "active=false,waterlogged=false",
+                    "active=false,waterlogged=true",
+                    "active=true,waterlogged=false",
+                    "active=true,waterlogged=true",
+                ][..],
+            ),
+        ] {
+            let device = DEVICES.iter().find(|device| device.path == path).unwrap();
+            let actual: Vec<_> = device
+                .variants()
+                .into_iter()
+                .map(|variant| variant.properties)
+                .collect();
+            assert_eq!(
+                actual.iter().map(String::as_str).collect::<Vec<_>>(),
+                expected
+            );
+        }
     }
 }

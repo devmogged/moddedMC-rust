@@ -39,12 +39,14 @@ impl StagedSources {
             "moddedmc-git-source-{}-{serial}",
             std::process::id()
         ));
-        let mut builder = fs::DirBuilder::new();
+        let builder = fs::DirBuilder::new();
         #[cfg(unix)]
-        {
+        let builder = {
             use std::os::unix::fs::DirBuilderExt;
+            let mut builder = builder;
             builder.mode(0o700);
-        }
+            builder
+        };
         builder
             .create(&directory)
             .map_err(|e| format!("can't create Git source scratch: {e}"))?;
@@ -98,7 +100,8 @@ impl StagedSources {
                 ],
             ),
             2_048,
-        )?;
+        )
+        .map_err(|e| format!("{id}: staged Git origin lookup: {e}"))?;
         if text_line(&origin) != Some(url.as_bytes()) {
             return Err(format!("{id}: staged Git checkout origin does not match"));
         }
@@ -113,7 +116,8 @@ impl StagedSources {
                 ],
             ),
             128,
-        )?;
+        )
+        .map_err(|e| format!("{id}: staged Git commit lookup: {e}"))?;
         if text_line(&commit) != Some(rev.as_bytes()) {
             return Err(format!(
                 "{id}: Git revision is not the selected commit object"
@@ -212,11 +216,16 @@ fn command(git_dir: &Path, args: &[&str]) -> Command {
             "protocol.allow=never",
             "-c",
             "protocol.file.allow=never",
-            "--git-dir",
-        ])
-        .arg(git_dir)
-        .args(args)
-        .stderr(Stdio::null());
+        ]);
+    // Avoid passing Rust's canonicalized extended-length Windows path through
+    // Git's --git-dir parser. The child starts in the already validated directory,
+    // using an explicit relative Git directory rather than ambient discovery.
+    #[cfg(windows)]
+    command.current_dir(git_dir).arg("--git-dir=.");
+    // Preserve the original launch context on other platforms.
+    #[cfg(not(windows))]
+    command.arg("--git-dir").arg(git_dir);
+    command.args(args).stderr(Stdio::null());
     command
 }
 

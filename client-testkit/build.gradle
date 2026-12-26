@@ -40,6 +40,29 @@ if (companionJar.present) {
     dependencies { runtimeOnly files(companionJar.get()) }
 }
 
+// The prebuilt option runs this same reviewed Loom runtime configuration in a
+// fresh source-free copy of this project. It never points Gradle at the bundle's
+// build scripts or compiles the source of a different client checkout.
+def prebuiltKit = providers.environmentVariable('MODDEDMC_TESTKIT_PREBUILT_JAR')
+if (prebuiltKit.present) {
+    def runRoot = providers.environmentVariable('MODDEDMC_TESTKIT_RUN_DIR').orNull
+    if (runRoot == null || projectDir.canonicalFile != new File(runRoot, 'prebuilt-client').canonicalFile ||
+            file('src').exists() || !companionJar.present ||
+            file(prebuiltKit.get()).canonicalFile != new File(runRoot, 'client-bundle/testkit.jar').canonicalFile ||
+            file(companionJar.get()).canonicalFile != new File(runRoot, 'client-bundle/companion.jar').canonicalFile) {
+        throw new GradleException('Prebuilt client requires the isolated source-free harness launch project and staged jars')
+    }
+    if (providers.environmentVariable('MODDEDMC_TESTKIT_RIGS').orNull == '1' ||
+            providers.environmentVariable('MODDEDMC_TESTKIT_EXTRA_MODS').present) {
+        throw new GradleException('Prebuilt stock client v1 does not support additional client mods')
+    }
+    sourceSets.main {
+        java.setSrcDirs([])
+        resources.setSrcDirs([])
+    }
+    dependencies { runtimeOnly files(prebuiltKit.get()) }
+}
+
 // Supply optional client dependencies only for scenarios that exercise them.
 if (providers.environmentVariable('MODDEDMC_TESTKIT_RIGS').orNull == '1') {
     def companion = new Properties()
@@ -69,6 +92,9 @@ loom.runs.named('clientGameTest') {
     }
     programArgs '--width', '1280', '--height', '720'
     vmArg '-Dfabric.client.gametest.modid=moddedmc_testkit'
+    if (providers.environmentVariable('MMC_CLIENT_FULL_JIT').orNull != '1') {
+        vmArg '-XX:TieredStopAtLevel=1'
+    }
 }
 
 tasks.named('runClientGameTest') {
@@ -79,5 +105,118 @@ tasks.named('runClientGameTest') {
         }
     }
 }
+if (prebuiltKit.present) {
+    def verifyRuntime = {
+        if (!sourceSets.main.allSource.files.empty ||
+                sourceSets.main.output.files.any { it.isFile() || (it.isDirectory() && !fileTree(it).files.empty) }) {
+            throw new GradleException('Prebuilt client launch project has source or compiled project output')
+        }
+        def runtimeClasspath = tasks.named('runClientGameTest').get().classpath.files.collect { it.canonicalFile }
+        if (!runtimeClasspath.contains(file(prebuiltKit.get()).canonicalFile) ||
+                !runtimeClasspath.contains(file(companionJar.get()).canonicalFile)) {
+            throw new GradleException('Prebuilt jars are missing from the actual Loom client runtime classpath')
+        }
+        logger.lifecycle('Verified source-free Loom client runtime contains both staged prebuilt jars.')
+    }
+    // Resolve the actual runtime classpath without starting a graphical client.
+    tasks.register('verifyPrebuiltClient') {
+        doLast { verifyRuntime() }
+    }
+    tasks.named('runClientGameTest') {
+        doFirst { verifyRuntime() }
+    }
+} else {
+    // Restored worktrees can have different bytes with identical file sizes and
+    // timestamps. A mixed testkit can link at startup and crash much later.
+    def sources = sourceSets.main.java
+    def classes = tasks.named('compileJava', JavaCompile).flatMap { it.destinationDirectory }
+    def receipt = layout.buildDirectory.file('testkit-classes.sha256').get().asFile
+    def fingerprint = { files ->
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        files.files.sort { it.path }.each { entry ->
+            digest.update(relativePath(entry).getBytes('UTF-8'))
+            digest.update((byte) 0)
+            def content = java.security.MessageDigest.getInstance('SHA-256')
+            entry.eachByte(65536) { bytes, size -> content.update(bytes, 0, size) }
+            digest.update(content.digest())
+        }
+        digest.digest().encodeHex().toString()
+    }
+    def compiled = { classes.get().asFileTree.matching { include '**/*.class' } }
+    def current = {
+        receipt.isFile() && receipt.length() == 129 &&
+            receipt.getText('US-ASCII') == fingerprint(sources) + ':' + fingerprint(compiled())
+    }
+    tasks.named('compileJava', JavaCompile) {
+        // Reuse the complete verified set, or compile the small testkit together.
+        options.incremental = false
+        outputs.file(receipt)
+        outputs.upToDateWhen { current() }
+        def before
+        doFirst {
+            before = fingerprint(sources)
+            // Gradle only removes its recorded outputs. A restored nested class
+            // can otherwise survive even a non-incremental compile.
+            def destination = new File(projectDir, 'build/classes/java/main').toPath()
+            compiled().each { output ->
+                def path = output.toPath()
+                if (!path.startsWith(destination) || path.toRealPath() != path) {
+                    throw new GradleException('Unexpected testkit class output path')
+                }
+                java.nio.file.Files.delete(path)
+            }
+        }
+        doLast {
+            if (before != fingerprint(sources)) {
+                throw new GradleException('Testkit sources changed during compilation')
+            }
+            receipt.setText(before + ':' + fingerprint(compiled()), 'US-ASCII')
+        }
+    }
+    tasks.named('runClientGameTest') {
+        doFirst {
+            if (!current()) throw new GradleException('Testkit sources or classes changed before client launch')
+        }
+    }
+}
 tasks.withType(JavaCompile).configureEach { options.release = 25 }
 test { useJUnitPlatform() }
+
+// Resolve real offline artifacts, not a metadata-only dependencies report.
+// This task has no dependency on the game, source compilation or assets tasks.
+tasks.register('verifyStockRuntimeArtifacts') {
+    doLast {
+        if (!gradle.startParameter.offline) {
+            throw new GradleException('Stock runtime artifact verification requires --offline')
+        }
+        def pins = gradle.ext.has('mmcLinuxNativePins') ? gradle.ext.mmcLinuxNativePins : [:]
+        def seen = [] as Set
+        def artifacts = configurations.runtimeClasspath.incoming.artifactView {
+            lenient(false)
+        }.artifacts.artifacts
+        if (artifacts.empty) throw new GradleException('Empty stock runtime classpath')
+        artifacts.each { artifact ->
+            def source = artifact.file
+            if (!source.isFile()) throw new GradleException('Missing actual stock runtime artifact: ' + source.name)
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            long size = 0
+            source.withInputStream { stream ->
+                byte[] buffer = new byte[65536]
+                int count
+                while ((count = stream.read(buffer)) != -1) {
+                    size += count
+                    digest.update(buffer, 0, count)
+                }
+            }
+            def sha = digest.digest().encodeHex().toString()
+            def pin = pins[source.name]
+            if (pin != null && (size != pin.size || sha != pin.sha256 || !seen.add(source.name))) {
+                throw new GradleException('Changed or duplicate selected Linux runtime classifier: ' + source.name)
+            }
+            logger.lifecycle('stock-runtime-artifact ' + sha + ' ' + size + ' ' + source.name)
+        }
+        if (seen != pins.keySet()) throw new GradleException('Missing selected Linux runtime classifier')
+        logger.lifecycle('Verified offline stock runtime artifacts: ' + artifacts.size() +
+                '; exact Linux native classifiers: ' + seen.size())
+    }
+}

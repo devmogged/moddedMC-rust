@@ -1,0 +1,34 @@
+package dev.moddedmc.companion;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.io.IOException;
+import org.junit.jupiter.api.Test;
+
+class MiningReservationTest {
+    @Test void onlyTheIssuedLogicalWireGetsTheDeclaredMaterial() throws IOException {
+        int wire = 915;
+        assertEquals(MiningReservation.BREWING_STAND,
+                MiningReservation.select(wire, false, true, false, true, null, null, 915));
+        assertEquals(MiningReservation.NONE,
+                MiningReservation.select(wire, false, true, false, true, null, null, null));
+        assertEquals(MiningReservation.CHEST,
+                MiningReservation.select(wire, true, true, false, true, null, null, null));
+        assertEquals(MiningReservation.WOOD,
+                MiningReservation.select(wire, false, false, false, false, 915, null, null));
+        assertEquals(MiningReservation.DISPENSER,
+                MiningReservation.select(wire, false, false, false, false, null, 915, null));
+    }
+
+    @Test void rejectsMismatchedAndOverlappingDonors() {
+        assertThrows(IOException.class, () -> MiningReservation.select(915, false, true, false, true, null, null, 916));
+        assertThrows(IOException.class, () -> MiningReservation.select(915, false, true, false, false, null, null, 915));
+        assertThrows(IOException.class, () -> MiningReservation.select(915, true, true, false, true, null, null, 915));
+        assertThrows(IOException.class, () -> MiningReservation.select(915, false, false, false, true, 915, null, 915));
+        assertThrows(IOException.class, () -> MiningReservation.select(915, false, false, false, true, null, 915, 915));
+        assertThrows(IOException.class, () -> MiningReservation.select(915, false, false, false, false, 915, 915, null));
+        assertThrows(IOException.class, () -> MiningReservation.select(915, false, false, true, false, null, 915, null));
+        assertThrows(IOException.class, () -> MiningReservation.select(915, true, false, false, false, null, null, null));
+    }
+}

@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 
 use pumpkin_data::{
-    data_component_impl::{ItemModelImpl, LodestoneTrackerImpl, Rarity},
+    data_component_impl::{
+        ConsumableImpl, ContainerImpl, ItemModelImpl, LodestoneTrackerImpl, Rarity,
+    },
     item::Item,
     packet::{CURRENT_MC_VERSION, PacketId, clientbound::play as p},
 };
@@ -11,12 +13,22 @@ use pumpkin_protocol::{
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+struct WireContainerItem {
+    slot: u8,
+    item: &'static str,
+    count: u8,
+    custom_model: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Stack {
     item: &'static str,
     model: Option<Box<str>>,
     count: u8,
     rarity: Rarity,
     tracker: Option<LodestoneTrackerImpl>,
+    use_animation: Option<(&'static str, i32)>,
+    container_wire: Option<Box<[WireContainerItem]>>,
 }
 
 impl Stack {
@@ -57,7 +69,10 @@ impl Inventory {
         packet: i32,
         mut bytes: &[u8],
         window: i32,
-    ) -> Result<(), ReadingError> {
+    ) -> Result<bool, ReadingError> {
+        // True only for a fully decoded, exact ordinary current menu frame.
+        // Existing partial/foreign/worn inventory handling stays unchanged.
+        let mut complete_menu = false;
         match PacketId(packet) {
             p::OPEN_SCREEN | p::MOUNT_SCREEN_OPEN => self.close_menu(),
             p::CONTAINER_CLOSE => {
@@ -99,7 +114,7 @@ impl Inventory {
                             self.insert(id, slot, item);
                         }
                         self.cursor = Some(cursor);
-                        return Ok(());
+                        return Ok(false);
                     }
                     self.slots(id).clear();
                     if id != 0 {
@@ -111,6 +126,7 @@ impl Inventory {
                     let cursor = stack(&mut bytes)?;
                     if id == window {
                         self.cursor = Some(cursor);
+                        complete_menu = id != 0 && bytes.is_empty();
                     }
                 }
             }
@@ -124,7 +140,13 @@ impl Inventory {
                     ));
                 }
                 if (id == 0 || id == window) && (0..4096).contains(&slot) {
-                    self.insert(id, slot, stack(&mut bytes)?);
+                    let mut observed = stack(&mut bytes)?;
+                    if !bytes.is_empty() {
+                        // Preserve older outer-stack checks, but a malformed
+                        // slot packet cannot certify the new wire observation.
+                        observed.container_wire = None;
+                    }
+                    self.insert(id, slot, observed);
                 }
             }
             p::SET_PLAYER_INVENTORY => {
@@ -134,7 +156,7 @@ impl Inventory {
                     9..=35 => raw,
                     36..=39 => 44 - raw,
                     40 => 45,
-                    _ => return Ok(()),
+                    _ => return Ok(false),
                 };
                 let stack = stack(&mut bytes)?;
                 self.player.insert(slot as i16, stack.clone());
@@ -152,7 +174,7 @@ impl Inventory {
             p::RESPAWN => *self = Self::default(),
             _ => {}
         }
-        Ok(())
+        Ok(complete_menu)
     }
 
     pub const fn select(&mut self, slot: i16) {
@@ -254,6 +276,8 @@ impl Inventory {
             count: 0,
             rarity: Rarity::Common,
             tracker: None,
+            use_animation: None,
+            container_wire: None,
         });
     }
 
@@ -299,9 +323,149 @@ impl Inventory {
         Ok(format!("menu {count}"))
     }
 
+    fn check_use_animation(
+        &self,
+        slot: &str,
+        item: &str,
+        count: &str,
+        pose: &str,
+        ticks: &str,
+        window: i32,
+    ) -> Result<String, String> {
+        let slot = slot
+            .parse::<i16>()
+            .ok()
+            .filter(|&slot| (0..4096).contains(&slot))
+            .ok_or("invalid inventory slot")?;
+        let slots = if window == 0 {
+            &self.player
+        } else {
+            &self.menu
+        };
+        let actual = slots
+            .get(&slot)
+            .ok_or("server did not send animation slot")?;
+        let count = count
+            .parse::<u8>()
+            .map_err(|_| "invalid expected item count")?;
+        let ticks = ticks
+            .parse::<i32>()
+            .map_err(|_| "invalid animation duration")?;
+        let item = actual.check(&format!("slot {slot}"), item, count)?;
+        let expected = if pose == "absent" && ticks == 0 {
+            None
+        } else if pose != "absent" && ticks > 0 {
+            Some((pose, ticks))
+        } else {
+            return Err("invalid animation expectation".into());
+        };
+        if actual.use_animation != expected {
+            return Err(format!(
+                "expected {item} use-animation {pose} {ticks}, got {:?}",
+                actual.use_animation
+            ));
+        }
+        Ok(format!("{item} use-animation {pose} {ticks}"))
+    }
+
+    /// Observe only the actual shallow wire container payload of a server-owned
+    /// chest-menu slot. A wire index does not prove its persisted NBT index.
+    pub fn check_container_wire(
+        &self,
+        args: &str,
+        window: i32,
+        owned_slots: i16,
+    ) -> Result<String, String> {
+        let args = args.split_whitespace().collect::<Vec<_>>();
+        let [
+            "slot",
+            slot,
+            carrier,
+            count,
+            "container-wire",
+            inner,
+            item,
+            inner_count,
+        ] = args.as_slice()
+        else {
+            return Err(
+                "expect slot <index> <item> <count> container-wire <index> <item> <count>".into(),
+            );
+        };
+        if window == 0 || self.worn_window.is_some() || self.menu_slots != owned_slots + 36 {
+            return Err("no complete ordinary chest-menu contents".into());
+        }
+        let slot = slot
+            .parse::<i16>()
+            .ok()
+            .filter(|slot| (0..owned_slots).contains(slot))
+            .ok_or("invalid server-owned chest-menu slot")?;
+        let count = count
+            .parse::<u8>()
+            .ok()
+            .filter(|count| *count > 0)
+            .ok_or("invalid expected carrier count")?;
+        let inner = inner
+            .parse::<u8>()
+            .map_err(|_| "invalid wire container index")?;
+        let item = Item::from_registry_key(item)
+            .filter(|item| item.id != Item::AIR.id)
+            .ok_or("invalid expected wire container item")?;
+        let inner_count = inner_count
+            .parse::<u8>()
+            .ok()
+            .filter(|count| *count > 0)
+            .ok_or("invalid expected wire container count")?;
+        let actual = self
+            .menu
+            .get(&slot)
+            .ok_or("server did not send chest-menu slot")?;
+        if Item::from_registry_key(carrier).is_none() || actual.model.is_some() {
+            return Err("wire container observation requires the actual vanilla carrier".into());
+        }
+        let carrier = actual.check(&format!("slot {slot}"), carrier, count)?;
+        let entries = actual
+            .container_wire
+            .as_deref()
+            .ok_or("received item has no wire container component")?;
+        let mut seen = [false; 256];
+        for entry in entries {
+            if entry.count == 0
+                || entry.item == Item::AIR.registry_key
+                || std::mem::replace(&mut seen[usize::from(entry.slot)], true)
+            {
+                return Err("malformed received wire container component".into());
+            }
+        }
+        let entry = entries
+            .iter()
+            .find(|entry| entry.slot == inner)
+            .ok_or("waiting for received wire container index")?;
+        if entry.custom_model {
+            return Err("received wire container item has a nonvanilla model".into());
+        }
+        if entry.item != item.registry_key || entry.count != inner_count {
+            return Err(format!(
+                "expected wire container index {inner} {} {inner_count}, got {} {}",
+                item.registry_key, entry.item, entry.count
+            ));
+        }
+        Ok(format!(
+            "{carrier} container-wire {inner} {} {inner_count}",
+            item.registry_key
+        ))
+    }
+
     pub fn check(&self, args: &str, window: i32) -> Result<String, String> {
         let args = args.split_whitespace().collect::<Vec<_>>();
-        if let ["tracker", slot, expected @ ..] = args.as_slice() {
+        if let ["slot", slot, item, count, "use-animation", pose, ticks] = args.as_slice() {
+            return self.check_use_animation(slot, item, count, pose, ticks, window);
+        }
+        self.check_inventory_args(&args, window)
+    }
+
+    fn check_inventory_args(&self, args: &[&str], window: i32) -> Result<String, String> {
+        if let ["tracker", slot, expected @ ..] = args {
             let slot = slot.parse::<i16>().map_err(|_| "invalid tracker slot")?;
             let stack = self
                 .player
@@ -353,7 +517,7 @@ impl Inventory {
                 stack.tracker
             ));
         }
-        let (args, rarity) = match args.as_slice() {
+        let (args, rarity) = match args {
             [args @ .., "rarity", value] => (
                 args,
                 Some(Rarity::from_name(value).ok_or("invalid rarity")?),
@@ -413,6 +577,23 @@ fn stack(bytes: &mut &[u8]) -> Result<Stack, ReadingError> {
         count: stack.item_count,
         rarity: stack.get_rarity(),
         tracker: stack.get_data_component::<LodestoneTrackerImpl>().cloned(),
+        use_animation: stack
+            .get_data_component::<ConsumableImpl>()
+            .map(|value| (value.animation.to_str(), value.consume_ticks())),
+        container_wire: stack.get_data_component::<ContainerImpl>().map(|value| {
+            value
+                .items
+                .iter()
+                .map(|(slot, inner)| WireContainerItem {
+                    slot: *slot,
+                    item: inner.get_item().registry_key,
+                    count: inner.item_count,
+                    custom_model: inner
+                        .get_data_component::<ItemModelImpl>()
+                        .is_some_and(|model| !model.id.starts_with("minecraft:")),
+                })
+                .collect()
+        }),
     })
 }
 
@@ -427,7 +608,88 @@ mod tests {
             count,
             rarity: Rarity::Common,
             tracker: None,
+            use_animation: None,
+            container_wire: None,
         }
+    }
+
+    #[test]
+    fn received_container_observer_rejects_duplicate_or_invalid_payload() {
+        let mut inventory = Inventory {
+            menu_slots: 63,
+            ..Inventory::default()
+        };
+        let mut carrier = observed(&Item::BLUE_SHULKER_BOX, None, 1);
+        let entry = WireContainerItem {
+            slot: 0,
+            item: Item::OAK_LOG.registry_key,
+            count: 8,
+            custom_model: false,
+        };
+        let expected = "slot 3 minecraft:blue_shulker_box 1 container-wire 0 minecraft:oak_log 8";
+        carrier.container_wire = Some(vec![entry.clone(), entry.clone()].into_boxed_slice());
+        inventory.menu.insert(3, carrier.clone());
+        assert!(inventory.check_container_wire(expected, 7, 27).is_err());
+        carrier.container_wire = Some(
+            vec![
+                entry.clone(),
+                WireContainerItem {
+                    slot: 2,
+                    item: Item::AIR.registry_key,
+                    count: 1,
+                    custom_model: false,
+                },
+            ]
+            .into_boxed_slice(),
+        );
+        inventory.menu.insert(3, carrier.clone());
+        assert!(inventory.check_container_wire(expected, 7, 27).is_err());
+        carrier.container_wire = Some(
+            vec![WireContainerItem {
+                custom_model: true,
+                ..entry
+            }]
+            .into_boxed_slice(),
+        );
+        inventory.menu.insert(3, carrier.clone());
+        assert!(inventory.check_container_wire(expected, 7, 27).is_err());
+        carrier.container_wire = Some(vec![entry].into_boxed_slice());
+        carrier.model = Some("demo:custom_container".into());
+        inventory.menu.insert(3, carrier.clone());
+        assert!(inventory.check_container_wire(expected, 7, 27).is_err());
+        carrier.model = None;
+        inventory.menu.insert(3, carrier);
+        assert!(inventory.check_container_wire(expected, 7, 27).is_ok());
+        assert!(inventory.check_container_wire(expected, 0, 27).is_err());
+        assert!(inventory.check_container_wire(expected, 7, 54).is_err());
+    }
+
+    #[test]
+    fn use_animation_requires_received_slot_identity_count_and_pose() {
+        let mut inventory = Inventory::default();
+        let bow = "slot 36 minecraft:paper 2 use-animation bow 100";
+        assert!(inventory.check(bow, 0).is_err());
+        let mut item = observed(&Item::PAPER, None, 2);
+        item.use_animation = Some(("bow", 100));
+        inventory.player.insert(36, item);
+        assert!(inventory.check(bow, 0).is_ok());
+        for wrong in [
+            "slot 36 minecraft:paper 1 use-animation bow 100",
+            "slot 36 minecraft:stick 2 use-animation bow 100",
+            "slot 36 minecraft:paper 2 use-animation eat 100",
+            "slot 36 minecraft:paper 2 use-animation bow 99",
+            "slot 36 minecraft:paper 2 use-animation absent 0",
+        ] {
+            assert!(inventory.check(wrong, 0).is_err());
+        }
+        let plain = observed(&Item::PAPER, None, 2);
+        inventory.player.insert(36, plain);
+        assert!(
+            inventory
+                .check("slot 36 minecraft:paper 2 use-animation absent 0", 0)
+                .is_ok()
+        );
+        assert!(inventory.check(bow, 0).is_err());
     }
 
     #[test]

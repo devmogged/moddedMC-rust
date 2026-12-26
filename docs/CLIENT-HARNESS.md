@@ -34,6 +34,93 @@ uses Gradle's `--offline` for both tasks. It does not provision missing files.
 Do not point this mode at a personal Gradle home or assume the game profile
 alone prevents dependency resolution.
 
+In a source checkout, Gradle verifies the testkit Java sources and compiled
+classes by content before reusing them. Missing or mismatched build evidence
+triggers a full testkit compile. The launcher checks again before the game
+starts. If it reports a change during compilation or before launch, check
+for a concurrent edit or a restored build directory in that checkout.
+Keep the failed run. A client crash cannot qualify a fixture.
+
+For the provisioned 26.3 x86_64 Linux code-only native mirror, explicitly set
+`MMC_CLIENT_LINUX_NATIVES_REPO` to its canonical local directory and
+`MMC_CLIENT_LINUX_NATIVES_SHA256` to the reviewed 34-file manifest digest.
+The offline settings verify every file and expose only 11 exact versions;
+ambient Gradle init scripts remain forbidden. In `importer_cohort.py`, supply
+the same explicit `rig.linux_natives` object (`path` and `sha256`); do not
+rely on inherited environment values. Use the existing pinned wrapper
+with `--offline -p client-testkit verifyStockRuntimeArtifacts` to resolve and
+verify real selected files without launching the game. This is dependency
+readiness, not graphical or gameplay qualification.
+
+### Separately prepared prebuilt stock client (#3115)
+
+A prebuilt bundle is an opt-in binary input for the same isolated harness, not a
+launcher replacement. Prepare it in a **separate trusted, fresh and clean** Git checkout
+at the exact full commit (no prior project build outputs or local .gradle state) using an already provisioned Java 25 and offline
+Gradle cache. The producer uses the normal pinned wrapper and fresh Companion
+and testkit jar tasks (no game launch), refuses dirty/skipped/ignored source
+inputs and records the build-input fingerprints before and after the build.
+It refuses to overwrite an existing output or put the bundle inside the source
+checkout. It bundles only the two project-owned JARs and canonical provenance;
+the Minecraft distribution, assets, external dependency cache and arbitrary
+executable/build scripts are not included.
+
+```powershell
+scripts/prepare-client-bundle.ps1 -SourceRoot <clean-checkout> -Commit <full-commit> -OutputZip <absolute-zip> -JavaHome <approved-jdk25> -GradleUserHome <approved-cache>
+```
+
+Keep the producer's archive SHA-256 and both full commit IDs **separately**
+from the bundle. Pin them explicitly when running the existing harness:
+
+```powershell
+$env:MMC_CLIENT_OFFLINE = '1'
+$env:GRADLE_USER_HOME = '<approved-cache>'
+$env:MMC_CLIENT_BUNDLE = '<absolute-zip>'
+$env:MMC_CLIENT_BUNDLE_SHA256 = '<independently recorded 64-hex digest>'
+$env:MMC_CLIENT_COMPANION_COMMIT = '<full 40-hex Companion source commit>'
+$env:MMC_CLIENT_TESTKIT_COMMIT = '<full 40-hex testkit source commit>'
+moddedmc-harness client tests/client/harness-smoke.txt --subject <built-server> --subject-mods <built-mods-dir> --bot <bot> --client-launcher scripts/client.ps1
+```
+
+The standard producer records the same checkout commit for both projects, but
+the two source pins are explicit. A partial pin request, mismatch, missing or
+linked input, unexpected/duplicate member, oversize payload, invalid mod
+metadata or changed archive/JAR fails rather than falling back to source build.
+The selected checksum binds the exact archive, and the staged two JAR hashes
+and loaded runtime version are verified before starting the client. It is not
+a signature, a proof that arbitrary downloaded code is safe, or a certification
+of the external dependency cache. Use a known producer and the independently
+recorded digest for its output.
+
+V1 uses the reviewed current stock 26.3 runtime configuration, with exactly
+matching Minecraft, Fabric Loader, Fabric API and Loom versions. It is
+**launch-only Gradle**, not Gradle-free: the launcher copies the current
+trusted launch project settings into a fresh source-free directory under the
+owned run, supplies the two validated JARs on the actual Loom runtime
+classpath, and runs no local source compilation or Companion/testkit jar
+build. The stock runtime cache must already be fully provisioned; offline
+resolution refuses missing prerequisites. Additional client mods/rigs, a Gradle
+daemon or a forced source rebuild are not supported with the v1 bundle. To
+return to the ordinary source path unset all four MMC_CLIENT_BUNDLE/source-pin
+variables and keep the usual offline settings if needed.
+
+The machine-wide slot, new game directory, fresh token, fixture staging,
+Windows owned job or authenticated Linux Xvfb, normal protocol, lifetime and
+screenshots remain unchanged. The Rust harness checks the actual run receipt
+against its requested pins before accepting readiness. The retained report
+lists `client/client-bundle.json` (bundle SHA-256, both source commits, both
+input fingerprints and JAR hashes, runtime versions) and the usual
+`client/companion-build.json` with origin `prebuilt-bundle`. Warm reuse
+preserves those receipts without copying binaries. The user supplies an
+already built server and mod directory as usual; no Cargo/disk/graphical gate
+is bypassed.
+For #3115's actual qualification, use the stock smoke scenario above with an
+already-built mod archive that generates an eligible hashed pack, and verify the
+retained game log has the actual `Loaded verified moddedMC asset pack` (HTTP) or
+`Loaded verified moddedMC assets over the game connection` receipt with its
+manifest on both the initial join and reconnect. A plain ZIP fallback or runtime
+classpath-only check does not establish that graphical/hash-negotiation acceptance.
+
 On Linux the harness uses PowerShell 7 and owns its own authenticated Xvfb
 display, with TCP listening disabled. It does not use the caller's desktop.
 Provision the pinned Java 25 and Gradle dependencies, plus Xvfb, Xauth, Mesa
@@ -53,8 +140,19 @@ MMC_CLIENT_OFFLINE=1 GRADLE_USER_HOME="$APPROVED_GRADLE_HOME" \
     --bot "$BOT" --run-root cache/linux-client --port 25612
 ```
 
-On a test machine without an audio device, the pinned OpenAL Soft native can
-mix to a real PCM file. Use the process-only `ALSOFT_DRIVERS=wave` and point
+On provisioned headless Linux, explicitly select `MMC_CLIENT_HEADLESS_AUDIO=pulse`
+(or `rig.headless_audio: "pulse"` in an importer cohort). The offline launcher
+owns a private foreground PulseAudio socket, cookie and virtual playback sink;
+no ambient audio override, shared Gradle daemon, network listener or recording.
+OpenAL uses its real Pulse backend, not its null driver, and must open an unmuted,
+uncorked stream belonging to the authenticated game JVM. Retain normal sound
+and render assertions. This is software mixer readiness, not a physical audio
+or captured-sound claim. Use independent fresh stock cases for these explicit
+Linux runtime options until the separately qualified warm origin checker is in use.
+Provision the local `pulseaudio` and `pactl` code tools.
+
+For a separately authorized nonmusical playback diagnostic, the pinned OpenAL Soft
+native can mix to a real PCM file. Use the process-only `ALSOFT_DRIVERS=wave` and point
 `ALSOFT_CONF` to an isolated configuration such as:
 
 ```ini
@@ -191,6 +289,9 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_block_tooltip` | `rows` (ordered array of strings, empty for hidden) | exact localized rows observed in the companion HUD extraction; waits for the requested presentation |
 | `assert_measurement` | `expected` (subset of `label`, `model`, `outline`, `outline_argb`), optional `held_model`, optional `offhand` | waits for actual companion HUD and outline submission, including the unsigned ARGB color when outlined; optionally compares the local player's resolved item-model identity with the requested baked variant and verifies the nonlocal fallback |
 | `wait_position` | `pos`, optional `tolerance` (default 0.1) | actual pos; after harness-issued server teleport |
+| `arm_landing` | `pos` (expected feet contact XYZ), `crouching` (boolean expected held Sneak) | arm one bounded read-only client movement observation before the drop |
+| `landing_trace` | none | retain a snapshot of actual sampled ticks, including an incomplete or rejected landing; does not consume it |
+| `assert_landing` | `min_rise`, `max_rise` (0–16 blocks) | wait for a completed landing, require the measured rebound bound and positive observed vertical velocity if a positive rebound is requested; return the trace and clear the observation |
 | `look_at` | `pos` OR `yaw`, `pitch` | yaw, pitch, target if hit (including face and distance) |
 | `camera` | `pos` (player feet), `yaw`, `pitch`, optional `tolerance` (default 0.01 blocks, max 0.1) | actual camera eye pos, yaw/pitch, target; requires prior server teleport; three stable ticks in first person |
 | `wait_chunks` | none | ready, terrain_complete, compile_queue, active_compiles, visible_sections, pending_sections, missing_nearby_chunks, unlit_nearby_chunks, light_work, overlay; stable terrain readiness |
@@ -495,5 +596,33 @@ On Linux machines with sufficient CPU and RAM, the harness supports multiple iso
 - Set `MMC_CLIENT_SLOTS=<1..16>` (default `1`) so concurrent workers acquire independent `client-slot-<N>` locks and Xvfb displays instead of serializing behind a single lock.
 - Set `MMC_CLIENT_GRADLE_DAEMON=1` to keep the Gradle daemon warm across launches. The stock launcher reuses a Companion JAR only when its local receipt matches the content fingerprint of source, resources, Gradle build/settings/properties, wrapper and other checkout-local inputs, the modeled Java/Gradle context, actual JAR SHA-256, and generated Fabric mod metadata. File timestamps are not freshness evidence. A missing/stale receipt or `MMC_CLIENT_REBUILD_COMPANION=1` requests the normal isolated Gradle jar task with up-to-date and build-cache shortcuts disabled.
 - The lock around verification/build/staging covers cooperating launches from the **same checkout** only. Distinct worktrees still run independently. If another launcher from the same checkout is building, this lock waits at most 120 seconds inside the harness's startup window (180 seconds by default); on timeout it reports contention, not a failed first build. Use separate worktrees for simultaneous cold starts. The JVM uses a hash-verified copy in its new run directory, not the mutable shared `build/libs` path. `client/companion-build.json` in the retained report identifies the checkout commit (a reference, not a clean-tree claim), input and JAR hashes, version, and whether the copy came from a local cache or a Gradle build. Warm reports copy the original active client's receipt without copying the JAR.
-- This is a local freshness guard for the trusted stock checkout, not a cryptographic release signature, an external prebuilt-bundle workflow, or a verified dependency supply chain. The guard detects Gradle user-home properties/init files, a nonstandard wrapper distribution configuration, installed distribution init scripts under the declared wrapper path, and named JVM/Gradle environment overrides; these disable cache reuse without reading or storing override contents. It assumes a trusted stock wrapper distribution and dependency cache, rather than certifying their individual installed binaries or mutable external plugins. The normal Gradle path, graphical isolation, fresh token and offline requirements are unchanged. Use separate worktrees for parallel launches with different source/config; do not edit or clean their inputs during a run.
+- This is a local freshness guard for the trusted stock checkout, not a cryptographic release signature or a verified dependency supply chain. The separate opt-in prebuilt workflow above uses exact externally supplied pins instead of this source-cache receipt. The guard detects Gradle user-home properties/init files, a nonstandard wrapper distribution configuration, installed distribution init scripts under the declared wrapper path, and named JVM/Gradle environment overrides; these disable cache reuse without reading or storing override contents. It assumes a trusted stock wrapper distribution and dependency cache, rather than certifying their individual installed binaries or mutable external plugins. The normal Gradle path, graphical isolation, fresh token and offline requirements are unchanged. Use separate worktrees for parallel launches with different source/config; do not edit or clean their inputs during a run.
 - Use `moddedmc-harness client-batch <scenario1> [scenario2 ...] --subject <server> --subject-mods <mods> --bot <bot> --client-launcher scripts/client.ps1` to run consecutive scenarios without custom client config fixtures inside a single warm Minecraft 26.3 client JVM (disconnecting between servers, using disjoint server ports, and clearing screenshots between runs).
+
+
+## Per-tick landing observation (#4503)
+
+`arm_landing` binds the test client's current player and level, not a server
+position, predicted path or desktop input. The same existing client tick hook
+records at most 180 consecutive client ticks. Each sample includes the actual
+`tick`, `x`, `feet_y`, `z`, `velocity_y`, `grounded`, `sneak_held`, `sneaking`
+and `crouching` (actual pose). The summary `crouching` is the required held
+Sneak for the active drop; the samples distinguish key, player status and pose.
+The separate preceding pad is retained but never qualifies the fall; the
+controlled teleport from that outside pad into the target column is allowed.
+A discontinuity between consecutive observations already inside the target
+pad cannot qualify the start. The observer requires an airborne start at least 2 blocks above the specified floor, descent
+and a near-floor position witness, followed by 28 observed ticks; it does not
+infer the grounded flag from the surface witness. A skipped/repeated tick,
+nonfinite value, changed player/level, leaving the pad, late Sneak, discontinuity,
+falling below the floor or timeout rejects the observation.
+
+Use `landing_trace` after the controlled drop to retain the bounded raw samples
+before `assert_landing` checks the range and consumes the observation. An
+unmet landing predicate at its command deadline is an assertion failure; an
+incomplete snapshot explicitly has null start/contact/peak values until they
+are observed. Another arm is refused while the previous observation is active
+or awaiting consumption. Explicit disconnect clears it. Server health and
+actual paid gameplay remain separate authoritative checks. The Safety Net issue
+still requires a real client on stone, standing net and crouched net on a matched
+build; source/synthetic observation tests do not establish those outcomes.

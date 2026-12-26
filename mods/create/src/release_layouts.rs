@@ -22,5 +22,8 @@ pub(crate) const MILLSTONE_OUTPUT: MachineOutput =
     MachineOutput(MILLSTONE_INPUT_SLOTS..MILLSTONE_INPUT_SLOTS + MILLSTONE_OUTPUT_SLOTS);
 pub(crate) const MILLSTONE_SAVED_INPUT: SavedItemBank = SavedItemBank::handler("InputInventory");
 pub(crate) const MILLSTONE_SAVED_OUTPUT: SavedItemBank = SavedItemBank::handler("OutputInventory");
+pub(crate) const BASIN_SLOTS: usize = 9;
+pub(crate) const DEPOT_OUTPUT_SLOTS: usize = 8;
 pub(crate) const MILLSTONE_INPUT_SLOTS: usize = 1;
 pub(crate) const MILLSTONE_OUTPUT_SLOTS: usize = 9;
+pub(crate) const PACKAGER_SLOT_LIMIT: u8 = 1;

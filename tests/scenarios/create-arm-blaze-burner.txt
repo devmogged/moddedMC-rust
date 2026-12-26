@@ -74,6 +74,32 @@ wait 0.5
 bot expect slot 36 minecraft:bucket 1
 wait 0.5
 expect ^\[bot\] expect inventory ok slot 36
+# A new furnace fuel must not turn the original no-payment creative gesture
+# into an ordinary Mechanical Arm delivery. Keep the paid earlier bucket.
+cmd setblock 2051 100 2013 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 2051 100 2013 minecraft:air
+cmd setblock 2051 100 2013 create:blaze_burner[blaze=smouldering,facing=north]
+await-cmd 10 ^Test passed$ && execute if block 2051 100 2013 create:blaze_burner[blaze=smouldering,facing=north] unless data block 2049 100 2013 HeldItem.Item
+cmd item replace entity tester hotbar.1 with create:creative_blaze_cake[minecraft:custom_data={WideFuelPayment:43}] 1
+await 10 Replaced a slot on tester
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1,Inventory:[{Slot:1b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{WideFuelPayment:43}}},{Slot:0b,id:"minecraft:bucket",count:1}]}
+bot use 2049 100 2013 up
+await 10 ^\[bot\] did: use 2049 100 2013 up$
+await-cmd 10 ^Test passed$ && execute if data block 2049 100 2013 {HeldItem:{Item:{id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{WideFuelPayment:43}}}}} unless data entity tester Inventory[{Slot:1b}]
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+cmd tick sprint 100t
+await 20 commands\.tick\.sprint\.report
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+await-cmd 10 ^Test passed$ && execute if block 2051 100 2013 create:blaze_burner[blaze=smouldering,facing=north] if data block 2049 100 2013 {HeldItem:{Item:{id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{WideFuelPayment:43}}}}} unless data entity tester Inventory[{Slot:1b}]
+cmd tick unfreeze
+await 10 The game is running normally
+bot use 2049 100 2013 up
+await 10 ^\[bot\] did: use 2049 100 2013 up$
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{WideFuelPayment:43}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data block 2049 100 2013 HeldItem.Item
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 bot quit
 stop

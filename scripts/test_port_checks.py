@@ -60,17 +60,17 @@ class CohortChecks(unittest.TestCase):
         data.write_bytes(b"fixture\n")
         scene = self.repo / "tests" / "client" / "demo.txt"
         scene.parent.mkdir(parents=True)
-        scene.write_text("config-file ../owned.toml demo.toml\n", encoding="utf-8")
+        scene.write_text("# packages: demo.mmc\nconfig-file ../owned.toml demo.toml\n", encoding="utf-8")
         dep = self.repo / "tests" / "owned.toml"
         dep.write_bytes(b"owner\n")
         git("add", "check.txt", "tests")
         git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "tracked")
         oid = git("rev-parse", "HEAD")
         self.assertEqual(q.tracked(self.repo, oid, "check.txt"), data)
-        q.stock_fixture_inputs(self.repo, oid, scene)
+        q.stock_fixture_inputs(self.repo, oid, scene, ["demo.mmc"])
         dep.write_text("changed\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "regular file"):
-            q.stock_fixture_inputs(self.repo, oid, scene)
+            q.stock_fixture_inputs(self.repo, oid, scene, ["demo.mmc"])
         data.write_bytes(b"new bytes\n")
         with self.assertRaisesRegex(ValueError, "regular file"):
             q.tracked(self.repo, oid, "check.txt")
@@ -167,6 +167,61 @@ class CohortChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "v3 manifest requires python runner"):
             q.prep(bad_mismatch, self.repo, self.rev)
 
+
+    def test_cohort_stock_batch_precheck_and_parallel_stock_slots(self):
+        import threading
+        import importer_cohort as q
+
+        kit = {
+            "server": {"path": "/tmp/server", "sha256": "1" * 64},
+            "bot": {"path": "/tmp/bot", "sha256": "2" * 64},
+            "mods_directory": "/tmp/mods",
+            "packages": {"sample.mmc": "3" * 64},
+            "asset_jars": [],
+        }
+        rig = {
+            "gradle_home": "/tmp/gradle",
+            "java": {"path": "/tmp/java", "sha256": "4" * 64},
+            "pwsh": {"path": "/tmp/pwsh", "sha256": "5" * 64},
+            "companion": {"path": "/tmp/comp.jar", "sha256": "6" * 64},
+        }
+        harness = {"path": "/tmp/harness", "sha256": "7" * 64}
+        plan = {
+            "version": 1,
+            "revision": self.rev,
+            "tasks": [
+                {"id": "batch-a", "kind": "stock", "after": [], "scenarios": ["mod/s1", "mod/s2"],
+                 "port": 31000, "kit": kit, "harness": harness, "rigs": False, "rig": rig},
+                {"id": "batch-b", "kind": "stock", "after": [], "scenarios": ["mod/s3"],
+                 "port": 31004, "kit": kit, "harness": harness, "rigs": False, "rig": rig},
+            ],
+        }
+        tasks, ports = q.precheck(plan, 2)
+        self.assertEqual(ports, {31000, 31001, 31002, 31003, 31004, 31005})
+
+        bad_overlap = {
+            "version": 1,
+            "revision": self.rev,
+            "tasks": [
+                {"id": "batch-a", "kind": "stock", "after": [], "scenarios": ["mod/s1", "mod/s2"],
+                 "port": 31000, "kit": kit, "harness": harness, "rigs": False, "rig": rig},
+                {"id": "batch-b", "kind": "stock", "after": [], "scenario": "mod/s3",
+                 "port": 31002, "kit": kit, "harness": harness, "rigs": False, "rig": rig},
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "overlapping"):
+            q.precheck(bad_overlap, 2)
+
+        barrier = threading.Barrier(2, timeout=5)
+        updates = {}
+        def run(row):
+            barrier.wait()
+            return {"ok": True}
+        ok = q.drain(tasks, 2, run, lambda n, e: updates.setdefault(n, []).append(e), stock_slots=2)
+        self.assertTrue(ok)
+        self.assertEqual([e["status"] for e in updates["batch-a"]], ["eligible", "running", "passed"])
+        self.assertEqual([e["status"] for e in updates["batch-b"]], ["eligible", "running", "passed"])
+
     def test_cohort_duplicate_cannot_relaunch_after_unknown_result(self):
         import importer_cohort as q
         plan = dict(version=1, revision=self.rev, tasks=[dict(id="one", kind="check", package="absent", after=[])])
@@ -174,6 +229,10 @@ class CohortChecks(unittest.TestCase):
         root = self.repo / "run/importer-cohorts" / q.digest_obj(plan)
         self.assertEqual(json.loads((root / "one/state.json").read_bytes())["status"], "blocked")
         (root / "result.json").unlink()  # Simulate loss of terminal receipt, not permission to replay.
+        prior = q.status(plan, self.repo)
+        self.assertEqual(prior["status"], "unconfirmed")
+        self.assertEqual(prior["tasks"]["one"]["status"], "blocked")
+        self.assertIn("reason", prior["tasks"]["one"])
         with self.assertRaises(FileExistsError):
             q.dispatch(plan, 1, self.repo, False)
 
@@ -196,6 +255,31 @@ class CohortChecks(unittest.TestCase):
         for name in ("console-1.log", "console.log"):
             (server / name).write_text(raw, encoding="utf-8")
         self.assertEqual(q.stock_boots(report, run.parent, expected, scene), 2)
+        # A reused client's earlier launcher log is not current case authority.
+        import shutil
+        report.update(status="PASS", steps=[dict(step="client click", status="PASS")])
+        (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
+        other = self.repo / "other.txt"
+        other.write_text("start\n", encoding="utf-8")
+        warm = run.parent / "second"
+        shutil.copytree(server, warm / "server")
+        second = dict(report, directory=str(warm), scenario=str(other), artifacts=report["artifacts"][1:])
+        (warm / "report.json").write_text(json.dumps(second), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "actual launcher log mismatch"):
+            q.stock_batch([report, second], 0, [scene, other], run.parent, expected)
+        other.write_text("client-config-file options.txt options.txt\nstart\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "actual launcher log mismatch"):
+            q.stock_batch([report, second], 0, [scene, other], run.parent, expected)
+        # A distinct fresh case can prove its own launcher and retained boots.
+        (warm / "launcher.log").write_text("second fresh launcher\n", encoding="utf-8")
+        second["artifacts"] = ["launcher.log", *second["artifacts"]]
+        (warm / "report.json").write_text(json.dumps(second), encoding="utf-8")
+        batch = q.stock_batch([report, second], 0, [scene, other], run.parent, expected)
+        self.assertEqual([r["verified_package_boots"] for r in batch], [2, 2])
+        self.assertEqual([r["launcher"] for r in batch], [str(run / "launcher.log"), str(warm / "launcher.log")])
+        failed = q.stock_batch([report, second], 7, [scene, other], run.parent, expected)
+        self.assertEqual([r["status"] for r in failed], ["failed", "failed"])
+        self.assertTrue(all("verified_package_boots" not in r for r in failed))
         (server / "console-1.log").write_text(raw + "moddedmc: sample: registration failed\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "registration failure"):
             q.stock_boots(report, run.parent, expected, scene)
@@ -959,6 +1043,23 @@ class GameplayChecks(unittest.TestCase):
         row["stale"] = [use + " missing fixture"]
         with self.assertRaisesRegex(ValueError, "missing fixture"):
             port_checks.actions(row, True)
+
+    def test_list_handwritten_checks_keeps_missing_links_visible_without_launching(self):
+        self.package("demo")
+        self.package("food")
+        row = dict(**self.entries[0], sha256="a" * 64,
+                   hooks=[dict(owner="demo/Events", method=method) for method in ("use()V", "other()V")],
+                   actions={"demo/Events.use()V": dict(scenarios=["place"], client=["demo-screen"])})
+        with (patch.object(port_checks.port_hooks, "report", return_value={"releases": [row]}),
+              redirect_stdout(io.StringIO()) as output):
+            rc = port_batch.main([str(self.jar), "--port-dir", str(self.root / "demo"), "--verify-actions",
+                                  str(self.root), "--select", "mechanic:*", "--list-scenarios", "--json"])
+        report = json.loads(output.getvalue())
+        self.assertEqual(rc, 1)
+        self.assertEqual(report["releases"][0]["unlinked"], ["demo/Events.other()V"])
+        self.assertEqual(report["client"], ["demo-screen"])
+        self.assertEqual(report["cases"][0]["scenario"], "place")
+        self.assertEqual(report["cases"][0]["status"], "pending")
 
     def test_only_named_native_packages_and_explicit_scenarios_are_admitted(self):
         args = SimpleNamespace(scenario=["place", "place"], with_package=["extra"])

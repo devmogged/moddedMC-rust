@@ -588,6 +588,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::projectile_world::ACTOR_CONTACT).cast()
         }
+        (abi::NAMED_ACTOR_PRESENTATION, 1) => {
+            ptr::from_ref(&crate::mob_presentation::NAMED_ACTOR_TABLE).cast()
+        }
         (abi::NAMED_PROJECTILES, 3) => {
             native::request_pre_world();
             ptr::from_ref(&crate::native_entity::NAMED_ACTORS).cast()
@@ -995,6 +998,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::VANILLA_TARGET_MELEE, 1) => crate::mobs::vanilla_target_melee_table(),
         (abi::TARGET_PRIMARY_MELEE, 1) => crate::mobs::target_primary_melee_table(),
         (abi::INTERACTION, 1) => ptr::from_ref(&crate::interaction::INTERACTION).cast(),
+        (abi::TIMED_USE_ANIMATION, 1) => ptr::from_ref(&crate::content::TIMED_USE_ANIMATION).cast(),
         (abi::PLAYER_SWING, 1) => ptr::from_ref(&crate::interaction::PLAYER_SWING).cast(),
         (abi::STACK_DATA_CAPACITY, 1) => {
             static STACK_DATA_CAPACITY: abi::StackDataCapacityV1 = abi::StackDataCapacityV1 {

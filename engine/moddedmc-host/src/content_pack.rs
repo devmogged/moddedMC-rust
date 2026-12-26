@@ -44,6 +44,7 @@ mod jukebox;
 mod legacy_signs;
 mod notices;
 mod obj_mesh;
+mod opaque_leaves;
 mod pack_frames;
 mod ponder;
 mod snapshot;
@@ -417,11 +418,27 @@ pub struct BlockAssets {
     pub states: Vec<StateAssets>,
 }
 
-#[derive(Debug, Hash)]
+#[derive(Debug)]
 pub struct ItemAssets {
     pub id: String,
     pub model: String,
     pub gauge: Option<ItemGauge>,
+    pub energy_gauge: Option<ItemEnergyGauge>,
+    pub hide_from_creative: bool,
+}
+
+impl std::hash::Hash for ItemAssets {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        // Keep the previous cache-key sequence for all legacy items.
+        self.id.hash(state);
+        self.model.hash(state);
+        self.gauge.hash(state);
+        self.hide_from_creative.hash(state);
+        if let Some(gauge) = &self.energy_gauge {
+            "item_energy_gauge_v1".hash(state);
+            gauge.hash(state);
+        }
+    }
 }
 
 /// A pack declaration, never an authoritative item component.
@@ -462,6 +479,82 @@ impl ItemGauge {
                     && usize::from(wear.offset) + 2 <= moddedmc_api::abi::MAX_STACK_DATA
             })
     }
+}
+
+/// Separate catalog so older clients can keep using the legacy compact/wear gauge catalog.
+#[derive(Debug, Hash, serde::Serialize)]
+pub struct ItemEnergyGauge {
+    pub data_key: String,
+    pub capacity: i64,
+    pub tooltip_key: String,
+}
+
+impl ItemEnergyGauge {
+    pub fn valid(&self) -> bool {
+        let valid_key = |key: &str| {
+            key.len() <= 128
+                && key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
+        };
+        !self.data_key.is_empty()
+            && valid_key(&self.data_key)
+            && valid_key(&self.tooltip_key)
+            && self.capacity > 0
+    }
+}
+
+#[test]
+fn absent_energy_profile_keeps_the_previous_item_hash_sequence() {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut item = ItemAssets {
+        id: "example:old".into(),
+        model: "minecraft:item/paper".into(),
+        gauge: None,
+        energy_gauge: None,
+        hide_from_creative: false,
+    };
+    let mut old = DefaultHasher::new();
+    item.id.hash(&mut old);
+    item.model.hash(&mut old);
+    item.gauge.hash(&mut old);
+    item.hide_from_creative.hash(&mut old);
+    let before = old.finish();
+    let hash = |item: &ItemAssets| {
+        let mut hasher = DefaultHasher::new();
+        item.hash(&mut hasher);
+        hasher.finish()
+    };
+    assert_eq!(hash(&item), before);
+    item.energy_gauge = Some(ItemEnergyGauge {
+        data_key: "example:charge".into(),
+        capacity: 6_000_000_000,
+        tooltip_key: String::new(),
+    });
+    assert_ne!(hash(&item), before);
+}
+
+#[test]
+fn energy_gauge_metadata_retains_long_capacity_and_validates_keys()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut gauge = ItemEnergyGauge {
+        data_key: "example:energy".into(),
+        capacity: i64::MAX,
+        tooltip_key: "example.energy.stored".into(),
+    };
+    assert!(gauge.valid());
+    let encoded = serde_json::to_value(&gauge)?;
+    assert_eq!(encoded["capacity"].as_i64(), Some(i64::MAX));
+    gauge.capacity = 0;
+    assert!(!gauge.valid());
+    gauge.capacity = 5_000_000_000;
+    gauge.tooltip_key.clear();
+    assert!(gauge.valid());
+    gauge.data_key.push(' ');
+    assert!(!gauge.valid());
+    gauge.data_key.clear();
+    assert!(!gauge.valid());
+    Ok(())
 }
 
 /// Opt-in client presentation of an item carrying a block-position anchor.
@@ -2326,7 +2419,20 @@ fn creative_data_valid(value: &Value, depth: usize) -> bool {
     }
 }
 
-fn creative_stack(namespace: &str, entry: &Value, registered: &HashSet<&str>) -> Option<ItemStack> {
+fn hidden_creative_ids(items: &[ItemAssets]) -> HashSet<&str> {
+    items
+        .iter()
+        .filter(|item| item.hide_from_creative)
+        .map(|item| item.id.as_str())
+        .collect()
+}
+
+fn creative_stack(
+    namespace: &str,
+    entry: &Value,
+    registered: &HashSet<&str>,
+    hidden: &HashSet<&str>,
+) -> Option<ItemStack> {
     use pumpkin_core::data::datapack::context_provider_loader::json_value_to_nbt;
     use pumpkin_data::data_component_impl::{CustomDataImpl, CustomModelDataImpl};
 
@@ -2339,7 +2445,7 @@ fn creative_stack(namespace: &str, entry: &Value, registered: &HashSet<&str>) ->
         _ => return None,
     };
     let id = format!("{namespace}:{path}");
-    if !registered.contains(id.as_str()) {
+    if !registered.contains(id.as_str()) || hidden.contains(id.as_str()) {
         return None;
     }
     let mut stack = ItemStack::new(1, Item::from_registry_key(&id)?);
@@ -2421,7 +2527,8 @@ fn creative_variants_preserve_custom_data_and_model_flags_on_the_wire()
     use pumpkin_protocol::ser::NetworkReadExt;
 
     let registered = HashSet::from(["minecraft:paper"]);
-    let parse = |value: &Value| creative_stack("minecraft", value, &registered);
+    let hidden = HashSet::new();
+    let parse = |value: &Value| creative_stack("minecraft", value, &registered, &hidden);
     let plain = parse(&json!("paper")).ok_or("missing plain stack")?;
     let variant = parse(&json!({"item":"paper","components":{
         "minecraft:custom_data":{"age":-24000},
@@ -2459,6 +2566,69 @@ fn creative_variants_preserve_custom_data_and_model_flags_on_the_wire()
     ] {
         assert!(parse(&json!({"item":"paper","components":invalid})).is_none());
     }
+    Ok(())
+}
+
+#[test]
+fn creative_visibility_preserves_visible_variants_and_refuses_listed_hidden_items()
+-> Result<(), Box<dyn std::error::Error>> {
+    use pumpkin_protocol::ser::NetworkReadExt;
+
+    let items = [
+        ItemAssets {
+            id: "minecraft:paper".into(),
+            model: "minecraft:item/paper".into(),
+            gauge: None,
+            energy_gauge: None,
+            hide_from_creative: true,
+        },
+        ItemAssets {
+            id: "minecraft:stick".into(),
+            model: "minecraft:item/stick".into(),
+            gauge: None,
+            energy_gauge: None,
+            hide_from_creative: false,
+        },
+    ];
+    let registered = items.iter().map(|item| item.id.as_str()).collect();
+    let hidden = hidden_creative_ids(&items);
+    let variant = |item| json!({"item":item,"components":{"minecraft:custom_data":{"probe":17}}});
+    let entries = [
+        json!("stick"),
+        json!("paper"),
+        variant("paper"),
+        variant("stick"),
+    ];
+    let none_hidden = HashSet::new();
+    assert!(
+        entries
+            .iter()
+            .all(|entry| creative_stack("minecraft", entry, &registered, &none_hidden).is_some())
+    );
+    let catalog = entries
+        .iter()
+        .filter_map(|entry| creative_stack("minecraft", entry, &registered, &hidden))
+        .collect::<Vec<_>>();
+    let bytes = encode_creative_catalog(&catalog)?.ok_or("missing catalog")?;
+    let mut input = bytes.as_slice();
+    assert_eq!(input.get_var_int()?.0, 2);
+    for marker in [None, Some(17)] {
+        let size = usize::try_from(input.get_var_int()?.0)?;
+        let (mut entry, rest) = input.split_at_checked(size).ok_or("truncated catalog")?;
+        let stack =
+            ItemStackSerializer::read_untrusted_with_version(&mut entry, &CURRENT_MC_VERSION)?.0;
+        assert!(entry.is_empty());
+        assert_eq!(stack.item.id, Item::STICK.id);
+        assert_eq!(
+            stack
+                .custom_data_compound()
+                .and_then(|c| c.get_int("probe")),
+            marker
+        );
+        input = rest;
+    }
+    assert!(input.is_empty());
+    assert!(registered.contains("minecraft:paper"));
     Ok(())
 }
 
@@ -2666,6 +2836,50 @@ struct LocalAssets {
     fixed_tripwire_blocks: BTreeSet<String>,
     dual_tool_wood_blocks: BTreeSet<String>,
     dispenser_mining_blocks: BTreeSet<String>,
+    brewing_stand_mining_blocks: BTreeSet<String>,
+}
+
+impl LocalAssets {
+    fn invalid_for(&self, namespace: &str) -> bool {
+        let valid_texture = |path: &str| valid_texture_path(namespace, path);
+        !valid_declared_blocks(namespace, &self.fixed_tripwire_blocks)
+            || !valid_declared_blocks(namespace, &self.dual_tool_wood_blocks)
+            || !valid_declared_blocks(namespace, &self.dispenser_mining_blocks)
+            || !valid_declared_blocks(namespace, &self.brewing_stand_mining_blocks)
+            || self.textures.len() > 2048
+            || self.texture_aliases.len() > 256
+            || self.legacy_signs.len() > 64
+            || self
+                .legacy_signs
+                .iter()
+                .any(|wood| !valid_model(&format!("{namespace}:{wood}")))
+            || self.translations.len() > 256
+            || self.word_lists.len() > 256
+            || self
+                .word_lists
+                .iter()
+                .any(|name| !valid_word_list(namespace, name))
+            || self.textures.iter().any(|texture| !valid_texture(texture))
+            || self
+                .texture_aliases
+                .iter()
+                .any(|(target, source)| !valid_texture(target) || !valid_texture(source))
+            || self.atlas_sprites.iter().any(|(atlas, sprites)| {
+                !matches!(
+                    atlas.as_str(),
+                    "blocks" | "chests" | "shulker_boxes" | "decorated_pot" | "gui"
+                ) || sprites.len() > 256
+                    || sprites.iter().any(|sprite| {
+                        !valid_model(&format!("{namespace}:{sprite}"))
+                            || !self.textures.contains(&format!("textures/{sprite}.png"))
+                    })
+            })
+            || self.translations.iter().any(|key| {
+                key.len() > 128
+                    || (key.split('.').nth(1) != Some(namespace)
+                        && key.split('.').next() != Some(namespace))
+            })
+    }
 }
 
 type MultipartNativeValues = BTreeMap<String, BTreeSet<String>>;
@@ -2692,6 +2906,7 @@ struct Pack {
     fixed_tripwire_blocks: BTreeSet<String>,
     dual_tool_wood_blocks: BTreeSet<String>,
     dispenser_mining_blocks: BTreeSet<String>,
+    brewing_stand_mining_blocks: BTreeSet<String>,
     jars: HashMap<String, Option<AssetJar>>,
     jar_namespaces: JarNamespaces,
     missing: bool,
@@ -3070,6 +3285,107 @@ fn dispenser_mining_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool 
         && entry.state.tool_required() == donor.tool_required()
 }
 
+/// Dry cauldron and wet slab collision templates do not describe mining.
+fn brewing_stand_mining_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool {
+    brewing_stand_mining_matches(
+        entry.physical_state.to_block(),
+        entry.carrier.to_block(),
+        entry.carrier.vanilla_view() != entry.carrier,
+        entry.state.hardness,
+        entry.state.tool_required(),
+    )
+}
+
+fn brewing_stand_mining_matches(
+    template: &Block,
+    carrier: &Block,
+    reserved: bool,
+    hardness: f32,
+    tool_required: bool,
+) -> bool {
+    let donor = Block::BREWING_STAND.default_state;
+    (template == &Block::CAULDRON || template == &Block::STONE_SLAB)
+        && carrier == &Block::TRIPWIRE
+        && reserved
+        && hardness.to_bits() == donor.hardness.to_bits()
+        && tool_required == donor.tool_required()
+}
+
+#[test]
+fn brewing_stand_mining_requires_matching_physical_state_and_reserved_wire() {
+    let donor = Block::BREWING_STAND.default_state;
+    assert_eq!(donor.hardness.to_bits(), 0.5f32.to_bits());
+    assert!(!donor.tool_required());
+    let matches = brewing_stand_mining_matches;
+    for template in [&Block::CAULDRON, &Block::STONE_SLAB] {
+        assert!(matches(
+            template,
+            &Block::TRIPWIRE,
+            true,
+            donor.hardness,
+            donor.tool_required()
+        ));
+        assert!(!matches(
+            template,
+            &Block::TRIPWIRE,
+            false,
+            donor.hardness,
+            donor.tool_required()
+        ));
+        assert!(!matches(
+            template,
+            &Block::SCULK_SENSOR,
+            true,
+            donor.hardness,
+            donor.tool_required()
+        ));
+        assert!(!matches(
+            template,
+            &Block::TRIPWIRE,
+            true,
+            donor.hardness + 1.5,
+            donor.tool_required()
+        ));
+        assert!(!matches(
+            template,
+            &Block::TRIPWIRE,
+            true,
+            donor.hardness,
+            !donor.tool_required()
+        ));
+    }
+    assert!(!matches(
+        &Block::STONE,
+        &Block::TRIPWIRE,
+        true,
+        donor.hardness,
+        donor.tool_required()
+    ));
+}
+
+#[test]
+fn brewing_stand_mining_descriptor_is_local_and_optional() -> serde_json::Result<()> {
+    let legacy: LocalAssets = serde_json::from_str(r#"{"dispenser_mining_blocks":["dispenser"]}"#)?;
+    assert!(legacy.brewing_stand_mining_blocks.is_empty());
+    assert!(!legacy.invalid_for("example"));
+    let declared: LocalAssets =
+        serde_json::from_str(r#"{"brewing_stand_mining_blocks":["cooking_pot"]}"#)?;
+    assert_eq!(
+        declared.brewing_stand_mining_blocks,
+        BTreeSet::from(["cooking_pot".to_owned()])
+    );
+    assert!(!declared.invalid_for("farmersdelight"));
+    let foreign: LocalAssets =
+        serde_json::from_str(r#"{"brewing_stand_mining_blocks":["minecraft:tripwire"]}"#)?;
+    assert!(foreign.invalid_for("farmersdelight"));
+    let oversized = LocalAssets {
+        brewing_stand_mining_blocks: (0..257).map(|i| format!("pot_{i}")).collect(),
+        ..LocalAssets::default()
+    };
+    assert!(oversized.invalid_for("farmersdelight"));
+    Ok(())
+}
+
 /// A pack can move the same logical body between reserved wire families (including at a
 /// saved allocation). Bind its declared material to the wire actually issued to this state.
 fn dual_tool_wood_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool {
@@ -3078,6 +3394,39 @@ fn dual_tool_wood_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool {
         && entry.carrier.vanilla_view() != entry.carrier
         && entry.state.hardness.to_bits() == donor.hardness.to_bits()
         && entry.state.tool_required() == donor.tool_required()
+}
+
+/// Keep the declared host material, matching native donor and actual issued wire together.
+struct DeclaredMiningWire<'a> {
+    declared: &'a BTreeSet<String>,
+    registered: HashSet<u16>,
+    matches_wire: fn(&pumpkin_data::content::StateEntry<'_>) -> bool,
+    states: BTreeMap<u32, u16>,
+}
+impl<'a> DeclaredMiningWire<'a> {
+    fn new(
+        declared: &'a BTreeSet<String>,
+        donor: &Block,
+        matches_wire: fn(&pumpkin_data::content::StateEntry<'_>) -> bool,
+    ) -> Self {
+        Self {
+            declared,
+            registered: registered_mining_material(donor),
+            matches_wire,
+            states: BTreeMap::new(),
+        }
+    }
+
+    fn matches_block(&self, name: &str, id: u16) -> bool {
+        self.declared.contains(name) && self.registered.contains(&id)
+    }
+
+    fn record(&mut self, selected: bool, entry: &pumpkin_data::content::StateEntry<'_>) {
+        if selected && (self.matches_wire)(entry) {
+            self.states
+                .insert(entry.state.id.as_u32(), entry.carrier.as_u16());
+        }
+    }
 }
 
 type ShapeBoxes = Vec<[f64; 6]>;
@@ -4063,6 +4412,7 @@ impl Pack {
             .map(|block| block.id.as_str())
             .chain(items.iter().map(|item| item.id.as_str()))
             .collect();
+        let hidden = hidden_creative_ids(items);
         let mobs = crate::mobs::registered_kinds();
         let namespaces: BTreeSet<_> = registered
             .iter()
@@ -4111,7 +4461,7 @@ impl Pack {
                 continue;
             };
             for entry in paths {
-                if let Some(stack) = creative_stack(namespace, &entry, &registered)
+                if let Some(stack) = creative_stack(namespace, &entry, &registered, &hidden)
                     && let Some(nbt) = stack.to_nbt()
                     && seen.insert(pumpkin_nbt::Nbt::from(nbt).write_canonical())
                 {
@@ -4395,7 +4745,15 @@ impl Pack {
         let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
             return;
         };
-        let Ok(LocalAssets {
+        let Ok(assets) = serde_json::from_slice::<LocalAssets>(&bytes) else {
+            tracing::warn!("moddedmc: invalid local client assets {path}");
+            return;
+        };
+        if assets.invalid_for(namespace) {
+            tracing::warn!("moddedmc: invalid local client assets {path}");
+            return;
+        }
+        let LocalAssets {
             textures,
             texture_aliases,
             legacy_signs,
@@ -4407,49 +4765,8 @@ impl Pack {
             fixed_tripwire_blocks,
             dual_tool_wood_blocks,
             dispenser_mining_blocks,
-        }) = serde_json::from_slice(&bytes)
-        else {
-            tracing::warn!("moddedmc: invalid local client assets {path}");
-            return;
-        };
-        let valid_texture = |path: &str| valid_texture_path(namespace, path);
-        if !valid_declared_blocks(namespace, &fixed_tripwire_blocks)
-            || !valid_declared_blocks(namespace, &dual_tool_wood_blocks)
-            || !valid_declared_blocks(namespace, &dispenser_mining_blocks)
-            || textures.len() > 2048
-            || texture_aliases.len() > 256
-            || legacy_signs.len() > 64
-            || legacy_signs
-                .iter()
-                .any(|wood| !valid_model(&format!("{namespace}:{wood}")))
-            || translations.len() > 256
-            || word_lists.len() > 256
-            || word_lists
-                .iter()
-                .any(|name| !valid_word_list(namespace, name))
-            || textures.iter().any(|texture| !valid_texture(texture))
-            || texture_aliases
-                .iter()
-                .any(|(target, source)| !valid_texture(target) || !valid_texture(source))
-            || atlas_sprites.iter().any(|(atlas, sprites)| {
-                !matches!(
-                    atlas.as_str(),
-                    "blocks" | "chests" | "shulker_boxes" | "decorated_pot" | "gui"
-                ) || sprites.len() > 256
-                    || sprites.iter().any(|sprite| {
-                        !valid_model(&format!("{namespace}:{sprite}"))
-                            || !textures.contains(&format!("textures/{sprite}.png"))
-                    })
-            })
-            || translations.iter().any(|key| {
-                key.len() > 128
-                    || (key.split('.').nth(1) != Some(namespace)
-                        && key.split('.').next() != Some(namespace))
-            })
-        {
-            tracing::warn!("moddedmc: invalid local client assets {path}");
-            return;
-        }
+            brewing_stand_mining_blocks,
+        } = assets;
         let scoped = |path: String| format!("{namespace}:{path}");
         self.fixed_tripwire_blocks
             .extend(fixed_tripwire_blocks.into_iter().map(scoped));
@@ -4457,6 +4774,8 @@ impl Pack {
             .extend(dual_tool_wood_blocks.into_iter().map(scoped));
         self.dispenser_mining_blocks
             .extend(dispenser_mining_blocks.into_iter().map(scoped));
+        self.brewing_stand_mining_blocks
+            .extend(brewing_stand_mining_blocks.into_iter().map(scoped));
         // Only derive keys for items this namespace actually registered. The
         // separate cap on arbitrary translation keys still applies above.
         if item_translations {
@@ -4911,6 +5230,7 @@ impl Pack {
 
     fn standalone_items(&mut self, items: &[ItemAssets]) -> io::Result<()> {
         let mut gauges = BTreeMap::new();
+        let mut energy_gauges = BTreeMap::new();
         for item in items {
             if let Some((namespace, path)) = item.id.split_once(':') {
                 let item_path = format!("assets/{namespace}/items/{path}.json");
@@ -4923,12 +5243,21 @@ impl Pack {
                 if let Some(gauge) = &item.gauge {
                     gauges.insert(&item.id, gauge);
                 }
+                if let Some(gauge) = &item.energy_gauge {
+                    energy_gauges.insert(&item.id, gauge);
+                }
             }
         }
         if !gauges.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/item_gauges.json",
                 &serde_json::to_value(gauges)?,
+            )?;
+        }
+        if !energy_gauges.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/item_energy_gauges.json",
+                &serde_json::to_value(energy_gauges)?,
             )?;
         }
         Ok(())
@@ -5737,6 +6066,26 @@ impl Pack {
         Ok(())
     }
 
+    fn declared_mining_wires(&self) -> [DeclaredMiningWire<'_>; 3] {
+        [
+            DeclaredMiningWire::new(
+                &self.dual_tool_wood_blocks,
+                &Block::STRIPPED_SPRUCE_WOOD,
+                dual_tool_wood_wire,
+            ),
+            DeclaredMiningWire::new(
+                &self.dispenser_mining_blocks,
+                &Block::DISPENSER,
+                dispenser_mining_wire,
+            ),
+            DeclaredMiningWire::new(
+                &self.brewing_stand_mining_blocks,
+                &Block::BREWING_STAND,
+                brewing_stand_mining_wire,
+            ),
+        ]
+    }
+
     /// Export logical shapes for carriers whose stock geometry can differ from native geometry.
     /// Full-cube carrier fallbacks also suppress incorrect render occlusion.
     fn carrier_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
@@ -5746,10 +6095,7 @@ impl Pack {
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
         let mut chest_mining = ChestMining::new();
-        let wood_materials = registered_mining_material(&Block::STRIPPED_SPRUCE_WOOD);
-        let dispenser_materials = registered_mining_material(&Block::DISPENSER);
-        let mut wood_mining = BTreeMap::new();
-        let mut dispenser_mining = BTreeMap::new();
+        let mut mining = self.declared_mining_wires();
         let mut hidden_carriers = BTreeMap::new();
         let mut fixed_tripwire_states = BTreeSet::new();
         let mut logical_shapes = Vec::new();
@@ -5763,10 +6109,9 @@ impl Pack {
         {
             let fixed_wire = self.fixed_tripwire_blocks.contains(&assets.id);
             let player_restitution = assets.player_restitution;
-            let dual_tool_wood = self.dual_tool_wood_blocks.contains(&assets.id)
-                && wood_materials.contains(&block.id.as_u16());
-            let dispenser_material = self.dispenser_mining_blocks.contains(&assets.id)
-                && dispenser_materials.contains(&block.id.as_u16());
+            let material = mining
+                .each_ref()
+                .map(|rule| rule.matches_block(&assets.id, block.id.as_u16()));
             for (state, assets) in block.states.iter().zip(&assets.states) {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
@@ -5812,11 +6157,8 @@ impl Pack {
                 if let Some(index) = index {
                     record_fixed_tripwire(&mut fixed_tripwire_states, fixed_wire, &entry);
                     chest_mining.record(&entry);
-                    if dual_tool_wood && dual_tool_wood_wire(&entry) {
-                        wood_mining.insert(state.id.as_u32(), entry.carrier.as_u16());
-                    }
-                    if dispenser_material && dispenser_mining_wire(&entry) {
-                        dispenser_mining.insert(state.id.as_u32(), entry.carrier.as_u16());
+                    for (rule, selected) in mining.iter_mut().zip(material) {
+                        rule.record(selected, &entry);
                     }
                     logical_states.insert(
                         state.id.as_u32(),
@@ -5825,6 +6167,7 @@ impl Pack {
                 }
             }
         }
+        let [wood_mining, dispenser_mining, brewing_mining] = mining.map(|rule| rule.states);
         if !logical_states.is_empty() || !hidden_carriers.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/logical_block_shapes.json",
@@ -5836,11 +6179,24 @@ impl Pack {
                     "chest_mining": chest_mining.logical_states,
                     "dual_tool_wood_mining": wood_mining,
                     "dispenser_mining": dispenser_mining,
+                    "brewing_stand_mining": brewing_mining,
                 }),
             )?;
         }
         self.write_carrier_shapes(shapes)?;
+        self.write_opaque_leaf_carriers(blocks)?;
         self.write_carrier_overlays(dark_carriers, liquids)
+    }
+
+    fn write_opaque_leaf_carriers(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let opaque_leaves = opaque_leaves::collect(blocks);
+        if !opaque_leaves.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/opaque_leaf_carriers.json",
+                &serde_json::to_value(opaque_leaves)?,
+            )?;
+        }
+        Ok(())
     }
 
     fn write_carrier_overlays(

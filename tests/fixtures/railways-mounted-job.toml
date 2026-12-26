@@ -1,0 +1,51 @@
+name = "railways-mounted-job"
+mods = ["create", "railways"]
+load = '''
+cmd forceload add 2445 2446 2456 2455
+await-cmd 30 ^Test passed$ && execute if loaded 2450 101 2449
+'''
+prepare = '''
+steps railways-mounted-job-prepare
+steps railways-mounted-job-approach
+steps railways-mounted-job-identity
+await-cmd 12 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] data.moddedmc.state
+await-cmd 12 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[0].data.moddedmc.state
+'''
+trigger = '''
+steps railways-mounted-job-approach
+steps railways-mounted-job-identity
+await-cmd 12 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] data.moddedmc.state
+await-cmd 12 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[0].data.moddedmc.state
+bot use-entity minecraft:iron_golem 2450.5 101.0625 2449.5 main
+'''
+success = '''
+steps railways-mounted-job-identity
+await-cmd 12 82b, 69b, 77b, 79b, 84b, 69b, 95b, 67b, 79b, 78b, 84b, 82b, 79b, 76b && data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] data.moddedmc.state
+await-cmd 12 82b, 69b, 77b, 79b, 84b, 69b, 95b, 67b, 79b, 78b, 84b, 82b, 79b, 76b && data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[0].data.moddedmc.state
+'''
+before = '''
+steps railways-mounted-job-approach
+steps railways-mounted-job-identity
+await-cmd 12 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] data.moddedmc.state
+await-cmd 12 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[0].data.moddedmc.state
+'''
+after = '''
+steps railways-mounted-job-approach
+steps railways-mounted-job-identity
+await-cmd 12 82b, 69b, 77b, 79b, 84b, 69b, 95b, 67b, 79b, 78b, 84b, 82b, 79b, 76b && data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] data.moddedmc.state
+await-cmd 12 82b, 69b, 77b, 79b, 84b, 69b, 95b, 67b, 79b, 78b, 84b, 82b, 79b, 76b && data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[0].data.moddedmc.state
+'''
+reverse_trigger = '''
+steps railways-mounted-job-approach
+steps railways-mounted-job-identity
+await-cmd 12 82b, 69b, 77b, 79b, 84b, 69b, 95b, 67b, 79b, 78b, 84b, 82b, 79b, 76b && data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] data.moddedmc.state
+await-cmd 12 82b, 69b, 77b, 79b, 84b, 69b, 95b, 67b, 79b, 78b, 84b, 82b, 79b, 76b && data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[0].data.moddedmc.state
+bot input sneak
+wait 0.5
+bot use-entity minecraft:iron_golem 2450.5 101.0625 2449.5 main
+'''
+[[player_items]]
+item = "create:redstone_link"
+slot = 1
+before = 1
+after = 0

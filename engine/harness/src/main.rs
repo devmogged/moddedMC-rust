@@ -25,8 +25,10 @@ use serde::Serialize;
 use crate::{diff::Report, process::ServerProgram, runner::Options};
 
 const USAGE: &str = "moddedmc-harness run <scenario> | run-all <directory> | self-test \
---reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
+--reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness validate-client <scenario> [<scenario> ...]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-portal-materials <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-lights <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
 const WORLD_METRICS_USAGE: &str = "moddedmc-harness world-metrics <world-directory>";
+const PUMP_COPY_USAGE: &str =
+    "moddedmc-harness inspect-pump-copy <copied-region-file> <sha256> <x> <y> <z> [x y z ...]";
 
 #[expect(clippy::print_stderr, reason = "CLI diagnostics")]
 fn main() -> ExitCode {
@@ -60,9 +62,13 @@ fn cli(args: &[String]) -> Result<u8, String> {
         }
         "compare-biomes" => return compare_biomes(args),
         "compare-blocks" => return compare_blocks(args),
+        "compare-lights" => return compare_lights(args),
+        "compare-portal-materials" => return compare_portal_materials(args),
         "world-metrics" => return world_metrics_cli(args),
+        "inspect-pump-copy" => return pump_copy_cli(args),
         "client" => return client_cli(args),
         "client-batch" => return client_batch_cli(args),
+        "validate-client" => return validate_client_cli(args),
         "run" | "run-all" => Some(PathBuf::from(
             args.next().ok_or("missing scenario or directory")?,
         )),
@@ -160,6 +166,46 @@ fn world_metrics_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, 
         "{}",
         serde_json::to_string(&metrics).map_err(|error| error.to_string())?
     );
+    Ok(0)
+}
+
+#[expect(
+    clippy::print_stdout,
+    reason = "CLI read-only copied region observation"
+)]
+fn pump_copy_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
+    let path = args.next().ok_or(PUMP_COPY_USAGE)?;
+    let digest = args.next().ok_or(PUMP_COPY_USAGE)?;
+    let mut positions = Vec::new();
+    while let Some(x) = args.next() {
+        if positions.len() == world_metrics::MAX_PUMP_COPY_POSITIONS {
+            return Err(PUMP_COPY_USAGE.into());
+        }
+        let y = args.next().ok_or(PUMP_COPY_USAGE)?;
+        let z = args.next().ok_or(PUMP_COPY_USAGE)?;
+        let parse = |value: &str| value.parse::<i32>().map_err(|_| PUMP_COPY_USAGE.to_owned());
+        positions.push([parse(x)?, parse(y)?, parse(z)?]);
+    }
+    let observation = world_metrics::inspect_pump_copy(Path::new(path), digest, &positions)?;
+    println!(
+        "{}",
+        serde_json::to_string(&observation).map_err(|error| error.to_string())?
+    );
+    Ok(0)
+}
+
+fn validate_client_cli<'a>(args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
+    let mut args = args.peekable();
+    if args.peek().is_none() {
+        return Err("missing client scenario(s)".into());
+    }
+    for value in args {
+        if value.is_empty() || value.starts_with("--") {
+            return Err("validate-client accepts only scenario paths".into());
+        }
+        let path = Path::new(value);
+        client_runner::validate(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    }
     Ok(0)
 }
 
@@ -433,6 +479,82 @@ fn compare_blocks<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, Str
     Ok(u8::from(differences != 0))
 }
 
+#[expect(clippy::print_stdout, reason = "CLI observed portal material report")]
+fn compare_portal_materials<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
+    let reference = args.next().ok_or("missing reference region directory")?;
+    let subject = args.next().ok_or("missing subject region directory")?;
+    let area = scenario::parse_area(&args.collect::<Vec<_>>().join(" "))?;
+    let reference = snapshot::portal_materials(Path::new(reference), area)
+        .map_err(|error| format!("reference portal materials: {error}"))?;
+    let subject = snapshot::portal_materials(Path::new(subject), area)
+        .map_err(|error| format!("subject portal materials: {error}"))?;
+    for (side, witness) in [("reference", &reference), ("subject", &subject)] {
+        println!(
+            "{side}: {} observed frame blocks, {} observed unconverted masonry blocks",
+            witness.frame_count,
+            witness.blocks.len() - witness.frame_count
+        );
+    }
+    let positions = reference
+        .blocks
+        .keys()
+        .chain(subject.blocks.keys())
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut differences = 0;
+    for &&pos in &positions {
+        let expected = reference.blocks.get(&pos);
+        let actual = subject.blocks.get(&pos);
+        if expected != actual {
+            if differences < 20 {
+                let [x, y, z] = pos;
+                println!(
+                    "observed portal material @ {x} {y} {z}: {} vs {}",
+                    expected.map_or("not observed", String::as_str),
+                    actual.map_or("not observed", String::as_str)
+                );
+            }
+            differences += 1;
+        }
+    }
+    println!(
+        "{differences} differences across {} observed portal material positions",
+        positions.len()
+    );
+    Ok(u8::from(differences != 0))
+}
+
+#[expect(clippy::print_stdout, reason = "CLI saved light parity report")]
+fn compare_lights<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
+    let reference = args.next().ok_or("missing reference region directory")?;
+    let subject = args.next().ok_or("missing subject region directory")?;
+    let area = scenario::parse_area(&args.collect::<Vec<_>>().join(" "))?;
+    let report = snapshot::compare_lights(Path::new(reference), Path::new(subject), area)?;
+    for sample in &report.examples {
+        let [x, y, z] = sample.position;
+        println!(
+            "light @ {x} {y} {z}: sky {} vs {}, block {} vs {}",
+            sample.reference[0], sample.subject[0], sample.reference[1], sample.subject[1]
+        );
+    }
+    println!(
+        "{} explicitly sampled voxels with matching saved geometry",
+        report.samples
+    );
+    for (name, channel) in [("sky", &report.sky), ("block", &report.block)] {
+        println!(
+            "{name} light: {} differences; reference {}..{}, subject {}..{}",
+            channel.differences,
+            channel.reference_range[0],
+            channel.reference_range[1],
+            channel.subject_range[0],
+            channel.subject_range[1]
+        );
+    }
+    Ok(u8::from(
+        report.sky.differences != 0 || report.block.differences != 0,
+    ))
+}
+
 fn subject_mods_for(
     value: Option<&str>,
     subject: &ServerProgram,
@@ -521,7 +643,7 @@ struct Output<'a> {
 
 #[expect(clippy::print_stdout, reason = "CLI usage text")]
 fn print_help() {
-    println!("{USAGE}\n{WORLD_METRICS_USAGE}");
+    println!("{USAGE}\n{WORLD_METRICS_USAGE}\n{PUMP_COPY_USAGE}");
 }
 
 #[expect(clippy::print_stdout, reason = "CLI diff and summaries")]

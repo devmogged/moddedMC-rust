@@ -514,8 +514,12 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
     UseResult::Success
 }
+// The 1.22.9 spawn ceiling is exclusive at four blocks above sea level.
+fn spawn_height(y: i32, sea_level: Option<i32>) -> bool {
+    sea_level.is_some_and(|sea| y < sea.saturating_add(4))
+}
+
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    // The SDK has no dimension sea-level accessor; overworld swamp sea level is 63.
     let floor = Pos {
         y: check.position.y - 1,
         ..check.position
@@ -524,7 +528,7 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         return false;
     };
     let mut state = [0];
-    check.position.y < 67
+    spawn_height(check.position.y, world.sea_level())
         && world.read(&[floor], &mut state)
         && c.describe_state(state[0]).is_some_and(|id| {
             t.contains(
@@ -568,6 +572,7 @@ pub(super) fn travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_extension(content::WorldExtension::MobWorldQueries)?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
     mobs::require_presentation()?;
@@ -643,4 +648,22 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::spawn_height;
+
+    #[test]
+    fn turtle_spawn_ceiling_is_relative_and_exclusive() {
+        for sea in [-10, 63, 96] {
+            assert!(spawn_height(sea, Some(sea)));
+            assert!(spawn_height(sea + 3, Some(sea)));
+            assert!(!spawn_height(sea + 4, Some(sea)));
+            assert!(!spawn_height(sea + 5, Some(sea)));
+        }
+        assert!(!spawn_height(55, None));
+        assert!(!spawn_height(66, Some(-10)));
+        assert!(spawn_height(99, Some(96)));
+    }
 }
