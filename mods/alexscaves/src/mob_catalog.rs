@@ -273,7 +273,7 @@ pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32
     match logical_entity_id(mob) {
         crate::ferrouslime::ID | crate::notor::ID => effect != crate::magnet::MAGNETIZING,
         crate::gammaroach::ID => crate::gammaroach::effect_allowed(effect),
-        crate::caramel_cube::ID => effect != "minecraft:poison",
+        crate::caramel_cube::ID => crate::caramel_cube::effect_allowed(effect),
         _ => true,
     }
 }

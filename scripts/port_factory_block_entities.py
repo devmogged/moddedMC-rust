@@ -314,6 +314,16 @@ def machine_block(index, holder, namespace):
     block = f"(Ljava/lang/String;L{REG_API}/util/nullness/NonNullFunction;)L{BLOCK_BUILDER};"
     if not 5 <= len(chain) <= 200 or chain[-1] != BLOCK_REGISTER:
         return
+    # A first field can follow one ordinary Registrate creative-tab setup.
+    # The discarded result is not a block holder or a substitute builder:
+    # the actual direct chain must reread the exact same registry field.
+    tab = "Lnet/neoforged/neoforge/registries/DeferredHolder;"
+    set_tab = ("INVOKEVIRTUAL", REGISTRATE, "setCreativeTab", f"({tab})L{REGISTRATE};")
+    if (len(chain) >= 9 and chain[0] == chain[4] and len(chain[0]) == 4
+            and chain[0][0] == "GETSTATIC" and chain[0][3] == f"L{REGISTRATE};"
+            and len(chain[1]) == 4 and chain[1][:2] == ("GETSTATIC", chain[0][1])
+            and chain[1][3] == tab and chain[2:4] == [set_tab, ("POP",)]):
+        chain = chain[4:]
     registry = chain[0]
     rest = chain[1:]
     tooltip = ("INVOKEVIRTUAL", REGISTRATE, "setTooltipModifierFactory",
@@ -417,7 +427,8 @@ def machine_module(rows):
         value = "[" + ", ".join(map(json.dumps, ids)) + "];"
         if len(prefix) + 1 + len(value) <= 100:
             lines.append(prefix + " " + value)
-        elif len(ids) == 1:
+        elif len(ids) == 1 or len(value) - 1 <= 60:
+            # A short array literal fits rustfmt's default array_width on the continuation.
             lines.extend([prefix, "    " + value])
         else:
             lines.extend([prefix + " [", *(f"    {json.dumps(ident)}," for ident in ids), "];"])
@@ -1037,7 +1048,20 @@ def fabric_outline_materials(index, namespace, common, ids, rule, bindings, outl
             raise ValueError("unproved native block item material: " + name)
 
 
-def fabric_callback(index, namespace, common, rule):
+def callback_block_registration(index, rows, namespace, selected):
+    """The exact live block callback binds this literal key to this constructor."""
+    field, path, owner = selected
+    matches = [(key, make) for key, _, make in rows if key[1] == field]
+    if len(matches) != 1:
+        raise ValueError("missing or ambiguous selected Fabric block registration")
+    key, make = matches[0]
+    if (make != ("LAMBDA", "get", "()" + SUPPLIER, "CONSTRUCTOR", owner, "<init>", "()V")
+            or field_identifier(index, namespace, key) != path):
+        raise ValueError("unproved selected Fabric block constructor or key")
+    return key
+
+
+def fabric_callback(index, namespace, common, rule, *, selected_block=None):
     required = {"load", "blocks", "entities"}
     extra = {"capabilities", "item_ports"}
     if (not isinstance(rule, dict) or rule.keys() not in (required, required | extra)
@@ -1054,6 +1078,9 @@ def fabric_callback(index, namespace, common, rule):
     if (boot.count(invoke) != 1 or boot[boot.index(invoke)-1] != ("LOAD", "0")
             or not before_route(boot, boot.index(invoke)-1, "0", converges=True) or not ancestry(index, loader, common)):
         raise ValueError("unverified Fabric register-content entrypoint")
+    # ancestry proves the edge to the reviewed common owner, but stops on
+    # that goal before loading its class. Callers need not pre-seed it.
+    index.require({common})
     methods = index.tables["--tables"]
     route = methods.get(invoke[1:], [])
     capabilities = None
@@ -1095,6 +1122,9 @@ def fabric_callback(index, namespace, common, rule):
                                ("INVOKESPECIAL", made, "<init>", f"(L{loader};)V")]
                     or not interface_record_projection(index, made, dispatch) or not (provider := callback_factory(index, made))):
                 raise ValueError("Fabric factory did not forward the original provider and block array")
+
+    if selected_block is not None:
+        return callback_block_registration(index, found["blocks"], namespace, selected_block)
 
     def bind(field):
         selected = [(key, holder, factory) for key, holder, factory in found["entities"] if key[1] == field]

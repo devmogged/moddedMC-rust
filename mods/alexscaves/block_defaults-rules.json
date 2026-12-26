@@ -1,0 +1,33 @@
+{
+  "bindings": {
+    "abyssal_altar": {
+      "owner": "com/github/alexmodguy/alexscaves/server/block/AbyssalAltarBlock",
+      "super": "net/minecraft/world/level/block/BaseEntityBlock",
+      "constructor": "()V",
+      "properties": [
+        "active",
+        "waterlogged"
+      ],
+      "boolean_constants": true
+    },
+    "gobthumper": {
+      "owner": "com/github/alexmodguy/alexscaves/server/block/GobthumperBlock",
+      "super": "net/minecraft/world/level/block/BaseEntityBlock",
+      "constructor": "()V",
+      "properties": [
+        "waterlogged"
+      ],
+      "boolean_constants": true
+    },
+    "nuclear_siren": {
+      "owner": "com/github/alexmodguy/alexscaves/server/block/NuclearSirenBlock",
+      "super": "net/minecraft/world/level/block/BaseEntityBlock",
+      "constructor": "()V",
+      "properties": [
+        "powered",
+        "waterlogged"
+      ],
+      "boolean_constants": true
+    }
+  }
+}
