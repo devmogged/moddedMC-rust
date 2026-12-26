@@ -239,89 +239,126 @@ jobs:
           bash scripts/qualify-alex-combat.sh "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
       # Temporary exact-head qualification for the new pack-animal capability.
       # Remove after recording the paired run; other PRs and pushes skip this step.
-      - name: Run exact Recruits owner-hit controls and integrated gameplay
+      - name: Check a following guard’s gaze on the matched host
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 3780 && github.event.pull_request.head.repo.full_name == github.repository
-        timeout-minutes: 22
+        timeout-minutes: 24
         shell: bash
-        env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
-          git fetch --no-tags --depth=1 origin "$PR_HEAD"
-          merged_checkout=$(git rev-parse HEAD)
-          # The normal job above tests GitHub's synthetic merge. This scoped acceptance
-          # builds the exact PR tree even when unrelated commits have landed on main.
-          git diff --quiet --ignore-submodules=all
-          test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
-          engine_dir=engine/pumpkin
-          merged_engine=$(git -C "$engine_dir" rev-parse HEAD)
-          git -C "$engine_dir" diff --quiet
-          trap 'git checkout --quiet --detach "$merged_checkout" && git -C "$engine_dir" checkout --quiet --detach "$merged_engine"' EXIT
-          git checkout --quiet --detach "$PR_HEAD"
-          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          product=02d02ffb884c2c7328f1a5080953686cdb6cb453
+          control=a5c7cb7058e5da06ad6581aa69483706afe6796a
+          git fetch --no-tags --depth=1 origin "$product" "$control"
+          merged=$(git rev-parse HEAD)
+          trap 'git -c submodule.recurse=false checkout --quiet --detach "$merged"' EXIT
+          git -c submodule.recurse=false checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD)" = "$product"
+          test "$(git rev-parse HEAD^{tree})" = 82acb42d8719073fb1e907afdea744e1bbfe9466
+          test "$(git rev-parse HEAD:engine/pumpkin)" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          git diff --quiet "$control" "$product" -- engine api .cargo shared Cargo.toml Cargo.lock rust-toolchain.toml scripts/pack-mod.ps1 scripts/scenario.ps1
+          root="$RUNNER_TEMP/recruits-owner-eye-follow"
+          mkdir -p "$root/before" "$root/after" cache/mc-26.3
+          jar="$PWD/cache/mc-26.3/server.jar"
+          stock=33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c
+          if [[ ! -f "$jar" ]]; then curl --fail --silent --show-error --location "https://piston-data.mojang.com/v1/objects/$stock/server.jar" -o "$jar"; fi
+          printf '%s  %s\n' "$stock" "$jar" | sha1sum --check
+          export PUMPKIN_MINECRAFT_SERVER_JAR="$jar" MODDEDMC_ASSET_JARS="$jar"
           test "$(git config -f .gitmodules --get submodule.engine/pumpkin.url)" = "https://github.com/devmogged/mmc-engine.git"
           candidate_engine=$(git rev-parse HEAD:engine/pumpkin)
-          # This is the broad draft's existing stock engine, not the new
-          # production ordered-bed host (qualified by its distinct paired job).
-          test "$candidate_engine" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          merged_engine=$(git -C engine/pumpkin rev-parse HEAD)
+          git -C engine/pumpkin diff --quiet
+          trap 'git -c submodule.recurse=false checkout --quiet --detach "$merged" && git -C engine/pumpkin checkout --quiet --detach "$merged_engine"' EXIT
           if [[ "$candidate_engine" != "$merged_engine" ]]; then
-            git -C "$engine_dir" fetch --no-tags --depth=1 https://github.com/devmogged/mmc-engine.git "$candidate_engine"
-            test "$(git -C "$engine_dir" rev-parse FETCH_HEAD)" = "$candidate_engine"
-            git -C "$engine_dir" checkout --quiet --detach "$candidate_engine"
+            git -C engine/pumpkin fetch --no-tags --depth=1 https://github.com/devmogged/mmc-engine.git "$candidate_engine"
+            test "$(git -C engine/pumpkin rev-parse FETCH_HEAD)" = "$candidate_engine"
+            git -C engine/pumpkin checkout --quiet --detach "$candidate_engine"
           fi
-          test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C "$engine_dir" rev-parse HEAD)"
-          echo "Recruits head=$PR_HEAD tree=$(git rev-parse 'HEAD^{tree}') engine=$(git -C engine/pumpkin rev-parse HEAD)"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$candidate_engine"
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/recruits-candidate-target"
-          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
-          mods="$RUNNER_TEMP/recruits-candidate-mods"
-          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$mods"
           host="$PWD/engine/target/debug/pack-dev"
           bot="$PWD/engine/target/debug/moddedmc-bot"
-          sha256sum "$host" "$bot" "$mods/recruits.mmc"
-          # Fresh paid actor/control project; both use this exact host and stock bot.
-          control=fa6fbe8dd012c9552094c0ec82a451f655a7d660
-          git fetch --no-tags --depth=1 origin "$control"
-          test "$(git rev-parse FETCH_HEAD)" = "$control"
-          git diff --quiet "$control" "$PR_HEAD" -- engine api shared Cargo.toml Cargo.lock rust-toolchain.toml scripts/pack-mod.ps1 scripts/scenario.ps1
-          oldmods="$RUNNER_TEMP/recruits-before-owner-hit-mods"
           git -c submodule.recurse=false checkout --quiet --detach "$control"
-          CARGO_TARGET_DIR="$RUNNER_TEMP/recruits-before-hit-target" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$oldmods"
-          git -c submodule.recurse=false checkout --quiet --detach "$PR_HEAD"
-          test "$(git rev-parse HEAD)" = "$PR_HEAD"
-          oldlib=$(unzip -p "$oldmods/recruits.mmc" linux-x86_64.so | sha256sum | cut -d' ' -f1)
-          newlib=$(unzip -p "$mods/recruits.mmc" linux-x86_64.so | sha256sum | cut -d' ' -f1)
+          CARGO_TARGET_DIR="$root/before-build" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$root/before"
+          git -c submodule.recurse=false checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD^{tree})" = 82acb42d8719073fb1e907afdea744e1bbfe9466
+          CARGO_TARGET_DIR="$root/after-build" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$root/after"
+          oldlib=$(unzip -p "$root/before/recruits.mmc" linux-x86_64.so | sha256sum | cut -d' ' -f1)
+          newlib=$(unzip -p "$root/after/recruits.mmc" linux-x86_64.so | sha256sum | cut -d' ' -f1)
           test "$oldlib" != "$newlib"
-          echo "Owner outgoing-hit control library=$oldlib candidate=$newlib"
-          before="$RUNNER_TEMP/recruits-owner-hit-before.txt"
-          cat >"$before" <<'SCENARIO'
+          sha256sum "$host" "$bot" "$root/before/recruits.mmc" "$root/after/recruits.mmc"
+          echo "Paid guard direct Follow eye/foot comparison: unchanged=$oldlib candidate=$newlib engine=$(git rev-parse HEAD:engine/pumpkin)"
+          cat >"$root/before.txt" <<'SCENARIO'
+          # -Seed 1799152104185914547
+          # Use the paid guard on an isolated flat runway.
           mods target\mods\recruits.mmc
           start
-          steps recruits-owner-hit-paid
+          await 30 moddedmc: loaded recruits
+          cmd forceload add 1016 1016 1100 1036
+          await-cmd 70 ^Test passed$ && execute if loaded 1016 221 1016 if loaded 1100 221 1036
+          cmd difficulty peaceful
+          cmd gamerule minecraft:spawn_mobs false
+          cmd fill 1016 221 1016 1100 229 1036 minecraft:air
+          await 20 Successfully filled|No blocks were filled
+          cmd fill 1016 220 1016 1100 220 1036 minecraft:stone
+          await-cmd 30 ^Test passed$ && execute if block 1019 220 1023 minecraft:stone
+          cmd fill 1019 222 1023 1019 319 1023 minecraft:air
+          await 20 Successfully filled|No blocks were filled
+          cmd setblock 1025 221 1028 recruits:recruit_block
+          await 20 Changed the block
+          botstart alice
+          await 30 \[bot\] joined as alice
+          bot physics manual
+          await 10 \[bot\] did: physics manual
+          cmd op alice
+          cmd gamemode survival alice
+          cmd tp alice 1026.5 221 1025.5
+          await-cmd 30 ^Test passed && execute positioned 1026.5 221 1025.5 if entity @a[name=alice,distance=..0.5]
+          cmd summon minecraft:villager 1026.5 221 1026.5 {NoAI:1b,Age:0}
+          cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+          await 15 Replaced a slot on alice
+          bot hotbar 0
+          bot use 1025 221 1028
+          await 25 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+          await-cmd 20 ^Test passed && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+          cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add follow_guard
+          await 15 Added tag 'follow_guard'
+          bot cmd recruits hold
+          await 15 Order hold: updated 1/1
+          cmd tp @e[tag=follow_guard,limit=1] 1027.5 221 1027.5
+          # Stand the owner exactly one block higher. The initial observation zone is far
+          # outside the separate eight-block idle-watch radius in both directions.
+          cmd setblock 1061 221 1027 minecraft:stone
+          cmd tp alice 1061.5 222 1027.5
+          await-cmd 15 ^Test passed && execute positioned 1061.5 222 1027.5 if entity @a[name=alice,distance=..0.15]
           cmd tick freeze
           await 15 The game is frozen
-          cmd summon minecraft:item 1022.5 101.2 1033.5 {Item:{id:"minecraft:stick",count:1},Age:0s,PickupDelay:2000s,Tags:["old_clock"]}
-          await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=old_clock,limit=1] Age
-          cmd tick step 80
-          await-cmd 20 has the following entity data: 80s$ && data get entity @e[tag=old_clock,limit=1] Age
-          cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add pre_fix_target
-          cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=other_guard] unless entity @e[tag=pre_fix_target]
-          await 10 ^Test passed$
+          cmd tp @e[tag=follow_guard,limit=1] 1027.5 221 1027.5
+          bot cmd recruits follow
+          await 20 Order follow: updated 1/1
           cmd tick unfreeze
+          await-cmd 35 The game is frozen && execute as @e[tag=follow_guard,x=1032,y=220.9,z=1026,dx=10,dy=0.4,dz=3,x_rotation=0.75..8,limit=1] at @s if entity @a[name=alice,distance=17..32] run tick freeze
+          cmd execute as @e[tag=follow_guard,limit=1] at @s anchored eyes positioned ^ ^ ^0 run summon minecraft:marker ~ ~ ~ {Tags:["guard_eyes"]}
+          cmd execute as @a[name=alice] at @s anchored eyes positioned ^ ^ ^0 run summon minecraft:marker ~ ~ ~ {Tags:["owner_eyes"]}
+          cmd data get entity @e[tag=guard_eyes,limit=1] Pos[1]
+          await 10 entity data: 222\.[1-9][0-9]*d
+          cmd data get entity @e[tag=owner_eyes,limit=1] Pos[1]
+          await 10 entity data: 223\.[1-9][0-9]*d
+          cmd data get entity @a[name=alice] Pos[1]
+          await 10 entity data: 222(?:\.0+)?d
+          await-cmd 15 ^Test passed && execute as @e[tag=follow_guard,limit=1] at @s if entity @a[name=alice,distance=17..32] if block ~ ~-1 ~ minecraft:stone
+          cmd data get entity @e[tag=follow_guard,limit=1] Pos
+          await 10 Villager has the following entity data: \[
+          cmd data get entity @e[tag=follow_guard,limit=1] Rotation
+          await 10 Villager has the following entity data: \[
+          cmd tick unfreeze
+          await-cmd 40 ^Test passed && execute positioned 1061.5 222 1027.5 if entity @e[tag=follow_guard,distance=..4]
           bot quit
-          botselect bob
-          bot quit
-          reject-log (?i)panicked at|duplicate.*uuid|\[bot\] error
+          reject-log (?i)panicked|duplicate.*uuid|\[bot\] error
           stop
           SCENARIO
+          common=(-Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot")
           result=0
-          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$before" -RunDir run/ci-recruits-old-owner-hit -Port 30267 -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$oldmods" || result=1
-          port=30271
-          for case in owner-hit messenger-attention-release caravan-guards caravan-restart protect-acquisition honey-reserve mounted-owner-follow wood-door-follow faction-hire-caps faction-hire-member honey-tagged-bowl honey-tagged-bowl-interrupted idle-attention; do
-            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/recruits-$case.txt" -RunDir "run/ci-recruits-$case" -Port "$port" -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods" || result=1
-            port=$((port + 1))
-          done
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$root/before.txt" -RunDir run/ci-recruits-follow-gaze-before -Port 30527 "${common[@]}" -ModsDirectory "$root/before" || result=1
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/recruits-follow-owner-eyes.txt -RunDir run/ci-recruits-follow-gaze-after -Port 30529 "${common[@]}" -ModsDirectory "$root/after" || result=1
           exit "$result"
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
