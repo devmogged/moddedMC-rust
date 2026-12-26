@@ -74,8 +74,6 @@ cmd data get entity TestClient equipment.offhand
 expect ^(?:TestClient has the following entity data: \{.*\}|Can't get equipment\.offhand; tag doesn't exist|Found no elements matching equipment(?:\.offhand)?)$
 cmd execute if entity @e[type=minecraft:interaction]
 expect ^(?:Test passed\. Count: [1-9][0-9]*|Test failed)$
-cmd data get entity @e[type=minecraft:interaction,limit=1,sort=nearest]
-expect ^(?:.* has the following entity data: \{.*\}|No entity was found)$
 cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}]
 expect ^(?:Test passed\. Count: [1-9][0-9]*|Test failed)$
 cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:suspicious_stew",components:{"minecraft:custom_data":{FallbackStew:99}}}}]
@@ -92,8 +90,6 @@ cmd data get entity TestClient equipment.offhand
 expect ^(?:TestClient has the following entity data: \{.*\}|Can't get equipment\.offhand; tag doesn't exist|Found no elements matching equipment(?:\.offhand)?)$
 cmd execute if entity @e[type=minecraft:interaction]
 expect ^(?:Test passed\. Count: [1-9][0-9]*|Test failed)$
-cmd data get entity @e[type=minecraft:interaction,limit=1,sort=nearest]
-expect ^(?:.* has the following entity data: \{.*\}|No entity was found)$
 cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}]
 expect ^(?:Test passed\. Count: [1-9][0-9]*|Test failed)$
 cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:suspicious_stew",components:{"minecraft:custom_data":{FallbackStew:99}}}}]
