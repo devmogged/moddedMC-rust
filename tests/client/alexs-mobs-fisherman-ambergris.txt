@@ -1,0 +1,94 @@
+# Future real-client acceptance for the native apprentice fisherman Ambergris offer.
+# Exact test-only bread control datapack: no authored offer for Ambergris.
+seed 5188
+area -8 96 -8 8 108 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/alexs-mobs-trades/pack.mcmeta datapacks/alexs-mobs-trades/pack.mcmeta
+world-file ../fixtures/alexs-mobs-trades/data/alexs_trade_test/villager_trade/bread.json datapacks/alexs-mobs-trades/data/alexs_trade_test/villager_trade/bread.json
+world-file ../fixtures/alexs-mobs-trades/data/minecraft/trade_set/fisherman/level_1.json datapacks/alexs-mobs-trades/data/minecraft/trade_set/fisherman/level_1.json
+world-file ../fixtures/alexs-mobs-trades/data/minecraft/trade_set/fisherman/level_2.json datapacks/alexs-mobs-trades/data/minecraft/trade_set/fisherman/level_2.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 108 8 minecraft:air
+cmd setworldspawn 0 100 0
+cmd summon minecraft:villager -2.5 100 2.5 {UUID:[I;0,0,0,161],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:fisherman",level:1},Tags:["am_trade_novice"]}
+cmd summon minecraft:villager 3.5 100 2.5 {UUID:[I;0,0,0,162],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:fisherman",level:2},Tags:["am_trade_apprentice"]}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd tp TestClient -2.5 100 -0.5 0 0
+client wait_position {"pos":[-2.5,100,-0.5],"tolerance":0.3}
+client wait_chunks
+# The welcome Dictionary uses another slot. Interact with the empty hand.
+client hotbar_select {"slot":1}
+client look_at {"pos":[-2.5,101.1,2.5]}
+client assert_pick {"expected":{"type":"entity","entity":"00000000-0000-0000-0000-0000000000a1"}}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
+cmd execute if data entity @e[tag=am_trade_novice,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}] unless data entity @e[tag=am_trade_novice,limit=1] Offers.Recipes[{buy:{id:"alexsmobs:ambergris"}}]
+expect ^Test passed$
+client screenshot {"name":"ambergris-novice-control"}
+client-step 6 close_screen
+cmd clear TestClient minecraft:emerald 0
+expect ^No items were found
+cmd item replace entity TestClient hotbar.2 with alexsmobs:ambergris
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexsmobs:ambergris",count:1}]
+expect ^Test passed$
+cmd tp TestClient 3.5 100 -0.5 0 0
+client wait_position {"pos":[3.5,100,-0.5],"tolerance":0.3}
+client look_at {"pos":[3.5,101.1,2.5]}
+client assert_pick {"expected":{"type":"entity","entity":"00000000-0000-0000-0000-0000000000a2"}}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.MerchantScreen","tooltip_slot":32}
+client assert_result {"pointer":"/slots/32/count","equals":1}
+cmd execute if data entity @e[tag=am_trade_apprentice,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}] if data entity @e[tag=am_trade_apprentice,limit=1] Offers.Recipes[{buy:{id:"alexsmobs:ambergris",count:1},sell:{id:"minecraft:emerald",count:20},uses:0,maxUses:3,xp:4,priceMultiplier:0.05f}]
+expect ^Test passed$
+# Merchant has three slots then 27 main-inventory slots; hotbar.2 is slot 32.
+# Use actual native menu clicks, not a server-side inventory transfer or a
+# guessed offer-list index. Exact logical item identity is checked server-side.
+client-step 8 slot_click {"slot":32,"button":0,"mode":"pickup"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.MerchantScreen","tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":20}
+client screenshot {"name":"ambergris-apprentice-result"}
+client-step 10 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 8 close_screen
+cmd clear TestClient minecraft:emerald 0
+expect ^Found 20 matching item
+cmd clear TestClient alexsmobs:ambergris 0
+expect ^No items were found
+cmd data get entity @e[tag=am_trade_apprentice,limit=1] Offers.Recipes[{buy:{id:"alexsmobs:ambergris"}}].uses
+expect following entity data: 1$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd clear TestClient minecraft:emerald 0
+expect ^Found 20 matching item
+cmd clear TestClient alexsmobs:ambergris 0
+expect ^No items were found
+cmd execute if data entity @e[tag=am_trade_apprentice,limit=1] Offers.Recipes[{buy:{id:"alexsmobs:ambergris",count:1},sell:{id:"minecraft:emerald",count:20},uses:1,maxUses:3,xp:4,priceMultiplier:0.05f}]
+expect ^Test passed$
+cmd tp TestClient 3.5 100 -0.5 0 0
+client wait_position {"pos":[3.5,100,-0.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[3.5,101.1,2.5]}
+client assert_pick {"expected":{"type":"entity","entity":"00000000-0000-0000-0000-0000000000a2"}}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
+client screenshot {"name":"ambergris-apprentice-cold"}
+client close_screen
+client assert_no_render_errors
+stop
