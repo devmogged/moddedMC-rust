@@ -422,6 +422,7 @@ pub struct ItemAssets {
     pub id: String,
     pub model: String,
     pub gauge: Option<ItemGauge>,
+    pub hide_from_creative: bool,
 }
 
 /// A pack declaration, never an authoritative item component.
@@ -2326,7 +2327,20 @@ fn creative_data_valid(value: &Value, depth: usize) -> bool {
     }
 }
 
-fn creative_stack(namespace: &str, entry: &Value, registered: &HashSet<&str>) -> Option<ItemStack> {
+fn hidden_creative_ids(items: &[ItemAssets]) -> HashSet<&str> {
+    items
+        .iter()
+        .filter(|item| item.hide_from_creative)
+        .map(|item| item.id.as_str())
+        .collect()
+}
+
+fn creative_stack(
+    namespace: &str,
+    entry: &Value,
+    registered: &HashSet<&str>,
+    hidden: &HashSet<&str>,
+) -> Option<ItemStack> {
     use pumpkin_core::data::datapack::context_provider_loader::json_value_to_nbt;
     use pumpkin_data::data_component_impl::{CustomDataImpl, CustomModelDataImpl};
 
@@ -2339,7 +2353,7 @@ fn creative_stack(namespace: &str, entry: &Value, registered: &HashSet<&str>) ->
         _ => return None,
     };
     let id = format!("{namespace}:{path}");
-    if !registered.contains(id.as_str()) {
+    if !registered.contains(id.as_str()) || hidden.contains(id.as_str()) {
         return None;
     }
     let mut stack = ItemStack::new(1, Item::from_registry_key(&id)?);
@@ -2421,7 +2435,8 @@ fn creative_variants_preserve_custom_data_and_model_flags_on_the_wire()
     use pumpkin_protocol::ser::NetworkReadExt;
 
     let registered = HashSet::from(["minecraft:paper"]);
-    let parse = |value: &Value| creative_stack("minecraft", value, &registered);
+    let hidden = HashSet::new();
+    let parse = |value: &Value| creative_stack("minecraft", value, &registered, &hidden);
     let plain = parse(&json!("paper")).ok_or("missing plain stack")?;
     let variant = parse(&json!({"item":"paper","components":{
         "minecraft:custom_data":{"age":-24000},
@@ -2459,6 +2474,65 @@ fn creative_variants_preserve_custom_data_and_model_flags_on_the_wire()
     ] {
         assert!(parse(&json!({"item":"paper","components":invalid})).is_none());
     }
+    Ok(())
+}
+
+#[test]
+fn creative_visibility_preserves_visible_variants_and_refuses_listed_hidden_items()
+-> Result<(), Box<dyn std::error::Error>> {
+    use pumpkin_protocol::ser::NetworkReadExt;
+
+    let items = [
+        ItemAssets {
+            id: "minecraft:paper".into(),
+            model: "minecraft:item/paper".into(),
+            gauge: None,
+            hide_from_creative: true,
+        },
+        ItemAssets {
+            id: "minecraft:stick".into(),
+            model: "minecraft:item/stick".into(),
+            gauge: None,
+            hide_from_creative: false,
+        },
+    ];
+    let registered = items.iter().map(|item| item.id.as_str()).collect();
+    let hidden = hidden_creative_ids(&items);
+    let variant = |item| json!({"item":item,"components":{"minecraft:custom_data":{"probe":17}}});
+    let entries = [
+        json!("stick"),
+        json!("paper"),
+        variant("paper"),
+        variant("stick"),
+    ];
+    let none_hidden = HashSet::new();
+    assert!(
+        entries
+            .iter()
+            .all(|entry| creative_stack("minecraft", entry, &registered, &none_hidden).is_some())
+    );
+    let catalog = entries
+        .iter()
+        .filter_map(|entry| creative_stack("minecraft", entry, &registered, &hidden))
+        .collect::<Vec<_>>();
+    let bytes = encode_creative_catalog(&catalog)?.ok_or("missing catalog")?;
+    let mut input = bytes.as_slice();
+    assert_eq!(input.get_var_int()?.0, 2);
+    for marker in [None, Some(17)] {
+        let size = usize::try_from(input.get_var_int()?.0)?;
+        let (mut entry, rest) = input.split_at_checked(size).ok_or("truncated catalog")?;
+        let stack =
+            ItemStackSerializer::read_untrusted_with_version(&mut entry, &CURRENT_MC_VERSION)?.0;
+        assert!(entry.is_empty());
+        assert_eq!(stack.item.id, Item::STICK.id);
+        assert_eq!(
+            stack.custom_data_compound().and_then(|c| c.get_int("probe")),
+            marker
+        );
+        input = rest;
+    }
+    assert!(input.is_empty());
+    assert!(registered.contains("minecraft:paper"));
     Ok(())
 }
 
@@ -4063,6 +4137,7 @@ impl Pack {
             .map(|block| block.id.as_str())
             .chain(items.iter().map(|item| item.id.as_str()))
             .collect();
+        let hidden = hidden_creative_ids(items);
         let mobs = crate::mobs::registered_kinds();
         let namespaces: BTreeSet<_> = registered
             .iter()
@@ -4111,7 +4186,7 @@ impl Pack {
                 continue;
             };
             for entry in paths {
-                if let Some(stack) = creative_stack(namespace, &entry, &registered)
+                if let Some(stack) = creative_stack(namespace, &entry, &registered, &hidden)
                     && let Some(nbt) = stack.to_nbt()
                     && seen.insert(pumpkin_nbt::Nbt::from(nbt).write_canonical())
                 {

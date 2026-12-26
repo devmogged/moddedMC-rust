@@ -154,6 +154,7 @@ pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     ranged_profile,
     item_gauge,
     item_wear_gauge,
+    hide_from_creative,
 };
 pub static ITEM_DEFAULTS: abi::ItemDefaultsV1FixedPotion = abi::ItemDefaultsV1FixedPotion {
     base: abi::ItemDefaultsV1Removals {
@@ -2256,6 +2257,7 @@ pub struct ItemRegistration {
     fixed_potion_finish: bool,
     mining_overflow: Option<u8>,
     gauge: Option<content_pack::ItemGauge>,
+    hide_from_creative: bool,
 }
 
 struct ArrowRegistration {
@@ -5750,7 +5752,36 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         fixed_potion_finish: false,
         mining_overflow: None,
         gauge: None,
+        hide_from_creative: false,
     });
+    code::OK
+}
+
+unsafe extern "C" fn hide_from_creative(reg: Reg, item: Str) -> i32 {
+    if RUNTIME.get().is_some() || item.ptr.is_null() || !(1..=256).contains(&item.len) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registrar and item identifier are borrowed by the registration call.
+    let (staging, Ok(id)) = (
+        unsafe { native::staging(reg) },
+        std::str::from_utf8(unsafe { item.bytes() }),
+    ) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !crate::valid_id(id) || id.starts_with("minecraft:") {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(entry) = staging
+        .content_item_index
+        .get(id)
+        .and_then(|&index| staging.content_items.get_mut(index))
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if entry.hide_from_creative {
+        return code::DUPLICATE_ID;
+    }
+    entry.hide_from_creative = true;
     code::OK
 }
 
@@ -8103,6 +8134,7 @@ fn split_items(
                     id: item.id,
                     model: item.model,
                     gauge: item.gauge,
+                    hide_from_creative: item.hide_from_creative,
                 },
             )
         })

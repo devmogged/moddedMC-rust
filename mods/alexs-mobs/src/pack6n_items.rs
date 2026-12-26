@@ -76,11 +76,13 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             },
             &dictionary_defaults()?,
         )?;
-    // shortcut: the renderer-only icon and exclusion from the creative
-    // inventory need companion rendering and creative-tab registration support.
-    items::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .add_item(reg, &tab_icon())
+    // Retain the render-only icon for future Companion presentation.
+    let items = items::require().map_err(missing)?;
+    items.add_item(reg, &tab_icon())?;
+    if items.require_hide_from_creative().is_ok() {
+        items.hide_from_creative(reg, TAB_ICON)?;
+    }
+    Ok(())
 }
 
 fn title(name: &str) -> String {
