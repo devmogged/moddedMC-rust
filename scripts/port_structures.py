@@ -12,6 +12,7 @@ import sys
 import tempfile
 import zipfile
 from collections import defaultdict
+from itertools import chain
 from pathlib import Path
 
 from port_classfile import read_classes
@@ -48,6 +49,7 @@ TEMPLATE = "structure"
 NATIVE_ENTITY_REGISTRY = "minecraft/engine_registry/entities.json"
 # Receipt key only: this static registry is generated Rust, not staged JSON.
 NATIVE_TRIAL_REGISTRY = "minecraft/engine_registry/trial_spawner_configs.json"
+NATIVE_TRIAL_DEFAULT_LOOT = "minecraft/engine_registry/trial_spawner_ominous_default.json"
 
 
 def key(value):
@@ -76,8 +78,86 @@ def native_entity_registry():
     return set(value), hashlib.sha256(raw).hexdigest()
 
 
-def native_trial_registry():
-    """Read the exact generated match arms, never infer named data-pack support."""
+def native_template_registry():
+    """Read the exact generated lookup, not a guessed raw datapack path."""
+    asset = safe_path(ASSETS.parent / "crates/pumpkin-data/src/generated/structure_template.rs")
+    if not asset.is_file() or not 0 < asset.stat().st_size <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine static template registry")
+    with asset.open("rb") as source:
+        raw = source.read(MAX_TEMPLATE + 1)
+    if not 0 < len(raw) <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine static template registry")
+    source = raw.decode("utf-8")
+    names = re.search(r"^static TEMPLATE_NAMES: \[&str; ([0-9]+)usize\] = \[\r?\n(.*?)^\];\s*$",
+                      source, re.M | re.S)
+    templates = re.search(r"^static TEMPLATES: \[StaticStructureTemplate; ([0-9]+)usize\] = \[\r?\n(.*?)^\];\s*$",
+                          source, re.M | re.S)
+    # The cache canonicalizes its input; the namespaced branch's exact
+    # ordered names-to-template lookup is the relevant native admission.
+    lookup = re.search(r"^pub fn get_structure_template\(path: &str\)"
+                       r" -> Option<&'static StaticStructureTemplate> \{\s*"
+                       r"if path\.contains\(':'\) \{\s*TEMPLATE_NAMES\s*"
+                       r"\.binary_search\(&path\)\s*\.ok\(\)\s*\.map\(\|i\| &TEMPLATES\[i\]\)\s*\}",
+                       source, re.M)
+    # Current generated tables embed compressed blocks and NBT in this
+    # file. Do not promote a future externally stored representation on
+    # the strength of the source text's name hash alone.
+    if (names is None or templates is None or lookup is None
+            or len(re.findall(r"^static TEMPLATE_NAMES:", source, re.M)) != 1
+            or len(re.findall(r"^static TEMPLATES:", source, re.M)) != 1
+            or source.count("pub fn get_structure_template(") != 1
+            or re.search(r"\binclude(?:_bytes|_str)?!\s*\(", source)
+            or any(re.search(r'^static ' + data + r'\s*:\s*&\s*\[u8\]\s*=\s*b"', source, re.M) is None
+                   for data in ("PACKED_BLOCKS", "NBT_BLOB_DATA"))):
+        raise ValueError("invalid pinned engine static template registry")
+    # Consume the whole fixed generated table, not just its declared
+    # length, before pairing each name with its same-index record.
+    template_record = re.compile(
+        r"\s*StaticStructureTemplate \{\s*size: \[-?[0-9]+i32, -?[0-9]+i32, -?[0-9]+i32\],"
+        + "".join(r"\s*" + field + r": [0-9]+" + suffix + "," for field, suffix in (
+            ("block_count", "u32"), ("blocks_start", "u32"), ("blocks_len", "u32"),
+            ("palettes_start", "u32"), ("block_entities_start", "u32"), ("entities_start", "u32"),
+            ("author_idx", "u16"), ("palettes_len", "u16"), ("block_entities_len", "u16"),
+            ("entities_len", "u16")))
+        + r"\s*\},")
+    offset, count = 0, 0
+    body = templates[2]
+    while offset < len(body):
+        record = template_record.match(body, offset)
+        if record is None:
+            if body[offset:].strip():
+                raise ValueError("invalid pinned engine static template registry")
+            break
+        count += 1
+        offset = record.end()
+    if count != int(templates[1]):
+        raise ValueError("invalid pinned engine static template registry")
+    rows = []
+    for row in names[2].splitlines():
+        entry = re.fullmatch(r'\s*"([a-z0-9_.-]+:[a-z0-9_./-]+)",\s*', row)
+        if entry is None or key(entry[1]) != entry[1]:
+            raise ValueError("invalid pinned engine static template registry")
+        rows.append(entry[1])
+    if (not rows or len(rows) != int(names[1]) or len(rows) != int(templates[1])
+            or rows != sorted(set(rows))):
+        raise ValueError("invalid pinned engine static template registry")
+    return set(rows), hashlib.sha256(raw).hexdigest()
+
+
+def engine_template_digest(path, registry):
+    if not path.startswith("minecraft/structure/") or not path.endswith(".nbt"):
+        raise ValueError(f"unavailable engine resource {path}")
+    name = "minecraft:" + path[len("minecraft/structure/"):-len(".nbt")]
+    names, digest = registry
+    if name not in names:
+        raise ValueError(f"unavailable engine resource {path}")
+    # Opaque static leaf: the source digest binds the packed blocks,
+    # palette, and embedded NBT data as well as the actual name table.
+    return digest
+
+
+def native_trial_registry_details():
+    """Read exact generated match arms and their actual named loot lookup sites."""
     asset = safe_path(ASSETS.parent / "crates/pumpkin-data/src/generated/trial_spawner.rs")
     if not asset.is_file() or not 0 < asset.stat().st_size <= MAX_TEMPLATE:
         raise ValueError("unavailable pinned engine trial spawner registry")
@@ -164,7 +244,58 @@ def native_trial_registry():
                    or modes.get(name + "/ominous") != ominous[variant]
                    for name, variant in full.items())):
         raise ValueError("invalid pinned engine trial spawner registry")
-    return set(full), set(modes), hashlib.sha256(raw).hexdigest()
+    # Each exact compiled config constant can reference named reward and
+    # equipment loot. Count all generated sites and refuse an unfamiliar
+    # expression rather than silently miss a lookup. The engine's default
+    # ominous item table is applied separately for the actual role.
+    constants_body = re.findall(
+        r"^pub const ([A-Z0-9_]+): TrialSpawnerConfigData\s*=\s*TrialSpawnerConfigData\s*\{(.*?)^ {0,4}\};$",
+        source, re.M | re.S)
+    if len(constants_body) != len(constants) or {name for name, _ in constants_body} != set(constants):
+        raise ValueError("invalid pinned engine trial spawner constants")
+    loot = {}
+    for name, body in constants_body:
+        equipment_fields = re.findall(
+            r'^\s*equipment_loot_table:\s*(?:None|Some\("([^"]+)"\))\s*,\s*$', body, re.M)
+        reward_fields = re.findall(r'^\s*loot_table:\s*"([^"]+)"\s*,\s*$', body, re.M)
+        item_fields = re.findall(
+            r'^\s*items_to_drop_when_ominous:\s*(?:None|Some\("([^"]+)"\))\s*,\s*$', body, re.M)
+        if (len(equipment_fields) != len(re.findall(r"\bWeightedSpawnData\s*\{", body))
+                or len(reward_fields) != len(re.findall(r"\bWeightedLootTable\s*\{", body))
+                or len(item_fields) != 1
+                or len(equipment_fields) != body.count("equipment_loot_table:")
+                or len(reward_fields) != len(re.findall(r"(?m)^\s*loot_table:", body))
+                or body.count("items_to_drop_when_ominous:") != 1):
+            raise ValueError("invalid pinned engine trial spawner loot fields")
+        common = {key(value) for value in equipment_fields + reward_fields if value}
+        items = key(item_fields[0]) if item_fields[0] else None
+        loot[name] = (common, items)
+    return full, modes, loot, hashlib.sha256(raw).hexdigest()
+
+
+def native_trial_default_item_loot():
+    """Bind the native fallback key separately from generated mode constants."""
+    asset = safe_path(ASSETS.parent / "crates/pumpkin-core/src/block/entities/trial_spawner.rs")
+    if not asset.is_file() or not 0 < asset.stat().st_size <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine trial spawner default loot")
+    with asset.open("rb") as source:
+        raw = source.read(MAX_TEMPLATE + 1)
+    if not 0 < len(raw) <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine trial spawner default loot")
+    source = raw.decode("utf-8")
+    names = re.findall(r'pub const DEFAULT_ITEMS_TO_DROP_WHEN_OMINOUS:\s*&\'static str\s*=\s*"([^"]+)";',
+                       source)
+    use = re.findall(r"\bconfig\s*\.items_to_drop_when_ominous\s*\.as_deref\(\)"
+                     r"\s*\.unwrap_or\(TrialSpawnerConfig::DEFAULT_ITEMS_TO_DROP_WHEN_OMINOUS\)", source)
+    if len(names) != 1 or len(use) != 1:
+        raise ValueError("invalid pinned engine trial spawner default loot")
+    return key(names[0]), hashlib.sha256(raw).hexdigest()
+
+
+def native_trial_registry():
+    """Return the existing public receipt shape with full source validation."""
+    full, modes, _, digest = native_trial_registry_details()
+    return set(full), set(modes), digest
 
 
 def trial_named_targets(field, name, full, modes):
@@ -174,14 +305,15 @@ def trial_named_targets(field, name, full, modes):
     if field == "trial_full_config":
         if path not in full:
             raise ValueError(f"trial spawner full config not in pinned engine registry: {name}")
-        return (path, path + "/normal", path + "/ominous")
+        return (path, path + "/normal", path + "/ominous"), ((path + "/normal", False), (path + "/ominous", True))
     # The native normal and ominous resolvers first try the exact mode,
     # then a full key's respective mode, then the corresponding suffix.
-    suffix = "/normal" if field == "trial_normal_config" else "/ominous"
+    ominous = field == "trial_ominous_config"
+    suffix = "/ominous" if ominous else "/normal"
     if path in modes:
-        return (path,)
+        return (path,), ((path, ominous),)
     if path in full or path + suffix in modes:
-        return (path, path + suffix)
+        return (path, path + suffix), ((path + suffix, ominous),)
     raise ValueError(f"trial spawner named mode not in pinned engine registry: {name}")
 
 
@@ -1159,6 +1291,8 @@ def inspect(release, *, port=None, patterns=(), package=None):
     values, predicate_receipts = {}, {}
     native_entities = None
     native_trial = None
+    native_trial_fallback = None
+    static_templates = None
     # Only pool and template traversal depends on the owning structure's
     # selected terminal alias map. Share raw parsing/hash receipts across all contexts.
     contexts, context_ids = [{}], {(): 0}
@@ -1175,6 +1309,7 @@ def inspect(release, *, port=None, patterns=(), package=None):
             for node, kind in sorted(batch.items()):
                 path, context_id = node
                 edges[node] = {}
+                named_loot_overrides = set()
                 try:
                     if kind == TEMPLATE:
                         value = metadata[path]
@@ -1195,14 +1330,33 @@ def inspect(release, *, port=None, patterns=(), package=None):
                         for field in ("trial_full_config", "trial_normal_config", "trial_ominous_config"):
                             for name in value.get(field, ()):
                                 if native_trial is None:
-                                    native_trial = native_trial_registry()
-                                full, modes, trial_hash = native_trial
-                                for target_name in trial_named_targets(field, name, full, modes):
+                                    native_trial = native_trial_registry_details()
+                                full, modes, mode_loot, trial_hash = native_trial
+                                targets, selected = trial_named_targets(field, name, full, modes)
+                                for target_name in targets:
                                     target = resource("trial_spawner", "minecraft:" + target_name)
                                     if target in data or release_defines(target):
                                         raise ValueError(f"trial spawner config override needs native registry support: {target}")
+                                for mode, ominous in selected:
+                                    common, items = mode_loot[modes[mode]]
+                                    if ominous and items is None:
+                                        if native_trial_fallback is None:
+                                            native_trial_fallback = native_trial_default_item_loot()
+                                        items, fallback_hash = native_trial_fallback
+                                        builtins[NATIVE_TRIAL_DEFAULT_LOOT] = fallback_hash
+                                        engine_edges[node].add(NATIVE_TRIAL_DEFAULT_LOOT)
+                                    candidates = common | {items} if ominous else common
+                                    for loot_name in candidates:
+                                        target = resource(LOOT, loot_name)
+                                        # Native defaults remain opaque engine
+                                        # behavior. Only a present source/local
+                                        # override creates a staged edge here.
+                                        if target in data or release_defines(target):
+                                            named_loot_overrides.add(loot_name)
                                 builtins[NATIVE_TRIAL_REGISTRY] = trial_hash
                                 engine_edges[node].add(NATIVE_TRIAL_REGISTRY)
+                        if named_loot_overrides:
+                            value["trial_named_loot_overrides"] = sorted(named_loot_overrides)
                     elif path in values:
                         value = values[path]
                     else:
@@ -1230,9 +1384,10 @@ def inspect(release, *, port=None, patterns=(), package=None):
                                 context_ids[aliases] = len(contexts)
                                 contexts.append(dict(aliases))
                             context_id = context_ids[aliases]
-                        for index, (child, name) in enumerate(children(
+                        for index, (child, name) in enumerate(chain(children(
                                 kind, value, known_optional=known_optional, aliases=aliases,
-                                predicate_receipt=receipt)):
+                                predicate_receipt=receipt),
+                                ((LOOT, loot_name) for loot_name in sorted(named_loot_overrides)))):
                             if child == POOL and context_id:
                                 name = key(name)
                                 name = contexts[context_id].get(name, name)
@@ -1250,9 +1405,24 @@ def inspect(release, *, port=None, patterns=(), package=None):
                                     continue
                                 if target not in builtins:
                                     asset = VANILLA / target
-                                    if not asset.is_file():
+                                    if asset.is_file():
+                                        builtins[target] = hashlib.sha256(asset.read_bytes()).hexdigest()
+                                    elif child == TEMPLATE:
+                                        # --port binds local JSON to verified
+                                        # release NBT. A local-only template
+                                        # does not authorize replacing it with
+                                        # a different compiled engine leaf.
+                                        if port:
+                                            directory = Path(port) / "resources/data"
+                                            legacy = target.replace("/structure/", "/structures/", 1)
+                                            if any(safe_path(directory / candidate).exists()
+                                                   for candidate in (target, legacy)):
+                                                raise ValueError(f"local template absent from verified release {target}")
+                                        if static_templates is None:
+                                            static_templates = native_template_registry()
+                                        builtins[target] = engine_template_digest(target, static_templates)
+                                    else:
                                         raise ValueError(f"unavailable engine resource {target}")
-                                    builtins[target] = hashlib.sha256(asset.read_bytes()).hexdigest()
                                 engine_edges[node].add(target)
                                 continue
                             target_context = context_id if child in (POOL, TEMPLATE) else 0
@@ -1368,6 +1538,7 @@ def resolved_paths(release, report):
 
 
 def verify_engine_receipts(report, engine_paths):
+    static_templates = None
     for path in sorted(engine_paths):
         if path == NATIVE_ENTITY_REGISTRY:
             try:
@@ -1379,11 +1550,24 @@ def verify_engine_receipts(report, engine_paths):
                 _, _, digest = native_trial_registry()
             except (OSError, ValueError) as error:
                 raise ValueError(f"engine dependency changed before staging {path}") from error
+        elif path == NATIVE_TRIAL_DEFAULT_LOOT:
+            try:
+                _, digest = native_trial_default_item_loot()
+            except (OSError, ValueError) as error:
+                raise ValueError(f"engine dependency changed before staging {path}") from error
         else:
             asset = safe_path(VANILLA / path)
-            if not asset.is_file():
+            if asset.is_file():
+                digest = hashlib.sha256(asset.read_bytes()).hexdigest()
+            elif path.startswith("minecraft/structure/") and path.endswith(".nbt"):
+                try:
+                    if static_templates is None:
+                        static_templates = native_template_registry()
+                    digest = engine_template_digest(path, static_templates)
+                except (OSError, ValueError) as error:
+                    raise ValueError(f"engine dependency changed before staging {path}") from error
+            else:
                 raise ValueError(f"engine dependency changed before staging {path}")
-            digest = hashlib.sha256(asset.read_bytes()).hexdigest()
         if digest != report["engine_resources"][path]:
             raise ValueError(f"engine dependency changed before staging {path}")
 

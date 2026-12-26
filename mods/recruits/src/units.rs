@@ -1933,6 +1933,7 @@ pub(crate) fn advance_distance(world: World<'_>, mob: Entity<'_>, state: &Recrui
 pub(crate) fn clear_movement_target(world: World<'_>, mob: Entity<'_>) {
     if let Some(ai) = MOB_AI.get() {
         let _ = ai.set_target(world, mob, None);
+        crate::ai::clear_owner_hit(world, mob);
         let _ = ai.clear_retaliation(mob);
     }
 }

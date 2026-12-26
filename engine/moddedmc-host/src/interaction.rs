@@ -2125,8 +2125,7 @@ impl ItemBehaviour for ItemUse {
         target: &dyn EntityBase,
         damage: f32,
     ) -> f32 {
-        let damage = content_melee_damage(item, target, damage);
-        crate::equipment::weapon_hit(item.registry_key, attacker, target, damage)
+        content_melee_damage(item, attacker, target, damage)
     }
 
     fn on_successful_melee_hit(
@@ -2223,24 +2222,62 @@ fn dispatch_use_on_block(
     BlockActionResult::Pass
 }
 
-fn content_melee_damage(item: &Item, target: &dyn EntityBase, damage: f32) -> f32 {
-    let Some(callback) = crate::content::melee_damage_callback(item.id) else {
-        return damage;
-    };
-    let kind = crate::mobs::registered_kind(target).unwrap_or("");
-    // SAFETY: both IDs are borrowed for this synchronous call.
-    let adjusted = unsafe {
-        callback(
-            Str::new(item.registry_key.as_bytes()),
-            Str::new(kind.as_bytes()),
-            damage,
-        )
-    };
-    if adjusted.is_finite() && adjusted >= 0.0 {
-        adjusted
-    } else {
-        damage
+fn compose_primary_damage(
+    original: f32,
+    item_phase: impl FnOnce(f32) -> f32,
+    equipment_phase: impl FnOnce(f32) -> f32,
+    target_phase: impl FnOnce(f32) -> f32,
+) -> f32 {
+    fn checked(value: f32, fallback: f32) -> f32 {
+        if value.is_finite() && value >= 0.0 {
+            value
+        } else {
+            fallback
+        }
     }
+    let owned = checked(item_phase(original), original);
+    let equipped = checked(equipment_phase(owned), owned);
+    checked(target_phase(equipped), equipped)
+}
+
+fn content_melee_damage(
+    item: &Item,
+    attacker: &Player,
+    target: &dyn EntityBase,
+    damage: f32,
+) -> f32 {
+    let owner = crate::content::melee_damage_owner(item.id);
+    let callback = owner.and_then(|(_, callback)| callback);
+    compose_primary_damage(
+        damage,
+        |original| {
+            let Some(callback) = callback else {
+                return original;
+            };
+            let kind = crate::mobs::registered_kind(target).unwrap_or("");
+            // SAFETY: both IDs are borrowed for this synchronous call.
+            unsafe {
+                callback(
+                    Str::new(item.registry_key.as_bytes()),
+                    Str::new(kind.as_bytes()),
+                    original,
+                )
+            }
+        },
+        |owned| crate::equipment::weapon_hit(item.registry_key, attacker, target, owned),
+        |equipped| {
+            owner.map_or(equipped, |(owner, callback)| {
+                crate::mobs::apply_foreign_target_melee(
+                    item,
+                    attacker,
+                    target,
+                    owner,
+                    callback.is_some(),
+                    equipped,
+                )
+            })
+        },
+    )
 }
 
 pub fn install() -> bool {
@@ -3241,10 +3278,13 @@ unsafe extern "C" fn compare_hand_entity(
     )
 }
 
-pub static MOB_CONTAINERS: abi::MobContainersV1 = abi::MobContainersV1 {
-    size: size_of::<abi::MobContainersV1>(),
-    capture: fill_mob_container,
-    release: empty_mob_container,
+pub static MOB_CONTAINERS: abi::MobContainersV1SingleUse = abi::MobContainersV1SingleUse {
+    base: abi::MobContainersV1 {
+        size: size_of::<abi::MobContainersV1SingleUse>(),
+        capture: fill_mob_container,
+        release: empty_mob_container::<false>,
+    },
+    release_single_use: empty_mob_container::<true>,
 };
 
 unsafe extern "C" fn fill_mob_container(
@@ -3357,7 +3397,7 @@ fn encoded_capture(
     }
 }
 
-unsafe extern "C" fn empty_mob_container(
+unsafe extern "C" fn empty_mob_container<const SINGLE_USE: bool>(
     raw: abi::EntityRef,
     stack: abi::StackRef,
     kind: Str,
@@ -3368,6 +3408,7 @@ unsafe extern "C" fn empty_mob_container(
     if kind.len == 0
         || kind.len > 256
         || kind.ptr.is_null()
+        || (SINGLE_USE && saved.len == 0)
         || saved.len > abi::MAX_STACK_BYTES
         || (saved.len != 0 && saved.ptr.is_null())
         || !at.0.into_iter().all(f64::is_finite)
@@ -3399,10 +3440,10 @@ unsafe extern "C" fn empty_mob_container(
     if expected.item_count != 1 || player.is_spectator() {
         return -1;
     }
-    let replacement = if player.is_creative() {
-        expected.clone()
-    } else {
-        empty
+    let Some((replacement, copy_in_creative)) =
+        container_release_policy::<SINGLE_USE>(&expected, empty, player.is_creative())
+    else {
+        return -1;
     };
     if crate::mobs::restore_from_container(
         player,
@@ -3411,11 +3452,49 @@ unsafe extern "C" fn empty_mob_container(
         kind,
         saved,
         at.0,
+        copy_in_creative,
     ) {
         i32::from(hands.held.hand == Hand::Right)
     } else {
         -1
     }
+}
+
+fn container_release_policy<const SINGLE_USE: bool>(
+    expected: &ItemStack,
+    empty: ItemStack,
+    creative: bool,
+) -> Option<(ItemStack, bool)> {
+    if SINGLE_USE && expected.are_items_and_components_equal(&empty) {
+        return None;
+    }
+    let copy = !SINGLE_USE && creative;
+    Some((if copy { expected.clone() } else { empty }, copy))
+}
+
+#[test]
+fn unique_container_requires_a_changed_physical_stack_without_changing_legacy_creative() {
+    let empty = ItemStack::new(1, &Item::PAPER);
+    let mut filled = empty.clone();
+    filled.set_custom_data("qa", "filled", NbtTag::Int(1));
+    for creative in [false, true] {
+        assert!(container_release_policy::<true>(&filled, filled.clone(), creative).is_none());
+        assert!(
+            container_release_policy::<true>(&filled, empty.clone(), creative)
+                .is_some_and(|(replacement, copy)| !copy
+                    && replacement.are_items_and_components_equal(&empty))
+        );
+    }
+    assert!(
+        container_release_policy::<false>(&filled, empty.clone(), true).is_some_and(
+            |(renewable, copy)| copy && renewable.are_items_and_components_equal(&filled)
+        )
+    );
+    assert!(
+        container_release_policy::<false>(&filled, empty.clone(), false).is_some_and(
+            |(replacement, copy)| !copy && replacement.are_items_and_components_equal(&empty)
+        )
+    );
 }
 
 unsafe extern "C" fn restore_held_mob(
@@ -4160,4 +4239,39 @@ pub fn use_mob(
     };
     HAND_USE.set(previous);
     (result, committed.get())
+}
+
+#[cfg(test)]
+mod primary_melee_order_tests {
+    use super::compose_primary_damage;
+
+    #[test]
+    fn item_then_target_is_ordered_and_each_invalid_value_is_local() {
+        // Neither item-owner stage may move after the target modifier.
+        // (6 + 1 + 3) * 2 is 20, not (6 + 1) * 2 + 3 = 17.
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x + 3.0, |x| x * 2.0),
+            20.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x, |x| x * 2.0),
+            14.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |_| f32::NAN, |x| x, |x| x * 2.0),
+            12.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |_| f32::INFINITY, |x| x * 2.0),
+            14.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x, |_| -1.0),
+            7.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x, |_| 0.0),
+            0.0
+        );
+    }
 }

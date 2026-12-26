@@ -114,7 +114,7 @@ fn receive(offer: Offer<'_>) -> u32 {
     match state.as_deref().and_then(|state| state.split('[').next()) {
         Some(pot::ID) => pot::receive(offer),
         Some(board::ID) => board::receive(offer),
-        _ => cabinet::receive(offer).unwrap_or_default(),
+        _ => cabinet::receive(offer, None).unwrap_or_default(),
     }
 }
 
@@ -123,7 +123,7 @@ fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     match state.split('[').next()? {
         pot::ID => pot::extract(take),
         board::ID => board::extract(take),
-        _ => cabinet::extract(take),
+        _ => cabinet::extract(take, None),
     }
 }
 
@@ -256,6 +256,17 @@ fn register_food(
     let profile = food_values::profile(profile_name).ok_or(RegistrationError::InvalidDefinition)?;
     let carrier = "minecraft:paper";
     let mut components = food_components(profile, container)?;
+    // CommonSetup.registerItemSetAdditions adds one villager food point for
+    // these three crops, independent of the player's food component.
+    if matches!(name, "cabbage" | "tomato" | "onion") {
+        let Value::Compound(fields) = &mut components else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        fields.insert(
+            "minecraft:villager_food".into(),
+            fastnbt::nbt!({"nutrition": 1i32}),
+        );
+    }
     food_tooltips::food(&mut components, profile);
     let stack = Value::Compound(HashMap::from([
         ("id".into(), Value::String(carrier.into())),
@@ -473,10 +484,13 @@ impl Mod for FarmersDelight {
         content.on_replaced(registry, replaced)?;
         content.on_can_survive(registry, can_survive)?;
         let automation = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        let storage: Vec<_> = cabinet::IDS
+            .into_iter()
+            .chain(cabinet::basket::IDS)
+            .collect();
         let mut inputs: Vec<_> = [board::ID, pot::ID]
             .into_iter()
-            .chain(cabinet::IDS)
-            .chain(cabinet::basket::IDS)
+            .chain(storage.iter().copied())
             .collect();
         automation.register(registry, &inputs, receive)?;
         inputs.push(soil::COMPOST);
@@ -488,6 +502,12 @@ impl Mod for FarmersDelight {
             .chain(cabinet::IDS.map(|id| (id, 27)))
             .chain(cabinet::basket::IDS.map(|id| (id, 27)));
         automation.register_outputs(registry, outputs, extract)?;
+        automation.register_hopper_transfer(registry, &storage, |request| {
+            request.dispatch(
+                |offer, transfer| cabinet::receive(offer, transfer).unwrap_or_default(),
+                cabinet::extract,
+            )
+        })?;
         crops::register(*content, registry)?;
         rope_fence::register(*content, registry)?;
         decor::register(*content, registry)?;

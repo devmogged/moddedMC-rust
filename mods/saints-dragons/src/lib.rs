@@ -518,7 +518,7 @@ impl Mod for SaintsDragons {
             &nodes,
         )?;
         roster::register(registry)?;
-        worldroot::register_vanilla_hits(registry)?;
+        worldroot::register_target_hits(registry)?;
         roster::register_native_eggs(registry)?;
         hitboxes::register(registry)?;
         for kind in ["saintsdragons:volitans", mossback::KIND] {

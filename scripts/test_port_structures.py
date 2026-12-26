@@ -256,6 +256,124 @@ class TestStructures(unittest.TestCase):
         self.assertIn("unavailable engine resource", row["review"]["demo/tags/worldgen/biome/temperate.json"])
         self.assertEqual(row["review"]["demo/loot_table/missing.json"], "missing definition")
 
+    def test_generated_static_template_leaf_is_hashed_and_dynamic_override_wins(self):
+        relative = Path("crates/pumpkin-data/src/generated/structure_template.rs")
+        raw = (structures.ASSETS.parent / relative).read_bytes()
+        asset = self.root / "engine" / relative
+        asset.parent.mkdir(parents=True)
+        assets = self.root / "engine/assets"
+        assets.mkdir()
+        member = "minecraft/structure/ruined_portal/portal_1.nbt"
+        loc = "minecraft:ruined_portal/portal_1"
+        rows = data()
+        rows["worldgen/template_pool/square.json"]["elements"].extend(pool(loc)["elements"])
+        release = self.jar("static-template-leaf.jar", rows)
+        with patch.object(structures, "ASSETS", assets):
+            missing, _ = structures.inspect(release)
+            self.assertIn("unavailable pinned engine static template registry",
+                          missing["sets"][0]["review"]["demo/worldgen/template_pool/square.json"])
+            asset.write_bytes(raw)
+            names, digest = structures.native_template_registry()
+            self.assertIn(loc, names)
+            self.assertEqual(digest, hashlib.sha256(raw).hexdigest())
+            report, files = structures.inspect(release)
+            row, = report["sets"]
+            self.assertNotIn("review", row)
+            self.assertIn(member, row["engine"])
+            self.assertNotIn(member, row["templates"])
+            self.assertEqual(report["engine_resources"][member], digest)
+            output = self.root / "static-template-leaf.zip"
+            structures.stage(output, release, report, files)
+            with zipfile.ZipFile(output) as archive:
+                self.assertNotIn("data/" + member, archive.namelist())
+                self.assertEqual(archive.read("data/demo/structure/square.nbt"),
+                                 rows["structures/square.nbt"])
+            asset.write_bytes(raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+            windows_report, windows_files = structures.inspect(release)
+            self.assertNotIn("review", windows_report["sets"][0])
+            self.assertEqual(windows_report["engine_resources"][member],
+                             hashlib.sha256(asset.read_bytes()).hexdigest())
+            windows_dest = self.root / "static-template-crlf.zip"
+            structures.stage(windows_dest, release, windows_report, windows_files)
+            asset.write_bytes(raw + b"\n")
+            drift = self.root / "static-template-drift.zip"
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(drift, release, report, files)
+            self.assertFalse(drift.exists())
+
+            marker = b'"minecraft:ruined_portal/portal_1",'
+            self.assertIn(marker, raw)
+            for mutated in (raw.replace(marker, b'"minecraft:ruined_portal/portal_10",', 1),
+                            raw.replace(b".map(|i| &TEMPLATES[i])",
+                                        b".map(|i| &TEMPLATES[0])", 1),
+                            raw.replace(b"    StaticStructureTemplate {",
+                                        b"    UnknownStructureTemplate {", 1),
+                            raw.replace(b'static PACKED_BLOCKS : & [u8] = b"',
+                                        b'static PACKED_BLOCKS : & [u8] = include_bytes!("', 1)):
+                asset.write_bytes(mutated)
+                invalid, _ = structures.inspect(release)
+                self.assertIn("invalid pinned engine static template registry",
+                              invalid["sets"][0]["review"]["demo/worldgen/template_pool/square.json"])
+            asset.write_bytes(raw)
+            rows["worldgen/template_pool/square.json"]["elements"][-1]["element"]["location"] += "_unknown"
+            unknown, _ = structures.inspect(self.jar("unknown-static-template.jar", rows))
+            self.assertIn("unavailable engine resource",
+                          unknown["sets"][0]["review"]["demo/worldgen/template_pool/square.json"])
+            rows["worldgen/template_pool/square.json"]["elements"][-1]["element"]["location"] = loc
+            port = self.root / "static-template-port"
+            for path, (_, data_bytes) in release.data.items():
+                dest = port / "resources/data" / path
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(data_bytes)
+            for local_member in (member, member.replace("/structure/", "/structures/", 1)):
+                local_template = port / "resources/data" / local_member
+                local_template.parent.mkdir(parents=True, exist_ok=True)
+                local_template.write_bytes(template("demo:inn"))
+                local, local_files = structures.inspect(release, port=port)
+                self.assertIn("local template absent from verified release",
+                              local["sets"][0]["review"]["demo/worldgen/template_pool/square.json"])
+                self.assertNotIn(member, local["sets"][0]["engine"])
+                rejected = self.root / "local-only-template.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(rejected, release, local, local_files)
+                self.assertFalse(rejected.exists())
+                local_template.unlink()
+            restored, _ = structures.inspect(release, port=port)
+            self.assertNotIn("review", restored["sets"][0])
+            self.assertIn(member, restored["sets"][0]["engine"])
+
+            # A present exact authored template must be traversed and staged,
+            # even when the pinned native registry has the same key.
+            override_path = self.root / "dynamic-template-override.jar"
+            override = template("demo:inn")
+            with zipfile.ZipFile(override_path, "w") as archive:
+                for path, value in rows.items():
+                    archive.writestr("data/demo/" + path, value if isinstance(value, bytes) else json.dumps(value))
+                archive.writestr("data/" + member, override)
+            replacement = Release(override_path, normalize=False)
+            replaced, files = structures.inspect(replacement)
+            row, = replaced["sets"]
+            self.assertNotIn("review", row)
+            self.assertIn(member, row["templates"])
+            self.assertNotIn(member, row["engine"])
+            output = self.root / "dynamic-template-replacement.zip"
+            structures.stage(output, replacement, replaced, files)
+            with zipfile.ZipFile(output) as archive:
+                self.assertEqual(archive.read("data/" + member), override)
+            # The malformed override cannot quietly fall back to compiled data.
+            with zipfile.ZipFile(override_path, "w") as archive:
+                for path, value in rows.items():
+                    archive.writestr("data/demo/" + path, value if isinstance(value, bytes) else json.dumps(value))
+                archive.writestr("data/" + member, b"invalid NBT")
+            broken, files = structures.inspect(Release(override_path, normalize=False))
+            row, = broken["sets"]
+            self.assertIn(member, row["review"])
+            self.assertNotIn(member, row["engine"])
+            output = self.root / "broken-dynamic-template.zip"
+            with self.assertRaisesRegex(ValueError, "unresolved"):
+                structures.stage(output, Release(override_path, normalize=False), broken, files)
+            self.assertFalse(output.exists())
+
     def test_minecraft_update_and_shared_dependency_reassignment(self):
         rows = data()
         rows["worldgen/structure_set/second.json"] = dict(
@@ -2362,6 +2480,10 @@ class TestStructures(unittest.TestCase):
         assets.mkdir(parents=True)
         registry = fake / relative
         registry.parent.mkdir(parents=True)
+        native_path = Path("crates/pumpkin-core/src/block/entities/trial_spawner.rs")
+        native = fake / native_path
+        native.parent.mkdir(parents=True)
+        native.write_bytes((structures.ASSETS.parent / native_path).read_bytes())
         rows = data()
         rows["structures/square.nbt"] = template_block_data(
             [["minecraft:jigsaw", "minecraft:trial_spawner"]],
@@ -2411,6 +2533,406 @@ class TestStructures(unittest.TestCase):
             registry.write_bytes(raw)
             structures.stage(output, release, report, files)
             self.assertTrue(output.is_file())
+
+    def test_named_trial_configs_stage_only_actual_source_loot_overrides_for_selected_roles(self):
+        equipment = "equipment/trial_chamber_melee"
+        reward = "spawners/ominous/trial_chamber/key"
+        fallback = "spawners/trial_chamber/items_to_drop_when_ominous"
+        unused = "equipment/trial_chamber_ranged"
+        missing_builtin = "spawners/ominous/trial_chamber/consumables"
+        cases = [
+            ("full", string("key", "minecraft:trial_chamber/melee/husk"),
+             {equipment, reward, fallback}),
+            ("normal_exact_ominous", string("normal_config", "minecraft:trial_chamber/melee/husk/ominous"),
+             {equipment, reward}),
+            ("ominous_exact_normal", string("ominous_config", "minecraft:trial_chamber/breeze/normal"),
+             {fallback}),
+            ("normal_only", string("normal_config", "minecraft:trial_chamber/breeze/normal"),
+             set()),
+        ]
+        rows = data()
+        for member, fields, _ in cases:
+            member = "named_loot_" + member
+            rows[f"worldgen/structure_set/{member}.json"] = dict(
+                rows["worldgen/structure_set/town.json"],
+                structures=[dict(weight=1, structure="demo:" + member)])
+            rows[f"worldgen/structure/{member}.json"] = dict(
+                rows["worldgen/structure/town.json"], start_pool="demo:" + member)
+            rows[f"worldgen/template_pool/{member}.json"] = pool("demo:" + member)
+            rows[f"structures/{member}.nbt"] = template_block_data(
+                [["minecraft:trial_spawner"]], [(0, fields)], palette_last=True, nbt_first=True)
+        # A real selected override has its own nested predicate dependency.
+        rows["predicate/loot_gate.json"] = dict(condition="minecraft:random_chance", chance=1.0)
+        overrides = {
+            equipment: dict(type="minecraft:chest", pools=[]),
+            reward: dict(type="minecraft:chest", pools=[
+                dict(rolls=1, conditions=[dict(condition="minecraft:reference", name="demo:loot_gate")],
+                     entries=[dict(type="minecraft:item", name="minecraft:stone")])]),
+            fallback: dict(type="minecraft:chest", pools=[]),
+            unused: dict(type="minecraft:chest", pools=[]),
+        }
+        path = self.root / "named-trial-loot-overrides.jar"
+        with zipfile.ZipFile(path, "w") as archive:
+            for key, value in rows.items():
+                archive.writestr("data/demo/" + key, value if isinstance(value, bytes) else json.dumps(value))
+            for name, value in overrides.items():
+                archive.writestr("data/minecraft/loot_table/" + name + ".json", json.dumps(value))
+        release = Release(path, normalize=False)
+        report, files = structures.inspect(release, patterns=("demo/worldgen/structure_set/named_loot_*.json",))
+        roots = {row["root"]: row for row in report["sets"]}
+        for member, _, wanted in cases:
+            with self.subTest(member=member):
+                key = "named_loot_" + member
+                root = roots[f"demo/worldgen/structure_set/{key}.json"]
+                self.assertNotIn("review", root)
+                metadata = report["templates"][f"demo/structure/{key}.nbt"]
+                self.assertEqual(metadata.get("trial_named_loot_overrides", []),
+                                 sorted("minecraft:" + path for path in wanted))
+                actual = {name for name in root["resources"] if name.startswith("minecraft/loot_table/")}
+                self.assertEqual(actual, {"minecraft/loot_table/" + path + ".json" for path in wanted})
+                self.assertEqual("demo/predicate/loot_gate.json" in root["resources"], reward in wanted)
+                self.assertIn(structures.NATIVE_TRIAL_REGISTRY, root["engine"])
+                self.assertEqual(structures.NATIVE_TRIAL_DEFAULT_LOOT in root["engine"], fallback in wanted)
+        output = self.root / "named-trial-loot-overrides.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            for name in (equipment, reward, fallback):
+                member = "minecraft/loot_table/" + name + ".json"
+                self.assertEqual(archive.read("data/" + member), files[member])
+            self.assertNotIn("data/minecraft/loot_table/" + unused + ".json", archive.namelist())
+            self.assertNotIn("data/minecraft/loot_table/" + missing_builtin + ".json", archive.namelist())
+            self.assertIn("data/demo/predicate/loot_gate.json", archive.namelist())
+
+    def test_named_trial_present_malformed_loot_override_cannot_fall_through(self):
+        rows = data()
+        rows["structures/square.nbt"] = template_block_data(
+            [["minecraft:jigsaw", "minecraft:trial_spawner"]],
+            [(0, string("pool", "demo:inn")),
+             (1, string("key", "minecraft:trial_chamber/melee/husk"))])
+        path = self.root / "named-trial-malformed-override.jar"
+        target = "minecraft/loot_table/equipment/trial_chamber_melee.json"
+        with zipfile.ZipFile(path, "w") as archive:
+            for key, value in rows.items():
+                archive.writestr("data/demo/" + key, value if isinstance(value, bytes) else json.dumps(value))
+            archive.writestr("data/" + target, b"{invalid")
+        release = Release(path, normalize=False)
+        report, files = structures.inspect(release)
+        root, = report["sets"]
+        self.assertIn(target, root["review"])
+        output = self.root / "named-trial-malformed-override.zip"
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(output, release, report, files)
+        self.assertFalse(output.exists())
+
+    def test_named_trial_loot_closure_uses_local_override_and_refuses_removed_source(self):
+        rows = data()
+        rows["structures/square.nbt"] = template_block_data(
+            [["minecraft:jigsaw", "minecraft:trial_spawner"]],
+            [(0, string("pool", "demo:inn")),
+             (1, string("key", "minecraft:trial_chamber/melee/husk"))])
+        release = self.jar("named-trial-local-original.jar", rows)
+        port = self.root / "port"
+        for member, (_, raw) in release.data.items():
+            target = port / "resources/data" / member
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(raw)
+        override = "minecraft/loot_table/equipment/trial_chamber_melee.json"
+        target = port / "resources/data" / override
+        target.parent.mkdir(parents=True)
+        local = b'{"type":"minecraft:chest", "pools":[]}\n'
+        target.write_bytes(local)
+        report, files = structures.inspect(release, port=port)
+        root, = report["sets"]
+        self.assertNotIn("review", root)
+        self.assertIn(override, root["resources"])
+        self.assertEqual(files[override], local)
+        output = self.root / "named-trial-local-loot.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read("data/" + override), local)
+
+        with_source = self.root / "named-trial-source-loot.jar"
+        with zipfile.ZipFile(with_source, "w") as archive:
+            for key, value in rows.items():
+                archive.writestr("data/demo/" + key, value if isinstance(value, bytes) else json.dumps(value))
+            archive.writestr("data/" + override, local)
+        source = Release(with_source, normalize=False)
+        target.unlink()
+        missing, _ = structures.inspect(source, port=port)
+        root, = missing["sets"]
+        self.assertEqual(root["review"][override], "missing definition")
+        self.assertNotIn(override, root["engine"])
+
+    def test_named_trial_default_ominous_loot_key_is_read_from_pinned_native_source(self):
+        relative = Path("crates/pumpkin-data/src/generated/trial_spawner.rs")
+        native_relative = Path("crates/pumpkin-core/src/block/entities/trial_spawner.rs")
+        generated = (structures.ASSETS.parent / relative).read_bytes()
+        native_base = (structures.ASSETS.parent / native_relative).read_bytes()
+        old = b'"minecraft:spawners/trial_chamber/items_to_drop_when_ominous"'
+        new = b'"minecraft:spawners/trial_chamber/fixture_only_ominous"'
+        self.assertIn(old, native_base)
+        native_raw = native_base.replace(old, new, 1)
+        fake = self.root / "engine"
+        assets = fake / "assets"
+        assets.mkdir(parents=True)
+        registry = fake / relative
+        registry.parent.mkdir(parents=True)
+        registry.write_bytes(generated)
+        native = fake / native_relative
+        native.parent.mkdir(parents=True)
+        native.write_bytes(native_raw)
+
+        rows = data()
+        rows["structures/square.nbt"] = template_block_data(
+            [["minecraft:jigsaw", "minecraft:trial_spawner"]],
+            [(0, string("pool", "demo:inn")),
+             (1, string("ominous_config", "minecraft:trial_chamber/breeze/normal"))])
+        override = "minecraft/loot_table/spawners/trial_chamber/fixture_only_ominous.json"
+        path = self.root / "named-trial-default-loot.jar"
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, value in rows.items():
+                archive.writestr("data/demo/" + name, value if isinstance(value, bytes) else json.dumps(value))
+            archive.writestr("data/" + override, '{"type":"minecraft:chest","pools":[]}')
+        release = Release(path, normalize=False)
+        with patch.object(structures, "ASSETS", assets):
+            report, files = structures.inspect(release)
+            root, = report["sets"]
+            self.assertNotIn("review", root)
+            self.assertIn(override, root["resources"])
+            self.assertEqual(report["engine_resources"][structures.NATIVE_TRIAL_DEFAULT_LOOT],
+                             hashlib.sha256(native_raw).hexdigest())
+            output = self.root / "named-trial-default-loot.zip"
+            native.write_bytes(native_raw + b"\n")
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(output, release, report, files)
+            self.assertFalse(output.exists())
+            native.write_bytes(native_raw)
+            structures.stage(output, release, report, files)
+            self.assertTrue(output.is_file())
+
+    def test_named_trial_registry_refuses_unparsed_const_loot_lookup_expression(self):
+        relative = Path("crates/pumpkin-data/src/generated/trial_spawner.rs")
+        raw = (structures.ASSETS.parent / relative).read_bytes()
+        fake = self.root / "engine"
+        assets = fake / "assets"
+        assets.mkdir(parents=True)
+        registry = fake / relative
+        registry.parent.mkdir(parents=True)
+        before = b'equipment_loot_table: Some("minecraft:equipment/trial_chamber_melee"),'
+        after = b'equipment_loot_table: Some(concat!("minecraft:equipment/", "trial_chamber_melee")),'
+        self.assertIn(before, raw)
+        registry.write_bytes(raw.replace(before, after, 1))
+        with patch.object(structures, "ASSETS", assets):
+            with self.assertRaisesRegex(ValueError, "invalid pinned engine trial spawner loot fields"):
+                structures.native_trial_registry()
+
+    def test_jigsaw_final_state_tracks_actual_palette_blocks_and_preserves_bytes(self):
+        palettes = [
+            ["minecraft:jigsaw", "minecraft:stone", "minecraft:chest"],
+            ["minecraft:jigsaw", "minecraft:jigsaw", "minecraft:chest"],
+        ]
+        fields = [
+            (0, string("pool", "demo:inn") + string("final_state", "minecraft:air")),
+            (1, string("final_state", "minecraft:stone_brick_stairs[facing=west, half=top]")),
+            (0, string("final_state", "minecraft:structure_void")),
+            (0, string("final_state", "demo:registered_block[mode=active]")),
+            (0, string("final_state", "stone[]")),
+            (0, string("final_state", "minecraft:oak_fence[north=true,south=false]")),
+            (2, string("final_state", "bad][") * 2),
+            (0, compound_field("custom_data", string("final_state", "ignored]["))),
+            (0, None),
+        ]
+        expected = {"minecraft:air", "minecraft:stone_brick_stairs", "minecraft:structure_void",
+                    "demo:registered_block", "stone", "minecraft:oak_fence"}
+        for palette_last in (False, True):
+            with self.subTest(palette_last=palette_last):
+                rows = data()
+                raw = template_block_data(palettes, fields,
+                                          palette_last=palette_last, nbt_first=palette_last)
+                rows["structures/square.nbt"] = raw
+                release = self.jar(f"jigsaw-final-state-{palette_last}.jar", rows)
+                report, files = structures.inspect(release)
+                root, = report["sets"]
+                self.assertNotIn("review", root)
+                observed = set(report["templates"]["demo/structure/square.nbt"]["block"])
+                self.assertTrue(expected <= observed)
+                self.assertNotIn("bad][", observed)
+                output = self.root / f"jigsaw-final-state-{palette_last}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+    def test_jigsaw_final_state_malformed_bracket_or_lossy_fields_require_review(self):
+        state = string("final_state", "minecraft:stone")
+        values = [
+            "", "minecraft:stone][facing=up", "minecraft:stone[facing=up",
+            "minecraft:stone[facing=up]trailing", "minecraft:stone[facing=up][axis=y]",
+            "minecraft:stone[facing=up,facing=west]", "minecraft:stone[facing=up=west]",
+            "minecraft:stone[facing]", "minecraft:stone[facing=]", "minecraft:stone[,]",
+            "minecraft:stone[facing=up,]", "minecraft:stone[=up]",
+            "minecraft:stone[a=\x01b]", "minecraft::stone", "minecraft:stone{bad}",
+        ]
+        invalid = [string("final_state", value) for value in values]
+        invalid += [state * 2, b"\x03" + name("final_state") + struct.pack(">i", 4)]
+        rows = data()
+        for index, fields in enumerate(invalid):
+            member = f"final_state_case_{index}"
+            rows[f"worldgen/structure_set/{member}.json"] = dict(
+                rows["worldgen/structure_set/town.json"],
+                structures=[dict(weight=1, structure="demo:" + member)])
+            rows[f"worldgen/structure/{member}.json"] = dict(
+                rows["worldgen/structure/town.json"], start_pool="demo:" + member)
+            rows[f"worldgen/template_pool/{member}.json"] = pool("demo:" + member)
+            rows[f"structures/{member}.nbt"] = template_block_data(
+                [["minecraft:jigsaw"]], [(0, fields)], palette_last=True, nbt_first=True)
+        release = self.jar("jigsaw-final-state-review.jar", rows)
+        report, files = structures.inspect(
+            release, patterns=("demo/worldgen/structure_set/final_state_case_*.json",))
+        roots = {row["root"]: row for row in report["sets"]}
+        self.assertEqual(len(roots), len(invalid))
+        for index in range(len(invalid)):
+            with self.subTest(index=index):
+                member = f"final_state_case_{index}"
+                root = roots[f"demo/worldgen/structure_set/{member}.json"]
+                self.assertIn("malformed or duplicate jigsaw final_state",
+                              root["review"][f"demo/structure/{member}.nbt"])
+        output = self.root / "jigsaw-final-state-review.zip"
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(output, release, report, files)
+        self.assertFalse(output.exists())
+
+    def test_connector_labels_and_deferred_unrelated_state_storage_keep_scope(self):
+        rows = data()
+        long_labels = (string("name", "a" * 300) + string("target", "demo:" + "b" * 600)
+                       + string("joint", "aligned"))
+        # Ordinary UTF-8 supplementary characters are unrelated block data,
+        # not a Java modified-UTF decoding requirement for connector labels.
+        unrelated_utf8 = b"\x08" + name("name") + struct.pack(">H", 4) + b"\xf0\x9f\x98\x80"
+        bad_label = string("name", "INVALID")
+        large_states = 8193  # beyond the Java reader's 8,192 reference limit
+        for index, (palette, fields) in enumerate((
+                (["minecraft:jigsaw"], [(0, long_labels)]),
+                (["minecraft:stone"], [(0, unrelated_utf8)]),
+                (["minecraft:stone"] * large_states, [(i, bad_label) for i in range(large_states)]))):
+            for palette_last in (False, True):
+                with self.subTest(index=index, palette_last=palette_last):
+                    raw = template_block_data([palette], fields, palette_last=palette_last, nbt_first=True)
+                    rows["structures/square.nbt"] = raw
+                    release = self.jar(f"connector-scope-{index}-{palette_last}.jar", rows)
+                    report, files = structures.inspect(release)
+                    self.assertNotIn("review", report["sets"][0])
+                    output = self.root / f"connector-scope-{index}-{palette_last}.zip"
+                    structures.stage(output, release, report, files)
+                    with zipfile.ZipFile(output) as archive:
+                        self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+        # The large deferred mask must still reject a later actual alternate
+        # Jigsaw state; malformed raw UTF-8 is never accepted as its label.
+        large = ["minecraft:stone"] * large_states
+        cases = (
+            ([large, large[:-1] + ["minecraft:jigsaw"]],
+             [(i, bad_label) for i in range(large_states)], "malformed or duplicate jigsaw connector metadata"),
+            ([["minecraft:jigsaw"]], [(0, unrelated_utf8)], "malformed or duplicate jigsaw connector metadata"),
+            ([["minecraft:stone"]], [((1 << 31) - 1, bad_label)], "invalid or oversized structure NBT"),
+        )
+        for index, (palettes, fields, reason) in enumerate(cases):
+            with self.subTest(index=index):
+                rows["structures/square.nbt"] = template_block_data(
+                    palettes, fields, palette_last=True, nbt_first=True)
+                release = self.jar(f"connector-scope-blocked-{index}.jar", rows)
+                report, files = structures.inspect(release)
+                self.assertIn(reason, report["sets"][0]["review"]["demo/structure/square.nbt"])
+                output = self.root / f"connector-scope-blocked-{index}.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
+    def test_jigsaw_authored_connector_metadata_keeps_exact_priorities_and_defaults(self):
+        def integer(field, value):
+            return b"\x03" + name(field) + struct.pack(">i", value)
+
+        palettes = [
+            ["minecraft:jigsaw", "minecraft:stone", "minecraft:chest"],
+            ["minecraft:jigsaw", "minecraft:jigsaw", "minecraft:chest"],
+        ]
+        fields = [
+            (0, string("pool", "demo:inn") + string("name", "demo:connector")
+                + string("target", "demo:next") + string("joint", "aligned")
+                + integer("selection_priority", (1 << 31) - 1)
+                + integer("placement_priority", -(1 << 31))),
+            (1, string("name", "bare") + string("target", "bare")
+                + string("joint", "rollable") + integer("selection_priority", 0)
+                + integer("placement_priority", 4)),
+            (0, string("name", "") + string("target", "")),
+            (0, None),
+            (2, string("name", "Invalid text") * 2 + string("joint", "foreign")
+                + b"\x04" + name("placement_priority") + struct.pack(">q", 5)),
+            (0, compound_field("nested", string("joint", "ignored nested")
+                               + string("name", "ignored nested"))),
+        ]
+        for palette_last in (False, True):
+            with self.subTest(palette_last=palette_last):
+                rows = data()
+                raw = template_block_data(palettes, fields,
+                                          palette_last=palette_last, nbt_first=palette_last)
+                rows["structures/square.nbt"] = raw
+                release = self.jar(f"jigsaw-connector-metadata-{palette_last}.jar", rows)
+                report, files = structures.inspect(release)
+                root, = report["sets"]
+                self.assertNotIn("review", root)
+                output = self.root / f"jigsaw-connector-metadata-{palette_last}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+    def test_jigsaw_malformed_direct_connectors_require_selected_template_review(self):
+        def integer(field, value):
+            return b"\x03" + name(field) + struct.pack(">i", value)
+
+        invalid = [
+            string("name", "demo:a") * 2,
+            string("target", "demo:b") * 2,
+            string("name", "invalid name"),
+            string("target", "demo::bad"),
+            integer("name", 1),
+            integer("target", 2),
+            string("joint", "ALIGNED"),
+            string("joint", ""),
+            string("joint", "rollable") * 2,
+            integer("joint", 0),
+            b"\x01" + name("selection_priority") + b"\x05",
+            b"\x02" + name("placement_priority") + struct.pack(">h", 5),
+            b"\x04" + name("placement_priority") + struct.pack(">q", 5),
+            string("selection_priority", "3"),
+            integer("selection_priority", 2) * 2,
+            integer("placement_priority", -2) * 2,
+        ]
+        rows = data()
+        for index, fields in enumerate(invalid):
+            member = f"connector_metadata_case_{index}"
+            rows[f"worldgen/structure_set/{member}.json"] = dict(
+                rows["worldgen/structure_set/town.json"],
+                structures=[dict(weight=1, structure="demo:" + member)])
+            rows[f"worldgen/structure/{member}.json"] = dict(
+                rows["worldgen/structure/town.json"], start_pool="demo:" + member)
+            rows[f"worldgen/template_pool/{member}.json"] = pool("demo:" + member)
+            rows[f"structures/{member}.nbt"] = template_block_data(
+                [["minecraft:jigsaw"]], [(0, fields)], palette_last=True, nbt_first=True)
+        release = self.jar("jigsaw-connector-review.jar", rows)
+        report, files = structures.inspect(
+            release, patterns=("demo/worldgen/structure_set/connector_metadata_case_*.json",))
+        roots = {row["root"]: row for row in report["sets"]}
+        self.assertEqual(len(roots), len(invalid))
+        for index in range(len(invalid)):
+            with self.subTest(index=index):
+                member = f"connector_metadata_case_{index}"
+                root = roots[f"demo/worldgen/structure_set/{member}.json"]
+                self.assertIn("malformed or duplicate jigsaw connector metadata",
+                              root["review"][f"demo/structure/{member}.nbt"])
+        output = self.root / "jigsaw-connector-review.zip"
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(output, release, report, files)
+        self.assertFalse(output.exists())
 
     def test_authored_hive_occupant_death_loot_tracks_only_actual_hive_shapes(self):
         def seed(value):
