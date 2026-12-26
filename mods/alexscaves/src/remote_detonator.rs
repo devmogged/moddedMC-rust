@@ -227,9 +227,9 @@ fn bind(ctx: &mut UseOnBlock<'_>) -> UseResult {
     let Ok(bound) = fastnbt::to_bytes(&fields) else {
         return UseResult::Fail;
     };
-    if split {
-        // The normally unstackable Survival item always binds in its own hand.
-        // Command-expanded stacks and Creative produce a separate one-count item.
+    if ctx.creative {
+        // Preserve the previous Creative split until its outer hand semantics
+        // and separate inventory admission have their own actual proof.
         let (Some(view), Ok(drops)) = (player.view(), stacks::require()) else {
             return UseResult::Fail;
         };
@@ -240,6 +240,17 @@ fn bind(ctx: &mut UseOnBlock<'_>) -> UseResult {
             return UseResult::Fail;
         }
         ctx.stack.shrink(1);
+    } else if split {
+        // The release first shrinks the original stack, then offers the
+        // separate bound unit to the player. The staged-hand give bridge
+        // publishes the changed hand before ordinary insertion and refreshes it.
+        ctx.stack.shrink(1);
+        if !ctx.give(&bound) {
+            // The give bridge refuses before changing the live inventory.
+            // Restore this callback's exact original hand on refusal.
+            let _ = ctx.stack.write(&raw);
+            return UseResult::Fail;
+        }
     } else if !ctx.stack.write(&bound) {
         return UseResult::Fail;
     }
