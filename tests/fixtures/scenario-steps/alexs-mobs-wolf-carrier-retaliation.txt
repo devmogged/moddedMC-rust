@@ -3,11 +3,15 @@ cmd data merge entity @e[tag=TargetWolf,limit=1] {Health:100f}
 cmd attribute @e[tag=TargetWolf,limit=1] minecraft:armor base set 0
 await-cmd 8 following entity data: 100f$ && data get entity @e[tag=TargetWolf,limit=1] Health
 cmd attribute @e[tag=ActorWolf,limit=1] minecraft:attack_damage base set 11
+cmd attribute @e[tag=ActorWolf,limit=1] minecraft:attack_damage modifier add moddedmc:retaliation_check 5 add_value
+await-cmd 5 value of attribute .* is 16(?:\.0)?$ && attribute @e[tag=ActorWolf,limit=1] minecraft:attack_damage get
 cmd attribute @e[tag=TargetMonkey,limit=1] minecraft:max_health base set 100
 cmd data merge entity @e[tag=TargetMonkey,limit=1] {Health:100f}
 cmd attribute @e[tag=TargetMonkey,limit=1] minecraft:armor base set 0
 await-cmd 8 following entity data: 100f$ && data get entity @e[tag=TargetMonkey,limit=1] Health
 cmd attribute @e[tag=ActorMonkey,limit=1] minecraft:attack_damage base set 11
+cmd attribute @e[tag=ActorMonkey,limit=1] minecraft:attack_damage modifier add moddedmc:retaliation_check 5 add_value
+await-cmd 5 value of attribute .* is 16(?:\.0)?$ && attribute @e[tag=ActorMonkey,limit=1] minecraft:attack_damage get
 cmd damage @e[tag=ActorWolf,limit=1] 2 minecraft:mob_attack by @e[tag=TargetWolf,limit=1]
 cmd damage @e[tag=ActorMonkey,limit=1] 2 minecraft:mob_attack by @e[tag=TargetMonkey,limit=1]
 cmd tick unfreeze

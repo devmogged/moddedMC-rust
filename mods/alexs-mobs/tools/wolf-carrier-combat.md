@@ -7,3 +7,9 @@ In an [incoming-damage test](../../../tests/scenarios/alexs-mobs-moose-wolf-carr
 In separate close-range [Moose](../../../tests/scenarios/alexs-mobs-moose-retaliation-carrier.txt) and [Bison](../../../tests/scenarios/alexs-mobs-bison-retaliation-carrier.txt) runs, each animal retaliated against an actual wolf and a Capuchin. Starting at 100 health with zero armor and herbivore attack set to 11, both victims used to drop to 98. The fixed build leaves the wolf at 98 and the monkey at 89 in both runs. These were actual hits, not predicted values. The Bison test is not a charge test, and these controls do not classify untested third-party subclasses.
 
 Unmodified private `.mmc` SHA-256: `cc5ad7fb4d495834693a87c3b5b97f0cb9b3b9affee3d4b8e9e14fe17579143e`. Paired candidate: `98a989c067cb41ed565893c9f8a98b4c1a6a48eff7961d5bb8d7e902be52977e`. All three acceptance scenarios and 58 Rust unit tests passed locally on the candidate. Matching PR-head CI is a separate check.
+
+## Base attack versus a modifier
+
+The pinned Bison strike calls `getAttribute(ATTACK_DAMAGE).getBaseValue()`, like the Moose. With base attack 11 plus a +5 test modifier, the native attribute correctly reported 16, but the old Bison incorrectly dealt all 16 to the non-wolf. The true wolf remained at 98 HP and the monkey fell to 84. The fix reads the base before applying the wolf or charge rules: the wolf now ends at 98 and the monkey at 89. The unchanged Moose gave the same 98/89 result with the modifier present. Both were uncharged, close-range retaliations on an isolated server with the ordinary Alex’s Mobs package. The fixtures verify the modifier was active on both attackers. They do not establish every charged attack or equipment interaction.
+
+Before package: `98a989c067cb41ed565893c9f8a98b4c1a6a48eff7961d5bb8d7e902be52977e`. After: `ccb254f1fe894e92e4f4547ed729b7963aa35a199056a6b2b2f380077ec0ebe9`. Both gameplay scenarios passed on the candidate, as did all 58 mod unit tests.

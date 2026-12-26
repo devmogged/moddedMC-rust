@@ -325,7 +325,11 @@ fn strike(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, s: &mut State) 
         mob.id(),
         "minecraft:mob_attack",
         attack_damage(
-            mob.attribute_value("minecraft:attack_damage").unwrap_or(8.) as f32,
+            // EntityBison reads the base, not the value after effects or equipment.
+            mobs::require_lifecycle()
+                .ok()
+                .and_then(|l| l.attribute_base(mob, "minecraft:attack_damage"))
+                .unwrap_or(8.) as f32,
             mobs::require()
                 .is_ok_and(|m| super::mob_type::logical_kind(m, target) == "minecraft:wolf"),
             charge,
