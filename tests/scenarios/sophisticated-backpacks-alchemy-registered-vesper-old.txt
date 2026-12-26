@@ -70,12 +70,12 @@ bot expect inventory-within 12 slot 45 minecraft:arrow 1
 await 16 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
 bot expect inventory-within 12 slot 50 minecraft:lime_dye 1
 await 16 ^\[bot\] did: expect inventory-within 12 slot 50 minecraft:lime_dye 1$
-bot expect inventory-within 12 slot 0 minecraft:air 0
-await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:gray_stained_glass_pane 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gray_stained_glass_pane 1$
 bot expect inventory-within 12 slot 9 minecraft:air 0
 await 16 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
-bot expect inventory-within 12 slot 1 minecraft:air 0
-await 16 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1$
 bot expect inventory-within 12 slot 10 minecraft:air 0
 await 16 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
 bot expect inventory-within 12 slot 83 alexscaves:vesper_stew 1
@@ -92,8 +92,8 @@ bot inventory-click 0 left
 await 14 ^\[bot\] did: inventory-click 0 left$
 bot expect inventory-within 12 cursor alexscaves:vesper_stew 1
 await 16 ^\[bot\] did: expect inventory-within 12 cursor alexscaves:vesper_stew 1$
-bot expect inventory-within 12 slot 0 minecraft:air 0
-await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:gray_stained_glass_pane 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gray_stained_glass_pane 1$
 bot expect inventory-within 12 slot 9 minecraft:air 0
 await 16 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
 bot inventory-click 83 left
@@ -247,12 +247,12 @@ bot expect inventory-within 12 slot 45 minecraft:arrow 1
 await 16 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
 bot expect inventory-within 12 slot 50 minecraft:lime_dye 1
 await 16 ^\[bot\] did: expect inventory-within 12 slot 50 minecraft:lime_dye 1$
-bot expect inventory-within 12 slot 0 minecraft:air 0
-await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:gray_stained_glass_pane 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gray_stained_glass_pane 1$
 bot expect inventory-within 12 slot 9 minecraft:air 0
 await 16 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
-bot expect inventory-within 12 slot 1 minecraft:air 0
-await 16 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1$
 bot expect inventory-within 12 slot 10 minecraft:air 0
 await 16 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
 bot expect inventory-within 12 slot 85 minecraft:potion 1
