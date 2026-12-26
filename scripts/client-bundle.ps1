@@ -14,9 +14,14 @@ function Get-ClientBundlePlainPath([string]$Path, [bool]$Directory) {
     $expectedDirectory = $Directory
     while ($cursor) {
         $item = Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
-        if ($item.PSIsContainer -ne $expectedDirectory -or
-                ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            throw 'Client bundle path is linked or has an unexpected type.'
+        $link = [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+        if ($item.PSIsContainer -ne $expectedDirectory -or $link) {
+            # Name only the offending component, not the caller's full path.
+            $name = $item.Name -replace '[^A-Za-z0-9._+ -]', '?'
+            if ($name.Length -gt 80) { $name = $name.Substring(0, 80) }
+            if ($link) { throw "Client bundle path component '$name' is linked; supply the physical local path." }
+            $kind = if ($expectedDirectory) { 'directory' } else { 'file' }
+            throw "Client bundle path component '$name' has an unexpected type; expected $kind."
         }
         $parent = Split-Path -Path $cursor -Parent
         if (-not $parent -or $parent -eq $cursor) { break }

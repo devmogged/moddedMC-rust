@@ -64,6 +64,20 @@ try {
     $testkit = Join-Path $parent 'original-testkit.jar'
     New-BundleFixtureJar $companion 'companion'
     New-BundleFixtureJar $testkit 'testkit'
+    $wrongType = $null
+    try { $null = Get-ClientBundlePlainPath $companion $true }
+    catch { $wrongType = $_.Exception.Message }
+    Assert-Bundle ($wrongType -ceq "Client bundle path component 'original-companion.jar' has an unexpected type; expected directory.") 'Missing exact type diagnostic.'
+    if ($env:OS -ne 'Windows_NT') {
+        # A linked leaf must still fail. Do not resolve it inside the input verifier.
+        $linked = Join-Path $parent 'linked-companion.jar'
+        [void][IO.File]::CreateSymbolicLink($linked, $companion)
+        $linkError = $null
+        try { $null = Get-ClientBundlePlainPath $linked $false }
+        catch { $linkError = $_.Exception.Message }
+        Assert-Bundle ($linkError -ceq "Client bundle path component 'linked-companion.jar' is linked; supply the physical local path.") 'Linked input accepted or missing diagnostic.'
+        [IO.File]::Delete($linked)
+    }
     $runtime = [pscustomobject]@{ minecraft='26.3'; loader='0.20.1'; loom='1.19.6'; fabric_api='0.166.2+26.3' }
     $manifest = [pscustomobject]@{
         schema=1; runtime='stock-26.3-v1'; minecraft=$runtime.minecraft
