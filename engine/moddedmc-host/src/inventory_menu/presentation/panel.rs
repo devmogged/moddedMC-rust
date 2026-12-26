@@ -604,6 +604,7 @@ pub(super) async fn dispatch(server: &Arc<Server>, player: &Arc<Player>, bytes: 
 }
 
 pub fn tick() {
+    super::slot_sweep::tick();
     if !HAS_WORK.swap(false, Ordering::AcqRel) {
         return;
     }

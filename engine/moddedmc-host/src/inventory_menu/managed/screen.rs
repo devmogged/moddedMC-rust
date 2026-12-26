@@ -35,7 +35,10 @@ use pumpkin_protocol::java::server::play::SlotActionType;
 
 use crate::inventory_menu::{
     cooking_awards::{self, Award},
-    presentation::{Layout, Presentation, Search, Status},
+    presentation::{
+        Layout, Presentation, Search, Status,
+        slot_sweep::{Lease, Request},
+    },
 };
 use crate::lock;
 
@@ -408,6 +411,7 @@ pub(in crate::inventory_menu) struct ManagedScreen {
     paid_control_mask: u64,
     pub(in crate::inventory_menu) hotbar_debit: Option<super::super::hotbar_debit::Capture>,
     catalogue: Option<Catalogue>,
+    slot_sweep: Option<Lease>,
     pending_action: Option<MenuAction>,
     results: Arc<AtomicU64>,
     pub(in crate::inventory_menu) presentation: Option<Presentation>,
@@ -508,8 +512,8 @@ impl ManagedScreen {
             let callback = Arc::clone(callback);
             // This per-screen state is not shared even when a new viewer opens the same backing store.
             let marker = result.then(|| Arc::clone(&self.results));
-            let primary_result_cursor = (actual_pickup && result)
-                .then(|| lock(&self.inner.behaviour.cursor_stack).clone());
+            let primary_result_cursor =
+                (actual_pickup && result).then(|| lock(&self.inner.behaviour.cursor_stack).clone());
             let cursor_offer = (actual_pickup && self.allows_cursor_debit(index))
                 .then(|| lock(&self.inner.behaviour.cursor_stack).clone())
                 .filter(|stack| !stack.is_empty());
@@ -684,6 +688,7 @@ impl ManagedScreen {
             paid_control_mask: 0,
             hotbar_debit: None,
             catalogue: None,
+            slot_sweep: None,
             pending_action: None,
             results,
             presentation: None,
@@ -911,6 +916,7 @@ impl ManagedScreen {
         {
             return false;
         }
+        self.clear_slot_sweep();
         self.catalogue = Some(Catalogue {
             samples,
             quick_move_inputs,
@@ -918,6 +924,96 @@ impl ManagedScreen {
             callback,
         });
         true
+    }
+
+    pub(in crate::inventory_menu) fn install_slot_sweep(&mut self, lease: Lease) -> bool {
+        if self.search.is_some()
+            || self.recipe_book.is_some()
+            || self.transfer.is_some()
+            || !self.admits_slot_style(lease.mask, lease.mask)
+        {
+            return false;
+        }
+        self.slot_sweep = Some(lease);
+        true
+    }
+
+    pub(in crate::inventory_menu) fn clear_slot_sweep(&mut self) {
+        self.slot_sweep = None;
+    }
+
+    pub(in crate::inventory_menu) fn finish_slot_sweep(&mut self, request: Request) {
+        if let Some(lease) = self.slot_sweep.as_mut() {
+            lease.finish(request);
+        }
+    }
+
+    fn sweep_samples(
+        &self,
+        player: &dyn InventoryPlayer,
+        request: Request,
+    ) -> Option<Vec<ItemStack>> {
+        let lease = self.slot_sweep.as_ref()?;
+        if !lease.matches(request)
+            || !self.can_use(player)
+            || self.get_behaviour().revision.load(Ordering::Relaxed) != request.revision
+            || !lock(&self.get_behaviour().cursor_stack).is_empty()
+            || !self.get_behaviour().drag_slots.is_empty()
+            || self.inner.wide_drag.is_some()
+            || self.pending_action.is_some()
+            || self.search.is_some()
+            || !self.admits_slot_style(request.mask, request.mask)
+        {
+            return None;
+        }
+        let view = lock(&self.view);
+        let state = view.as_ref()?;
+        let mut shown = Vec::new();
+        for index in 0..self.inner.count {
+            if request.mask & (1u64 << index) == 0 {
+                continue;
+            }
+            let stack = self.inner.behaviour.slots.get(index)?.get_stack();
+            if !crate::player_transactions::same(state.stacks.get(index)?, &stack) {
+                return None;
+            }
+            shown.push(stack);
+        }
+        (shown.len() == request.mask.count_ones() as usize).then_some(shown)
+    }
+
+    pub(in crate::inventory_menu) fn claim_slot_sweep(
+        &mut self,
+        player: &dyn InventoryPlayer,
+        request: Request,
+    ) -> Option<Vec<ItemStack>> {
+        let shown = self.sweep_samples(player, request)?;
+        self.slot_sweep.as_mut()?.claim(request).then_some(shown)
+    }
+
+    pub(in crate::inventory_menu) fn slot_sweep_action(
+        &mut self,
+        player: &dyn InventoryPlayer,
+        request: Request,
+        observed: &[ItemStack],
+    ) -> Option<(MenuAction, usize)> {
+        let owner = self.slot_sweep.as_ref()?.pending_owner(request)?;
+        let current = self.sweep_samples(player, request)?;
+        if current.len() != observed.len()
+            || !current.iter().zip(observed).all(|(a, b)| crate::player_transactions::same(a, b))
+        {
+            return None;
+        }
+        let action = self.panel_action(GhostClick {
+            kind: GhostClickKind::Drag,
+            slot: None,
+            player_slot: None,
+            button: i32::from(request.button),
+            drag_slots: request.mask,
+            stack: ItemStack::EMPTY.clone(),
+            cursor: ItemStack::EMPTY.clone(),
+        })?;
+        Some((action, owner))
     }
 
     pub(in crate::inventory_menu) fn wheel_samples(&self) -> Option<u64> {

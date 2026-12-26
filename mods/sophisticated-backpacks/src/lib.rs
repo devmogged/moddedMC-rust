@@ -823,12 +823,10 @@ impl Store {
         self.canonical(ctx.root().0) == bank || ctx.link.is_some_and(|link| link.canonical == bank)
     }
 
-    fn any_view_uses_bank(
-        &self,
-        bank: u64,
-        contexts: impl IntoIterator<Item = Context>,
-    ) -> bool {
-        contexts.into_iter().any(|ctx| self.view_uses_bank(ctx, bank))
+    fn any_view_uses_bank(&self, bank: u64, contexts: impl IntoIterator<Item = Context>) -> bool {
+        contexts
+            .into_iter()
+            .any(|ctx| self.view_uses_bank(ctx, bank))
     }
 
     fn idle_upgrade_root(&self, id: u64) -> bool {
@@ -3983,9 +3981,39 @@ fn action(event: Action<'_>) {
     );
 }
 
-fn no_sort_click(event: inventory_menu::GhostClick<'_>) {
+fn ordinary_settings_scope(ctx: Context, capacity: usize) -> bool {
+    ctx.settings_page().is_some_and(|(_, page)| page == 0)
+        && !ctx.display_page()
+        && ctx.parent.is_none()
+        && ctx.link.is_none()
+        && ctx.placed.is_none()
+        && ctx.guest_holder.is_none()
+        && !ctx.inception
+        && ctx.infinity == 0
+        && !ctx.admin
+        && capacity == ctx.slots
+        && (1..=PAGE_SIZE).contains(&capacity)
+}
+
+fn ordinary_settings_bank(ctx: Context, bag: &Bag) -> bool {
+    ordinary_settings_scope(ctx, bag.items.len())
+        && !bag.has_inception()
+        && bag.infinity() == 0
+        && !bag.has_children()
+}
+
+fn held_settings_carrier(entity: Entity<'_>, ctx: Context) -> bool {
+    entity.player_selected_slot()
+        .filter(|slot| *slot < 9)
+        .and_then(|slot| entity.player_inventory_stack(slot))
+        .and_then(|raw| single_bag(&raw))
+        == Some(ctx.root())
+}
+
+fn settings_sample_click(event: inventory_menu::GhostClick<'_>) {
     let click = || {
-        if event.kind != inventory_menu::GhostClickKind::Pickup
+        let sweep = event.kind == inventory_menu::GhostClickKind::Drag;
+        if (!sweep && event.kind != inventory_menu::GhostClickKind::Pickup)
             || event.player_slot.is_some()
             || event.cursor.is_some_and(|cursor| !cursor.is_empty())
         {
@@ -3998,16 +4026,31 @@ fn no_sort_click(event: inventory_menu::GhostClick<'_>) {
         };
         let ctx: Context = serde_json::from_slice(event.context).ok()?;
         let (memory, page) = ctx.settings_page()?;
-        if ctx.menu != event.inventory || memory || ctx.display_page() || !active(ctx) {
+        if ctx.menu != event.inventory
+            || ctx.display_page()
+            || !controls_active(ctx)
+            || (memory || sweep) && !ordinary_settings_scope(ctx, ctx.slots)
+        {
             return None;
         }
-        let slot = event.slot?;
-        let tag = if slot == usize::from(NOSORT_COLOR_SLOT) && ctx.guest_holder.is_none() {
-            NOSORT_COLOR
-        } else if slot < ctx.slots {
-            NOSORT_TOGGLE + slot as u64
+        let base = if memory { MEMORY_TOGGLE } else { NOSORT_TOGGLE };
+        let tag = if sweep {
+            if event.slot.is_some()
+                || event.drag_slots.count_ones() < 2
+                || event.drag_slots >> ctx.slots != 0
+            {
+                return None;
+            }
+            base
         } else {
-            return None;
+            let slot = event.slot?;
+            if !memory && slot == usize::from(NOSORT_COLOR_SLOT) && ctx.guest_holder.is_none() {
+                NOSORT_COLOR
+            } else if slot < ctx.slots {
+                base + slot as u64
+            } else {
+                return None;
+            }
         };
         let &kind = KIND.get()?;
         if !inventory_menu::require_cursor()
@@ -4024,14 +4067,16 @@ fn no_sort_click(event: inventory_menu::GhostClick<'_>) {
                     && e.as_player()
                         .is_some_and(|p| p.name() == event.player.name())
                     && authorized_context(event.world, e, ctx)
+                    && (!(memory || sweep) || held_settings_carrier(e, ctx))
             })?
             .then_some(())?;
-        edit_settings(
+        edit_settings_inner(
             &Action::click(event.player, event.world, event.inventory, tag, false),
             ctx,
-            false,
+            memory,
             page,
             Some(select),
+            sweep.then_some(event.drag_slots),
         );
         Some(())
     };
@@ -4039,6 +4084,17 @@ fn no_sort_click(event: inventory_menu::GhostClick<'_>) {
 }
 
 fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8, select: Option<bool>) {
+    edit_settings_inner(event, ctx, memory, page, select, None);
+}
+
+fn edit_settings_inner(
+    event: &Action<'_>,
+    ctx: Context,
+    memory: bool,
+    page: u8,
+    select: Option<bool>,
+    sweep: Option<u64>,
+) {
     let Some(host) = HOST.get() else {
         return;
     };
@@ -4073,6 +4129,34 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8, selec
             .zip(&snapshot.items)
             .all(|(a, b)| same_stack(a, b))
     {
+        return;
+    }
+    if (sweep.is_some() || memory && select.is_some()) && !ordinary_settings_bank(ctx, bag) {
+        return;
+    }
+    if let Some(mask) = sweep {
+        let Some(select) = select else { return };
+        if mask.count_ones() < 2 || mask >> ctx.slots != 0 {
+            return;
+        }
+        let mut changed = false;
+        for slot in 0..ctx.slots {
+            if mask & (1u64 << slot) == 0 {
+                continue;
+            }
+            let index = usize::from(page) * PAGE_SIZE + slot;
+            let Some(raw) = bag.items.get(index) else { return };
+            changed |= if memory {
+                bag.settings.set_memory(index, raw.as_deref(), select)
+            } else if select {
+                bag.settings.no_sort.insert(index)
+            } else {
+                bag.settings.no_sort.remove(&index)
+            };
+        }
+        if changed {
+            persist_settings(event, ctx, &store);
+        }
         return;
     }
     match event.tag {
@@ -4157,7 +4241,12 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8, selec
             let Some(raw) = bag.items.get(index) else {
                 return;
             };
-            if !bag.settings.select(index, raw.as_deref()) {
+            let changed = if let Some(select) = select {
+                bag.settings.set_memory(index, raw.as_deref(), select)
+            } else {
+                bag.settings.select(index, raw.as_deref())
+            };
+            if !changed {
                 return;
             }
             event
@@ -4195,7 +4284,11 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8, selec
         }
         _ => return,
     }
-    if write(event.world, &store) {
+    persist_settings(event, ctx, &store);
+}
+
+fn persist_settings(event: &Action<'_>, ctx: Context, store: &Store) {
+    if write(event.world, store) {
         queue(
             event.world,
             ctx.owner,
@@ -5930,7 +6023,8 @@ mod upgrade_redraw_tests {
     }
 
     #[test]
-    fn opened_linked_child_protects_the_canonical_bank_from_closed_ticks() -> Result<(), &'static str> {
+    fn opened_linked_child_protects_the_canonical_bank_from_closed_ticks()
+    -> Result<(), &'static str> {
         let mut store = Store::default();
         let group: linked::Group = serde_json::from_value(serde_json::json!({
             "owner": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
@@ -5993,6 +6087,37 @@ mod upgrade_redraw_tests {
         assert!(store.any_view_uses_bank(1, [primary]));
         assert!(!store.any_view_uses_bank(1, []));
         Ok(())
+    }
+
+    #[test]
+    fn held_settings_sweep_needs_the_complete_finite_root_page() {
+        let ctx = Context {
+            bag: 1,
+            owner: Owner { entity: 10, uuid: [1; 16] },
+            tier: 0,
+            page: MEMORY_PAGE,
+            menu: 8,
+            slots: 27,
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: None,
+            link: None,
+            placed: None,
+            guest_holder: None,
+        };
+        let mut ordinary = Bag::with_profile(0, tier_config::Profile {
+            inventory_slot_count: 27,
+            upgrade_slot_count: 1,
+        });
+        assert!(ordinary_settings_bank(ctx, &ordinary));
+        assert!(!ordinary_settings_scope(Context { slots: 45, ..ctx }, 54));
+        assert!(!ordinary_settings_scope(Context { page: MEMORY_PAGE + 1, ..ctx }, 27));
+        ordinary.upgrades[0] = Some(sample(INCEPTION, 1, 1130));
+        assert!(!ordinary_settings_bank(ctx, &ordinary));
+        ordinary.upgrades[0] = None;
+        ordinary.items[0] = Some(sample("sophisticatedbackpacks:backpack", 1, 1131));
+        assert!(!ordinary_settings_bank(ctx, &ordinary));
     }
 
     #[test]

@@ -132,6 +132,7 @@ final class NativeScreens {
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 23})));
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 25})));
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 27})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 37})));
             }
         });
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> receive(context.client(), packet.bytes));
@@ -268,6 +269,16 @@ final class NativeScreens {
         if (connection == null || !Companion.negotiated()) return;
         byte[] bytes = ByteBuffer.allocate(15).put((byte) VERSION).put((byte) 2)
                 .putLong(token).putInt(sequence).put((byte) slot).array();
+        connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
+    }
+
+    static void settingsSweep(long token, int sequence, int revision, long slots, int button) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection == null || !Companion.negotiated() || token == 0 || sequence <= 0
+                || revision < 0 || Long.bitCount(slots) < 2 || slots >>> 54 != 0
+                || button < 0 || button > 1) return;
+        byte[] bytes = ByteBuffer.allocate(27).put((byte) VERSION).put((byte) 38)
+                .putLong(token).putInt(sequence).putInt(revision).putLong(slots).put((byte) button).array();
         connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
     }
 

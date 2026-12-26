@@ -1,0 +1,284 @@
+# Real pointer sweeps on read-only Memory and No Sort settings. Physical payers, paired pages, idempotence, cold custody.
+properties save-player-data=true
+seed 20261219
+area -5 148 -3 13 156 9
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -3 13 149 9 minecraft:smooth_stone
+cmd fill -5 150 -3 13 156 9 minecraft:air
+cmd setworldspawn 3 150 1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:iron_chest 2
+client camera {"pos":[3.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[3.5,149.99,3.5]}
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,149.99,3.5]}
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+cmd execute if block 3 150 3 sophisticatedstorage:iron_chest[type=left] if block 4 150 3 sophisticatedstorage:iron_chest[type=right] unless data entity TestClient Inventory[{Slot:5b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={PointerCargo:2301}] 3
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={PointerCargo:2302}] 5
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={PointerCargo:2303}] 7
+cmd item replace entity TestClient hotbar.3 with minecraft:emerald[minecraft:custom_data={PointerCargo:2304}] 9
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,150.53,3.08]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client-step 20 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":53,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":10,"button":0,"mode":"pickup"}
+cmd execute if data block 4 150 3 Items[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PointerCargo:2301}}}] if data block 4 150 3 Items[{Slot:1b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{PointerCargo:2302}}}] if data block 3 150 3 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PointerCargo:2303}}}] if data block 3 150 3 Items[{Slot:1b,id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{PointerCargo:2304}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}]
+expect ^Test passed$
+client close_screen
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,150.53,3.08]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client-step 20 slot_click {"slot":50,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client-step 20 slot_click {"slot":52,"button":0,"mode":"pickup"}
+# Same actual pointer left and right across two real sample cells, no toggle.
+client-step 20 screen_click {"slot":0,"drag_to":[-54,-85],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+cmd execute if data block 4 150 3 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PointerCargo:2301}}}}} if data block 4 150 3 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{PointerCargo:2302}}}}} unless data block 3 150 3 "sophisticatedstorage:memorySlots"."0" unless data block 3 150 3 "sophisticatedstorage:memorySlots"."1"
+expect ^Test passed$
+client-step 20 screen_click {"slot":0,"drag_to":[-54,-85],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+cmd execute if data block 4 150 3 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PointerCargo:2301}}}}} if data block 4 150 3 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{PointerCargo:2302}}}}} unless data block 3 150 3 "sophisticatedstorage:memorySlots"."0" unless data block 3 150 3 "sophisticatedstorage:memorySlots"."1"
+expect ^Test passed$
+client-step 20 screen_click {"slot":0,"drag_to":[-54,-85],"button":1}
+client assert_result {"pointer":"/handled","equals":true}
+cmd execute unless data block 4 150 3 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 3 "sophisticatedstorage:memorySlots"."1" if data block 4 150 3 Items[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PointerCargo:2301}}}] if data block 4 150 3 Items[{Slot:1b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{PointerCargo:2302}}}]
+expect ^Test passed$
+client-step 20 screen_click {"slot":0,"drag_to":[-54,-85],"button":1}
+client assert_result {"pointer":"/handled","equals":true}
+cmd execute unless data block 4 150 3 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 3 "sophisticatedstorage:memorySlots"."1" if data block 4 150 3 Items[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PointerCargo:2301}}}] if data block 4 150 3 Items[{Slot:1b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{PointerCargo:2302}}}]
+expect ^Test passed$
+client-step 20 screen_click {"slot":0,"drag_to":[-54,-85],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+cmd execute if data block 4 150 3 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PointerCargo:2301}}}}} if data block 4 150 3 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{PointerCargo:2302}}}}}
+expect ^Test passed$
+client-step 20 slot_click {"slot":51,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client-step 20 screen_click {"slot":9,"drag_to":[-54,-67],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+cmd execute if data block 4 150 3 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PointerCargo:2301}}}}} if data block 4 150 3 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{PointerCargo:2302}}}}} if data block 3 150 3 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PointerCargo:2303}}}}} if data block 3 150 3 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PointerCargo:2304}}}}}
+expect ^Test passed$
+client-step 20 screen_click {"slot":9,"drag_to":[-54,-67],"button":1}
+client assert_result {"pointer":"/handled","equals":true}
+cmd execute if data block 4 150 3 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PointerCargo:2301}}}}} if data block 4 150 3 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{PointerCargo:2302}}}}} unless data block 3 150 3 "sophisticatedstorage:memorySlots"."0" unless data block 3 150 3 "sophisticatedstorage:memorySlots"."1"
+expect ^Test passed$
+client-step 20 screen_click {"slot":9,"drag_to":[-54,-67],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+cmd execute if data block 3 150 3 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PointerCargo:2303}}}}} if data block 3 150 3 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PointerCargo:2304}}}}} if data block 3 150 3 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PointerCargo:2303}}}] if data block 3 150 3 Items[{Slot:1b,id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{PointerCargo:2304}}}]
+expect ^Test passed$
+client-step 20 slot_click {"slot":51,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":51,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+client-step 20 screen_click {"slot":2,"drag_to":[-18,-85],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 4 150 3 {"sophisticatedstorage:noSortSlots":[I;2,3]} unless data block 4 150 3 Items[{Slot:2b}] unless data block 4 150 3 Items[{Slot:3b}]
+expect ^Test passed$
+client-step 20 screen_click {"slot":2,"drag_to":[-18,-85],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+cmd execute if data block 4 150 3 {"sophisticatedstorage:noSortSlots":[I;2,3]}
+expect ^Test passed$
+client-step 20 screen_click {"slot":2,"drag_to":[-18,-85],"button":1}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:gray_dye"}
+client-step 20 screen_click {"slot":2,"drag_to":[-18,-85],"button":1}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:gray_dye"}
+client-step 20 screen_click {"slot":2,"drag_to":[-18,-85],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 20 screen_click {"slot":2,"drag_to":[54,5],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+cmd execute if data block 4 150 3 {"sophisticatedstorage:noSortSlots":[I;2,3]} if data block 4 150 3 Items[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PointerCargo:2301}}}] if data block 4 150 3 Items[{Slot:1b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{PointerCargo:2302}}}] if data block 3 150 3 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PointerCargo:2303}}}] if data block 3 150 3 Items[{Slot:1b,id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{PointerCargo:2304}}}]
+expect ^Test passed$
+client close_screen
+# Real ordinary carried backpack. Sample edits cannot spend either marked cargo stack or the carrier.
+cmd item replace entity TestClient hotbar.5 with sophisticatedbackpacks:backpack[minecraft:custom_data={PointerCarrier:2307}]
+cmd item replace entity TestClient hotbar.0 with minecraft:coal[minecraft:custom_data={PointerCargo:2305}] 2
+cmd item replace entity TestClient hotbar.1 with minecraft:copper_ingot[minecraft:custom_data={PointerCargo:2306}] 4
+client hotbar_select {"slot":5}
+client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 20 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{PointerCarrier:2307}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+client-step 20 slot_click {"slot":50,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client-step 20 screen_click {"slot":0,"drag_to":[-54,-74],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 20 screen_click {"slot":0,"drag_to":[-54,-74],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 20 screen_click {"slot":0,"drag_to":[-54,-74],"button":1}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client-step 20 screen_click {"slot":0,"drag_to":[-54,-74],"button":1}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client-step 20 screen_click {"slot":0,"drag_to":[-54,-74],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":51,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lime_dye"}
+client-step 20 screen_click {"slot":2,"drag_to":[-18,-74],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:lime_stained_glass_pane"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:lime_stained_glass_pane"}
+client-step 20 screen_click {"slot":2,"drag_to":[-18,-74],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:lime_stained_glass_pane"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:lime_stained_glass_pane"}
+client-step 20 screen_click {"slot":2,"drag_to":[-18,-74],"button":1}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:gray_stained_glass_pane"}
+client-step 20 screen_click {"slot":2,"drag_to":[-18,-74],"button":1}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:gray_stained_glass_pane"}
+client-step 20 screen_click {"slot":2,"drag_to":[-18,-74],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 20 screen_click {"slot":2,"drag_to":[36,16],"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:lime_stained_glass_pane"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:lime_stained_glass_pane"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 screen_click {"dx":36,"dy":16,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:pink_dye"}
+client-step 20 screen_click {"dx":36,"dy":16,"button":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lime_dye"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if data block 4 150 3 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PointerCargo:2301}}}}} if data block 4 150 3 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{PointerCargo:2302}}}}} if data block 3 150 3 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PointerCargo:2303}}}}} if data block 3 150 3 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PointerCargo:2304}}}}} if data block 4 150 3 {"sophisticatedstorage:noSortSlots":[I;2,3]} if data block 4 150 3 Items[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PointerCargo:2301}}}] if data block 4 150 3 Items[{Slot:1b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{PointerCargo:2302}}}] if data block 3 150 3 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PointerCargo:2303}}}] if data block 3 150 3 Items[{Slot:1b,id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{PointerCargo:2304}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}]
+expect ^Test passed$
+client hotbar_select {"slot":5}
+client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client-step 20 slot_click {"slot":50,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 20 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":51,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:lime_stained_glass_pane"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:lime_stained_glass_pane"}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lime_dye"}
+client-step 20 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{PointerCargo:2305}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:copper_ingot",count:4,components:{"minecraft:custom_data":{PointerCargo:2306}}}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{PointerCarrier:2307}}}]
+expect ^Test passed$
+client hotbar_select {"slot":5}
+client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client close_screen
+client camera {"pos":[3.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[3.5,150.53,3.08]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":53,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PointerCargo:2301}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{PointerCargo:2302}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PointerCargo:2303}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{PointerCargo:2304}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{PointerCargo:2305}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:copper_ingot",count:4,components:{"minecraft:custom_data":{PointerCargo:2306}}}] unless data block 4 150 3 Items[0] unless data block 3 150 3 Items[0] unless entity @e[type=minecraft:item]
+expect ^Test passed$
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 3 matching item\(s\) on player TestClient\b
+cmd clear TestClient minecraft:iron_ingot 0
+expect Found 5 matching item\(s\) on player TestClient\b
+cmd clear TestClient minecraft:diamond 0
+expect Found 7 matching item\(s\) on player TestClient\b
+cmd clear TestClient minecraft:emerald 0
+expect Found 9 matching item\(s\) on player TestClient\b
+cmd clear TestClient minecraft:coal 0
+expect Found 2 matching item\(s\) on player TestClient\b
+cmd clear TestClient minecraft:copper_ingot 0
+expect Found 4 matching item\(s\) on player TestClient\b
+client assert_no_render_errors
+client disconnect
+stop

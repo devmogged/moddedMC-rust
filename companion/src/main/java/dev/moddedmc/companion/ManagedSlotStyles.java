@@ -13,16 +13,19 @@ public final class ManagedSlotStyles {
         ManagedSlotStyles moddedmc$slotStyles();
     }
 
-    public record Open(int menu, long samples, long gestures) {
+    public record Open(int menu, long samples, long gestures, long sweep, long token) {
         boolean valid(int count) {
             return menu > 0 && menu <= 255 && count > 0 && count <= 54 && samples != 0
-                    && (samples | gestures) >>> count == 0;
+                    && (samples | gestures | sweep) >>> count == 0
+                    && (sweep == 0 && token == 0 || sweep != 0 && token != 0
+                            && (sweep & ~gestures) == 0 && (gestures & ~samples) == 0);
         }
     }
 
     public record Decoration(int color, int inset, boolean sampleOnly) {}
 
     private final Open open;
+    private int sequence;
     private final CustomData[] stamps = new CustomData[54];
     private final Decoration[] styles = new Decoration[54];
 
@@ -32,6 +35,17 @@ public final class ManagedSlotStyles {
         return screen instanceof View view && view.moddedmc$slotStyles() != null
                 && slot >= 0 && slot < 54
                 && (view.moddedmc$slotStyles().open.gestures() & (1L << slot)) != 0;
+    }
+
+    public boolean sweepSlot(int menu, int slot) {
+        return menu == open.menu() && slot >= 0 && slot < 54
+                && (open.sweep() & (1L << slot)) != 0;
+    }
+
+    public void sendSweep(int revision, long mask, int button) {
+        if (sequence == Integer.MAX_VALUE || Long.bitCount(mask) < 2 || (mask & ~open.sweep()) != 0)
+            return;
+        NativeScreens.settingsSweep(open.token(), ++sequence, revision, mask, button);
     }
 
     public Decoration get(Slot slot) {

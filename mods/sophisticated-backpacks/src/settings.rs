@@ -120,8 +120,15 @@ impl Settings {
                 || native.components(template, raw, true, true) == Some(true))
     }
     pub fn select(&mut self, slot: usize, raw: Option<&[u8]>) -> bool {
-        if self.memory.remove(&slot).is_some() {
-            return true;
+        self.set_memory(slot, raw, !self.memory.contains_key(&slot))
+    }
+
+    pub fn set_memory(&mut self, slot: usize, raw: Option<&[u8]>, select: bool) -> bool {
+        if !select {
+            return self.memory.remove(&slot).is_some();
+        }
+        if self.memory.contains_key(&slot) {
+            return false;
         }
         let Some(template) = raw.and_then(filters::ghost) else {
             return false;
@@ -342,6 +349,20 @@ mod tests {
         let saved = serde_json::to_value(&restricted).unwrap();
         assert_eq!(saved["another_player_can_open"], false);
         assert_eq!(saved["ignore_components"], false);
+    }
+
+    #[test]
+    fn memory_selection_is_idempotent_and_empty_slots_do_not_become_cargo() {
+        let gold = super::super::marker("minecraft:gold_ingot").unwrap();
+        let mut settings = Settings::default();
+        assert!(settings.set_memory(0, Some(&gold), true));
+        assert!(!settings.set_memory(0, Some(&gold), true));
+        assert!(!settings.set_memory(1, None, true));
+        assert!(settings.memory.contains_key(&0));
+        assert!(!settings.memory.contains_key(&1));
+        assert!(settings.set_memory(0, None, false));
+        assert!(!settings.set_memory(0, Some(&gold), false));
+        assert!(settings.memory.is_empty());
     }
 
     #[test]

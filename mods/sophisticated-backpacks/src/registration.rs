@@ -323,7 +323,7 @@ impl Mod for Backpacks {
         if inventory_menu::require_managed_catalogue().is_ok()
             && let Ok(ghost) = inventory_menu::require_catalogue()
         {
-            ghost.bind(valid, no_sort_click)?;
+            ghost.bind(valid, settings_sample_click)?;
         }
         let item_defaults =
             items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;

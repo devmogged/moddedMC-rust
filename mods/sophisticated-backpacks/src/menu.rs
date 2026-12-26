@@ -2406,23 +2406,35 @@ pub(super) fn open(
                 )
             })
             .flatten();
-        if no_sort_editor {
-            let samples = controls
+        let sweep_scope = ordinary_settings_bank(ctx, &bag) && held_settings_carrier(entity, ctx);
+        let memory_sweep = ctx.settings_page().is_some_and(|(memory, _)| memory) && sweep_scope;
+        if no_sort_editor || memory_sweep {
+            let base = if memory_sweep { MEMORY_TOGGLE } else { NOSORT_TOGGLE };
+            let sweep = controls
                 .iter()
-                .filter(|control| {
-                    control.tag == NOSORT_COLOR
-                        || (NOSORT_TOGGLE..NOSORT_TOGGLE + PAGE_SIZE as u64).contains(&control.tag)
-                })
+                .filter(|control| (base..base + PAGE_SIZE as u64).contains(&control.tag))
                 .fold(0u64, |mask, control| mask | (1u64 << control.slot));
+            let color = controls
+                .iter()
+                .filter(|control| control.tag == NOSORT_COLOR)
+                .fold(0u64, |mask, control| mask | (1u64 << control.slot));
+            let samples = sweep | color;
             let gestures = inventory_menu::require_managed_catalogue()
                 .is_ok_and(|gesture| gesture.allow(&player, kind, ctx.menu, samples, 0, false));
-            moddedmc_api::native_screen::projected_slot_style(
-                &player,
-                kind,
-                ctx.menu,
-                samples,
-                if gestures { samples } else { 0 },
-            );
+            let attached = gestures
+                && sweep_scope
+                && moddedmc_api::native_screen::projected_slot_sweep(
+                    &player, kind, ctx.menu, samples, samples, sweep,
+                );
+            if !attached && (no_sort_editor || gestures) {
+                moddedmc_api::native_screen::projected_slot_style(
+                    &player,
+                    kind,
+                    ctx.menu,
+                    samples,
+                    if gestures { samples } else { 0 },
+                );
+            }
         } else if let Some(template) = &template_screen
             && let Some(samples) = template.preview_mask()
         {

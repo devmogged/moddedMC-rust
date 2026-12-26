@@ -347,7 +347,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_mob_lifecycle](#native-mob-lifecycle-moddedmcnative_mob_lifecycle-v1) | v1 | `on_tick`, `hatch`, `variant`, `opposite_hand`, `consume_opposite_hand` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4, v5 | `attach_physical` |
-| [moddedmc:native_screen_slot_style](#managed-slot-style-moddedmcnative_screen_slot_style-v1) | v1 | `attach` |
+| [moddedmc:native_screen_slot_style](#managed-slot-style-moddedmcnative_screen_slot_style-v1) | v1–v2 | `attach`, `attach_sweep` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
 | [moddedmc:nested_wearer_observers](#nested-wearer-observers-moddedmcnested_wearer_observers-v1) | v1 | `register_observer`, `register_container` |
 | [moddedmc:non_player_break_split](#non-player-secondary-split-moddedmcnon_player_break_split-v1) | v1 | `split` |
@@ -11247,6 +11247,22 @@ no player or input quick-transfer authority. The companion preserves the
 ordinary native left/right packet and the existing Host guard supplies the
 current player, sample, cursor and view. The style API neither creates a
 callback nor accepts client-provided coordinates, contents or settings.
+
+The optional v2 `projected_slot_sweep` adds a nonempty sweep mask strictly
+within the already registered native gestures and read-only samples. Use it
+only for idempotent left-select and right-clear settings cells; exclude
+colors, navigation and other controls. A genuinely negotiated client
+collects actual empty-cursor pointer hits in the current view. A single cell
+still uses the ordinary native Pickup. A multi-cell release sends only the
+fresh sweep token, increasing sequence, native revision, mask and button.
+The Host checks the original current handler, actual empty cursor, revision,
+exact projected sample preimages, living player, plugin drag/interact events,
+and the same installed ghost callback again on its owning tick. The callback
+receives the existing `GhostClickKind::Drag` and exact `drag_slots`; it
+must still compare the live backing settings and commit its own transaction.
+No vanilla inventory drag, player debit, cargo transfer or client-authored
+stack is admitted. Clients or Hosts without v2 continue using v1 styling and
+ordinary clicks.
 
 ### Managed crafting transfers (`moddedmc:managed_recipe_transfer` v1)
 

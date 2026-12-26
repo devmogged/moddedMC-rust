@@ -475,6 +475,31 @@ pub fn projected_slot_style(
     }
 }
 
+/// Opt in only the sample cells that accept an idempotent selection sweep.
+/// Callers retain the existing physical ghost-click callback and its complete
+/// menu, cursor and backing-store validation. Color or navigation controls
+/// remain ordinary gestures, never part of a sweep.
+pub fn projected_slot_sweep(
+    player: &Player<'_>,
+    kind: MenuKind,
+    inventory: u64,
+    samples: u64,
+    native_gestures: u64,
+    sweep: u64,
+) -> bool {
+    if sweep == 0 || sweep & !native_gestures != 0 || native_gestures & !samples != 0 {
+        return false;
+    }
+    // SAFETY: version 2 retains the complete v1 layout. The host checks the
+    // live read-only catalogue cells before attaching the negotiated input.
+    unsafe {
+        crate::require_interface::<abi::NativeScreenSlotStyleV2>(abi::NATIVE_SCREEN_SLOT_STYLE, 2)
+            .is_ok_and(|api| {
+                (api.attach_sweep)(player.raw, kind.0, inventory, samples, native_gestures, sweep)
+            })
+    }
+}
+
 pub type TextSubmit = fn(crate::content::World<'_>, &[u8], &str);
 
 /// A complete, server-computed tree for the current view; only vanilla item

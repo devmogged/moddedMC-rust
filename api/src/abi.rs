@@ -15680,6 +15680,14 @@ pub struct NativeScreenSlotStyleV1 {
     pub attach: unsafe extern "C" fn(PlayerRef, u64, u64, u64, u64) -> bool,
 }
 
+/// The v1 style contract plus an explicitly opted-in subset for real
+/// empty-cursor settings selection sweeps. No additional cargo authority.
+#[repr(C)]
+pub struct NativeScreenSlotStyleV2 {
+    pub v1: NativeScreenSlotStyleV1,
+    pub attach_sweep: unsafe extern "C" fn(PlayerRef, u64, u64, u64, u64, u64) -> bool,
+}
+
 pub const NATIVE_SCREEN_TEXT: &str = "moddedmc:native_screen_text";
 pub type NativeScreenTextFn = unsafe extern "C" fn(WorldRef, Str, Str);
 

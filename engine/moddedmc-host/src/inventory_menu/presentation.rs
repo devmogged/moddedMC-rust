@@ -2,6 +2,7 @@
 mod graph;
 mod live_text;
 pub mod panel;
+pub(in crate::inventory_menu) mod slot_sweep;
 pub use live_text::LIVE_TEXT_TABLE;
 pub mod transfer;
 use std::{
@@ -120,6 +121,14 @@ pub static PHYSICAL_SEARCH_TABLE: abi::NativeScreenSearchV5 = abi::NativeScreenS
 pub static SLOT_STYLE_TABLE: abi::NativeScreenSlotStyleV1 = abi::NativeScreenSlotStyleV1 {
     size: size_of::<abi::NativeScreenSlotStyleV1>(),
     attach: attach_slot_style,
+};
+
+pub static SLOT_STYLE_SWEEP_TABLE: abi::NativeScreenSlotStyleV2 = abi::NativeScreenSlotStyleV2 {
+    v1: abi::NativeScreenSlotStyleV1 {
+        size: size_of::<abi::NativeScreenSlotStyleV2>(),
+        attach: attach_slot_style,
+    },
+    attach_sweep: slot_sweep::attach,
 };
 
 pub static TEXT_TABLE: abi::NativeScreenTextV1 = abi::NativeScreenTextV1 {
@@ -639,6 +648,7 @@ unsafe extern "C" fn attach_slot_style(
         if !menu.admits_slot_style(samples, gestures) {
             return false;
         }
+        menu.clear_slot_sweep();
         let mut bytes = vec![VERSION, SLOT_STYLE_OPEN];
         if serde_json::to_writer(
             &mut bytes,
@@ -978,6 +988,7 @@ fn accept_capability(player: &Player, bytes: &[u8]) -> bool {
         [VERSION, SLOT_STYLE_HELLO] => {
             lock(&CLIENTS_SLOT_STYLE).insert(player.entity_id());
         }
+        [VERSION, slot_sweep::HELLO] => slot_sweep::join(player),
         [VERSION, live_text::HELLO] => live_text::join(player),
         [VERSION, graph::HELLO] => graph::join(player),
         [VERSION, panel::HELLO] => panel::join(player),
@@ -1011,6 +1022,10 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
                 || bytes.starts_with(&[VERSION, panel::PREVIEW_INPUT])
             {
                 panel::dispatch(server, player, bytes).await;
+                return;
+            }
+            if bytes.starts_with(&[VERSION, slot_sweep::INPUT]) {
+                slot_sweep::dispatch(server, player, bytes).await;
                 return;
             }
             if let Some(input) = text_input(bytes) {
@@ -1098,6 +1113,7 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
             lock(&CLIENTS).remove(&event.player.entity_id());
             lock(&CLIENTS_PHYSICAL_SEARCH).remove(&event.player.entity_id());
             lock(&CLIENTS_SLOT_STYLE).remove(&event.player.entity_id());
+            slot_sweep::leave(event.player.entity_id());
             live_text::leave(event.player.entity_id());
             graph::leave(event.player.entity_id());
             panel::leave(event.player.entity_id());

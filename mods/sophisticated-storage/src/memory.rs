@@ -500,7 +500,8 @@ pub(crate) fn bind_slots() -> Result<(), RegistrationError> {
 
 fn sample_click(event: GhostClick<'_>) {
     let apply = || {
-        if event.kind != GhostClickKind::Pickup
+        let sweep = event.kind == GhostClickKind::Drag;
+        if (!sweep && event.kind != GhostClickKind::Pickup)
             || event.player_slot.is_some()
             || event.cursor.is_some_and(|cursor| !cursor.is_empty())
         {
@@ -527,7 +528,6 @@ fn sample_click(event: GhostClick<'_>) {
             return None;
         }
         let (container, page) = load(event.world, &event.player, view)?;
-        let index = event.slot?;
         let mut inventory = container.inventory()?;
         let limited = container.storage.is_limited();
         let filters = partition_samples(event.world, view, &inventory)?;
@@ -537,15 +537,37 @@ fn sample_click(event: GhostClick<'_>) {
             filters: &filters,
         };
         let before = settings_stacks(page, &inventory, protect, presentation)?;
-        let changed = if protect && presentation.auxiliary() {
-            click_no_sort(&mut inventory, page, index, Some(select_slot))?
-        } else if !protect {
-            let exact = limited || exact(&inventory);
-            let slot = page.range().nth(index)?;
-            set_selection(&mut inventory, &filters, slot, select_slot, exact)?
+        let cargo = (1u64 << page.range().len()) - 1;
+        let mask = if sweep {
+            if event.slot.is_some()
+                || event.drag_slots.count_ones() < 2
+                || event.drag_slots & !cargo != 0
+                || limited
+                || view.compression
+                || container.shared_bank_id().is_some()
+                || crate::infinity::has(inventory.entity_data())
+            {
+                return None;
+            }
+            event.drag_slots
         } else {
-            return None;
+            1u64.checked_shl(u32::try_from(event.slot?).ok()?)?
         };
+        let match_components = limited || exact(&inventory);
+        let mut changed = false;
+        for index in 0..54 {
+            if mask & (1u64 << index) == 0 {
+                continue;
+            }
+            changed |= if protect && presentation.auxiliary() {
+                click_no_sort(&mut inventory, page, index, Some(select_slot))?
+            } else if !protect {
+                let slot = page.range().nth(index)?;
+                set_selection(&mut inventory, &filters, slot, select_slot, match_components)?
+            } else {
+                return None;
+            };
+        }
         if !changed {
             return Some(());
         }
@@ -699,21 +721,32 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
             || Some(stacks),
         )
         .then_some(())?;
-    if protect && can_sort {
+    let cargo = (1u64 << page.range().len()) - 1;
+    let samples = cargo | if protect && can_sort { 1 << MODE } else { 0 };
+    let gestures = inventory_menu::require_managed_catalogue().is_ok_and(|route| {
+        route.allow(player, menu, editor_id(view, protect), samples, 0, false)
+    });
+    let sweep = gestures
+        && !limited
+        && !view.compression
+        && container.shared_bank_id().is_none()
+        && !crate::infinity::has(inv.entity_data())
+        && moddedmc_api::native_screen::projected_slot_sweep(
+            player,
+            menu,
+            editor_id(view, protect),
+            samples,
+            samples,
+            cargo,
+        );
+    if !sweep && protect && can_sort {
         moddedmc_api::native_screen::projected_slot_style(
             player,
             menu,
             editor_id(view, protect),
-            ((1_u64 << page.range().len()) - 1) | (1 << MODE),
+            samples,
             0,
         );
-    }
-    if let Ok(gestures) = inventory_menu::require_managed_catalogue() {
-        let mut samples = (1_u64 << page.range().len()) - 1;
-        if protect && can_sort {
-            samples |= 1 << MODE;
-        }
-        gestures.allow(player, menu, editor_id(view, protect), samples, 0, false);
     }
     Some(())
 }
@@ -904,7 +937,12 @@ fn set_selection(
         return Some(false);
     }
     let next = if selectable {
-        Some(select(inv, filters, slot, exact)??)
+        let Some(sample) = select(inv, filters, slot, exact)? else {
+            // The released empty memory slot is an idempotent no-op, even
+            // when it is one cell of a larger selection sweep.
+            return Some(false);
+        };
+        Some(sample)
     } else {
         None
     };
@@ -1221,6 +1259,11 @@ mod tests {
         head.append(tail.clone());
         assert_eq!(remember_all(&mut head, &BTreeMap::new(), true), Some(true));
         assert_eq!(remember_all(&mut head, &BTreeMap::new(), true), Some(false));
+        assert_eq!(set_selection(&mut head, &BTreeMap::new(), 0, true, true), Some(false));
+        assert_eq!(set_selection(&mut head, &BTreeMap::new(), 3, true, true), Some(false));
+        assert_eq!(set_selection(&mut head, &BTreeMap::new(), 0, false, true), Some(true));
+        assert_eq!(set_selection(&mut head, &BTreeMap::new(), 0, false, true), Some(false));
+        assert_eq!(set_selection(&mut head, &BTreeMap::new(), 0, true, true), Some(true));
         assert!(allows(head.entity_data(), 0, &right));
         assert!(!allows(head.entity_data(), 0, &left));
         assert!(reserved(head.entity_data(), 1));
