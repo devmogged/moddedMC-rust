@@ -27,8 +27,12 @@ try {
         @{ pr = $_; commit = $_.ToString('x40') }
     }) } | ConvertTo-Json -Depth 4 | Set-Content "$fixture/ref.json"
     @'
-param([string]$RunDir, [switch]$Vanilla, [string]$ModsDirectory, [int]$Port)
+param([string]$RunDir, [switch]$Vanilla, [string]$ModsDirectory, [int]$Port,
+      [switch]$PackagedAssetsOnly, [int]$RequiredMmcCount, [switch]$Fresh)
 $directory = Join-Path (Split-Path $PSScriptRoot -Parent) $RunDir
+if ($PackagedAssetsOnly -and ($Vanilla -or $Fresh -or (Test-Path -LiteralPath $directory) -or $RequiredMmcCount -ne 3)) {
+    throw 'Mock packaged-only mode requires an absent directory and exact declared native packages'
+}
 New-Item -ItemType Directory -Path "$directory/world", "$directory/mods" -Force | Out-Null
 New-Item -ItemType Directory -Path "$directory/world/region", "$directory/world/entities" -Force | Out-Null
 Set-Content "$directory/world/level.dat" 'test'
@@ -82,6 +86,14 @@ $lines | Set-Content "$directory/scenario.log"
 @('{"event":"ready","seconds":1}', '{"event":"ready","seconds":0.5}',
   '{"event":"memory","rss_bytes":1000,"private_bytes":900,"peak_rss_bytes":1200}',
   '{"event":"window_end","seconds":10,"cpu_seconds":0.2}') | Set-Content "$directory/measurements.jsonl"
+if ($PackagedAssetsOnly -and $Port -ne 35004) {
+    $hash = (Get-FileHash -LiteralPath "$directory/scenario.log").Hash
+    if ($Port -eq 35006) { $hash = '0' * 64 }
+    $boots = if ($Port -eq 35010) { 3 } else { 2 }
+    $receipt = "[scenario] packaged-assets-only: $boots complete normal boots, 0 local asset JAR admission/failure lines, log SHA256=$hash"
+    Write-Host $receipt
+    if ($Port -eq 35008) { Write-Host $receipt }
+}
 '@ | Set-Content "$dir/scenario.ps1"
     $exe = "$fixture/server.jar"
     $params = @{
@@ -170,6 +182,49 @@ $lines | Set-Content "$directory/scenario.log"
         $rows[1].metrics.warn_lines -ne 3 -or !$rows[0].ok -or !$rows[2].ok) {
         throw 'display carrier warning changed no-mod boot comparison behavior'
     }
+    # Wrapper integration remains entirely synthetic: the same mock scenario
+    # receives the stock mode and an absent directory. Do not hash a parent's
+    # explicitly nonexistent release JAR even after a successful receipt.
+    $oldJars = $env:MODDEDMC_ASSET_JARS
+    try {
+        $env:MODDEDMC_ASSET_JARS = Join-Path $fixture 'not-a-real-release.jar'
+        $stock = @{
+            Scenario = "$fixture/tests/bench/perf-boot.txt"; Server = $exe; ServerCommit = $sha
+            ModsDirectory = "$fixture/mods"; RequiredMmcCount = 3; PackagedAssetsOnly = $true
+            Port = 35002; Keep = $true
+        }
+        $summaryPath = & "$dir/perf.ps1" @stock | Select-Object -Last 1
+        $summary = Get-Content -LiteralPath $summaryPath -Raw | ConvertFrom-Json
+        $raw = Join-Path (Split-Path $summaryPath -Parent) 'scenario.log'
+        $receipt = $summary.inputs.packaged_asset_receipt
+        if ($summary.inputs.packaged_assets_only -ne $true -or $summary.inputs.required_mmc_count -ne 3 -or
+            @($summary.inputs.mods).Count -ne 3 -or @($summary.inputs.asset_jars).Count -ne 0 -or
+            $receipt.boots -ne 2 -or $receipt.local_asset_jar_admissions_or_failures -ne 0 -or
+            $receipt.log_sha256 -cne (Get-FileHash -LiteralPath $raw).Hash.ToLowerInvariant() -or
+            $env:MODDEDMC_ASSET_JARS -cne (Join-Path $fixture 'not-a-real-release.jar')) {
+            throw 'Packaged-only benchmark did not retain an exact independent raw-log receipt'
+        }
+        foreach ($port in 35004, 35006, 35008, 35010) {
+            $stock.Port = $port
+            $failure = $null
+            try { & "$dir/perf.ps1" @stock | Out-Null }
+            catch { $failure = $_.Exception.Message }
+            $expected = switch ($port) {
+                35006 { 'exact retained raw log' }
+                35010 { 'measured native boot count' }
+                default { 'Missing, repeated or invalid packaged-only scenario receipt' }
+            }
+            if ($failure -notmatch [regex]::Escape($expected)) { throw "Expected $port receipt refusal, got $failure" }
+        }
+        [void]$stock.Remove('RequiredMmcCount')
+        $failure = $null
+        try { & "$dir/perf.ps1" @stock | Out-Null }
+        catch { $failure = $_.Exception.Message }
+        if ($failure -notmatch 'requires a pinned native moddedmc server') { throw 'Missing explicit package count was admitted' }
+    } finally {
+        $env:MODDEDMC_ASSET_JARS = $oldJars
+    }
+    Write-Host 'Packaged-only performance receipt wrapper passed'
     Write-Host 'Performance comparison runner passed'
 } finally {
     if ((Split-Path $dir -Parent) -eq $fixture -and (Split-Path $fixture -Leaf) -like 'perf-test-*') {

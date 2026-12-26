@@ -8,6 +8,8 @@ param(
     [Parameter(ParameterSetName = 'Subject')] [ValidateSet('moddedmc','pumpkin')] [string]$ServerName = 'moddedmc',
     [Parameter(ParameterSetName = 'Subject')] [string]$ModsDirectory,
     [Parameter(ParameterSetName = 'Subject')] [switch]$PerTick,
+    [Parameter(ParameterSetName = 'Subject')] [switch]$PackagedAssetsOnly,
+    [Parameter(ParameterSetName = 'Subject')] [ValidateRange(1, 65535)] [int]$RequiredMmcCount,
     [Parameter(Mandatory, ParameterSetName = 'Vanilla')] [string]$JavaExe,
     [Parameter(Mandatory, ParameterSetName = 'Vanilla')] [string]$VanillaJar,
     [Parameter(ParameterSetName = 'Vanilla')] [string]$JavaHeap = '4G',
@@ -24,8 +26,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $directory = $null
+$packagedReceiptVerified = $false
 function Remove-RunWorld {
-    if ($Keep -or -not $directory) { return }
+    # A refused fresh packaged-only start has not established ownership.
+    # Keep its partial evidence rather than clearing an unverified directory.
+    if ($Keep -or -not $directory -or ($PackagedAssetsOnly -and -not $packagedReceiptVerified)) { return }
     foreach ($name in 'world', 'mods') {
         $path = Join-Path $directory $name
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
@@ -35,6 +40,12 @@ function Remove-RunWorld {
 trap { Remove-RunWorld; break }
 $root = Split-Path $PSScriptRoot -Parent
 $vanilla = $PSCmdlet.ParameterSetName -eq 'Vanilla'
+if ($PackagedAssetsOnly -and ($vanilla -or $ServerName -ne 'moddedmc' -or -not $ModsDirectory -or -not $RequiredMmcCount)) {
+    throw '-PackagedAssetsOnly requires a pinned native moddedmc server, -ModsDirectory and -RequiredMmcCount'
+}
+if ($RequiredMmcCount -and -not $PackagedAssetsOnly) {
+    throw '-RequiredMmcCount on perf.ps1 requires -PackagedAssetsOnly'
+}
 $Scenario = (Resolve-Path -LiteralPath $Scenario).Path
 $botSteps = Select-String -LiteralPath $Scenario -Pattern '^\s*botstart\s+' -Quiet
 if ($botSteps -and -not $BotExe) { throw '-BotExe is required by this scenario' }
@@ -46,6 +57,22 @@ function Get-Artifact($path) {
 
 function Save-Json($path, $value) {
     [IO.File]::WriteAllText($path, ($value | ConvertTo-Json -Depth 12))
+}
+
+# scenario.ps1 already verified the complete, bounded raw log. Bind its exact
+# single success receipt to the bytes retained by this benchmark wrapper.
+function Get-VerifiedPackagedReceipt([string[]]$Receipts, [string]$LogPath) {
+    if ($Receipts.Count -ne 1) { throw 'Missing, repeated or invalid packaged-only scenario receipt' }
+    $match = [regex]::Match($Receipts[0], '^\[scenario\] packaged-assets-only: ([1-9]\d{0,3}) complete normal boots, 0 local asset JAR admission/failure lines, log SHA256=([0-9A-F]{64})$')
+    if (-not $match.Success) { throw 'Missing, repeated or invalid packaged-only scenario receipt' }
+    $boots = [int]$match.Groups[1].Value
+    $hash = $match.Groups[2].Value
+    $log = Get-Item -LiteralPath $LogPath -ErrorAction Stop
+    if ($boots -gt 1024 -or $log.PSIsContainer -or ($log.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        $log.Length -lt 1 -or $log.Length -gt 64MB -or (Get-FileHash -LiteralPath $LogPath -Algorithm SHA256).Hash -cne $hash) {
+        throw 'Packaged-only receipt does not identify the exact retained raw log'
+    }
+    @{ boots = $boots; log_sha256 = $hash.ToLowerInvariant(); local_asset_jar_admissions_or_failures = 0 }
 }
 
 function Get-FrameDeltas($first, $last, $botName) {
@@ -173,8 +200,9 @@ function Get-Storage($world) {
 $exe = if ($vanilla) { Get-Artifact $JavaExe } else { Get-Artifact $Server }
 $engine = if ($vanilla) { 'vanilla' } else { $ServerName }
 $run = "run/perf/$engine-$(Get-Date -Format 'yyyyMMdd-HHmmss-fff')"
+if ($PackagedAssetsOnly) { $run += "-$([guid]::NewGuid().ToString('N'))" }
 $directory = Join-Path $root $run
-New-Item -ItemType Directory -Path $directory | Out-Null
+if (-not $PackagedAssetsOnly) { New-Item -ItemType Directory -Path $directory | Out-Null }
 function Get-CpuName {
     if ($IsLinux -and (Test-Path -LiteralPath '/proc/cpuinfo')) {
         foreach ($line in Get-Content -LiteralPath '/proc/cpuinfo' -ErrorAction SilentlyContinue) {
@@ -213,6 +241,13 @@ if ($vanilla) {
     $manifest.server_commit = $ServerCommit
     if ($ModsDirectory) { $argsForScenario.ModsDirectory = (Resolve-Path -LiteralPath $ModsDirectory).Path }
 }
+if ($PackagedAssetsOnly) {
+    $argsForScenario.Fresh = $false
+    $argsForScenario.PackagedAssetsOnly = $true
+    $argsForScenario.RequiredMmcCount = $RequiredMmcCount
+    $manifest.packaged_assets_only = $true
+    $manifest.required_mmc_count = $RequiredMmcCount
+}
 if ($BotExe) {
     $manifest.bot = Get-Artifact $BotExe
     $argsForScenario.BotExe = $manifest.bot.path
@@ -241,7 +276,16 @@ try {
     if ($BotExe) {
         $manifest.bot_companion_flags = $effectiveFlags
     }
-    & (Join-Path $PSScriptRoot 'scenario.ps1') @argsForScenario
+    $packagedReceiptLines = @()
+    if ($PackagedAssetsOnly) {
+        $packagedReceiptLines = @(& (Join-Path $PSScriptRoot 'scenario.ps1') @argsForScenario 6>&1 | ForEach-Object {
+            $line = "$_"
+            Write-Host $line
+            if ($line.StartsWith('[scenario] packaged-assets-only:', [StringComparison]::Ordinal)) { $line }
+        })
+    } else {
+        & (Join-Path $PSScriptRoot 'scenario.ps1') @argsForScenario
+    }
     if ($LASTEXITCODE -ne 0) {
         $log = Join-Path $directory 'scenario.log'
         if ((Test-Path -LiteralPath $log) -and
@@ -250,20 +294,36 @@ try {
         }
         throw "Scenario failed. See $directory"
     }
+    if ($PackagedAssetsOnly) {
+        $manifest.packaged_asset_receipt = Get-VerifiedPackagedReceipt $packagedReceiptLines (Join-Path $directory 'scenario.log')
+        $packagedReceiptVerified = $true
+    }
 } finally {
     $env:MODDEDMC_TICK_STATS = $oldTickStats
     $env:MODDEDMC_BOT_BENCH = $oldBotBench
     $env:MODDEDMC_BOT_COMPANION_FLAGS = $oldBotFlags
-    $manifest.mods = @(Get-ChildItem -LiteralPath (Join-Path $directory 'mods') -File -Filter '*.mmc' -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { Get-Artifact $_.FullName })
-    $manifest.datapacks = @(Get-ChildItem -LiteralPath (Join-Path $directory 'world/datapacks') -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object { Get-Artifact $_.FullName })
-    $manifest.asset_jars = @($env:MODDEDMC_ASSET_JARS -split [IO.Path]::PathSeparator | Where-Object { $_ } | ForEach-Object { Get-Artifact $_ })
-    Save-Json (Join-Path $directory 'inputs.json') $manifest
+    if (-not $PackagedAssetsOnly -or $packagedReceiptVerified) {
+        $manifest.mods = @(Get-ChildItem -LiteralPath (Join-Path $directory 'mods') -File -Filter '*.mmc' -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { Get-Artifact $_.FullName })
+        $manifest.datapacks = @(Get-ChildItem -LiteralPath (Join-Path $directory 'world/datapacks') -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object { Get-Artifact $_.FullName })
+        if ($PackagedAssetsOnly) {
+            if ($manifest.mods.Count -ne $RequiredMmcCount) { throw 'Packaged-only benchmark staged archive count changed' }
+            # The scenario child explicitly rejects local fallback; do not
+            # discover, open or hash any inherited original release JAR here.
+            $manifest.asset_jars = @()
+        } else {
+            $manifest.asset_jars = @($env:MODDEDMC_ASSET_JARS -split [IO.Path]::PathSeparator | Where-Object { $_ } | ForEach-Object { Get-Artifact $_ })
+        }
+        Save-Json (Join-Path $directory 'inputs.json') $manifest
+    }
 }
 
 $lines = Get-Content -LiteralPath (Join-Path $directory 'scenario.log')
 if ($lines -match '^\[bot\] error:') { throw "A bot reported an error. See $directory" }
 $samples = @(Get-Content -LiteralPath (Join-Path $directory 'measurements.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
 $boots = @($samples | Where-Object event -eq 'ready')
+if ($PackagedAssetsOnly -and $boots.Count -ne $manifest.packaged_asset_receipt.boots) {
+    throw 'Packaged-only receipt does not match the measured native boot count'
+}
 $loadedMods = @($lines | ForEach-Object { if ($_ -match 'moddedmc: loaded (\d+) mods in ') { [int]$Matches[1] } })
 if ($manifest.mods.Count -gt 0 -and (!$boots.Count -or $loadedMods.Count -ne $boots.Count -or
         @($loadedMods | Where-Object { $_ -ne $manifest.mods.Count }).Count)) {
