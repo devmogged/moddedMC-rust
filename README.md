@@ -27,7 +27,7 @@ A vanilla client can join only if the server has no mods loaded.
 3. Start the server and check the console for loaded mods. Use **This PC** to join locally or **LAN** for friends on your network.
 4. For friends outside your network, choose **Get a playit address**. Share that address and the Companion JAR matching your running server. In current compatible builds, the player accepts the required resource pack and receives the mod assets over the same game connection, using one Playit tunnel and no extra networking software on their PC. A configured public pack URL in automatic mode, older clients without this capability or packs outside the [transport limits](docs/COMPANION.md#resource-packs-through-a-single-game-tunnel) still need reachable HTTP.
 
-[Back up your world before removing mods](docs/MOD-ABI.md#for-server-owners). The app installs `.mmc` files. The separate [Fabric converter](recompiler/README.md) handles a limited subset of JARs.
+[Back up your world before removing mods](docs/MOD-ABI.md#for-server-owners). The app installs `.mmc` files. The released server does not bundle the separate [Fabric converter](recompiler/README.md): converting a new supported Java JAR requires a source checkout and its toolchain on the server.
 
 ## Performance
 
