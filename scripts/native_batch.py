@@ -3,6 +3,7 @@
 import argparse
 import concurrent.futures
 import hashlib
+import io
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -117,40 +118,59 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
     seen, preview = {}, {}
     total = 0
 
-    def stage(path):
+    def stage(*paths):
         nonlocal total
-        need(allowed(path), f"not a fixture path: {path}")
-        if path in seen:
+        paths = list(dict.fromkeys(p for p in paths if p not in seen))
+        if not paths:
             return
-        raw = git(repo, "ls-tree", "-z", rev, "--", ":(literal)" + path)
-        need(raw and raw.count(b"\0") == 1, f"missing or ambiguous input: {path}")
-        meta, found = raw[:-1].split(b"\t", 1)
-        mode, kind, oid = meta.decode("ascii").split()
-        need(found.decode() == path and kind == "blob" and mode in ("100644", "100755"),
-             f"not a regular tracked file: {path}")
-        size = int(git(repo, "cat-file", "-s", oid))
-        total += size
-        need(size <= 8 << 20 and total <= 32 << 20, "capsule exceeds text-fixture scope; use ordinary runner")
-        data = git(repo, "cat-file", "blob", oid)
-        need(len(data) == size and b"\0" not in data, f"not a complete text fixture: {path}")
-        if folder is None:
-            preview[path] = data
-        else:
-            dest = folder / path
-            dest.parent.mkdir(exist_ok=True, parents=True)
-            with dest.open("xb") as f:
-                f.write(data)
-            dest.chmod(0o555 if mode == "100755" else 0o444)
-        seen[path] = oid
+        for path in paths:
+            need(allowed(path), f"not a fixture path: {path}")
+        raw = git(repo, "ls-tree", "-lz", rev, "--", *(":(literal)" + p for p in paths))
+        entries = {}
+        for line in raw.split(b"\0"):
+            if not line:
+                continue
+            meta, found = line.split(b"\t", 1)
+            mode, kind, oid, size = meta.decode("ascii").split()
+            path = found.decode()
+            need(kind == "blob" and mode in ("100644", "100755") and path not in entries,
+                 f"not a regular tracked file: {path}")
+            total += int(size)
+            need(int(size) <= 8 << 20 and total <= 32 << 20, "capsule exceeds text-fixture scope; use ordinary runner")
+            entries[path] = mode, oid, int(size)
+        for path in paths:
+            need(path in entries, f"missing or ambiguous input: {path}")
+        # Only request size-checked regular blobs. Check each frame against the
+        # requested Git object, even when multiple fixtures have identical bytes.
+        request = "".join(entries[p][1] + "\n" for p in paths).encode("ascii")
+        stream = io.BytesIO(subprocess.check_output(["git", "-C", str(repo), "cat-file", "--batch"], input=request))
+        for path in paths:
+            mode, oid, size = entries[path]
+            need(stream.readline() == f"{oid} blob {size}\n".encode("ascii"), f"wrong fixture object: {path}")
+            data = stream.read(size)
+            need(len(data) == size and b"\0" not in data and stream.read(1) == b"\n",
+                 f"not a complete text fixture: {path}")
+            if folder is None:
+                preview[path] = data
+            else:
+                dest = folder / path
+                dest.parent.mkdir(exist_ok=True, parents=True)
+                with dest.open("xb") as f:
+                    f.write(data)
+                dest.chmod(0o555 if mode == "100755" else 0o444)
+            seen[path] = oid
+        need(not stream.read(1), "unexpected extra Git object")
 
     def lines(path):
         data = preview[path] if folder is None else (folder / path).read_bytes()
         return data.decode("utf-8-sig").splitlines()
 
-    stage(runner)
+    # Keep literal path lists below the Windows process command-line limit.
+    inputs = [runner, *(f"tests/scenarios/{row['name']}.txt" for row in cases)]
+    for first in range(0, len(inputs), 64):
+        stage(*inputs[first:first + 64])
     for row in cases:
         path = f"tests/scenarios/{row['name']}.txt"
-        stage(path)
         configs, declared = {}, set()
         booted = running = False
         authored_seed = None

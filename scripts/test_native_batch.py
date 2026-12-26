@@ -82,6 +82,25 @@ class NativeBatchTest(unittest.TestCase):
             batch.inputs(plan)
         self.assertFalse((self.repo / "run").exists())
 
+    def test_batch_reads_exact_blobs_across_chunks_and_duplicate_contents(self):
+        cases = []
+        for i in range(66):
+            name = f"fixture-{i}"
+            self.write(f"tests/scenarios/{name}.txt", f"# {i % 4}\n" + self.before)
+            cases.append(dict(name=name, seed=12345))
+        self.git("add", "tests")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "matrix")
+        rev = self.git("rev-parse", "HEAD").decode().strip()
+        folder = self.repo / "snapshot"
+        blobs = batch.freeze(self.repo, rev, folder, cases, self.plan["packages"])
+        self.assertEqual(len(blobs), len(cases) + 3)
+        for name, oid in blobs.items():
+            data = (folder / name).read_bytes()
+            self.assertEqual(hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest(), oid)
+        for case in cases:
+            path = Path(f"tests/scenarios/{case['name']}.txt")
+            self.assertEqual((folder / path).read_text(), (self.repo / path).read_text())
+
     def test_missing_config_and_datapack_refused(self):
         for n, line, reason in (("missing", "config-file ../fixtures/missing.conf x", "missing"),
                                 ("outside", "config-file ../../.git/config x", "unreviewed"),
