@@ -478,3 +478,12 @@ Two HUD-hidden captures in the stationary scene had identical SHA-256
 The same blank-frame detector rejected the original near-black V8 screenshot
 (bright fraction 0.00630) and accepted V3 (0.99681). This demonstrates
 capture repeatability in one fixed scene, not mod visual parity across runs.
+
+
+## Parallel Linux slots and warm client batches
+
+On Linux machines with sufficient CPU and RAM, the harness supports multiple isolated Xvfb client slots and warm JVM reuse across consecutive scenarios:
+
+- Set `MMC_CLIENT_SLOTS=<1..16>` (default `1`) so concurrent workers acquire independent `client-slot-<N>` locks and Xvfb displays instead of serializing behind a single lock.
+- Set `MMC_CLIENT_GRADLE_DAEMON=1` to keep the Gradle daemon warm across launches (`scripts/client.ps1` also skips rebuilding the companion JAR when outputs are already up to date).
+- Use `moddedmc-harness client-batch <scenario1> [scenario2 ...] --subject <server> --subject-mods <mods> --bot <bot> --client-launcher scripts/client.ps1` to run consecutive scenarios without custom client config fixtures inside a single warm Minecraft 26.3 client JVM (disconnecting between servers, using disjoint server ports, and clearing screenshots between runs).

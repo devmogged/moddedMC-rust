@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rank shared work, test generated ports and refresh explicitly reviewed modules."""
+"""Rank shared work, test generated ports and refresh reviewed modules. See --run-cohort --help for dispatch."""
 
 import argparse
 import json
@@ -201,6 +201,8 @@ def parse_args(argv):
                       help="run isolated client checks, building workspace mods unless given a package directory")
     parser.add_argument("--release-art", action="store_true",
                         help="let --verify-client use local release JAR art instead of packaged assets alone")
+    parser.add_argument("--warm-client", action="store_true",
+                        help="reuse a warm Minecraft client JVM across compatible --verify-client scenarios via client-batch")
     mode.add_argument("--verify-art", type=Path, metavar="MODS",
                       help="stage missing models on local package copies and check the served pack")
     parser.add_argument("--scenario", action="append", default=[],
@@ -263,9 +265,13 @@ def parse_args(argv):
     parser.add_argument("--client-jar", type=Path, help="check stock resources for --verify-art against a local client")
     parser.add_argument("--art-baseline", type=Path, help="retain verified displays from a prior art trial's results.json")
     parser.add_argument("--port-number", type=int, default=25565, help="trial server port")
+    parser.add_argument("-j", "--jobs", type=int, default=None,
+                        help="parallel worker count for --verify-actions and --verify-client (default: MMC_PORT_JOBS or 1)")
     args = parser.parse_args(argv)
     if args.limit < 1:
         parser.error("--limit must be positive")
+    if args.jobs is not None and args.jobs < 1:
+        parser.error("--jobs must be positive")
     if (args.blocks or args.eat) and not args.trial:
         parser.error("--blocks and --eat require --trial")
     verifying = (args.verify_actions or args.verify_client or args.verify_art or args.verify_items or args.verify_mobs or args.verify_materials
@@ -289,6 +295,8 @@ def parse_args(argv):
         parser.error("--verify-client requires --scenario")
     if args.release_art and not args.verify_client:
         parser.error("--release-art requires --verify-client")
+    if args.warm_client and not args.verify_client:
+        parser.error("--warm-client requires --verify-client")
     if automatic and args.scenario:
         parser.error("choose generated checks or explicit scenarios")
     if args.list_scenarios and not (args.scenario or args.pack_boot):
@@ -360,6 +368,10 @@ def parse_args(argv):
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["--run-cohort"]:
+        from importer_cohort import main as cohort
+        return cohort(argv[1:])
     parser, args, verifying = parse_args(argv)
     try:
         if args.results:

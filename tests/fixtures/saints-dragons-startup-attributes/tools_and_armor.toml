@@ -1,0 +1,14 @@
+[dragonlord]
+dragonlordHelmetArmor = 23.0
+
+[worldroot_tools]
+worldrootSwordAttackDamage = 22.5
+worldrootSwordAttackSpeed = 2.75
+worldrootPickaxeAttackDamage = 11.5
+worldrootPickaxeAttackSpeed = 1.25
+worldrootAxeAttackDamage = 12.25
+worldrootAxeAttackSpeed = 1.5
+worldrootShovelAttackDamage = 13.25
+worldrootShovelAttackSpeed = 1.75
+worldrootHoeAttackDamage = 14.5
+worldrootHoeAttackSpeed = 2
