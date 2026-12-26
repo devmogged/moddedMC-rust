@@ -93,7 +93,8 @@ await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=veno
 await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=venom_plain,limit=1] unless entity @e[tag=venom_plain,nbt={Health:160f},limit=1]
 await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute unless data entity @e[tag=venom_plain,limit=1] data."saintsdragons:volitans_venom_neutralized".ticks
 await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=venom_villager,limit=1] unless entity @e[tag=venom_villager,nbt={Health:20f},limit=1]
-await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=venom_villager,limit=1] active_effects[{id:"minecraft:poison",amplifier:1}] if data entity @e[tag=venom_villager,limit=1] active_effects[{id:"minecraft:blindness"}]
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=venom_villager,limit=1] active_effects[{id:"minecraft:poison"}].amplifier
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=venom_villager,limit=1] active_effects[{id:"minecraft:poison",amplifier:1b}] if data entity @e[tag=venom_villager,limit=1] active_effects[{id:"minecraft:blindness"}]
 cmd data merge entity @e[tag=venom_active,limit=1] {NoAI:0b}
 await 10 Modified entity data|Nothing changed
 await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute unless entity @e[tag=venom_active,nbt={NoAI:1b}] if entity @e[tag=venom_active,limit=1]
