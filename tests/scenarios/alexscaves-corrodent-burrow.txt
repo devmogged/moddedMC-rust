@@ -14,26 +14,56 @@ cmd fill 4097 200 4097 4134 205 4109 minecraft:glass hollow
 cmd fill 4098 200 4098 4133 200 4108 minecraft:air
 cmd fill 4110 200 4098 4110 204 4108 minecraft:stone
 cmd setblock 4110 197 4102 minecraft:glass
+# Match the already-qualified stock acquisition: the temporary eye-line slit
+# never opens the lower crossing or remains open during the actual burrow.
+cmd setblock 4110 201 4103 minecraft:air
 cmd tick freeze
 botstart delver
 await 25 \[bot\] joined as delver
 bot physics manual
 cmd gamemode spectator delver
-cmd tp delver 4120.5 200 4103.5 90 0
-await 14 \[bot\] teleported to .*4120\.5.*4103\.5
+# Inherited released follow range is 16; the original 17-block start
+# could observe an idle underground wander without a hostile quarry.
+cmd tp delver 4118.5 200 4103.5 90 0
+await 14 \[bot\] teleported to .*4118\.5.*4103\.5
 cmd attribute delver minecraft:max_health base set 100
 cmd attribute delver minecraft:knockback_resistance base set 1
 cmd effect give delver minecraft:instant_health 1 8 true
 cmd gamemode survival delver
 cmd summon alexscaves:corrodent 4103.5 200 4103.5 {PersistenceRequired:1b,Tags:["soil_hunter"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:corrodent,tag=soil_hunter]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=soil_hunter,limit=1] UUID
+await-cmd 8 \[Bb\]ase value of attribute .* is 16(?:\.0)?$ && attribute @e[tag=soil_hunter,limit=1] minecraft:follow_range base get
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity delver UUID
+cmd tick unfreeze
+await-cmd 8 actual-native-target-within-released-range$ && execute if entity @a[name=delver,gamemode=survival,x=4118,y=199,z=4103,dx=0,dy=2,dz=0,nbt={Health:100f},limit=1] run say actual-native-target-within-released-range
+await-cmd 10 actual-native-first-side-approach$ && execute if entity @e[tag=soil_hunter,x=4104,y=199,z=4102,dx=4,dy=2,dz=3] unless entity @e[tag=soil_hunter,x=4111,y=192,z=4098,dx=18,dy=11,dz=10] run say actual-native-first-side-approach
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[tag=soil_hunter,limit=1] Pos
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=soil_hunter,limit=1] UUID
+cmd setblock 4110 201 4103 minecraft:stone
+await-cmd 8 actual-native-restored-wall-before-burrow$ && execute if block 4110 200 4103 minecraft:stone if block 4110 201 4103 minecraft:stone if block 4110 197 4102 minecraft:glass if entity @e[tag=soil_hunter,x=4104,y=199,z=4102,dx=4,dy=2,dz=3] unless entity @e[tag=soil_hunter,x=4111,y=192,z=4098,dx=18,dy=11,dz=10] run say actual-native-restored-wall-before-burrow
 cmd tick unfreeze
 await-cmd 30 following entity data: 19[2-9](?:\.\d+)?d$ && data get entity @e[tag=soil_hunter,limit=1] Pos[1]
 await-cmd 45 \[Server\] crossed-real-wall$ && execute if entity @e[tag=soil_hunter,x=4111,y=192,z=4098,dx=18,dy=11,dz=10] if block 4110 200 4103 minecraft:stone if block 4110 197 4102 minecraft:glass run say crossed-real-wall
 await 25 \[bot\] entity sound: alexscaves:corrodent_dig_stop
+# The same already-qualified stock gate requires a real grounded far-side
+# landing following the release's upward emergence impulse, not a fake position.
+await-cmd 20 actual-native-far-side-ground-landing$ && execute if entity @e[tag=soil_hunter,x=4111,y=199,z=4098,dx=18,dy=2,dz=10,nbt={OnGround:1b}] if block 4110 200 4103 minecraft:stone if block 4110 201 4103 minecraft:stone if block 4110 197 4102 minecraft:glass run say actual-native-far-side-ground-landing
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[tag=soil_hunter,limit=1] Pos
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=soil_hunter,limit=1] UUID
+cmd tick unfreeze
 await-cmd 20 following entity data: (?:95\.5|91|86\.5|82|77\.5)f$ && data get entity delver Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity delver UUID
 cmd kill @e[tag=soil_hunter]
 cmd gamemode creative delver
 cmd effect give delver minecraft:instant_health 1 8 true
+# Restore the exact authored observer position for the unchanged tag-guard case.
+cmd tp delver 4120.5 200 4103.5 90 0
+await 14 \[bot\] teleported to .*4120\.5.*4103\.5
 # A complete released forbidden tag wall intersects every soil route across
 # the same chamber. No arbitrary no-clip, mining or target teleport.
 cmd fill 4110 192 4097 4110 204 4109 minecraft:glass
