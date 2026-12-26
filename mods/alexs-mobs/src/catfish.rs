@@ -372,6 +372,23 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
     }
     s.save(e);
 }
+// MobStorage::restore can reconstruct a registered mob or an ordinary villager.
+// Keep other vanilla prey and mounted families intact rather than discarding a
+// member we cannot safely restore. Test the logical species, not its carrier.
+fn restorable_prey(e: Entity<'_>) -> Option<&'static str> {
+    let m = mobs::require().ok()?;
+    let kind = m
+        .kind(e)
+        .or_else(|| (e.registry_id() == "minecraft:villager").then_some("minecraft:villager"))?;
+    if kind == KIND
+        || tagged("entity_type", IGNORE_TAG, kind)
+        || e.vehicle().is_some()
+        || !m.passengers(e).is_empty()
+    {
+        return None;
+    }
+    Some(kind)
+}
 fn food_kind(s: &State, e: Entity<'_>) -> bool {
     let (Some(v), Some(b)) = (e.view(), e.body()) else {
         return false;
@@ -379,21 +396,10 @@ fn food_kind(s: &State, e: Entity<'_>) -> bool {
     if s.size < 2 {
         return v.kind & entities::ENTITY_ITEM != 0 && e.age().is_some_and(|a| a > 35);
     }
-    if v.kind & entities::ENTITY_LIVING == 0
-        || v.kind & entities::ENTITY_PLAYER != 0
-        || b.max[1] - b.min[1] > 1.
-        || tagged("entity_type", IGNORE_TAG, e.registry_id())
-    {
-        return false;
-    }
-    // shortcut: mob_storage currently supports registered mobs and native villagers only.
-    // Never discard a vanilla entity that the host cannot restore.
-    mobs::require()
-        .ok()
-        .and_then(|m| m.kind(e))
-        .map_or(e.registry_id() == "minecraft:villager", |kind| {
-            kind != KIND && !tagged("entity_type", IGNORE_TAG, kind)
-        })
+    v.kind & entities::ENTITY_LIVING != 0
+        && v.kind & entities::ENTITY_PLAYER == 0
+        && b.max[1] - b.min[1] <= 1.
+        && restorable_prey(e).is_some()
 }
 fn nearest(
     world: World<'_>,
@@ -466,9 +472,7 @@ fn swallow(world: World<'_>, fish: Entity<'_>, prey: Entity<'_>, s: &mut State) 
     }
     let mut next = s.clone();
     if s.size == 2 {
-        let Some(kind) = mobs::require().ok().and_then(|m| m.kind(prey)).or_else(|| {
-            (prey.registry_id() == "minecraft:villager").then_some("minecraft:villager")
-        }) else {
+        let Some(kind) = restorable_prey(prey) else {
             return;
         };
         let Some(nbt) = mobs::require_storage().ok().and_then(|st| st.save(prey)) else {
@@ -584,8 +588,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
         (FOOD, goal_phase::CONTINUE) => {
             !s.full()
                 && s.food.is_some_and(|id| {
-                    es.with_entity(world, id, |o| o.flags() & entities::ENTITY_ALIVE != 0)
-                        .unwrap_or(false)
+                    es.with_entity(world, id, |o| {
+                        o.flags() & entities::ENTITY_ALIVE != 0 && (s.size < 2 || food_kind(&s, o))
+                    })
+                    .unwrap_or(false)
                 })
         }
         (FOOD, goal_phase::TICK) => {
@@ -597,11 +603,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                         ai.walk_to(e, at, 1.);
                         let reach = dimensions(s.size)[0] * 0.65 + b.max[0] - b.min[0];
                         let d = distance(v.position, o.position);
-                        if d < reach + 3.
-                            && world
-                                .raycast(v.position, at, Some(e.id()))
-                                .is_some_and(|(block, _)| block.is_none())
-                        {
+                        if d < reach + 3. && ai.can_see(e, other) {
                             pull(other, mouth(v, s.size));
                             if d < reach && food_kind(&s, other) {
                                 swallow(world, e, other, &mut s);
@@ -764,6 +766,9 @@ pub fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_storage()?;
+    mob_ai::require()?.require_extension(mob_ai::MobAiExtension::VanillaGoals)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::Taming)?;
+    entities::require()?.require_extension(entities::EntitiesExtension::Carriers)?;
     mobs::require()?.require_extension(mobs::MobsExtension::SpawnContext)?;
     mobs::require_health()?.require_attributes()?;
     mobs::require_loot()?.require_select_default()?;
