@@ -57,3 +57,109 @@ class SliceTest(JavaFixture):
             archive.writestr("demo/Test.class", b"changed")
         with patch.object(port_hooks, "scan", return_value=[row]), self.assertRaisesRegex(ValueError, "release changed"):
             self.inspect(callers=True)
+
+    def test_shared_overloads_cycle_and_deferred_callback_are_distinct(self):
+        self.release("""
+            class Test {
+                int balance;
+                void tick() { pay(2); Runnable later = this::refund; later.run(); }
+                private void pay(int n) { if (n > 0) { Debit.take(this, n); retry(n - 1); } }
+                private void pay(String unused) { throw new Error(); }
+                private void retry(int n) { pay(n); }
+                void refund() { Debit.take(this, -1); }
+            }
+            class Debit {
+                static void take(Test owner, int count) { owner.balance -= count; }
+            }""")
+        with patch.object(port_hooks, "scan", side_effect=AssertionError("unexpected whole-release trace")):
+            work = self.inspect()["work"]
+        rows = {row["site"]: row for row in work["helpers_first"]}
+        self.assertEqual(len(rows), 4)
+        debit = rows["demo/Debit.take(Ldemo/Test;I)V"]
+        refund = rows["demo/Test.refund()V"]
+        pay = rows["demo/Test.pay(I)V"]
+        retry = rows["demo/Test.retry(I)V"]
+        self.assertLess(debit["id"], min(refund["id"], pay["id"]))
+        self.assertIn(debit["id"], pay["needs"])
+        self.assertEqual(refund["needs"], [debit["id"]])
+        self.assertTrue(refund["via"].startswith("LAMBDA"))
+        self.assertEqual(pay["via"], "private")
+        self.assertTrue(pay["cycle"] and retry["cycle"])
+        self.assertEqual(work["cycle_methods"], 2)
+        self.assertEqual(retry["caller"], pay["id"])
+
+    def test_unavailable_override_stops_super_lookup_and_trace_is_reference_only(self):
+        self.release("""
+            class Base {
+                void inherited() { wrong(); }
+                void wrong() {}
+                void apply() { wrong(); }
+            }
+            class Test extends Base {
+                void tick() { apply(); inherited(); }
+                @Override void apply() { try { charge(); } catch (RuntimeException ignored) {} }
+                private void charge() {}
+            }""")
+        data = self.inspect()
+        rows = {row["site"]: row for row in data["work"]["helpers_first"]}
+        self.assertTrue(rows["demo/Test.apply()V"]["unavailable"])
+        self.assertEqual(rows["demo/Test.apply()V"]["via"], "INVOKEVIRTUAL")
+        self.assertEqual(rows["demo/Base.inherited()V"]["symbolic_owner"], "demo/Test")
+        self.assertNotIn("demo/Base.apply()V", rows)
+        self.assertNotIn("demo/Test.charge()V", rows)
+        traced = self.inspect("apply", callers=True)
+        self.assertIn("unavailable", traced["method"])
+        charge, = traced["work"]["helpers_first"]
+        self.assertEqual((charge["site"], charge["via"]), ("demo/Test.charge()V", "reference"))
+        self.assertNotIn("at", charge)
+        self.assertEqual(traced["graph"]["callers"], ["demo/Test.tick()V"])
+
+    def test_landmarks_index_real_stores_discarded_results_and_switches_without_strings(self):
+        self.release("""
+            class Test {
+                int fuel;
+                static int total;
+                int[] slots;
+                java.util.List<String> items;
+                void tick() {
+                    if (fuel < 1) return;
+                    switch (fuel) {
+                        case 4: slots[0] = fuel; break;
+                        case 300: total++; break;
+                        default: items.add("archive_token_to_elide");
+                    }
+                    fuel--;
+                }
+            }""")
+        method = self.inspect()["method"]
+        self.assertEqual(method["write_count"], 3)
+        self.assertEqual(set(method["writes"].values()), {"Test.fuel", "Test.total", "IASTORE"})
+        self.assertIn("List.add", method["effect_candidates"].values())
+        self.assertTrue(any("SWITCH default" in s for s in method["branches"].values()))
+        offset = max(method["writes"])
+        tail = self.inspect(offset=offset)["method"]
+        self.assertEqual(tail["window"][0], [offset, "PUTFIELD demo/Test fuel I"])
+        self.assertEqual(method["branches"], tail["branches"])
+        self.assertNotIn("archive_token_to_elide", json.dumps([method, tail]))
+
+    def test_limits_and_versioned_helpers_do_not_become_negative_evidence(self):
+        self.release("""
+            class Test {
+                void tick() { alpha(); beta(); Other.delta(); }
+                void alpha() { beta(); }
+                void beta() { gamma(); }
+                void gamma() {}
+            }
+            class Other { static void delta() {} }""")
+        with patch.object(port_slice, "MAX_METHODS", 3):
+            bounded = self.inspect(limit=1)["work"]
+        self.assertIn("methods", bounded["limits"])
+        self.assertTrue(bounded["truncated"])
+        self.assertEqual((bounded["helper_count"], bounded["omitted"]), (2, 1))
+        with zipfile.ZipFile(self.jar, "a") as archive:
+            archive.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nMulti-Release: true\n\n")
+            archive.write(self.root / "demo/Other.class", "META-INF/versions/25/demo/Other.class")
+        skipped = self.inspect(callers=True)["work"]
+        self.assertEqual(skipped["versioned_or_oversized"], ["demo/Other"])
+        self.assertEqual(skipped["unresolved_count"], 1)
+        self.assertNotIn("demo/Other.delta()V", json.dumps(skipped))
