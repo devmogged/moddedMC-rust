@@ -234,7 +234,11 @@ mod tests {
         let expected = Value::Int(64);
         let one = actual(Value::Int(1));
         for key in ["minecraft:max_stack_size", "max_stack_size"] {
-            assert!(component_preserved(key, &expected, &actual(expected.clone())));
+            assert!(component_preserved(
+                key,
+                &expected,
+                &actual(expected.clone())
+            ));
             assert!(!component_preserved(key, &Value::Int(257), &one));
             for wrong in [&one[..], &actual(Value::Byte(64)), b"invalid"] {
                 assert!(!component_preserved(key, &expected, wrong));
@@ -242,7 +246,15 @@ mod tests {
         }
         // Custom data retains the prior exact comparison; the other codecs
         // still use their existing native presence check.
-        assert!(!component_preserved("minecraft:custom_data", &expected, &one));
-        assert!(component_preserved("minecraft:custom_name", &expected, &one));
+        assert!(!component_preserved(
+            "minecraft:custom_data",
+            &expected,
+            &one
+        ));
+        assert!(component_preserved(
+            "minecraft:custom_name",
+            &expected,
+            &one
+        ));
     }
 }
