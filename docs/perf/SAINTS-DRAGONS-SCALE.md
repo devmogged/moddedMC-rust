@@ -64,7 +64,10 @@ stay); `flight.rs::active` is transient. A future workload must verify each
 actual adult/tamed actor and active AI, not freeze it with `NoAI`; use live
 grounded stay for idle, and actual autonomous owner-follow flight with no
 landing or combat target for flying. Never assume a tagged carrier or a
-fixed count of summon commands is the actual live registered population.
+fixed count of summon commands is the actual live registered population. The adult Cindervane also uses attached
+presentation displays. Keep logical dragon count separate from any observed
+tracker/display population; count all actual display and presentation traffic,
+not an inferred number of displays per dragon or filtered actor-only subset.
 
 ## State qualification is still missing
 
