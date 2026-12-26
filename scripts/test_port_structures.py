@@ -2683,6 +2683,139 @@ class TestStructures(unittest.TestCase):
             structures.stage(output, release, report, files)
         self.assertFalse(output.exists())
 
+    def test_connector_labels_and_deferred_unrelated_state_storage_keep_scope(self):
+        rows = data()
+        long_labels = (string("name", "a" * 300) + string("target", "demo:" + "b" * 600)
+                       + string("joint", "aligned"))
+        # Ordinary UTF-8 supplementary characters are unrelated block data,
+        # not a Java modified-UTF decoding requirement for connector labels.
+        unrelated_utf8 = b"\x08" + name("name") + struct.pack(">H", 4) + b"\xf0\x9f\x98\x80"
+        bad_label = string("name", "INVALID")
+        large_states = 8193  # beyond the Java reader's 8,192 reference limit
+        for index, (palette, fields) in enumerate((
+                (["minecraft:jigsaw"], [(0, long_labels)]),
+                (["minecraft:stone"], [(0, unrelated_utf8)]),
+                (["minecraft:stone"] * large_states, [(i, bad_label) for i in range(large_states)]))):
+            for palette_last in (False, True):
+                with self.subTest(index=index, palette_last=palette_last):
+                    raw = template_block_data([palette], fields, palette_last=palette_last, nbt_first=True)
+                    rows["structures/square.nbt"] = raw
+                    release = self.jar(f"connector-scope-{index}-{palette_last}.jar", rows)
+                    report, files = structures.inspect(release)
+                    self.assertNotIn("review", report["sets"][0])
+                    output = self.root / f"connector-scope-{index}-{palette_last}.zip"
+                    structures.stage(output, release, report, files)
+                    with zipfile.ZipFile(output) as archive:
+                        self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+        # The large deferred mask must still reject a later actual alternate
+        # Jigsaw state; malformed raw UTF-8 is never accepted as its label.
+        large = ["minecraft:stone"] * large_states
+        cases = (
+            ([large, large[:-1] + ["minecraft:jigsaw"]],
+             [(i, bad_label) for i in range(large_states)], "malformed or duplicate jigsaw connector metadata"),
+            ([["minecraft:jigsaw"]], [(0, unrelated_utf8)], "malformed or duplicate jigsaw connector metadata"),
+            ([["minecraft:stone"]], [((1 << 31) - 1, bad_label)], "invalid or oversized structure NBT"),
+        )
+        for index, (palettes, fields, reason) in enumerate(cases):
+            with self.subTest(index=index):
+                rows["structures/square.nbt"] = template_block_data(
+                    palettes, fields, palette_last=True, nbt_first=True)
+                release = self.jar(f"connector-scope-blocked-{index}.jar", rows)
+                report, files = structures.inspect(release)
+                self.assertIn(reason, report["sets"][0]["review"]["demo/structure/square.nbt"])
+                output = self.root / f"connector-scope-blocked-{index}.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
+    def test_jigsaw_authored_connector_metadata_keeps_exact_priorities_and_defaults(self):
+        def integer(field, value):
+            return b"\x03" + name(field) + struct.pack(">i", value)
+
+        palettes = [
+            ["minecraft:jigsaw", "minecraft:stone", "minecraft:chest"],
+            ["minecraft:jigsaw", "minecraft:jigsaw", "minecraft:chest"],
+        ]
+        fields = [
+            (0, string("pool", "demo:inn") + string("name", "demo:connector")
+                + string("target", "demo:next") + string("joint", "aligned")
+                + integer("selection_priority", (1 << 31) - 1)
+                + integer("placement_priority", -(1 << 31))),
+            (1, string("name", "bare") + string("target", "bare")
+                + string("joint", "rollable") + integer("selection_priority", 0)
+                + integer("placement_priority", 4)),
+            (0, string("name", "") + string("target", "")),
+            (0, None),
+            (2, string("name", "Invalid text") * 2 + string("joint", "foreign")
+                + b"\x04" + name("placement_priority") + struct.pack(">q", 5)),
+            (0, compound_field("nested", string("joint", "ignored nested")
+                               + string("name", "ignored nested"))),
+        ]
+        for palette_last in (False, True):
+            with self.subTest(palette_last=palette_last):
+                rows = data()
+                raw = template_block_data(palettes, fields,
+                                          palette_last=palette_last, nbt_first=palette_last)
+                rows["structures/square.nbt"] = raw
+                release = self.jar(f"jigsaw-connector-metadata-{palette_last}.jar", rows)
+                report, files = structures.inspect(release)
+                root, = report["sets"]
+                self.assertNotIn("review", root)
+                output = self.root / f"jigsaw-connector-metadata-{palette_last}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+    def test_jigsaw_malformed_direct_connectors_require_selected_template_review(self):
+        def integer(field, value):
+            return b"\x03" + name(field) + struct.pack(">i", value)
+
+        invalid = [
+            string("name", "demo:a") * 2,
+            string("target", "demo:b") * 2,
+            string("name", "invalid name"),
+            string("target", "demo::bad"),
+            integer("name", 1),
+            integer("target", 2),
+            string("joint", "ALIGNED"),
+            string("joint", ""),
+            string("joint", "rollable") * 2,
+            integer("joint", 0),
+            b"\x01" + name("selection_priority") + b"\x05",
+            b"\x02" + name("placement_priority") + struct.pack(">h", 5),
+            b"\x04" + name("placement_priority") + struct.pack(">q", 5),
+            string("selection_priority", "3"),
+            integer("selection_priority", 2) * 2,
+            integer("placement_priority", -2) * 2,
+        ]
+        rows = data()
+        for index, fields in enumerate(invalid):
+            member = f"connector_metadata_case_{index}"
+            rows[f"worldgen/structure_set/{member}.json"] = dict(
+                rows["worldgen/structure_set/town.json"],
+                structures=[dict(weight=1, structure="demo:" + member)])
+            rows[f"worldgen/structure/{member}.json"] = dict(
+                rows["worldgen/structure/town.json"], start_pool="demo:" + member)
+            rows[f"worldgen/template_pool/{member}.json"] = pool("demo:" + member)
+            rows[f"structures/{member}.nbt"] = template_block_data(
+                [["minecraft:jigsaw"]], [(0, fields)], palette_last=True, nbt_first=True)
+        release = self.jar("jigsaw-connector-review.jar", rows)
+        report, files = structures.inspect(
+            release, patterns=("demo/worldgen/structure_set/connector_metadata_case_*.json",))
+        roots = {row["root"]: row for row in report["sets"]}
+        self.assertEqual(len(roots), len(invalid))
+        for index in range(len(invalid)):
+            with self.subTest(index=index):
+                member = f"connector_metadata_case_{index}"
+                root = roots[f"demo/worldgen/structure_set/{member}.json"]
+                self.assertIn("malformed or duplicate jigsaw connector metadata",
+                              root["review"][f"demo/structure/{member}.nbt"])
+        output = self.root / "jigsaw-connector-review.zip"
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(output, release, report, files)
+        self.assertFalse(output.exists())
+
     def test_authored_hive_occupant_death_loot_tracks_only_actual_hive_shapes(self):
         def seed(value):
             return b"\x04" + name("DeathLootTableSeed") + struct.pack(">q", value)
