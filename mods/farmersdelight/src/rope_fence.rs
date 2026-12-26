@@ -10,6 +10,7 @@ use moddedmc_api::{
     effects::{self, Effects},
     fluid_world::{self, FluidWorld},
     interaction::{BlockUseResult, UseBlock},
+    native_entity::{self, Leashes},
     tags::{self, Tags},
 };
 use rand::Rng;
@@ -33,6 +34,7 @@ struct Host {
     tags: Tags,
     fluids: FluidWorld,
     effects: Effects,
+    leashes: Leashes,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
 
@@ -152,10 +154,13 @@ pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::NeighborSignal)?;
     let effects = effects::require()?;
     effects.require_game_events()?;
+    let leashes = native_entity::require_leashes()?;
+    leashes.require_fence_actions()?;
     let _ = HOST.set(Host {
         tags: tags::require()?,
         fluids: fluid_world::require()?,
         effects,
+        leashes,
     });
     Ok(())
 }
@@ -206,7 +211,8 @@ pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             },
             Some(crate::place_block),
         )?;
-        physics.set(reg, id, 1.0, 3.0, false, "minecraft:oak_fence")?;
+        // Both blocks override the oak copy with strength(1), including blast resistance.
+        physics.set(reg, id, 1.0, 1.0, false, "minecraft:oak_fence")?;
         for variant in variants {
             content.set_state_shapes(
                 reg,
@@ -303,6 +309,7 @@ pub(super) fn place(context: Placement<'_>) -> Option<u32> {
 fn neighbor_shape(query: NeighborShape<'_>) -> Option<u32> {
     if let Some(state) = crate::crops::ropes::neighbor_shape(&query)
         .or_else(|| crate::tatami::neighbor_shape(&query))
+        .or_else(|| crate::wild::neighbor_shape(&query))
     {
         return Some(state);
     }
@@ -365,13 +372,20 @@ fn gate_sound(world: World<'_>, pos: Pos, open: bool, player: Option<i32>) {
 }
 
 pub(super) fn use_block(args: &UseBlock<'_>) -> Option<BlockUseResult> {
-    let Variant::Gate(bits) = variant(args.state)? else {
-        return None;
-    };
+    let block = variant(args.state)?;
     if args.with_item {
         return Some(BlockUseResult::TryEmptyHand);
     }
     let player = args.player?;
+    let Variant::Gate(bits) = block else {
+        // RopeFenceBlock.useWithoutItem delegates to the native lead transfer.
+        // No held mobs: leave ordinary item use (including placement) available.
+        return HOST
+            .get()?
+            .leashes
+            .bind_fence_mobs(player, args.position, None)
+            .then_some(BlockUseResult::Success);
+    };
     let open = bits & OPEN == 0;
     let mut next = bits ^ OPEN;
     if open {
@@ -423,6 +437,36 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
                 }
             }
             _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rope_gate_outline_and_collision_match_release_shapes() {
+        for bits in 0..32 {
+            let gate = Variant::Gate(bits);
+            let (min, max_x, max_z) = if bits & 1 == 0 {
+                ([0.0, 0.0, 7.0 / 16.0], 1.0, 9.0 / 16.0)
+            } else {
+                ([7.0 / 16.0, 0.0, 0.0], 9.0 / 16.0, 1.0)
+            };
+            let outline = gate.shape(true);
+            assert_eq!(outline.len(), 1);
+            assert_eq!(outline[0].min, min);
+            assert_eq!(outline[0].max, [max_x, 14.0 / 16.0, max_z]);
+
+            let collision = gate.shape(false);
+            if bits & OPEN != 0 {
+                assert!(collision.is_empty());
+            } else {
+                assert_eq!(collision.len(), 1);
+                assert_eq!(collision[0].min, min);
+                assert_eq!(collision[0].max, [max_x, 24.0 / 16.0, max_z]);
+            }
         }
     }
 }

@@ -13,7 +13,11 @@ cmd fill 1024 199 1024 1039 199 1039 minecraft:smooth_stone
 bot physics manual
 cmd tp tester 1026.5 200.1 1026.5 0 0
 await 15 \[bot\] teleported to .*1026\.5.*1026\.5
+# Teleport arrives before the chunk. Settle the throw on the client-visible floor.
+bot expect block-within 20 1026 199 1026 minecraft:smooth_stone
+await 22 ^\[bot\] expect block ok 1026 199 1026 smooth_stone$
 bot physics-tick 10
+await 5 \[bot\] did: physics-tick 10
 cmd gamemode survival tester
 cmd summon minecraft:pillager 1026.5 200 1032.5 {Tags:["tomato_raider"],NoAI:1b,PersistenceRequired:1b}
 cmd item replace entity tester hotbar.0 with farmersdelight:rotten_tomato 2
@@ -29,19 +33,38 @@ cmd setblock 1032 201 1027 minecraft:dispenser[facing=east]
 cmd item replace block 1032 201 1027 container.0 with farmersdelight:rotten_tomato 2
 cmd setblock 1031 201 1027 minecraft:redstone_block
 await-cmd 8 data: 1$ && data get block 1032 201 1027 Items[0].count
+bot quit
+await 10 tester left the game
 cmd tick freeze
+await 10 The game is frozen
 cmd summon farmersdelight:rotten_tomato 1033 208 1033 {Motion:[0.0d,-0.05d,0.0d]}
 await-cmd 8 Test passed && execute if entity @e[type=farmersdelight:rotten_tomato,x=1033,y=208,z=1033,distance=..1]
+# A persisted ticket would start the fall again before the restart freeze.
+cmd forceload remove 1024 1024
+await 10 Unmarked chunk
+cmd save-all flush
+await 30 Saved the game
 stop
 start
 cmd tick freeze
+await 10 The game is frozen
 cmd forceload add 1024 1024
+await-cmd 20 Test passed && execute if loaded 1033 208 1033
+await-cmd 20 has the following entity data: 208(?:\.0)?d$ && data get entity @e[type=farmersdelight:rotten_tomato,x=1033,y=208,z=1033,distance=..1,limit=1] Pos[1]
+cmd tick step 1
+await-cmd 10 has the following entity data: 207\.920[0-9]+d$ && data get entity @e[type=farmersdelight:rotten_tomato,x=1033,y=208,z=1033,distance=..1,limit=1] Pos[1]
 await-cmd 20 Test passed && execute if entity @e[type=farmersdelight:rotten_tomato,x=1033,y=208,z=1033,distance=..3]
 botstart tester
 await 30 \[bot\] joined as tester
 await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/hit_raider_with_rotten_tomato=true}]
+bot particles-clear
+await 5 \[bot\] did: particles-clear
 cmd tick unfreeze
 await-cmd 12 Test passed && execute unless entity @e[type=farmersdelight:rotten_tomato,x=1033,y=208,z=1033,distance=..10]
+bot expect particle minecraft:item near 1033 200 1033 within 1 count 0 packets 12
+await 8 \[bot\] expect particle ok .*\(12 packets\)
+bot expect particle minecraft:item near 1033 200 1033 within 1 count 12 packets 0
+await 8 \[bot\] expect particle ok .*\(0 packets\)
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

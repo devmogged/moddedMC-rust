@@ -918,6 +918,21 @@ public final class Testkit implements FabricClientGameTest {
                     throw fail("ASSERTION", error.getMessage());
                 }
             }
+            if (bool(a, "geometry_bounds", false)) {
+                if (mc.player == null) throw blocked("NOT_CONNECTED", "No local player for a shape query");
+                var context = net.minecraft.world.phys.shapes.CollisionContext.of(mc.player);
+                var visual = state.getVisualShape(mc.level, pos, context);
+                var selection = state.getShape(mc.level, pos, context);
+                var collision = state.getCollisionShape(mc.level, pos, context);
+                java.util.function.Function<net.minecraft.world.phys.shapes.VoxelShape, List<Double>> bounds = shape -> {
+                    if (shape.isEmpty()) return List.of();
+                    var b = shape.bounds();
+                    return List.of(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ);
+                };
+                result.add("shape_bounds", Wire.object("visual", bounds.apply(visual),
+                        "visual_boxes", visual.toAabbs().size(), "selection", bounds.apply(selection),
+                        "collision", bounds.apply(collision)));
+            }
             if (bool(a, "terrain_quads", false)) {
                 // Observe emitted terrain quads, including companion suppression,
                 // instead of merely inspecting the carrier's baked model.

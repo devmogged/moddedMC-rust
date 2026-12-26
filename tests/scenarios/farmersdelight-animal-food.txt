@@ -1,17 +1,18 @@
-# Feeding heals and buffs tamed animals, rejecting otherwise eligible wild animals.
+# Only tamed animals get the release's heal and buffs. Wild wolves still accept vanilla meat.
 mods target\mods\farmersdelight.mmc
 start
 expect registered content item farmersdelight:horse_feed
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1026 104 1026
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+await 10 Successfully filled 49 block
+cmd fill 1024 105 1024 1030 108 1030 minecraft:air
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 1026.5 105 1026.5
-wait 2
-cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
-await 10 Successfully filled 49 block
-cmd fill 1024 105 1024 1030 108 1030 minecraft:air
+await 10 \[bot\] teleported to .*1026\.5.*1026\.5
 cmd summon minecraft:horse 1025.5 105 1025.5 {Tags:["fd_wild_horse"],NoAI:1b,Health:8f}
 cmd summon minecraft:horse 1027.5 105 1025.5 {Tags:["fd_tame_horse"],Tame:1b,NoAI:1b,Health:8f}
 cmd attribute @e[tag=fd_tame_horse,limit=1] minecraft:max_health base set 24
@@ -31,11 +32,23 @@ wait 0.5
 bot use-entity minecraft:horse 1027.5 105 1025.5 main
 await-cmd 5 Found 1 matching item && clear tester farmersdelight:horse_feed 0
 await-cmd 5 ^Test passed && execute if entity @e[tag=fd_tame_horse,nbt={Health:24f,active_effects:[{id:"minecraft:speed",amplifier:1b},{id:"minecraft:jump_boost"}]}]
-cmd item replace entity tester weapon.mainhand with farmersdelight:dog_food 2
+# DogFoodEvent passes an untamed wolf through to vanilla. Dog food is in
+# minecraft:meat, so an adult wolf can use one portion to enter love mode.
+cmd item replace entity tester weapon.mainhand with farmersdelight:dog_food 3
 await 6 Replaced a slot on tester with \[Dog Food\]
+await-cmd 5 Found 3 matching item && clear tester farmersdelight:dog_food 0
 bot use-entity minecraft:wolf 1025.5 105 1027.5 main
+await-cmd 8 has the following entity data: [1-9][0-9]*$ && data get entity @e[tag=fd_wild_wolf,limit=1] InLove
 await-cmd 5 Found 2 matching item && clear tester farmersdelight:dog_food 0
-await-cmd 5 ^Test passed && execute if entity @e[tag=fd_wild_wolf,nbt={Health:4f}]
+await-cmd 5 No items were found && clear tester minecraft:bowl 0
+await-cmd 5 ^Test passed && execute if entity @e[tag=fd_wild_wolf,nbt={Health:4f}] unless data entity @e[tag=fd_wild_wolf,limit=1] active_effects[0]
+# A second click during love mode cannot consume another portion or apply the tamed-only effects.
+bot use-entity minecraft:wolf 1025.5 105 1027.5 main
+await 8 \[bot\] did: use-entity minecraft:wolf 1025\.5
+wait 0.5
+await-cmd 5 Found 2 matching item && clear tester farmersdelight:dog_food 0
+await-cmd 5 ^Test passed && execute if entity @e[tag=fd_wild_wolf,nbt={Health:4f}] unless data entity @e[tag=fd_wild_wolf,limit=1] active_effects[0]
+await-cmd 5 No items were found && clear tester minecraft:bowl 0
 bot use-entity minecraft:wolf 1027.5 105 1027.5 main
 await-cmd 5 Found 1 matching item && clear tester farmersdelight:dog_food 0
 await-cmd 5 Found 1 matching item && clear tester minecraft:bowl 0

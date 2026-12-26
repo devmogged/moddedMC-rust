@@ -3,18 +3,23 @@
 mods target\mods\farmersdelight.mmc
 start
 expect registered content block farmersdelight:(carrot|potato|beetroot)_crate
-expect Loaded built-in datapack 'mod/farmersdelight': 68 recipe\(s\), 19 loot table\(s\), 49 tag\(s\)
+expect Loaded built-in datapack 'mod/farmersdelight': 179 recipe\(s\), 123 loot table\(s\), 201 tag\(s\), 218 advancement\(s\), 0 function\(s\)
+cmd forceload add 1020 1018 1032 1030
+await-cmd 30 Test passed && execute if loaded 1020 100 1018
+await-cmd 30 Test passed && execute if loaded 1032 100 1018
+await-cmd 30 Test passed && execute if loaded 1020 100 1030
+await-cmd 30 Test passed && execute if loaded 1032 100 1030
+cmd fill 1020 99 1018 1030 105 1030 minecraft:air
+cmd setblock 1025 100 1023 minecraft:stone
+cmd fill 1025 99 1025 1027 99 1025 minecraft:stone
+await-cmd 8 Test passed && execute if block 1025 100 1023 minecraft:stone
 botstart tester
-wait 3
-expect \[bot\] fetched content resource pack SHA-1 [0-9a-f]{40}
-expect \[bot\] joined as tester
+await 30 \[bot\] fetched content resource pack SHA-1 [0-9a-f]{40}
+await 30 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd tp tester 1025.5 101 1023.5 0 90
-wait 3
-cmd fill 1020 99 1018 1030 105 1030 minecraft:air
-cmd fill 1025 99 1025 1027 99 1025 minecraft:stone
-wait 1
+await 12 \[bot\] teleported to .*1025\.5.*1023\.5
 cmd item replace entity tester weapon.mainhand with farmersdelight:carrot_crate
 wait 0.5
 bot use 1025 99 1025

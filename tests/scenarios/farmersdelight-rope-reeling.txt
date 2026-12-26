@@ -2,74 +2,90 @@
 mods target\mods\farmersdelight.mmc
 start
 expect registered content block farmersdelight:rope
+cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1027 302 1025
 botstart tester
-wait 4
+# Join packets can precede the server's final spawn teleport.
+await-all 45 \[bot\] joined as tester && INFO tester joined the game
+cmd op tester
 cmd gamemode spectator tester
 cmd tp tester 1025.5 300 1025.5
-wait 3
+await 20 \[bot\] teleported to .*1025\.5.*1025\.5
 cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
 cmd fill 1024 300 1024 1030 306 1030 minecraft:air
 cmd setblock 1027 304 1025 farmersdelight:rope
 cmd setblock 1027 303 1025 farmersdelight:rope
 cmd setblock 1027 302 1025 farmersdelight:rope[waterlogged=true]
+await-cmd 8 ^Test passed && execute if block 1027 302 1025 farmersdelight:rope[waterlogged=true] if block 1027 303 1025 farmersdelight:rope
+bot expect block-within 20 1027 299 1025 minecraft:stone
+await 23 ^\[bot\] expect block ok 1027 299 1025 stone$
+await-cmd 8 ^Test passed$ && execute if block 1027 304 1025 farmersdelight:rope
 cmd gamemode survival tester
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,gamemode=survival]
 cmd clear tester
 bot input sneak
-wait 0.25
 bot use 1027 304 1025 north
 bot input none
+await 8 ^\[bot\] did: input none$
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
 await-cmd 5 Test passed && execute if block 1027 302 1025 minecraft:water[level=0]
 await-cmd 5 Test passed && execute if block 1027 303 1025 farmersdelight:rope
-cmd clear tester farmersdelight:rope 0
-wait 0.5
-expect Found 1 matching item
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:rope 0
 # Put the collected rope away, since holding a rope extends rather than reels.
 cmd clear tester
 cmd give tester minecraft:cobblestone 2304
+await-cmd 8 Found 2304 matching item && clear tester minecraft:cobblestone 0
 bot input sneak
-wait 0.25
 bot use 1027 304 1025 north
 bot input none
+await 8 ^\[bot\] did: input none$
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
 await-cmd 5 Test passed && execute if block 1027 303 1025 farmersdelight:rope
-cmd clear tester farmersdelight:rope 0
-wait 0.5
-expect No items were found
+await-cmd 8 No items were found && clear tester farmersdelight:rope 0
 cmd clear tester
 cmd gamemode adventure tester
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,gamemode=adventure]
 bot input sneak
-wait 0.25
 bot use 1027 304 1025 north
 bot input none
+await 8 ^\[bot\] did: input none$
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
 await-cmd 5 Test passed && execute if block 1027 303 1025 farmersdelight:rope
 cmd gamemode creative tester
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,gamemode=creative]
 bot input sneak
-wait 0.25
 bot use 1027 304 1025 north
 bot input none
+await 8 ^\[bot\] did: input none$
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
 await-cmd 5 Test passed && execute if block 1027 303 1025 minecraft:air
-cmd clear tester farmersdelight:rope 0
-wait 0.5
-expect No items were found
+await-cmd 8 No items were found && clear tester farmersdelight:rope 0
 cmd gamemode survival tester
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,gamemode=survival]
 bot input sneak
-wait 0.25
 bot use 1027 304 1025 north
 bot input none
+await 8 ^\[bot\] did: input none$
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
 await-cmd 5 Test passed && execute if block 1027 304 1025 minecraft:air
-cmd clear tester farmersdelight:rope 0
-wait 0.5
-expect Found 1 matching item
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:rope 0
 bot quit
 stop
+
 start
 expect registered content block farmersdelight:rope
 cmd forceload add 1024 1024
 await-cmd 10 Test passed && execute if block 1027 304 1025 minecraft:air
 await-cmd 5 Test passed && execute if block 1027 302 1025 minecraft:water[level=0]
 botstart tester
-wait 4
-cmd clear tester farmersdelight:rope 0
-wait 0.5
-expect Found 1 matching item
+await-all 45 \[bot\] joined as tester && INFO tester joined the game
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:rope 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
 stop

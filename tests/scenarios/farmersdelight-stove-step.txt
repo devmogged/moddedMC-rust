@@ -15,6 +15,7 @@ cmd setblock 1025 105 1025 farmersdelight:stove[facing=north,lit=true]
 cmd setblock 1027 105 1025 farmersdelight:stove[facing=north,lit=false]
 await-cmd 8 has the following entity data: 20f && data get entity tester Health
 bot input sneak
+await 10 \[bot\] did: input sneak
 cmd tp tester 1025.5 106 1025.5
 wait 2
 await-cmd 8 has the following entity data: 20f && data get entity tester Health

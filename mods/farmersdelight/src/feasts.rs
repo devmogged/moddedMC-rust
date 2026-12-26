@@ -386,3 +386,37 @@ pub(super) fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     }
     Some(BlockUseResult::Success)
 }
+
+#[cfg(test)]
+mod portion_order_tests {
+    use super::{Feast, RICE_ROLL_MEDLEY, max_servings, portion_item};
+
+    #[test]
+    fn rice_roll_medley_indexes_remaining_servings_in_release_order() {
+        let feast = |servings| Feast {
+            kind: RICE_ROLL_MEDLEY,
+            facing: 0,
+            servings,
+        };
+        assert_eq!(max_servings(RICE_ROLL_MEDLEY), 8);
+        let order: Vec<_> = (1..=8)
+            .rev()
+            .map(|left| portion_item(feast(left)))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                Some("farmersdelight:kelp_roll_slice"),
+                Some("farmersdelight:kelp_roll_slice"),
+                Some("farmersdelight:kelp_roll_slice"),
+                Some("farmersdelight:salmon_roll"),
+                Some("farmersdelight:salmon_roll"),
+                Some("farmersdelight:salmon_roll"),
+                Some("farmersdelight:cod_roll"),
+                Some("farmersdelight:cod_roll"),
+            ]
+        );
+        assert_eq!(portion_item(feast(0)), None);
+        assert_eq!(portion_item(feast(9)), None);
+    }
+}

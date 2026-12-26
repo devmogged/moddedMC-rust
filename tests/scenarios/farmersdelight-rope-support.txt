@@ -1,0 +1,38 @@
+# The release's 2 x 1 x 2 support box touches the bottom face only. A
+# lantern can hang from the rope, but cannot stand on it like a solid post.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:rope
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1025 300 1027
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+cmd setblock 1025 302 1027 farmersdelight:rope
+cmd setblock 1027 302 1027 farmersdelight:rope
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 300 1025.5 0 0
+await 10 \[bot\] teleported to .*1026\.5.*1025\.5
+cmd item replace entity tester hotbar.0 with minecraft:lantern 2
+await-cmd 10 Found 2 matching item && clear tester minecraft:lantern 0
+bot use 1025 302 1027 down
+await-cmd 8 Test passed && execute if block 1025 301 1027 minecraft:lantern[hanging=true]
+bot use 1027 302 1027 up
+wait 0.5
+await-cmd 8 Test passed && execute if block 1027 303 1027 minecraft:air
+await-cmd 8 Found 1 matching item && clear tester minecraft:lantern 0
+# Changing the rope geometry must preserve the support underneath.
+cmd setblock 1025 302 1028 minecraft:iron_bars
+await-cmd 8 Test passed && execute if block 1025 302 1027 farmersdelight:rope[south=true] if block 1025 301 1027 minecraft:lantern[hanging=true]
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 15 Test passed && execute if block 1025 302 1027 farmersdelight:rope[south=true] if block 1025 301 1027 minecraft:lantern[hanging=true]
+cmd setblock 1025 302 1027 minecraft:air
+await-cmd 8 Test passed && execute if block 1025 301 1027 minecraft:air
+await-cmd 8 Test passed\. Count: 1 && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lantern",count:1}}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+stop

@@ -3,6 +3,7 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{CollisionBox, ContentEvent, NEIGHBOR_CHANGED},
+    block_physics,
     content::{Block, Content, Placement, State, World, WorldExtension},
     effects::{self, Effects},
     interaction::{BlockItemPlaced, BlockUseResult, UseBlock, UseOnBlock, UseResult},
@@ -46,6 +47,7 @@ static STATES: OnceLock<States> = OnceLock::new();
 const MUSHROOMS: [&str; 2] = ["minecraft:brown_mushroom", "minecraft:red_mushroom"];
 
 pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
+    block_physics::require()?;
     for extension in [
         WorldExtension::SkyLight,
         WorldExtension::RawBrightness,
@@ -118,6 +120,10 @@ pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
         },
         None,
     )?;
+    // The release changes the dirt copy to strength(1.2) and SoundType.CROP.
+    block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(reg, COMPOST, 1.2, 1.2, false, "minecraft:wheat")?;
     content.add_block(
         reg,
         &Block {
@@ -334,14 +340,14 @@ fn compost(
     if !world.read(&positions, &mut states) {
         return None;
     }
-    let chance = states
+    let activators = states
         .into_iter()
         .filter_map(block)
         .filter(|id| {
             host.tags
                 .contains("block", "farmersdelight:compost_activators", id)
         })
-        .fold(0.0, |chance, _| chance + 0.02);
+        .count();
     let wet = positions
         .iter()
         .any(|&neighbor| world.fluid_id(neighbor).as_deref() == Some("minecraft:water"));
@@ -350,16 +356,36 @@ fn compost(
             .sky_light(above(neighbor))
             .is_some_and(|light| light > 12)
     });
-    let chance = chance + if bright { 0.1 } else { 0.05 } + if wet { 0.1 } else { 0.0 };
-    if rand::rng().random::<f32>() <= chance {
-        let next = if stage == MAX_COMPOST {
-            ids.soil?
-        } else {
-            ids.compost[stage + 1]?
-        };
+    if let Some(next) =
+        compost_next_state(ids, stage, activators, bright, wet, || world.random_float())
+    {
         world.compare_transition(update(pos, next), state, None);
     }
     Some(())
+}
+
+fn compost_chance(activators: usize, bright: bool, wet: bool) -> f32 {
+    // Keep Java float rounding: each activator is added separately, then sky and water.
+    let chance = (0..activators).fold(0.0_f32, |chance, _| chance + 0.02);
+    chance + if bright { 0.1 } else { 0.05 } + if wet { 0.1 } else { 0.0 }
+}
+
+fn compost_next_state(
+    ids: &States,
+    stage: usize,
+    activators: usize,
+    bright: bool,
+    wet: bool,
+    draw: impl FnOnce() -> Option<f32>,
+) -> Option<u32> {
+    let chance = compost_chance(activators, bright, wet);
+    if draw().is_some_and(|roll| (0.0..1.0).contains(&roll) && roll <= chance) {
+        if stage == MAX_COMPOST {
+            return ids.soil;
+        }
+        return ids.compost.get(stage + 1).copied().flatten();
+    }
+    None
 }
 
 fn boost(world: World<'_>, pos: Pos, host: &Host) {
@@ -569,7 +595,7 @@ fn center(pos: Pos) -> [f64; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::allows_tilling_above;
+    use super::{MAX_COMPOST, States, allows_tilling_above, compost_chance, compost_next_state};
 
     #[test]
     fn rich_soil_tilling_checks_all_builtin_air_and_rejects_unknown_states() {
@@ -584,5 +610,67 @@ mod tests {
         ] {
             assert!(!allows_tilling_above(blocked));
         }
+    }
+
+    fn states() -> States {
+        States {
+            compost: [
+                Some(10),
+                Some(11),
+                Some(12),
+                Some(13),
+                Some(14),
+                Some(15),
+                Some(16),
+                Some(17),
+            ],
+            soil: Some(99),
+            farmland: [None; 8],
+            colonies: [[None; 4]; 2],
+        }
+    }
+
+    #[test]
+    fn compost_draw_is_inclusive_and_advances_only_the_expected_state() {
+        let states = states();
+        let mut calls = 0;
+        let next = compost_next_state(&states, 2, 0, false, false, || {
+            calls += 1;
+            Some(0.05)
+        });
+        assert_eq!(next, Some(13));
+        assert_eq!(calls, 1);
+        let above_threshold = f32::from_bits(0.05_f32.to_bits() + 1);
+        assert_eq!(
+            compost_next_state(&states, 2, 0, false, false, || Some(above_threshold)),
+            None
+        );
+        for roll in [None, Some(f32::NAN), Some(-0.01), Some(1.0)] {
+            assert_eq!(
+                compost_next_state(&states, 2, 0, false, false, || roll),
+                None
+            );
+        }
+        assert_eq!(
+            compost_next_state(&states, MAX_COMPOST, 0, false, false, || Some(0.05)),
+            Some(99)
+        );
+    }
+
+    #[test]
+    fn compost_water_sky_and_neighbor_activators_are_separate_terms() {
+        let states = states();
+        assert_eq!(compost_chance(0, false, false), 0.05);
+        assert_eq!(compost_chance(0, true, false), 0.1);
+        assert_eq!(compost_chance(0, true, true), 0.1_f32 + 0.1);
+        let at_activator = || Some(0.065);
+        assert_eq!(
+            compost_next_state(&states, 2, 0, false, false, at_activator),
+            None
+        );
+        assert_eq!(
+            compost_next_state(&states, 2, 1, false, false, at_activator),
+            Some(13)
+        );
     }
 }

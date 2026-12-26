@@ -48,13 +48,13 @@ public final class LogicalBlockShapes {
     private static final int MAX_PACKET = HEADER + SECTION_VOLUME * ENTRY_BYTES;
 
     record Shape(BlockState carrier, VoxelShape outline, VoxelShape collision,
-                 VoxelShape playerCollision, Block miningMaterial, Double playerRestitution) {}
+                 VoxelShape playerCollision, Block miningMaterial, Double playerRestitution, VoxelShape camera) {}
     record Catalog(Map<Integer, Shape> shapes, Map<Integer, BlockState> terrainOverrides,
                    Set<Integer> fixedTripwire, Set<BlockState> miningCarriers) {
         static final Catalog EMPTY = new Catalog(Map.of(), Map.of(), Set.of(), Set.of());
     }
     record ShapePair(VoxelShape outline, VoxelShape collision, VoxelShape playerCollision,
-                     Double playerRestitution) {}
+                     Double playerRestitution, VoxelShape camera) {}
     record Section(int x, int y, int z) {}
     record Update(Section section, boolean replace, Map<Integer, Integer> states) {}
 
@@ -198,6 +198,12 @@ public final class LogicalBlockShapes {
         return shape == null ? null : collision ? shape.collision : shape.outline;
     }
 
+    /** Position-scoped; ordinary blocks on the same wire keep their existing camera geometry. */
+    public static VoxelShape visualOrCollision(BlockState carrier, BlockGetter world, BlockPos pos) {
+        var shape = lookupShape(carrier, world, pos);
+        return shape == null ? null : shape.camera != null ? shape.camera : shape.collision;
+    }
+
     /** Select contextual movement geometry without a second logical state lookup. */
     public static VoxelShape movementCollision(BlockState carrier, BlockGetter world, BlockPos pos, boolean player) {
         var shape = lookupShape(carrier, world, pos);
@@ -301,7 +307,8 @@ public final class LogicalBlockShapes {
                         boxes(definition.getAsJsonArray("collision")),
                         definition.has("player_collision")
                                 ? boxes(definition.getAsJsonArray("player_collision"), 0.0, 1.0) : null,
-                        restitution(definition.get("player_restitution")));
+                        restitution(definition.get("player_restitution")),
+                        definition.has("camera") ? boxes(definition.getAsJsonArray("camera"), 0, 1) : null);
             }
             var mining = miningIds(catalog, "chest_mining", entries.size());
             var woodMining = miningWires(catalog, "dual_tool_wood_mining", entries.size());
@@ -333,7 +340,7 @@ public final class LogicalBlockShapes {
                 };
                 if (material != null) miningCarriers.add(carrier);
                 result.put(id, new Shape(carrier, shape.outline, shape.collision, shape.playerCollision,
-                        material, shape.playerRestitution));
+                        material, shape.playerRestitution, shape.camera));
             }
             if (!mining.isEmpty() || !woodMining.isEmpty() || !dispenserMining.isEmpty() || !brewingMining.isEmpty())
                 throw new IOException("Unknown logical mining state");

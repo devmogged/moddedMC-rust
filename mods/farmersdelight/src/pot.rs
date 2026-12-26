@@ -1704,3 +1704,53 @@ fn extract_slot(take: Take<'_>, maximum: u32, simulate: bool) -> Option<Vec<u8>>
     }
     Some(item)
 }
+
+#[cfg(test)]
+mod portable_serving_tests {
+    use super::{DATA_KEY, ID, PortableMeal, Stack, Value, serve_portable};
+
+    #[test]
+    fn serving_requires_the_saved_container_and_preserves_unrelated_components() {
+        let mut meal = Stack::plain("farmersdelight:beef_stew").with_count(2);
+        meal.custom_fields_mut()
+            .unwrap()
+            .insert("fixture_meal".into(), Value::Int(37));
+        let payload = PortableMeal {
+            meal,
+            container: Some(Stack::plain("minecraft:bowl")),
+        };
+        let mut pot = Stack::plain(ID);
+        let fields = pot.custom_fields_mut().unwrap();
+        fields.insert("fixture_pot".into(), Value::Int(57));
+        fields.insert(DATA_KEY.into(), fastnbt::to_value(payload).unwrap());
+        let original = pot.bytes().unwrap();
+
+        assert!(
+            serve_portable(Stack::read(&original).unwrap(), "minecraft:glass_bottle").is_none()
+        );
+        let (first, remainder) =
+            serve_portable(Stack::read(&original).unwrap(), "minecraft:bowl").unwrap();
+        let after_first = Stack::read(&remainder).unwrap();
+        let left: PortableMeal =
+            fastnbt::from_value(after_first.custom_field(DATA_KEY).unwrap()).unwrap();
+        assert_eq!(left.meal.count, 1);
+        assert_eq!(
+            after_first.custom_field("fixture_pot"),
+            Some(&Value::Int(57))
+        );
+
+        let (second, remainder) = serve_portable(after_first, "minecraft:bowl").unwrap();
+        for serving in [first, second] {
+            let serving = Stack::read(&serving).unwrap();
+            assert_eq!(serving.id, "farmersdelight:beef_stew");
+            assert_eq!(serving.count, 1);
+            assert_eq!(serving.custom_field("fixture_meal"), Some(&Value::Int(37)));
+        }
+        let empty = Stack::read(&remainder).unwrap();
+        assert_eq!(empty.id, ID);
+        assert_eq!(empty.count, 1);
+        assert!(empty.custom_field(DATA_KEY).is_none());
+        assert_eq!(empty.custom_field("fixture_pot"), Some(&Value::Int(57)));
+        assert!(serve_portable(empty, "minecraft:bowl").is_none());
+    }
+}

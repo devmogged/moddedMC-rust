@@ -3,24 +3,31 @@
 # (8 sticks and canvas), and scaffolding (6 bamboo and canvas).
 mods target\mods\farmersdelight.mmc
 start
-expect Loaded built-in datapack 'mod/farmersdelight': 68 recipe\(s\), 19 loot table\(s\), 49 tag\(s\)
+expect Loaded built-in datapack 'mod/farmersdelight': 179 recipe\(s\), 123 loot table\(s\), 201 tag\(s\), 218 advancement\(s\), 0 function\(s\)
+cmd forceload add 1020 1018 1032 1030
+await-cmd 30 Test passed && execute if loaded 1020 100 1018
+await-cmd 30 Test passed && execute if loaded 1032 100 1018
+await-cmd 30 Test passed && execute if loaded 1020 100 1030
+await-cmd 30 Test passed && execute if loaded 1032 100 1030
+cmd fill 1020 99 1018 1030 105 1030 minecraft:air
+cmd setblock 1025 100 1023 minecraft:stone
+cmd setblock 1025 100 1025 minecraft:crafting_table
+await-cmd 8 Test passed && execute if block 1025 100 1023 minecraft:stone
 botstart tester
-wait 3
-expect \[bot\] joined as tester
+await 30 \[bot\] joined as tester
 cmd op tester
 cmd gamemode survival tester
 cmd tp tester 1025.5 101 1023.5 0 90
-wait 3
-cmd fill 1020 99 1018 1030 105 1030 minecraft:air
-cmd setblock 1025 100 1025 minecraft:crafting_table
-wait 1
+await 12 \[bot\] teleported to .*1025\.5.*1023\.5
 # Four straw make one canvas.
 cmd item replace entity tester hotbar.0 with farmersdelight:straw 4
 wait 0.5
 bot use 1025 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 37 farmersdelight:straw 4
+await 10 expect inventory ok slot 37 farmersdelight:straw 4
 bot inventory-click 37 left
-wait 0.5
+bot expect inventory-within 8 cursor farmersdelight:straw 4
+await 10 expect inventory ok cursor farmersdelight:straw 4
 bot inventory-click 1 right
 wait 0.25
 bot inventory-click 2 right
@@ -28,64 +35,62 @@ wait 0.25
 bot inventory-click 4 right
 wait 0.25
 bot inventory-click 5 right
-wait 0.25
+bot expect inventory-within 8 slot 0 farmersdelight:canvas 1
+await 10 expect inventory ok slot 0 farmersdelight:canvas 1
 bot inventory-click 0 shift-left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
 bot inventory-close
-wait 0.5
-cmd clear tester farmersdelight:canvas 0
-wait 0.5
-expect Found 1 matching item
-cmd clear tester farmersdelight:straw 0
-wait 0.5
-expect No items were found
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:canvas 0
+await-cmd 8 No items were found && clear tester farmersdelight:straw 0
 cmd clear tester farmersdelight:canvas 1
-wait 0.5
-expect Removed 1
+await 8 Removed 1
 # Three paper and canvas make one book.
 cmd item replace entity tester hotbar.0 with minecraft:paper 3
 wait 0.5
 cmd item replace entity tester hotbar.1 with farmersdelight:canvas 1
 wait 0.5
 bot use 1025 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 37 minecraft:paper 3
+await 10 expect inventory ok slot 37 paper 3
 bot inventory-click 37 left
-wait 0.5
+bot expect inventory-within 8 cursor minecraft:paper 3
+await 10 expect inventory ok cursor paper 3
 bot inventory-click 1 right
 wait 0.25
 bot inventory-click 2 right
 wait 0.25
 bot inventory-click 3 right
-wait 0.25
+bot expect inventory-within 8 slot 3 minecraft:paper 1
+await 10 expect inventory ok slot 3 paper 1
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
 bot inventory-click 38 left
-wait 0.5
+bot expect inventory-within 8 cursor farmersdelight:canvas 1
+await 10 expect inventory ok cursor farmersdelight:canvas 1
 bot inventory-click 4 left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:book 1
+await 10 expect inventory ok slot 0 book 1
 bot inventory-click 0 shift-left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
 bot inventory-close
-wait 0.5
-cmd clear tester minecraft:book 0
-wait 0.5
-expect Found 1 matching item
-cmd clear tester minecraft:paper 0
-wait 0.5
-expect No items were found
-cmd clear tester farmersdelight:canvas 0
-wait 0.5
-expect No items were found
+await-cmd 8 Found 1 matching item && clear tester minecraft:book 0
+await-cmd 8 No items were found && clear tester minecraft:paper 0
+await-cmd 8 No items were found && clear tester farmersdelight:canvas 0
 cmd clear tester minecraft:book 1
-wait 0.5
-expect Removed 1
+await 8 Removed 1
 # Eight sticks and canvas make one painting.
 cmd item replace entity tester hotbar.0 with minecraft:stick 8
 wait 0.5
 cmd item replace entity tester hotbar.1 with farmersdelight:canvas 1
 wait 0.5
 bot use 1025 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 37 minecraft:stick 8
+await 10 expect inventory ok slot 37 stick 8
 bot inventory-click 37 left
-wait 0.5
+bot expect inventory-within 8 cursor minecraft:stick 8
+await 10 expect inventory ok cursor stick 8
 bot inventory-click 1 right
 wait 0.25
 bot inventory-click 2 right
@@ -101,36 +106,36 @@ wait 0.25
 bot inventory-click 8 right
 wait 0.25
 bot inventory-click 9 right
-wait 0.25
+bot expect inventory-within 8 slot 9 minecraft:stick 1
+await 10 expect inventory ok slot 9 stick 1
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
 bot inventory-click 38 left
-wait 0.5
+bot expect inventory-within 8 cursor farmersdelight:canvas 1
+await 10 expect inventory ok cursor farmersdelight:canvas 1
 bot inventory-click 5 left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:painting 1
+await 10 expect inventory ok slot 0 painting 1
 bot inventory-click 0 shift-left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
 bot inventory-close
-wait 0.5
-cmd clear tester minecraft:painting 0
-wait 0.5
-expect Found 1 matching item
-cmd clear tester minecraft:stick 0
-wait 0.5
-expect No items were found
-cmd clear tester farmersdelight:canvas 0
-wait 0.5
-expect No items were found
+await-cmd 8 Found 1 matching item && clear tester minecraft:painting 0
+await-cmd 8 No items were found && clear tester minecraft:stick 0
+await-cmd 8 No items were found && clear tester farmersdelight:canvas 0
 cmd clear tester minecraft:painting 1
-wait 0.5
-expect Removed 1
+await 8 Removed 1
 # Six bamboo and canvas make six scaffolding.
 cmd item replace entity tester hotbar.0 with minecraft:bamboo 6
 wait 0.5
 cmd item replace entity tester hotbar.1 with farmersdelight:canvas 1
 wait 0.5
 bot use 1025 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 37 minecraft:bamboo 6
+await 10 expect inventory ok slot 37 bamboo 6
 bot inventory-click 37 left
-wait 0.5
+bot expect inventory-within 8 cursor minecraft:bamboo 6
+await 10 expect inventory ok cursor bamboo 6
 bot inventory-click 1 right
 wait 0.25
 bot inventory-click 3 right
@@ -142,27 +147,25 @@ wait 0.25
 bot inventory-click 7 right
 wait 0.25
 bot inventory-click 9 right
-wait 0.25
+bot expect inventory-within 8 slot 9 minecraft:bamboo 1
+await 10 expect inventory ok slot 9 bamboo 1
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
 bot inventory-click 38 left
-wait 0.5
+bot expect inventory-within 8 cursor farmersdelight:canvas 1
+await 10 expect inventory ok cursor farmersdelight:canvas 1
 bot inventory-click 2 left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:scaffolding 6
+await 10 expect inventory ok slot 0 scaffolding 6
 bot inventory-click 0 shift-left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
 bot inventory-close
-wait 0.5
-cmd clear tester minecraft:scaffolding 0
-wait 0.5
-expect Found 6 matching item
-cmd clear tester minecraft:bamboo 0
-wait 0.5
-expect No items were found
-cmd clear tester farmersdelight:canvas 0
-wait 0.5
-expect No items were found
+await-cmd 8 Found 6 matching item && clear tester minecraft:scaffolding 0
+await-cmd 8 No items were found && clear tester minecraft:bamboo 0
+await-cmd 8 No items were found && clear tester farmersdelight:canvas 0
 cmd clear tester minecraft:scaffolding 6
-wait 0.5
-expect Removed 6
+await 8 Removed 6
 reject (?i)panicked|trapped|invalid definition|failed to load|\[bot\] error
 bot quit
 stop

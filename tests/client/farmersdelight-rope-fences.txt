@@ -14,7 +14,12 @@ client join
 client wait_resource_pack
 client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":22}
 client wait_chunks
-client assert_model {"pos":[-1,100,0],"expected":"farmersdelight:block/rope_fence_2"}
+# The east arm selects/collides, but the original visual shape for camera clipping is only the center post.
+client assert_model {"pos":[-1,100,0],"expected":"farmersdelight:block/rope_fence_2","geometry_bounds":true}
+client assert_result {"pointer":"/shape_bounds/visual","equals":[0.4375,0.0,0.4375,0.5625,1.0,0.5625]}
+client assert_result {"pointer":"/shape_bounds/selection","equals":[0.4375,0.0,0.4375,1.0,1.0,0.5625]}
+client assert_result {"pointer":"/shape_bounds/collision","equals":[0.4375,0.0,0.4375,1.0,1.5,0.5625]}
+client assert_result {"pointer":"/shape_bounds/visual_boxes","equals":1}
 client assert_model {"pos":[1,100,0],"expected":"farmersdelight:block/rope_fence_8"}
 client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/rope_fence_gate"}
 client screenshot {"name":"rope-gate-closed","hide_hud":true}

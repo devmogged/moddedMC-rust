@@ -2,106 +2,109 @@
 # Source uses shaped lead and shapeless packed mud/paper; assert inputs consumed.
 mods target\mods\farmersdelight.mmc
 start
-expect Loaded built-in datapack 'mod/farmersdelight': 68 recipe\(s\), 19 loot table\(s\), 49 tag\(s\)
+expect Loaded built-in datapack 'mod/farmersdelight': 179 recipe\(s\), 123 loot table\(s\), 201 tag\(s\), 218 advancement\(s\), 0 function\(s\)
+cmd forceload add 1020 1018 1032 1030
+await-cmd 30 Test passed && execute if loaded 1020 100 1018
+await-cmd 30 Test passed && execute if loaded 1032 100 1018
+await-cmd 30 Test passed && execute if loaded 1020 100 1030
+await-cmd 30 Test passed && execute if loaded 1032 100 1030
+cmd fill 1020 99 1018 1030 105 1030 minecraft:air
+cmd setblock 1025 100 1023 minecraft:stone
+cmd setblock 1025 100 1025 minecraft:crafting_table
+await-cmd 8 Test passed && execute if block 1025 100 1023 minecraft:stone if block 1025 100 1025 minecraft:crafting_table
 botstart tester
-wait 3
-expect \[bot\] joined as tester
+await 30 \[bot\] joined as tester
 cmd op tester
 cmd gamemode survival tester
 cmd tp tester 1025.5 101 1023.5 0 90
-wait 3
-cmd fill 1020 99 1018 1030 105 1030 minecraft:air
-cmd setblock 1025 100 1025 minecraft:crafting_table
-wait 1
+await 12 \[bot\] teleported to .*1025\.5.*1023\.5
 # Shape: ss_, ss_, __s: five straw produce one lead.
 cmd item replace entity tester hotbar.0 with farmersdelight:straw 5
-wait 0.5
 bot use 1025 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 37 farmersdelight:straw 5
+await 10 ^\[bot\] expect inventory ok slot 37 farmersdelight:straw 5$
 bot inventory-click 37 left
-wait 0.5
+bot expect inventory-within 8 cursor farmersdelight:straw 5
 bot inventory-click 1 right
-wait 0.25
+bot expect inventory-within 8 slot 1 farmersdelight:straw 1
 bot inventory-click 2 right
-wait 0.25
+bot expect inventory-within 8 slot 2 farmersdelight:straw 1
 bot inventory-click 4 right
-wait 0.25
+bot expect inventory-within 8 slot 4 farmersdelight:straw 1
 bot inventory-click 5 right
-wait 0.25
+bot expect inventory-within 8 slot 5 farmersdelight:straw 1
 bot inventory-click 9 right
-wait 0.25
+bot expect inventory-within 8 slot 9 farmersdelight:straw 1
+bot expect inventory-within 8 cursor minecraft:air 0
+bot expect inventory-within 8 slot 0 minecraft:lead 1
+await 10 ^\[bot\] expect inventory ok slot 0 lead 1$
 bot inventory-click 0 shift-left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 ^\[bot\] expect inventory ok slot 0 air 0$
 bot inventory-close
-wait 0.5
-cmd clear tester minecraft:lead 0
-wait 0.5
-expect Found 1 matching item
-cmd clear tester farmersdelight:straw 0
-wait 0.5
-expect No items were found
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 8 Found 1 matching item && clear tester minecraft:lead 0
+await-cmd 8 No items were found && clear tester farmersdelight:straw 0
 cmd clear tester minecraft:lead 1
-wait 0.5
-expect Removed 1
+await 8 Removed 1
+
 # One straw plus two mud blocks produce two packed mud.
 cmd item replace entity tester hotbar.0 with farmersdelight:straw 1
-wait 0.5
 cmd item replace entity tester hotbar.1 with minecraft:mud 2
-wait 0.5
 bot use 1025 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 37 farmersdelight:straw 1
+await 10 ^\[bot\] expect inventory ok slot 37 farmersdelight:straw 1$
+bot expect inventory-within 8 slot 38 minecraft:mud 2
+await 10 ^\[bot\] expect inventory ok slot 38 mud 2$
 bot inventory-click 37 left
-wait 0.5
+bot expect inventory-within 8 cursor farmersdelight:straw 1
 bot inventory-click 1 right
-wait 0.25
+bot expect inventory-within 8 slot 1 farmersdelight:straw 1
 bot inventory-click 38 left
-wait 0.5
+bot expect inventory-within 8 cursor minecraft:mud 2
 bot inventory-click 2 right
-wait 0.25
+bot expect inventory-within 8 slot 2 minecraft:mud 1
 bot inventory-click 3 right
-wait 0.25
+bot expect inventory-within 8 slot 3 minecraft:mud 1
+bot expect inventory-within 8 cursor minecraft:air 0
+bot expect inventory-within 8 slot 0 minecraft:packed_mud 2
+await 10 ^\[bot\] expect inventory ok slot 0 packed_mud 2$
 bot inventory-click 0 shift-left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 ^\[bot\] expect inventory ok slot 0 air 0$
 bot inventory-close
-wait 0.5
-cmd clear tester minecraft:packed_mud 0
-wait 0.5
-expect Found 2 matching item
-cmd clear tester farmersdelight:straw 0
-wait 0.5
-expect No items were found
-cmd clear tester minecraft:mud 0
-wait 0.5
-expect No items were found
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 8 Found 2 matching item && clear tester minecraft:packed_mud 0
+await-cmd 8 No items were found && clear tester farmersdelight:straw 0
+await-cmd 8 No items were found && clear tester minecraft:mud 0
 cmd clear tester minecraft:packed_mud 2
-wait 0.5
-expect Removed 2
+await 8 Removed 2
+
 # Three tree bark items yield one vanilla paper.
 cmd item replace entity tester hotbar.0 with farmersdelight:tree_bark 3
-wait 0.5
 bot use 1025 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 37 farmersdelight:tree_bark 3
+await 10 ^\[bot\] expect inventory ok slot 37 farmersdelight:tree_bark 3$
 bot inventory-click 37 left
-wait 0.5
+bot expect inventory-within 8 cursor farmersdelight:tree_bark 3
 bot inventory-click 1 right
-wait 0.25
+bot expect inventory-within 8 slot 1 farmersdelight:tree_bark 1
 bot inventory-click 2 right
-wait 0.25
+bot expect inventory-within 8 slot 2 farmersdelight:tree_bark 1
 bot inventory-click 3 right
-wait 0.25
+bot expect inventory-within 8 slot 3 farmersdelight:tree_bark 1
+bot expect inventory-within 8 cursor minecraft:air 0
+bot expect inventory-within 8 slot 0 minecraft:paper 1
+await 10 ^\[bot\] expect inventory ok slot 0 paper 1$
 bot inventory-click 0 shift-left
-wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 ^\[bot\] expect inventory ok slot 0 air 0$
 bot inventory-close
-wait 0.5
-cmd clear tester minecraft:paper 0
-wait 0.5
-expect Found 1 matching item
-cmd clear tester farmersdelight:tree_bark 0
-wait 0.5
-expect No items were found
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 8 Found 1 matching item && clear tester minecraft:paper 0
+await-cmd 8 No items were found && clear tester farmersdelight:tree_bark 0
 cmd clear tester minecraft:paper 1
-wait 0.5
-expect Removed 1
+await 8 Removed 1
 reject (?i)panicked|trapped|invalid definition|failed to load|\[bot\] error
 bot quit
 stop
