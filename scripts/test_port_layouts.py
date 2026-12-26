@@ -872,3 +872,68 @@ class PhysicalBankPairTest(JavaFixture):
         with self.assertRaisesRegex(ValueError, "without changing width"):
             port_layouts.select(resized, {"constructor_widths": {"BASIN_SLOTS": basin}}, expected=pin)
 
+    def test_real_forge_srg_logical_banks_require_one_complete_alias_tuple(self):
+        l = port_layouts
+        classes = {
+            l.MC_ITEM: """
+                public class ItemStack {
+                    public static final ItemStack EMPTY = new ItemStack();
+                    public static final ItemStack f_41583_ = EMPTY;
+                }""",
+            l.MC_LIST: """
+                public class NonNullList<T> {
+                    public static <T> NonNullList<T> withSize(int size, T value) {
+                        return new NonNullList<>();
+                    }
+                    public static <T> NonNullList<T> m_122780_(int size, T value) {
+                        return new NonNullList<>();
+                    }
+                }""",
+            l.MC_RANDOM_CONTAINER: "public class RandomizableContainerBlockEntity {}",
+        }
+        for name, allocated, logical, empty, allocate, extra in (
+                ("Metal", 21, 21, "f_41583_", "m_122780_", ""),
+                ("Ginger", 5, 5, "f_41583_", "m_122780_", ""),
+                ("WrongWidth", 9, 10, "f_41583_", "m_122780_", ""),
+                ("Mixed", 9, 9, "EMPTY", "withSize", ""),
+                ("Ambiguous", 9, 9, "f_41583_", "m_122780_",
+                 "public int getContainerSize() { return 9; }")):
+            classes[f"trial/{name}"] = f"""
+                import net.minecraft.core.NonNullList;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
+                public class {name} extends RandomizableContainerBlockEntity {{
+                    private NonNullList<ItemStack> items = NonNullList.{allocate}({allocated}, ItemStack.{empty});
+                    public {name}() {{}}
+                    public int m_6643_() {{ return {logical}; }}
+                    public void setItems(NonNullList<ItemStack> items) {{ this.items = items; }}
+                    {extra}
+                }}"""
+        self.compile_fixture(classes)
+
+        def run(names, shadow=False):
+            policy = {"constructor_widths": {
+                name.upper() + "_SLOTS": dict(kind="logical_empty_list", field=[f"trial/{name}", "items"])
+                for name in names}}
+            jar = self.root / ("legacy-" + "-".join(names) + ("-shadow" if shadow else "") + ".jar")
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr("fabric.mod.json", '{"id":"trial","version":"1"}')
+                owners = [f"trial/{name}" for name in names]
+                if shadow:
+                    owners.append(l.MC_LIST)
+                for owner in owners:
+                    path = owner + ".class"
+                    archive.write(self.root / path, path)
+            return l.select(jar, policy, expected=hashlib.sha256(jar.read_bytes()).hexdigest())
+
+        chosen = run(["Metal", "Ginger"])
+        self.assertEqual(chosen["constructor_widths"], dict(METAL_SLOTS=21, GINGER_SLOTS=5))
+        for name, width in chosen["constructor_widths"].items():
+            self.assertIn(f"pub(crate) const {name}: usize = {width};".encode(), l.module(chosen))
+        for name, message in (("WrongWidth", "differ"), ("Mixed", "allocation or owning receiver"),
+                              ("Ambiguous", "one literal logical container size")):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, message):
+                run([name])
+        with self.assertRaisesRegex(ValueError, "shadows a selected inventory dependency"):
+            run(["Metal"], shadow=True)
+

@@ -4512,6 +4512,16 @@ class PersistedModules(JavaFixture):
                     void branchScalar(CompoundTag tag) { if (window) tag.putInt("Measure", height); }
                     void computedScalar(CompoundTag tag) { tag.putInt("Measure", height + 1); }
                     void duplicateScalar(CompoundTag tag) { tag.putInt("Measure", height); tag.putInt("Other", height); }
+                    void loadView(CompoundTag nbt) {
+                        height = nbt.getInt("HEIGHT_KEY");
+                        seed = nbt.getLong("Seed");
+                        window = nbt.getBoolean("Window");
+                    }
+                    void saveView(CompoundTag nbt) {
+                        nbt.putInt("HEIGHT_KEY", height);
+                        nbt.putLong("Seed", seed);
+                        nbt.putBoolean("Window", window);
+                    }
                     void load(CompoundTag nbt) {
                         if (controller()) {
                             window = nbt.getBoolean("Window");
@@ -4760,6 +4770,44 @@ class PersistedModules(JavaFixture):
             port_blocks.select_saved_fields(jar, dict(rule, read=["probe", read],
                 scalar_action=["trial/Machine$Mode", "EXECUTE"]), expected=self.sha(jar))
 
+    def test_optional_scalar_reader_preserves_absent_and_malformed_boundaries(self):
+        jar = self.fixture_jar("optional-presence")
+        digest = self.sha(jar)
+        read = "(Ltrial/Machine;Lnet/minecraft/world/level/storage/ValueInput;)V"
+        write = "(Lnet/minecraft/world/level/storage/ValueOutput;J)V"
+        field = {"name": "charge", "missing": "required", "expose_key": True}
+        rule = dict(owner=self.owner, read=["optional", read], write=["store", write], scalar_codec="J",
+                    map="HashMap", fields={"measure": field})
+        base = port_blocks.saved_module(port_blocks.select_saved_fields(jar, rule, expected=digest), rule)
+        optional = dict(rule, fields={"measure": dict(field, optional_read=True)})
+        chosen = port_blocks.select_saved_fields(jar, optional, expected=digest)
+        self.assertTrue(chosen["charge"]["optional_read"])
+        body = port_blocks.saved_module(chosen, optional)
+        extra = (
+            '\n'
+            '    pub(crate) fn read_optional(nbt: &HashMap<String, Value>) -> Option<Option<Self>> {\n'
+            '        if nbt.contains_key(CHARGE_KEY) {\n'
+            '            Self::read(nbt).map(Some)\n'
+            '        } else {\n'
+            '            Some(None)\n'
+            '        }\n'
+            '    }\n'
+        ).encode()
+        self.assertEqual(body.count(extra), 1)
+        self.assertEqual(body.replace(extra, b""), base)
+        invalid = [
+            dict(optional, fields={"measure": dict(field, missing="zero", optional_read=True)}),
+            dict(optional, fields={"measure": dict(field, optional_read="true")}),
+            self.contract(optional_read=True),
+        ]
+        for policy in invalid:
+            with self.subTest(policy=policy), self.assertRaises(ValueError):
+                port_blocks.select_saved_fields(jar, policy, expected=digest)
+        compound = dict(optional, scalar_codec="I", read=["readScalar", self.signature],
+                        write=["writeScalar", self.signature])
+        with self.assertRaisesRegex(ValueError, "released optional input"):
+            port_blocks.select_saved_fields(jar, compound, expected=digest)
+
     def test_named_profiles_preserve_base_codec_and_reject_nested_policy(self):
         jar = self.fixture_jar("profile")
         base = self.contract()
@@ -4775,6 +4823,64 @@ class PersistedModules(JavaFixture):
         for profiles in ({"match": base}, {"nested": options}):
             with self.assertRaises(ValueError):
                 port_blocks.select_saved_fields(jar, dict(base, profiles=profiles), expected=digest)
+
+    def test_serde_record_profile_and_exact_existing_emitter(self):
+        import sys
+
+        jar = self.fixture_jar("serde")
+        digest = self.sha(jar)
+        base = self.contract()
+        serde = dict(owner=self.owner, read=["loadView", self.signature], write=["saveView", self.signature],
+                     map="serde", fields={"height": {"name": "strength", "missing": "zero"},
+                                          "seed": {"name": "timer", "missing": "zero"}})
+        original = port_blocks.saved_module(port_blocks.select_saved_fields(jar, base, expected=digest), base)
+        policy = dict(base, profiles={"lever": serde})
+        generated = port_blocks.saved_module(port_blocks.select_saved_fields(jar, policy, expected=digest), policy)
+        self.assertTrue(generated.startswith(original))
+        self.assertEqual(generated[len(original):], (
+            '\n'
+            'pub(crate) mod lever {\n'
+            '    use serde::{Deserialize, Serialize};\n'
+            '\n'
+            '    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n'
+            '    #[serde(default)]\n'
+            '    pub(crate) struct SavedFields {\n'
+            '        #[serde(rename = "Height")]\n'
+            '        pub(crate) strength: i32,\n'
+            '        #[serde(rename = "Seed")]\n'
+            '        pub(crate) timer: i64,\n'
+            '    }\n'
+            '}\n'
+        ).encode())
+        for replacement in ({"missing": "required"}, {"access": "take"}, {"setter": True}, {"expose_key": True}):
+            fields = {**serde["fields"], "height": {**serde["fields"]["height"], **replacement}}
+            with self.subTest(replacement=replacement), self.assertRaises(ValueError):
+                port_blocks.select_saved_fields(jar, dict(serde, fields=fields), expected=digest)
+        with self.assertRaisesRegex(ValueError, "direct unguarded"):
+            port_blocks.select_saved_fields(jar, dict(serde, guard="controller"), expected=digest)
+        with self.assertRaisesRegex(ValueError, "signed integer wire types"):
+            port_blocks.select_saved_fields(jar, dict(serde, fields={"window": {"name": "window", "missing": "zero"}}),
+                                            expected=digest)
+
+        rule = self.root / "saved-rules.json"
+        rule.write_text(json.dumps(policy), encoding="utf-8")
+        script = str(Path(port_blocks.__file__).resolve())
+        args = [sys.executable, "-B", script, str(jar), "--saved-fields", str(rule)]
+        result = subprocess.run([*args, "--source-sha256", digest], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, generated)
+        for invalid in (args, [*args, "--source-sha256", "0" * 64]):
+            result = subprocess.run(invalid, capture_output=True)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertFalse(result.stdout)
+        output = self.root / "saved.rs"
+        output.write_bytes(generated)
+        result = subprocess.run([*args, "--source-sha256", digest, "--check", str(output)], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output.write_bytes(generated + b"\n")
+        result = subprocess.run([*args, "--source-sha256", digest, "--check", str(output)], capture_output=True)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertFalse(result.stdout)
 
     def test_machine_only_module_adopts_real_compiled_saved_fields_without_surveying_unowned_rules(self):
         import port_goals
