@@ -20,7 +20,7 @@ use crate::{
     COMMANDS, CONTENT, ENTITIES, MOB_AI, MOBS, ancient_guardian, dune_sentinel, endersent,
     flame_drifter, flameborn_guard, flameborn_warrior, fractured, fractured_apostle,
     frostbitten_golem, haunted_guard, haunted_knight, hovering_hurricane, lava_eater,
-    shulker_mimic, skeletosaurus, wandering_eye, warped_fungussus, wilds,
+    overgrown_colossus, shulker_mimic, skeletosaurus, wandering_eye, warped_fungussus, wilds,
 };
 
 pub const SPIKY_BUG: &str = "legendary_monsters:spiky_bug";
@@ -628,6 +628,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ if haunted_guard::owns_goal(key) => haunted_guard::goal(phase, key, world, mob),
         _ if haunted_knight::owns_goal(key) => haunted_knight::goal(phase, key, world, mob),
         _ if flameborn_guard::owns_goal(key) => flameborn_guard::goal(phase, key, world, mob),
+        _ if overgrown_colossus::owns_goal(key) => overgrown_colossus::goal(phase, key, world, mob),
         _ if crate::companions::owns_goal(key) => crate::companions::goal(phase, world, mob),
         _ => wilds::goal(phase, key, world, mob),
     }
@@ -643,6 +644,7 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
         Some(skeletosaurus::ID) => skeletosaurus::spawned_from_structure(mob, nbt),
         Some(haunted_guard::ID) => haunted_guard::spawned_from_structure(mob, nbt),
         Some(haunted_knight::ID) => haunted_knight::spawned_from_structure(mob, nbt),
+        Some(overgrown_colossus::ID) => overgrown_colossus::spawned_from_structure(mob, nbt),
         _ => {
             if let Ok(fields) = fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(nbt) {
                 match fields.get("id") {
@@ -670,6 +672,9 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
                     Some(fastnbt::Value::String(id)) if id == haunted_guard::ID => {
                         haunted_guard::spawned_from_structure(mob, nbt)
                     }
+                    Some(fastnbt::Value::String(id)) if id == overgrown_colossus::ID => {
+                        overgrown_colossus::spawned_from_structure(mob, nbt)
+                    }
                     _ => {}
                 }
             }
@@ -685,6 +690,7 @@ pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, _: &str, _: i32, _: 
         Some(frostbitten_golem::ID) => !frostbitten_golem::sleeping(mob),
         Some(shulker_mimic::ID) => !shulker_mimic::sleeping(mob),
         Some(skeletosaurus::ID) => !skeletosaurus::sleeping(mob),
+        Some(overgrown_colossus::ID) => !overgrown_colossus::sleeping(mob),
         _ => true,
     }
 }
@@ -721,6 +727,7 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32)
         Some(frostbitten_golem::ID) => frostbitten_golem::damage_allowed(world, mob, damage),
         Some(shulker_mimic::ID) => shulker_mimic::damage_allowed(mob, damage),
         Some(skeletosaurus::ID) => skeletosaurus::damage_allowed(world, mob, damage),
+        Some(overgrown_colossus::ID) => overgrown_colossus::damage_allowed(mob, damage),
         Some(crate::companions::MOSSY_GOLEM) => crate::mossy_golem::damage_allowed(world, damage),
         Some(dune_sentinel::ID) => dune_sentinel::damage_allowed(damage),
         Some(haunted_guard::ID) => haunted_guard::damage_allowed(damage),
@@ -809,6 +816,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     haunted_guard::register(registry)?;
     haunted_knight::register(registry)?;
     flameborn_guard::register(registry)?;
+    overgrown_colossus::register(registry)?;
     ai.on_hurt(registry, SPIKY_BUG, hurt)?;
     ai.on_hurt(registry, AMBUSHER, hurt)?;
     ai.on_hurt(registry, wilds::CHORUSLING, hurt)?;
@@ -823,6 +831,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.on_hurt(registry, haunted_guard::ID, hurt)?;
     ai.on_hurt(registry, haunted_knight::ID, hurt)?;
     ai.on_hurt(registry, flameborn_guard::ID, hurt)?;
+    ai.on_hurt(registry, overgrown_colossus::ID, hurt)?;
     for (key, priority, controls) in [
         (TARGET, 1, goal_control::TARGET),
         (ATTACK, 1, goal_control::MOVE | goal_control::LOOK),

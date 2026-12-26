@@ -30,6 +30,7 @@ mod haunted_knight;
 mod hovering_hurricane;
 mod lava_eater;
 mod mossy_golem;
+mod overgrown_colossus;
 mod release_eggs;
 mod release_entities;
 mod release_spawns;
