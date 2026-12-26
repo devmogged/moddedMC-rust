@@ -149,7 +149,8 @@ class ReadPortHooks {
     }
 
     static Map<String, Object> method(MethodModel method, List<String> parents, Set<String> contracts,
-                                      boolean module, Set<String> privateHelpers, Map<String, Object> access) {
+                                      boolean module, Set<String> privateHelpers, Map<String, Object> access,
+                                      Map<String, Object> effectAccess, int[] effectBudget) {
         var signature = method.methodName().stringValue() + method.methodType().stringValue();
         var overrides = new ArrayList<String>();
         if (method.code().isPresent() && !method.flags().has(AccessFlag.PRIVATE)
@@ -165,11 +166,16 @@ class ReadPortHooks {
         // the same constant), a label or another instruction makes it ambiguous.
         var operands = new LinkedHashMap<String, String>();
         var listeners = new ArrayList<List<String>>();
+        var listenerEffects = new ArrayList<List<String>>();
         var registrations = new LinkedHashMap<String, Integer>();
         boolean hooked = !annotations.isEmpty() || !overrides.isEmpty();
         var reads = new LinkedHashSet<String>();
+        var effectRefs = new LinkedHashSet<String>();
+        boolean exactEffectBody = hooked || (!signature.startsWith("<")
+                && (method.flags().has(AccessFlag.STATIC) || method.flags().has(AccessFlag.PRIVATE)));
         if (method.code().isPresent()) {
             String event = "", handle = "", parameter = "", fieldArg = "";
+            boolean staticHandle = false;
             for (var op : method.code().get()) {
                 // A bounded slice for configuration triage, independent of --methods.
                 if ((module || hooked) && reads.size() <= 64 && op instanceof FieldInstruction field
@@ -190,11 +196,13 @@ class ReadPortHooks {
                 } else if (op instanceof InvokeDynamicInstruction lambda) {
                     handle = "";
                     parameter = "";
+                    staticHandle = false;
                     if (lambda.bootstrapMethod().owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
                             && lambda.bootstrapArgs().size() >= 3
                             && lambda.bootstrapArgs().get(1) instanceof DirectMethodHandleDesc impl
                             && lambda.bootstrapArgs().get(2) instanceof MethodTypeDesc callback) {
                         handle = impl.owner().descriptorString() + impl.methodName() + impl.lookupDescriptor();
+                        staticHandle = impl.refKind() == java.lang.invoke.MethodHandleInfo.REF_invokeStatic;
                         // The instantiated SAM type excludes the receiver and captured arguments.
                         if (callback.parameterCount() == 1 && callback.parameterType(0).isClassOrInterface())
                             parameter = callback.parameterType(0).descriptorString();
@@ -212,6 +220,17 @@ class ReadPortHooks {
                             || (opcode.equals("INVOKEVIRTUAL") || opcode.equals("INVOKESPECIAL"))
                                 && privateHelpers.contains(ref)))
                         reads.add(ref);
+                    // Static/same-class private references have an exact target.
+                    // General virtual or interface dispatch, and lambda handles,
+                    // are deliberately not evidence of calling a helper.
+                    if (contracts.contains("helper-effects") && exactEffectBody
+                            && effectBudget[0] >= 0 && effectRefs.size() <= 64
+                            && (contracts.contains("effect:" + ref)
+                                || (!owner.startsWith("java/") && !owner.startsWith("jdk/")
+                                    && (opcode.equals("INVOKESTATIC")
+                                        || (opcode.equals("INVOKEVIRTUAL") || opcode.equals("INVOKESPECIAL"))
+                                            && privateHelpers.contains(ref)))))
+                        effectRefs.add(ref);
                     if (hooked && calls.size() < 129) calls.add(ref);
                     if (hooked && (name.equals("getPlayerPOVHitResult") || name.equals("is"))
                             && (operands.size() < 16 || operands.containsKey(ref)))
@@ -222,6 +241,18 @@ class ReadPortHooks {
                             || name.equals("addGenericListener") || name.equals("register")))) {
                         String target = fabric ? event : name.equals("register") ? "" : parameter;
                         listeners.add(List.of(ref, target, handle));
+                        // An adjacent LambdaMetafactory static method handle is
+                        // callback evidence, not execution at registration time.
+                        if (contracts.contains("helper-effects") && staticHandle
+                                && !target.isEmpty() && !handle.isEmpty()) {
+                            int cost = 6 * (ref.length() + target.length() + handle.length()) + 24;
+                            if (effectBudget[0] >= cost && listenerEffects.size() < 128) {
+                                listenerEffects.add(List.of(ref, target, handle));
+                                effectBudget[0] -= cost;
+                            } else {
+                                effectBudget[0] = -1;
+                            }
+                        }
                     }
                     // These are adjacent call-site hints. Do not carry them into another invocation.
                     event = "";
@@ -238,6 +269,12 @@ class ReadPortHooks {
             }
         }
         if (!reads.isEmpty()) access.put(signature, reads);
+        if (!effectRefs.isEmpty()) {
+            // Extra graph data must not crowd out the existing declaration row.
+            effectBudget[0] -= signature.length() * 6 + 32;
+            for (var ref : effectRefs) effectBudget[0] -= ref.length() * 6 + 8;
+            if (effectBudget[0] >= 0) effectAccess.put(signature, effectRefs);
+        }
         if (!hooked && registrations.isEmpty() && listeners.isEmpty()) return null;
         var row = new LinkedHashMap<String, Object>();
         row.put("method", signature);
@@ -249,6 +286,7 @@ class ReadPortHooks {
                 row.put("operands", operands);
         }
         if (!listeners.isEmpty()) row.put("listeners", listeners);
+        if (!listenerEffects.isEmpty()) row.put("listener_effects", listenerEffects);
         if (!registrations.isEmpty()) row.put("registrations", registrations);
         return row;
     }
@@ -287,11 +325,13 @@ class ReadPortHooks {
             }
         }
         var access = new LinkedHashMap<String, Object>();
+        var effectAccess = new LinkedHashMap<String, Object>();
+        int[] effectBudget = {64 << 10};
         var methods = new ArrayList<Map<String, Object>>();
         var links = new LinkedHashMap<String, Object>();
         for (var method : model.methods()) {
             if (contracts.contains("trace") && method.code().isPresent()) dependencies(method, links);
-            var row = method(method, parents, contracts, module, privateHelpers, access);
+            var row = method(method, parents, contracts, module, privateHelpers, access, effectAccess, effectBudget);
             if (row != null) methods.add(row);
         }
         var result = new LinkedHashMap<String, Object>();
@@ -300,9 +340,20 @@ class ReadPortHooks {
         if (!config.isEmpty()) result.put("config", config);
         if (!links.isEmpty()) result.put("links", links);
         if (!access.isEmpty()) result.put("access", access);
+        if (!effectAccess.isEmpty()) result.put("effect_access", effectAccess);
+        if (effectBudget[0] < 0) result.put("effect_truncated", true);
         result.put("methods", methods);
         var line = new StringBuilder();
-        json(line, result, 0);
+        try {
+            json(line, result, 0);
+        } catch (IllegalArgumentException tooLarge) {
+            boolean removed = result.remove("effect_access") != null;
+            for (var method : methods) removed |= method.remove("listener_effects") != null;
+            if (!removed) throw tooLarge;
+            result.put("effect_truncated", true);
+            line.setLength(0);
+            json(line, result, 0);
+        }
         return line.toString();
     }
 
