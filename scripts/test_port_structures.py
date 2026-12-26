@@ -1911,7 +1911,7 @@ class TestStructures(unittest.TestCase):
             (3, mode("normal_config", reward("demo:trial_explicit")) + string("id", "minecraft:trial_spawner")),
             (3, string("normal_config", "unrelated invalid syntax!")),
             (2, mode("normal_config", reward("demo:not_trial")) + string("id", "minecraft:barrel")),
-            # String registry modes are preserved, not resolved or certified by this pass.
+            # String registry modes bind the pinned generated registry.
             (2, string("normal_config", "minecraft:trial_chamber/breeze/normal")),
             (2, string("key", "minecraft:trial_chamber/breeze")),
             (2, string("config", "trial_chamber/breeze")),
@@ -2257,6 +2257,158 @@ class TestStructures(unittest.TestCase):
                 structures.stage(output, release, report, files)
             self.assertFalse(output.exists())
             registry.write_bytes(raw_registry)
+            structures.stage(output, release, report, files)
+            self.assertTrue(output.is_file())
+
+    def test_trial_spawner_named_modes_bind_actual_generated_registry(self):
+        palettes = [
+            ["minecraft:jigsaw", "minecraft:stone", "minecraft:trial_spawner", "minecraft:stone"],
+            ["minecraft:jigsaw", "trial_spawner", "minecraft:trial_spawner", "minecraft:stone"],
+        ]
+        fields = [
+            (0, string("pool", "demo:inn")),
+            (1, string("normal_config", "minecraft:trial_chamber/breeze/normal")
+                + string("ominous_config", "trial_chamber/melee/zombie")),
+            (2, string("key", "minecraft:trial_chamber/breeze")),
+            (2, string("config", "trial_chamber/melee/husk")),
+            # Native looks up an exact mode before its role-specific fallback.
+            (2, string("normal_config", "minecraft:trial_chamber/breeze/ominous")),
+            (3, string("ominous_config", "minecraft:trial_chamber/ranged/skeleton/normal")
+                + string("id", "minecraft:trial_spawner")),
+            (2, string("key", "demo:ignored") + string("id", "minecraft:barrel")),
+            (3, string("normal_config", "demo:unrelated")),
+        ]
+        registry = structures.ASSETS.parent / "crates/pumpkin-data/src/generated/trial_spawner.rs"
+        digest = hashlib.sha256(registry.read_bytes()).hexdigest()
+        for palette_last in (False, True):
+            with self.subTest(palette_last=palette_last):
+                rows = data()
+                raw = template_block_data(palettes, fields,
+                                          palette_last=palette_last, nbt_first=palette_last)
+                rows["structures/square.nbt"] = raw
+                release = self.jar(f"named-trial-spawner-{palette_last}.jar", rows)
+                report, files = structures.inspect(release)
+                root, = report["sets"]
+                self.assertNotIn("review", root)
+                metadata = report["templates"]["demo/structure/square.nbt"]
+                self.assertEqual(metadata["trial_full_config"],
+                                 ["minecraft:trial_chamber/breeze", "trial_chamber/melee/husk"])
+                self.assertEqual(metadata["trial_normal_config"], [
+                    "minecraft:trial_chamber/breeze/normal", "minecraft:trial_chamber/breeze/ominous"])
+                self.assertEqual(metadata["trial_ominous_config"], [
+                    "minecraft:trial_chamber/ranged/skeleton/normal", "trial_chamber/melee/zombie"])
+                self.assertIn(structures.NATIVE_TRIAL_REGISTRY, root["engine"])
+                self.assertEqual(report["engine_resources"][structures.NATIVE_TRIAL_REGISTRY], digest)
+                output = self.root / f"named-trial-spawner-{palette_last}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+                    self.assertNotIn("data/" + structures.NATIVE_TRIAL_REGISTRY, archive.namelist())
+
+    def test_trial_spawner_unknown_named_config_and_source_override_require_review(self):
+        cases = [
+            (string("key", "demo:custom"), "named config not in pinned engine registry"),
+            (string("config", "minecraft:trial_chamber/unknown"), "full config not in pinned engine registry"),
+            (string("key", "minecraft:trial_chamber/breeze/normal"), "full config not in pinned engine registry"),
+            (string("normal_config", "minecraft:trial_chamber/unknown"), "named mode not in pinned engine registry"),
+            (string("ominous_config", "demo:custom"), "named config not in pinned engine registry"),
+            (string("key", "minecraft:trial_chamber/breeze") + string("normal_config", "demo:custom"),
+             "malformed or ambiguous trial spawner loot configuration"),
+            (string("normal_config", "minecraft:trial_chamber/melee/husk/normal"),
+             "config override needs native registry support"),
+            (string("config", "minecraft:trial_chamber/melee/husk"),
+             "config override needs native registry support"),
+        ]
+        rows = data()
+        # The actual generated native resolver cannot load even a source
+        # override of a recognized static ID. Do not silently use defaults.
+        rows["trial_spawner/custom.json"] = dict(spawn_range=9)
+        for index, (fields, _) in enumerate(cases):
+            member = f"named_trial_case_{index}"
+            rows[f"worldgen/structure_set/{member}.json"] = dict(
+                rows["worldgen/structure_set/town.json"],
+                structures=[dict(weight=1, structure="demo:" + member)])
+            rows[f"worldgen/structure/{member}.json"] = dict(
+                rows["worldgen/structure/town.json"], start_pool="demo:" + member)
+            rows[f"worldgen/template_pool/{member}.json"] = pool("demo:" + member)
+            rows[f"structures/{member}.nbt"] = template_block_data(
+                [["minecraft:trial_spawner"]], [(0, fields)], palette_last=True, nbt_first=True)
+        path = self.root / "named-trial-review.jar"
+        with zipfile.ZipFile(path, "w") as archive:
+            for key, value in rows.items():
+                archive.writestr("data/demo/" + key, value if isinstance(value, bytes) else json.dumps(value))
+            archive.writestr("data/minecraft/trial_spawner/trial_chamber/melee/husk/normal.json",
+                             json.dumps(dict(spawn_range=7)))
+        release = Release(path, normalize=False)
+        report, files = structures.inspect(
+            release, patterns=("demo/worldgen/structure_set/named_trial_case_*.json",))
+        roots = {row["root"]: row for row in report["sets"]}
+        self.assertEqual(len(roots), len(cases))
+        for index, (_, reason) in enumerate(cases):
+            with self.subTest(index=index):
+                member = f"named_trial_case_{index}"
+                root = roots[f"demo/worldgen/structure_set/{member}.json"]
+                self.assertIn(reason, root["review"][f"demo/structure/{member}.nbt"])
+        output = self.root / "named-trial-review.zip"
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(output, release, report, files)
+        self.assertFalse(output.exists())
+
+    def test_trial_named_generated_registry_read_is_bounded_and_staging_revalidates(self):
+        relative = Path("crates/pumpkin-data/src/generated/trial_spawner.rs")
+        raw = (structures.ASSETS.parent / relative).read_bytes()
+        fake = self.root / "engine"
+        assets = fake / "assets"
+        assets.mkdir(parents=True)
+        registry = fake / relative
+        registry.parent.mkdir(parents=True)
+        rows = data()
+        rows["structures/square.nbt"] = template_block_data(
+            [["minecraft:jigsaw", "minecraft:trial_spawner"]],
+            [(0, string("pool", "demo:inn")),
+             (1, string("key", "minecraft:trial_chamber/breeze"))])
+        release = self.jar("named-trial-receipt.jar", rows)
+        with patch.object(structures, "ASSETS", assets):
+            missing, _ = structures.inspect(release)
+            self.assertIn("unavailable pinned engine trial spawner registry",
+                          missing["sets"][0]["review"]["demo/structure/square.nbt"])
+            registry.write_bytes(raw)
+            report, files = structures.inspect(release)
+            self.assertNotIn("review", report["sets"][0])
+            full, modes, digest = structures.native_trial_registry()
+            self.assertIn("trial_chamber/breeze", full)
+            self.assertIn("trial_chamber/breeze/normal", modes)
+            self.assertIn("trial_chamber/breeze/ominous", modes)
+            self.assertEqual(digest, hashlib.sha256(raw).hexdigest())
+            registry.write_bytes(raw + b"\n")
+            output = self.root / "named-trial-receipt.zip"
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(output, release, report, files)
+            self.assertFalse(output.exists())
+            # A new shape in the actual match table is not guessed or ignored.
+            marker = b'"minecraft:trial_chamber/breeze/normal"'
+            self.assertIn(marker, raw)
+            # Well-shaped but inconsistent enum and mode mappings are
+            # dangerous too: their lookup names do not describe the same
+            # actual native config constants or override paths.
+            mutations = [
+                (marker, b'"minecraft:trial_chamber/breeze/wrong"'),
+                (b"Some(Self::Breeze)", b"Some(Self::MeleeHusk)"),
+                (b'Self::Breeze => "trial_chamber/breeze"',
+                 b'Self::Breeze => "trial_chamber/melee/husk"'),
+                (b"Self::Breeze => &TRIAL_CHAMBER_BREEZE_NORMAL",
+                 b"Self::Breeze => &TRIAL_CHAMBER_MELEE_HUSK_NORMAL"),
+                (b"Self::Breeze => &TRIAL_CHAMBER_BREEZE_OMINOUS",
+                 b"Self::Breeze => &TRIAL_CHAMBER_MELEE_HUSK_OMINOUS"),
+            ]
+            for before, after in mutations:
+                with self.subTest(before=before):
+                    self.assertIn(before, raw)
+                    registry.write_bytes(raw.replace(before, after, 1))
+                    malformed, _ = structures.inspect(release)
+                    self.assertIn("invalid pinned engine trial spawner registry",
+                                  malformed["sets"][0]["review"]["demo/structure/square.nbt"])
+            registry.write_bytes(raw)
             structures.stage(output, release, report, files)
             self.assertTrue(output.is_file())
 

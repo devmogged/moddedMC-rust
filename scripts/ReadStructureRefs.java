@@ -26,6 +26,7 @@ class ReadStructureRefs {
     record TextField(String value, boolean invalid) {}
     record DeferredField(int state, TextField field) {}
     record TrialFields(Set<String> loot, Set<String> entities, Set<String> kinds,
+                       String fullConfig, String normalConfig, String ominousConfig,
                        boolean invalid, boolean identityInvalid) {}
     record DeferredTrialRef(int state, String kind, TextField field) {}
     record HiveFields(Set<String> loot, boolean invalid) {}
@@ -106,13 +107,15 @@ class ReadStructureRefs {
 
     static final class TrialScan extends TrialLoot {
         boolean normalSeen, ominousSeen, keySeen, namedConfig, inline, stateSeen;
+        String fullConfig, normalConfig, ominousConfig;
         final TrialState topState = new TrialState();
         TrialState nestedState;
 
         TrialFields finish() {
             // A recognized full named key takes precedence over inline modes
             // in native code. We do not resolve that registry key here.
-            if (((keySeen || namedConfig) && inline) || (keySeen && namedConfig)) invalid = true;
+            if (((keySeen || namedConfig) && (inline || normalSeen || ominousSeen))
+                    || (keySeen && namedConfig)) invalid = true;
             // TrialSpawner::load prefers the nested state compound, even an
             // empty one. Only the selected state contributes observations.
             TrialState state = nestedState != null ? nestedState : topState;
@@ -121,8 +124,11 @@ class ReadStructureRefs {
             for (String name : state.loot) add(name);
             for (String name : state.entities) addEntity(name);
             for (String name : state.kinds) addKind(name);
-            return loot.isEmpty() && entities.isEmpty() && kinds.isEmpty() && !invalid && !identityInvalid ? null :
-                new TrialFields(Set.copyOf(loot), Set.copyOf(entities), Set.copyOf(kinds), invalid, identityInvalid);
+            return loot.isEmpty() && entities.isEmpty() && kinds.isEmpty()
+                    && fullConfig == null && normalConfig == null && ominousConfig == null
+                    && !invalid && !identityInvalid ? null :
+                new TrialFields(Set.copyOf(loot), Set.copyOf(entities), Set.copyOf(kinds),
+                    fullConfig, normalConfig, ominousConfig, invalid, identityInvalid);
         }
     }
 
@@ -289,6 +295,12 @@ class ReadStructureRefs {
             blockTrialRef(state, id, "trial_spawner_entity", new TextField(name, false));
         for (String name : fields.kinds())
             blockTrialRef(state, id, "trial_spawner_kind", new TextField(name, false));
+        if (fields.fullConfig() != null)
+            blockTrialRef(state, id, "trial_full_config", new TextField(fields.fullConfig(), false));
+        if (fields.normalConfig() != null)
+            blockTrialRef(state, id, "trial_normal_config", new TextField(fields.normalConfig(), false));
+        if (fields.ominousConfig() != null)
+            blockTrialRef(state, id, "trial_ominous_config", new TextField(fields.ominousConfig(), false));
     }
 
     void hiveLootRef(TextField field) throws IOException {
@@ -876,6 +888,7 @@ class ReadStructureRefs {
                         if (trial == null) trial = new TrialScan();
                         String name = in.readUTF();
                         if (configSeen || trial.namedConfig || !validRef(name)) trial.invalid = true;
+                        else trial.fullConfig = name;
                         trial.namedConfig = true;
                     } else {
                         value(type, depth + 1, Part.OTHER);
@@ -888,7 +901,9 @@ class ReadStructureRefs {
                 if (trial.keySeen || type != 8) trial.invalid = true;
                 trial.keySeen = true;
                 if (type == 8) {
-                    if (!validRef(in.readUTF())) trial.invalid = true;
+                    String name = in.readUTF();
+                    if (!validRef(name)) trial.invalid = true;
+                    else trial.fullConfig = name;
                 } else {
                     value(type, depth + 1, Part.OTHER);
                 }
@@ -905,9 +920,12 @@ class ReadStructureRefs {
                     trial.inline = true;
                     trialInlineRewards(depth + 1, trial);
                 } else if (type == 8) {
-                    // Registry-backed mode identifiers are opaque in this
-                    // inline-reward pass; preserve well-formed string data.
-                    if (!validRef(in.readUTF())) trial.invalid = true;
+                    // Retain exact named mode selectors. The host's generated
+                    // registry owns resolution, including full-key fallback.
+                    String name = in.readUTF();
+                    if (!validRef(name)) trial.invalid = true;
+                    else if (key.equals("normal_config")) trial.normalConfig = name;
+                    else trial.ominousConfig = name;
                 } else {
                     trial.invalid = true;
                     value(type, depth + 1, Part.OTHER);
