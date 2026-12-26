@@ -2362,6 +2362,10 @@ class TestStructures(unittest.TestCase):
         assets.mkdir(parents=True)
         registry = fake / relative
         registry.parent.mkdir(parents=True)
+        native_path = Path("crates/pumpkin-core/src/block/entities/trial_spawner.rs")
+        native = fake / native_path
+        native.parent.mkdir(parents=True)
+        native.write_bytes((structures.ASSETS.parent / native_path).read_bytes())
         rows = data()
         rows["structures/square.nbt"] = template_block_data(
             [["minecraft:jigsaw", "minecraft:trial_spawner"]],
@@ -2470,6 +2474,7 @@ class TestStructures(unittest.TestCase):
                 self.assertEqual(actual, {"minecraft/loot_table/" + path + ".json" for path in wanted})
                 self.assertEqual("demo/predicate/loot_gate.json" in root["resources"], reward in wanted)
                 self.assertIn(structures.NATIVE_TRIAL_REGISTRY, root["engine"])
+                self.assertEqual(structures.NATIVE_TRIAL_DEFAULT_LOOT in root["engine"], fallback in wanted)
         output = self.root / "named-trial-loot-overrides.zip"
         structures.stage(output, release, report, files)
         with zipfile.ZipFile(output) as archive:
@@ -2500,6 +2505,92 @@ class TestStructures(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unresolved"):
             structures.stage(output, release, report, files)
         self.assertFalse(output.exists())
+
+    def test_named_trial_loot_closure_uses_local_override_and_refuses_removed_source(self):
+        rows = data()
+        rows["structures/square.nbt"] = template_block_data(
+            [["minecraft:jigsaw", "minecraft:trial_spawner"]],
+            [(0, string("pool", "demo:inn")),
+             (1, string("key", "minecraft:trial_chamber/melee/husk"))])
+        release = self.jar("named-trial-local-original.jar", rows)
+        port = self.root / "port"
+        for member, (_, raw) in release.data.items():
+            target = port / "resources/data" / member
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(raw)
+        override = "minecraft/loot_table/equipment/trial_chamber_melee.json"
+        target = port / "resources/data" / override
+        target.parent.mkdir(parents=True)
+        local = b'{"type":"minecraft:chest", "pools":[]}\n'
+        target.write_bytes(local)
+        report, files = structures.inspect(release, port=port)
+        root, = report["sets"]
+        self.assertNotIn("review", root)
+        self.assertIn(override, root["resources"])
+        self.assertEqual(files[override], local)
+        output = self.root / "named-trial-local-loot.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read("data/" + override), local)
+
+        with_source = self.root / "named-trial-source-loot.jar"
+        with zipfile.ZipFile(with_source, "w") as archive:
+            for key, value in rows.items():
+                archive.writestr("data/demo/" + key, value if isinstance(value, bytes) else json.dumps(value))
+            archive.writestr("data/" + override, local)
+        source = Release(with_source, normalize=False)
+        target.unlink()
+        missing, _ = structures.inspect(source, port=port)
+        root, = missing["sets"]
+        self.assertEqual(root["review"][override], "missing definition")
+        self.assertNotIn(override, root["engine"])
+
+    def test_named_trial_default_ominous_loot_key_is_read_from_pinned_native_source(self):
+        relative = Path("crates/pumpkin-data/src/generated/trial_spawner.rs")
+        native_relative = Path("crates/pumpkin-core/src/block/entities/trial_spawner.rs")
+        generated = (structures.ASSETS.parent / relative).read_bytes()
+        native_base = (structures.ASSETS.parent / native_relative).read_bytes()
+        old = b'"minecraft:spawners/trial_chamber/items_to_drop_when_ominous"'
+        new = b'"minecraft:spawners/trial_chamber/fixture_only_ominous"'
+        self.assertIn(old, native_base)
+        native_raw = native_base.replace(old, new, 1)
+        fake = self.root / "engine"
+        assets = fake / "assets"
+        assets.mkdir(parents=True)
+        registry = fake / relative
+        registry.parent.mkdir(parents=True)
+        registry.write_bytes(generated)
+        native = fake / native_relative
+        native.parent.mkdir(parents=True)
+        native.write_bytes(native_raw)
+
+        rows = data()
+        rows["structures/square.nbt"] = template_block_data(
+            [["minecraft:jigsaw", "minecraft:trial_spawner"]],
+            [(0, string("pool", "demo:inn")),
+             (1, string("ominous_config", "minecraft:trial_chamber/breeze/normal"))])
+        override = "minecraft/loot_table/spawners/trial_chamber/fixture_only_ominous.json"
+        path = self.root / "named-trial-default-loot.jar"
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, value in rows.items():
+                archive.writestr("data/demo/" + name, value if isinstance(value, bytes) else json.dumps(value))
+            archive.writestr("data/" + override, '{"type":"minecraft:chest","pools":[]}')
+        release = Release(path, normalize=False)
+        with patch.object(structures, "ASSETS", assets):
+            report, files = structures.inspect(release)
+            root, = report["sets"]
+            self.assertNotIn("review", root)
+            self.assertIn(override, root["resources"])
+            self.assertEqual(report["engine_resources"][structures.NATIVE_TRIAL_DEFAULT_LOOT],
+                             hashlib.sha256(native_raw).hexdigest())
+            output = self.root / "named-trial-default-loot.zip"
+            native.write_bytes(native_raw + b"\n")
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(output, release, report, files)
+            self.assertFalse(output.exists())
+            native.write_bytes(native_raw)
+            structures.stage(output, release, report, files)
+            self.assertTrue(output.is_file())
 
     def test_named_trial_registry_refuses_unparsed_const_loot_lookup_expression(self):
         relative = Path("crates/pumpkin-data/src/generated/trial_spawner.rs")

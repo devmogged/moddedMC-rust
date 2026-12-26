@@ -49,6 +49,7 @@ TEMPLATE = "structure"
 NATIVE_ENTITY_REGISTRY = "minecraft/engine_registry/entities.json"
 # Receipt key only: this static registry is generated Rust, not staged JSON.
 NATIVE_TRIAL_REGISTRY = "minecraft/engine_registry/trial_spawner_configs.json"
+NATIVE_TRIAL_DEFAULT_LOOT = "minecraft/engine_registry/trial_spawner_ominous_default.json"
 
 
 def key(value):
@@ -189,9 +190,28 @@ def native_trial_registry_details():
                 or body.count("items_to_drop_when_ominous:") != 1):
             raise ValueError("invalid pinned engine trial spawner loot fields")
         common = {key(value) for value in equipment_fields + reward_fields if value}
-        items = key(item_fields[0]) if item_fields[0] else "minecraft:spawners/trial_chamber/items_to_drop_when_ominous"
+        items = key(item_fields[0]) if item_fields[0] else None
         loot[name] = (common, items)
     return full, modes, loot, hashlib.sha256(raw).hexdigest()
+
+
+def native_trial_default_item_loot():
+    """Bind the native fallback key separately from generated mode constants."""
+    asset = safe_path(ASSETS.parent / "crates/pumpkin-core/src/block/entities/trial_spawner.rs")
+    if not asset.is_file() or not 0 < asset.stat().st_size <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine trial spawner default loot")
+    with asset.open("rb") as source:
+        raw = source.read(MAX_TEMPLATE + 1)
+    if not 0 < len(raw) <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine trial spawner default loot")
+    source = raw.decode("utf-8")
+    names = re.findall(r'pub const DEFAULT_ITEMS_TO_DROP_WHEN_OMINOUS:\s*&\'static str\s*=\s*"([^"]+)";',
+                       source)
+    use = re.findall(r"\bconfig\s*\.items_to_drop_when_ominous\s*\.as_deref\(\)"
+                     r"\s*\.unwrap_or\(TrialSpawnerConfig::DEFAULT_ITEMS_TO_DROP_WHEN_OMINOUS\)", source)
+    if len(names) != 1 or len(use) != 1:
+        raise ValueError("invalid pinned engine trial spawner default loot")
+    return key(names[0]), hashlib.sha256(raw).hexdigest()
 
 
 def native_trial_registry():
@@ -1193,6 +1213,7 @@ def inspect(release, *, port=None, patterns=(), package=None):
     values, predicate_receipts = {}, {}
     native_entities = None
     native_trial = None
+    native_trial_fallback = None
     # Only pool and template traversal depends on the owning structure's
     # selected terminal alias map. Share raw parsing/hash receipts across all contexts.
     contexts, context_ids = [{}], {(): 0}
@@ -1239,6 +1260,12 @@ def inspect(release, *, port=None, patterns=(), package=None):
                                         raise ValueError(f"trial spawner config override needs native registry support: {target}")
                                 for mode, ominous in selected:
                                     common, items = mode_loot[modes[mode]]
+                                    if ominous and items is None:
+                                        if native_trial_fallback is None:
+                                            native_trial_fallback = native_trial_default_item_loot()
+                                        items, fallback_hash = native_trial_fallback
+                                        builtins[NATIVE_TRIAL_DEFAULT_LOOT] = fallback_hash
+                                        engine_edges[node].add(NATIVE_TRIAL_DEFAULT_LOOT)
                                     candidates = common | {items} if ominous else common
                                     for loot_name in candidates:
                                         target = resource(LOOT, loot_name)
@@ -1426,6 +1453,11 @@ def verify_engine_receipts(report, engine_paths):
         elif path == NATIVE_TRIAL_REGISTRY:
             try:
                 _, _, digest = native_trial_registry()
+            except (OSError, ValueError) as error:
+                raise ValueError(f"engine dependency changed before staging {path}") from error
+        elif path == NATIVE_TRIAL_DEFAULT_LOOT:
+            try:
+                _, digest = native_trial_default_item_loot()
             except (OSError, ValueError) as error:
                 raise ValueError(f"engine dependency changed before staging {path}") from error
         else:
