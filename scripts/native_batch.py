@@ -257,6 +257,15 @@ def run(plan, root, shell, jobs, keep):
         need(probe.returncode == 0 and b"bot expect self-test passed" in probe.stdout.splitlines(),
              "runner self-test failed before dispatch: "
              + (probe.stdout + probe.stderr)[-400:].decode(errors="replace"))
+        if fast_mode:
+            need(b"strict fast proof v2 self-test passed" in probe.stdout.splitlines(),
+                 "frozen fast runner lacks strict proof authority; use v2 or a reviewed newer runner")
+            preflight = subprocess.run(
+                [*prefix, "--validate-only", *("tests/scenarios/" + row["name"] + ".txt" for row in plan["cases"])],
+                env=env, cwd=snap, capture_output=True, timeout=45)
+            need(preflight.returncode == 0 and b"strict fast scenario preflight passed" in preflight.stdout.splitlines(),
+                 "strict fast scenario preflight failed before dispatch: "
+                 + (preflight.stdout + preflight.stderr)[-400:].decode(errors="replace"))
         if jars:
             for row in plan["cases"]:
                 pinned_asset_cache_preflight(snap / "run" / row["name"], jars)
@@ -281,7 +290,8 @@ def run(plan, root, shell, jobs, keep):
             cmd = [*prefix, "tests/scenarios/" + name + ".txt", "--run-dir", "run/" + name,
                    "--exe", str(server), "--bot-exe", str(bot), "--mods-dir", str(mods),
                    "--required-mmc-count", str(len(plan["packages"])), "--port", str(row["port"]),
-                   "--seed", str(row["seed"]), "--compression", "--simulation-distance", "4", "--fail-fast"]
+                   "--seed", str(row["seed"]), "--compression", "--default-simulation-distance", "4",
+                   "--strict-proof", "--fail-fast"]
             if keep or jars:
                 cmd.append("--keep-run-dir")
         else:
@@ -312,7 +322,18 @@ def run(plan, root, shell, jobs, keep):
                 log = out / (name + ".log")
                 expected = {n[:-4]: digest for n, digest in plan["packages"].items()}
                 with log.open(encoding="utf-8-sig", errors="replace") as lines:
-                    boot = any(re.match(r"\s*ok: .*moddedmc: loaded [0-9]+ mods in ", line) for line in lines)
+                    if fast_mode:
+                        receipts = [line.rstrip("\r\n") for line in lines
+                                    if line.startswith(("[scenario] strict-boot ", "[scenario] normal-stop "))]
+                        fixture = (snap / "tests/scenarios" / (name + ".txt")).read_text(encoding="utf-8-sig")
+                        verbs = [line.strip().split(None, 1)[0] for line in fixture.splitlines()
+                                 if line.strip() and not line.lstrip().startswith("#")]
+                        expected_boots, expected_stops = verbs.count("start"), verbs.count("stop")
+                        pair = [f"[scenario] strict-boot loaded-mmc-count={len(expected)}",
+                                "[scenario] normal-stop exit-code=0"]
+                        boot = expected_boots > 0 and expected_boots == expected_stops and receipts == pair * expected_boots
+                    else:
+                        boot = any(re.match(r"\s*ok: .*moddedmc: loaded [0-9]+ mods in ", line) for line in lines)
                 if not boot or played(log) != expected:
                     record.update(status="invalidated", reason="no complete matching package boot evidence")
             else:

@@ -172,10 +172,14 @@ class NativeBatchFastRunnerTest(unittest.TestCase):
             git = lambda *args: subprocess.check_output(["git", "-C", str(root), *args])
             git("init", "-q")
             write(batch.FAST_RUNNER, (batch.ROOT / batch.FAST_RUNNER).read_text(encoding="utf-8"))
-            scenario = "mods target/mods/sample.mmc\nconfig-file ../fixtures/batch.conf game.conf\nstart\nsteps check\nstop\n"
+            scenario = ("mods target/mods/sample.mmc\nconfig-file ../fixtures/batch.conf game.conf\n"
+                        "start\nsteps check\nexpect moddedmc: loaded 1 mods in\n"
+                        "config-update ../fixtures/batch-next.conf game.conf\n"
+                        "cmd read-config\nawait 5 ^CONFIG:changed$\nstop\n")
             write("tests/scenarios/good.txt", scenario)
             write("tests/scenarios/bad.txt", scenario.replace("steps check", "expect NEVER-SEEN"))
             write("tests/fixtures/batch.conf", "original\n")
+            write("tests/fixtures/batch-next.conf", "changed\n")
             write("tests/fixtures/scenario-steps/check.txt", "expect moddedmc: loaded sample\n")
             git("add", "scripts", "tests")
             git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "fixture")
@@ -184,12 +188,15 @@ class NativeBatchFastRunnerTest(unittest.TestCase):
             stub = Path(tmp) / "transcript-server"
             stub.write_text("#!" + sys.executable + "\n" + """
 import sys
+from pathlib import Path
 print('INFO moddedmc: loaded sample 1.0 from mods/sample.mmc')
 print('INFO moddedmc: loaded 1 mods in 1ms')
 print('Started server; took 0s', flush=True)
 for line in sys.stdin:
     if line.strip() == 'stop':
         break
+    if line.strip() == 'read-config':
+        print('CONFIG:' + Path('config/game.conf').read_text().strip(), flush=True)
 """, encoding="utf-8")
             stub.chmod(0o755)
             mods = Path(tmp) / "mods"
@@ -215,3 +222,31 @@ for line in sys.stdin:
             self.assertEqual(json.loads((out / "bad.result.json").read_text())["status"], "failed")
             res = json.loads((out / "result.json").read_text())
             self.assertEqual((res["status"], res["passed"]), ("not_passed", 1))
+            log = (out / "good.log").read_text(encoding="utf-8")
+            self.assertEqual(log.count("[scenario] strict-boot loaded-mmc-count=1"), 1)
+            self.assertEqual(log.count("[scenario] normal-stop exit-code=0"), 1)
+            self.assertEqual(log.count("  ok: INFO moddedmc: loaded 1 mods in 1ms"), 2)
+
+            def refused(new_plan, message):
+                with self.assertRaisesRegex(ValueError, message):
+                    batch.run(new_plan, root, str(py_exe), 1, False)
+                ident = hashlib.sha256(json.dumps(new_plan, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+                rejected = root / "run/native-batches" / ident
+                self.assertEqual(json.loads((rejected / "result.json").read_text())["status"], "not_started")
+                self.assertFalse(list(rejected.glob("*.start.json")))
+
+            # A valid old regex-only self-test cannot admit a new authoritative v3 run.
+            write(batch.FAST_RUNNER, "print('bot expect self-test passed')\n"
+                  "print('strict fast proof self-test passed')\n")
+            git("add", "scripts")
+            git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "old runner")
+            refused(dict(plan, revision=git("rev-parse", "HEAD").decode().strip(),
+                         cases=[plan["cases"][0]]), "lacks strict proof authority")
+
+            # A .NET-only assertion must be refused before any gameplay child is launched.
+            write(batch.FAST_RUNNER, (batch.ROOT / batch.FAST_RUNNER).read_text(encoding="utf-8"))
+            write("tests/scenarios/good.txt", scenario.replace("steps check", "expect (?<named>dotnet)"))
+            git("add", "scripts", "tests")
+            git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "unsupported regex")
+            refused(dict(plan, revision=git("rev-parse", "HEAD").decode().strip(),
+                         cases=[plan["cases"][0]]), "strict fast scenario preflight failed")
