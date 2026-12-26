@@ -25,7 +25,9 @@ class ReadStructureRefs {
     // block list, so retain only bounded, deduplicated deferred observations.
     record TextField(String value, boolean invalid) {}
     record DeferredField(int state, TextField field) {}
-    record TrialFields(Set<String> loot, boolean invalid) {}
+    record TrialFields(Set<String> loot, Set<String> entities, Set<String> kinds,
+                       boolean invalid, boolean identityInvalid) {}
+    record DeferredTrialRef(int state, String kind, TextField field) {}
     record HiveFields(Set<String> loot, boolean invalid) {}
     record SpawnTarget(String entity, String customKind, boolean invalid) {}
     record SpawnerFields(SpawnTarget target, boolean invalid) {}
@@ -61,12 +63,26 @@ class ReadStructureRefs {
     }
 
     static class TrialLoot {
-        final TreeSet<String> loot = new TreeSet<>();
-        boolean invalid;
+        final TreeSet<String> loot = new TreeSet<>(), entities = new TreeSet<>(), kinds = new TreeSet<>();
+        boolean invalid, identityInvalid;
+
+        boolean addBounded(Set<String> target, String name) {
+            if (!validRef(name) || (!target.contains(name)
+                    && loot.size() + entities.size() + kinds.size() >= MAX_REFS)) return false;
+            target.add(name);
+            return true;
+        }
 
         void add(String name) {
-            if (!validRef(name) || (!loot.contains(name) && loot.size() >= MAX_REFS)) invalid = true;
-            else loot.add(name);
+            if (!addBounded(loot, name)) invalid = true;
+        }
+
+        void addEntity(String name) {
+            if (!addBounded(entities, name)) identityInvalid = true;
+        }
+
+        void addKind(String name) {
+            if (!addBounded(kinds, name)) identityInvalid = true;
         }
     }
 
@@ -101,8 +117,12 @@ class ReadStructureRefs {
             // empty one. Only the selected state contributes observations.
             TrialState state = nestedState != null ? nestedState : topState;
             invalid |= state.invalid;
+            identityInvalid |= state.identityInvalid;
             for (String name : state.loot) add(name);
-            return loot.isEmpty() && !invalid ? null : new TrialFields(Set.copyOf(loot), invalid);
+            for (String name : state.entities) addEntity(name);
+            for (String name : state.kinds) addKind(name);
+            return loot.isEmpty() && entities.isEmpty() && kinds.isEmpty() && !invalid && !identityInvalid ? null :
+                new TrialFields(Set.copyOf(loot), Set.copyOf(entities), Set.copyOf(kinds), invalid, identityInvalid);
         }
     }
 
@@ -110,7 +130,8 @@ class ReadStructureRefs {
     final BitSet jigsawStates = new BitSet(), vaultStates = new BitSet(), trialStates = new BitSet(),
         spawnerStates = new BitSet(), hiveStates = new BitSet();
     final HashSet<DeferredField> deferredPools = new HashSet<>(), deferredVaults = new HashSet<>(),
-        deferredTrials = new HashSet<>(), deferredHives = new HashSet<>();
+        deferredHives = new HashSet<>();
+    final HashSet<DeferredTrialRef> deferredTrials = new HashSet<>();
     final HashSet<DeferredSpawner> deferredSpawners = new HashSet<>();
     final DataInputStream in;
     boolean palette, blocks, size, entities;
@@ -229,34 +250,45 @@ class ReadStructureRefs {
         }
     }
 
-    void trialLootRef(TextField field) throws IOException {
-        if (field.invalid()) throw new AdmissionReview("malformed or ambiguous trial spawner loot configuration");
-        ref("loot", field.value());
+    void trialRef(String kind, TextField field) throws IOException {
+        if (field.invalid()) {
+            if (kind.equals("trial_spawner_entity"))
+                throw new AdmissionReview("invalid or missing trial spawner entity identity");
+            throw new AdmissionReview("malformed or ambiguous trial spawner loot configuration");
+        }
+        ref(kind, field.value());
     }
 
-    void fallbackTrialLoot(int state, TextField field) throws IOException {
+    void fallbackTrialRef(int state, String kind, TextField field) throws IOException {
         if (!palette) {
-            deferredTrials.add(new DeferredField(state, field));
-            if (deferredCount() > MAX_REFS)
-                throw new IOException();
+            deferredTrials.add(new DeferredTrialRef(state, kind, field));
+            if (deferredCount() > MAX_REFS) throw new IOException();
         } else if (trialStates.get(state)) {
-            trialLootRef(field);
+            trialRef(kind, field);
         }
+    }
+
+    void blockTrialRef(int state, String id, String kind, TextField field) throws IOException {
+        if (id == null) fallbackTrialRef(state, kind, field);
+        else trialRef(kind, field);
     }
 
     void blockTrialLoot(int state, String id, TrialFields fields) throws IOException {
         if (fields == null || (id != null && !id.equals("minecraft:trial_spawner"))) return;
         if (fields.invalid()) {
-            TextField invalid = new TextField(null, true);
-            if (id == null) fallbackTrialLoot(state, invalid);
-            else trialLootRef(invalid);
+            blockTrialRef(state, id, "loot", new TextField(null, true));
             return;
         }
-        for (String name : fields.loot()) {
-            TextField field = new TextField(name, false);
-            if (id == null) fallbackTrialLoot(state, field);
-            else trialLootRef(field);
+        if (fields.identityInvalid()) {
+            blockTrialRef(state, id, "trial_spawner_entity", new TextField(null, true));
+            return;
         }
+        for (String name : fields.loot())
+            blockTrialRef(state, id, "loot", new TextField(name, false));
+        for (String name : fields.entities())
+            blockTrialRef(state, id, "trial_spawner_entity", new TextField(name, false));
+        for (String name : fields.kinds())
+            blockTrialRef(state, id, "trial_spawner_kind", new TextField(name, false));
     }
 
     void hiveLootRef(TextField field) throws IOException {
@@ -533,9 +565,38 @@ class ReadStructureRefs {
         }
     }
 
+    SpawnTarget trialSpawnEntity(int depth) throws IOException {
+        if (depth > 64) throw new IOException();
+        String entity = null, custom = null;
+        boolean idSeen = false, customSeen = false, invalid = false;
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            if (key.equals("id")) {
+                if (idSeen || type != 8) invalid = true;
+                idSeen = true;
+                if (type == 8) {
+                    String name = in.readUTF();
+                    if (!validRef(name)) invalid = true;
+                    else entity = canonicalEntity(name);
+                } else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("pumpkin:custom_spawn_kind")) {
+                if (customSeen || type != 8) invalid = true;
+                customSeen = true;
+                if (type == 8) {
+                    String name = in.readUTF();
+                    if (!validRef(name)) invalid = true;
+                    else custom = name;
+                } else value(type, depth + 1, Part.OTHER);
+            } else value(type, depth + 1, Part.OTHER);
+        }
+        return new SpawnTarget(entity, custom, invalid);
+    }
+
     void trialSpawnData(int depth, TrialLoot scan) throws IOException {
         if (depth > 64) throw new IOException();
-        boolean equipmentSeen = false;
+        boolean equipmentSeen = false, entitySeen = false, idSeen = false;
+        SpawnTarget nested = null;
+        String direct = null;
         for (int type; (type = in.readUnsignedByte()) != 0;) {
             String key = in.readUTF();
             if (key.equals("equipment")) {
@@ -543,11 +604,34 @@ class ReadStructureRefs {
                 equipmentSeen = true;
                 if (type == 10) trialEquipment(depth + 1, scan);
                 else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("entity")) {
+                if (entitySeen || type != 10) scan.identityInvalid = true;
+                entitySeen = true;
+                if (type == 10) nested = trialSpawnEntity(depth + 1);
+                else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("id")) {
+                if (idSeen || type != 8) scan.identityInvalid = true;
+                idSeen = true;
+                if (type == 8) {
+                    String name = in.readUTF();
+                    if (!validRef(name)) scan.identityInvalid = true;
+                    else direct = canonicalEntity(name);
+                } else value(type, depth + 1, Part.OTHER);
             } else {
                 // No generic walk of arbitrary entity NBT or custom rules.
                 value(type, depth + 1, Part.OTHER);
             }
         }
+        // Native takes the nested physical id first, falling back to a direct
+        // legacy id. A present SpawnData with neither cannot spawn anything.
+        // Preserve the exact declared logical kind, not a guessed carrier.
+        String entity = nested == null ? null : nested.entity();
+        if (nested != null) scan.identityInvalid |= nested.invalid();
+        if (entity == null) entity = direct;
+        else if (direct != null && !entity.equals(direct)) scan.identityInvalid = true;
+        if (entity == null) scan.identityInvalid = true;
+        else scan.addEntity(entity);
+        if (nested != null && nested.customKind() != null) scan.addKind(nested.customKind());
     }
 
     int trialWeightedEntry(int depth, TrialLoot scan, boolean spawn) throws IOException {
@@ -716,7 +800,8 @@ class ReadStructureRefs {
                 deferredPools.clear();
                 for (var observation : deferredVaults) fallbackVaultLoot(observation.state(), observation.field());
                 deferredVaults.clear();
-                for (var observation : deferredTrials) fallbackTrialLoot(observation.state(), observation.field());
+                for (var observation : deferredTrials)
+                    fallbackTrialRef(observation.state(), observation.kind(), observation.field());
                 deferredTrials.clear();
                 for (var observation : deferredSpawners) fallbackSpawner(observation.state(), observation.fields());
                 deferredSpawners.clear();
