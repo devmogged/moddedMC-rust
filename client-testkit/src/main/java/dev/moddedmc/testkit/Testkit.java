@@ -571,6 +571,16 @@ public final class Testkit implements FabricClientGameTest {
                             + ", got " + info.get("menu_identity"));
                 }
             }
+            if (bool(a, "include_toolbox_preview", false)) {
+                try {
+                    var adapter = Class.forName("dev.moddedmc.companion.ToolboxScreenPresentation");
+                    // Only already-submitted actual GUI parts/decorations. Never render a test model here.
+                    Object receipt = adapter.getMethod("submitted", Object.class).invoke(null, screen);
+                    info.add("toolbox_preview", Wire.GSON.toJsonTree(receipt));
+                } catch (ReflectiveOperationException unavailable) {
+                    throw blocked("UNSUPPORTED", "Toolbox GUI submission observation unavailable");
+                }
+            }
             if (a.has("include_experience") && a.get("include_experience").getAsBoolean()) {
                 if (mc.player == null) throw blocked("PREREQUISITE", "No local player");
                 info.add("experience", Wire.object("level", mc.player.experienceLevel,

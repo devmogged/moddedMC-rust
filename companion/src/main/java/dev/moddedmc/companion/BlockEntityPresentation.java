@@ -128,6 +128,7 @@ public final class BlockEntityPresentation {
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> {
             updateLevel(context.client());
             if (!Companion.negotiated() || level == null) return;
+            if (ToolboxScreenPresentation.receive(level, packet.bytes())) return;
             var state = decode(packet.bytes());
             if (state == null) return;
             var pos = state.pos();
@@ -243,6 +244,7 @@ public final class BlockEntityPresentation {
                 GroupedBlockAudio.tick(client);
                 TimedBlockModels.tick(client);
             }
+            ToolboxScreenPresentation.tick(client);
             HeldRangeOutlines.tick(client);
             PositionalBlockAudio.tick(client);
         });

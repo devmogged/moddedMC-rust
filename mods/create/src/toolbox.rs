@@ -919,6 +919,14 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     for v in [pos.x, pos.y, pos.z] {
         context.extend(v.to_le_bytes());
     }
+    // This reports whether a live native view was observed before opening,
+    // not whether an unobserved earlier lid had finished closing. The client
+    // may reuse its own observed pose or start a viewer-local initial pose
+    // when no live view was present; unknown active views are not guessed.
+    let preview_fresh = menus
+        .require_open_view()
+        .is_ok()
+        .then(|| !menus.is_open(world, kind, before.incarnation));
     let opened = menus.open(
         &player,
         kind,
@@ -956,7 +964,7 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
             x,
             y,
         });
-        screens.show_textured(
+        let view = screens.show_textured(
             &player,
             kind,
             before.incarnation,
@@ -982,6 +990,24 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
                 }],
             },
         );
+        if let (Some(view), Some(fresh), Some(viewer), Ok(presentation)) = (
+            view,
+            preview_fresh,
+            ctx.player,
+            moddedmc_api::block_entity_presentation::require_variants(),
+        ) && world.entity_snapshot(pos).is_some_and(|current| {
+            current.incarnation == before.incarnation && current.state == before.state
+        }) {
+            // The Host supplies this live block's actual registered kind.
+            // The existing managed view token binds the visual to its own
+            // screen, and no payload invents or modifies a filter or item.
+            let payload = serde_json::json!({
+                "toolbox_screen": view.token().to_string(),
+                "fresh": fresh,
+                "state": before.state,
+            });
+            presentation.send(world, pos, viewer, &payload.to_string());
+        }
     }
     Some(if opened {
         BlockUseResult::Success

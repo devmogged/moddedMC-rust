@@ -1,6 +1,7 @@
 package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.ManagedSlotStyles;
+import dev.moddedmc.companion.ToolboxScreenPresentation;
 import dev.moddedmc.companion.WideMenuCounts;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -26,6 +27,12 @@ public abstract class WideMenuCountMixin {
         // View-only samples use the original full item art without a paid stack-count decoration.
         if (this instanceof ManagedSlotStyles.View view && view.moddedmc$slotStyles() != null
                 && view.moddedmc$slotStyles().get(slot) != null) return;
+        String toolbox = stack.isEmpty() ? null : ToolboxScreenPresentation.count(this, slot, label);
+        if (toolbox != null) {
+            graphics.itemDecorations(font, stack, x, y, toolbox);
+            ToolboxScreenPresentation.decorated(this, slot, toolbox, mouseX, mouseY);
+            return;
+        }
         long count = WideMenuCounts.count(menu, slot.index);
         if (stack.isEmpty() || count <= stack.getCount() || label != null) {
             graphics.itemDecorations(font, stack, x, y, label);

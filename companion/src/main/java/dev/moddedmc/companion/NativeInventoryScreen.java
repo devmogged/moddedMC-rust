@@ -100,6 +100,34 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
         return background != null;
     }
 
+    boolean toolboxView(long expectedToken) {
+        if (token != expectedToken || roles.length != 36 || layout.width() != 218
+                || layout.height() != 255 || layout.slots().length != 8
+                || background == null || !background.toString().equals("create:textures/gui/moddedmc_toolbox.png"))
+            return false;
+        int seen = 0;
+        for (var position : layout.slots()) {
+            if (position.index() < 0 || position.index() >= 32 || position.index() % 4 != 0) return false;
+            seen |= 1 << (position.index() / 4);
+        }
+        return seen == 255;
+    }
+
+    /** Only a real visible representative stack gets the count of its four physical slots. */
+    String toolboxCount(Slot front) {
+        if (front.index < 0 || front.index >= 32 || front.index % 4 != 0
+                || !front.isActive() || !front.hasItem() || !menu.getCarried().isEmpty()
+                || ToolboxScreenPresentation.current(minecraft, this) == null) return null;
+        int total = 0;
+        for (int i = front.index; i < front.index + 4; i++) total += menu.getSlot(i).getItem().getCount();
+        return Integer.toString(total);
+    }
+
+    boolean toolboxHovered(Slot front, int mx, int my) {
+        int x = leftPos + front.x, y = topPos + front.y;
+        return mx >= x && my >= y && mx < x + 16 && my < y + 16;
+    }
+
     private static boolean readOnly(int role) {
         return role == NativeScreens.CONTROL || role == NativeScreens.CURSOR_CONTROL || role == NativeScreens.DISPLAY;
     }
@@ -120,6 +148,9 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
 
     @Override protected void init() {
         super.init();
+        // The released Toolbox window shifts eleven pixels left to leave
+        // space for its separate live model beside the compartment panel.
+        if (toolboxView(token)) leftPos -= 11;
         if (initialText != null) installText(textInput == null ? initialText : textInput.getValue());
         // This tool is outside the server's slot grid: no hidden container clicks or slot replacement.
         fullscreen = addRenderableWidget(Button.builder(Component.literal("Full tree"), ignored -> {
@@ -201,6 +232,11 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     @Override public void extractBackground(GuiGraphicsExtractor graphics, int mx, int my, float delta) {
         super.extractBackground(graphics, mx, my, delta);
         extractPanel(graphics, mx, my);
+        var toolbox = ToolboxScreenPresentation.current(minecraft, this);
+        if (toolbox != null) {
+            toolbox.receipt.beginDecorations();
+            ToolboxGuiRender.extract(minecraft, graphics, leftPos, topPos, toolbox, delta);
+        }
     }
 
     void extractPanel(GuiGraphicsExtractor graphics, int mx, int my) {

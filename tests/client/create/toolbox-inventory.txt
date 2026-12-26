@@ -1,4 +1,4 @@
-# First-five inventory interaction: transfer a real stack through the Create toolbox menu.
+# Released Toolbox GUI actual model/lid/drawers, physical compartment count/hover and cold dyed source.
 seed 12345
 area -8 145 -8 8 158 8
 properties gamemode=creative
@@ -8,19 +8,39 @@ cmd time set noon
 cmd weather clear
 cmd fill -6 150 -6 6 155 6 minecraft:air
 cmd fill -6 149 -6 6 149 6 minecraft:stone
-cmd setblock 0 150 -5 create:brown_toolbox[facing=south]
 tick 5
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot 5
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={ToolboxGui:31}] 5
 cmd gamemode survival TestClient
 client camera {"pos":[0.5,150,-3.5],"yaw":-180,"pitch":50.659622,"timeout_ms":30000}
 client wait_chunks {"timeout_ms":60000}
+# Pay one actual brown Toolbox shell before using the original menu.
+cmd item replace entity TestClient hotbar.1 with create:brown_toolbox[minecraft:custom_data={ToolboxGui:1}] 1
 client hotbar_select {"slot":1}
-client look_at {"pos":[0.5,150.5,-4.5]}
+client look_at {"pos":[0.5,149.99,-4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,-5]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 150 -5 create:brown_toolbox unless data entity TestClient Inventory[{id:"create:brown_toolbox"}]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,150.3,-4.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,-5]}
-client-step 10 use {"ticks":1}
-client read_screen {"include_layout":true}
+client-step 4 use {"ticks":1}
+client wait_ticks {"ticks":12}
+client read_screen {"include_layout":true,"include_toolbox_preview":true}
+client assert_result {"pointer":"/toolbox_preview/color","equals":"brown"}
+client assert_result {"pointer":"/toolbox_preview/models","equals":["create:moddedmc/parts/toolbox/base/brown","create:moddedmc/parts/toolbox/lid/brown","create:moddedmc/parts/toolbox/drawer","create:moddedmc/parts/toolbox/drawer"]}
+client assert_result {"pointer":"/toolbox_preview/parts/0/quads","equals":6}
+client assert_result {"pointer":"/toolbox_preview/parts/1/quads","equals":20}
+client assert_result {"pointer":"/toolbox_preview/parts/2/quads","equals":5}
+client assert_result {"pointer":"/toolbox_preview/parts/3/quads","equals":5}
+client assert_result {"pointer":"/toolbox_preview/parts/0/sprites","equals":["create:block/toolbox/brown"]}
+client assert_result {"pointer":"/toolbox_preview/parts/1/sprites","equals":["create:block/toolbox/brown"]}
+client assert_result {"pointer":"/toolbox_preview/parts/2/sprites","equals":["create:block/toolbox/brown"]}
+client assert_result {"pointer":"/toolbox_preview/seen_partial","equals":true}
+client assert_result {"pointer":"/toolbox_preview/lid_open","equals":true}
 client assert_result {"pointer":"/slots/0/pos","equals":[79,37]}
 client assert_result {"pointer":"/slots/1/active","equals":false}
 client assert_result {"pointer":"/slots/2/active","equals":false}
@@ -46,7 +66,12 @@ client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/cursor/count","equals":0}
 cmd data get block 0 150 -5 Items[0].count
 expect block data: 5$
-client screenshot {"name":"toolbox-after-insert","hide_hud":true,"timeout_ms":60000}
+cmd execute if data block 0 150 -5 Items[{Slot:0,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{ToolboxGui:31}}}] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+client screen_move {"dx":-33,"dy":-82,"rendered":true,"include_toolbox_preview":true,"tooltip_slot":0}
+client assert_result {"pointer":"/toolbox_preview/hovered","equals":0}
+client assert_result {"pointer":"/toolbox_preview/counts/0","equals":5}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Iron Ingot"}
 client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":63,"button":0,"mode":"pickup"}
 client read_screen
@@ -58,8 +83,105 @@ client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/cursor/count","equals":0}
 cmd data get entity TestClient Inventory[{Slot:0b}].count
 expect entity data: 5$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{ToolboxGui:31}}}] unless data block 0 150 -5 Items[{Slot:0}]
+expect ^Test passed$
 client close_screen
+client read_screen
 client assert_result {"pointer":"/class","equals":null}
+# Genuine marked 64 through the real representative inventory front.
+cmd item replace entity TestClient hotbar.3 with minecraft:iron_ingot[minecraft:custom_data={ToolboxGui:31}] 64
+cmd item replace entity TestClient hotbar.4 with minecraft:iron_ingot[minecraft:custom_data={ToolboxGui:31}] 5
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{ToolboxGui:31}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{ToolboxGui:31}}}]
+expect ^Test passed$
+client look_at {"pos":[0.5,150.3,-4.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/66/count","equals":64}
+client-step 6 slot_click {"slot":66,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data block 0 150 -5 Items[{Slot:0,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{ToolboxGui:31}}}] unless data entity TestClient Inventory[{Slot:3b}]
+expect ^Test passed$
+# Fixture-authored vanilla Hopper shell; the additional five items are paid through its real player menu.
+cmd setblock 0 151 -5 minecraft:hopper[facing=down]
+client camera {"pos":[0.5,150,-3.5],"yaw":180,"pitch":0}
+client look_at {"pos":[0.5,151.4,-4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,-5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/36/count","equals":5}
+client-step 4 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":5}
+client-step 4 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+tick 65
+cmd execute if data block 0 150 -5 Items[{Slot:0,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{ToolboxGui:31}}}] if data block 0 150 -5 Items[{Slot:1,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{ToolboxGui:31}}}] unless data block 0 151 -5 Items[0] unless data entity TestClient Inventory[{Slot:4b}]
+expect ^Test passed$
+client look_at {"pos":[0.5,150.3,-4.5]}
+client-step 8 use {"ticks":1}
+client screen_move {"dx":-33,"dy":-82,"rendered":true,"include_toolbox_preview":true}
+client assert_result {"pointer":"/toolbox_preview/hovered","equals":0}
+client assert_result {"pointer":"/toolbox_preview/counts/0","equals":69}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client close_screen
+# Exact release color switch: dye is a marked physical nondebit and the inventory stays unchanged.
+cmd item replace entity TestClient hotbar.1 with minecraft:red_dye[minecraft:custom_data={ToolboxGui:41}] 3
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,150.3,-4.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 150 -5 create:red_toolbox if data entity TestClient Inventory[{Slot:1b,id:"minecraft:red_dye",count:3,components:{"minecraft:custom_data":{ToolboxGui:41}}}] if data block 0 150 -5 Items[{Slot:0,count:64,components:{"minecraft:custom_data":{ToolboxGui:31}}}] if data block 0 150 -5 Items[{Slot:1,count:5,components:{"minecraft:custom_data":{ToolboxGui:31}}}]
+expect ^Test passed$
+client hotbar_select {"slot":2}
+client look_at {"pos":[0.5,150.3,-4.5]}
+client-step 4 use {"ticks":1}
+client wait_ticks {"ticks":12}
+client screen_move {"dx":-33,"dy":-82,"rendered":true,"include_toolbox_preview":true}
+client assert_result {"pointer":"/toolbox_preview/color","equals":"red"}
+client assert_result {"pointer":"/toolbox_preview/models","equals":["create:moddedmc/parts/toolbox/base/red","create:moddedmc/parts/toolbox/lid/red","create:moddedmc/parts/toolbox/drawer","create:moddedmc/parts/toolbox/drawer"]}
+client assert_result {"pointer":"/toolbox_preview/parts/0/quads","equals":6}
+client assert_result {"pointer":"/toolbox_preview/parts/1/quads","equals":20}
+client assert_result {"pointer":"/toolbox_preview/parts/2/quads","equals":5}
+client assert_result {"pointer":"/toolbox_preview/parts/3/quads","equals":5}
+client assert_result {"pointer":"/toolbox_preview/parts/0/sprites","equals":["create:block/toolbox/red"]}
+client assert_result {"pointer":"/toolbox_preview/parts/1/sprites","equals":["create:block/toolbox/red"]}
+client assert_result {"pointer":"/toolbox_preview/parts/2/sprites","equals":["create:block/toolbox/brown"]}
+client assert_result {"pointer":"/toolbox_preview/seen_partial","equals":true}
+client assert_result {"pointer":"/toolbox_preview/counts/0","equals":69}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client hotbar_select {"slot":2}
+client look_at {"pos":[0.5,150.3,-4.5]}
+client-step 4 use {"ticks":1}
+client wait_ticks {"ticks":12}
+client screen_move {"dx":-33,"dy":-82,"rendered":true,"include_toolbox_preview":true}
+client assert_result {"pointer":"/toolbox_preview/color","equals":"red"}
+client assert_result {"pointer":"/toolbox_preview/models","equals":["create:moddedmc/parts/toolbox/base/red","create:moddedmc/parts/toolbox/lid/red","create:moddedmc/parts/toolbox/drawer","create:moddedmc/parts/toolbox/drawer"]}
+client assert_result {"pointer":"/toolbox_preview/parts/0/quads","equals":6}
+client assert_result {"pointer":"/toolbox_preview/parts/1/quads","equals":20}
+client assert_result {"pointer":"/toolbox_preview/parts/2/quads","equals":5}
+client assert_result {"pointer":"/toolbox_preview/parts/3/quads","equals":5}
+client assert_result {"pointer":"/toolbox_preview/parts/0/sprites","equals":["create:block/toolbox/red"]}
+client assert_result {"pointer":"/toolbox_preview/parts/1/sprites","equals":["create:block/toolbox/red"]}
+client assert_result {"pointer":"/toolbox_preview/parts/2/sprites","equals":["create:block/toolbox/brown"]}
+client assert_result {"pointer":"/toolbox_preview/lid_open","equals":true}
+client assert_result {"pointer":"/toolbox_preview/counts/0","equals":69}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+# The actual front withdrawal returns 64, not decorative 69; the hidden five remain.
+client-step 6 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":64}
+client-step 6 slot_click {"slot":66,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{ToolboxGui:31}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{ToolboxGui:31}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:red_dye",count:3,components:{"minecraft:custom_data":{ToolboxGui:41}}}] if data block 0 150 -5 Items[{Slot:1,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{ToolboxGui:31}}}] unless data block 0 150 -5 Items[{Slot:0}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12,nbt={Item:{id:"minecraft:iron_ingot"}}]
+expect ^Test passed$
 client assert_no_render_errors
 client frame_stats {"frames":120}
 client jvm_stats

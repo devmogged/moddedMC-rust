@@ -41,6 +41,14 @@ pub struct View {
     token: NonZeroU64,
 }
 
+impl View {
+    /// Read the exact presentation token for an independent, viewer-only
+    /// visual message. It does not authorize a menu action or change its view.
+    pub fn token(self) -> u64 {
+        self.token.get()
+    }
+}
+
 pub fn require() -> Result<Screens, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:native_screen v1.
     unsafe {
