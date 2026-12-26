@@ -44,6 +44,7 @@ mod jukebox;
 mod legacy_signs;
 mod notices;
 mod obj_mesh;
+mod opaque_leaves;
 mod pack_frames;
 mod ponder;
 mod snapshot;
@@ -5917,6 +5918,13 @@ impl Pack {
             )?;
         }
         self.write_carrier_shapes(shapes)?;
+        let opaque_leaves = opaque_leaves::collect(blocks);
+        if !opaque_leaves.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/opaque_leaf_carriers.json",
+                &serde_json::to_value(opaque_leaves)?,
+            )?;
+        }
         self.write_carrier_overlays(dark_carriers, liquids)
     }
 

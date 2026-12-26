@@ -19,20 +19,25 @@ import org.slf4j.LoggerFactory;
 
 /** Real shapes of partial blocks the server draws on full-cube carrier states. */
 record CarrierShapes(Map<BlockState, VoxelShape> shapes, Map<BlockState, VoxelShape> outlines,
-                     Set<BlockState> darkCarriers) {
+                     Set<BlockState> darkCarriers, Set<BlockState> opaqueLeaves) {
     private static final String ENTRY = "assets/moddedmc/moddedmc/carrier_shapes.json";
     private static final String EXPLICIT = "assets/moddedmc/moddedmc/carrier_explicit_shapes.json";
     private static final String LIQUIDS = "assets/moddedmc/moddedmc/liquid_carriers.json";
+    private static final String OPAQUE_LEAVES = "assets/moddedmc/moddedmc/opaque_leaf_carriers.json";
     private static final String DARK = "assets/moddedmc/moddedmc/dark_carriers.json";
     private static final int MAX_BYTES = 1_048_576;
     private static final int MAX_STATES = 8192;
     private static final int MAX_BOXES = 32;
 
-    static final CarrierShapes EMPTY = new CarrierShapes(Map.of(), Map.of(), Set.of());
+    static final CarrierShapes EMPTY = new CarrierShapes(Map.of(), Map.of(), Set.of(), Set.of());
 
     boolean nonOccluding(BlockState state) {
         var collision = shapes.get(state);
         return collision != null && (!outlines.containsKey(state) || !Block.isShapeFullBlock(collision));
+    }
+
+    boolean opaqueLeaf(BlockState state) {
+        return opaqueLeaves.contains(state) && !nonOccluding(state);
     }
 
     static CarrierShapes load(Path verifiedPack) {
@@ -45,10 +50,27 @@ record CarrierShapes(Map<BlockState, VoxelShape> shapes, Map<BlockState, VoxelSh
             }
             var outlines = new HashMap<BlockState, VoxelShape>();
             readExplicitShapes(zip, shapes, outlines);
-            return new CarrierShapes(Map.copyOf(shapes), Map.copyOf(outlines), readStates(zip, DARK));
+            return new CarrierShapes(Map.copyOf(shapes), Map.copyOf(outlines), readStates(zip, DARK),
+                    readOpaqueLeaves(zip));
         } catch (IOException | RuntimeException error) {
             LoggerFactory.getLogger("moddedmc-companion").warn("Could not read carrier shapes", error);
             return EMPTY;
+        }
+    }
+
+    private static Set<BlockState> readOpaqueLeaves(ZipFile zip) {
+        try {
+            var ids = OpaqueLeafCarriers.parse(readCatalog(zip, OPAQUE_LEAVES), id -> {
+                var state = Block.stateById(id);
+                return Block.getId(state) == id && OpaqueLeafCarriers.reservedDryLeaf(state);
+            });
+            var states = new HashSet<BlockState>();
+            for (int id : ids) states.add(Block.stateById(id));
+            return Set.copyOf(states);
+        } catch (IOException | RuntimeException error) {
+            // A malformed optional hint must not corrupt the established shape catalogs.
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read opaque leaf carriers", error);
+            return Set.of();
         }
     }
 

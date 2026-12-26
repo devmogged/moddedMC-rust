@@ -312,6 +312,11 @@ public final class Companion implements ClientModInitializer {
         return current != null && current.carrierShapes.nonOccluding(state);
     }
 
+    public static boolean opaqueLeafCarrier(BlockState state) {
+        var current = session;
+        return current != null && current.carrierShapes.opaqueLeaf(state);
+    }
+
     public static boolean darkCarrier(BlockState state) {
         var current = session;
         return current != null && current.carrierShapes.darkCarriers().contains(state);
