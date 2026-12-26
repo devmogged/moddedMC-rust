@@ -1,0 +1,25 @@
+# This comparison fixture only qualifies the pre-fix host. Not a candidate pass.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+cmd forceload add 2445 2446 2456 2455
+botstart tester
+await 30 \[bot\] joined as tester
+steps railways-mounted-job-prepare
+bot quit
+cmd save-all flush
+await 30 Saved the game
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+steps railways-mounted-job-approach
+steps railways-mounted-job-identity
+bot use-entity minecraft:iron_golem 2450.5 101.0625 2449.5 main
+await 10 \[bot\] did: use-entity minecraft:iron_golem 2450\.5 101\.0625 2449\.5 main
+wait 1
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:redstone_link",count:1}]
+await-cmd 12 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] data.moddedmc.state
+steps railways-mounted-job-identity
+bot quit
+stop
+reject-log (?i)panicked|failed to save|failed.*recovery|\[bot\] error:

@@ -1,0 +1,37 @@
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd tp tester 2450.5 101 2451.5 180 35
+await 12 \[bot\] teleported to .*2450\.5.*2451\.5
+await-cmd 30 ^Test passed$ && execute if loaded 2445 100 2446 if loaded 2456 103 2455
+cmd fill 2445 101 2446 2456 108 2455 minecraft:air
+cmd fill 2445 100 2446 2456 100 2455 minecraft:stone
+cmd item replace entity tester hotbar.0 with create:red_seat 2
+bot hotbar 0
+bot use 2450 100 2449 up
+await-cmd 12 ^Test passed$ && execute if block 2450 101 2449 create:red_seat if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1}]
+cmd setblock 2452 101 2449 create:andesite_casing
+cmd item replace entity tester hotbar.1 with railways:blue_conductor_cap
+bot hotbar 1
+cmd tp tester 2452.5 101 2451.5 180 30
+await 12 \[bot\] teleported to .*2452\.5.*2451\.5
+bot use 2452 101 2449 up
+await-cmd 12 ^Test passed$ && execute if block 2452 101 2449 minecraft:air if entity @e[type=railways:conductor,x=2452.5,y=101,z=2449.5,distance=..2] unless data entity tester Inventory[{id:"railways:blue_conductor_cap"}]
+cmd tag @e[type=railways:conductor,x=2452.5,y=101,z=2449.5,distance=..2,limit=1] add qa_3079_rider
+cmd tp @e[type=railways:conductor,tag=qa_3079_rider,limit=1] 2450.5 104 2449.5
+await-cmd 15 ActualSeat$ && execute as @e[type=railways:conductor,tag=qa_3079_rider,limit=1] on vehicle if entity @s[type=minecraft:item_display,x=2450.5,y=101.0625,z=2449.5,distance=..0.01,nbt={data:{"create:seat":{}}}] run say ActualSeat
+cmd execute as @e[type=railways:conductor,tag=qa_3079_rider,limit=1] on vehicle run tag @s add qa_3079_root
+cmd scoreboard objectives add r3079 dummy
+cmd execute store result score origR0 r3079 run data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] UUID[0]
+cmd execute store result score origC0 r3079 run data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] UUID[0]
+cmd execute store result score origR1 r3079 run data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] UUID[1]
+cmd execute store result score origC1 r3079 run data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] UUID[1]
+cmd execute store result score origR2 r3079 run data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] UUID[2]
+cmd execute store result score origC2 r3079 run data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] UUID[2]
+cmd execute store result score origR3 r3079 run data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] UUID[3]
+cmd execute store result score origC3 r3079 run data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] UUID[3]
+bot quit
+botstart tester
+await 30 \[bot\] joined as tester
+cmd item replace entity tester hotbar.1 with create:redstone_link
+cmd item replace entity tester hotbar.2 with minecraft:stick[minecraft:custom_data={Marker:3079}] 3

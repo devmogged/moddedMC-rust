@@ -1,0 +1,21 @@
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=railways:conductor,tag=qa_3079_rider]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,tag=qa_3079_root]
+await-cmd 15 RootAttached3079$ && execute as @e[type=railways:conductor,tag=qa_3079_rider,limit=1] on vehicle if entity @s[type=minecraft:item_display,tag=qa_3079_root,x=2450.5,y=101.0625,z=2449.5,distance=..0.01,nbt={data:{"create:seat":{}}}] run say RootAttached3079
+await-cmd 12 ^Test passed$ && execute if data entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[{Tags:["qa_3079_rider"],data:{moddedmc:{mob:"railways:conductor"}}}]
+await-cmd 12 ^Test passed$ && execute if data entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap"}}}
+cmd execute store result score readR0 r3079 run data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] UUID[0]
+await-cmd 10 IDR0Okay$ && execute if score readR0 r3079 = origR0 r3079 run say IDR0Okay
+cmd execute store result score readC0 r3079 run data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] UUID[0]
+await-cmd 10 IDC0Okay$ && execute if score readC0 r3079 = origC0 r3079 run say IDC0Okay
+cmd execute store result score readR1 r3079 run data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] UUID[1]
+await-cmd 10 IDR1Okay$ && execute if score readR1 r3079 = origR1 r3079 run say IDR1Okay
+cmd execute store result score readC1 r3079 run data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] UUID[1]
+await-cmd 10 IDC1Okay$ && execute if score readC1 r3079 = origC1 r3079 run say IDC1Okay
+cmd execute store result score readR2 r3079 run data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] UUID[2]
+await-cmd 10 IDR2Okay$ && execute if score readR2 r3079 = origR2 r3079 run say IDR2Okay
+cmd execute store result score readC2 r3079 run data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] UUID[2]
+await-cmd 10 IDC2Okay$ && execute if score readC2 r3079 = origC2 r3079 run say IDC2Okay
+cmd execute store result score readR3 r3079 run data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] UUID[3]
+await-cmd 10 IDR3Okay$ && execute if score readR3 r3079 = origR3 r3079 run say IDR3Okay
+cmd execute store result score readC3 r3079 run data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] UUID[3]
+await-cmd 10 IDC3Okay$ && execute if score readC3 r3079 = origC3 r3079 run say IDC3Okay
