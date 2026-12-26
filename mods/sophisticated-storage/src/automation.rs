@@ -649,20 +649,19 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             {
                 priority = controller::Route::ExactStock;
             }
-            let intrinsic = if priority == controller::Route::Any
-                && controller::is_controller(offer.state)
-            {
-                controller::quote_intrinsic(
-                    offer.world,
-                    &container,
-                    &inventory,
-                    base_limit,
-                    offer.stack,
-                )
-                .filter(|(_, _, remainder)| remainder.is_empty())
-            } else {
-                None
-            };
+            let intrinsic =
+                if priority == controller::Route::Any && controller::is_controller(offer.state) {
+                    controller::quote_intrinsic(
+                        offer.world,
+                        &container,
+                        &inventory,
+                        base_limit,
+                        offer.stack,
+                    )
+                    .filter(|(_, _, remainder)| remainder.is_empty())
+                } else {
+                    None
+                };
             if intrinsic.is_some() {
                 priority = controller::Route::IntrinsicFilter;
             }

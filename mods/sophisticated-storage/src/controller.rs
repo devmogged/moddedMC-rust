@@ -627,7 +627,8 @@ mod tests {
         let near = Pos { x: 1, y: 0, z: 0 };
         let far = Pos { x: 4, y: 0, z: 0 };
         assert!(
-            Route::IntrinsicFilter.sort_key(origin, far) < Route::InputFilter.sort_key(origin, near)
+            Route::IntrinsicFilter.sort_key(origin, far)
+                < Route::InputFilter.sort_key(origin, near)
         );
         assert!(
             Route::InputFilter.sort_key(origin, near) < Route::InputFilter.sort_key(origin, far)

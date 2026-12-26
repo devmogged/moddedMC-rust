@@ -1563,7 +1563,8 @@ pub(crate) fn quote_intrinsic_offer(
         let Some(anchor) = bank_anchor(inventory, part.start, &bank)? else {
             continue;
         };
-        let Some(chain) = resolve(recipes, world, anchor).map(|chain| chain.within(part.len)) else {
+        let Some(chain) = resolve(recipes, world, anchor).map(|chain| chain.within(part.len))
+        else {
             continue;
         };
         let Some(rung) = chain.items.iter().position(|item| item == &wanted) else {
@@ -1588,10 +1589,8 @@ pub(crate) fn quote_intrinsic_offer(
             continue;
         };
         let (_, stored) = plain(&paid)?;
-        let remainder = crate::limited::remainder(
-            incoming,
-            i32::try_from(amount.checked_sub(stored)?).ok()?,
-        )?;
+        let remainder =
+            crate::limited::remainder(incoming, i32::try_from(amount.checked_sub(stored)?).ok()?)?;
         return Some((trial, part.start + rung, remainder));
     }
     None
