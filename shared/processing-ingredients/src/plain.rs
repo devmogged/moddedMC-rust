@@ -38,6 +38,11 @@ pub fn strict_item_tag_union(
                 append(child, tags, out)?;
             }
         } else {
+            // This strict release adapter accepts an exact ordinary leaf,
+            // never an item or tag with discarded predicate fields.
+            if raw.as_object()?.len() != 1 {
+                return None;
+            }
             match item(raw)
                 .map(Leaf::Item)
                 .or_else(|| tag(raw).map(Leaf::Tag))?
@@ -196,6 +201,39 @@ mod tests {
         );
         for invalid in [json!("air"), json!("bad item"), json!([["stone"]])] {
             assert!(legacy_cooking_items(&invalid, &mut tags).is_none());
+        }
+    }
+
+    #[test]
+    fn strict_object_union_refuses_ambiguous_or_hidden_predicates() {
+        let compile = |raw: &Json| {
+            crate::RecipeInput::compile(
+                raw,
+                &mut tags,
+                strict_item_tag_union,
+                |_, _| panic!("ordinary input must not encode a component stack"),
+                crate::unchanged_component,
+            )
+        };
+        let valid = json!([{"item":"minecraft:stone"}, [{"tag":"demo:metals"}]]);
+        let input = compile(&valid).unwrap();
+        assert_eq!(
+            input.ordinary_items().unwrap(),
+            ["minecraft:copper_ingot", "minecraft:stone"]
+        );
+
+        for invalid in [
+            json!({"item":"minecraft:stone","tag":"demo:metals"}),
+            json!({"item":null,"tag":"demo:metals"}),
+            json!({"item":"minecraft:stone","components":{"minecraft:custom_data":{"Marker":2688}}}),
+            json!({"tag":"demo:metals","components":{}}),
+            json!({"item":"minecraft:stone","count":1}),
+            json!({"item":"minecraft:stone","unknown":true}),
+        ] {
+            assert!(!crate::needs_predicate(&invalid));
+            assert!(compile(&invalid).is_none(), "{invalid}");
+            let nested = json!([{"item":"minecraft:stone"}, [{"tag":"demo:metals"}, invalid]]);
+            assert!(compile(&nested).is_none(), "{nested}");
         }
     }
 }
