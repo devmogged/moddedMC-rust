@@ -842,6 +842,28 @@ fn messenger_arrived(squared: f64, returning: bool) -> bool {
     }
 }
 
+// MessengerEntity.WAITING faces the opened delivery's recipient once a second.
+// The native phase is Answering; the unopened Waiting phase must remain unchanged.
+fn answering_eyes(
+    phase: MessengerPhase,
+    seconds: u16,
+    recipient: [u8; 16],
+    observe: impl FnOnce() -> Option<([u8; 16], [f64; 3], f64)>,
+) -> Option<[f64; 3]> {
+    if phase != MessengerPhase::Answering || seconds <= 1 {
+        return None;
+    }
+    let (uuid, mut position, height) = observe()?;
+    if uuid != recipient || !height.is_finite() || height < 0.0 {
+        return None;
+    }
+    position[1] += height;
+    position
+        .iter()
+        .all(|value| value.is_finite())
+        .then_some(position)
+}
+
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
     let (Some(mobs), Some(entities), Some(ai), Some(owner), Some(view)) = (
         MOBS.get(),
@@ -891,7 +913,10 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                         phase
                     },
                 });
-                if mobs.set_state(mob, &state.encode()) && seconds <= 1 {
+                if !mobs.set_state(mob, &state.encode()) {
+                    return;
+                }
+                if seconds <= 1 {
                     // Arrived without opening and opened without a reply are distinct
                     // outcomes in MessengerEntity. Neither consumes the held parcel.
                     let notice = if phase == MessengerPhase::Answering {
@@ -900,6 +925,21 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                         "Messenger is returning: the recipient did not open the delivery."
                     };
                     notify_player(world, owner, notice);
+                } else if let Some(eyes) = answering_eyes(phase, seconds, recipient, || {
+                    entities
+                        .with_entity(world, target_id?, |player| {
+                            if player.flags() & ENTITY_ALIVE == 0 || player.as_player().is_none() {
+                                return None;
+                            }
+                            Some((
+                                mobs.uuid(player)?,
+                                player.view()?.position,
+                                player.eye_height()?,
+                            ))
+                        })
+                        .flatten()
+                }) {
+                    ai.look_at(mob, eyes);
                 }
                 return;
             }
@@ -1071,6 +1111,61 @@ mod mission_tests {
         }
         courier.mission = None;
         assert!(courier.listens_to_owner());
+    }
+
+    #[test]
+    fn only_an_opened_unexpired_delivery_observes_the_recipient() {
+        let recipient = [7; 16];
+        let observe = || Some((recipient, [3.25, 5.5, -4.0], 1.5));
+        let expected = [3.25_f64, 7.0, -4.0].map(f64::to_bits);
+        assert_eq!(
+            answering_eyes(MessengerPhase::Answering, 2, recipient, observe)
+                .map(|p| p.map(f64::to_bits)),
+            Some(expected)
+        );
+        let lookups = std::cell::Cell::new(0);
+        let unexpected = || {
+            lookups.set(lookups.get() + 1);
+            observe()
+        };
+        for phase in [
+            MessengerPhase::Waiting,
+            MessengerPhase::Outbound,
+            MessengerPhase::Returning,
+        ] {
+            assert!(answering_eyes(phase, 100, recipient, unexpected).is_none());
+        }
+        for seconds in [0, 1] {
+            assert!(
+                answering_eyes(MessengerPhase::Answering, seconds, recipient, unexpected).is_none()
+            );
+        }
+        assert_eq!(lookups.get(), 0);
+    }
+
+    #[test]
+    fn answering_gaze_rejects_unavailable_wrong_identity_and_invalid_poses() {
+        let recipient = [7; 16];
+        assert!(answering_eyes(MessengerPhase::Answering, 100, recipient, || None).is_none());
+        assert!(
+            answering_eyes(MessengerPhase::Answering, 100, recipient, || Some((
+                [8; 16], [0.0; 3], 1.5
+            )))
+            .is_none()
+        );
+        for (position, height) in [
+            ([f64::NAN, 0.0, 0.0], 1.5),
+            ([0.0; 3], f64::INFINITY),
+            ([0.0; 3], -1.0),
+            ([0.0, f64::MAX, 0.0], f64::MAX),
+        ] {
+            assert!(
+                answering_eyes(MessengerPhase::Answering, 100, recipient, || Some((
+                    recipient, position, height
+                )))
+                .is_none()
+            );
+        }
     }
 
     #[test]
