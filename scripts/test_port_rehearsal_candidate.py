@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from rehearsal_candidate import stage_runtime_fixture
+from rehearsal_candidate import plain_file, stage_runtime_fixture
 
 
 TAG = "v0.2.0-rc.1"
@@ -156,13 +156,42 @@ class RuntimeFixtureTests(unittest.TestCase):
         self.assertFalse(self.receipt.exists())
 
     def test_source_change_during_copy_never_writes_receipt(self):
-        def corrupt_copy(_src, dst, length):
-            dst.write(b"changed during copy")
-        with patch("rehearsal_candidate.shutil.copyfileobj", side_effect=corrupt_copy):
+        name = 'moddedmc-server-windows-x86_64.exe'
+        accesses = 0
+
+        def corrupt_copy(directory, requested):
+            nonlocal accesses
+            path = plain_file(directory, requested)
+            if requested == name:
+                accesses += 1
+                if accesses == 2:
+                    path.write_bytes(b'x' * len(self.source_assets[name]))
+            return path
+
+        with patch("rehearsal_candidate.plain_file", side_effect=corrupt_copy):
             with self.assertRaisesRegex(ValueError, "changed while staging"):
                 self.stage()
         self.assertFalse(self.receipt.exists())
         self.assertFalse((self.dest / "runtime.json").exists())
+
+    def test_growing_candidate_is_not_copied_beyond_declared_size(self):
+        name = "moddedmc-server-windows-x86_64.exe"
+        accesses = 0
+
+        def grow_copy(directory, requested):
+            nonlocal accesses
+            path = plain_file(directory, requested)
+            if requested == name:
+                accesses += 1
+                if accesses == 2:
+                    path.write_bytes(self.source_assets[name] + b"extra bytes")
+            return path
+
+        with patch("rehearsal_candidate.plain_file", side_effect=grow_copy):
+            with self.assertRaisesRegex(ValueError, "changed while staging"):
+                self.stage()
+        self.assertEqual((self.dest / name).stat().st_size, len(self.source_assets[name]))
+        self.assertFalse(self.receipt.exists())
 
     def test_receipt_cannot_overwrite_existing_file(self):
         self.receipt.write_bytes(b"prior receipt")

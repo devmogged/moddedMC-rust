@@ -5,7 +5,6 @@ import hashlib
 import gzip
 import json
 from pathlib import Path
-import shutil
 
 from release_candidate import CHUNK, ROLES, SHA256, TAG_PATTERN, file_digest, require, stream_digest
 
@@ -48,7 +47,8 @@ def stage_runtime_fixture(source, destination, tag, port, receipt):
 
     manifest_path = plain_file(source, "runtime.json")
     require(manifest_path.stat().st_size <= CHUNK, "Candidate manifest exceeds 1 MiB")
-    original_bytes = manifest_path.read_bytes()
+    with manifest_path.open('rb') as stream:
+        original_bytes = stream.read(CHUNK + 1)
     require(len(original_bytes) <= CHUNK, "Candidate manifest exceeds 1 MiB")
     original = json.loads(original_bytes, object_pairs_hook=unique_object)
     require(isinstance(original, dict) and set(original) == {"version", "files"} and original["version"] == tag,
@@ -66,7 +66,8 @@ def stage_runtime_fixture(source, destination, tag, port, receipt):
     def verify_asset(name, size, expected_digest=None):
         path = plain_file(source, name)
         require(path.stat().st_size == checked_size(size, name), f"Candidate size mismatch: {name}")
-        actual_size, digest = file_digest(path)
+        with path.open('rb') as stream:
+            actual_size, digest = stream_digest(stream, limit=size)
         require(actual_size == size, f"Candidate size changed: {name}")
         require(expected_digest is None or digest == expected_digest, f"Candidate digest mismatch: {name}")
         assets.append({"file": name, "size": size, "sha256": digest})
@@ -110,7 +111,13 @@ def stage_runtime_fixture(source, destination, tag, port, receipt):
     for asset in assets:
         path = destination / asset["file"]
         with plain_file(source, asset["file"]).open("rb") as src, path.open("xb") as dst:
-            shutil.copyfileobj(src, dst, length=CHUNK)
+            remaining = asset["size"]
+            while remaining:
+                block = src.read(min(CHUNK, remaining))
+                require(block, f"Candidate bytes changed while staging: {asset['file']}")
+                dst.write(block)
+                remaining -= len(block)
+            require(not src.read(1), f"Candidate bytes changed while staging: {asset['file']}")
         require(file_digest(path) == (asset["size"], asset["sha256"]),
                 f"Candidate bytes changed while staging: {asset['file']}")
     rewritten_bytes = json.dumps(manifest, indent=2, ensure_ascii=False).encode("utf-8")
