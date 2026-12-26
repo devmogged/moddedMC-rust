@@ -11,7 +11,8 @@
     "PROCESS_KABEL",
     "RECEIVER",
     "COLLECTOR",
-    "EXCHANGE"
+    "EXCHANGE",
+    "CRADLE"
   ],
   "registration": "deferred",
   "capabilities": [

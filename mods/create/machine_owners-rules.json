@@ -7,7 +7,8 @@
     "CRUSHING_WHEEL_CONTROLLER",
     "MECHANICAL_PRESS",
     "MECHANICAL_MIXER",
-    "CUCKOO_CLOCK"
+    "CUCKOO_CLOCK",
+    "SPOUT"
   ],
   "capabilities": {
     "BASIN": {
