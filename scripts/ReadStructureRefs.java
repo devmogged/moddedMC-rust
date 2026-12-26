@@ -33,7 +33,7 @@ class ReadStructureRefs {
     record SpawnTarget(String entity, String customKind, boolean invalid) {}
     record SpawnerFields(SpawnTarget target, boolean invalid) {}
     record DeferredSpawner(int state, SpawnerFields fields) {}
-    record BlockFields(String id, TextField pool, TextField vaultLoot, TrialFields trialLoot,
+    record BlockFields(String id, TextField pool, TextField finalState, TextField vaultLoot, TrialFields trialLoot,
                        SpawnerFields spawner, HiveFields hiveLoot) {}
 
     static final class SpawnerScan {
@@ -136,7 +136,7 @@ class ReadStructureRefs {
     final BitSet jigsawStates = new BitSet(), vaultStates = new BitSet(), trialStates = new BitSet(),
         spawnerStates = new BitSet(), hiveStates = new BitSet();
     final HashSet<DeferredField> deferredPools = new HashSet<>(), deferredVaults = new HashSet<>(),
-        deferredHives = new HashSet<>();
+        deferredHives = new HashSet<>(), deferredFinalStates = new HashSet<>();
     final HashSet<DeferredTrialRef> deferredTrials = new HashSet<>();
     final HashSet<DeferredSpawner> deferredSpawners = new HashSet<>();
     final DataInputStream in;
@@ -228,7 +228,7 @@ class ReadStructureRefs {
 
     int deferredCount() {
         return deferredPools.size() + deferredVaults.size() + deferredTrials.size()
-            + deferredSpawners.size() + deferredHives.size();
+            + deferredSpawners.size() + deferredHives.size() + deferredFinalStates.size();
     }
 
     void poolRef(int state, TextField field) throws IOException {
@@ -239,6 +239,43 @@ class ReadStructureRefs {
             if (field.invalid()) throw new IOException();
             // An empty/absent pool is terminal in native placement.
             if (field.value() != null && !field.value().isEmpty()) ref("pool", field.value());
+        }
+    }
+
+    static String finalStateBlock(String state) {
+        if (state.length() > 4096) return null;
+        int open = state.indexOf('['), close = state.indexOf(']');
+        String name = open < 0 ? state : state.substring(0, open);
+        if (!validRef(name) || !name.matches("(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+")) return null;
+        if (open < 0) return close < 0 ? name : null;
+        // The native parser takes the last closing bracket without checking
+        // its order relative to the first opening bracket. Reject malformed
+        // bounds and ambiguous properties before admitting this template.
+        if (close != state.length() - 1 || open >= close || state.indexOf('[', open + 1) >= 0)
+            return null;
+        String properties = state.substring(open + 1, close);
+        if (properties.isEmpty()) return name;
+        if (!properties.matches("[a-z0-9_ \\t=,-]+")) return null;
+        HashSet<String> seen = new HashSet<>();
+        for (String pair : properties.split(",", -1)) {
+            String[] parts = pair.split("=", -1);
+            if (parts.length != 2) return null;
+            String key = parts[0].trim(), value = parts[1].trim();
+            if (!key.matches("[a-z0-9_]+") || !value.matches("[a-z0-9_-]+") || !seen.add(key))
+                return null;
+        }
+        return name;
+    }
+
+    void finalStateRef(int state, TextField field) throws IOException {
+        if (!palette) {
+            deferredFinalStates.add(new DeferredField(state, field));
+            if (deferredCount() > MAX_REFS) throw new IOException();
+        } else if (jigsawStates.get(state)) {
+            if (field.invalid()) throw new AdmissionReview("malformed or duplicate jigsaw final_state");
+            // Record the same block identity observation as a normal palette
+            // entry. Actual block/property registry resolution is not proven.
+            ref("block", field.value());
         }
     }
 
@@ -779,7 +816,8 @@ class ReadStructureRefs {
         boolean pos = false, blockPos = false, state = false, poolSeen = false, poolInvalid = false;
         boolean nbtSeen = false, propertiesSeen = false, lootSeen = false, passengersSeen = false;
         boolean lootSeedSeen = false, lootSeedInvalid = false, deathLootSeen = false, deathSeedSeen = false;
-        boolean configSeen = false, vaultLootInvalid = false;
+        boolean configSeen = false, vaultLootInvalid = false, finalSeen = false, finalInvalid = false;
+        String finalBlock = null;
         // The native block palette accepts string properties and otherwise
         // silently loses the malformed values. Shape validation only; the
         // exact registry still owns property-name/value resolution.
@@ -810,6 +848,8 @@ class ReadStructureRefs {
                 value(type, depth + 1, key.equals("palettes") ? Part.PALETTES : Part.PALETTE);
                 for (var observation : deferredPools) poolRef(observation.state(), observation.field());
                 deferredPools.clear();
+                for (var observation : deferredFinalStates) finalStateRef(observation.state(), observation.field());
+                deferredFinalStates.clear();
                 for (var observation : deferredVaults) fallbackVaultLoot(observation.state(), observation.field());
                 deferredVaults.clear();
                 for (var observation : deferredTrials)
@@ -870,6 +910,14 @@ class ReadStructureRefs {
                     value(type, depth + 1, Part.OTHER);
                 }
                 poolSeen = true;
+            } else if (part == Part.BLOCK_DATA && key.equals("final_state")) {
+                if (finalSeen || type != 8) finalInvalid = true;
+                finalSeen = true;
+                if (type == 8) {
+                    String block = finalStateBlock(in.readUTF());
+                    if (block == null) finalInvalid = true;
+                    else finalBlock = block;
+                } else value(type, depth + 1, Part.OTHER);
             } else if (part == Part.BLOCK_DATA && key.equals("config")) {
                 // Only an actual vault uses this nested loot field as a
                 // reward lookup. Capture its shape without interpreting
@@ -1024,6 +1072,7 @@ class ReadStructureRefs {
             if (!pos || !state) throw new IOException();
             if (blockFields != null) {
                 if (blockFields.pool() != null) poolRef(stateIndex, blockFields.pool());
+                if (blockFields.finalState() != null) finalStateRef(stateIndex, blockFields.finalState());
                 if (blockFields.vaultLoot() != null) {
                     // Native placement seeds the block entity ID from the
                     // final block, then an authored NBT id overrides it.
@@ -1054,12 +1103,13 @@ class ReadStructureRefs {
             TrialFields trialFields = trial == null ? null : trial.finish();
             SpawnerFields spawnerFields = spawner == null ? null : spawner.finish();
             HiveFields hiveFields = hive == null ? null : hive.finish();
-            if (poolSeen || vaultConfig != null || trialFields != null || spawnerFields != null || hiveFields != null)
+            if (poolSeen || finalSeen || vaultConfig != null || trialFields != null || spawnerFields != null || hiveFields != null)
                 return new BlockFields(id, poolSeen ? new TextField(pool, poolInvalid) : null,
+                    finalSeen ? new TextField(finalBlock, finalInvalid) : null,
                     vaultConfig, trialFields, spawnerFields, hiveFields);
         }
         if (part == Part.VAULT_CONFIG) {
-            return new BlockFields(null, null, lootSeen ? new TextField(vaultLoot, vaultLootInvalid) : null, null, null, null);
+            return new BlockFields(null, null, null, lootSeen ? new TextField(vaultLoot, vaultLootInvalid) : null, null, null, null);
         }
         return null;
     }
