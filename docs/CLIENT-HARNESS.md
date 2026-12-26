@@ -282,6 +282,9 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_block_tooltip` | `rows` (ordered array of strings, empty for hidden) | exact localized rows observed in the companion HUD extraction; waits for the requested presentation |
 | `assert_measurement` | `expected` (subset of `label`, `model`, `outline`, `outline_argb`), optional `held_model`, optional `offhand` | waits for actual companion HUD and outline submission, including the unsigned ARGB color when outlined; optionally compares the local player's resolved item-model identity with the requested baked variant and verifies the nonlocal fallback |
 | `wait_position` | `pos`, optional `tolerance` (default 0.1) | actual pos; after harness-issued server teleport |
+| `arm_landing` | `pos` (expected feet contact XYZ), `crouching` (boolean expected held Sneak) | arm one bounded read-only client movement observation before the drop |
+| `landing_trace` | none | retain a snapshot of actual sampled ticks, including an incomplete or rejected landing; does not consume it |
+| `assert_landing` | `min_rise`, `max_rise` (0–16 blocks) | wait for a completed landing, require the measured rebound bound and positive observed vertical velocity if a positive rebound is requested; return the trace and clear the observation |
 | `look_at` | `pos` OR `yaw`, `pitch` | yaw, pitch, target if hit (including face and distance) |
 | `camera` | `pos` (player feet), `yaw`, `pitch`, optional `tolerance` (default 0.01 blocks, max 0.1) | actual camera eye pos, yaw/pitch, target; requires prior server teleport; three stable ticks in first person |
 | `wait_chunks` | none | ready, terrain_complete, compile_queue, active_compiles, visible_sections, pending_sections, missing_nearby_chunks, unlit_nearby_chunks, light_work, overlay; stable terrain readiness |
@@ -588,3 +591,28 @@ On Linux machines with sufficient CPU and RAM, the harness supports multiple iso
 - The lock around verification/build/staging covers cooperating launches from the **same checkout** only. Distinct worktrees still run independently. If another launcher from the same checkout is building, this lock waits at most 120 seconds inside the harness's startup window (180 seconds by default); on timeout it reports contention, not a failed first build. Use separate worktrees for simultaneous cold starts. The JVM uses a hash-verified copy in its new run directory, not the mutable shared `build/libs` path. `client/companion-build.json` in the retained report identifies the checkout commit (a reference, not a clean-tree claim), input and JAR hashes, version, and whether the copy came from a local cache or a Gradle build. Warm reports copy the original active client's receipt without copying the JAR.
 - This is a local freshness guard for the trusted stock checkout, not a cryptographic release signature or a verified dependency supply chain. The separate opt-in prebuilt workflow above uses exact externally supplied pins instead of this source-cache receipt. The guard detects Gradle user-home properties/init files, a nonstandard wrapper distribution configuration, installed distribution init scripts under the declared wrapper path, and named JVM/Gradle environment overrides; these disable cache reuse without reading or storing override contents. It assumes a trusted stock wrapper distribution and dependency cache, rather than certifying their individual installed binaries or mutable external plugins. The normal Gradle path, graphical isolation, fresh token and offline requirements are unchanged. Use separate worktrees for parallel launches with different source/config; do not edit or clean their inputs during a run.
 - Use `moddedmc-harness client-batch <scenario1> [scenario2 ...] --subject <server> --subject-mods <mods> --bot <bot> --client-launcher scripts/client.ps1` to run consecutive scenarios without custom client config fixtures inside a single warm Minecraft 26.3 client JVM (disconnecting between servers, using disjoint server ports, and clearing screenshots between runs).
+
+
+## Per-tick landing observation (#4503)
+
+`arm_landing` binds the test client's current player and level, not a server
+position, predicted path or desktop input. The same existing client tick hook
+records at most 180 consecutive client ticks. Each sample includes the actual
+`tick`, `x`, `feet_y`, `z`, `velocity_y`, `grounded`, `sneak_held`, `sneaking`
+and `crouching` (actual pose). The summary `crouching` is the required held
+Sneak for the active drop; the samples distinguish key, player status and pose.
+The preceding pad is retained but never qualifies the fall. The observer
+requires an airborne start at least 2 blocks above the specified floor, descent
+and a near-floor position witness, followed by 28 observed ticks; it does not
+infer the grounded flag from the surface witness. A skipped/repeated tick,
+nonfinite value, changed player/level, leaving the pad, late Sneak, discontinuity,
+falling below the floor or timeout rejects the observation.
+
+Use `landing_trace` after the controlled drop to retain the bounded raw samples
+before `assert_landing` checks the range and consumes the observation; an
+incomplete snapshot explicitly has null start/contact/peak values until they
+are observed. Another arm is refused while the previous observation is active
+or awaiting consumption. Explicit disconnect clears it. Server health and
+actual paid gameplay remain separate authoritative checks. The Safety Net issue
+still requires a real client on stone, standing net and crouched net on a matched
+build; source/synthetic observation tests do not establish those outcomes.
