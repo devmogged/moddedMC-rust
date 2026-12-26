@@ -28,7 +28,7 @@ run_case() {
     fi
     case "$name" in
         old-refusal) pairs=3 ;;
-        unsupported-nested) pairs=5 ;;
+        unsupported-nested) pairs=7 ;;
         railways-mounted-job-reverse-normal) pairs=7 ;;
         railways-mounted-job-reverse-*) pairs=6 ;;
         railways-mounted-job-normal) pairs=5 ;;
