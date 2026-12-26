@@ -68,6 +68,7 @@ def ingredient_choices(cells, loader, path, review, *, recolor=None, live_option
             continue
         items = set()
         optional = set() if live_optional is not None else None
+        required = set() if live_optional is not None else None
         branches = spec.split(",")
         union = optional is not None and frozenset(branches) in union_options
         optional_branches = set()
@@ -82,7 +83,8 @@ def ingredient_choices(cells, loader, path, review, *, recolor=None, live_option
                 items.add(choice)
             elif tag_path(choice[1:]) in loader.data:
                 try:
-                    items.update(members(choice[1:], loader, {}, {}, probe_optional=optional))
+                    items.update(members(choice[1:], loader, {}, {}, probe_optional=optional,
+                                         probe_required=required))
                 except ValueError as error:
                     review.append(dict(path=path, ingredient=choice, reason=str(error)[:512]))
             if len(items) > 50_000:
@@ -90,8 +92,10 @@ def ingredient_choices(cells, loader, path, review, *, recolor=None, live_option
         if recolor and spec == cells[0]:
             items.discard(recolor)
         if live_optional is not None:
-            # A literal alternative is still required if a tag also mentions it.
-            live_optional[spec] = optional.difference(branches) | optional_branches
+            # A required occurrence in any expanded local tag, just like a
+            # literal branch, must not be excused by an optional duplicate.
+            # Synthesized union tag branches still get their own live check.
+            live_optional[spec] = optional.difference(branches, required) | optional_branches
         yield spec, sorted(items)
 
 
