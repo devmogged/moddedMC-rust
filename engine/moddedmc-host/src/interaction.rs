@@ -3241,10 +3241,13 @@ unsafe extern "C" fn compare_hand_entity(
     )
 }
 
-pub static MOB_CONTAINERS: abi::MobContainersV1 = abi::MobContainersV1 {
-    size: size_of::<abi::MobContainersV1>(),
-    capture: fill_mob_container,
-    release: empty_mob_container,
+pub static MOB_CONTAINERS: abi::MobContainersV1SingleUse = abi::MobContainersV1SingleUse {
+    base: abi::MobContainersV1 {
+        size: size_of::<abi::MobContainersV1SingleUse>(),
+        capture: fill_mob_container,
+        release: empty_mob_container::<false>,
+    },
+    release_single_use: empty_mob_container::<true>,
 };
 
 unsafe extern "C" fn fill_mob_container(
@@ -3357,7 +3360,7 @@ fn encoded_capture(
     }
 }
 
-unsafe extern "C" fn empty_mob_container(
+unsafe extern "C" fn empty_mob_container<const SINGLE_USE: bool>(
     raw: abi::EntityRef,
     stack: abi::StackRef,
     kind: Str,
@@ -3368,6 +3371,7 @@ unsafe extern "C" fn empty_mob_container(
     if kind.len == 0
         || kind.len > 256
         || kind.ptr.is_null()
+        || (SINGLE_USE && saved.len == 0)
         || saved.len > abi::MAX_STACK_BYTES
         || (saved.len != 0 && saved.ptr.is_null())
         || !at.0.into_iter().all(f64::is_finite)
@@ -3399,10 +3403,10 @@ unsafe extern "C" fn empty_mob_container(
     if expected.item_count != 1 || player.is_spectator() {
         return -1;
     }
-    let replacement = if player.is_creative() {
-        expected.clone()
-    } else {
-        empty
+    let Some((replacement, copy_in_creative)) =
+        container_release_policy::<SINGLE_USE>(&expected, empty, player.is_creative())
+    else {
+        return -1;
     };
     if crate::mobs::restore_from_container(
         player,
@@ -3411,11 +3415,49 @@ unsafe extern "C" fn empty_mob_container(
         kind,
         saved,
         at.0,
+        copy_in_creative,
     ) {
         i32::from(hands.held.hand == Hand::Right)
     } else {
         -1
     }
+}
+
+fn container_release_policy<const SINGLE_USE: bool>(
+    expected: &ItemStack,
+    empty: ItemStack,
+    creative: bool,
+) -> Option<(ItemStack, bool)> {
+    if SINGLE_USE && expected.are_items_and_components_equal(&empty) {
+        return None;
+    }
+    let copy = !SINGLE_USE && creative;
+    Some((if copy { expected.clone() } else { empty }, copy))
+}
+
+#[test]
+fn unique_container_requires_a_changed_physical_stack_without_changing_legacy_creative() {
+    let empty = ItemStack::new(1, &Item::PAPER);
+    let mut filled = empty.clone();
+    filled.set_custom_data("qa", "filled", NbtTag::Int(1));
+    for creative in [false, true] {
+        assert!(container_release_policy::<true>(&filled, filled.clone(), creative).is_none());
+        assert!(
+            container_release_policy::<true>(&filled, empty.clone(), creative)
+                .is_some_and(|(replacement, copy)| !copy
+                    && replacement.are_items_and_components_equal(&empty))
+        );
+    }
+    assert!(
+        container_release_policy::<false>(&filled, empty.clone(), true).is_some_and(
+            |(renewable, copy)| copy && renewable.are_items_and_components_equal(&filled)
+        )
+    );
+    assert!(
+        container_release_policy::<false>(&filled, empty.clone(), false).is_some_and(
+            |(replacement, copy)| !copy && replacement.are_items_and_components_equal(&empty)
+        )
+    );
 }
 
 unsafe extern "C" fn restore_held_mob(

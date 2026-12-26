@@ -1153,6 +1153,7 @@ pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
         crate::cindervane_wild::forget(mob.id());
         crate::cindervane_wild::clear_ineligible_link(mob);
     }
+    crate::binders::finish_air_release(mob);
     if kind
         .and_then(|kind| kind.strip_prefix("saintsdragons:"))
         .and_then(swarm::damage)

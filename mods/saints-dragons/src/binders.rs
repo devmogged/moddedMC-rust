@@ -10,7 +10,7 @@ use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::World,
     entities::Entity,
-    interaction::{Stack, UseItem, UseMob, UseOnBlock, UseResult},
+    interaction::{self, MobContainers, UseItem, UseMob, UseOnBlock, UseResult},
     items::{Item, ItemDefaults},
     mobs::{self, MobStorage},
 };
@@ -95,6 +95,9 @@ const BINDERS: &[Binder] = &[
     },
 ];
 
+const AIR_RELEASE: &str = "saintsdragons:binder_air_release";
+static CONTAINERS: OnceLock<MobContainers> = OnceLock::new();
+static SINGLE_USE_CONTAINERS: OnceLock<MobContainers> = OnceLock::new();
 static STORAGE: OnceLock<MobStorage> = OnceLock::new();
 // A pair of clicks from different players can otherwise target the same captured UUID.
 static TRANSFER: Mutex<()> = Mutex::new(());
@@ -129,6 +132,11 @@ impl Binder {
 }
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
+    let _ = CONTAINERS.set(interaction::require_mob_containers()?);
+    // Keep ordinary Survival and Adventure usable on hosts that predate the optional tail.
+    if let Ok(single_use) = interaction::require_single_use_mob_containers() {
+        let _ = SINGLE_USE_CONTAINERS.set(single_use);
+    }
     let _ = STORAGE.set(mobs::require_storage()?);
     moddedmc_api::entities::require()?
         .require_extension(moddedmc_api::entities::EntitiesExtension::ItemDestroyed)?;
@@ -258,8 +266,8 @@ fn say(player: Entity<'_>, text: &str) {
 
 pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let binder = find(item)?;
-    let (Some(player), Some(mob), Some(mobs), Some(storage)) =
-        (click.player, click.mob, MOBS.get(), STORAGE.get())
+    let (Some(player), Some(mob), Some(mobs), Some(containers)) =
+        (click.player, click.mob, MOBS.get(), CONTAINERS.get())
     else {
         return Some(UseResult::Fail);
     };
@@ -301,8 +309,7 @@ pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             say(player, "This creature cannot be bound right now");
             return UseResult::Fail;
         }
-        capture_stack(click.world, &mut click.stack, binder, player, mob, *storage)
-            .unwrap_or(UseResult::Fail)
+        capture_stack(click, binder, player, mob, *containers).unwrap_or(UseResult::Fail)
     }))
 }
 
@@ -328,67 +335,99 @@ pub fn saved_name(mob: Entity<'_>) -> Option<String> {
     }
 }
 
+/// Match the checkpoint (not just the outer binder's display data) to this click.
+fn saved_identity(saved: &Compound, binder: &Binder, owner: [u8; 16]) -> Option<[u8; 16]> {
+    let Value::Compound(data) = saved.get("data")? else {
+        return None;
+    };
+    let Value::Compound(namespace) = data.get("moddedmc")? else {
+        return None;
+    };
+    let Value::ByteArray(state) = namespace.get("state")? else {
+        return None;
+    };
+    if !matches!(namespace.get("mob"), Some(Value::String(kind)) if kind == binder.dragon)
+        || taming::saved_owner(state)? != owner
+    {
+        return None;
+    }
+    read_uuid(saved.get("UUID")?).filter(|id| *id != [0; 16])
+}
+
 fn capture_stack(
-    world: World<'_>,
-    stack: &mut Stack<'_>,
+    click: &mut UseMob<'_>,
     binder: &Binder,
     player: Entity<'_>,
     mob: Entity<'_>,
-    storage: MobStorage,
+    containers: MobContainers,
 ) -> Option<UseResult> {
-    if stack.count() != 1 {
+    if click.stack.count() != 1 {
         return None;
     }
     let mobs = MOBS.get()?;
     let owner = mobs.uuid(player)?;
-    let original = stack.read()?;
-    let mut item: Compound = fastnbt::from_bytes(&original).ok()?;
-    let components = nested(&mut item, "components")?;
-    let custom = nested(components, "minecraft:custom_data")?;
-    if matches!(custom.get("IsBound"), Some(Value::Byte(1))) || custom.contains_key(binder.field) {
+    let dragon = mobs.uuid(mob)?;
+    let mut item: Compound = fastnbt::from_bytes(&click.stack.read()?).ok()?;
+    let custom = nested(nested(&mut item, "components")?, "minecraft:custom_data")?;
+    if custom
+        .get("IsBound")
+        .is_some_and(|flag| flag != &Value::Byte(0))
+        || BINDERS.iter().any(|b| custom.contains_key(b.field))
+        || custom.contains_key("BoundDragonUUID")
+    {
         say(player, "This binder already contains a creature");
         return Some(UseResult::Fail);
     }
-    let Some(bytes) = storage.save(mob) else {
+    let id = mob.id();
+    let name = mob.display_name().unwrap_or_else(|| binder.name.to_owned());
+    let owner_name = player.display_name();
+    // No host calls while the player and entity are checkpointed. Publish the
+    // codex entry and forget transient flight state only after the transfer.
+    let record = crate::codex::snapshot(click.world, mob, Some(&name));
+    if !containers.capture(click, |bytes| {
+        let saved = fastnbt::from_bytes(bytes).ok()?;
+        if saved_identity(&saved, binder, owner)? != dragon {
+            return None;
+        }
+        filled_stack(item, binder, owner, owner_name, &name, saved)
+    }) {
         say(player, "This creature cannot be bound right now");
         return Some(UseResult::Fail);
-    };
-    let saved: Compound = fastnbt::from_bytes(&bytes).ok()?;
-    let name = mob.display_name().unwrap_or_else(|| binder.name.to_owned());
+    }
+    if let Some(record) = record {
+        crate::codex::remember_record(click.world, record);
+    }
+    flight::forget(id);
+    if binder.dragon == "saintsdragons:volitans" {
+        crate::combat_volitans::forget(id);
+    }
+    say(player, &format!("Bound {name} in the binder!"));
+    crate::advancements::award(player, "pocket_dragon", "bind_dragon");
+    Some(UseResult::Consume)
+}
+
+fn filled_stack(
+    mut item: Compound,
+    binder: &Binder,
+    owner: [u8; 16],
+    owner_name: Option<String>,
+    name: &str,
+    saved: Compound,
+) -> Option<Vec<u8>> {
+    let components = nested(&mut item, "components")?;
+    let custom = nested(components, "minecraft:custom_data")?;
     custom.insert("BoundDragonUUID".into(), saved.get("UUID")?.clone());
-    custom.insert("BoundDragonName".into(), Value::String(name.clone()));
+    custom.insert("BoundDragonName".into(), Value::String(name.to_owned()));
     custom.insert("BoundOwnerUUID".into(), uuid(owner));
-    set_bound_names(
-        custom,
-        player.display_name(),
-        saved.get("CustomName").cloned(),
-    );
+    set_bound_names(custom, owner_name, saved.get("CustomName").cloned());
     custom.insert("IsBound".into(), Value::Byte(1));
     custom.insert(binder.field.into(), Value::Compound(saved));
     components.insert(
         "minecraft:enchantment_glint_override".into(),
         Value::Byte(1),
     );
-    components.insert("minecraft:lore".into(), binder.lore(Some(&name)));
-    // Snapshot while the entity is still live; commit the record only after discard succeeds.
-    let record = crate::codex::snapshot(world, mob, Some(&name));
-    if !stack.write(&fastnbt::to_bytes(&item).ok()?) {
-        return None;
-    }
-    if !mob.discard() {
-        stack.write(&original);
-        return None;
-    }
-    if let Some(record) = record {
-        crate::codex::remember_record(world, record);
-    }
-    flight::forget(mob.id());
-    if binder.dragon == "saintsdragons:volitans" {
-        crate::combat_volitans::forget(mob.id());
-    }
-    say(player, &format!("Bound {name} in the binder!"));
-    crate::advancements::award(player, "pocket_dragon", "bind_dragon");
-    Some(UseResult::Success)
+    components.insert("minecraft:lore".into(), binder.lore(Some(name)));
+    fastnbt::to_bytes(&item).ok()
 }
 
 pub fn use_on_block(click: &mut UseOnBlock<'_>) -> Option<UseResult> {
@@ -399,7 +438,7 @@ pub fn use_on_block(click: &mut UseOnBlock<'_>) -> Option<UseResult> {
         f64::from(click.position.y) + 1.0,
         f64::from(click.position.z) + 0.5,
     ];
-    let result = release(&mut click.stack, binder, player, click.world, at, false);
+    let result = release(binder, player, click.world, at, Source::Block(click));
     if result != UseResult::Pass {
         click.cooldown(CLICK_COOLDOWN);
     }
@@ -426,24 +465,44 @@ pub fn use_in_air(click: &mut UseItem<'_>) -> UseResult {
             yaw_cos * pitch_cos * 5.0,
         ],
     );
-    release(&mut click.stack, binder, player, click.world, at, true)
+    release(binder, player, click.world, at, Source::Air(click))
+}
+
+enum Source<'a, 'world> {
+    Block(&'a mut UseOnBlock<'world>),
+    Air(&'a mut UseItem<'world>),
 }
 
 fn release(
-    stack: &mut Stack<'_>,
     binder: &Binder,
     player: Entity<'_>,
     world: World<'_>,
     at: [f64; 3],
-    airborne: bool,
+    mut source: Source<'_, '_>,
 ) -> UseResult {
     let _transfer = TRANSFER.lock().unwrap_or_else(PoisonError::into_inner);
+    let airborne = matches!(source, Source::Air(_));
+    let stack = match &mut source {
+        Source::Block(click) => &mut click.stack,
+        Source::Air(click) => &mut click.stack,
+    };
+    let (Some(mobs), Some(entities), Some(containers)) =
+        (MOBS.get(), ENTITIES.get(), CONTAINERS.get())
+    else {
+        return UseResult::Fail;
+    };
+    let (Some(owner), Some(mode @ 0..=2)) = (mobs.uuid(player), mobs.game_mode(player)) else {
+        return UseResult::Fail;
+    };
+    let Some(original) = stack.read() else {
+        return UseResult::Pass;
+    };
     let Release {
-        original,
         cleared,
         saved,
         name,
-    } = match release_stacks(stack, binder, player) {
+        dragon,
+    } = match release_stacks(&original, stack.count(), binder, owner, airborne) {
         Ok(Some(release)) => release,
         Ok(None) => return UseResult::Pass,
         Err(message) => {
@@ -451,32 +510,58 @@ fn release(
             return UseResult::Fail;
         }
     };
-    let (Some(storage), Some(entities)) = (STORAGE.get(), ENTITIES.get()) else {
-        return UseResult::Fail;
+    let containers = if mode == 1 {
+        // A bound pet must retain its identity and empty this binder in the same decision.
+        // An older host cannot commit this policy; leave the filled binder untouched.
+        let Some(single_use) = SINGLE_USE_CONTAINERS.get() else {
+            say(
+                player,
+                "This server needs a newer host to release a bound creature in Creative.",
+            );
+            return UseResult::Fail;
+        };
+        single_use
+    } else {
+        containers
     };
-    if !stack.write(&cleared) {
-        return UseResult::Fail;
+    let released = match source {
+        Source::Block(click) => containers.release(click, binder.dragon, &saved, at, &cleared),
+        Source::Air(click) => containers.release_in_air(click, binder.dragon, &saved, at, &cleared),
     }
-    let Some(id) = storage.restore(world, binder.dragon, &saved, at) else {
-        stack.write(&original);
+    .is_some();
+    if !released {
         say(
             player,
             &format!("Could not release {name} here. Try again nearby."),
         );
         return UseResult::Fail;
-    };
-    entities.with_entity(world, id, |dragon| {
+    }
+    entities.with_entity_uuid(world, dragon, |world, dragon| {
         crate::codex::remember(world, dragon, None);
         if airborne {
-            flight::released(dragon);
+            finish_air_release(dragon);
         }
     });
     say(player, &format!("Released {name} from the binder!"));
-    UseResult::Success
+    UseResult::Consume
+}
+
+/// Journaled publication can occur after the click, including after a restart.
+/// Keep the launch on the dragon, not in a transient queue or the now-empty item.
+pub(crate) fn finish_air_release(dragon: Entity<'_>) {
+    if dragon.data(AIR_RELEASE).is_some()
+        && MOBS
+            .get()
+            .and_then(|mobs| mobs.kind(dragon))
+            .is_some_and(|kind| BINDERS.iter().any(|b| b.flying && b.dragon == kind))
+        && flight::ensure_binder_release(dragon)
+    {
+        let _ = dragon.set_data(AIR_RELEASE, &[]);
+    }
 }
 
 struct Release {
-    original: Vec<u8>,
+    dragon: [u8; 16],
     cleared: Vec<u8>,
     saved: Vec<u8>,
     name: String,
@@ -502,35 +587,34 @@ fn clear_bound_names(custom: &mut Compound, saved: &mut Compound) {
 }
 
 fn release_stacks(
-    stack: &Stack<'_>,
+    original: &[u8],
+    count: u32,
     binder: &Binder,
-    player: Entity<'_>,
+    owner: [u8; 16],
+    airborne: bool,
 ) -> Result<Option<Release>, &'static str> {
     const CORRUPT: &str = "The binder data is corrupted";
-    let Some(original) = stack.read() else {
-        return Ok(None);
-    };
-    let mut item: Compound = fastnbt::from_bytes(&original).map_err(|_| CORRUPT)?;
+    let mut item: Compound = fastnbt::from_bytes(original).map_err(|_| CORRUPT)?;
     let components = nested(&mut item, "components").ok_or(CORRUPT)?;
     let custom = nested(components, "minecraft:custom_data").ok_or(CORRUPT)?;
     if custom.get("IsBound") != Some(&Value::Byte(1)) {
         return Ok(None);
     }
-    if stack.count() != 1 {
+    if count != 1
+        || BINDERS
+            .iter()
+            .any(|other| other.field != binder.field && custom.contains_key(other.field))
+    {
         return Err(CORRUPT);
     }
-    let owner = MOBS
-        .get()
-        .and_then(|mobs| mobs.uuid(player))
-        .ok_or(CORRUPT)?;
     if custom.get("BoundOwnerUUID") != Some(&uuid(owner)) {
         return Err("You can only release dragons you own");
     }
     let Some(Value::Compound(mut saved)) = custom.remove(binder.field) else {
         return Err(CORRUPT);
     };
-    if custom.get("BoundDragonUUID").is_none() || custom.get("BoundDragonUUID") != saved.get("UUID")
-    {
+    let dragon = saved_identity(&saved, binder, owner).ok_or(CORRUPT)?;
+    if custom.get("BoundDragonUUID") != Some(&uuid(dragon)) {
         return Err(CORRUPT);
     }
     let name = match custom.remove("BoundDragonName") {
@@ -538,6 +622,15 @@ fn release_stacks(
         _ => binder.name.to_owned(),
     };
     saved.remove("NoGravity");
+    let data = nested(&mut saved, "data").ok_or(CORRUPT)?;
+    if airborne {
+        if !binder.flying {
+            return Err(CORRUPT);
+        }
+        data.insert(AIR_RELEASE.into(), Value::Compound(Compound::new()));
+    } else {
+        data.remove(AIR_RELEASE);
+    }
     clear_bound_names(custom, &mut saved);
     for key in ["BoundDragonUUID", "BoundOwnerUUID", "IsBound"] {
         custom.remove(key);
@@ -548,9 +641,122 @@ fn release_stacks(
     components.remove("minecraft:enchantment_glint_override");
     components.insert("minecraft:lore".into(), binder.lore(None));
     Ok(Some(Release {
-        original,
+        dragon,
         cleared: fastnbt::to_bytes(&item).map_err(|_| CORRUPT)?,
         saved: fastnbt::to_bytes(&saved).map_err(|_| CORRUPT)?,
         name,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fastnbt::ByteArray;
+
+    fn snapshot(binder: &Binder, owner: [u8; 16]) -> Compound {
+        let mut state = vec![1, 0, 1]; // Oldest supported tamed state, including a saddle.
+        state.extend(owner.map(u8::cast_signed));
+        let namespace = Compound::from([
+            ("mob".into(), Value::String(binder.dragon.into())),
+            ("state".into(), Value::ByteArray(ByteArray::new(state))),
+        ]);
+        let data = Compound::from([("moddedmc".into(), Value::Compound(namespace))]);
+        Compound::from([
+            ("data".into(), Value::Compound(data)),
+            ("UUID".into(), uuid([64; 16])),
+            ("Health".into(), Value::Float(25.5)),
+            (
+                "CustomName".into(),
+                Value::Compound(Compound::from([
+                    ("text".into(), Value::String("Ember".into())),
+                    ("bold".into(), Value::Byte(1)),
+                ])),
+            ),
+        ])
+    }
+
+    #[test]
+    fn every_binder_checks_the_saved_dragon_and_returns_the_same_item() {
+        let owner = [231; 16];
+        for binder in BINDERS {
+            let other = BINDERS.iter().find(|b| b.dragon != binder.dragon).unwrap();
+            let saved = snapshot(binder, owner);
+            assert_eq!(saved_identity(&saved, binder, owner), Some([64; 16]));
+            assert_eq!(saved_identity(&saved, other, owner), None);
+            assert_eq!(saved_identity(&saved, binder, [0; 16]), None);
+
+            let custom = Compound::from([("Marker".into(), Value::Int(3701))]);
+            let components = Compound::from([
+                ("minecraft:custom_data".into(), Value::Compound(custom)),
+                ("minecraft:lore".into(), binder.lore(None)),
+                (
+                    "minecraft:custom_name".into(),
+                    Value::String("Keeper".into()),
+                ),
+            ]);
+            let item = Compound::from([
+                (
+                    "id".into(),
+                    Value::String(format!("saintsdragons:{}", binder.item)),
+                ),
+                ("components".into(), Value::Compound(components)),
+                ("count".into(), Value::Int(1)),
+            ]);
+            let filled = filled_stack(
+                item.clone(),
+                binder,
+                owner,
+                Some("Tester".into()),
+                "Ember",
+                saved.clone(),
+            )
+            .unwrap();
+            assert!(release_stacks(&filled, 2, binder, owner, false).is_err());
+            assert!(release_stacks(&filled, 1, binder, [5; 16], false).is_err());
+            assert!(release_stacks(&filled, 1, other, owner, false).is_err());
+            let mut mixed: Compound = fastnbt::from_bytes(&filled).unwrap();
+            nested(
+                nested(&mut mixed, "components").unwrap(),
+                "minecraft:custom_data",
+            )
+            .unwrap()
+            .insert(other.field.into(), Value::Compound(snapshot(other, owner)));
+            assert!(
+                release_stacks(&fastnbt::to_bytes(&mixed).unwrap(), 1, binder, owner, false)
+                    .is_err()
+            );
+            let release = release_stacks(&filled, 1, binder, owner, false)
+                .unwrap()
+                .unwrap();
+            assert_eq!(release.dragon, [64; 16]);
+            assert_eq!(
+                fastnbt::from_bytes::<Compound>(&release.cleared).unwrap(),
+                item
+            );
+            assert_eq!(
+                fastnbt::from_bytes::<Compound>(&release.saved).unwrap(),
+                saved
+            );
+
+            let air = release_stacks(&filled, 1, binder, owner, true);
+            if binder.flying {
+                let mut launch =
+                    fastnbt::from_bytes::<Compound>(&air.unwrap().unwrap().saved).unwrap();
+                assert!(
+                    nested(&mut launch, "data")
+                        .unwrap()
+                        .contains_key(AIR_RELEASE)
+                );
+            } else {
+                assert!(air.is_err());
+            }
+
+            let mut mismatched = fastnbt::from_bytes::<Compound>(&filled).unwrap();
+            let components = nested(&mut mismatched, "components").unwrap();
+            let data = nested(components, "minecraft:custom_data").unwrap();
+            data.insert("BoundDragonUUID".into(), uuid([98; 16]));
+            let mismatch = fastnbt::to_bytes(&mismatched).unwrap();
+            assert!(release_stacks(&mismatch, 1, binder, owner, false).is_err());
+        }
+    }
 }

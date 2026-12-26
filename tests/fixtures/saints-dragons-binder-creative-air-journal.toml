@@ -1,0 +1,24 @@
+# Saint's Dragons 0.9.88: CindervaneBinderItem saves the full dragon in
+# custom_data, retaining unrelated custom data even after releasing it.
+name = "saints-dragons-binder-creative-air-journal"
+creative_single_use = true
+mod = "saints-dragons"
+hand = "off"
+empty = "saintsdragons:cindervane_binder"
+full = "saintsdragons:cindervane_binder"
+marker = 3701
+component = "minecraft:custom_data"
+payload = "CindervaneData"
+bound = "IsBound"
+carrier = "minecraft:ravager"
+kind = "saintsdragons:cindervane"
+tag = "binder_recovery"
+uuid = [114, 225, 336, 447]
+identity = "Ember"
+health = 63
+tame_item = "saintsdragons:creative_dragon_tame_meal"
+tame_ack = "Dragon tamed"
+air_release = true
+# Explicit source-backed obstruction acknowledgement and durable launch marker.
+air_obstruction_ack = "Could not release Ember here"
+air_recovery_key = "saintsdragons:binder_air_release"
